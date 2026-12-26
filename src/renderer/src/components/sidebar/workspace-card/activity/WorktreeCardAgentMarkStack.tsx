@@ -11,6 +11,7 @@ import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { AgentMarkIcon } from './AgentMarkIcon'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
+import { useIsWorktreePickingSendTarget } from './use-worktree-agent-send-targets'
 import { useWorktreeCardAgentSignals } from '../surface/worktree-card-title-status'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
 import type { SlotLineSignal } from '../slots/worktree-card-slot-signal'
@@ -283,6 +284,9 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
     worktreeId,
     executionHostId
   )
+  // The list stays open while picking a send target, whatever the saved disclosure says.
+  const pickingSendTarget = useIsWorktreePickingSendTarget(worktreeId, agents.length > 0)
+  const listOpen = compactRootListExpanded || pickingSendTarget
   const sharedSignals = useWorktreeCardAgentSignals(agents)
   const fallbackTree = useMemo(
     () => (sharedSignals ? null : buildAgentRowLineageTree(agents)),
@@ -319,20 +323,22 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   )
 
   const handleClick = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
+    (event: React.MouseEvent<HTMLElement>) => {
       event.preventDefault()
       event.stopPropagation()
-      toggleCompactRootList()
+      if (!pickingSendTarget) {
+        toggleCompactRootList()
+      }
     },
-    [toggleCompactRootList]
+    [pickingSendTarget, toggleCompactRootList]
   )
 
-  const handleDoubleClick = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleDoubleClick = useCallback((event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault()
     event.stopPropagation()
   }, [])
 
-  const handlePointerDown = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
+  const handlePointerDown = useCallback((event: React.PointerEvent<HTMLElement>) => {
     event.stopPropagation()
   }, [])
 
@@ -347,59 +353,82 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
   }
 
   return (
-    <Button
-      variant="sidebar-chip"
-      size="chip-flush"
-      type="button"
-      draggable={false}
-      data-worktree-agent-mark-stack=""
-      data-worktree-card-identity-indicator=""
-      aria-expanded={compactRootListExpanded}
-      aria-label={accessibleSummary}
-      title={accessibleSummary}
-      onClick={handleClick}
-      onDoubleClick={handleDoubleClick}
-      onPointerDown={handlePointerDown}
-      onPointerEnter={hover?.onPointerEnter}
-      onPointerLeave={hover?.onPointerLeave}
-      onFocus={hover?.onFocus}
-      onKeyDown={handleKeyDown}
-      className="group/agent-stack"
-    >
-      <span className="inline-flex items-center gap-0.5">
-        {marks.map(({ paneKey, kind, badge }) => (
-          <span
-            key={paneKey}
-            className="relative inline-flex size-3.5 shrink-0 items-center justify-center"
-          >
-            <AgentMarkIcon
-              agentType={kind}
-              active={badge !== null}
-              className={cn(
-                'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 group-focus-visible/agent-stack:opacity-100 group-focus-visible/agent-stack:contrast-150 dark:group-focus-visible/agent-stack:brightness-115 motion-reduce:transition-none',
-                compactRootListExpanded && 'opacity-100 contrast-150 dark:brightness-115',
-                badge === 'monitoring' && MONITORING_LOGO_CUTOUT_CLASS
-              )}
-            />
-            {badge ? <MarkBadgeGlyph badge={badge} /> : null}
-          </span>
-        ))}
-      </span>
-      {totalCount > marks.length ? (
-        <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
-          <MoreHorizontal aria-hidden="true" className="size-2.5 shrink-0 text-muted-foreground" />
-          {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
-        </span>
-      ) : null}
-      <ChevronDown
+    <>
+      {/* Mouse shortcut for the chevron. Hidden icons keep their space so nothing in the row moves. */}
+      <span
         aria-hidden="true"
+        data-worktree-agent-marks=""
+        data-worktree-card-identity-indicator=""
+        title={accessibleSummary}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
+        onPointerDown={handlePointerDown}
+        onPointerEnter={hover?.onPointerEnter}
+        onPointerLeave={hover?.onPointerLeave}
         className={cn(
-          'size-2.5 shrink-0 text-muted-foreground transition-[opacity,transform] motion-reduce:transition-none',
-          compactRootListExpanded
-            ? 'opacity-100'
-            : 'hidden -rotate-90 group-hover/agent-stack:block group-focus-visible/agent-stack:block'
+          'group/agent-stack flex shrink-[10000] cursor-pointer items-center gap-1',
+          listOpen && 'invisible'
         )}
-      />
-    </Button>
+      >
+        {/* When the row is too narrow, whole icons wrap out of sight. */}
+        <span className="flex h-3.5 flex-wrap items-center justify-end gap-x-0.5 gap-y-2 overflow-clip [overflow-clip-margin:3px]">
+          {marks.map(({ paneKey, kind, badge }) => (
+            <span
+              key={paneKey}
+              className="relative inline-flex size-3.5 shrink-0 items-center justify-center"
+            >
+              <AgentMarkIcon
+                agentType={kind}
+                active={badge !== null}
+                className={cn(
+                  'transition-[opacity,filter] group-hover/agent-stack:opacity-100 group-hover/agent-stack:contrast-150 dark:group-hover/agent-stack:brightness-115 motion-reduce:transition-none',
+                  badge === 'monitoring' && MONITORING_LOGO_CUTOUT_CLASS
+                )}
+              />
+              {badge ? <MarkBadgeGlyph badge={badge} /> : null}
+            </span>
+          ))}
+        </span>
+        {totalCount > marks.length ? (
+          <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
+            <MoreHorizontal
+              aria-hidden="true"
+              className="size-2.5 shrink-0 text-muted-foreground"
+            />
+            {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
+          </span>
+        ) : null}
+      </span>
+      <Button
+        variant="sidebar-chip"
+        size="chip"
+        type="button"
+        draggable={false}
+        data-worktree-agent-mark-stack=""
+        data-worktree-card-identity-indicator=""
+        aria-expanded={listOpen}
+        aria-disabled={pickingSendTarget || undefined}
+        aria-label={accessibleSummary}
+        title={accessibleSummary}
+        onClick={handleClick}
+        onDoubleClick={handleDoubleClick}
+        onPointerDown={handlePointerDown}
+        onPointerEnter={hover?.onPointerEnter}
+        onPointerLeave={hover?.onPointerLeave}
+        onFocus={hover?.onFocus}
+        onKeyDown={handleKeyDown}
+        // With no host pill or PR icon after it, the chevron takes the row's end inset.
+        className="group/agent-toggle ml-auto [[data-worktree-card-meta-row]>:last-child>&]:mr-1.5"
+      >
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            'transition-[opacity,transform] motion-reduce:transition-none',
+            !listOpen &&
+              '-rotate-90 opacity-85 group-hover/agent-toggle:opacity-100 group-focus-visible/agent-toggle:opacity-100'
+          )}
+        />
+      </Button>
+    </>
   )
 })

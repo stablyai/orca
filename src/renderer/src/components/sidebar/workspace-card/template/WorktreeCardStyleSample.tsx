@@ -1,4 +1,5 @@
 import type React from 'react'
+import { ChevronDown } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
@@ -93,9 +94,12 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
     </span>
   ),
   AgentMarkStack: () => (
-    <span className="flex h-4 w-3.5 items-center justify-center">
-      <AgentMarkIcon agentType={AGENT} active={false} />
-    </span>
+    <>
+      <span className="flex h-4 w-3.5 shrink-0 items-center justify-center">
+        <AgentMarkIcon agentType={AGENT} active={false} />
+      </span>
+      <ChevronDown className="mr-0.5 ml-auto size-2.5 shrink-0 -rotate-90 text-muted-foreground opacity-85" />
+    </>
   ),
   Agents: ({ tight }, _children, { foldsAgents, agentState, agentMessage }) =>
     foldsAgents ? null : (

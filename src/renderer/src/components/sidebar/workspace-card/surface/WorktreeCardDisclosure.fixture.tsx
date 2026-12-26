@@ -2,6 +2,7 @@ import { useAppStore } from '@/store'
 import { applySleepingMailWorktrees } from '@/attention/sleeping-mail-worktrees'
 import { recordHeldBrowserPagePrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
+import { lineageChildRef } from '../../../../../../shared/sidebar-list/sections/row-builders'
 import {
   FIXTURE_REPO,
   makeWorktree,
@@ -102,6 +103,82 @@ export const childAgents = defineFixture({
         ),
         agentStatusEpoch: state.agentStatusEpoch + 1
       }
+    })
+  }
+})
+
+const REMOTE_REPO = { ...FIXTURE_REPO, executionHostId: 'runtime:env-sample' as const }
+
+/** Every item the details row can hold; `project` adds the name badge Pinned and ungrouped cards show. */
+function crowdedCard({
+  width,
+  project,
+  host,
+  label = true
+}: {
+  width: number
+  project?: string
+  host?: string
+  label?: boolean
+}) {
+  const repo = { ...(host ? REMOTE_REPO : FIXTURE_REPO), ...(project && { displayName: project }) }
+  return defineFixture({
+    // ComponentFixtureFrame adds p-4 (32px) around the rendered sidebar slice.
+    width: width + 32,
+    setup: () => {
+      seedWorkspaces(seeds, now)
+      useAppStore.setState({
+        repos: [repo],
+        worktreeCardProperties: [
+          'status',
+          'inline-agents',
+          'host',
+          'pr',
+          ...(label ? (['branch'] as const) : [])
+        ]
+      })
+    },
+    render: () => (
+      <div className="bg-worktree-sidebar py-1.5 text-worktree-sidebar-foreground">
+        <WorktreeCard
+          worktree={{ ...worktrees[1], linkedPR: 412 }}
+          repo={repo}
+          isActive={false}
+          showProjectNameBadge={project !== undefined}
+          hostContextLabel={host}
+          lineageChildCount={1}
+          lineageChildRefs={[lineageChildRef(worktrees[2], repo)]}
+          onLineageToggle={() => {}}
+          nativeDragEnabled={false}
+        />
+      </div>
+    )
+  })
+}
+
+export const crowded = crowdedCard({ width: 220, host: 'devbox' })
+export const crowdedExpanded = defineFixture({ ...crowded, interact: expanded.interact })
+export const pinned220 = crowdedCard({ width: 220, project: 'garden-planner' })
+export const pinned280 = crowdedCard({ width: 280, project: 'garden-planner' })
+export const pinnedRemote320 = crowdedCard({
+  width: 320,
+  project: 'garden-planner',
+  host: 'windows-high-spec'
+})
+
+export const noLabel220 = crowdedCard({ width: 220, label: false })
+
+export const sendTargetPicker = defineFixture({
+  ...collapsed,
+  setup: () => {
+    seedWorkspaces(seeds, now)
+    useAppStore.getState().openAgentSendPopoverTargetMode({
+      id: 'fixture-send-target',
+      worktreeId: 'disclosure-many',
+      prompt: 'Sample note',
+      source: 'diff-notes',
+      label: 'Sample note',
+      launchSource: 'notes_send'
     })
   }
 })

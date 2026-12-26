@@ -144,9 +144,9 @@ const buttonVariants = cva(
           'border border-status-success-border bg-status-success-background text-status-success hover:bg-status-success/15 hover:text-status-success',
         'warning-chip':
           'border border-status-warning-border bg-status-warning-background text-status-warning-text hover:bg-status-warning/15 hover:text-status-warning-text',
-        // A sidebar card details-row chip (e.g. agent mark stack): no background fill, subtle text emphasis on hover or while expanded.
+        // A sidebar card details-row chip (e.g. agent mark stack): no resting fill, subtle text emphasis on hover or while expanded.
         'sidebar-chip':
-          'text-muted-foreground hover:text-worktree-sidebar-foreground aria-expanded:text-worktree-sidebar-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
+          'text-muted-foreground not-aria-disabled:hover:bg-worktree-sidebar-foreground/8 not-aria-disabled:hover:text-worktree-sidebar-foreground aria-disabled:cursor-default aria-expanded:text-worktree-sidebar-foreground dark:not-aria-disabled:hover:bg-worktree-sidebar-foreground/10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring',
         // A filled sidebar card details-row chip (e.g. inline child worktree toggle): separates clearly from idle and active sidebar cards in every theme.
         'sidebar-chip-filled':
           'border border-worktree-sidebar-foreground/8 bg-worktree-sidebar-foreground/8 text-worktree-sidebar-foreground hover:bg-worktree-sidebar-foreground/14 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring dark:border-worktree-sidebar-foreground/10 dark:bg-worktree-sidebar-foreground/10 dark:hover:bg-worktree-sidebar-foreground/16',
@@ -215,10 +215,7 @@ const buttonVariants = cva(
         chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5",
         // A sidebar card details-row chip (e.g. inline child toggle): `chip`'s height with 6px horizontal padding and 4px gap.
         'chip-padded':
-          "h-4 gap-1 rounded px-1.5 text-[10px] leading-none has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-2.5",
-        // A fill-free sidebar card details-row chip (agent mark stack): `chip-padded`'s height and gap, flush with the row's left edge.
-        'chip-flush':
-          "h-4 gap-1 rounded px-0 text-[10px] leading-none has-[>svg]:px-0 [&_svg:not([class*='size-'])]:size-2.5"
+          "h-4 gap-1 rounded px-1.5 text-[10px] leading-none has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-2.5"
       }
     },
     defaultVariants: {

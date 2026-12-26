@@ -380,11 +380,17 @@ export const CARD_IDENTITY_PARTS = {
     />
   )),
   Branch: part(['tooltip'], (props, _children, card) => sidebarLabel(card.branch, props.tooltip)),
-  IdentityLabel: part(['tooltip'], (props, _children, card) =>
+  IdentityLabel: part(['tooltip', 'hug'], (props, _children, card) =>
     card.identityDisplay ? (
       <span
         data-worktree-card-branch-slot=""
-        className="group/branch @container/branch min-w-0 flex-1 not-first:-ml-1.5"
+        className={cn(
+          'min-w-0',
+          // Hugging, the label is as wide as its text and shortens first. Under 24px it wraps out of sight.
+          props.hug === true
+            ? 'flex h-4 shrink-[1000000000] flex-wrap content-start items-center gap-y-1 overflow-clip before:h-4 *:max-w-max *:flex-[1_1_24px]'
+            : 'group/branch @container/branch flex-1 not-first:-ml-1.5'
+        )}
       >
         <span className="block min-w-0 group-not-first/branch:pl-1.5 group-first/branch:@max-[32px]/branch:hidden group-not-first/branch:@max-[38px]/branch:hidden">
           {sidebarLabel(card.identityDisplay, props.tooltip)}
