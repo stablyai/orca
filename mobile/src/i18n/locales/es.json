@@ -3352,6 +3352,11 @@
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
       "readFailed": "No se pudieron cargar los bots de {{host}}.",
       "invites": "Invitaciones",
+      "listedElsewhere": "Se muestran aparte: {{names}}",
+      "pinPlace": "Fijado, {{position}} de {{count}}",
+      "pinnedOne": "{{name}} fijado",
+      "pinsNotSaved": "No se pudieron guardar los elementos fijados",
+      "unpinnedOne": "{{name}} desanclado",
       "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan.",
       "allBots": "Todos los bots"
     },
@@ -3569,6 +3574,7 @@
       "unchecked": "No se pudieron comprobar los cambios",
       "ignoredNamesMore": "{{names}} y más",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "El script de archivado no se ejecutará: está en el orca.yaml del checkout, pero la raíz del proyecto no tiene orca.yaml.",
       "ignoredUnchecked": "No se pudieron comprobar todos los archivos ignorados",
       "removeTitle": "Quitar espacio de trabajo",
       "removeFolderMessage": "¿Quitar \"{{name}}\" de Orca? La carpeta se conserva en el disco."
@@ -3591,7 +3597,8 @@
       "status": "Estado",
       "handOff": "Delegar",
       "handOffToAgent": "A un agente",
-      "handOffToBot": "A un bot"
+      "handOffToBot": "A un bot",
+      "workspaceKept": "Se conservó \"{{name}}\""
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Checks: fallidos",
@@ -3706,7 +3713,9 @@
       "removeHostFailed": "No se pudo eliminar el host. Inténtalo de nuevo."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Error al confiar en el script de archivado."
+      "trustArchiveScriptFailed": "Error al confiar en el script de archivado.",
+      "keptUnconfirmed": "No se pudo verificar con Git, así que Orca conservó el espacio de trabajo.",
+      "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo."
     }
   },
   "navigation": {

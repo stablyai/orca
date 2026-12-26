@@ -20334,7 +20334,6 @@
           "2faecab10b": "立即运行",
           "13118faadf": "未知项目",
           "73f630b49d": "取消",
-          "1e2e41392f": "不要再问",
           "19a6e30eae": "刷新自动化",
           "77c2778945": "自动化",
           "e1bf9b1512": "工作区不可用",
@@ -20357,8 +20356,6 @@
           "2430fecf53": "选择运行位置并在保存前输入提示",
           "376631ef2b": "恢复",
           "b457436d6a": "暂停",
-          "8500baacb4": "外部来源",
-          "36f71740a7": "选定的工作区",
           "cd8397cc32": "每次运行新工作区",
           "paused": "已暂停",
           "missingWorkspace": "缺少工作区",
@@ -20376,8 +20373,8 @@
           "rowActions": "自动化操作",
           "tableLastRun": "最后一次运行",
           "ownerChanged": "此自动化已切换主机，请刷新后重试",
-          "deleteAutomationDescription": "删除 <name/> 及其运行历史。不会删除之前运行创建的工作区",
-          "deleteExternalAutomationDescription": "从 <host/> 上的 <provider/> 中删除 <name/>",
+          "deleteAutomationDescription": "其运行历史也会被删除。工作区会保留。",
+          "deleteExternalAutomationDescription": "来自 {{host}} 上的 {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "预估 {{cost}} · {{tokens}} token",
           "setupSkippedChanged": "设置未运行：此次运行分支中的 orca.yaml 设置命令与保存此自动化时批准的命令不同，请重新保存此自动化以审查当前命令",
           "runUsageSummaryTokens_one": "预估 {{cost}} · {{tokens}} 个 Token"
@@ -28070,7 +28067,8 @@
     "delete": "删除",
     "close": "关闭",
     "save": "保存",
-    "undo": "撤销"
+    "undo": "撤销",
+    "deleteNamed": "删除“{{name}}”？"
   },
   "fileExplorer": {
     "root": {
@@ -33485,7 +33483,7 @@
       "resumeShort": "恢复",
       "deleting": "正在删除…",
       "deleteFailed": "无法删除 {{name}}",
-      "deleteDescription": "删除 <name/> 及其运行历史",
+      "deleteDescription": "其运行历史也会被删除。",
       "nextAt": "下次 {{time}}"
     },
     "host": {
