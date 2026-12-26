@@ -1,12 +1,9 @@
 import { expect, it, vi } from 'vitest'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readChatRecords } from './chat-records'
 import { findAntigravityTranscriptSource } from '../../antigravity/transcripts/antigravity-transcript-source-discovery'
 import { collectAgentWindowUsage } from './agent-window-usage'
 
-vi.mock(
-  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
-  () => ({ readAgentSessionRecordStore: vi.fn() })
-)
+vi.mock('./chat-records', () => ({ readChatRecords: vi.fn() }))
 vi.mock('../../antigravity/transcripts/antigravity-transcript-source-discovery', () => ({
   findAntigravityTranscriptSource: vi.fn()
 }))
@@ -22,13 +19,13 @@ const clients = { claudeUsage: null, codexUsage: null }
 
 function chatWithConversations(...ids: string[]): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only the record's chain.
-  vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+  vi.mocked(readChatRecords).mockReturnValue({
     getRecord: () => ({
       sessionId: 'chat-1',
       provider: 'antigravity',
       providerHandleChain: ids.map((nativeId) => ({ handle: { nativeId } }))
     })
-  } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+  } as unknown as ReturnType<typeof readChatRecords>)
 }
 
 it('asks to retry when a transcript could not be read, but not when it does not exist', async () => {

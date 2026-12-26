@@ -1,25 +1,22 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { readChatRecords } from './chat-records'
 import { collectAgentWindowUsage } from './agent-window-usage'
 import { readAntigravityWindowUsage } from './antigravity-transcript-usage'
 
-vi.mock(
-  '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
-  () => ({ readAgentSessionRecordStore: vi.fn() })
-)
+vi.mock('./chat-records', () => ({ readChatRecords: vi.fn() }))
 vi.mock('./antigravity-transcript-usage', () => ({ readAntigravityWindowUsage: vi.fn() }))
 
 afterEach(() => vi.useRealTimers())
 
 it('waits out the open second so its steps count, then ends before the next one', async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only the record's chain.
-  vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+  vi.mocked(readChatRecords).mockReturnValue({
     getRecord: () => ({
       sessionId: 'chat-1',
       provider: 'antigravity',
       providerHandleChain: [{ handle: { nativeId: 'conversation-1' } }]
     })
-  } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+  } as unknown as ReturnType<typeof readChatRecords>)
   vi.mocked(readAntigravityWindowUsage).mockResolvedValue(null)
   const before = Date.UTC(2026, 0, 1, 0, 0, 10, 600)
   vi.useFakeTimers({ now: before })
