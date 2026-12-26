@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { sessionStartStore } from './client'
 
 export type Measurement = { actual?: string | null; reason?: 'old_cli' | 'account_unreported' }

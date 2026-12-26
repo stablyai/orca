@@ -2,7 +2,7 @@ import type Database from '../../../sqlite/sync-database'
 import { recordSystemMailWithdrawal } from '../writing/mail-withdrawal-receipts'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { waitsForChatAccount } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { waitsForChatAccount } from '#shared/agent-session/failures/agent-session-failure'
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   AgentSessionQueuedMessageMoveResult,

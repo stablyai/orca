@@ -3,16 +3,13 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { getRendererAppPlatform } from '../../../../app-shell/platform/renderer-app-platform'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { normalizeAgentProviderSession } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { CodexAccountSelectionTarget } from '../../../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import {
   isClaudePaneOnAccount,
   resolveClaudePaneFolder
-} from '../../../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+} from '#shared/agent-accounts/claude/claude-pane-account-folder'
 import { resolveAgentAccountRestartResumeStartup } from '../agent-account-restart-startup'
 import {
   getCodexAccountSwitchLaneMatcher,

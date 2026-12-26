@@ -1,1 +1,1 @@
-export { manualAccountMovesEnabled } from '../../../shared/agent-accounts/manual-account-moves'
+export { manualAccountMovesEnabled } from '#shared/agent-accounts/manual-account-moves'

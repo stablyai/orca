@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import {
   findClaudeWslSwitchSessions,
   queuedClaudeWslRestartsOnAccount

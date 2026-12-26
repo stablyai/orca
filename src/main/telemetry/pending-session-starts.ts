@@ -1,7 +1,7 @@
 import type { Measurement } from './session-account-measurement'
 import { createHash } from 'node:crypto'
 import type { sessionStartStore } from './client'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 type Event = EventProps<'existing_session_started'>
 type Turn = Event['first_turn']
 export type Observation = {
