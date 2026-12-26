@@ -285,6 +285,10 @@ export function isHeldAgentPromptDraft(
   if (pastedLines !== undefined) {
     const shownLines = Number(pastedLines)
     const rawLines = countAgentTuiInputLines(expected)
+    // Why: Cursor keeps trailing newlines, so a lower count is another paste.
+    if (agent === 'cursor') {
+      return shownLines === rawLines
+    }
     const trimmedLines = countAgentTuiInputLines(expected.replace(/\n+$/, ''))
     return shownLines >= trimmedLines && shownLines <= rawLines
   }
