@@ -79,6 +79,7 @@ export type AgentCatalogRowProps = {
 }
 
 export type AgentCatalogRowViewProps = AgentCatalogRowProps & {
+  cliSetupGuide?: React.ReactNode
   expanded: boolean
   onExpandedChange: (expanded: boolean) => void
 }
@@ -110,6 +111,7 @@ export function AgentCatalogRow({
   reserveOpensAsSlot = false,
   chatRuntime,
   cliUpdate,
+  cliSetupGuide,
   expanded: cmdOpen,
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
@@ -188,6 +190,7 @@ export function AgentCatalogRow({
             >
               {label}
             </button>
+            {cliSetupGuide}
             {permissionChoice?.source === 'agent' && (
               <button
                 type="button"
@@ -292,9 +295,7 @@ export function AgentCatalogRow({
                   onClick={openAppHttpLinkFromAnchor}
                   rel="noopener noreferrer"
                 >
-                  {isDetected
-                    ? t('auto.components.settings.AgentsPane.fe4d630c94', 'Docs')
-                    : t('auto.components.settings.AgentsPane.f95b5c79b8', 'Install')}
+                  {t('auto.components.settings.AgentsPane.fe4d630c94', 'Docs')}
                   <ExternalLink className="ml-auto size-3" />
                 </a>
               </DropdownMenuItem>
