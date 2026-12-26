@@ -2,6 +2,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LocalBaseBranchSyncResult } from '../../../../../../shared/worktree/base-refs/local-base-branch-sync'
+import { sleep } from '#shared/timers/sleep'
 
 /** Where one Sync operation runs: the created workspace on its host, and its repo. */
 export type SyncCallTarget = {
@@ -22,17 +23,13 @@ export function operationParams(ctx: SyncCallTarget, operationId: string) {
   }
 }
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
-
 /** After a lost reply: ask the host how the operation ended, a bounded number of times. */
 export async function settleLostSync(
   ctx: SyncCallTarget,
   operationId: string
 ): Promise<LocalBaseBranchSyncResult> {
   for (const wait of STATUS_CHECK_DELAYS_MS) {
-    await delay(wait)
+    await sleep(wait)
     const status = await callRuntimeRpc(
       ctx.runtimeTarget,
       'git.localBaseBranchSyncStatus',

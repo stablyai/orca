@@ -140,7 +140,7 @@ export function createRuntimeAutomationService(input: {
         runtime.getAcceptedAgentReply(paneKey, leadTurnKey),
       subscribeStatusChanges: (listener) => runtime.subscribeAgentStatusRowChanges(listener),
       awaitLimitSwitch: (paneKey, turnEndedAt) =>
-        runtime.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
+        runtime.parts.usageLimits.terminalUsageLimit.awaitLimitSwitch(paneKey, turnEndedAt),
       agentCommandsForRun: (run) =>
         automationAgentCommands(
           store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId

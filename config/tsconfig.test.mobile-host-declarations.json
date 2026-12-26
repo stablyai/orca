@@ -18,7 +18,7 @@
     "../src/main/runtime/integrations/github/runtime-github-repository-query-commands.ts",
     "../src/main/runtime/rpc/methods/source-control/github/github-repo-work-item-methods.ts",
     "../src/main/runtime/orca-runtime.ts",
-    "../src/main/runtime/construction/runtime-store-contract.ts",
+    "../src/main/runtime/construction/test-context/runtime-store-partial-fixture.ts",
     "../src/main/runtime/rpc/core.ts",
     "../src/main/runtime/rpc/server/runtime-rpc.ts",
     "../src/main/runtime/rpc/methods/host-management/status.ts",

@@ -16,6 +16,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.setMode',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: GrabSetMode,
     handler: async (params, { runtime, signal }) => runtime.browserGrabSetMode(params, signal)
   }),
@@ -23,6 +24,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.await',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: GrabAwait,
     handler: async (params, { runtime, signal }) => runtime.browserGrabAwait(params, signal)
   }),
@@ -30,6 +32,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: GrabCancel,
     handler: async (params, { runtime }) => runtime.browserGrabCancel(params)
   }),
@@ -37,6 +40,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.pickedPresent',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: GrabPickedPresent,
     handler: async (params, { runtime }) => runtime.browserGrabPickedPresent(params)
   }),
@@ -44,6 +48,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.captureSelection',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: GrabCaptureSelection,
     handler: async (params, { runtime }) => runtime.browserGrabCaptureSelection(params)
   }),
@@ -51,6 +56,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.extractHover',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: BrowserTarget,
     handler: async (params, { runtime }) => runtime.browserGrabExtractHover(params)
   }),
@@ -58,6 +64,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.navigate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: GrabNavigate,
     handler: async (params, { runtime }) => runtime.browserGrabNavigate(params)
   }),
@@ -65,6 +72,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.viewportBridge',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: GrabViewportBridge,
     handler: async (params, { runtime }) => runtime.browserGrabViewportBridge(params)
   }),
@@ -72,6 +80,7 @@ export const BROWSER_GRAB_METHODS = [
     name: 'browser.grab.watch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: BrowserTarget,
     handler: async (params, { runtime, signal }, emit) =>
       runtime.browserGrabWatch(params, emit, signal)

@@ -69,7 +69,7 @@ export async function acquireOwner(
   if (!spawnToken) {
     throw new Error('agent_session_ownership_unknown')
   }
-  const observation = chatStart(record)
+  const observation = chatStart(record, input.targetAccount)
   try {
     try {
       await input.onAcquiring?.()

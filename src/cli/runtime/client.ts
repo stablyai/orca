@@ -309,7 +309,8 @@ export class RuntimeClient {
     }
     reenterPackagedElectron()
     return (await loadOpenLocalOrca())(
-      () => this.getCliStatus(),
+      // openLocalOrca polls, so a hung app must not hold each read for the full status limit.
+      () => getCliStatus(this.userDataPath, 1_000),
       (options) => this.call<{ requested: boolean }>('desktop.openWindowInBackground', {}, options),
       timeoutMs
     )

@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -10,9 +11,14 @@ import {
   worktreeIdsEqual
 } from '../../../../shared/worktree/id'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import {
+  areWorktreePathsEqual,
+  isWorktreePathDescendant
+} from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { mayWorktreeWorkStartDistro } from '../../../git/worktrees/catalog/worktree-list-from-records'
+import { localWorktreePathPresence } from '../../../workspaces/catalog/local-worktree-path-presence'
 import { listRegisteredWorktreeGraph } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import { presence } from '../../../workspaces/cleanup/chat-history/folder-presence'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
@@ -44,6 +50,23 @@ export async function isLocalWorktreeProvenRemoved(
 ): Promise<boolean> {
   const proof = await withTimeoutResult(proveRemoved(store, worktreeId), PROOF_TIMEOUT_MS)
   return proof.ok && proof.value
+}
+
+/** An unforced delete may finish though the scan already dropped the row; a missing parent folder may be an unplugged drive. */
+export async function canFinishDeleteWithoutRow(
+  store: RemovedWorktreeStore,
+  worktreeId: string,
+  hostId: ExecutionHostId,
+  registeredWorktrees: readonly Pick<GitWorktreeInfo, 'path'>[]
+): Promise<boolean> {
+  const parsed = splitWorktreeId(worktreeId)
+  return (
+    parsed !== null &&
+    hostId === LOCAL_EXECUTION_HOST_ID &&
+    !registeredWorktrees.some(({ path }) => isWorktreePathDescendant(path, parsed.worktreePath)) &&
+    (await isLocalWorktreeProvenRemoved(store, worktreeId)) &&
+    (await localWorktreePathPresence(dirname(parsed.worktreePath))) === 'directory'
+  )
 }
 
 async function proveRemoved(store: RemovedWorktreeStore, worktreeId: string): Promise<boolean> {
