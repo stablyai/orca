@@ -14,6 +14,7 @@ import {
   setMainWindowOpener
 } from './startup/main-window/main-window-actions'
 import { openMainWindow } from './startup/main-window/lazy-open-main-window'
+import { checkMacWindowReopen } from './startup/quit/mac-window-reopen'
 import { mainProcessState as state } from './startup/main-process-state'
 import { mainWindow } from './window/app-window-registry'
 import { sendToMainWindow } from './window/app-window-routing'
@@ -125,6 +126,11 @@ function requestDesktopActivation(argv: readonly string[] = [], origin?: MacOpen
     return
   }
   if (takeOpenForDesktopApp(origin)) {
+    return
+  }
+  const plainReopen =
+    origin === 'activate' || (!origin && argv.length === 1 && argv[0] === process.execPath)
+  if (plainReopen && checkMacWindowReopen()) {
     return
   }
   state.desktopActivationGate?.requestActivation({
