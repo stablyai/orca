@@ -224,6 +224,7 @@ export const groupReveal = defineFixture({
         timestamp: true,
         status: true
       },
+      showMessagePreview: true,
       hideSleepingWorkers: false
     },
     folderWorkspaces: [...sidebarBots, council].map((owner) =>

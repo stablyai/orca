@@ -1,5 +1,13 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import {
+  FunnelX,
+  GitBranch,
+  MessageSquareText,
+  Moon,
+  Pause,
+  SquareArrowOutUpRight,
+  Users
+} from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   DropdownMenuItem,
@@ -147,6 +155,12 @@ export function BotSidebarOptionsMenu({
           />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
+      <FilterToggleRow
+        icon={<MessageSquareText className="size-3.5" />}
+        label={t('bots.options.showMessagePreview', 'Show message preview')}
+        checked={view.showMessagePreview}
+        onChange={(showMessagePreview) => setView({ showMessagePreview })}
+      />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow

@@ -67,6 +67,8 @@ export type BotSidebarRowProps = {
   line: React.ReactNode
   /** At the end of the second line, such as new suggestions. */
   lineEnd?: React.ReactNode
+  /** Single-line layout when message previews are hidden. */
+  compact?: boolean
   /** What the workspaces folded under it do, which its corner shows too. */
   foldedStatus?: 'permission' | 'working' | null
   /** Set for a row that folds. */
@@ -142,6 +144,7 @@ export function BotSidebarRow({
   needsYou = null,
   line,
   lineEnd = null,
+  compact = false,
   foldedStatus = null,
   fold = null,
   hoverDetails,
@@ -192,8 +195,8 @@ export function BotSidebarRow({
           className={cn(
             BOT_SIDEBAR_ROW_CLASS_NAME,
             BOT_ROW_END_CLASS_NAME.card,
-            // Two lines' height, so a bot with no activity yet doesn't grow on its first.
-            'min-h-12',
+            // Two lines' height when previews are on, so a bot with no activity yet doesn't grow on its first.
+            !compact && 'min-h-12',
             isWindowMarker
               ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
               : !isActive && 'worktree-sidebar-card-hover',
