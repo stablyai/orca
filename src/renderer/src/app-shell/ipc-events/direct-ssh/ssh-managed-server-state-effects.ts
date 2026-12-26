@@ -182,8 +182,8 @@ async function loadManagedServerCatalogs(targetId: string, load: CatalogLoad): P
       serverByUnmovedSshHost: holdsUnmoved
         ? { ...otherServers, [targetId]: environmentId }
         : otherServers,
-      // Every row went, also ones no move took, until startup reads the list again.
-      ...(movedRepoIds ? {} : { startupLocalProjectsRead: false }),
+      // Rows no move took can go too, until startup reads the list again.
+      startupLocalProjectsRead: false,
       ...(lastVisitedAtByWorktreeId === state.lastVisitedAtByWorktreeId
         ? {}
         : { lastVisitedAtByWorktreeId })

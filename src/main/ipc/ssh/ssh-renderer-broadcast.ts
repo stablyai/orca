@@ -18,6 +18,7 @@ import {
   clearSshHostServerStatus,
   getSshHostServerStatus
 } from '../../ssh/host-server/ssh-host-server-status'
+import { isOrcadDeltaMoveRunning } from '../../managed-server/migration/cutover/orcad-delta-moves-running'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
   connectionManager,
@@ -54,7 +55,9 @@ function withSshRemotePlatform(targetId: string, state: SshConnectionState): Ssh
     providerEpoch: authority.providerEpoch,
     connectionGeneration: authority.connectionGeneration,
     ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {}),
-    ...(fence?.sourceChangedAt ? { unmovedProjectsServerId: fence.environmentId } : {})
+    ...(fence && (fence.sourceChangedAt || isOrcadDeltaMoveRunning(targetId))
+      ? { unmovedProjectsServerId: fence.environmentId }
+      : {})
   }
 }
 
@@ -72,10 +75,6 @@ function withUnshownMovedEdits(status: SshManagedServerStatus): SshManagedServer
 /** Unlinking clears managed status and republishes to invalidate cached worktree scans without reconnecting. */
 export function clearPublishedManagedServer(targetId: string): void {
   clearSshHostServerStatus(targetId)
-  republishSshState(targetId)
-}
-
-export function republishSshState(targetId: string): void {
   const state = connectionManager?.getState(targetId)
   if (state) {
     broadcastSshState(targetId, state)
