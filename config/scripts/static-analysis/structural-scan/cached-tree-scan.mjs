@@ -160,10 +160,10 @@ export function scanTreeCached(root) {
   }
   const cacheable = missing.filter((file) => files.get(file))
   if (cacheable.length > 0) {
-    // A file edited during the scan was not read at the content its key names.
-    const edited = new Set(listUnindexedFiles(root))
+    // An edit or checkout during the scan means a file was not read at the content its key names.
+    const scanned = listScannedFiles(root)
     for (const file of cacheable) {
-      if (!edited.has(file)) {
+      if (scanned.get(file) === files.get(file)) {
         cache.set(files.get(file), found.get(file))
       }
     }
