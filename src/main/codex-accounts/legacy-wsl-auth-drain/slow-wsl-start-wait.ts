@@ -17,6 +17,8 @@ import type { PaneStartWatch } from './pane-start-watch'
 
 // With the inspect's own 5 s, 45 s. The slow starts reported in #53572 take about 30 s per wsl.exe.
 const WAIT_MS = 40_000
+// A call that WSL refuses at once is not booting it.
+const FAILED_AT_ONCE_MS = 1_000
 const WSL_ANSWERED = 'ORCA_WSL_ANSWERED'
 /** The look in the home the drain uses; $4: that home. */
 const LOOK_SCRIPT = `HOME="$4"; echo ${WSL_ANSWERED}${LEGACY_WSL_AUTH_LOOK_SCRIPT}`
@@ -49,6 +51,7 @@ export async function waitForSlowWslStart(args: {
       if (timeoutMs <= 0) {
         throw args.error
       }
+      const askedAt = performance.now()
       const result = await runWslProcess({
         distro: args.distro,
         loginPath: 'none',
@@ -61,7 +64,10 @@ export async function waitForSlowWslStart(args: {
       const lines = result?.stdout.split(/\r?\n/) ?? []
       if (lines.includes(WSL_ANSWERED)) {
         noteWslAnswered(args.distro)
-      } else if (signal.aborted || result?.timedOut) {
+      } else if (
+        (signal.aborted || result?.timedOut) &&
+        performance.now() - askedAt > FAILED_AT_ONCE_MS
+      ) {
         noteKilledWslBoot(args.distro, true)
       }
       signal.throwIfAborted()

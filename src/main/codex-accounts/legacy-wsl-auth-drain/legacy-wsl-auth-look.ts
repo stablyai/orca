@@ -66,6 +66,9 @@ export async function lookForLegacyWslAuth(distro: string): Promise<LegacyWslAut
     })
     await warmCodexPaneAccounts()
     const lines = stdout.split(/\r?\n/)
+    if (lines.includes(NO_SIGN_IN) || lines.includes(SOMETHING_LEFT)) {
+      noteWslAnswered(distro)
+    }
     if (
       lines.includes(SOMETHING_LEFT) ||
       hasRecordedLegacyWslCodexPane(getCodexSelectionLaneKey({ runtime: 'wsl', wslDistro: distro }))
@@ -73,9 +76,6 @@ export async function lookForLegacyWslAuth(distro: string): Promise<LegacyWslAut
       return 'left'
     }
     const answered = code === 0 && !timedOut && !outputTruncated
-    if (answered) {
-      noteWslAnswered(distro)
-    }
     return answered && lines.includes(NO_SIGN_IN) ? 'free' : 'unknown'
   } catch {
     return 'unknown'

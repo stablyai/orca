@@ -37,7 +37,6 @@ vi.mock('../../host/full-window-broadcast-port', async (original) => ({
 
 const { waitForSlowWslStart } = await import('./slow-wsl-start-wait')
 const { watchPaneStart } = await import('./pane-start-watch')
-const { wslBootKilledForLaunch } = await import('./killed-wsl-boot')
 const { LegacyWslInspectNotStartedError } =
   await import('./legacy-wsl-runtime-auth-inspect-outcome')
 const { fenceExitClosedPane } =
@@ -350,5 +349,4 @@ it.each(ends)('ends wsl.exe and refuses the start when %s', async (when, end, re
   end(worktreeId)
   await expect(waiting).rejects.toThrow(reason)
   expect(ended).toBe(true)
-  expect(wslBootKilledForLaunch('d')).toBe(true)
 })

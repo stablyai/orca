@@ -107,7 +107,11 @@ export class LegacyWslAuthDrains {
           import('../../legacy-wsl-auth-drain/legacy-wsl-runtime-auth-inspect-outcome')
         ])
       // Someone else's drain may still be moving the login that was not in its old place.
-      await runningLegacyWslRuntimeAuthDrain(failed.distro)?.then(
+      const running = runningLegacyWslRuntimeAuthDrain(distro)
+      if (!running) {
+        noteLegacyWslAuthDrainOutcome(distro.trim().toLowerCase(), 'nothing')
+      }
+      await running?.then(
         (status) => {
           drainNeeded = status === 'unknown'
         },
@@ -118,7 +122,6 @@ export class LegacyWslAuthDrains {
     }
     failed.watch.signal.throwIfAborted()
     if (!drainNeeded) {
-      noteLegacyWslAuthDrainOutcome(distro.trim().toLowerCase(), 'nothing')
       return
     }
     const homes = (): unknown => [failed.codexHome?.(), this.accountHomeKeys(distro)]
