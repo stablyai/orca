@@ -13,7 +13,7 @@ import type { HiddenTerminalPrewarm } from '../controller/terminal-pane-types'
 import {
   shouldMountBackgroundWorktreeTab,
   withUnadmittedMountTabIds
-} from '../../terminal/workspace-mounting/background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'
@@ -194,10 +194,6 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     })
   }, [activeTerminalTabId, hiddenTerminalPrewarm, prewarmTabIds, worktreeId])
 
-  if (!worktreePath) {
-    return null
-  }
-
   return (
     <>
       {terminalTabs.map((terminalTab) => {
@@ -217,6 +213,9 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
               <TerminalRestoringPlaceholder />
             </RetainedPaneHost>
           ) : null
+        }
+        if (!worktreePath) {
+          return null
         }
         const isActive = Boolean(isVisible && assignment?.groupId === activeGroupId)
         const activityTerminalPortal = findActivityTerminalPortal(activityTerminalPortals, {

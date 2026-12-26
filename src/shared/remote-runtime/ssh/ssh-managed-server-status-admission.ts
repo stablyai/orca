@@ -2,6 +2,7 @@
 import type {
   SshManagedServerLinkedProject,
   SshManagedServerNodeDownloadBlocked,
+  SshManagedServerServingNote,
   SshManagedServerStatus,
   SshManagedServerUpdateNote
 } from './ssh-types'
@@ -19,6 +20,61 @@ import {
 import { clampUtf8TextPrefix } from '../../text/utf8-byte-limits'
 import { isNodeDistMirrorAttempt } from '../../node-runtime/node-dist-mirror'
 
+type StatusOf<K extends SshManagedServerStatus['kind']> = Extract<
+  SshManagedServerStatus,
+  { kind: K }
+>
+
+/** One entry per optional field, so a new field without one fails the typecheck, not the window. */
+type FieldAdmissions<T> = {
+  [K in keyof T as undefined extends T[K] ? K : never]-?: (value: unknown) => T[K]
+}
+
+const admitTrue = (value: unknown): true | undefined => (value === true ? true : undefined)
+
+const admitCount = (value: unknown): number | undefined =>
+  isNonNegativeSafeInteger(value) ? value : undefined
+
+const admitDetail = (value: unknown): string | undefined =>
+  typeof value === 'string' && value
+    ? clampUtf8TextPrefix(value, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES)
+    : undefined
+
+const MANAGED_FIELDS: FieldAdmissions<StatusOf<'managed'>> = {
+  update: admitUpdateNote,
+  serving: admitServingNote,
+  linked: admitLinkedProjects,
+  automationsLeftDisabled: admitAutomationIds,
+  // Not passed on: nearly every macOS 15+ host would warn from its first reconnect until a restart.
+  launchSessionEnded: () => undefined
+}
+
+const RELAY_FIELDS: FieldAdmissions<StatusOf<'relay'>> = {
+  detail: admitDetail,
+  code: (value) => (isSshRetainedIdentifier(value) ? value : undefined),
+  terminals: admitCount,
+  terminalsElsewhere: admitTrue,
+  canLeaveBehind: admitTrue,
+  held: admitTrue,
+  contactLost: admitTrue,
+  nodeDownloadBlocked: admitNodeDownloadBlocked,
+  bridged: admitTrue
+}
+
+function admitFields<T extends object>(
+  value: object,
+  admissions: { [K in keyof T]-?: (value: unknown) => T[K] }
+): Partial<T> {
+  const admitted: Partial<T> = {}
+  for (const key in admissions) {
+    const field = admissions[key](Reflect.get(value, key))
+    if (field !== undefined) {
+      admitted[key] = field
+    }
+  }
+  return admitted
+}
+
 // Drop an unknown kind alone so newer-host fields do not discard the whole retained state.
 export function admitSshManagedServerStatus(value: unknown): {
   managedServer?: SshManagedServerStatus
@@ -27,35 +83,10 @@ export function admitSshManagedServerStatus(value: unknown): {
     return {}
   }
   if (value.kind === 'managed' && 'environmentId' in value) {
-    if (!isSshRetainedIdentifier(value.environmentId)) {
-      return {}
-    }
-    const update = admitSshManagedServerUpdateNote('update' in value ? value.update : undefined)
-    const serving =
-      'serving' in value &&
-      value.serving &&
-      typeof value.serving === 'object' &&
-      'state' in value.serving &&
-      value.serving.state === 'unverifiable' &&
-      'detail' in value.serving &&
-      typeof value.serving.detail === 'string'
-        ? {
-            serving: {
-              state: 'unverifiable' as const,
-              detail: clampUtf8TextPrefix(value.serving.detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES)
-            }
-          }
-        : {}
-    const linked = admitSshManagedServerLinkedProjects('linked' in value ? value.linked : undefined)
-    return {
-      managedServer: {
-        kind: 'managed',
-        environmentId: value.environmentId,
-        ...update,
-        ...serving,
-        ...linked
-      }
-    }
+    const { environmentId } = value
+    return isSshRetainedIdentifier(environmentId)
+      ? { managedServer: { kind: 'managed', environmentId, ...admitFields(value, MANAGED_FIELDS) } }
+      : {}
   }
   if (value.kind === 'setting-up' && 'phase' in value) {
     const phase = SSH_MANAGED_SERVER_PHASES.find((entry) => entry === value.phase)
@@ -65,55 +96,50 @@ export function admitSshManagedServerStatus(value: unknown): {
     return {}
   }
   const reason = SSH_MANAGED_SERVER_RELAY_REASONS.find((entry) => entry === value.reason)
-  if (!reason) {
-    return {}
-  }
-  const detail = 'detail' in value && typeof value.detail === 'string' ? value.detail : ''
-  const terminals = 'terminals' in value ? value.terminals : undefined
-  return {
-    managedServer: {
-      kind: 'relay',
-      reason,
-      ...(detail
-        ? { detail: clampUtf8TextPrefix(detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES) }
-        : {}),
-      ...('code' in value && isSshRetainedIdentifier(value.code) ? { code: value.code } : {}),
-      ...(isNonNegativeSafeInteger(terminals) ? { terminals } : {}),
-      ...('terminalsElsewhere' in value && value.terminalsElsewhere === true
-        ? { terminalsElsewhere: true }
-        : {}),
-      ...('canLeaveBehind' in value && value.canLeaveBehind === true
-        ? { canLeaveBehind: true }
-        : {}),
-      ...('held' in value && value.held === true ? { held: true } : {}),
-      ...('contactLost' in value && value.contactLost === true ? { contactLost: true } : {}),
-      ...admitNodeDownloadBlocked(
-        'nodeDownloadBlocked' in value ? value.nodeDownloadBlocked : null
-      ),
-      ...('bridged' in value && value.bridged === true ? { bridged: true } : {})
-    }
-  }
-}
-
-// Unknown mirror state degrades only its note to the plain retry line.
-function admitNodeDownloadBlocked(value: unknown): {
-  nodeDownloadBlocked?: SshManagedServerNodeDownloadBlocked
-} {
-  if (!value || typeof value !== 'object' || !('mirror' in value)) {
-    return {}
-  }
-  return isNodeDistMirrorAttempt(value.mirror)
-    ? { nodeDownloadBlocked: { mirror: value.mirror } }
+  return reason
+    ? { managedServer: { kind: 'relay', reason, ...admitFields(value, RELAY_FIELDS) } }
     : {}
 }
 
-const SSH_MANAGED_SERVER_LINKED_MAX_ENTRIES = 64
+// Unknown mirror state degrades only its note to the plain retry line.
+function admitNodeDownloadBlocked(value: unknown): SshManagedServerNodeDownloadBlocked | undefined {
+  return value &&
+    typeof value === 'object' &&
+    'mirror' in value &&
+    isNodeDistMirrorAttempt(value.mirror)
+    ? { mirror: value.mirror }
+    : undefined
+}
 
-function admitSshManagedServerLinkedProjects(value: unknown): {
-  linked?: SshManagedServerLinkedProject[]
-} {
+function admitServingNote(value: unknown): SshManagedServerServingNote | undefined {
+  return value &&
+    typeof value === 'object' &&
+    'state' in value &&
+    value.state === 'unverifiable' &&
+    'detail' in value &&
+    typeof value.detail === 'string'
+    ? {
+        state: 'unverifiable',
+        detail: clampUtf8TextPrefix(value.detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES)
+      }
+    : undefined
+}
+
+const SSH_MANAGED_SERVER_LINKED_MAX_ENTRIES = 64
+const SSH_MANAGED_SERVER_AUTOMATION_IDS_MAX_ENTRIES = 1024
+
+function admitAutomationIds(value: unknown): string[] | undefined {
+  const ids = Array.isArray(value)
+    ? value
+        .slice(0, SSH_MANAGED_SERVER_AUTOMATION_IDS_MAX_ENTRIES)
+        .filter((id): id is string => isSshRetainedIdentifier(id))
+    : []
+  return ids.length > 0 ? ids : undefined
+}
+
+function admitLinkedProjects(value: unknown): SshManagedServerLinkedProject[] | undefined {
   if (!Array.isArray(value)) {
-    return {}
+    return undefined
   }
   const linked = value
     .slice(0, SSH_MANAGED_SERVER_LINKED_MAX_ENTRIES)
@@ -133,25 +159,15 @@ function admitSshManagedServerLinkedProjects(value: unknown): {
           ]
         : []
     )
-  return linked.length > 0 ? { linked } : {}
+  return linked.length > 0 ? linked : undefined
 }
 
 // Unknown update notes must not hide managed-host identity.
-function admitSshManagedServerUpdateNote(value: unknown): { update?: SshManagedServerUpdateNote } {
+function admitUpdateNote(value: unknown): SshManagedServerUpdateNote | undefined {
   if (!value || typeof value !== 'object' || !('state' in value)) {
-    return {}
+    return undefined
   }
   const state = SSH_MANAGED_SERVER_UPDATE_STATES.find((entry) => entry === value.state)
-  if (!state) {
-    return {}
-  }
-  const detail = 'detail' in value && typeof value.detail === 'string' ? value.detail : ''
-  return {
-    update: {
-      state,
-      ...(detail
-        ? { detail: clampUtf8TextPrefix(detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES) }
-        : {})
-    }
-  }
+  const detail = admitDetail('detail' in value ? value.detail : undefined)
+  return state ? { state, ...(detail ? { detail } : {}) } : undefined
 }

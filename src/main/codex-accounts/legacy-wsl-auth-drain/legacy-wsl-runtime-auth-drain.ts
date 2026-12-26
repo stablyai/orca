@@ -25,8 +25,8 @@ import {
   noteLegacyWslAuthDrainOutcome,
   type LegacyWslAuthDrainOutcome
 } from './legacy-wsl-auth-drain-outcomes'
-
-const DRAIN_MARKER_NAME = 'direct-home-auth-drain-v1.json'
+import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
+import { dropLegacyWslAuthProof } from './legacy-wsl-auth-free-distros'
 
 export type LegacyWslRuntimeAuthDestination = {
   authContents: string
@@ -97,6 +97,9 @@ export function startLegacyWslRuntimeAuthDrain(
       }
     },
     (error: unknown) => {
+      if (!(error instanceof LegacyWslAuthInspectUnavailableError)) {
+        void dropLegacyWslAuthProof(options.distro, 'unknown')
+      }
       noteLegacyWslAuthDrainOutcome(
         key,
         error instanceof LegacyWslAuthInspectUnavailableError ? 'deferred' : 'failed'
@@ -144,23 +147,20 @@ export async function drainLegacyWslRuntimeAuth(
   })
   const note = (outcome: LegacyWslAuthDrainOutcome) =>
     noteLegacyWslAuthDrainOutcome(distroKey, outcome)
-  if (
-    inspection.code === MARKER_PRESENT_EXIT ||
-    inspection.code === LEGACY_HOME_ABSENT_EXIT ||
-    inspection.code === SOURCE_AUTH_ABSENT_EXIT
-  ) {
-    note('nothing')
-  }
   if (inspection.code === MARKER_PRESENT_EXIT) {
+    note('nothing')
     return 'complete'
   }
   if (inspection.code === LEGACY_HOME_ABSENT_EXIT) {
-    if (!options.legacyPanePresent) {
-      return finalizeAbsentLegacyAuth(options.distro, paths)
-    }
-    return 'pending'
+    // Finalizing can still fail, so the outcome is only known afterwards.
+    const status = options.legacyPanePresent
+      ? 'pending'
+      : await finalizeAbsentLegacyAuth(options.distro, paths)
+    note('nothing')
+    return status
   }
   if (inspection.code === SOURCE_AUTH_ABSENT_EXIT) {
+    note('nothing')
     return 'pending'
   }
   if (inspectNeverStarted(inspection)) {
@@ -169,6 +169,7 @@ export async function drainLegacyWslRuntimeAuth(
     )
   }
   assertSuccessfulDrainStep('inspect', inspection)
+  void dropLegacyWslAuthProof(options.distro, 'left')
 
   const payload = inspectPayload(inspection.stdout)
   const inspected = payload === null ? null : parseLegacyRuntimeInspection(payload)

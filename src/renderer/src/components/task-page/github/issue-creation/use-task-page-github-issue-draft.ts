@@ -1,4 +1,4 @@
-import type { TaskPageGitHubCacheReconciliationModel } from '../cache/use-task-page-github-cache-reconciliation'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useState, useMemo, useEffect } from 'react'
 import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
@@ -10,8 +10,12 @@ import {
 import { effectiveIssueSource } from '@/components/github/IssueSourceSelector'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { appStoreActions } from '@/store/actions'
-export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconciliationModel) {
-  const { settings, repos, selectedRepos } = model
+export function useTaskPageGitHubIssueDraft(
+  groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'repoScope'>
+) {
+  const { settings } = groups.taskPage
+  const { repos } = groups.repoCatalog
+  const { selectedRepos } = groups.repoScope
   const [newIssueOpen, setNewIssueOpen] = useState(false)
   const [newIssueTitle, setNewIssueTitle] = useState('')
   const [newIssueBody, setNewIssueBody] = useState('')
@@ -49,13 +53,13 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
   const newIssueRepoLabels = useRepoLabels(
     newIssueOpen ? (newIssueTargetRepo?.path ?? null) : null,
     newIssueOpen ? (newIssueTargetRepo?.id ?? null) : null,
-    // Mounted by the New issue click: a user act (E9).
+    // Mounted by the New issue click, so it may start a stopped WSL distro.
     { target: newIssueOpen ? newIssueRuntimeTarget : null, wakeWslDistro: true }
   )
   const newIssueRepoAssignees = useRepoAssignees(
     newIssueOpen ? (newIssueTargetRepo?.path ?? null) : null,
     newIssueOpen ? (newIssueTargetRepo?.id ?? null) : null,
-    // Mounted by the New issue click: a user act (E9).
+    // Mounted by the New issue click, so it may start a stopped WSL distro.
     { target: newIssueOpen ? newIssueRuntimeTarget : null, wakeWslDistro: true }
   )
 
@@ -109,50 +113,27 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
     setNewIssueDraft,
     clearNewIssueDraft
   ])
-  const nextModel = model as typeof model & {
-    newIssueOpen: typeof newIssueOpen
-    setNewIssueOpen: typeof setNewIssueOpen
-    newIssueTitle: typeof newIssueTitle
-    setNewIssueTitle: typeof setNewIssueTitle
-    newIssueBody: typeof newIssueBody
-    setNewIssueBody: typeof setNewIssueBody
-    newIssueLabels: typeof newIssueLabels
-    setNewIssueLabels: typeof setNewIssueLabels
-    newIssueAssignees: typeof newIssueAssignees
-    setNewIssueAssignees: typeof setNewIssueAssignees
-    newIssueSubmitting: typeof newIssueSubmitting
-    setNewIssueSubmitting: typeof setNewIssueSubmitting
-    newIssueRepoId: typeof newIssueRepoId
-    setNewIssueRepoId: typeof setNewIssueRepoId
-    setNewIssueDraft: typeof setNewIssueDraft
-    clearNewIssueDraft: typeof clearNewIssueDraft
-    newIssueTargetRepo: typeof newIssueTargetRepo
-    newIssueSourceContext: typeof newIssueSourceContext
-    newIssueRuntimeTarget: typeof newIssueRuntimeTarget
-    newIssueRepoLabels: typeof newIssueRepoLabels
-    newIssueRepoAssignees: typeof newIssueRepoAssignees
+  return {
+    newIssueOpen,
+    setNewIssueOpen,
+    newIssueTitle,
+    setNewIssueTitle,
+    newIssueBody,
+    setNewIssueBody,
+    newIssueLabels,
+    setNewIssueLabels,
+    newIssueAssignees,
+    setNewIssueAssignees,
+    newIssueSubmitting,
+    setNewIssueSubmitting,
+    newIssueRepoId,
+    setNewIssueRepoId,
+    setNewIssueDraft,
+    clearNewIssueDraft,
+    newIssueTargetRepo,
+    newIssueSourceContext,
+    newIssueRuntimeTarget,
+    newIssueRepoLabels,
+    newIssueRepoAssignees
   }
-  nextModel.newIssueOpen = newIssueOpen
-  nextModel.setNewIssueOpen = setNewIssueOpen
-  nextModel.newIssueTitle = newIssueTitle
-  nextModel.setNewIssueTitle = setNewIssueTitle
-  nextModel.newIssueBody = newIssueBody
-  nextModel.setNewIssueBody = setNewIssueBody
-  nextModel.newIssueLabels = newIssueLabels
-  nextModel.setNewIssueLabels = setNewIssueLabels
-  nextModel.newIssueAssignees = newIssueAssignees
-  nextModel.setNewIssueAssignees = setNewIssueAssignees
-  nextModel.newIssueSubmitting = newIssueSubmitting
-  nextModel.setNewIssueSubmitting = setNewIssueSubmitting
-  nextModel.newIssueRepoId = newIssueRepoId
-  nextModel.setNewIssueRepoId = setNewIssueRepoId
-  nextModel.setNewIssueDraft = setNewIssueDraft
-  nextModel.clearNewIssueDraft = clearNewIssueDraft
-  nextModel.newIssueTargetRepo = newIssueTargetRepo
-  nextModel.newIssueSourceContext = newIssueSourceContext
-  nextModel.newIssueRuntimeTarget = newIssueRuntimeTarget
-  nextModel.newIssueRepoLabels = newIssueRepoLabels
-  nextModel.newIssueRepoAssignees = newIssueRepoAssignees
-  return nextModel
 }
-export type TaskPageGitHubIssueDraftModel = ReturnType<typeof useTaskPageGitHubIssueDraft>

@@ -4,23 +4,17 @@ import type {
   FileExplorerTreeRefreshOptions,
   FileExplorerTreeRefreshOutcome,
   UseFileExplorerTreeResult
-} from './file-explorer-types'
+} from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerDirLoadTracker,
   trackFileExplorerExpandedRefresh
 } from './file-explorer-dir-load-tracker'
-import { getFileExplorerOperationOwner } from '../navigation/file-explorer-operation-owner'
-import {
-  markOpenedPathAsDirectory,
-  canFollowFolderLink,
-  readFileExplorerDirectory
-} from './file-explorer-directory-listing'
+import { markOpenedPathAsDirectory } from './file-explorer-directory-listing'
 import { fileExplorerDirDepth } from './file-explorer-dir-pages'
 import { useFileExplorerLoadMoreDir } from './use-file-explorer-load-more'
-import { refreshFileExplorerExpandedDirs } from '../watching/file-explorer-expanded-dirs-refresh'
+import { useFileExplorerBoundedRefresh } from './use-file-explorer-bounded-refresh'
 import { createSubtreeMatcher } from '../watching/file-explorer-watcher-reconcile'
 import { markFileExplorerRefreshStaleDirs } from '../watching/file-explorer-stale-dir-cache'
-import { fileExplorerRefreshConcurrency } from '../watching/file-explorer-refresh-concurrency'
 import {
   loadFileExplorerDir,
   type FileExplorerDirLoadOptions
@@ -39,11 +33,9 @@ import {
   foldersToRecheck,
   keepFileExplorerTree,
   type FileExplorerTreeOwner
-} from './file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 
 /** Owns worktree-addressed directory caches and load tokens; display scoping changes traversal rather than cache identity. */
-const FOLLOW_LINK = { followProjectFolderLink: true } as const
-
 export function useFileExplorerTree(
   worktreePath: string | null,
   expanded: Set<string>,
@@ -128,6 +120,18 @@ export function useFileExplorerTree(
 
   const statPath = useFileExplorerStatPath(activeWorktreeId, worktreePath)
 
+  const { refreshDirsBounded, refreshReopenedDirs } = useFileExplorerBoundedRefresh({
+    activeWorktreeId,
+    worktreePath,
+    dirCacheRef,
+    loadingDirPathsRef,
+    staleDirsRef,
+    refreshGenerationRef,
+    dirLoadTracker,
+    setDirCache,
+    updateLoadingDirPaths
+  })
+
   const refreshTree = useCallback(
     async (options?: FileExplorerTreeRefreshOptions): Promise<FileExplorerTreeRefreshOutcome> => {
       if (!worktreePath) {
@@ -173,32 +177,12 @@ export function useFileExplorerTree(
       if (options?.canStartRead?.() === false) {
         return 'superseded'
       }
-      const allDirsCommitted = await refreshFileExplorerExpandedDirs({
-        dirs: recheckedDirs.map((dirPath) => ({
-          dirPath,
-          depth: fileExplorerDirDepth(worktreePath, dirPath)
-        })),
+      const allDirsCommitted = await refreshDirsBounded(
+        recheckedDirs,
         worktreePath,
-        dirLoadTracker,
-        setDirCache,
-        updateLoadingDirPaths,
-        readDirectory: (dirPath) =>
-          readFileExplorerDirectory(activeWorktreeId, worktreePath, dirPath, {
-            paged: dirCacheRef.current[dirPath]?.paged,
-            minEntries: dirCacheRef.current[dirPath]?.children.length,
-            ...(canFollowFolderLink(dirCacheRef.current, dirPath, false) ? FOLLOW_LINK : {})
-          }),
-        maxConcurrentReads: fileExplorerRefreshConcurrency(
-          getFileExplorerOperationOwner(activeWorktreeId)
-        ),
-        onDirCommitted: (dirPath) => {
-          // An older expanded read must not clear a newer collapsed-directory stale mark.
-          if (refreshGenerationRef.current === refreshGeneration) {
-            staleDirsRef.current.delete(dirPath)
-          }
-        },
-        canStartRead: options?.canStartRead
-      })
+        refreshGeneration,
+        { canStartRead: options?.canStartRead }
+      )
       if (!allDirsCommitted || options?.canStartRead?.() === false) {
         return 'superseded'
       }
@@ -207,7 +191,7 @@ export function useFileExplorerTree(
       }
       return skipped ? 'partial' : 'refreshed'
     },
-    [activeWorktreeId, dirLoadTracker, expanded, loadDir, updateLoadingDirPaths, worktreePath]
+    [dirLoadTracker, expanded, loadDir, refreshDirsBounded, worktreePath]
   )
 
   const refreshDir = useCallback(
@@ -301,6 +285,7 @@ export function useFileExplorerTree(
     markPathAsDirectory,
     refreshTree,
     refreshDir,
+    refreshReopenedDirs,
     loadMoreDir,
     isDirStale,
     resetAndLoad,

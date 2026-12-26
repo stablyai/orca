@@ -10,13 +10,13 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { BotConnectorRowFrame } from '@/components/bots/BotConnectorRow'
+import { BotConnectorRowFrame } from '@/components/bots/connectors/BotConnectorRow'
 import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { namesLine } from '@/components/bots/bot-settings-row-states'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { namesLine } from '@/components/bots/settings-view/bot-settings-row-states'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId
@@ -26,8 +26,8 @@ import {
   BOT_AGENTS_LISTING_LINKED_SKILLS,
   type BotOwnSkillsView,
   type BotSkillProjectView
-} from '../../../../../shared/bots/bot-skill-projects'
-import type { BotAgentSkillsFolder } from '../../../../../shared/bots/bot-package'
+} from '../../../../../shared/bots/skills/bot-skill-projects'
+import type { BotAgentSkillsFolder } from '../../../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'

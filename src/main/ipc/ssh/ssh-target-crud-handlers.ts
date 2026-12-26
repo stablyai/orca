@@ -32,7 +32,10 @@ import {
 } from '../../ssh/targets/ssh-target-runtime-ownership'
 import { connectionManager } from './ssh-ipc-context'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
-import { runTargetLifecycle, targetLifecycleInFlight } from './ssh-target-lifecycle-queue'
+import {
+  runTargetLifecycle,
+  targetLifecycleInFlight
+} from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-access/runtime-ssh-target-fingerprint'
 import { removeRegisteredSshTarget } from './ssh-session-teardown'
 import { prepareSshProjectRemoval, type ConfirmedSshProjects } from './ssh-target-project-removal'

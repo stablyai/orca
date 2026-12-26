@@ -78,7 +78,8 @@ export async function sendWebSocketRequest<TResult>(
   params: unknown,
   timeoutMs: number,
   envelope?: RuntimeOrchestrationEnvelope,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -91,7 +92,10 @@ export async function sendWebSocketRequest<TResult>(
       signal,
       clientCapabilitiesFor(method),
       undefined,
-      undefined
+      undefined,
+      undefined,
+      undefined,
+      responseTimeoutMs
     ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {
@@ -107,7 +111,8 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
   validateStatus: (response: RuntimeRpcResponse<RuntimeStatus>) => void,
   envelope?: RuntimeOrchestrationEnvelope,
   requestSelection?: RuntimeRequestSelection,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<TResult>> {
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<TResult>(
@@ -120,7 +125,10 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
       signal,
       clientCapabilitiesFor(method),
       requestSelection,
-      undefined
+      undefined,
+      undefined,
+      undefined,
+      responseTimeoutMs
     ).catch(rejectFirstDial)
     return await readStagedReply(connection, response, timeoutMs, signal)
   } catch (error) {

@@ -1,21 +1,22 @@
 // The bots DB worker: every bot SQLite store's SQL runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
 import { parentPort } from 'node:worker_threads'
-import { BotItemError } from '../bot-item-error'
-import { callBotItemsOp, isBotItemsOp } from '../bot-items-ops'
-import { BotItemsStore } from '../bot-items-store'
-import { callBotWorkOp, isBotWorkOp } from '../bot-work-ops'
+import { BotItemError } from '../items/bot-item-error'
+import { callBotItemsOp, isBotItemsOp } from '../items/bot-items-ops'
+import { BotItemsStore } from '../items/bot-items-store'
+import { callBotWorkOp, isBotWorkOp } from '../work/bot-work-ops'
 import {
   BOT_WORK_CLOSED_RETENTION_MS,
   BOT_WORK_PRUNE_BATCH_LIMIT,
   BotWorkStore
-} from '../bot-work-store'
+} from '../work/bot-work-store'
 import type {
   BotsDbStoreName,
   BotsDbWorkerRequest,
   BotsDbWorkerResponse
 } from './bots-db-worker-protocol'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-bots-db')
 
@@ -124,7 +125,7 @@ export function handleBotsDbRequest(
     return {
       id: request.id,
       ok: false,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }

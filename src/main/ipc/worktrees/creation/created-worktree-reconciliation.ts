@@ -1,3 +1,8 @@
+import { realpath } from 'node:fs/promises'
+import {
+  canonicalizeLocalPath,
+  withDeadline
+} from '../../../git/worktrees/catalog/created-worktree-disk-probe'
 import { describeCreatedWorktree } from '../../../git/worktrees/catalog/worktree-listing'
 import { listWorktreesSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
 // Import directly because suites mock the worktree barrel wholesale.
@@ -20,6 +25,31 @@ export function findCreatedWorktree<T extends { path: string; branch?: string }>
   }
 
   return worktrees.find((worktree) => worktree.branch === `refs/heads/${branchName}`)
+}
+
+const PHYSICAL_PATH_LOOKUP_MS = 1_000
+
+/** Git lists the physical checkout; the create request may keep the symlinked spelling. */
+async function findCreatedWorktreeByPhysicalPath(
+  worktrees: readonly GitWorktreeInfo[],
+  requestedPath: string
+): Promise<GitWorktreeInfo | undefined> {
+  const deadline = Date.now() + PHYSICAL_PATH_LOOKUP_MS
+  try {
+    const physicalPath = await withDeadline(realpath(requestedPath), PHYSICAL_PATH_LOOKUP_MS)
+    for (const worktree of worktrees) {
+      const listedPath = await withDeadline(
+        canonicalizeLocalPath(worktree.path),
+        deadline - Date.now()
+      )
+      if (areWorktreePathsEqual(listedPath, physicalPath)) {
+        return worktree
+      }
+    }
+  } catch {
+    // An unresolvable request or a hung mount leaves the create unverified.
+  }
+  return undefined
 }
 
 export type CreatedWorktreeResolution = {
@@ -70,7 +100,9 @@ export async function resolveCreatedWorktree(
       ...options,
       timeout: options?.timeout ?? remainingMs
     })
-    const created = findCreatedWorktree(worktrees, worktreePath, branchName)
+    const created =
+      findCreatedWorktree(worktrees, worktreePath, branchName) ??
+      (await findCreatedWorktreeByPhysicalPath(worktrees, worktreePath))
     if (created) {
       return { created, worktrees, listingComplete: true }
     }
