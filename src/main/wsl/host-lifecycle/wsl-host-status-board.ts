@@ -2,9 +2,13 @@
 import { clearRuntimeEnvironmentContactLoss } from '../../ipc/runtime-environments/status/runtime-environment-contact-loss'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
+const isStarting = ({ state }: WslHostStatus): boolean =>
+  state === 'connecting' || state === 'reconnecting'
+
 export class WslHostStatusBoard {
   private readonly statuses = new Map<string, WslHostStatus>()
   private readonly userStarts = new Set<string>()
+  private readonly failedUserStarts = new Set<string>()
   private readonly listeners = new Set<() => void>()
 
   constructor(private readonly publish: (status: WslHostStatus) => void) {}
@@ -26,17 +30,24 @@ export class WslHostStatusBoard {
 
   /** Runs a person's connect, whose progress every window shows as a start when the distro was stopped. */
   async duringUserStart(environmentId: string, connect: () => Promise<void>): Promise<void> {
-    if (this.get(environmentId)?.state !== 'distro-stopped') {
+    const before = this.get(environmentId)
+    if (before?.state !== 'distro-stopped' && !before?.startFailedForUser) {
       return connect()
     }
+    this.failedUserStarts.delete(environmentId)
     this.userStarts.add(environmentId)
+    // A connect already running may publish nothing more until it ends.
+    if (isStarting(before)) {
+      this.set({ ...before, startFailedForUser: undefined })
+    }
     try {
       await connect()
     } catch (error) {
-      this.userStarts.delete(environmentId)
+      const stillWanted = this.userStarts.delete(environmentId)
       const status = this.get(environmentId)
-      // A failure that published no status of its own must not leave the start showing.
-      if (status?.startingForUser) {
+      // Now, because its own failed status may come later or not at all.
+      if (stillWanted && status && status.state !== 'ready' && status.state !== 'closed') {
+        this.failedUserStarts.add(environmentId)
         this.set({ ...status, startingForUser: undefined })
       }
       throw error
@@ -45,12 +56,18 @@ export class WslHostStatusBoard {
     }
   }
 
+  /** The user disconnected the host: neither their start nor its failure is news any more. */
+  endUserStart(environmentId: string): void {
+    const started = this.userStarts.delete(environmentId)
+    const failed = this.failedUserStarts.delete(environmentId)
+    const status = this.get(environmentId)
+    if (status && (started || failed)) {
+      this.set({ ...status, startingForUser: undefined, startFailedForUser: undefined })
+    }
+  }
+
   set(update: WslHostStatus): void {
-    const isStarting = update.state === 'connecting' || update.state === 'reconnecting'
-    const status: WslHostStatus =
-      isStarting && this.userStarts.has(update.environmentId)
-        ? { ...update, startingForUser: true }
-        : update
+    const status = this.withUserStart(update)
     // A server that just came up starts clean: checks failed while it was down.
     if (status.state === 'ready' && this.get(status.environmentId)?.state !== 'ready') {
       clearRuntimeEnvironmentContactLoss(status.environmentId)
@@ -60,7 +77,25 @@ export class WslHostStatusBoard {
     this.notify()
   }
 
+  private withUserStart(update: WslHostStatus): WslHostStatus {
+    const id = update.environmentId
+    if (update.state === 'ready' || update.state === 'closed') {
+      this.failedUserStarts.delete(id)
+      return update
+    }
+    if (this.userStarts.has(id)) {
+      if (isStarting(update)) {
+        return { ...update, startingForUser: true }
+      }
+      if (update.state === 'failed') {
+        this.failedUserStarts.add(id)
+      }
+    }
+    return this.failedUserStarts.has(id) ? { ...update, startFailedForUser: true } : update
+  }
+
   delete(environmentId: string): void {
+    this.failedUserStarts.delete(environmentId)
     this.statuses.delete(environmentId)
     this.notify()
   }

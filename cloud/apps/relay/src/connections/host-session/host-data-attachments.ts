@@ -167,7 +167,9 @@ export class HostDataAttachments {
       }
     } catch {
       session.connections.detach(connId)
-      await store.failReservation(pending.reservation)
+      pending.capacityReservation?.release()
+      // Not awaited: the same outage can fail it, and the phone must still be turned away.
+      failReservationBestEffort(this.context, pending.reservation)
       releaseActivities()
       rejectPhone(this.context, pending.client, RELAY_CLOSE_CODE.LIMIT_EXCEEDED)
       socket.close(RELAY_CLOSE_CODE.LIMIT_EXCEEDED, 'basis persistence failed')
