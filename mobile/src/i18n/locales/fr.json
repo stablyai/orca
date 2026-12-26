@@ -3223,7 +3223,11 @@
     },
     "filePreviewShare": {
       "preparing": "Préparation du fichier pour le partage…",
-      "retry": "Réessayer le partage"
+      "retry": "Réessayer le partage",
+      "savingVideo": "Enregistrement de la vidéo…",
+      "saveVideoFailed": "Impossible d'enregistrer la vidéo",
+      "videoTooLarge": "Les vidéos de plus de 256 Mo ne peuvent pas être enregistrées sur le téléphone",
+      "videoHostOutdated": "Mettez à jour Orca là où ce workspace s’exécute pour enregistrer des vidéos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Éditeur de {{title}}"
@@ -3307,7 +3311,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Ouvrir dans une session",
-      "saveFirst": "Enregistrez d'abord vos modifications"
+      "saveFirst": "Enregistrez d'abord vos modifications",
+      "saveVideo": "Enregistrer la vidéo",
+      "videoSaved": "Vidéo enregistrée"
     },
     "markdownFileLink": {
       "openFailed": "Impossible d’ouvrir {{path}}",

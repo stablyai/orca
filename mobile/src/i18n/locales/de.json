@@ -3143,7 +3143,11 @@
     },
     "filePreviewShare": {
       "preparing": "Datei wird zum Teilen vorbereitet…",
-      "retry": "Erneut teilen"
+      "retry": "Erneut teilen",
+      "savingVideo": "Video wird gesichert…",
+      "saveVideoFailed": "Video konnte nicht gesichert werden",
+      "videoTooLarge": "Videos über 256 MB können nicht auf dem Telefon gesichert werden",
+      "videoHostOutdated": "Aktualisiere Orca dort, wo dieser Arbeitsbereich läuft, um Videos zu sichern"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Editor für {{title}}"
@@ -3227,7 +3231,9 @@
     },
     "filePreviewActions": {
       "openInSession": "In Sitzung öffnen",
-      "saveFirst": "Speichere zuerst deine Änderungen"
+      "saveFirst": "Speichere zuerst deine Änderungen",
+      "saveVideo": "Video sichern",
+      "videoSaved": "Video gesichert"
     },
     "markdownFileLink": {
       "openFailed": "{{path}} konnte nicht geöffnet werden",

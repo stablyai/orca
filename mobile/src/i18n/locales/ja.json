@@ -3136,7 +3136,11 @@
     },
     "filePreviewShare": {
       "preparing": "共有するファイルを準備中…",
-      "retry": "共有を再試行"
+      "retry": "共有を再試行",
+      "savingVideo": "動画を保存中…",
+      "saveVideoFailed": "動画を保存できませんでした",
+      "videoTooLarge": "256 MB を超える動画はスマートフォンに保存できません",
+      "videoHostOutdated": "動画を保存するには、このワークスペースを実行している Orca を更新してください"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} のエディター"
@@ -3220,7 +3224,9 @@
     },
     "filePreviewActions": {
       "openInSession": "セッションで開く",
-      "saveFirst": "先に変更を保存してください"
+      "saveFirst": "先に変更を保存してください",
+      "saveVideo": "動画を保存",
+      "videoSaved": "動画を保存しました"
     },
     "markdownFileLink": {
       "openFailed": "{{path}} を開けませんでした",

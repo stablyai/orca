@@ -2963,7 +2963,11 @@
     },
     "filePreviewShare": {
       "preparing": "Dosya paylaşıma hazırlanıyor…",
-      "retry": "Paylaşmayı yeniden dene"
+      "retry": "Paylaşmayı yeniden dene",
+      "savingVideo": "Video kaydediliyor…",
+      "saveVideoFailed": "Video kaydedilemedi",
+      "videoTooLarge": "256 MB’tan büyük videolar telefona kaydedilemez",
+      "videoHostOutdated": "Video kaydetmek için bu çalışma alanının çalıştığı yerde Orca’yı güncelleyin"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} düzenleyicisi"
@@ -3047,7 +3051,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Oturumda Aç",
-      "saveFirst": "Önce değişikliklerinizi kaydedin"
+      "saveFirst": "Önce değişikliklerinizi kaydedin",
+      "saveVideo": "Videoyu kaydet",
+      "videoSaved": "Video kaydedildi"
     },
     "markdownFileLink": {
       "openFailed": "{{path}} açılamadı",

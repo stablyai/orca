@@ -3246,7 +3246,11 @@
     },
     "filePreviewShare": {
       "preparing": "Подготовка файла к отправке…",
-      "retry": "Повторить отправку"
+      "retry": "Повторить отправку",
+      "savingVideo": "Сохранение видео…",
+      "saveVideoFailed": "Не удалось сохранить видео",
+      "videoTooLarge": "Видео больше 256 МБ нельзя сохранить на телефон",
+      "videoHostOutdated": "Обновите Orca там, где работает это рабочее пространство, чтобы сохранять видео"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Редактор «{{title}}»"
@@ -3330,7 +3334,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Открыть в сессии",
-      "saveFirst": "Сначала сохраните изменения"
+      "saveFirst": "Сначала сохраните изменения",
+      "saveVideo": "Сохранить видео",
+      "videoSaved": "Видео сохранено"
     },
     "markdownFileLink": {
       "openFailed": "Не удалось открыть {{path}}",
