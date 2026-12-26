@@ -13,25 +13,37 @@ const OWN_CLICK_TARGETS = 'a,button,label,summary,[onclick],[role=button],[role=
 export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_CSS = `img{cursor:zoom-in}:where(${OWN_CLICK_TARGETS}) img{cursor:inherit}`
 
 /** Runs inside the shell's bootstrap closure, which provides `send`. */
-export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT = `document.addEventListener('click', function (event) {
+export const NATIVE_CHAT_VISUAL_OPEN_IMAGE_SCRIPT = `var clickedImage = null
+// Capture first, because a page handler may swap the image's source during the click.
+window.addEventListener('click', function (event) {
+  if (!event.isTrusted) return
+  clickedImage = null
   var image = event.target
-  if (!event.isTrusted || event.button !== 0) return
-  if (!image || image.tagName !== 'IMG' || image.closest(${JSON.stringify(OWN_CLICK_TARGETS)})) return
+  if (event.button !== 0 || !image || image.tagName !== 'IMG' || image.closest(${JSON.stringify(OWN_CLICK_TARGETS)})) return
+  var src = image.currentSrc || image.src || '', canvas = null
+  // The host cannot load this opaque origin's blob: URLs, so redraw them; external images stay put, even CORS-approved ones.
+  if (src.slice(0, 5) === 'blob:') {
+    try {
+      canvas = document.createElement('canvas')
+      canvas.width = image.naturalWidth
+      canvas.height = image.naturalHeight
+      canvas.getContext('2d').drawImage(image, 0, 0)
+    } catch (_) { return }
+  } else if (src.slice(0, 11) !== 'data:image/') return
+  clickedImage = { event: event, src: src, canvas: canvas, alt: image.alt || '' }
+}, true)
+document.addEventListener('click', function (event) {
+  var clicked = clickedImage
+  if (!clicked || clicked.event !== event) return
+  clickedImage = null
   // Wait for every page handler, so one that takes the click for itself can cancel this.
   setTimeout(function () {
     if (event.defaultPrevented) return
-    var src = image.currentSrc || image.src || ''
-    // The host cannot load this opaque origin's blob: URLs, so redraw them; external images stay put, even CORS-approved ones.
-    if (src.slice(0, 5) === 'blob:') {
-      try {
-        var canvas = document.createElement('canvas')
-        canvas.width = image.naturalWidth
-        canvas.height = image.naturalHeight
-        canvas.getContext('2d').drawImage(image, 0, 0)
-        src = canvas.toDataURL('image/png')
-      } catch (_) { return }
-    } else if (src.slice(0, 11) !== 'data:image/') return
-    send({ type: ${JSON.stringify(NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE)}, src: src, alt: image.alt || '' })
+    var src = clicked.src
+    if (clicked.canvas) {
+      try { src = clicked.canvas.toDataURL('image/png') } catch (_) { return }
+    }
+    send({ type: ${JSON.stringify(NATIVE_CHAT_VISUAL_OPEN_IMAGE_TYPE)}, src: src, alt: clicked.alt })
   }, 0)
 })`
 
