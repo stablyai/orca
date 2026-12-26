@@ -1,4 +1,5 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useMaximizedGroupId } from '@/store/slices/tabs/use-maximized-group-id'
 import {
   ALL_OUTER_EDGES,
   resolveTabGroupEdgesById,
@@ -19,6 +20,7 @@ export function useTabGroupOverlayFrame(
   worktreeId: string,
   groupId?: string
 ): TabGroupPaneFrameAttributes & TabGroupOuterEdgeAttributes {
+  const maximizedGroupId = useMaximizedGroupId(worktreeId)
   // Pack into a single bitmask so Zustand compares by primitive equality and skips unrelated re-renders.
   const mask = useAppStoreKey('layoutByWorktree', (layoutByWorktree) => {
     const layout = layoutByWorktree?.[worktreeId]
@@ -34,6 +36,14 @@ export function useTabGroupOverlayFrame(
       (layout?.type === 'split' ? HAS_SPLIT : 0)
     )
   })
+  const isMaximized =
+    maximizedGroupId !== undefined && (groupId === undefined || groupId === maximizedGroupId)
+  if (isMaximized) {
+    return {
+      ...tabGroupPaneFrameAttributes(false),
+      ...tabGroupOuterEdgeAttributes(ALL_OUTER_EDGES)
+    }
+  }
   return {
     ...tabGroupPaneFrameAttributes((mask & HAS_SPLIT) !== 0),
     ...tabGroupOuterEdgeAttributes({

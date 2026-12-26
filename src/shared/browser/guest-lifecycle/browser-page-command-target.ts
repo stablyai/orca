@@ -17,6 +17,12 @@ export type ClaimedPluginCommand = {
   handler: { type: 'built-in'; action: string } | { type: 'worker' }
 }
 
+/** The workspace or browser split targeted by a guest-forwarded maximize toggle. */
+export type TabGroupMaximizeTarget = {
+  worktreeId?: string
+  browserWorkspaceId?: string
+}
+
 /** A tab chord a focused page hands back to Orca; the renderer replays it as a key event. */
 export type BrowserPageTabShortcut = Pick<
   WindowShortcutInput,

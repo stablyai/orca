@@ -13,6 +13,7 @@ import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-c
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
 import {
+  matchesGuestTabGroupMaximizeShortcut,
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord,
   matchesGuestRightSidebarPanelShortcut
@@ -161,6 +162,14 @@ function sendOrcaAction(
     renderer.send('ui:toggleProjectsCollapse')
     return true
   }
+  if (matchesGuestTabGroupMaximizeShortcut(input, process.platform, keybindings)) {
+    // The renderer owns tab-group layout; name the guest's workspace and browser tab so focus shifts target the invoked split.
+    renderer.send('ui:toggleTabGroupMaximize', {
+      worktreeId: ctx.resolveWorktreeId?.(ctx.browserTabId) ?? undefined,
+      browserWorkspaceId: page ? ctx.resolveWorkspaceId?.(ctx.browserTabId) || undefined : undefined
+    })
+    return true
+  }
   if (action?.type === 'forceReload') {
     renderer.reloadIgnoringCache()
     return true
@@ -263,7 +272,11 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     // Why: Orca claims a held chord on every repeat but acts once, so repeats never reach the page.
-    const claimsRepeat = dictates || action?.type === 'toggleLeftSidebar' || replaysInRenderer()
+    const claimsRepeat =
+      dictates ||
+      action?.type === 'toggleLeftSidebar' ||
+      matchesGuestTabGroupMaximizeShortcut(input, process.platform, keybindings) ||
+      replaysInRenderer()
     if (claimsRepeat) {
       event.preventDefault()
     }

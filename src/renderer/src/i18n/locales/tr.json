@@ -25610,6 +25610,10 @@
         "chatTab": {
           "newChat": "Yeni sohbet"
         }
+      },
+      "group": {
+        "restoreSplit": "Bölünmüş görünümü geri yükle",
+        "maximizePane": "Bölmeyi büyüt"
       }
     },
     "workspace": {
@@ -29722,7 +29726,8 @@
       "pageSearch": "Bu sayfada ara",
       "editorNavigateBack": "Geri git",
       "editorNavigateForward": "İleri git",
-      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git"
+      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git",
+      "tabGroupToggleMaximize": "Sekme grubunu büyüt / geri yükle"
     },
     "group": {
       "global": "Genel",

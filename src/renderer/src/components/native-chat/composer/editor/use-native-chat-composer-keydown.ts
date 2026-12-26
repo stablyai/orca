@@ -13,6 +13,7 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
+import { tryToggleTabGroupMaximizeFromChatComposer } from '@/lib/app-commands/tab-group-maximize-command'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -195,8 +196,12 @@ export function useNativeChatComposerKeyDown({
       if (enter === 'steer-head') {
         event.preventDefault()
         // A held chord would otherwise steer each card that becomes the head.
-        if (!event.repeat) {
-          steerHead?.()
+        if (
+          !event.repeat &&
+          steerHead?.() !== true &&
+          tryToggleTabGroupMaximizeFromChatComposer(event)
+        ) {
+          event.stopPropagation()
         }
         return
       }

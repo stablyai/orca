@@ -25786,6 +25786,10 @@
         "chatTab": {
           "newChat": "新聊天"
         }
+      },
+      "group": {
+        "restoreSplit": "還原分割",
+        "maximizePane": "最大化窗格"
       }
     },
     "workspace": {
@@ -29943,7 +29947,8 @@
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
       "editorNavigateForward": "往前導覽",
-      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號",
+      "tabGroupToggleMaximize": "最大化／還原分頁群組"
     },
     "group": {
       "global": "全域",

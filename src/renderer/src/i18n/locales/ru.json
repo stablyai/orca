@@ -26702,6 +26702,10 @@
         "chatTab": {
           "newChat": "Новый чат"
         }
+      },
+      "group": {
+        "restoreSplit": "Восстановить разделение",
+        "maximizePane": "Развернуть панель"
       }
     },
     "workspace": {
@@ -31059,7 +31063,8 @@
       "pageSearch": "Поиск по этой странице",
       "editorNavigateBack": "Перейти назад",
       "editorNavigateForward": "Перейти вперёд",
-      "editorGoToSymbolInWorkspace": "Перейти к символу в рабочей области"
+      "editorGoToSymbolInWorkspace": "Перейти к символу в рабочей области",
+      "tabGroupToggleMaximize": "Развернуть / восстановить группу вкладок"
     },
     "group": {
       "browser": "Браузер",

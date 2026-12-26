@@ -24608,6 +24608,10 @@
         "chatTab": {
           "newChat": "새 채팅"
         }
+      },
+      "group": {
+        "restoreSplit": "분할 복원",
+        "maximizePane": "패널 최대화"
       }
     },
     "workspace": {
@@ -29815,7 +29819,8 @@
       "pageSearch": "이 페이지 검색",
       "editorNavigateBack": "뒤로 이동",
       "editorNavigateForward": "앞으로 이동",
-      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동"
+      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동",
+      "tabGroupToggleMaximize": "탭 그룹 최대화/복원"
     },
     "group": {
       "global": "글로벌",

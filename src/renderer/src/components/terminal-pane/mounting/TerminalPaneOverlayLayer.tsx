@@ -20,6 +20,7 @@ import { TerminalOverlaySlot } from './TerminalOverlaySlot'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { TerminalRestoringPlaceholder } from './TerminalRestoringPlaceholder'
 import { useTerminalTabColdParking } from '../parking/lifecycle/use-terminal-tab-cold-parking'
+import { useMaximizedGroupId } from '@/store/slices/tabs/use-maximized-group-id'
 import { reportTerminalOverlayParkedVerdict } from '../../terminal/workspace-mounting/mounted-worktree-lru-eviction'
 import { appStoreActions } from '@/store/actions'
 
@@ -87,6 +88,8 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
   )
   const focusGroup = appStoreActions.focusGroup
   const consumeSuppressedPtyExit = appStoreActions.consumeSuppressedPtyExit
+  // A maximized group covers the whole worktree, so every other group's panes hide instead of tracking a dead anchor.
+  const maximizedGroupId = useMaximizedGroupId(worktreeId)
 
   useNativeChatToggleShortcut(worktreeId, isWorktreeActive && ownsNativeChatToggleShortcut)
 
@@ -198,7 +201,15 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
     <>
       {terminalTabs.map((terminalTab) => {
         const assignment = assignments.get(terminalTab.id)
-        const isVisible = Boolean(isWorktreeActive && assignment?.isActiveInGroup)
+        const isVisible = Boolean(
+          isWorktreeActive &&
+          assignment?.isActiveInGroup &&
+          (maximizedGroupId === undefined || assignment.groupId === maximizedGroupId)
+        )
+        const unfocusedSplitGroup =
+          groups.length > 1 &&
+          maximizedGroupId === undefined &&
+          assignment?.groupId !== activeGroupId
         if (!shouldMountBackgroundWorktreeTab(backgroundMountTabIds, terminalTab.id)) {
           // Only startup holds remain visible here; other visible deferred tabs are admitted in this render.
           return isVisible ? (
@@ -207,7 +218,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
               worktreeId={worktreeId}
               groupId={assignment?.groupId}
               isVisible
-              unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
+              unfocusedSplitGroup={unfocusedSplitGroup}
               onFocusOwningGroup={focusOwningGroup}
             >
               <TerminalRestoringPlaceholder />
@@ -238,7 +249,7 @@ const TerminalPaneOverlayLayer = memo(function TerminalPaneOverlayLayer({
             isVisible={isVisible}
             isActive={isActive}
             hiddenPrewarm={prewarmTabIds?.has(terminalTab.id) ? prewarm : null}
-            unfocusedSplitGroup={groups.length > 1 && assignment?.groupId !== activeGroupId}
+            unfocusedSplitGroup={unfocusedSplitGroup}
             activityTerminalPortal={activityTerminalPortal}
             onFocusOwningGroup={focusOwningGroup}
             consumeSuppressedPtyExit={consumeSuppressedPtyExit}

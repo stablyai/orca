@@ -3,6 +3,7 @@ import {
   keybindingMatchesAction,
   keybindingRunsInTextField
 } from '../../../../../shared/keybindings/matching'
+import { hasModifier } from '../../../../../shared/keybindings/parser'
 import type {
   KeybindingActionId,
   KeybindingOverrides
@@ -15,26 +16,45 @@ import {
   type TextShortcutInput
 } from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
-// Why: neither acts on a page (open-markdown has no app-wide owner, rename only renames terminal and
-// chat tabs), so claiming them would only take the chord from the page.
-const TAB_ACTIONS_WITHOUT_KEYBOARD_OWNER = new Set<KeybindingActionId>([
+// Why: rename/openMarkdown have no page owner, and tabGroup.toggleMaximize uses its own guarded forwarder.
+const TAB_ACTIONS_WITHOUT_GENERIC_GUEST_FORWARD = new Set<KeybindingActionId>([
   'tab.rename',
-  'tab.openMarkdown'
+  'tab.openMarkdown',
+  'tabGroup.toggleMaximize'
 ])
 
 /** A focused page hands tab chords back to Orca. */
 export function matchesGuestTabShortcut(
-  input: WindowShortcutInput,
+  input: WindowShortcutInput & TextShortcutInput,
   platform: NodeJS.Platform,
   keybindings: KeybindingOverrides | undefined,
   isMobileEmulatorEnabled: boolean
 ): boolean {
+  if (textInputOwnsComposition(input)) {
+    return false
+  }
   return KEYBINDING_DEFINITIONS.some(
     (definition) =>
       definition.scope === 'tabs' &&
-      !TAB_ACTIONS_WITHOUT_KEYBOARD_OWNER.has(definition.id) &&
+      !TAB_ACTIONS_WITHOUT_GENERIC_GUEST_FORWARD.has(definition.id) &&
       (definition.id !== 'tab.newSimulator' || isMobileEmulatorEnabled) &&
       keybindingMatchesAction(definition.id, input, platform, keybindings)
+  )
+}
+
+/** Dedicated guard for tabGroup.toggleMaximize so AltGr, composition, and Option-produced text stay on the page. */
+export function matchesGuestTabGroupMaximizeShortcut(
+  input: WindowShortcutInput & TextShortcutInput,
+  platform: NodeJS.Platform,
+  keybindings: KeybindingOverrides | undefined
+): boolean {
+  const mayBeAltGraph =
+    platform !== 'darwin' && hasModifier(input, 'control') && hasModifier(input, 'alt')
+  return (
+    !mayBeAltGraph &&
+    !textInputOwnsComposition(input) &&
+    !shortcutProducesText(input, platform) &&
+    keybindingMatchesAction('tabGroup.toggleMaximize', input, platform, keybindings)
   )
 }
 

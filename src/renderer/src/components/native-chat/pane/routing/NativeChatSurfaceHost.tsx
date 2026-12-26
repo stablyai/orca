@@ -21,11 +21,13 @@ import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import {
   assignNativeChatSurfaceSlots,
   EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE,
+  sameShownNativeChatSurfaceEntries,
   type NativeChatSurfaceSlotState,
   type ShownNativeChatSurfaceEntry,
   type StructuredAgentSessionTab
 } from './native-chat-surface-slots'
 import { appStoreActions } from '@/store/actions'
+import { selectMaximizedGroupId } from '@/store/slices/tabs/tab-group-maximize'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
 
@@ -42,7 +44,12 @@ function resolveShownEntries(
   unifiedTabs: readonly Tab[],
   groups: readonly TabGroup[],
   activeGroupId: string | undefined,
-  options: { isActive: boolean; preparingHandoff: boolean; handoffId: string | null },
+  options: {
+    isActive: boolean
+    preparingHandoff: boolean
+    handoffId: string | null
+    maximizedGroupId: string | undefined
+  },
   hintIndexes?: ReadonlyMap<string, number>
 ): {
   entries: ShownNativeChatSurfaceEntry[]
@@ -100,7 +107,7 @@ function resolveShownEntries(
     return { entries: [], needsOwnerInputs: false, tabIndexes }
   }
   const entries: ShownNativeChatSurfaceEntry[] = []
-  const hasSplitGroups = groups.length > 1
+  const hasSplitGroups = groups.length > 1 && options.maximizedGroupId === undefined
   let needsOwnerInputs = false
   for (const group of groups) {
     if (!group.activeTabId) {
@@ -117,14 +124,18 @@ function resolveShownEntries(
     if (!owner) {
       continue
     }
+    // Keep sibling chats mounted in hidden slots so maximizing another group preserves composer state.
+    const visibleInSplit =
+      options.maximizedGroupId === undefined || group.id === options.maximizedGroupId
+    const isActive = options.isActive && visibleInSplit
     entries.push({
       worktreeId,
       tab,
       groupId: group.id,
       owner,
-      isActive: options.isActive,
-      isFocusedGroup: options.isActive && group.id === activeGroupId,
-      preparingHandoff: options.preparingHandoff,
+      isActive,
+      isFocusedGroup: isActive && group.id === activeGroupId,
+      preparingHandoff: options.preparingHandoff && visibleInSplit,
       hasSplitGroups,
       handoffId: options.handoffId
     })
@@ -201,27 +212,6 @@ export const NativeChatSurfaceSlot = memo(function NativeChatSurfaceSlot({
   )
 })
 
-function sameEntry(a: ShownNativeChatSurfaceEntry, b: ShownNativeChatSurfaceEntry): boolean {
-  return (
-    a.worktreeId === b.worktreeId &&
-    a.tab === b.tab &&
-    a.groupId === b.groupId &&
-    a.owner === b.owner &&
-    a.isActive === b.isActive &&
-    a.isFocusedGroup === b.isFocusedGroup &&
-    a.preparingHandoff === b.preparingHandoff &&
-    a.hasSplitGroups === b.hasSplitGroups &&
-    a.handoffId === b.handoffId
-  )
-}
-
-function sameEntries(
-  a: readonly ShownNativeChatSurfaceEntry[],
-  b: readonly ShownNativeChatSurfaceEntry[]
-): boolean {
-  return a.length === b.length && a.every((entry, index) => sameEntry(entry, b[index]!))
-}
-
 const EMPTY_ENTRIES: readonly ShownNativeChatSurfaceEntry[] = []
 
 /**
@@ -239,12 +229,14 @@ export function createNativeChatSurfaceEntriesSelector(): (
     activeTabs: readonly Tab[]
     activeGroups: readonly TabGroup[]
     activeGroupId: string | undefined
+    activeMaximizedGroupId: string | undefined
     activeTabIndexes: Map<string, number>
     pendingId: string | null
     handoffWorktreeId: string | null
     handoffTabs: readonly Tab[]
     handoffGroups: readonly TabGroup[]
     handoffActiveGroupId: string | undefined
+    handoffMaximizedGroupId: string | undefined
     handoffTabIndexes: Map<string, number>
     needsOwnerInputs: boolean
     ownerInputs: WorktreeRuntimeOwnerState | null
@@ -265,6 +257,9 @@ export function createNativeChatSurfaceEntriesSelector(): (
     const activeGroupId = activeWorktreeId
       ? state.activeGroupIdByWorktree[activeWorktreeId]
       : undefined
+    const activeMaximizedGroupId = activeWorktreeId
+      ? selectMaximizedGroupId(state, activeWorktreeId)
+      : undefined
     const pendingId = state.activePendingCreationId ?? null
     const pending = pendingId ? state.pendingWorktreeCreations[pendingId] : undefined
     const handoffWorktreeId =
@@ -279,6 +274,9 @@ export function createNativeChatSurfaceEntriesSelector(): (
     const handoffActiveGroupId = hasDistinctHandoff
       ? state.activeGroupIdByWorktree[handoffWorktreeId!]
       : undefined
+    const handoffMaximizedGroupId = hasDistinctHandoff
+      ? selectMaximizedGroupId(state, handoffWorktreeId!)
+      : undefined
 
     if (
       cached &&
@@ -286,11 +284,13 @@ export function createNativeChatSurfaceEntriesSelector(): (
       cached.activeTabs === activeTabs &&
       cached.activeGroups === activeGroups &&
       cached.activeGroupId === activeGroupId &&
+      cached.activeMaximizedGroupId === activeMaximizedGroupId &&
       cached.pendingId === pendingId &&
       cached.handoffWorktreeId === handoffWorktreeId &&
       cached.handoffTabs === handoffTabs &&
       cached.handoffGroups === handoffGroups &&
       cached.handoffActiveGroupId === handoffActiveGroupId &&
+      cached.handoffMaximizedGroupId === handoffMaximizedGroupId &&
       (!cached.needsOwnerInputs ||
         (cached.ownerInputs !== null &&
           sameStructuredAgentSessionOwnerInputs(cached.ownerInputs, state)))
@@ -313,7 +313,8 @@ export function createNativeChatSurfaceEntriesSelector(): (
         {
           isActive: true,
           preparingHandoff: isHandoffActive,
-          handoffId: isHandoffActive ? pendingId : null
+          handoffId: isHandoffActive ? pendingId : null,
+          maximizedGroupId: activeMaximizedGroupId
         },
         cached?.activeWorktreeId === activeWorktreeId ? cached.activeTabIndexes : undefined
       )
@@ -331,7 +332,8 @@ export function createNativeChatSurfaceEntriesSelector(): (
         {
           isActive: false,
           preparingHandoff: true,
-          handoffId: pendingId
+          handoffId: pendingId,
+          maximizedGroupId: handoffMaximizedGroupId
         },
         cached?.handoffWorktreeId === handoffWorktreeId ? cached.handoffTabIndexes : undefined
       )
@@ -341,18 +343,22 @@ export function createNativeChatSurfaceEntriesSelector(): (
     }
 
     const entries =
-      cached && sameEntries(cached.entries, nextEntries) ? cached.entries : nextEntries
+      cached && sameShownNativeChatSurfaceEntries(cached.entries, nextEntries)
+        ? cached.entries
+        : nextEntries
     cached = {
       activeWorktreeId,
       activeTabs,
       activeGroups,
       activeGroupId,
+      activeMaximizedGroupId,
       activeTabIndexes,
       pendingId,
       handoffWorktreeId,
       handoffTabs,
       handoffGroups,
       handoffActiveGroupId,
+      handoffMaximizedGroupId,
       handoffTabIndexes,
       needsOwnerInputs,
       ownerInputs: needsOwnerInputs ? snapshotStructuredAgentSessionOwnerInputs(state) : null,
@@ -387,7 +393,8 @@ export const NativeChatSurfaceHost = memo(function NativeChatSurfaceHost({
     slotState: assignNativeChatSurfaceSlots(EMPTY_NATIVE_CHAT_SURFACE_SLOT_STATE, shownEntries)
   }))
   const unchanged =
-    heldSlots.entries === shownEntries || sameEntries(heldSlots.entries, shownEntries)
+    heldSlots.entries === shownEntries ||
+    sameShownNativeChatSurfaceEntries(heldSlots.entries, shownEntries)
   let slotState = heldSlots.slotState
   if (!unchanged) {
     slotState = assignNativeChatSurfaceSlots(heldSlots.slotState, shownEntries)

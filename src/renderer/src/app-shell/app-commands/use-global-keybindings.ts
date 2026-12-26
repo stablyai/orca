@@ -44,6 +44,7 @@ import {
 } from '@/lib/app-commands/app-command-input'
 import { useAppShortcutActions } from '@/hooks/app-commands/use-app-shortcut-actions'
 import { shortcutDispatchInputFromKeyDown } from './shortcut-dispatch-input'
+import { useGuestTabGroupMaximizeShortcut } from '@/hooks/app-commands/use-guest-tab-group-maximize-shortcut'
 import type { AppChromeLayout } from '@/app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '@/components/floating-terminal/workspace/use-floating-workspace-panel'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -86,6 +87,7 @@ export function useGlobalKeybindings(args: {
     terminalShortcutPolicy,
     workspaceChromeActive: layout.workspaceChromeActive
   }
+  useGuestTabGroupMaximizeShortcut()
   const shortcutStateRef = useRef(shortcutState)
   // Mirror committed state before discrete key events; render-phase writes could leak discarded renders.
   useLayoutEffect(() => {

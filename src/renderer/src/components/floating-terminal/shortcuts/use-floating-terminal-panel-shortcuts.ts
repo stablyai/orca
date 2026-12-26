@@ -12,6 +12,9 @@ import { isFloatingWorkspaceTerminalInputTarget } from '@/store/workspaces/float
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
+import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import { appStoreActions } from '@/store/actions'
 import { requestTerminalTabRename } from '@/lib/workspace/tabs/terminal-tab-rename-request'
 import { resolveTerminalAgentTabShortcut } from '@/components/terminal/keyboard-shortcuts/terminal-agent-tab-shortcut'
 import { launchFloatingWorkspaceAgentShortcut } from '@/components/terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
@@ -166,6 +169,19 @@ export function useFloatingTerminalPanelShortcuts({
         }
         consume()
         requestTerminalTabRename(activeTabId)
+        return 'handled'
+      }
+      if (resolution.action === 'tabGroup.toggleMaximize') {
+        const store = useAppStore.getState()
+        if (
+          textInputOwnsComposition(input) ||
+          textFieldClaimsActionKey(input, 'tabGroup.toggleMaximize') ||
+          store.layoutByWorktree[FLOATING_TERMINAL_WORKTREE_ID]?.type !== 'split'
+        ) {
+          return 'unmatched'
+        }
+        consume()
+        appStoreActions.toggleTabGroupMaximize(FLOATING_TERMINAL_WORKTREE_ID)
         return 'handled'
       }
       consume()

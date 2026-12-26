@@ -18,6 +18,7 @@ import { NativeChatPaneLifetime } from '../ownership/native-chat-pane-lifetime'
 import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { NativeChatViewTabContext } from '../ownership/native-chat-view-memory'
 import { forgetChatLayer, reportChatLayerTabs } from './native-chat-closed-tab-release'
+import { useMaximizedGroupId } from '@/store/slices/tabs/use-maximized-group-id'
 import { appStoreActions } from '@/store/actions'
 
 const NativeChatView = lazy(() => import('../../NativeChatView'))
@@ -183,6 +184,8 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       }))
     )
     const focusGroup = appStoreActions.focusGroup
+    // A maximized group covers the worktree, so other groups' chats hide rather than track a dead anchor.
+    const maximizedGroupId = useMaximizedGroupId(worktreeId)
     const focusOwningGroup = useCallback(
       (groupId: string) => focusGroup(worktreeId, groupId),
       [focusGroup, worktreeId]
@@ -200,7 +203,11 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
       [unifiedTabs]
     )
     const isActive = (tab: Tab) =>
-      Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)
+      Boolean(
+        isWorktreeActive &&
+        groupActiveTabById.get(tab.groupId) === tab.id &&
+        (maximizedGroupId === undefined || tab.groupId === maximizedGroupId)
+      )
     const layerId = useId()
     // Keyed by the ids, so a tab's title or status change doesn't resubscribe every owned tab.
     const ownedKey = [...structuredTabs, ...roomTabs].map((tab) => tab.id).join('\n')
@@ -224,6 +231,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
           : roomTabs.filter((tab) => groupActiveTabById.get(tab.groupId) === tab.id),
       [isWorktreeActive, roomTabs, groupActiveTabById]
     )
+    const hasSplitGroups = groups.length > 1 && maximizedGroupId === undefined
 
     return (
       <>
@@ -232,14 +240,14 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             key={tab.id}
             tab={tab}
             groupId={tab.groupId}
-            isActive={Boolean(isWorktreeActive && groupActiveTabById.get(tab.groupId) === tab.id)}
-            preparingHandoff={preparingHandoff && groupActiveTabById.get(tab.groupId) === tab.id}
-            isFocusedGroup={Boolean(
-              isWorktreeActive &&
+            isActive={isActive(tab)}
+            preparingHandoff={
+              preparingHandoff &&
               groupActiveTabById.get(tab.groupId) === tab.id &&
-              tab.groupId === activeGroupId
-            )}
-            hasSplitGroups={groups.length > 1}
+              (maximizedGroupId === undefined || tab.groupId === maximizedGroupId)
+            }
+            isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
+            hasSplitGroups={hasSplitGroups}
             onFocusOwningGroup={focusOwningGroup}
           />
         ))}
@@ -249,7 +257,7 @@ const StructuredAgentSessionPaneOverlayLayer = memo(
             tab={tab}
             isActive={isActive(tab)}
             isFocusedGroup={isActive(tab) && tab.groupId === activeGroupId}
-            hasSplitGroups={groups.length > 1}
+            hasSplitGroups={hasSplitGroups}
             onFocusOwningGroup={focusOwningGroup}
           />
         ))}
