@@ -14,7 +14,7 @@ import type {
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { resolveAgentStatusIdentity } from '../../../../../shared/agent-status/identity/agent-status-identity'
 import { sameAgentStatusTerminalOwner } from '../../../../../shared/agent-status/identity/agent-status-terminal-owner'
-import { PROMPT_ATTENTION_HOLD_MS } from '../../../../../shared/agent-status/lifecycle/prompt-attention-hold'
+import { PROMPT_ATTENTION_HOLD_MS } from '#shared/agent-status/lifecycle/prompt-attention-hold'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { useAppStore } from '../../../store/index'
 

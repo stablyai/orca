@@ -1,5 +1,5 @@
 import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
-import { PROMPT_ATTENTION_HOLD_MS } from '../../../../shared/agent-status/lifecycle/prompt-attention-hold'
+import { PROMPT_ATTENTION_HOLD_MS } from '#shared/agent-status/lifecycle/prompt-attention-hold'
 import { onlyQuestions, type PromptHoldGate } from './structured-agent-session-prompt-hold'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 import type { StructuredAgentSessionTurnCompletionFeedDeps } from './structured-agent-session-turn-completion-feed'
