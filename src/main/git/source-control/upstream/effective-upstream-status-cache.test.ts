@@ -200,3 +200,25 @@ describe('tracked branch deleted on another remote', () => {
     expect(git(sibling, ['rev-parse', 'HEAD'])).toBe(head)
   })
 })
+
+it('tells a renamed branch from one started on top of the pushed branch', async () => {
+  git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
+  git(work, ['switch', '-q', '-c', 'child', '--track', 'origin/feat'])
+  git(sibling, ['branch', '-m', 'renamed'])
+
+  for (const read of ['resolved', 'cached']) {
+    expect(await poll(sibling), read).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/feat',
+      ahead: 0,
+      behind: 0,
+      upstreamIsFormerBranchName: true
+    })
+    expect(await poll(work), read).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/feat',
+      ahead: 0,
+      behind: 0
+    })
+  }
+})

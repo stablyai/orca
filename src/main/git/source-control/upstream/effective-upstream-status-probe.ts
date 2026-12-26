@@ -21,6 +21,7 @@ import {
   resolveEffectiveUpstreamRepoKey,
   trimEffectiveUpstreamStatusGeneration
 } from './effective-upstream-status-cache'
+import { tracksFormerBranchName } from './former-branch-name'
 import {
   RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS,
   resolvedUpstreamNameCache
@@ -122,7 +123,12 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
         (args) => gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options)),
         cached.upstreamName
       )
-      return { status, probedSameNameOriginRef: false }
+      return {
+        status: cached.upstreamIsFormerBranchName
+          ? { ...status, upstreamIsFormerBranchName: true }
+          : status,
+        probedSameNameOriginRef: false
+      }
     } catch (error) {
       // Aborts prove nothing about ref state; retain the warm name cache.
       if (options.signal?.aborted) {
@@ -141,6 +147,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   ) {
     resolvedUpstreamNameCache.set(cacheKey, {
       upstreamName: result.status.upstreamName,
+      upstreamIsFormerBranchName: result.status.upstreamIsFormerBranchName,
       expiresAt: Date.now() + RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS
     })
     while (resolvedUpstreamNameCache.size > MAX_EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_ENTRIES) {
@@ -160,13 +167,22 @@ async function probeEffectiveUpstreamStatus(
   options: GitRuntimeOptions = {}
 ): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
   let probedSameNameOriginRef = false
+  const runGit = (args: string[]): Promise<{ stdout: string }> =>
+    gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
   const status = await getEffectiveGitUpstreamStatus((args) => {
     if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
       probedSameNameOriginRef = true
     }
-    return gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
+    return runGit(args)
   })
-  return { status, probedSameNameOriginRef }
+  const isFormerName =
+    status.hasUpstream &&
+    status.upstreamName !== undefined &&
+    (await tracksFormerBranchName(runGit, branchName, status.upstreamName))
+  return {
+    status: isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status,
+    probedSameNameOriginRef
+  }
 }
 
 export function shouldProbeEffectiveUpstreamStatus(

@@ -5,18 +5,19 @@ import {
 } from './hosted-review-push-target'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { canonicalHostedReviewBranchIdentity } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
+import { getPublishTargetDisplayName } from '../../../../../../shared/git/remotes/git-publish-target-status'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createEnsureHostedReviewPushTarget(
   _set: AppStoreSet,
   get: AppStoreGet
 ): WorktreeSlice['ensureHostedReviewPushTarget'] {
-  return async (worktreeId) => {
+  return async (worktreeId, renamedBranchPR) => {
     const worktree = get().getKnownWorktreeById(worktreeId)
     if (!worktree || worktree.pushTarget) {
       return
     }
-    const lookup = getHostedReviewPushTargetLookup(worktree)
+    const lookup = getHostedReviewPushTargetLookup(worktree, renamedBranchPR)
     if (!lookup || hostedReviewPushTargetLookupsInFlight.has(lookup.key)) {
       return
     }
@@ -32,11 +33,18 @@ export function createEnsureHostedReviewPushTarget(
       if (!resolvedPushTarget) {
         return
       }
+      if (
+        renamedBranchPR != null &&
+        get().remoteStatusesByWorktree[worktreeId]?.upstreamName !==
+          getPublishTargetDisplayName(resolvedPushTarget)
+      ) {
+        return
+      }
       const current = get().getKnownWorktreeById(worktreeId)
       if (!current || current.pushTarget) {
         return
       }
-      const currentLookup = getHostedReviewPushTargetLookup(current)
+      const currentLookup = getHostedReviewPushTargetLookup(current, renamedBranchPR)
       if (currentLookup?.key !== lookup.key) {
         return
       }
