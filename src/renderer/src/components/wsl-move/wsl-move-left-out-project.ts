@@ -8,6 +8,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { startStoppedWslHostForUserAct } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
 import {
   getRepoExecutionHostId,
@@ -99,13 +100,15 @@ export function openWslMoveLeftOutRemoval(repoId: string, name: string, distro: 
 /** Removes only Orca's row: the group's Archive script could change files, so it never runs here. */
 export async function removeWslMoveLeftOutFolder(
   folderWorkspaceId: string,
-  name: string
+  name: string,
+  confirmedDiscards?: ConfirmedUnsavedDiscards
 ): Promise<void> {
   await deleteFolderWorkspaceUnlessUnsaved(
     useAppStore.getState,
     folderWorkspaceId,
     LOCAL_EXECUTION_HOST_ID,
     {
+      confirmedDiscards,
       remove: async () => {
         try {
           const reply = await window.api.folderWorkspaces.delete({
