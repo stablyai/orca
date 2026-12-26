@@ -4,7 +4,7 @@ import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { createSessionTabsCensusBuffer } from '../../rpc/methods/session-tabs/session-tabs-inventory-census-buffer'
 import { projectStructuredSessionTab } from './structured-session-tab-publication'
-import { withInMemorySessions } from '../../construction/test-context/in-memory-session-store-fixture'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -81,9 +81,8 @@ function createRuntime(
     addedAt: 0,
     ...(connectionId ? { connectionId } : {})
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only repo lookup and mobile selection persistence methods are read by session-tab snapshot alias routing.
   const runtime = new OrcaRuntimeService(
-    withInMemorySessions({
+    partialRuntimeStore({
       getRepo: (id: string) => (id === repo.id ? repo : undefined),
       getRepos: () => [repo],
       parts: {
@@ -93,7 +92,7 @@ function createRuntime(
             onPersistSelections?.(next)
         }
       }
-    }) as never
+    })
   )
   runtime.attachWindow(1)
   return runtime
