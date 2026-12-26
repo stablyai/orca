@@ -11,7 +11,10 @@ import { errorMessage } from '../../../shared/errors/error-message'
 
 type ControlAnswer = { subtype?: unknown; response?: unknown; error?: unknown }
 type ControlRequest = Record<string, unknown> & { subtype: string }
+type RequestOptions = { signal?: AbortSignal }
 type PendingControl = {
+  subtype: string
+  dispose: () => void
   resolve: (answer: ControlAnswer) => void
   reject: (error: Error) => void
   timer: ReturnType<typeof setTimeout>
@@ -41,7 +44,7 @@ type Initialization = Awaited<ReturnType<Query['initializationResult']>>
  */
 class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
   constructor(
-    private readonly sendControl: (request: ControlRequest) => Promise<ControlAnswer>,
+    private readonly sendControl: ClaudeKeptAgentControlMethods['request'],
     private readonly initialization: Promise<Initialization>
   ) {}
 
@@ -50,8 +53,8 @@ class ClaudeKeptAgentControlMethods implements ClaudeControlQuery {
   }
 
   /** A raw control request, as the SDK's query sends one it has no method for (`mcp_call`). */
-  request(request: ControlRequest): Promise<ControlAnswer> {
-    return this.sendControl(request)
+  request(request: ControlRequest, options?: RequestOptions): Promise<ControlAnswer> {
+    return this.sendControl(request, options)
   }
 
   async supportedModels(): ReturnType<Query['supportedModels']> {
@@ -179,28 +182,49 @@ export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
     initialization: unknown
   ) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI's own initialize answer, which the SDK returns as is.
-    super((request) => this.request(request), Promise.resolve(initialization as Initialization))
+    super(
+      (request, options) => this.request(request, options),
+      Promise.resolve(initialization as Initialization)
+    )
   }
 
   withControlRequestTimeout(timeoutMs: number): ClaudeControlQuery {
     return new ClaudeKeptAgentControlMethods(
-      (request) => this.request(request, timeoutMs),
+      (request, options) => this.request(request, options, timeoutMs),
       this.initializationResult()
     )
   }
 
   /** True for the answer to a request this query is waiting on (cheap test first). */
   answers(line: string): boolean {
+    return this.pendingAnswer(line) !== undefined
+  }
+
+  observePausedMcp(line: string): void {
+    const answer = this.pendingAnswer(line)
+    if (answer?.subtype === 'mcp_status' || answer?.subtype === 'mcp_call') {
+      this.observe(answer.message)
+    }
+  }
+
+  private pendingAnswer(line: string) {
     if (this.pending.size === 0 || !line.includes('control_response')) {
-      return false
+      return undefined
     }
     try {
       const message: unknown = JSON.parse(line)
-      const response =
-        isPlainRecord(message) && isPlainRecord(message.response) ? message.response : null
-      return typeof response?.request_id === 'string' && this.pending.has(response.request_id)
+      if (
+        !isPlainRecord(message) ||
+        message.type !== 'control_response' ||
+        !isPlainRecord(message.response)
+      ) {
+        return undefined
+      }
+      const id = message.response.request_id
+      const pending = typeof id === 'string' ? this.pending.get(id) : undefined
+      return pending && { message, subtype: pending.subtype }
     } catch {
-      return false
+      return undefined
     }
   }
 
@@ -233,14 +257,19 @@ export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
     if (waiter) {
       this.pending.delete(id)
       clearTimeout(waiter.timer)
+      waiter.dispose()
     }
     return waiter
   }
 
   request(
     request: ControlRequest,
+    { signal }: RequestOptions = {},
     timeoutMs = CLAUDE_DEFAULT_REQUEST_TIMEOUT_MS
   ): Promise<ControlAnswer> {
+    if (signal?.aborted) {
+      return Promise.reject(signal.reason)
+    }
     if (this.closed) {
       return Promise.reject(this.closed)
     }
@@ -267,7 +296,20 @@ export class ClaudeKeptAgentQuery extends ClaudeKeptAgentControlMethods {
         this.takePending(id)?.reject(new ClaudeControlRequestTimeoutError(subtype))
       }, timeoutMs)
       timer.unref?.()
-      this.pending.set(id, { resolve, reject, timer })
+      const cancel = () => {
+        this.takePending(id)?.reject(signal?.reason)
+        void this.write(
+          `${JSON.stringify({ type: 'control_cancel_request', request_id: id })}\n`
+        ).catch(() => {})
+      }
+      this.pending.set(id, {
+        subtype,
+        resolve,
+        reject,
+        timer,
+        dispose: () => signal?.removeEventListener('abort', cancel)
+      })
+      signal?.addEventListener('abort', cancel, { once: true })
 
       const failWrite = (error: unknown): void => {
         this.writesInFlight--

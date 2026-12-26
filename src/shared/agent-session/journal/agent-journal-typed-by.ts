@@ -11,13 +11,14 @@ export type AgentJournalTypedBy =
   | {
       by: 'device'
       deviceId: string
+      mcpTools?: true
       account?: string
       accountId?: string
       own?: boolean
       computer?: string
       phone?: string
     }
-  | { by: 'agent'; deviceId?: string; own?: boolean }
+  | { by: 'agent'; deviceId?: string; own?: boolean; mcpTools?: true }
 
 /** A person's message typed on a paired computer, as its sender line draws it: `accountId` is whose,
  *  `own` the host's comparison of it with the host's account (see `AgentJournalTypedBy`). */

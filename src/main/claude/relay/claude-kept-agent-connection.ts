@@ -224,6 +224,7 @@ export async function openKeptClaudeAgentConnection(
     deliver,
     taken: () => records.taken(),
     paused: () => readingBarrier?.promise,
+    observePaused: (line) => keptQuery.observePausedMcp(line),
     failed: inputBroke
   })
   child.stdout.setEncoding('utf8')
