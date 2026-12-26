@@ -122,7 +122,6 @@ export default function CsvViewer({
   const editor = useCsvTableEditor({
     document,
     viewStateOwner,
-    viewStateKey,
     isDirty,
     onDirtyStateHint,
     inspectionRows,

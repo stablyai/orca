@@ -14,6 +14,9 @@ import {
 } from '@/lib/editor/view-state/editor-view-state-cache'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { useAppStore } from '@/store'
+import { editorBufferIdentityOf } from '@/store/slices/editor/buffers/editor-buffer-identity'
+import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { keybindingMatchesInput } from '#shared/keybindings/matching'
 import { moveCsvSelection, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { csvSourceRow } from './csv-inspection'
@@ -30,7 +33,6 @@ const MAX_CLOSED_FILE_HISTORIES = 4
 
 /** Table edits bypass the source editor and its history. The cache outlives tab switches. */
 export function useCsvEditHistory({
-  historyKey,
   viewStateOwner,
   source,
   ownerId,
@@ -39,7 +41,6 @@ export function useCsvEditHistory({
   onColumnWidthsRestore,
   apply
 }: {
-  historyKey: string
   viewStateOwner?: EditorTabViewStateOwner
   /** Undefined while the table cannot be changed. */
   source: string | undefined
@@ -49,9 +50,13 @@ export function useCsvEditHistory({
   onColumnWidthsRestore: (widths: CsvColumnWidths) => void
   apply: (source: string, restoredSelection: CsvCellSelection | null) => void
 }) {
-  const store = (history: CsvEditHistory<CsvEditView>): void =>
+  const store = (historyKey: string, history: CsvEditHistory<CsvEditView>): void =>
     setWithLRU(csvEditHistoryCache, historyKey, history, MAX_CLOSED_FILE_HISTORIES, viewStateOwner)
   const record = (before: string, after: string, columnWidths?: CsvColumnWidthChange): void => {
+    const historyKey = csvHistoryKey(viewStateOwner)
+    if (historyKey === null) {
+      return
+    }
     const history = recordCsvEdit(csvEditHistoryCache.get(historyKey), before, after, {
       selection:
         selection && inspectionRows
@@ -60,18 +65,19 @@ export function useCsvEditHistory({
       columnWidths
     })
     if (history) {
-      store(history)
+      store(historyKey, history)
     }
   }
   const travel = (direction: CsvHistoryDirection): void => {
+    const historyKey = csvHistoryKey(viewStateOwner)
     const result =
-      source === undefined
+      source === undefined || historyKey === null
         ? null
         : travelCsvEditHistory(csvEditHistoryCache.get(historyKey), source, direction)
-    if (!result) {
+    if (!result || historyKey === null) {
       return
     }
-    store(result.history)
+    store(historyKey, result.history)
     const { selection: edited, columnWidths } = result.view
     apply(
       result.history.text,
@@ -105,6 +111,15 @@ export function useCsvEditHistory({
     return () => window.removeEventListener(APP_MENU_SELECTION_ACTION_EVENT, onMenuAction)
   })
   return { record, keyDown }
+}
+
+/** Files on different hosts can share an id (a bare path); an unknown host keeps to its own tab. */
+function csvHistoryKey(owner: EditorTabViewStateOwner | undefined): string | null {
+  const state = useAppStore.getState()
+  const file = owner && firstOpenFileById(state.openFiles, owner.fileId)
+  return file
+    ? JSON.stringify([editorBufferIdentityOf(file, state)?.key ?? { tab: owner.tabId }, file.id])
+    : null
 }
 
 function focusCell(selection: CsvCellSelection, row: number): CsvCellSelection {

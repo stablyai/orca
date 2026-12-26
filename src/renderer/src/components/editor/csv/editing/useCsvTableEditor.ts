@@ -20,6 +20,8 @@ import { useCsvEditHistory, type CsvColumnWidthChange } from './useCsvEditHistor
 import { useCsvTableSave } from './useCsvTableSave'
 import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
 import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
+import { CSV_PAGED_PREVIEW_BYTES } from '@/lib/editor/csv/csv-file-limits'
+import { isUtf8ByteLengthWithinLimit } from '#shared/text/utf8-byte-limits'
 import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 import { formatCsvPreviewError } from '../csv-preview-error-message'
 import { useTranslate } from '../../../../i18n/use-translate'
@@ -32,13 +34,11 @@ export function useCsvTableEditor({
   onStructureChange,
   onColumnWidthsRestore,
   viewStateOwner,
-  viewStateKey,
   isDirty,
   onDirtyStateHint
 }: {
   document: CsvTextDocument | null
   viewStateOwner?: EditorTabViewStateOwner
-  viewStateKey: string
   isDirty?: boolean
   onDirtyStateHint?: (dirty: boolean) => void
   inspectionRows: number[] | null
@@ -97,7 +97,6 @@ export function useCsvTableEditor({
     }
   }
   const history = useCsvEditHistory({
-    historyKey: fileId ?? viewStateKey,
     viewStateOwner,
     source: onContentChange && !editing ? document?.source : undefined,
     ownerId,
@@ -170,7 +169,9 @@ export function useCsvTableEditor({
     onContentChange:
       onContentChange &&
       ((source) => {
-        history.record(document?.source ?? '', source)
+        if (isUtf8ByteLengthWithinLimit(source, CSV_PAGED_PREVIEW_BYTES - 1)) {
+          history.record(document?.source ?? '', source)
+        }
         onContentChange(source)
       }),
     editingRef,
