@@ -92,7 +92,7 @@ export async function dispatchTaskToWorker(params: {
     return 'stale-base-refused'
   }
 
-  const dispatch = db.createDispatchContext({
+  const dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: targetHandle,
     ...assigneeAuthority(runtime, targetHandle),
@@ -116,7 +116,7 @@ export async function dispatchTaskToWorker(params: {
     ...(baseDrift ? { baseDrift } : {})
   })
 
-  const gates = db.listGates({ taskId: task.id, status: 'resolved' })
+  const gates = db.decisionGates.listGates({ taskId: task.id, status: 'resolved' })
   let gateContext = ''
   if (gates.length > 0) {
     const latest = gates.at(-1)!
@@ -127,7 +127,7 @@ export async function dispatchTaskToWorker(params: {
     runsOnNativeWindows: cliTarget?.runsOnNativeWindows
   })
   if (usesBriefPointer) {
-    db.recordDispatchBriefContext(dispatch.id, {
+    db.dispatchBriefs.recordDispatchBriefContext(dispatch.id, {
       ...(strippedSpec !== task.spec ? { taskSpecOverride: strippedSpec } : {}),
       ...(baseDrift ? { baseDrift } : {}),
       ...(gateContext ? { gateContext } : {}),
@@ -165,7 +165,7 @@ export async function dispatchTaskToWorker(params: {
       )
       return 'dispatched-unobserved'
     }
-    const updated = db.failDispatch(dispatch.id, errorMessage(err))
+    const updated = db.dispatchCompletion.failDispatch(dispatch.id, errorMessage(err))
     if (updated?.status === 'circuit_broken') {
       params.onCircuitBroken(task.id)
     }

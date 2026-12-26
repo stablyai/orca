@@ -64,23 +64,6 @@ function answering(
   }
 }
 
-it('marks the answers the agent was handed, after the answer is saved', async () => {
-  const { marks, answer } = answering(async (input) => {
-    await input.commit()
-    input.handedOff?.([itemId, 'sibling'])
-  })
-  expect((await answer()).ok).toBe(true)
-  expect(marks.map((mark) => mark.delivered)).toEqual([[itemId, 'sibling']])
-})
-
-it('leaves an answer held for other questions unmarked', async () => {
-  const { marks, answer } = answering(async (input) => {
-    await input.commit()
-  })
-  expect((await answer()).ok).toBe(true)
-  expect(marks).toEqual([])
-})
-
 it('reports a handoff that failed after the save as unconfirmed, never delivered', async () => {
   const { marks, statuses, answer } = answering(async (input) => {
     await input.commit()

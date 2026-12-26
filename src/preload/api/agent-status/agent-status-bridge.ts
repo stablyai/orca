@@ -22,8 +22,8 @@ export const agentStatusApi = {
       callback(data)
     return subscribeToIpc('agentStatus:clear', listener)
   },
-  getSnapshot: (): Promise<AgentStatusIpcPayload[]> =>
-    ipcRenderer.invoke('agentStatus:getSnapshot'),
+  getSnapshot: (paneKeys?: readonly string[]): Promise<AgentStatusIpcPayload[]> =>
+    ipcRenderer.invoke('agentStatus:getSnapshot', paneKeys),
   inferInterrupt: (request: AgentInterruptInferenceRequest): Promise<boolean> =>
     ipcRenderer.invoke('agentStatus:inferInterrupt', request),
   hasVerifiableAgentProcess: (paneKey: string): Promise<boolean> =>

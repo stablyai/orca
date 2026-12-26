@@ -156,6 +156,7 @@ export function AutomationListBar({
       onChangeText={search.setQuery}
       placeholder={t('automations.mobile.searchAutomations', 'Search automations')}
       bottomInset={insets.bottom}
+      aboveNavigationBar
       onCoveredHeightChange={search.setCoveredHeight}
       hidden={covered}
     />

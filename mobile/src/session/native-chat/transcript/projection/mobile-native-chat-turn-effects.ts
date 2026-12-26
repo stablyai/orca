@@ -2,7 +2,7 @@
 // its reply's Copy, instead of as rows of its own. While the turn runs, and for changes with no reply to
 // sit under, each keeps its own line.
 import { automationHookId } from '../../../../../../src/shared/automation-event-triggers'
-import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { rowDrawsNothing } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import { isImageOperation } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-generated-image'
 import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
@@ -55,47 +55,61 @@ export function mobileNativeChatTurnEffects(
   turnKeys: readonly (string | undefined)[],
   replies: ReadonlySet<number>
 ): MobileNativeChatTurnEffects {
-  const replyOf = new Map<string, number>()
-  for (const index of replies) {
-    const key = turnKeys[index]
-    if (key !== undefined) {
-      replyOf.set(key, Math.max(index, replyOf.get(key) ?? -1))
-    }
-  }
-  // A reply that more work or a failure follows, and an image being made, can fold away with the turn,
-  // so neither can speak for it.
-  const last = new Map<string, number>()
-  rows.forEach((row, index) => {
-    const key = turnKeys[index]
-    if (key !== undefined && !effectPlace(row) && !row.botItemNote && !rowDrawsNothing(row)) {
-      last.set(key, index)
-    }
-  })
-  for (const [key, index] of replyOf) {
-    if (last.get(key) !== index || rows[index]!.blocks.some(isImageOperation)) {
-      replyOf.delete(key)
-    }
+  if (replies.size === 0 || turnKeys.length === 0) {
+    return NONE
   }
   const places = new Map<number, MobileNativeChatEffectPlace>()
+  rows.forEach((row, index) => {
+    const place = effectPlace(row)
+    if (place) {
+      places.set(index, place)
+    }
+  })
+  if (places.size === 0) {
+    return NONE
+  }
+  // Work or failure after a reply can fold the reply away. Image operations can fold away too.
+  const replyOf = new Map<string, number | null>()
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const key = turnKeys[index]
+    if (key === undefined || replyOf.has(key)) {
+      continue
+    }
+    const row = rows[index]!
+    const reply = replies.has(index)
+    const visible = !places.has(index) && !row.botItemNote && !rowDrawsNothing(row)
+    if (reply || visible) {
+      replyOf.set(key, reply && visible && !row.blocks.some(isImageOperation) ? index : null)
+    }
+  }
   const hidden = new Set<number>()
   const byReply = new Map<string, NativeChatMessage[]>()
   /** The reply this row directly follows, past other effects of it. */
   let after: number | null = null
   rows.forEach((row, index) => {
-    const place = effectPlace(row)
+    const place = places.get(index)
     const key = turnKeys[index]
-    // Orca writes some of these just after the turn ends, outside it.
-    const reply = place ? (key === undefined ? after : (replyOf.get(key) ?? null)) : null
-    if (!place || reply === null) {
+    if (!place) {
       after = key !== undefined && replyOf.get(key) === index ? index : null
       return
     }
-    places.set(index, place)
+    // Orca writes some of these just after the turn ends, outside it.
+    const reply = key === undefined ? after : (replyOf.get(key) ?? null)
+    if (reply === null) {
+      places.delete(index)
+      after = null
+      return
+    }
     if (place === 'row') {
       hidden.add(index)
     }
     const id = rows[reply]!.id
-    byReply.set(id, [...(byReply.get(id) ?? []), row])
+    const group = byReply.get(id)
+    if (group) {
+      group.push(row)
+    } else {
+      byReply.set(id, [row])
+    }
   })
   return places.size === 0 ? NONE : { places, hidden, byReply }
 }

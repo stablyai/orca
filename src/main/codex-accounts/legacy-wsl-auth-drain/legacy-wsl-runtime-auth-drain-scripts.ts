@@ -6,6 +6,7 @@ import {
 import {
   DISCARD_DESTINATION_RECOVERY_COMMAND,
   RECOVER_DESTINATION_AUTH_COMMAND,
+  REMOVE_DEAD_APPLY_LEFTOVERS_SCRIPT,
   RESOLVE_LEGACY_HOME_SCRIPT,
   RETIRED_SESSION_BRIDGE_COMMAND,
   RETIRED_RECENT_SESSION_BRIDGE_COMMAND,
@@ -28,6 +29,7 @@ session_stage_root="$3.orca-drain-session-stage"
 ${ROLLBACK_SESSION_LINKS_FUNCTION}
 ${RESOLVE_LEGACY_HOME_SCRIPT}
 source_auth="$legacy_home/auth.json"
+${REMOVE_DEAD_APPLY_LEFTOVERS_SCRIPT}
 if [ -e "$3" ] || [ -L "$3" ]; then
   [ -f "$3" ] && [ ! -L "$3" ] || exit 46
   commit_session_links || exit 46
@@ -47,10 +49,10 @@ if [ "$legacy_home_resolved" = 0 ]; then
 fi
 if [ ! -e "$source_auth" ] && [ ! -L "$source_auth" ]; then
   if [ -f "$source_recovery_auth" ] && [ ! -L "$source_recovery_auth" ]; then
-    mv -- "$source_recovery_auth" "$source_auth"
+    mv -n -- "$source_recovery_auth" "$source_auth"
     chmod 600 "$source_auth"
   elif [ -f "$source_quarantine_auth" ] && [ ! -L "$source_quarantine_auth" ]; then
-    mv -- "$source_quarantine_auth" "$source_auth"
+    mv -n -- "$source_quarantine_auth" "$source_auth"
     chmod 600 "$source_auth"
   elif [ -e "$source_recovery_auth" ] || [ -L "$source_recovery_auth" ]; then
     exit 46
@@ -148,10 +150,10 @@ cleanup() {
   fi
   if [ ! -f "$drain_marker" ] && [ ! -e "$source_auth" ] && [ ! -L "$source_auth" ]; then
     if [ -f "$source_recovery_auth" ] && [ ! -L "$source_recovery_auth" ] && [ "$(hash_file "$source_recovery_auth")" = "$expected_source_hash" ]; then
-      mv -- "$source_recovery_auth" "$source_auth" || :
+      mv -n -- "$source_recovery_auth" "$source_auth" || :
       chmod 600 "$source_auth" || :
     elif [ -f "$source_quarantine_auth" ] && [ ! -L "$source_quarantine_auth" ] && [ "$(hash_file "$source_quarantine_auth")" = "$expected_source_hash" ]; then
-      mv -- "$source_quarantine_auth" "$source_auth" || :
+      mv -n -- "$source_quarantine_auth" "$source_auth" || :
       chmod 600 "$source_auth" || :
     fi
   elif [ ! -f "$drain_marker" ]; then
