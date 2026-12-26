@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
@@ -23,7 +23,7 @@ const prompt = (
   scope: { type: 'global' }
 })
 
-function show(overrides: Partial<NativeChatStructuredComposerTransport> = {}) {
+function show(overrides: Partial<NativeChatStructuredComposerTransport> = {}, sendsWait = false) {
   const transport: NativeChatStructuredComposerTransport = {
     capturePresentation: () => () => true,
     optionsSurface: {
@@ -47,6 +47,7 @@ function show(overrides: Partial<NativeChatStructuredComposerTransport> = {}) {
         agent="claude"
         worktreeId={FLOATING_TERMINAL_WORKTREE_ID}
         transport={transport}
+        sendsWait={sendsWait}
       />
     </TooltipProvider>
   )
@@ -68,7 +69,10 @@ describe('NativeChatPinnedPrompts', () => {
       }
     })
   })
-  afterEach(() => useAppStore.setState(initial, true))
+  afterEach(() => {
+    cleanup()
+    useAppStore.setState(initial, true)
+  })
 
   it('offers the prompts of the agent the next message goes to', () => {
     show({
@@ -89,5 +93,23 @@ describe('NativeChatPinnedPrompts', () => {
     expect(screen.getByRole('button', { name: 'For Claude' }).getAttribute('aria-disabled')).toBe(
       'true'
     )
+  })
+
+  it.each([
+    ['a host that cannot queue', { action: 'steer', offersChoice: false }, 'true'],
+    ['typed follow-ups that steer', { action: 'steer', offersChoice: true }, null],
+    ['typed follow-ups that queue', { action: 'queue', offersChoice: true }, null]
+  ] as const)('never cuts into the running turn, with %s', (_, sendFollowUp, disabled) => {
+    show({ sendFollowUp }, true)
+    expect(screen.getByRole('button', { name: 'For Claude' }).getAttribute('aria-disabled')).toBe(
+      disabled
+    )
+  })
+
+  it('takes a press while idle on a host that cannot queue', () => {
+    show({ sendFollowUp: { action: 'steer', offersChoice: false } })
+    expect(
+      screen.getByRole('button', { name: 'For Claude' }).getAttribute('aria-disabled')
+    ).toBeNull()
   })
 })

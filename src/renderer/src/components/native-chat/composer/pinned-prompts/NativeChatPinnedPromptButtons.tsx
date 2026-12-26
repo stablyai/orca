@@ -11,21 +11,31 @@ import { useNativeChatPinnedPrompts } from './use-native-chat-pinned-prompts'
 export function NativeChatPinnedPrompts({
   agent,
   worktreeId,
-  transport
+  transport,
+  sendsWait
 }: {
   agent: AgentType
   worktreeId: string
   transport: NativeChatStructuredComposerTransport
+  /** The agent is at work, so a message sent now should wait its turn. */
+  sendsWait: boolean
 }): React.JSX.Element | null {
   // With another agent picked, the next message goes there, so its prompts are the ones on offer.
   const recipient = transport.harnessSwitch?.targetSelection?.agent ?? agent
   const prompts = useNativeChatPinnedPrompts(recipient, worktreeId)
   const send = useNativeChatPinnedPromptSend(agent, transport)
+  // Where the chat can't queue, a press would cut into the running turn. A picked agent's always waits.
+  const wouldInterrupt =
+    sendsWait &&
+    transport.harnessSwitch?.pickedTargetSelection === undefined &&
+    transport.sendFollowUp?.action === 'steer' &&
+    !transport.sendFollowUp.offersChoice
   return prompts.length > 0 ? (
     <NativeChatPinnedPromptButtons
       prompts={prompts}
       blockedReason={transport.sendBlockedReason}
       disabled={
+        wouldInterrupt ||
         transport.sendOut === true ||
         transport.sessionPending === true ||
         transport.sendBlockedReason !== undefined

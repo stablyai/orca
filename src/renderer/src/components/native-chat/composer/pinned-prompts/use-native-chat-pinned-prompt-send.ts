@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
@@ -77,6 +77,10 @@ export function useNativeChatPinnedPromptSend(
   transport: NativeChatStructuredComposerTransport
 ): (prompt: string) => Promise<void> {
   const sending = useRef(false)
+  const shownSession = useRef(transport.sessionId)
+  useLayoutEffect(() => {
+    shownSession.current = transport.sessionId
+  }, [transport.sessionId])
   return useCallback(
     async (prompt) => {
       // A chat still starting gives its launch the text, which would come back in the draft.
@@ -88,7 +92,13 @@ export function useNativeChatPinnedPromptSend(
         return
       }
       sending.current = true
-      await sendPinnedPrompt(agent, transport, prompt)
+      // Another chat may hold this pane by the answer, and a late report would replace its error.
+      const onError: typeof transport.onError = (...report) => {
+        if (shownSession.current === transport.sessionId) {
+          transport.onError(...report)
+        }
+      }
+      await sendPinnedPrompt(agent, { ...transport, onError }, prompt)
       sending.current = false
     },
     [agent, transport]

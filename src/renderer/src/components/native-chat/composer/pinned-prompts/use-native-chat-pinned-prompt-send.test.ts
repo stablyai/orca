@@ -26,8 +26,12 @@ function chat(
     runtime: 'local',
     ...overrides
   }
-  const { result } = renderHook(() => useNativeChatPinnedPromptSend(agent, transport))
-  return { transport, press: result.current }
+  const { result, rerender } = renderHook(
+    (shown: NativeChatStructuredComposerTransport) => useNativeChatPinnedPromptSend(agent, shown),
+    { initialProps: transport }
+  )
+  const showNextChat = () => rerender({ ...transport, sessionId: 'next-chat' })
+  return { transport, press: result.current, showNextChat }
 }
 
 describe('useNativeChatPinnedPromptSend', () => {
@@ -81,6 +85,15 @@ describe('useNativeChatPinnedPromptSend', () => {
     expect(transport.onError).toHaveBeenCalledOnce()
     request?.onSettled?.('returned')
     expect(transport.onError).toHaveBeenLastCalledWith(expect.stringMatching(/\S/))
+  })
+
+  it('leaves the next chat its own error when the last chat turns a prompt away late', async () => {
+    const { transport, press, showNextChat } = chat()
+    await press('/board-log')
+    vi.mocked(transport.onError).mockClear()
+    showNextChat()
+    vi.mocked(transport.send).mock.calls[0]?.[2]?.onSettled?.('returned')
+    expect(transport.onError).not.toHaveBeenCalled()
   })
 
   it.each([
