@@ -1,23 +1,30 @@
 import {
   decodeMarkdownEntities,
+  ENTITY,
   encodeOutsideCode,
   escapeHtml,
   escapeLiteralHtml
 } from './markdown-escaping'
 
-/** Holds how the source spelled a `<` or `>` as a reference. Written bare, it could start HTML, a comment, an autolink or a quote. */
+/** Holds how the source spelled a `<`, `>` or `&` as a reference. Written bare, it could start HTML, a comment, an autolink, a quote or another reference. */
 export const SPELLED_ANGLE_ATTRIBUTE = 'data-spelled-angle'
 
 const ANGLE_REFERENCE = /&(?:lt|gt|#0*6[02]|#x0*3[ce]);/gi
 
-/** Text as the page shows it, each angle bracket the source spelled as a reference marked with that spelling. */
+// `&amp;copy;` shows as `&copy;`; written bare it would show as ©. References the reader decodes are escaped by the writer instead.
+const SPELLED_REFERENCE = new RegExp(
+  `${ANGLE_REFERENCE.source}|&(?:amp|#0*38|#x0*26);(?=[a-z][a-z0-9]*;)(?!(?:${ENTITY});)`,
+  'gi'
+)
+
+/** Text as the page shows it, each angle bracket or ampersand the source spelled as a reference marked with that spelling. */
 export function spelledAngleHtml(text: string): string {
   if (!text.includes('&')) {
     return escapeHtml(text)
   }
   let html = ''
   let last = 0
-  for (const reference of text.matchAll(ANGLE_REFERENCE)) {
+  for (const reference of text.matchAll(SPELLED_REFERENCE)) {
     const spelled = escapeLiteralHtml(reference[0])
     html += `${escapeHtml(text.slice(last, reference.index))}<span ${SPELLED_ANGLE_ATTRIBUTE}="${spelled}">${escapeHtml(reference[0])}</span>`
     last = reference.index + reference[0].length
@@ -33,9 +40,9 @@ const HELD_SPELLING = /&\0(\d+);/g
 /** A bracket spelled as a reference, or held for one. */
 export const SPELLED_ANGLE = new RegExp(`${ANGLE_REFERENCE.source}|${HELD_SPELLING.source}`, 'i')
 
-/** A text node's text, its bracket held for the reference the source spelled it with, unless edited away. */
+/** A text node's text, its character held for the reference the source spelled it with, unless edited away. */
 export function holdSpelledAngle(node: Node, text: string): string {
-  if (!/[<>]/.test(text)) {
+  if (!/[<>&]/.test(text)) {
     return text
   }
   // Formatting the bracket alone puts its mark inside the span.
