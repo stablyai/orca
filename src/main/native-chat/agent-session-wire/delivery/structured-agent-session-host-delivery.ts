@@ -35,7 +35,8 @@ import { structuredAgentSessionImmediatePermission } from '../options/structured
 import {
   createStructuredAgentSessionOutgrownRetirement,
   retainedStructuredAgentSessionWork,
-  structuredAgentSessionChildOnOtherAccount
+  liveAccountPolicy,
+  structuredAgentSessionChildOnOtherAccount as otherAccount
 } from './structured-agent-session-outgrown-retirement'
 import { createPendingOffAccountRetirements } from './structured-agent-session-pending-off-account'
 import { closeWhatTheUserClosed } from '../structured-agent-session-user-closed-sends'
@@ -108,8 +109,14 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
-    stopOutgrownAgent: (id, onlyIf) =>
-      input.stopAgent(id, { cause: 'evict', evictedBy: 'outgrown-agent', resting: true, onlyIf })
+    stopOutgrownAgent: (id, onlyIf, onEvicted) =>
+      input.stopAgent(id, {
+        cause: 'evict',
+        evictedBy: 'outgrown-agent',
+        resting: true,
+        onlyIf,
+        onEvicted
+      })
   })
   const openConversation = (id: string) =>
     openStructuredAgentSessionConversation({ deps, sessions, adoptOpened }, id)
@@ -138,10 +145,15 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
-    stopPermissionTransitionChild: (id, evictedBy) =>
-      input.stopAgent(id, { cause: 'evict', evictedBy }),
+    stopPermissionTransitionChild: (id, evictedBy, next) => {
+      const onEvicted =
+        evictedBy === 'input-account' && !deps.adapter.launchAuthRetired?.(id)
+          ? liveAccountPolicy(deps, id, sessions.get(id)?.child ?? null, next)?.accountReplaced
+          : undefined
+      return input.stopAgent(id, { cause: 'evict', evictedBy, onEvicted })
+    },
     retireOutgrownChild,
-    childOnOtherAccount: (id) => structuredAgentSessionChildOnOtherAccount(deps, sessions, id),
+    childOnOtherAccount: (id, next) => otherAccount(deps, sessions, id, next),
     switchForSubmission: switchHooks.switchForSubmission,
     clearProviderHandoff,
     ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
