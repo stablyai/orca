@@ -150,7 +150,7 @@ describe('scanOpenCodeUsageDatabases', () => {
     ).toEqual([[2, 3, 30]])
   })
 
-  it('keeps usage that no message explains, and counts messages copied into a fork once', async () => {
+  it('keeps session remainder and repeated messages while deduplicating fork copies', async () => {
     const worktreePath = join(root, 'repo', 'wt-1')
     mkdirSync(worktreePath, { recursive: true })
     vi.stubEnv('OPENCODE_DB', '')
@@ -167,14 +167,16 @@ describe('scanOpenCodeUsageDatabases', () => {
       legacySessions: [
         { ...session, id: 'no_messages', timeCreated: noon(1), cost: 4, tokensInput: 40 },
         { ...session, id: 'cost_left', timeCreated: noon(2), cost: 2, tokensInput: 10 },
-        { ...session, id: 'parent', timeCreated: noon(4), cost: 0.8, tokensInput: 20 },
-        { ...session, id: 'fork', timeCreated: noon(6), cost: 1.3, tokensInput: 30 },
+        { ...session, id: 'parent', timeCreated: noon(4), cost: 0.9, tokensInput: 30 },
+        { ...session, id: 'fork', timeCreated: noon(6), cost: 1.4, tokensInput: 40 },
         { ...session, id: 'cost_only', timeCreated: noon(8), cost: 3 }
       ],
       assistantMessages: [
         message('cost_left', 3, 1),
         message('parent', 4, 0.1, 'haiku'),
+        message('parent', 4, 0.1, 'haiku'),
         message('parent', 5, 0.7, 'haiku'),
+        message('fork', 4, 0.1, 'haiku'),
         message('fork', 4, 0.1, 'haiku'),
         message('fork', 5, 0.7, 'haiku'),
         message('fork', 7, 0.5, 'haiku')
@@ -198,7 +200,7 @@ describe('scanOpenCodeUsageDatabases', () => {
       ['2026-03-01', 'anthropic/claude-sonnet-4-5', 1, 4, 40],
       ['2026-03-02', 'anthropic/claude-sonnet-4-5', 1, 1, 0],
       ['2026-03-03', 'anthropic/claude-sonnet-4-5', 1, 1, 10],
-      ['2026-03-04', 'haiku', 1, 0.1, 10],
+      ['2026-03-04', 'haiku', 2, 0.2, 20],
       ['2026-03-05', 'haiku', 1, 0.7, 10],
       ['2026-03-07', 'haiku', 1, 0.5, 10],
       ['2026-03-08', 'anthropic/claude-sonnet-4-5', 1, 3, 0]

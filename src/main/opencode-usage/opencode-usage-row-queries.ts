@@ -247,11 +247,12 @@ function readMessageUsage(db: Database.Database, sessionSource: string): Map<str
 function splitSessionUsage(
   session: OpenCodeSessionUsageRow,
   messages: readonly SqliteRow[],
-  counted: Set<string>
+  counted: Map<string, number>
 ): OpenCodeSessionUsageRow[] {
   // Which day is unknown, and only the first one never moves.
   const rest = { ...session, time_updated: session.time_created || session.time_updated }
   const rows = [rest]
+  const occurrences = new Map<string, number>()
   for (const message of messages) {
     const time = ensureNumber(message.time_created)
     const model = extractString(message.model) ?? session.session_model
@@ -260,10 +261,12 @@ function splitSessionUsage(
       row[column] = ensureNumber(message[column])
       rest[column] = Math.max(0, rest[column] - row[column])
     }
-    // OpenCode 1 forks copy their parent's messages, time and usage included; count each once.
+    // Match OpenCode 1 fork copies by occurrence, preserving repeats within a session.
     const key = JSON.stringify({ ...message, session_id: null })
-    if (!counted.has(key)) {
-      counted.add(key)
+    const occurrence = (occurrences.get(key) ?? 0) + 1
+    occurrences.set(key, occurrence)
+    if (occurrence > (counted.get(key) ?? 0)) {
+      counted.set(key, occurrence)
       rows.push(row)
     }
   }
@@ -289,7 +292,7 @@ function selectSessionUsageRows(db: Database.Database, sessionSource: string): O
     .all() as OpenCodeSessionUsageRow[]
 
   const messages = readMessageUsage(db, sessionSource)
-  const counted = new Set<string>()
+  const counted = new Map<string, number>()
   const split = rows.flatMap((row) => splitSessionUsage(row, messages.get(row.id) ?? [], counted))
   return split.map((row) => ({
     ...row,
