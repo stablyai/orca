@@ -8,7 +8,7 @@ import type {
   ApiKeyRevealResult,
   ApiKeysStatus,
   ApiKeyStoreResult
-} from '../../../shared/api-keys/api-keys-types'
+} from '#shared/api-keys/api-keys-types'
 
 type IdArgs = { id: string }
 
