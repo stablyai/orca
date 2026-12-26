@@ -547,6 +547,8 @@
       "title": "Contexto",
       "left": "{{percent}} % de contexto restante",
       "used": "{{percent}} % usado",
+      "tokens": "{{used}} de {{window}} tokens",
+      "estimatedTokens": "{{counts}} (estimación)",
       "compact": "Compactar"
     },
     "composerAttachments": {

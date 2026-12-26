@@ -6,6 +6,7 @@ import {
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   pressedStyle,
@@ -79,6 +80,20 @@ function ContextRing({ filled, tint }: { filled: number; tint: string }): React.
   )
 }
 
+function contextTokenCounts(
+  t: Translate,
+  tokens: ReturnType<typeof contextUsageRingReadout>['tokens'],
+  estimated: boolean
+): string | undefined {
+  if (!tokens) {
+    return undefined
+  }
+  const counts = t('chat.contextUsage.tokens', '{{used}} of {{window}} tokens', tokens)
+  return estimated
+    ? t('chat.contextUsage.estimatedTokens', '{{counts}} (estimated)', { counts })
+    : counts
+}
+
 /** The options sheet's header button: the ring, which opens the Context page. */
 export function MobileNativeChatContextRingButton({
   usage,
@@ -90,14 +105,16 @@ export function MobileNativeChatContextRingButton({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { filled } = contextUsageRingReadout(usage)
+  const { filled, tokens } = contextUsageRingReadout(usage)
+  const title = t('chat.contextUsage.title', 'Context')
   const used = t('chat.contextUsage.used', '{{percent}}% used', {
     percent: String(Math.round(filled))
   })
+  const tokenCounts = contextTokenCounts(t, tokens, usage.estimated)
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${t('chat.contextUsage.title', 'Context')}, ${used}`}
+      accessibilityLabel={tokenCounts ? `${title}, ${used}, ${tokenCounts}` : `${title}, ${used}`}
       onPress={onPress}
       style={({ pressed }) => [styles.ringButton, pressed && pressedStyle]}
     >
@@ -143,7 +160,7 @@ export const MobileNativeChatContextLimitLine = memo(function MobileNativeChatCo
 // The line is 22 pt tall; the slop grows Compact to a 44 pt target.
 const HIT_SLOP = { top: 11, bottom: 11, left: spacing.sm, right: spacing.sm }
 
-/** The options sheet's Context page: the share used with its bar, and Compact at the row's end. */
+/** The options sheet's Context page: share used, token counts, bar, and trailing Compact. */
 export function MobileNativeChatContextSection({
   usage,
   onCompact,
@@ -155,13 +172,14 @@ export function MobileNativeChatContextSection({
   if (!usage) {
     return null
   }
-  const { filled } = contextUsageRingReadout(usage)
+  const { filled, tokens } = contextUsageRingReadout(usage)
   return (
     <ListGroup>
       <ListRow
         title={t('chat.contextUsage.used', '{{percent}}% used', {
           percent: String(Math.round(filled))
         })}
+        subtitle={contextTokenCounts(t, tokens, usage.estimated)}
         detail={
           <View style={styles.track}>
             <View

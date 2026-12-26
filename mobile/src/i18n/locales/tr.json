@@ -471,6 +471,8 @@
       "title": "Bağlam",
       "left": "Bağlamın %{{percent}} kadarı kaldı",
       "used": "%{{percent}} kullanıldı",
+      "tokens": "{{used}} / {{window}} token",
+      "estimatedTokens": "{{counts}} (tahmini)",
       "compact": "Sıkıştır"
     },
     "composerAttachments": {

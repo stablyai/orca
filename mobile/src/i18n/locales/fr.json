@@ -547,6 +547,8 @@
       "title": "Contexte",
       "left": "{{percent}} % de contexte restant",
       "used": "{{percent}} % utilisé",
+      "tokens": "{{used}} jetons sur {{window}}",
+      "estimatedTokens": "{{counts}} (estimation)",
       "compact": "Compacter"
     },
     "composerAttachments": {
