@@ -18,6 +18,23 @@ import { isEditableKeyboardTarget } from '../../host-guest/input/browser-keyboar
 import { browserChromeShortcutOwnsEvent } from '../../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
 
+type CopyPageUrlTab = Pick<BrowserPage, 'id' | 'url' | 'loading' | 'loadError'>
+
+export async function copyBrowserPageUrl(
+  tab: CopyPageUrlTab,
+  flashFeedback: (label: string) => void
+): Promise<string | null> {
+  // A new navigation can retain the previous page's recovery error until it commits.
+  const url = toDisplayUrl(
+    tab.loading ? tab.url : (tab.loadError?.validatedUrl ?? getLiveBrowserUrl(tab.id) ?? tab.url)
+  )
+  if (!url || !(await copyLinkText(url))) {
+    return null
+  }
+  flashFeedback(translate('components.native-chat.webhookSetup.copiedReceipt', '✓ URL copied'))
+  return url
+}
+
 export function useBrowserAddressBarShortcut({
   browserTab,
   flashFeedback,
@@ -26,7 +43,7 @@ export function useBrowserAddressBarShortcut({
   chromeShortcutScope,
   focusAddressBarNow
 }: {
-  browserTab: Pick<BrowserPage, 'id' | 'url' | 'loading' | 'loadError'>
+  browserTab: CopyPageUrlTab
   flashFeedback: (label: string) => void
   isActive: boolean
   workspaceId: string
@@ -36,18 +53,7 @@ export function useBrowserAddressBarShortcut({
   const browserTabId = browserTab.id
   const keybindings = useAppStoreKey('keybindings')
 
-  const copyPageUrl = useEffectEvent(async () => {
-    // Until navigation commits, the live URL can still belong to the previous page.
-    const { loading, loadError } = browserTab
-    const url = toDisplayUrl(
-      loading || loadError
-        ? (loadError?.validatedUrl ?? browserTab.url)
-        : (getLiveBrowserUrl(browserTabId) ?? browserTab.url)
-    )
-    if (url && (await copyLinkText(url))) {
-      flashFeedback(translate('components.native-chat.webhookSetup.copiedReceipt', '✓ URL copied'))
-    }
-  })
+  const copyPageUrl = useEffectEvent(() => copyBrowserPageUrl(browserTab, flashFeedback))
 
   useEffect(() => {
     if (!isActive) {

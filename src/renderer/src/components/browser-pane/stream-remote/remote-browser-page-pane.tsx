@@ -11,6 +11,7 @@ import type { BrowserPage as BrowserPageState } from '../../../../../shared/brow
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import { useBrowserPageChromeFocus } from '../assemble-chrome/focus/use-browser-page-chrome-focus'
+import { copyBrowserPageUrl } from '../assemble-chrome/address-bar/use-browser-address-bar-shortcut'
 import { useBrowserAddressBarEditSession } from '../assemble-chrome/address-bar/use-browser-address-bar-edit-session'
 import { useElementGuestFocus } from '../assemble-chrome/focus/browser-page-guest-focus'
 import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
@@ -70,12 +71,13 @@ export function RemoteBrowserPagePane({
   const remoteViewportRef = useRef<HTMLDivElement | null>(null)
   // Before the first frame mounts the keyboard proxy, the viewport is the only guest-focus target.
   const guestFocus = useElementGuestFocus(keyboardProxyRef, remoteViewportRef)
+  const flashFeedback = (label: string): void => zoom.feedbackBadgeRef.current?.flash(label)
   const { startAddressBarFocusGrab } = useBrowserPageChromeFocus({
     workspaceId,
     isActive,
     chromeShortcutScope,
     browserTab,
-    flashFeedback: (label) => zoom.feedbackBadgeRef.current?.flash(label),
+    flashFeedback,
     addressBarInputRef,
     guestFocus
   })
@@ -266,6 +268,7 @@ export function RemoteBrowserPagePane({
     busy,
     pickerAvailable,
     onGrabToggle: onGrab,
+    onCopyPageUrl: () => copyBrowserPageUrl(browserTab, flashFeedback),
     pagePointerOwned,
     hostContextMenus: lifecycle.hostContextMenus,
     inputQueue,

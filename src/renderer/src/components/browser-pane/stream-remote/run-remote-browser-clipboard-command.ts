@@ -29,7 +29,7 @@ export async function runRemoteClipboardCommand({
   isCurrent,
   onTooLarge,
   onCopied,
-  onGrabEligible
+  onCopyFallback
 }: {
   command: RemoteBrowserClipboardCommand
   chord: RemoteBrowserClipboardChord | null
@@ -39,7 +39,7 @@ export async function runRemoteClipboardCommand({
   isCurrent: () => boolean
   onTooLarge: () => void
   onCopied: (text: string) => void
-  onGrabEligible?: () => void
+  onCopyFallback?: () => void | Promise<string | null>
 }): Promise<string | null> {
   const rpcOptions = { timeoutMs: 15_000, suppressFeatureInteraction: true }
   const cutId = createBrowserUuid()
@@ -60,7 +60,10 @@ export async function runRemoteClipboardCommand({
   }
   if (!text) {
     if (grabEligible) {
-      onGrabEligible?.()
+      const copied = await onCopyFallback?.()
+      if (copied) {
+        onCopied(copied)
+      }
     }
     return null
   }

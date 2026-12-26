@@ -47,6 +47,7 @@ import type { BrowserPageEditCommand } from '../assemble-chrome/context-menu/bro
 export function useRemoteBrowserPageKeyboard({
   pickerAvailable,
   onGrabToggle,
+  onCopyPageUrl,
   runtimeTarget,
   lifecycle,
   runtimeWorktree,
@@ -63,6 +64,7 @@ export function useRemoteBrowserPageKeyboard({
 }: {
   pickerAvailable: boolean
   onGrabToggle?: () => void
+  onCopyPageUrl: () => Promise<string | null>
   runtimeTarget: () => RemoteBrowserRuntimeTarget | null
   lifecycle: RemoteBrowserStreamLifecycle
   runtimeWorktree: string
@@ -255,14 +257,28 @@ export function useRemoteBrowserPageKeyboard({
       const { key, code, keyCode, which, metaKey, ctrlKey, altKey, shiftKey } = event
       // Why keyCode: xterm.js and other web terminals still read it for Ctrl+letter.
       const chord = { key, code, keyCode, which, metaKey, ctrlKey, altKey, shiftKey }
+      let onCopyFallback
+      if (clipboardCommand === 'copy' && !event.repeat) {
+        if (matchesGrab) {
+          onCopyFallback = onGrabToggle
+        } else if (
+          keybindingMatchesAction(
+            'browser.copyPageUrl',
+            event.nativeEvent,
+            shortcutPlatform,
+            keybindings
+          )
+        ) {
+          onCopyFallback = onCopyPageUrl
+        }
+      }
       if (
         enqueueRemoteKeyboardInput({
           method: 'clipboardCommand',
           command: clipboardCommand,
           chord,
           fallbackKey: shortcut,
-          onGrabEligible:
-            matchesGrab && clipboardCommand === 'copy' && !event.repeat ? onGrabToggle : undefined
+          onCopyFallback
         })
       ) {
         event.preventDefault()
