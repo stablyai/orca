@@ -2,10 +2,108 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { TranscriptMessageRole } from '../../ai-vault/transcripts/session-transcript-consumers'
+import type SyncDatabase from '../../sqlite/sync-database'
+import { cjkShadowText, combineShadowText } from '../storage/session-search-cjk'
+import { cwdKey } from '../storage/session-search-file-records'
+import { identifierShadowText } from '../storage/session-search-identifier-split'
 import { bumpIndexGeneration } from '../storage/session-search-index-generation'
+import {
+  openSessionSearchIndexFile,
+  type SessionSearchIndexFile
+} from '../storage/session-search-index-test-fixture'
 import { insertSearchMessages, searchMessageRows } from '../storage/session-search-message-rows'
 import { openSessionSearchDatabase } from '../storage/session-search-schema'
-import { addSyntheticSession, openSessionSearchHarness } from './session-search-engine-test-fixture'
+import { SessionSearchStore } from '../storage/session-search-store'
+import { SessionSearchEngine, type SessionSearchEngineOptions } from './session-search-engine'
+
+type SessionSearchHarness = {
+  db: SyncDatabase
+  store: SessionSearchStore
+  engine: SessionSearchEngine
+  close: () => Promise<void>
+}
+
+async function openSessionSearchHarness(
+  name: string,
+  options: SessionSearchEngineOptions = {}
+): Promise<SessionSearchHarness> {
+  const index: SessionSearchIndexFile = await openSessionSearchIndexFile(name)
+  const store = new SessionSearchStore(index.path, (error) => {
+    throw error
+  })
+  const engine = new SessionSearchEngine(index.db, options)
+  return {
+    db: index.db,
+    store,
+    engine,
+    close: async () => {
+      store.close()
+      await index.close()
+    }
+  }
+}
+
+type SyntheticSession = {
+  id: number
+  title?: string
+  cwd?: string | null
+  text?: string
+  rows?: number
+  role?: TranscriptMessageRole
+  toolText?: string
+  agent?: string
+  updatedAt?: string
+  messageCount?: number
+  filePath?: string | null
+  sessionFilePath?: string
+}
+
+function addSyntheticSession(db: SyncDatabase, session: SyntheticSession): void {
+  const {
+    id,
+    title = 'fixture',
+    cwd = '/repo/app',
+    text = 'needle',
+    rows = 1,
+    role = 'user',
+    toolText = '',
+    agent = 'claude',
+    updatedAt = `2026-09-${String((id % 28) + 1).padStart(2, '0')}T00:00:00.000Z`,
+    messageCount = rows,
+    filePath = `/synthetic/${id}.jsonl`,
+    sessionFilePath = `/synthetic/${id}.jsonl`
+  } = session
+  db.prepare(
+    `INSERT INTO sessions(id,agent,session_id,file_path,title,cwd,cwd_key,updated_at,message_count,resume_command)
+     VALUES (?,?,?,?,?,?,?,?,?,'resume')`
+  ).run(id, agent, String(id), sessionFilePath, title, cwd, cwdKey(cwd), updatedAt, messageCount)
+  if (filePath !== null) {
+    db.prepare(
+      'INSERT INTO files(path,byte_offset,mtime_ms,session_row_id) VALUES (?,0,1740000000000,?)'
+    ).run(filePath, id)
+  }
+  for (let row = 0; row < rows; row++) {
+    const messageId = Number(
+      db
+        .prepare('INSERT INTO messages(session_row_id,role,ts) VALUES (?,?,?)')
+        .run(id, role, updatedAt).lastInsertRowid
+    )
+    const user = role === 'user' ? text : ''
+    const assistant = role === 'assistant' ? text : ''
+    const tool = role === 'tool' ? `${text} ${toolText}`.trim() : toolText
+    const cjk = role === 'tool' ? '' : cjkShadowText(text)
+    db.prepare(
+      'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
+    ).run(
+      messageId,
+      user,
+      assistant,
+      tool,
+      combineShadowText(identifierShadowText(`${text} ${toolText}`), cjk)
+    )
+  }
+}
 
 const cleanups: (() => Promise<void>)[] = []
 
