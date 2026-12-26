@@ -87,6 +87,7 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   terminalUnsupported: 'agent_terminal_unsupported',
   sendUnkeyed: 'agent_send_unkeyed',
   continuationNoWorkspace: 'agent_continuation_no_workspace',
+  continuationCrossHost: 'agent_continuation_cross_host',
   continuationChat: 'agent_continuation_chat_unsupported'
 } as const
 

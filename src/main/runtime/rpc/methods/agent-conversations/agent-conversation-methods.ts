@@ -84,7 +84,7 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentPrepareContinuationParams,
     handler: async (params, ctx): Promise<AgentContinuationResult> =>
-      prepareAgentContinuation(ctx, params.source)
+      prepareAgentContinuation(ctx, params.source, params.worktree)
   }),
   defineMethod({
     name: 'agent.send',

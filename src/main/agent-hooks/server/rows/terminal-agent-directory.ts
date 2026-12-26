@@ -37,6 +37,9 @@ export type TerminalAgentTranscriptSource = {
   authority: number
   /** The workspace the naming payload belongs to, when it says. */
   worktreeId?: string
+  /** The connection the naming payload came over: null, or the WSL relay's stamp, both this
+   *  machine, since a pane relayed over SSH gets no Orca ID. */
+  connectionId: string | null
 }
 
 function sleepingSource(
@@ -48,7 +51,8 @@ function sleepingSource(
     key,
     providerSession: record.providerSession,
     authority,
-    ...(record.worktreeId ? { worktreeId: record.worktreeId } : {})
+    ...(record.worktreeId ? { worktreeId: record.worktreeId } : {}),
+    connectionId: record.connectionId ?? null
   }
 }
 
@@ -209,7 +213,8 @@ export class TerminalAgentDirectory {
           key: best.key,
           providerSession: best.row.providerSession,
           authority,
-          ...(best.row.worktreeId ? { worktreeId: best.row.worktreeId } : {})
+          ...(best.row.worktreeId ? { worktreeId: best.row.worktreeId } : {}),
+          connectionId: best.row.connectionId
         }
       : null
   }

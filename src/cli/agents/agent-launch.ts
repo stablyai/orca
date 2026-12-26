@@ -39,10 +39,20 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       readSurfaceFlag(flags)
       readRetryLaunchFlag(flags)
     }
+    // A hand-off names its target first, so the host can refuse a workspace on another host before anything starts.
+    const named =
+      contextFrom !== undefined && flags.has('worktree')
+        ? await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+        : undefined
     const continued =
       contextFrom === undefined
         ? null
-        : await prepareAgentLaunchContinuation(client, contextFrom, flags.has('retry-launch'))
+        : await prepareAgentLaunchContinuation(
+            client,
+            contextFrom,
+            flags.has('retry-launch'),
+            named
+          )
     const launch =
       explicit ??
       readCliAgentLaunch(flags, continuationAgent(continued!.continuation), {
@@ -63,11 +73,12 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
     }
     const current = selector === undefined || selector === 'active' || selector === 'current'
     const worktree =
-      continued && selector === undefined
+      named ??
+      (continued
         ? `id:${continued.continuation.worktreeId}`
         : current
           ? await resolveCurrentWorktreeSelector(cwd, client, { agent: launch.agent })
-          : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
+          : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client))
     const capabilities = continued?.capabilities ?? (await getAgentLaunchCapabilities(client))
     if (!capabilities) {
       if (launch.operationId) {

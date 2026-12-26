@@ -29,7 +29,8 @@ export function readContextFromFlag(flags: Flags): string | undefined {
 export async function prepareAgentLaunchContinuation(
   client: RuntimeClient,
   source: string,
-  retrying: boolean
+  retrying: boolean,
+  worktree?: string
 ): Promise<{ continuation: AgentContinuationResult; capabilities: readonly string[] }> {
   try {
     const capabilities = await getAgentLaunchCapabilities(client)
@@ -40,7 +41,8 @@ export async function prepareAgentLaunchContinuation(
       )
     }
     const reply = await client.call<AgentContinuationResult>('agent.prepareContinuation', {
-      source: normalizeAgentReference(source)
+      source: normalizeAgentReference(source),
+      ...(worktree === undefined ? {} : { worktree })
     })
     return { continuation: reply.result, capabilities }
   } catch (error) {

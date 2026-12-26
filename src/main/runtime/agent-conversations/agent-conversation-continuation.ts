@@ -9,6 +9,7 @@ import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-p
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { RpcContext } from '../rpc/core'
 import { resolveTabListTarget } from '../session-tabs/person/person-workspace-target'
+import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { agentConversationStatuses } from './agent-conversation-list'
 import { locateTerminalAgentTranscript } from './agent-conversation-read'
@@ -17,7 +18,8 @@ import { AgentConversationRefusal } from './agent-conversation-refusal'
 /** Desktop's Hand Off to Agent prompt for a terminal agent conversation. Starts and wakes nothing. */
 export async function prepareAgentContinuation(
   ctx: RpcContext,
-  source: string
+  source: string,
+  worktree?: string
 ): Promise<AgentContinuationResult> {
   const trimmed = source.trim()
   const pane = isTerminalHandle(trimmed) ? await conversationOfTerminal(ctx, trimmed) : null
@@ -30,6 +32,21 @@ export async function prepareAgentContinuation(
   }
   const { orcaSessionId } = resolved
   const { source: transcript } = await locateTerminalAgentTranscript(ctx, orcaSessionId)
+  // The prompt names the transcript by path, which a workspace on an SSH host cannot open; WSL
+  // distros and the Windows side count as this machine. Read form: launch mode materializes.
+  if (worktree !== undefined) {
+    const target = await ctx.runtime.resolveTerminalWorkspaceLaunchScope(worktree, undefined, {
+      readOnly: true
+    })
+    const sourceHost = connectionEvidenceHostId(transcript.connectionId)
+    const targetHost = connectionEvidenceHostId(target.connectionId)
+    if (sourceHost !== targetHost) {
+      throw new AgentConversationRefusal(
+        CODES.continuationCrossHost,
+        `The transcript of agent ${orcaSessionId} is on this machine, and workspace ${target.id} runs on ${targetHost}, where the new agent cannot read it. Pass a --worktree on this machine, or read the transcript with \`orca agent read\` and start the agent there with \`orca agent launch --prompt\`.`
+      )
+    }
+  }
   const statuses = await agentConversationStatuses(resolved)
   // A handle names its own pane and workspace; an ID takes the first place, else the record that named the transcript.
   const status = pane ? statuses.find((row) => row.paneKey === pane.paneKey) : statuses[0]
