@@ -2,6 +2,12 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { isMarkdownComment } from '../../../source-control/review/comments/diff-comment-compat'
 
+export function includeMarkdownReviewExcerpts(
+  settings: Pick<GlobalSettings, 'markdownReviewExcerptsEnabled'> | null | undefined
+): boolean {
+  return settings?.markdownReviewExcerptsEnabled !== false
+}
+
 export function isMarkdownReviewNotesEnabled(
   settings: Pick<GlobalSettings, 'markdownReviewToolsEnabled'> | null | undefined
 ): boolean {

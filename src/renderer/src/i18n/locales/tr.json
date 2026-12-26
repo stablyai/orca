@@ -1980,6 +1980,8 @@
       }
     },
     "editor": {
+      "markdownReviewExcerpts": "Markdown inceleme notlarına alıntı ekle",
+      "markdownReviewExcerptsDescription": "Notları kopyaladığınızda veya bir ajana gönderdiğinizde dosyadan kısa bir alıntı ekler.",
       "remoteJsonSchemas": "JSON şemalarını indir",
       "remoteJsonSchemasDescription": "Doğrulama ve tamamlama için şemaları ve dosya adı eşlemelerini alın. Çalışma alanı şemaları çevrimdışı çalışır.",
       "remoteJsonSchemasKeywordSchema": "şema",

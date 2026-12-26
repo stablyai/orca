@@ -875,6 +875,8 @@
       }
     },
     "editor": {
+      "markdownReviewExcerpts": "Markdown 검토 메모에 발췌문 포함",
+      "markdownReviewExcerptsDescription": "메모를 복사하거나 에이전트에 보낼 때 파일에서 짧게 인용한 내용을 포함합니다.",
       "remoteJsonSchemas": "JSON 스키마 다운로드",
       "remoteJsonSchemasDescription": "검증 및 자동 완성용 스키마와 파일 이름 매핑을 가져옵니다. 워크스페이스 스키마는 오프라인에서도 작동합니다.",
       "remoteJsonSchemasKeywordSchema": "스키마",

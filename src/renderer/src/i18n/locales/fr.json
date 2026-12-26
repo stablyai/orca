@@ -1562,6 +1562,8 @@
       }
     },
     "editor": {
+      "markdownReviewExcerpts": "Inclure des extraits dans les notes de révision Markdown",
+      "markdownReviewExcerptsDescription": "Ajoute un court extrait du fichier lorsque vous copiez les notes ou les envoyez à un agent.",
       "remoteJsonSchemas": "Télécharger les schémas JSON",
       "remoteJsonSchemasDescription": "Récupérez les schémas et les associations de noms de fichiers pour la validation et la complétion. Les schémas de l’espace de travail fonctionnent hors ligne.",
       "remoteJsonSchemasKeywordSchema": "schéma",

@@ -143,8 +143,8 @@ export function RichMarkdownReviewNoteLayer({
                         'This note'
                       ),
                       notes: comment.sentAt ? [] : [comment as MarkdownReviewNote],
-                      formatPrompt: (notes) =>
-                        formatMarkdownReviewNotes(notes, markdownReviewContent)
+                      formatPrompt: (notes, includeExcerpts) =>
+                        formatMarkdownReviewNotes(notes, markdownReviewContent, includeExcerpts)
                     }
                   ]}
                   targetModeLabel={t('auto.components.editor.NotesSendMenu.thisNote', 'This note')}

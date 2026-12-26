@@ -899,6 +899,8 @@
       "projectRuntimeWhere": "选择此项目的终端和智能体在哪里运行"
     },
     "editor": {
+      "markdownReviewExcerpts": "在 Markdown 审阅备注中附上摘录",
+      "markdownReviewExcerptsDescription": "复制备注或将备注发送给智能体时，附上文件中的一小段原文。",
       "remoteJsonSchemas": "下载 JSON Schema",
       "remoteJsonSchemasDescription": "获取 Schema 和文件名映射以用于校验和补全。工作区 Schema 可离线使用。",
       "remoteJsonSchemasKeywordSchema": "架构",

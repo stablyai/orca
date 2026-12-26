@@ -905,6 +905,8 @@
       }
     },
     "editor": {
+      "markdownReviewExcerpts": "Incluir fragmentos en las notas de revisión de Markdown",
+      "markdownReviewExcerptsDescription": "Incluye una cita breve del archivo al copiar las notas o enviarlas a un agente.",
       "remoteJsonSchemas": "Descargar esquemas JSON",
       "remoteJsonSchemasDescription": "Descarga esquemas y asignaciones de nombres de archivo para validar y autocompletar. Los esquemas del espacio de trabajo funcionan sin conexión.",
       "remoteJsonSchemasKeywordSchema": "esquema",

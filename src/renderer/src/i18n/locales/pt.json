@@ -3019,6 +3019,8 @@
       }
     },
     "editor": {
+      "markdownReviewExcerpts": "Incluir trechos nas notas de revisão de Markdown",
+      "markdownReviewExcerptsDescription": "Inclui um trecho curto do arquivo ao copiar as notas ou enviá-las a um agente.",
       "remoteJsonSchemas": "Baixar esquemas JSON",
       "remoteJsonSchemasDescription": "Busque esquemas e mapeamentos de nomes de arquivo para validação e preenchimento. Esquemas do espaço de trabalho funcionam offline.",
       "remoteJsonSchemasKeywordSchema": "esquema",

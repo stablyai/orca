@@ -2130,6 +2130,8 @@
       "projectRuntimeWhere": "Выберите, где запускаются терминалы и агенты этого проекта."
     },
     "editor": {
+      "markdownReviewExcerpts": "Добавлять цитаты в заметки к Markdown",
+      "markdownReviewExcerptsDescription": "При копировании заметок или отправке их агенту добавлять короткую цитату из файла.",
       "remoteJsonSchemas": "Загружать JSON-схемы",
       "remoteJsonSchemasDescription": "Загружать схемы и сопоставления имён файлов для проверки и автодополнения. Схемы рабочего пространства работают офлайн.",
       "remoteJsonSchemasKeywordSchema": "схема",

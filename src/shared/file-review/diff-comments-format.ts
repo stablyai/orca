@@ -1,3 +1,4 @@
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import type { DiffComment } from './diff-comment-types'
 
 function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
@@ -5,7 +6,7 @@ function isMarkdownComment(comment: Pick<DiffComment, 'source'>): boolean {
 }
 
 // Keep the pasted review-note contract deterministic and quote-safe across clients/agents.
-export function formatDiffComment(c: DiffComment): string {
+export function formatDiffComment(c: DiffComment, includeMarkdownExcerpts = true): string {
   const escaped = c.body
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
@@ -21,7 +22,7 @@ export function formatDiffComment(c: DiffComment): string {
     return [`File: ${c.filePath}`, locationLabel, `User comment: "${escaped}"`].join('\n')
   }
   // Line numbers go stale once the file is edited; the text the note was left on still locates it.
-  const excerpt = c.selectedText?.trim()
+  const excerpt = includeMarkdownExcerpts && c.selectedText?.trim()
   return [
     `File: ${c.filePath}`,
     'Source: markdown',
@@ -31,10 +32,21 @@ export function formatDiffComment(c: DiffComment): string {
   ].join('\n')
 }
 
-export function quoteMarkdownNoteExcerpt(text: string): string {
-  return `> ${text.replace(/\r\n|\r|\n/g, '\n> ')}`
+const MAX_MARKDOWN_EXCERPT_LENGTH = 1200
+
+export function limitMarkdownNoteExcerpt(text: string): string {
+  return text.length > MAX_MARKDOWN_EXCERPT_LENGTH
+    ? `${sliceAtCodeUnitLimit(text, MAX_MARKDOWN_EXCERPT_LENGTH - 3)}...`
+    : text
 }
 
-export function formatDiffComments(comments: readonly DiffComment[]): string {
-  return comments.map(formatDiffComment).join('\n\n')
+export function quoteMarkdownNoteExcerpt(text: string): string {
+  return `> ${limitMarkdownNoteExcerpt(text).replace(/\r\n|\r|\n/g, '\n> ')}`
+}
+
+export function formatDiffComments(
+  comments: readonly DiffComment[],
+  includeMarkdownExcerpts = true
+): string {
+  return comments.map((comment) => formatDiffComment(comment, includeMarkdownExcerpts)).join('\n\n')
 }

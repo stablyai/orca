@@ -1075,6 +1075,8 @@
       }
     },
     "editor": {
+      "markdownReviewExcerpts": "Markdown のレビューノートに抜粋を含める",
+      "markdownReviewExcerptsDescription": "ノートをコピーまたは送信するときに、ファイルの本文を短く引用します。",
       "remoteJsonSchemas": "JSON スキーマをダウンロード",
       "remoteJsonSchemasDescription": "検証と補完用のスキーマとファイル名の対応を取得します。ワークスペースのスキーマはオフラインでも使えます。",
       "remoteJsonSchemasKeywordSchema": "スキーマ",

@@ -2029,6 +2029,8 @@
       "projectRuntimeWhere": "選擇此專案的終端機和代理程式要在哪裡執行。"
     },
     "editor": {
+      "markdownReviewExcerpts": "在 Markdown 審閱備註中附上摘錄",
+      "markdownReviewExcerptsDescription": "複製備註或將備註傳送給代理程式時，附上檔案中的一小段原文。",
       "remoteJsonSchemas": "下載 JSON Schema",
       "remoteJsonSchemasDescription": "擷取結構描述與檔案名稱對應，用於驗證與自動補全。工作區結構描述可離線使用。",
       "remoteJsonSchemasKeywordSchema": "結構描述",

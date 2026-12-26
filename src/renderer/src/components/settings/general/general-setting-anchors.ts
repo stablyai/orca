@@ -35,6 +35,7 @@ export const GENERAL_SETTING_ANCHORS = {
   markdownView: 'general-editor-markdown-view',
   spellcheck: 'general-editor-spellcheck',
   reviewNotes: 'general-editor-review-notes',
+  reviewExcerpts: 'general-editor-review-excerpts',
   settingsFile: 'general-settings-file'
 } as const
 
@@ -82,6 +83,7 @@ const GENERAL_SETTING_OWNER_MAP = {
   [GENERAL_SETTING_ANCHORS.markdownView]: 'editor',
   [GENERAL_SETTING_ANCHORS.spellcheck]: 'editor',
   [GENERAL_SETTING_ANCHORS.reviewNotes]: 'editor',
+  [GENERAL_SETTING_ANCHORS.reviewExcerpts]: 'editor',
   [GENERAL_SETTING_ANCHORS.settingsFile]: null,
   'general-editor-settings': 'editor'
 } satisfies Record<GeneralSettingAnchor | 'general-editor-settings', GeneralSubPage | null>

@@ -1,5 +1,8 @@
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
-import { quoteMarkdownNoteExcerpt } from '../../../../../../shared/file-review/diff-comments-format'
+import {
+  limitMarkdownNoteExcerpt,
+  quoteMarkdownNoteExcerpt
+} from '#shared/file-review/diff-comments-format'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 import { getDiffCommentLineLabel } from '../../../source-control/review/comments/diff-comment-compat'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
@@ -164,10 +167,16 @@ function escapeMarkdownReviewNoteBody(body: string): string {
     .replace(/\n/g, '\\n')
 }
 
-function formatMarkdownReviewNoteDetails(note: MarkdownReviewNote, content: string): string {
-  const excerpt = note.selectedText
-    ? quoteMarkdownNoteExcerpt(getMarkdownReviewHighlightedText(content, note))
-    : getMarkdownReviewExcerpt(content, note)
+function formatMarkdownReviewNoteDetails(
+  note: MarkdownReviewNote,
+  content: string,
+  includeExcerpts: boolean
+): string {
+  const excerpt = !includeExcerpts
+    ? null
+    : note.selectedText
+      ? quoteMarkdownNoteExcerpt(getMarkdownReviewHighlightedText(content, note))
+      : limitMarkdownNoteExcerpt(getMarkdownReviewExcerpt(content, note))
   const parts = [
     getDiffCommentLineLabel(note),
     excerpt ? `Excerpt:\n${excerpt}` : null,
@@ -178,7 +187,8 @@ function formatMarkdownReviewNoteDetails(note: MarkdownReviewNote, content: stri
 
 export function formatMarkdownReviewNotes(
   notes: readonly MarkdownReviewNote[],
-  content: string
+  content: string,
+  includeExcerpts = true
 ): string {
   const groups = new Map<string, MarkdownReviewNote[]>()
   for (const note of sortMarkdownReviewNotes(notes)) {
@@ -197,7 +207,9 @@ export function formatMarkdownReviewNotes(
         `File: ${filePath}`,
         'Source: markdown',
         '',
-        fileNotes.map((note) => formatMarkdownReviewNoteDetails(note, content)).join('\n\n')
+        fileNotes
+          .map((note) => formatMarkdownReviewNoteDetails(note, content, includeExcerpts))
+          .join('\n\n')
       ].join('\n')
     })
     .join('\n\n')
