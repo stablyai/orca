@@ -4,11 +4,52 @@
 const CRLF_INCOMPATIBLE_REGEX =
   /\r|\(\s*\?[\w\s]*-[\w\s]*m|(?<!\\)(?:\\\\)*\\(?:[rz]|c\s*m|0*15(?!\d)|o\s*\{[\s0]*15\s*\}|(?:[xu]\s*\{|N\s*\{\s*U\+)[\s0]*d\s*\}|(?:x\s*0|u(?:\s*0){3}|u(?:\s*0){7})\s*d)/i
 
-export function ripgrepPatternModeArgs(query: string, useRegex: boolean | undefined): string[] {
+/** The rg flags and pattern for a query; a query that names a line break also matches CRLF ones. */
+export function ripgrepPatternArgs(
+  query: string,
+  useRegex: boolean | undefined
+): { modeArgs: string[]; pattern: string } {
   if (!useRegex) {
-    return ['--fixed-strings']
+    return { modeArgs: ['--fixed-strings'], pattern: query }
+  }
+  const multiline = multilineRegex(query)
+  if (multiline !== null) {
+    return { modeArgs: ['--engine', 'auto', '--multiline'], pattern: multiline }
   }
   const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
-  return ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])]
+  return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: query }
+}
+
+/** `query` rewritten for rg --multiline, or null when it names no line break to match. */
+function multilineRegex(query: string): string | null {
+  let pattern = ''
+  let namesLineBreak = false
+  let classStart = -1
+  let negatedClass = false
+  for (let index = 0; index < query.length; index += 1) {
+    const ch = query[index]
+    const token = ch === '\\' ? query.slice(index, index + 2) : ch
+    const isLineBreak = token === '\\n'
+    index += token.length - 1
+    if (classStart !== -1) {
+      namesLineBreak ||= isLineBreak && !negatedClass
+      if (token === ']' && index > classStart) {
+        classStart = -1
+      }
+      pattern += token
+    } else if (isLineBreak) {
+      namesLineBreak = true
+      pattern += '(?:\\r?\\n)'
+    } else {
+      if (token === '[') {
+        negatedClass = query[index + 1] === '^'
+        // A `]` that comes first is a member, not the end.
+        classStart = index + (negatedClass ? 2 : 1)
+      }
+      // --crlf cannot be combined with a pattern that names CR.
+      pattern += token === '$' ? '(?:\\r?$)' : token
+    }
+  }
+  return namesLineBreak ? pattern : null
 }

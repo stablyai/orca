@@ -65,6 +65,24 @@ it('matches $ before CRLF after a non-CR escape and still accepts every CR escap
   }
 })
 
+it('matches across line breaks and places each match on its own line', async () => {
+  // rg reports adjacent matching lines as one record, with offsets from the first of them.
+  writeFileSync(join(root, 'unix.txt'), 'a = 1;\nb = 2;\na = 1;\nb = 2;\n')
+  expect(await matchesByFile('1;$\\n[^\\n]')).toEqual([
+    [
+      'unix.txt',
+      [
+        [1, 5, 2],
+        [3, 5, 2]
+      ]
+    ],
+    ['win.txt', [[1, 5, 2]]]
+  ])
+  // A negated class names no line break, and \\\\n is a backslash and an n.
+  expect(await matchesByFile('2[^\\n]*$', 'win.txt')).toEqual([['win.txt', [[2, 5, 2]]]])
+  expect(await matchesByFile('\\\\n')).toEqual([])
+})
+
 it('keeps an include filter for a folder whose name starts with #', async () => {
   mkdirSync(join(root, '#drafts'))
   writeFileSync(join(root, '#drafts', 'note.txt'), 'a = 1;\n')

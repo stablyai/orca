@@ -5,6 +5,7 @@ import {
   type RipgrepMatchMessage
 } from '../ripgrep/ripgrep-dense-match-json'
 import { normalizeSearchResult } from './search-match-count'
+import { ownRetainedString } from '../text/own-retained-string'
 import { escapeRegex } from '../text/regex-escaping'
 import type { SearchFileResult, SearchOptions, SearchResult } from './code-search-types'
 import { pushSearchMatch, sortedSearchFiles } from './text-search-match-accumulator'
@@ -17,7 +18,7 @@ import {
 } from './text-search-paths'
 import { ripgrepMatchRanges } from '../ripgrep/ripgrep-match-offsets'
 import { decodeRipgrepLine } from '../ripgrep/ripgrep-line-decoding'
-import { ripgrepPatternModeArgs } from '../ripgrep/ripgrep-pattern-mode-args'
+import { ripgrepPatternArgs } from '../ripgrep/ripgrep-pattern-mode-args'
 
 export type SearchAccumulator = {
   fileMap: Map<string, SearchFileResult>
@@ -46,6 +47,7 @@ export type SearchOptionsLike = Pick<
 
 /** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
 export function buildRgArgs(query: string, target: string, opts: SearchOptionsLike): string[] {
+  const { modeArgs, pattern } = ripgrepPatternArgs(query, opts.useRegex)
   const args: string[] = [
     '--no-config',
     '--json',
@@ -54,7 +56,7 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`,
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
-    ...ripgrepPatternModeArgs(query, opts.useRegex),
+    ...modeArgs,
     ...toRgIncludeGlobs(opts.includePattern ?? '').flatMap((glob) => ['--glob', glob]),
     // rg never checks the folder it is told to search, or its parents, against excludes, so name what is under them too.
     ...toRgExcludeGlobs(opts.excludePattern ?? '', target !== '.').flatMap((glob) => [
@@ -65,7 +67,7 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--glob',
     '!{.git,.jj}',
     '--',
-    query,
+    pattern,
     target
   ]
   return args
@@ -111,7 +113,7 @@ export function ingestRgJsonLine(
   const absPath = resolveSearchResultPath(rootPath, mappedPath)
   const relPath = normalizeRelativePath(relativeToSearchRoot(rootPath, absPath), rootPath)
   const { text: lineContent, readOffset } = decodeRipgrepLine(data.lines)
-  const lineNumber = data.line_number ?? 0
+  const locate = createMatchLineLocator(lineContent, data.line_number ?? 0)
   for (const sub of ripgrepMatchRanges(lineContent, data.submatches ?? [], readOffset, () => {
     acc.truncated = true
   })) {
@@ -124,10 +126,7 @@ export function ingestRgJsonLine(
       pushSearchMatch({
         fileResult,
         accumulator: acc,
-        lineContent,
-        matchStart: sub.start,
-        matchLength: sub.end - sub.start,
-        lineNumber,
+        ...locate(sub.start, sub.end),
         maxResults
       }) === 'stop'
     ) {
@@ -135,6 +134,54 @@ export function ingestRgJsonLine(
     }
   }
   return 'continue'
+}
+
+type MatchLine = {
+  lineContent: string
+  lineNumber: number
+  matchStart: number
+  matchLength: number
+}
+
+/** Places each match on the line it starts on; a multi-line search reports adjacent matching lines as one record. */
+function createMatchLineLocator(
+  text: string,
+  firstLineNumber: number
+): (start: number, end: number) => MatchLine {
+  let lineEnd = text.indexOf('\n')
+  if (lineEnd === -1) {
+    return (start, end) => ({
+      lineContent: text,
+      lineNumber: firstLineNumber,
+      matchStart: start,
+      // The match can include the line break itself.
+      matchLength: Math.min(end, text.length) - start
+    })
+  }
+  let lineStart = 0
+  let lineNumber = firstLineNumber
+  let lineContent = ownRetainedString(text.slice(0, lineEnd))
+  return (start, end) => {
+    while (start > lineEnd) {
+      lineStart = lineEnd + 1
+      const next = text.indexOf('\n', lineStart)
+      lineEnd = next === -1 ? text.length : next
+      lineNumber++
+      if (start <= lineEnd) {
+        lineContent = ownRetainedString(text.slice(lineStart, lineEnd))
+      }
+      if (next === -1) {
+        break
+      }
+    }
+    const visibleEnd = lineContent.endsWith('\r') ? lineEnd - 1 : lineEnd
+    return {
+      lineContent,
+      lineNumber,
+      matchStart: start - lineStart,
+      matchLength: Math.max(0, Math.min(end, visibleEnd) - start)
+    }
+  }
 }
 
 /** Locate all columns in git-grep’s line-level hits; incompatible ERE queries return null for whole-line highlighting. */
