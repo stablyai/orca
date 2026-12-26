@@ -10,7 +10,6 @@ import { matchesRegexAnchor, matchesRegexChar } from './lark-group-regex-char-ma
 
 export {
   LARK_GROUP_REGEX_MAX_PATTERN_LENGTH,
-  LARK_GROUP_REGEX_MAX_REPEAT,
   type LarkGroupRegexErrorCode
 } from './lark-group-regex-ast'
 

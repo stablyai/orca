@@ -1,11 +1,12 @@
 // Owner-only per-(Bot × Group) main-chat regex triggers section inside BotLarkCard.
 import React, { useRef, useState } from 'react'
-import { Pencil, Plus, Trash2, TriangleAlert, Users } from 'lucide-react'
+import { Pencil, Plus, RefreshCw, Trash2, TriangleAlert, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
+import { refreshBotHost, updateBot } from '@/lib/bot-catalog'
+import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import { cn } from '@/lib/class-names'
 import { larkMembersOf, type Bot, type BotLarkApp } from '#shared/bot-types'
 import type { ConnectorLarkAppStatus } from '#shared/connector-bot-lark-contract'
@@ -16,15 +17,16 @@ import {
   type LarkGroupRegexTriggerRule,
   type LarkGroupRegexTriggerUpdate
 } from '#shared/lark/lark-group-regex-rules'
-import { useBotConnectorPaged } from '../connectors/bot-connector-page'
 import { BotConnectorCaption } from '../connectors/bot-connector-people'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
 import {
   describeLarkGroupRegexError,
-  extractLarkGroupRegexErrorCode
+  extractLarkGroupRegexErrorCode,
+  isStaleLarkGroupRegexErrorCode
 } from './lark-group-regex-copy'
 import {
   beginRegexRuleSave,
+  buildRegexRuleClearUpdate,
   buildRegexRuleSavePayload,
   buildRegexRuleTogglePayload,
   clearRegexEditorError,
@@ -36,6 +38,7 @@ import {
   openRegexEditor,
   updateRegexEditorDraft
 } from './lark-group-regex-editor-state'
+import { useLarkRegexEscapeGuard } from './lark-group-regex-escape-guard'
 import { LarkGroupRegexGroupPicker } from './LarkGroupRegexGroupPicker'
 import { LarkGroupRegexRuleEditor, type LarkGroupRegexEditTarget } from './LarkGroupRegexRuleEditor'
 import { LarkGroupRegexStatusNotice } from './LarkGroupRegexStatusNotice'
@@ -44,20 +47,10 @@ const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-[1
 
 async function saveLarkGroupRegexTrigger(
   bot: Bot,
-  appId: string,
-  chatId: string,
-  chatName: string | undefined,
-  rule: LarkGroupRegexTriggerUpdate['rule']
+  update: LarkGroupRegexTriggerUpdate
 ): Promise<{ ok: true } | { ok: false; error: unknown }> {
   try {
-    await updateBot(bot, {
-      setLarkGroupRegexTrigger: {
-        appId,
-        chatId,
-        ...(chatName ? { chatName } : {}),
-        rule
-      }
-    })
+    await updateBot(bot, { setLarkGroupRegexTrigger: update })
     return { ok: true }
   } catch (error: unknown) {
     return { ok: false, error }
@@ -78,15 +71,19 @@ export function LarkGroupRegexTriggersSection(props: {
   const paged = useBotConnectorPaged()
   const [pickerOpen, setPickerOpen] = useState(false)
   const [editorState, setEditorState] = useState(INITIAL_REGEX_EDITOR_STATE)
+  const sectionRef = useRef<HTMLDivElement>(null)
   const inFlightSaveRef = useRef(0)
   const nextSaveIdRef = useRef(0)
+  const anyBusy = isRegexEditorLocked(editorState)
+
+  useLarkRegexEscapeGuard(sectionRef, !bot.shareViewer && anyBusy && editorState.editing === null)
 
   // Only the bot owner manages local Feishu/Lark regex trigger rules.
   if (bot.shareViewer) {
     return null
   }
 
-  const { editing, busyChatId, errorText } = editorState
+  const { editing, busyChatId, errorText, staleConflict } = editorState
   const rules = larkGroupRegexRulesForApp(bot, app.appId)
   const configuredChatIds = new Set(rules.map((rule) => rule.chatId))
   const totalRules = bot.larkGroupRegexTriggers?.length ?? 0
@@ -107,10 +104,8 @@ export function LarkGroupRegexTriggersSection(props: {
     return code ? describeLarkGroupRegexError(code, t) : (formatError ?? errorMessage)(error)
   }
 
-  const persistRule = async (
-    chatId: string,
-    chatName: string | undefined,
-    rule: LarkGroupRegexTriggerUpdate['rule'],
+  const persistUpdate = async (
+    update: LarkGroupRegexTriggerUpdate,
     closeTarget?: { sessionId: number; submittedDraft: string }
   ): Promise<void> => {
     if (inFlightSaveRef.current !== 0) {
@@ -118,19 +113,25 @@ export function LarkGroupRegexTriggersSection(props: {
     }
     const saveId = ++nextSaveIdRef.current
     inFlightSaveRef.current = saveId
-    setEditorState((current) => beginRegexRuleSave(current, chatId, saveId).state)
-    const result = await saveLarkGroupRegexTrigger(bot, app.appId, chatId, chatName, rule)
+    setEditorState((current) => beginRegexRuleSave(current, update.chatId, saveId).state)
+    const result = await saveLarkGroupRegexTrigger(bot, update)
     if (inFlightSaveRef.current === saveId) {
       inFlightSaveRef.current = 0
     }
+    if (result.ok) {
+      setEditorState((current) => finishRegexRuleSave(current, saveId, { ok: true, closeTarget }))
+      return
+    }
+    const stale = isStaleLarkGroupRegexErrorCode(extractLarkGroupRegexErrorCode(result.error))
+    if (stale) {
+      void refreshBotHost(bot.hostId)
+    }
     setEditorState((current) =>
-      finishRegexRuleSave(
-        current,
-        saveId,
-        result.ok
-          ? { ok: true, closeTarget }
-          : { ok: false, errorText: formatSaveError(result.error) }
-      )
+      finishRegexRuleSave(current, saveId, {
+        ok: false,
+        errorText: formatSaveError(result.error),
+        staleConflict: stale
+      })
     )
   }
 
@@ -154,25 +155,34 @@ export function LarkGroupRegexTriggersSection(props: {
   }
 
   const saveEditingTarget = (target: LarkGroupRegexEditTarget, pattern: string): void => {
-    void persistRule(target.chatId, target.chatName, buildRegexRuleSavePayload(target, pattern), {
-      sessionId: target.sessionId,
-      submittedDraft: target.draft
-    })
+    void persistUpdate(
+      {
+        appId: app.appId,
+        chatId: target.chatId,
+        ...(target.chatName ? { chatName: target.chatName } : {}),
+        rule: buildRegexRuleSavePayload(target, pattern)
+      },
+      { sessionId: target.sessionId, submittedDraft: target.draft }
+    )
   }
 
-  const anyBusy = isRegexEditorLocked(editorState)
-  const isEditingExisting = editing !== null && configuredChatIds.has(editing.chatId)
+  const refreshRules = (): void => {
+    void refreshBotHost(bot.hostId)
+  }
+
+  const isEditingExisting =
+    editing !== null && !editing.isNew && configuredChatIds.has(editing.chatId)
   const showStatusNotice = rules.length > 0 || editing !== null
 
   return (
-    <div className={paged ? 'mt-3.5' : 'mt-3'}>
+    <div ref={sectionRef} className={paged ? 'mt-3.5' : 'mt-3'}>
       <BotConnectorCaption
         title={t('bots.lark.regexTriggers.caption', 'Group regex triggers')}
         count={rules.length > 0 ? rules.length : undefined}
       />
       <SettingsInsetGroup className={paged ? '*:border *:border-border *:bg-card' : undefined}>
         {rules.map((rule) => {
-          if (editing?.chatId === rule.chatId) {
+          if (editing && !editing.isNew && editing.chatId === rule.chatId) {
             const active = editing
             return (
               <LarkGroupRegexRuleEditor
@@ -180,6 +190,7 @@ export function LarkGroupRegexTriggersSection(props: {
                 target={active}
                 saving={anyBusy}
                 saveError={errorText}
+                onRefresh={staleConflict ? refreshRules : undefined}
                 onDraftChange={(draft) => updateEditingDraft(active.sessionId, draft)}
                 onTouch={() => markEditingTouched(active.sessionId)}
                 onClearSaveError={() => setEditorState(clearRegexEditorError)}
@@ -228,11 +239,12 @@ export function LarkGroupRegexTriggersSection(props: {
                     }
                   )}
                   onCheckedChange={(checked) => {
-                    void persistRule(
-                      rule.chatId,
-                      rule.chatName,
-                      buildRegexRuleTogglePayload(rule, checked)
-                    )
+                    void persistUpdate({
+                      appId: app.appId,
+                      chatId: rule.chatId,
+                      ...(rule.chatName ? { chatName: rule.chatName } : {}),
+                      rule: buildRegexRuleTogglePayload(rule, checked)
+                    })
                   }}
                 />
                 <Button
@@ -264,7 +276,7 @@ export function LarkGroupRegexTriggersSection(props: {
                     }
                   )}
                   onClick={() => {
-                    void persistRule(rule.chatId, rule.chatName, null)
+                    void persistUpdate(buildRegexRuleClearUpdate(app.appId, rule))
                   }}
                 >
                   <Trash2 className="size-3" />
@@ -280,6 +292,7 @@ export function LarkGroupRegexTriggersSection(props: {
             target={editing}
             saving={anyBusy}
             saveError={errorText}
+            onRefresh={staleConflict ? refreshRules : undefined}
             onDraftChange={(draft) => updateEditingDraft(editing.sessionId, draft)}
             onTouch={() => markEditingTouched(editing.sessionId)}
             onClearSaveError={() => setEditorState(clearRegexEditorError)}
@@ -342,6 +355,18 @@ export function LarkGroupRegexTriggersSection(props: {
         >
           <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">{errorText}</span>
+          {staleConflict ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={anyBusy}
+              onClick={refreshRules}
+            >
+              <RefreshCw className="size-3" />
+              {t('bots.lark.regexTriggers.refresh', 'Refresh')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 

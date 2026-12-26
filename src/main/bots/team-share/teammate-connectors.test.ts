@@ -443,27 +443,23 @@ it('refuses agent CLI callers from mutating Feishu/Lark group regex triggers and
     })
   ])
 
-  // Interleaved two-owner-session edits:
-  // Session 2 disables or deletes a rule while Session 1 still holds an open editor / stale toggle.
-  // Session 1's partial pattern save must preserve enabled=false and must not recreate a deleted rule.
-  const disableRule = await dispatcher.dispatch(
-    {
-      id: 'o6',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_new_1',
-            rule: { enabled: false, requireExisting: true }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  // Interleaved two-owner-session edits: atomic host guards against stale edits, toggles, adds, and clears.
+  const sendRegex = (id: string, setLarkGroupRegexTrigger: Record<string, unknown>) =>
+    dispatcher.dispatch(
+      {
+        id,
+        authToken: '',
+        method: 'bots.update',
+        params: { botId: withLark.id, updates: { setLarkGroupRegexTrigger } }
+      },
+      ownerCtx
+    )
+
+  const disableRule = await sendRegex('o6', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_new_1',
+    rule: { enabled: false, requireExisting: true }
+  })
   expect(disableRule.ok).toBe(true)
   expect(savedBot.larkGroupRegexTriggers).toEqual([
     expect.objectContaining({
@@ -474,24 +470,11 @@ it('refuses agent CLI callers from mutating Feishu/Lark group regex triggers and
     })
   ])
 
-  const stalePatternSave = await dispatcher.dispatch(
-    {
-      id: 'o7',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_new_1',
-            rule: { pattern: '^critical', requireExisting: true }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  const stalePatternSave = await sendRegex('o7', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_new_1',
+    rule: { pattern: '^critical', requireExisting: true }
+  })
   expect(stalePatternSave.ok).toBe(true)
   expect(savedBot.larkGroupRegexTriggers).toEqual([
     expect.objectContaining({
@@ -503,245 +486,173 @@ it('refuses agent CLI callers from mutating Feishu/Lark group regex triggers and
   ])
 
   // Session 2 deletes the rule; Session 1's stale pattern save and stale toggle must both be rejected.
-  const clearRule = await dispatcher.dispatch(
-    {
-      id: 'o8',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_new_1',
-            rule: null
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  const clearRule = await sendRegex('o8', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_new_1',
+    rule: null
+  })
   expect(clearRule.ok).toBe(true)
   expect(savedBot.larkGroupRegexTriggers).toBeUndefined()
 
-  const resurrectByPattern = await dispatcher.dispatch(
-    {
-      id: 'o9',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_new_1',
-            rule: { pattern: '^should-not-recreate', requireExisting: true }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  const resurrectByPattern = await sendRegex('o9', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_new_1',
+    rule: { pattern: '^should-not-recreate', requireExisting: true }
+  })
   expect(resurrectByPattern.ok).toBe(false)
   if (!resurrectByPattern.ok) {
     expect(resurrectByPattern.error.message).toContain('lark_group_regex_rule_not_found')
   }
-  const resurrectByToggle = await dispatcher.dispatch(
-    {
-      id: 'o10',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_new_1',
-            rule: { enabled: true, requireExisting: true }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  const resurrectByToggle = await sendRegex('o10', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_new_1',
+    rule: { enabled: true, requireExisting: true }
+  })
   expect(resurrectByToggle.ok).toBe(false)
   if (!resurrectByToggle.ok) {
     expect(resurrectByToggle.error.message).toContain('lark_group_regex_rule_not_found')
   }
   expect(savedBot.larkGroupRegexTriggers).toBeUndefined()
 
-  // Delete-then-recreate same-group rule: stale editor/toggle referencing the original ruleId
-  // must NOT overwrite or toggle the newly created replacement rule (even if pattern matches).
-  const createOriginal = await dispatcher.dispatch(
-    {
-      id: 'o11',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_recreate',
-            rule: { enabled: true, pattern: '^old' }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  // Delete-then-recreate same-group rule (even with the exact same pattern):
+  // stale add, edit, toggle, and clear referencing the previous rule must all be atomically rejected.
+  const createOriginal = await sendRegex('o11', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    rule: { enabled: true, pattern: '^old', requireAbsent: true }
+  })
   expect(createOriginal.ok).toBe(true)
   const originalRuleId = savedBot.larkGroupRegexTriggers?.[0]?.ruleId
   expect(typeof originalRuleId).toBe('string')
 
-  // Session 2 deletes the original rule and creates a fresh rule for the exact same (appId, chatId).
-  await dispatcher.dispatch(
+  // Stale window Add (requireAbsent) when a rule already exists fails for both different and identical patterns.
+  for (const [id, pattern] of [
+    ['o11a', '^other'],
+    ['o11b', '^old']
+  ] as const) {
+    const staleAdd = await sendRegex(id, {
+      appId: 'cli_a1b2c3d4e5f60002',
+      chatId: 'oc_recreate',
+      rule: { enabled: true, pattern, requireAbsent: true }
+    })
+    expect(staleAdd.ok).toBe(false)
+    if (!staleAdd.ok) {
+      expect(staleAdd.error.message).toContain('lark_group_regex_rule_exists')
+    }
+  }
+  expect(savedBot.larkGroupRegexTriggers).toEqual([
     {
-      id: 'o12',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_recreate',
-            rule: null
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
-  const createReplacement = await dispatcher.dispatch(
-    {
-      id: 'o13',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_recreate',
-            rule: { enabled: true, pattern: '^old' }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+      appId: 'cli_a1b2c3d4e5f60002',
+      chatId: 'oc_recreate',
+      ruleId: originalRuleId,
+      enabled: true,
+      pattern: '^old'
+    }
+  ])
+
+  // Session 2 deletes the original rule and creates a fresh rule with the exact same pattern.
+  await sendRegex('o12', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    expectedRuleId: originalRuleId,
+    expectedPattern: '^old',
+    rule: null
+  })
+  const createReplacement = await sendRegex('o13', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    rule: { enabled: true, pattern: '^old', requireAbsent: true }
+  })
   expect(createReplacement.ok).toBe(true)
   const replacementRuleId = savedBot.larkGroupRegexTriggers?.[0]?.ruleId
   expect(typeof replacementRuleId).toBe('string')
   expect(replacementRuleId).not.toBe(originalRuleId)
 
-  // Session 1's stale pattern save & stale toggle for originalRuleId must be rejected.
-  const staleOverwriteReplacement = await dispatcher.dispatch(
-    {
-      id: 'o14',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_recreate',
-            rule: {
-              pattern: '^hijacked',
-              requireExisting: true,
-              expectedRuleId: originalRuleId,
-              expectedPattern: '^old'
-            }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  // Session 1's stale edit, toggle, and clear referencing originalRuleId must NOT touch the same-pattern replacement.
+  const staleOverwriteReplacement = await sendRegex('o14', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    rule: {
+      pattern: '^hijacked',
+      requireExisting: true,
+      expectedRuleId: originalRuleId,
+      expectedPattern: '^old'
+    }
+  })
   expect(staleOverwriteReplacement.ok).toBe(false)
   if (!staleOverwriteReplacement.ok) {
     expect(staleOverwriteReplacement.error.message).toContain('lark_group_regex_rule_not_found')
   }
-  const staleToggleReplacement = await dispatcher.dispatch(
-    {
-      id: 'o15',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_recreate',
-            rule: {
-              enabled: false,
-              requireExisting: true,
-              expectedRuleId: originalRuleId
-            }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  const staleToggleReplacement = await sendRegex('o15', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    rule: { enabled: false, requireExisting: true, expectedRuleId: originalRuleId }
+  })
   expect(staleToggleReplacement.ok).toBe(false)
   if (!staleToggleReplacement.ok) {
     expect(staleToggleReplacement.error.message).toContain('lark_group_regex_rule_not_found')
   }
+  const staleClearReplacement = await sendRegex('o15b', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    expectedRuleId: originalRuleId,
+    expectedPattern: '^old',
+    rule: null
+  })
+  expect(staleClearReplacement.ok).toBe(false)
+  if (!staleClearReplacement.ok) {
+    expect(staleClearReplacement.error.message).toContain('lark_group_regex_rule_changed')
+  }
 
-  // Concurrent pattern edit on the SAME ruleId: stale editor opened on '^old' must not clobber '^v2'.
-  const editToV2 = await dispatcher.dispatch(
-    {
-      id: 'o16',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_recreate',
-            rule: {
-              pattern: '^v2',
-              requireExisting: true,
-              expectedRuleId: replacementRuleId,
-              expectedPattern: '^old'
-            }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  // Legacy unversioned clear/edit must also fail once a rule was replaced with a versioned rule of the same pattern.
+  const staleLegacyClear = await sendRegex('o15c', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    expectUnversionedRule: true,
+    expectedPattern: '^old',
+    rule: null
+  })
+  expect(staleLegacyClear.ok).toBe(false)
+  if (!staleLegacyClear.ok) {
+    expect(staleLegacyClear.error.message).toContain('lark_group_regex_rule_changed')
+  }
+
+  // Concurrent pattern edit on the SAME ruleId: stale editor and stale clear opened on '^old' must not touch '^v2'.
+  const editToV2 = await sendRegex('o16', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    rule: {
+      pattern: '^v2',
+      requireExisting: true,
+      expectedRuleId: replacementRuleId,
+      expectedPattern: '^old'
+    }
+  })
   expect(editToV2.ok).toBe(true)
-  const staleClobberV2 = await dispatcher.dispatch(
-    {
-      id: 'o17',
-      authToken: '',
-      method: 'bots.update',
-      params: {
-        botId: withLark.id,
-        updates: {
-          setLarkGroupRegexTrigger: {
-            appId: 'cli_a1b2c3d4e5f60002',
-            chatId: 'oc_recreate',
-            rule: {
-              pattern: '^stale-clobber',
-              requireExisting: true,
-              expectedRuleId: replacementRuleId,
-              expectedPattern: '^old'
-            }
-          }
-        }
-      }
-    },
-    ownerCtx
-  )
+  const staleClobberV2 = await sendRegex('o17', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    rule: {
+      pattern: '^stale-clobber',
+      requireExisting: true,
+      expectedRuleId: replacementRuleId,
+      expectedPattern: '^old'
+    }
+  })
   expect(staleClobberV2.ok).toBe(false)
   if (!staleClobberV2.ok) {
     expect(staleClobberV2.error.message).toContain('lark_group_regex_rule_changed')
+  }
+  const staleClearV2 = await sendRegex('o18', {
+    appId: 'cli_a1b2c3d4e5f60002',
+    chatId: 'oc_recreate',
+    expectedRuleId: replacementRuleId,
+    expectedPattern: '^old',
+    rule: null
+  })
+  expect(staleClearV2.ok).toBe(false)
+  if (!staleClearV2.ok) {
+    expect(staleClearV2.error.message).toContain('lark_group_regex_rule_changed')
   }
   expect(savedBot.larkGroupRegexTriggers).toEqual([
     {

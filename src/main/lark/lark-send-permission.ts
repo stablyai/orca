@@ -85,9 +85,6 @@ export const isLarkLastingRefusal = (error: unknown): boolean =>
 
 type ScopeClient = { authedGet: (path: string) => Promise<LarkRawRecord> }
 
-export const checkLarkSendAsBotPermission = (client: ScopeClient): Promise<boolean | undefined> =>
-  holdsLarkScope(client, SEND_AS_BOT_SCOPES)
-
 /** Reads both send-as-bot and group-message scope status from one GET /application/v6/scopes call. */
 export async function checkLarkAppScopes(client: ScopeClient): Promise<{
   canSendReplies?: boolean

@@ -13,6 +13,7 @@ export type LarkGroupRegexUiErrorCode =
   | LarkGroupRegexErrorCode
   | 'rules_limit'
   | 'app_not_linked'
+  | 'rule_exists'
   | 'rule_not_found'
   | 'rule_changed'
 
@@ -27,9 +28,14 @@ const KNOWN_ERROR_CODES: ReadonlySet<string> = new Set<LarkGroupRegexUiErrorCode
   'matches_empty',
   'rules_limit',
   'app_not_linked',
+  'rule_exists',
   'rule_not_found',
   'rule_changed'
 ])
+
+export function isStaleLarkGroupRegexErrorCode(code: LarkGroupRegexUiErrorCode | null): boolean {
+  return code === 'rule_exists' || code === 'rule_not_found' || code === 'rule_changed'
+}
 
 /** Extracts a typed `lark_group_regex_*` code from a host RPC error if present. */
 export function extractLarkGroupRegexErrorCode(error: unknown): LarkGroupRegexUiErrorCode | null {
@@ -89,15 +95,20 @@ export function describeLarkGroupRegexError(
         'bots.lark.regexTriggers.error.appNotLinked',
         'This Feishu / Lark app is no longer connected to this bot.'
       )
+    case 'rule_exists':
+      return t(
+        'bots.lark.regexTriggers.error.ruleExists',
+        'A regex trigger already exists for this group. Refresh and review the latest rule.'
+      )
     case 'rule_not_found':
       return t(
         'bots.lark.regexTriggers.error.ruleNotFound',
-        'This group regex trigger was already removed. Cancel or add it again.'
+        'This group regex trigger was removed or replaced in another session. Refresh and review the latest rules.'
       )
     case 'rule_changed':
       return t(
         'bots.lark.regexTriggers.error.ruleChanged',
-        'This group regex trigger changed in another session. Cancel and review the latest pattern.'
+        'This group regex trigger changed or was replaced in another session. Refresh and review the latest rule.'
       )
   }
 }

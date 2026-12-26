@@ -19,6 +19,7 @@ export type LarkGroupRegexUpdateErrorCode =
   | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}${LarkGroupRegexErrorCode}`
   | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}rules_limit`
   | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}app_not_linked`
+  | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}rule_exists`
   | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}rule_not_found`
   | `${typeof LARK_GROUP_REGEX_ERROR_PREFIX}rule_changed`
 
@@ -27,6 +28,7 @@ export const larkGroupRegexErrorCode = (
     | LarkGroupRegexErrorCode
     | 'rules_limit'
     | 'app_not_linked'
+    | 'rule_exists'
     | 'rule_not_found'
     | 'rule_changed'
 ): LarkGroupRegexUpdateErrorCode => `${LARK_GROUP_REGEX_ERROR_PREFIX}${code}`
@@ -58,20 +60,25 @@ export const LarkGroupRegexTriggerRuleSchema = lazyZodSchema(() =>
 
 export type LarkGroupRegexTriggerRule = z.infer<typeof LarkGroupRegexTriggerRuleSchema>
 
-/** Atomic host mutation: `rule: null` clears `(appId, chatId)`, partial updates preserve omitted fields and guard stale edits. */
+/** Atomic host mutation: `rule: null` clears `(appId, chatId)`, partial updates preserve omitted fields and guard stale edits/adds/clears. */
 export const LarkGroupRegexTriggerUpdateSchema = lazyZodSchema(() =>
   z.object({
     appId: nonBlankId(64),
     chatId: nonBlankId(LARK_GROUP_REGEX_CHAT_ID_MAX_LENGTH),
     chatName: z.string().trim().max(LARK_GROUP_REGEX_CHAT_NAME_MAX_LENGTH).optional(),
+    expectedRuleId: nonBlankId(64).optional(),
+    expectedPattern: z.string().optional(),
+    expectUnversionedRule: z.boolean().optional(),
     rule: z
       .object({
         enabled: z.boolean().optional(),
         pattern: z.string().optional(),
         ruleId: nonBlankId(64).optional(),
+        requireAbsent: z.boolean().optional(),
         requireExisting: z.boolean().optional(),
         expectedRuleId: nonBlankId(64).optional(),
-        expectedPattern: z.string().optional()
+        expectedPattern: z.string().optional(),
+        expectUnversionedRule: z.boolean().optional()
       })
       .refine(
         (value) => value.enabled !== undefined || value.pattern !== undefined,
@@ -142,6 +149,59 @@ export type ApplyLarkGroupRegexResult =
   | { readonly ok: true; readonly rules: LarkGroupRegexTriggerRule[] | undefined }
   | { readonly ok: false; readonly error: LarkGroupRegexUpdateErrorCode }
 
+function applyRuleClear(
+  current: readonly LarkGroupRegexTriggerRule[],
+  idx: number,
+  update: LarkGroupRegexTriggerUpdate
+): ApplyLarkGroupRegexResult {
+  if (idx === -1) {
+    return { ok: true, rules: current.length > 0 ? [...current] : undefined }
+  }
+  const existing = current[idx]!
+  const mismatched =
+    (update.expectedRuleId !== undefined && existing.ruleId !== update.expectedRuleId) ||
+    (update.expectUnversionedRule && existing.ruleId !== undefined) ||
+    (update.expectedPattern !== undefined && existing.pattern !== update.expectedPattern)
+  if (mismatched) {
+    return { ok: false, error: larkGroupRegexErrorCode('rule_changed') }
+  }
+  const next = current.filter((_, i) => i !== idx)
+  return { ok: true, rules: next.length > 0 ? next : undefined }
+}
+
+function checkRuleUpdateGuards(
+  existing: LarkGroupRegexTriggerRule | null,
+  update: LarkGroupRegexTriggerUpdate,
+  rule: NonNullable<LarkGroupRegexTriggerUpdate['rule']>
+): LarkGroupRegexUpdateErrorCode | null {
+  const expectedRuleId = rule.expectedRuleId ?? update.expectedRuleId
+  const expectedPattern = rule.expectedPattern ?? update.expectedPattern
+  const expectUnversioned = rule.expectUnversionedRule ?? update.expectUnversionedRule
+  if (!existing) {
+    const needsExisting =
+      rule.requireExisting ||
+      expectedRuleId !== undefined ||
+      expectedPattern !== undefined ||
+      expectUnversioned ||
+      rule.enabled === undefined ||
+      rule.pattern === undefined
+    return needsExisting ? larkGroupRegexErrorCode('rule_not_found') : null
+  }
+  if (rule.requireAbsent) {
+    return larkGroupRegexErrorCode('rule_exists')
+  }
+  if (
+    (expectedRuleId !== undefined && existing.ruleId !== expectedRuleId) ||
+    (expectUnversioned && existing.ruleId !== undefined)
+  ) {
+    return larkGroupRegexErrorCode('rule_not_found')
+  }
+  if (expectedPattern !== undefined && existing.pattern !== expectedPattern) {
+    return larkGroupRegexErrorCode('rule_changed')
+  }
+  return null
+}
+
 /** Validates and merges a single `(appId, chatId)` regex rule change onto the current bot state. */
 export function applyLarkGroupRegexTriggerUpdate(
   bot: BotWithLarkRegexRules,
@@ -153,48 +213,23 @@ export function applyLarkGroupRegexTriggerUpdate(
     (entry) => entry.appId === update.appId && entry.chatId === update.chatId
   )
   if (update.rule === null) {
-    if (idx === -1) {
-      return { ok: true, rules: current.length > 0 ? [...current] : undefined }
-    }
-    const next = current.filter((_, i) => i !== idx)
-    return { ok: true, rules: next.length > 0 ? next : undefined }
+    return applyRuleClear(current, idx, update)
   }
   if (options.requireLinkedApp && !(bot.larkApps ?? []).some((app) => app.appId === update.appId)) {
     return { ok: false, error: larkGroupRegexErrorCode('app_not_linked') }
   }
   const existing = idx === -1 ? null : current[idx]!
-  const {
-    enabled: nextEnabled,
-    pattern: nextPattern,
-    requireExisting,
-    expectedRuleId,
-    expectedPattern
-  } = update.rule
-  if (
-    !existing &&
-    (requireExisting ||
-      expectedRuleId !== undefined ||
-      expectedPattern !== undefined ||
-      nextEnabled === undefined ||
-      nextPattern === undefined)
-  ) {
-    return { ok: false, error: larkGroupRegexErrorCode('rule_not_found') }
+  const guardError = checkRuleUpdateGuards(existing, update, update.rule)
+  if (guardError) {
+    return { ok: false, error: guardError }
   }
-  if (existing && expectedRuleId !== undefined && existing.ruleId !== expectedRuleId) {
-    return { ok: false, error: larkGroupRegexErrorCode('rule_not_found') }
-  }
-  if (existing && expectedPattern !== undefined && existing.pattern !== expectedPattern) {
-    return { ok: false, error: larkGroupRegexErrorCode('rule_changed') }
-  }
-  let pattern: string
-  if (nextPattern !== undefined) {
-    const validated = validateLarkGroupRegexPattern(nextPattern)
+  let pattern = existing ? existing.pattern : ''
+  if (update.rule.pattern !== undefined) {
+    const validated = validateLarkGroupRegexPattern(update.rule.pattern)
     if (!validated.ok) {
       return { ok: false, error: larkGroupRegexErrorCode(validated.code) }
     }
     pattern = validated.pattern
-  } else {
-    pattern = existing!.pattern
   }
   if (!existing && current.length >= LARK_GROUP_REGEX_MAX_RULES) {
     return { ok: false, error: larkGroupRegexErrorCode('rules_limit') }
@@ -206,7 +241,7 @@ export function applyLarkGroupRegexTriggerUpdate(
     chatId: update.chatId,
     ...(chatName ? { chatName } : {}),
     ...(ruleId ? { ruleId } : {}),
-    enabled: nextEnabled ?? existing!.enabled,
+    enabled: update.rule.enabled ?? existing!.enabled,
     pattern
   }
   const next = idx === -1 ? [...current, entry] : current.map((row, i) => (i === idx ? entry : row))

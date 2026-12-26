@@ -35463,6 +35463,7 @@
         "patternHelp": "Case-insensitive match on normal group main-chat text. Supports Chinese, anchors (^, $), and alternation (|).",
         "cancel": "Cancel",
         "save": "Save",
+        "refresh": "Refresh",
         "eventReminder": "Group message read permission (im:message.group_msg) is active. Confirm im.message.receive_v1 is subscribed via persistent connection and published in {{service}} if unmentioned messages do not wake the bot.",
         "missingPermTitle": "Missing group message permission",
         "pendingPermTitle": "Group message permission pending approval",
@@ -35486,8 +35487,9 @@
           "unsafePattern": "Pattern is too complex or may backtrack heavily. Simplify nested repetitions.",
           "matchesEmpty": "Pattern cannot match empty messages. Check for a trailing | or .*.",
           "appNotLinked": "This Feishu / Lark app is no longer connected to this bot.",
-          "ruleNotFound": "This group regex trigger was already removed. Cancel or add it again.",
-          "ruleChanged": "This group regex trigger changed in another session. Cancel and review the latest pattern."
+          "ruleExists": "A regex trigger already exists for this group. Refresh and review the latest rule.",
+          "ruleNotFound": "This group regex trigger was removed or replaced in another session. Refresh and review the latest rules.",
+          "ruleChanged": "This group regex trigger changed or was replaced in another session. Refresh and review the latest rule."
         },
         "addGroup": "Add group trigger",
         "footNote": "Off by default. Matches human messages in normal group main chats (not threads, topic groups, or DMs) while keeping existing Who can ask, Stop, and approval limits. @mentions always still work."

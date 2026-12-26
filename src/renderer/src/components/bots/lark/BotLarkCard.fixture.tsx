@@ -283,3 +283,123 @@ export const regexTriggersEditorError = defineFixture({
     </Frame>
   )
 })
+
+function stubLarkUpdate(onUpdate: () => Promise<unknown>): void {
+  stubLarkHost({
+    ...APP_RECORD,
+    botId: INVENTED_BOT_WITH_REGEX.id,
+    groupMsgStatus: 'active',
+    wsState: 'connected',
+    lastInboundMessageAt: 1_700_000_000_000
+  })
+  const prev = window.api.runtime.call
+  Reflect.set(window.api, 'runtime', {
+    ...window.api.runtime,
+    call: async (args: { method: string; params?: unknown }) => {
+      if (args.method === 'bots.list') {
+        return { ok: true, result: { bots: [INVENTED_BOT_WITH_REGEX] } }
+      }
+      return args.method === 'bots.update' ? onUpdate() : prev(args)
+    }
+  })
+}
+
+export const regexTriggersStaleConflict = defineFixture({
+  width: 480,
+  store: EN_STORE,
+  setup: () =>
+    stubLarkUpdate(async () => ({
+      ok: false,
+      error: {
+        code: 'invalid_argument',
+        message: 'Invalid argument: lark_group_regex_rule_changed'
+      }
+    })),
+  interact: async (frame) => {
+    const buttons = frame.querySelectorAll<HTMLButtonElement>(
+      '.group\\/regex button:not([role="switch"])'
+    )
+    buttons[1]?.click()
+    await new Promise((r) => setTimeout(r, 80))
+  },
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT_WITH_REGEX} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+let releasePendingAddSave: (() => void) | null = null
+
+export const regexTriggersAddConflict = defineFixture({
+  width: 480,
+  store: EN_STORE,
+  setup: () => {
+    releasePendingAddSave = null
+    stubLarkUpdate(async () => {
+      await new Promise<void>((resolve) => {
+        releasePendingAddSave = resolve
+      })
+      return {
+        ok: false,
+        error: {
+          code: 'invalid_argument',
+          message: 'Invalid argument: lark_group_regex_rule_exists'
+        }
+      }
+    })
+  },
+  interact: async (frame) => {
+    const findBtn = (root: ParentNode, text: string) =>
+      Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((b) =>
+        b.textContent?.includes(text)
+      )
+    findBtn(frame, 'Add group trigger')?.click()
+    await new Promise((r) => setTimeout(r, 80))
+    findBtn(document, 'Deployments')?.click()
+    await new Promise((r) => setTimeout(r, 60))
+    const input = frame.querySelector<HTMLInputElement>('input')
+    if (!input) {
+      throw new Error('Expected regex pattern input to mount')
+    }
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+    setter?.call(input, '^deploy|发布')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await new Promise((r) => setTimeout(r, 40))
+    let leakedEscapes = 0
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        leakedEscapes += 1
+      }
+    }
+    document.addEventListener('keydown', onEscape, true)
+    frame.addEventListener('keydown', onEscape, true)
+    try {
+      findBtn(frame, 'Save')?.click()
+      await new Promise((r) => setTimeout(r, 40))
+      for (const target of [document.body, frame]) {
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+        )
+      }
+      if (leakedEscapes !== 0) {
+        throw new Error(`Escape leaked during save (${leakedEscapes})`)
+      }
+      releasePendingAddSave?.()
+      await new Promise((r) => setTimeout(r, 80))
+    } finally {
+      document.removeEventListener('keydown', onEscape, true)
+      frame.removeEventListener('keydown', onEscape, true)
+    }
+    if (frame.querySelector<HTMLInputElement>('input')?.value !== '^deploy|发布') {
+      throw new Error('Expected draft to be preserved after stale Add conflict')
+    }
+  },
+  render: () => (
+    <div data-settings-card="">
+      <Frame>
+        <BotLarkCard bot={INVENTED_BOT_WITH_REGEX} app={APP_RECORD} defaultOpen />
+      </Frame>
+    </div>
+  )
+})
