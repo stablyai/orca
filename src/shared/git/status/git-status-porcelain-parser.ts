@@ -127,14 +127,14 @@ export class StatusPorcelainParser {
       return
     }
     if (line.startsWith('# branch.head ')) {
-      const branchHead = line.slice('# branch.head '.length).trim()
+      const branchHead = line.slice('# branch.head '.length)
       // Undefined preserves transport compatibility and lets renderer clear detached-HEAD branch state.
       this.branch.branch =
         branchHead && branchHead !== '(detached)' ? `refs/heads/${branchHead}` : undefined
       return
     }
     if (line.startsWith('# branch.upstream ')) {
-      this.branch.upstreamName = line.slice('# branch.upstream '.length).trim() || undefined
+      this.branch.upstreamName = line.slice('# branch.upstream '.length) || undefined
       return
     }
     if (line.startsWith('# branch.ab ')) {

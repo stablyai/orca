@@ -38,6 +38,26 @@ describe('StatusPorcelainParser', () => {
     ])
   })
 
+  it.each([
+    ['U+3000', '\u3000'],
+    ['U+00A0', '\u00a0']
+  ])(
+    'preserves a trailing %s space in branch head and upstream across chunks',
+    (_label, suffix) => {
+      const parser = new StatusPorcelainParser()
+      const n = `topic${suffix}`
+      parser.update(`# branch.head ${n}\r`, 0)
+      parser.update('\n# branch.upstream origin/top', 0)
+      parser.update(`ic${suffix}\r\n# branch.ab +0 -0`, 0)
+      parser.finish()
+      expect(parser.branch).toEqual({
+        branch: `refs/heads/${n}`,
+        upstreamName: `origin/${n}`,
+        upstreamAheadBehind: { ahead: 0, behind: 0 }
+      })
+    }
+  )
+
   it('preserves deferred conflicts in status output order', () => {
     const parser = new StatusPorcelainParser()
     parser.update(
