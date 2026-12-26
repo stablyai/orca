@@ -99,6 +99,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentHooks.getClaudeSideloadPolicy': { phone: 'refused', teammate: 'refused' },
   'agentHooks.prepareCodexForWslPane': { phone: 'refused', teammate: 'refused' },
   'agentHooks.status': { phone: 'refused', teammate: 'refused' },
+  'agentPrompt.listPending': { phone: 'execution-host', teammate: 'refused' },
+  'agentPrompt.respond': { phone: 'execution-host', teammate: 'refused' },
   'agentSession.accountUsage': {
     phone: 'execution-host',
     teammate: { class: 'scoped', hostWindow: 'none' }

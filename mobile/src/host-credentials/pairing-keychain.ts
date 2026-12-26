@@ -2,11 +2,18 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as SecureStore from 'expo-secure-store'
 import { Platform } from 'react-native'
 import { multiGetAsyncStorage } from '../storage/async-storage-batch'
+import {
+  bumpKeyMutationRevision,
+  clearAccessibilityMigrationMarker,
+  getKeyMutationRevision,
+  keychainAccessibleFor,
+  maybeMigrateToAfterFirstUnlock,
+  syncAccessibilityMigrationMarker,
+  type PairingKeychainAccessibility,
+  type PairingKeychainOptions
+} from './pairing-keychain-accessibility'
 
-// Why: WHEN_UNLOCKED_THIS_DEVICE_ONLY keeps pairing credentials off iCloud Keychain and backup restores.
-const BASE_OPTIONS: SecureStore.SecureStoreOptions = {
-  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY
-}
+export type { PairingKeychainAccessibility, PairingKeychainOptions }
 
 const GENERATION_STORAGE_KEY = 'orca:pairing-keychain-generation'
 const PRESENCE_STORAGE_PREFIX = 'orca:pairing-keychain-presence:'
@@ -20,9 +27,13 @@ function serviceForGeneration(generation: number): string | undefined {
   return generation <= 0 ? undefined : `${SERVICE_PREFIX}${generation}`
 }
 
-function optionsForGeneration(generation: number): SecureStore.SecureStoreOptions {
+function optionsForGeneration(
+  generation: number,
+  accessibility: PairingKeychainAccessibility = 'when-unlocked'
+): SecureStore.SecureStoreOptions {
+  const keychainAccessible = keychainAccessibleFor(accessibility)
   const keychainService = serviceForGeneration(generation)
-  return keychainService ? { ...BASE_OPTIONS, keychainService } : BASE_OPTIONS
+  return keychainService ? { keychainAccessible, keychainService } : { keychainAccessible }
 }
 
 type LoadedGeneration =
@@ -163,10 +174,15 @@ async function restorePresence(change: PresenceChange | null): Promise<void> {
   await AsyncStorage.setItem(change.storageKey, change.previousRaw)
 }
 
-async function setItemAtGeneration(key: string, value: string, generation: number): Promise<void> {
+async function setItemAtGeneration(
+  key: string,
+  value: string,
+  generation: number,
+  accessibility: PairingKeychainAccessibility
+): Promise<void> {
   const presenceChange = await preparePresenceWrite(key, generation)
   try {
-    await SecureStore.setItemAsync(key, value, optionsForGeneration(generation))
+    await SecureStore.setItemAsync(key, value, optionsForGeneration(generation, accessibility))
   } catch (error) {
     // Why: a failed rollback leaves reads fail-closed at the attempted generation.
     await restorePresence(presenceChange).catch(() => {})
@@ -177,37 +193,66 @@ async function setItemAtGeneration(key: string, value: string, generation: numbe
 // signal: a caller that stopped waiting skips the native read once queued mutations clear.
 export async function readPairingKeychainItem(
   key: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: PairingKeychainOptions
 ): Promise<string | null> {
+  const accessibility = options?.accessibility ?? 'when-unlocked'
   await keychainMutation
   if (signal?.aborted) {
     return null
   }
+  const revisionBeforeRead = getKeyMutationRevision(key)
   const { presenceGeneration, loadedGeneration } = await loadPresenceAndGeneration(key)
   if (signal?.aborted) {
     return null
   }
+  const migrate = (value: string, generation: number) =>
+    maybeMigrateToAfterFirstUnlock({
+      key,
+      value,
+      revisionBeforeRead,
+      enqueue: enqueueKeychainMutation,
+      writeMigrated: () =>
+        SecureStore.setItemAsync(key, value, optionsForGeneration(generation, 'after-first-unlock'))
+    })
   if (presenceGeneration !== null) {
-    const value = await SecureStore.getItemAsync(key, optionsForGeneration(presenceGeneration))
+    const value = await SecureStore.getItemAsync(
+      key,
+      optionsForGeneration(presenceGeneration, accessibility)
+    )
     if (value === null) {
       // Treat Android’s absent/undecryptable null as absent so orphan cleanup remains reachable.
       // Keep presence to prevent resurrecting an older secret; delete or re-pair clears it.
       return null
+    }
+    if (accessibility === 'after-first-unlock' && !signal?.aborted) {
+      await migrate(value, presenceGeneration)
     }
     return value
   }
   const loaded = loadedGeneration ?? (await loadGeneration())
   const firstCandidate = loaded.reliable ? loaded.generation : MAX_GENERATION
   for (let candidate = firstCandidate; candidate >= 0 && !signal?.aborted; candidate -= 1) {
-    const value = await SecureStore.getItemAsync(key, optionsForGeneration(candidate))
+    const value = await SecureStore.getItemAsync(
+      key,
+      optionsForGeneration(candidate, accessibility)
+    )
     if (value !== null) {
+      if (accessibility === 'after-first-unlock' && !signal?.aborted) {
+        await migrate(value, candidate)
+      }
       return value
     }
   }
   return null
 }
 
-async function writePairingKeychainItemImpl(key: string, value: string): Promise<void> {
+async function writePairingKeychainItemImpl(
+  key: string,
+  value: string,
+  accessibility: PairingKeychainAccessibility
+): Promise<void> {
+  bumpKeyMutationRevision(key)
   const loaded = await loadGeneration()
   if (!loaded.reliable) {
     throw loaded.error
@@ -215,10 +260,11 @@ async function writePairingKeychainItemImpl(key: string, value: string): Promise
   const generation = loaded.generation
   let firstError: unknown
   try {
-    await setItemAtGeneration(key, value, generation)
+    await setItemAtGeneration(key, value, generation, accessibility)
     if (loaded.pending) {
       await commitGeneration(generation, false)
     }
+    await syncAccessibilityMigrationMarker(key, accessibility)
     return
   } catch (error) {
     firstError = error
@@ -238,8 +284,9 @@ async function writePairingKeychainItemImpl(key: string, value: string): Promise
     throw firstError
   }
   try {
-    await setItemAtGeneration(key, value, rotated)
+    await setItemAtGeneration(key, value, rotated, accessibility)
     await commitGeneration(rotated, false)
+    await syncAccessibilityMigrationMarker(key, accessibility)
   } catch {
     throw firstError
   }
@@ -253,11 +300,17 @@ function isAndroidEncryptionFailure(error: unknown): boolean {
   return typeof message === 'string' && message.includes('Could not encrypt the value for key')
 }
 
-export function writePairingKeychainItem(key: string, value: string): Promise<void> {
-  return enqueueKeychainMutation(() => writePairingKeychainItemImpl(key, value))
+export function writePairingKeychainItem(
+  key: string,
+  value: string,
+  options?: PairingKeychainOptions
+): Promise<void> {
+  const accessibility = options?.accessibility ?? 'when-unlocked'
+  return enqueueKeychainMutation(() => writePairingKeychainItemImpl(key, value, accessibility))
 }
 
 async function deletePairingKeychainItemImpl(key: string): Promise<void> {
+  bumpKeyMutationRevision(key)
   const loaded = await loadGeneration()
   const firstCandidate = loaded.reliable ? loaded.generation : MAX_GENERATION
   let firstError: unknown
@@ -274,6 +327,7 @@ async function deletePairingKeychainItemImpl(key: string): Promise<void> {
   if (Platform.OS === 'android') {
     await AsyncStorage.removeItem(presenceStorageKey(key))
   }
+  await clearAccessibilityMigrationMarker(key)
 }
 
 export function deletePairingKeychainItem(key: string): Promise<void> {

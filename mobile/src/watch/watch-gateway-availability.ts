@@ -1,0 +1,85 @@
+import type { ConnectionState } from '../transport/connection/connection-state'
+import type { RelayHostReachability } from '../transport/relay/relay-host-reachability'
+import type { WatchHost } from './watch-contract'
+
+/** Android links a no-op module, so a linked module there must not open host RPC. */
+export function watchGatewayEnabled(os: string, nativeModule: unknown): boolean {
+  return os === 'ios' && nativeModule != null
+}
+
+export function watchHostConnection(entry: {
+  state: ConnectionState
+  pairingRejected?: boolean
+  relayHostReachability?: RelayHostReachability
+}): WatchHost['connection'] {
+  if (entry.state === 'connected') {
+    return 'connected'
+  }
+  if (entry.state === 'disconnected' || entry.state === 'auth-failed' || entry.pairingRejected) {
+    return 'offline'
+  }
+  if (entry.relayHostReachability && entry.relayHostReachability !== 'connecting') {
+    return 'offline'
+  }
+  return 'connecting'
+}
+
+export const WATCH_CONNECTING_OFFLINE_AFTER_MS = 45_000
+
+export function createWatchConnectingTracker(options: {
+  timeoutMs?: number
+  onExpire: () => void
+}) {
+  const timeoutMs = options.timeoutMs ?? WATCH_CONNECTING_OFFLINE_AFTER_MS
+  const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  const stale = new Set<string>()
+
+  function clear(hostId: string) {
+    const timer = timers.get(hostId)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      timers.delete(hostId)
+    }
+    stale.delete(hostId)
+  }
+
+  return {
+    sync(hosts: ReadonlyArray<Pick<WatchHost, 'hostId' | 'connection'>>) {
+      const seen = new Set<string>()
+      for (const host of hosts) {
+        seen.add(host.hostId)
+        if (host.connection === 'connecting') {
+          if (!stale.has(host.hostId) && !timers.has(host.hostId)) {
+            timers.set(
+              host.hostId,
+              setTimeout(() => {
+                timers.delete(host.hostId)
+                stale.add(host.hostId)
+                options.onExpire()
+              }, timeoutMs)
+            )
+          }
+        } else {
+          clear(host.hostId)
+        }
+      }
+      for (const hostId of [...timers.keys(), ...stale]) {
+        if (!seen.has(hostId)) {
+          clear(hostId)
+        }
+      }
+    },
+    connectionOf(host: Pick<WatchHost, 'hostId' | 'connection'>): WatchHost['connection'] {
+      return host.connection === 'connecting' && stale.has(host.hostId)
+        ? 'offline'
+        : host.connection
+    },
+    stop() {
+      for (const timer of timers.values()) {
+        clearTimeout(timer)
+      }
+      timers.clear()
+      stale.clear()
+    }
+  }
+}
