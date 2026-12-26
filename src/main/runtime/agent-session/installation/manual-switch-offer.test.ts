@@ -214,6 +214,9 @@ it('lets work that started after the question finish, without asking again', asy
     )
     expect(rig.host.reads.agentRunning(id)).toBe(true)
     expect((await rig.host.currentWork(id))?.working()).toBe(true)
+    await vi.waitFor(async () =>
+      expect(await list((await select(null)).manualSwitchId!)).toEqual({ action: 'none' })
+    )
     expect(
       track.mock.calls.filter(([, props]) => 'stage' in props && props.stage === 'asked')
     ).toHaveLength(1)
