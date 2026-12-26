@@ -29126,7 +29126,10 @@
       "interruptedUnsentLost_many": "Les sessions en cours seront interrompues et le texte non envoyé dans les terminaux sera perdu.",
       "interrupted_one": "La session en cours sera interrompue.",
       "interrupted_other": "Les sessions en cours seront interrompues.",
-      "interrupted_many": "Les sessions en cours seront interrompues."
+      "interrupted_many": "Les sessions en cours seront interrompues.",
+      "mayHaveStopped_one": "{{count}} session Claude s’est peut-être arrêtée pendant le déplacement.",
+      "mayHaveStopped_other": "{{count}} sessions Claude se sont peut-être arrêtées pendant le déplacement.",
+      "mayHaveStopped_many": "{{count}} sessions Claude se sont peut-être arrêtées pendant le déplacement."
     }
   },
   "osDocumentOpen": {

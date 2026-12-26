@@ -28605,7 +28605,9 @@
       "interruptedUnsentLost_one": "실행 중인 세션이 중단되고 터미널에서 보내지 않은 텍스트는 사라집니다.",
       "interruptedUnsentLost_other": "실행 중인 세션이 중단되고 터미널에서 보내지 않은 텍스트는 사라집니다.",
       "interrupted_one": "실행 중인 세션이 중단됩니다.",
-      "interrupted_other": "실행 중인 세션이 중단됩니다."
+      "interrupted_other": "실행 중인 세션이 중단됩니다.",
+      "mayHaveStopped_one": "Claude 세션 {{count}}개가 이동 중에 중지되었을 수 있습니다.",
+      "mayHaveStopped_other": "Claude 세션 {{count}}개가 이동 중에 중지되었을 수 있습니다."
     }
   },
   "osDocumentOpen": {

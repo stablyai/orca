@@ -28645,7 +28645,9 @@
       "interruptedUnsentLost_one": "正在运行的会话将被中断，终端中未发送的文本将丢失。",
       "interruptedUnsentLost_other": "正在运行的会话将被中断，终端中未发送的文本将丢失。",
       "interrupted_one": "正在运行的会话将被中断。",
-      "interrupted_other": "正在运行的会话将被中断。"
+      "interrupted_other": "正在运行的会话将被中断。",
+      "mayHaveStopped_one": "{{count}} 个 Claude 会话可能在移动过程中停止。",
+      "mayHaveStopped_other": "{{count}} 个 Claude 会话可能在移动过程中停止。"
     }
   },
   "osDocumentOpen": {
