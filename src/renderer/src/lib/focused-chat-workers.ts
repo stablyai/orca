@@ -5,7 +5,7 @@ import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType, type Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isStructuredTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
@@ -23,6 +23,26 @@ export function selectFocusedTab(state: AppState, worktreeId: string | null): Ta
   const groupId = state.activeGroupIdByWorktree[worktreeId] ?? groups?.[0]?.id
   const tabId = groups?.find((group) => group.id === groupId)?.activeTabId
   return (tabId && state.unifiedTabsByWorktree[worktreeId]?.find((t) => t.id === tabId)) || null
+}
+
+/** The tab a link from outside the tab groups (a bot's items) opens beside: the focused tab if it is
+ *  a chat or terminal, else the last-used one on screen. An opened file takes focus, so using it as
+ *  the source would send the next link over the chat. */
+export function selectLinkSourceTab(state: AppState, worktreeId: string | null): Tab | null {
+  const focused = selectFocusedTab(state, worktreeId)
+  if (!worktreeId || !focused || isAgentSurface(focused)) {
+    return focused
+  }
+  const shownTabIds = new Set(state.groupsByWorktree[worktreeId]?.map((group) => group.activeTabId))
+  const [source] = (state.unifiedTabsByWorktree[worktreeId] ?? [])
+    .filter((tab) => shownTabIds.has(tab.id) && isAgentSurface(tab))
+    .sort((a, b) => (b.lastFocusedAt ?? 0) - (a.lastFocusedAt ?? 0))
+  return source ?? focused
+}
+
+function isAgentSurface(tab: Tab): boolean {
+  const type = toVisibleTabType(tab.contentType)
+  return type === 'agent-session' || type === 'terminal'
 }
 
 /** The native chat in the workspace's focused tab group, if that group shows one. */
