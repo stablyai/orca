@@ -122,6 +122,18 @@ async function twice(tag, tries = 3) {
     await start(tag, 'new'); await connect(); await sleep(15000); const n = (await texts()).filter(([k]) => /^new1text\//.test(k)); await q.shot(`twice-${k}`); await files(tag, `try ${k}`); log(`RESULT try ${k}: unsaved texts of the moved project ${n.length} | ${short(n)}`); await end(); probe(tag, `try ${k}`); (saved(tag, `try ${k}, new Orca ended`, 'new1text'), owners(tag, `try ${k}, new Orca ended`)); if (n.length > 1) return
   }
 }
+// fix/older-session-keeps-newer-text: text A typed on the server, text B left in the older Orca; every start after an older Orca must show A in the tab and offer B once
+async function newer(tag, tries) {
+  const A = (v) => /NEW-TEXT/.test(v), B = (v) => /MOVED-TEXT/.test(v) && !A(v)
+  await round(tag, 'new1text', 'text'); await start(tag, 'new'); await connect(); await sleep(8000); log('open ' + short(await open('new1text', true))); log('typed on the server ' + short(await typeIn('NEW-TEXT '))); await sleep(5000); const t = await texts(); log('left unsaved ' + short(t)); if (!t.some(([k, v]) => k === 'new1text/a.txt' && A(v))) return log('SETUP: text A is not unsaved in the new Orca, case not run'); await end(); const all = []
+  for (let k = 1; k <= tries; k++) {
+    await start(tag, 'old'); await connect(); await project(`second${k}`); log('open ' + short(await open(`second${k}`, true))); log('typed ' + short(await typeIn('SECOND-TEXT '))); await sleep(4000); const o = await texts(); log('older Orca, unsaved ' + short(o)); const hasB = o.some(([k, v]) => k === 'new1text/a.txt' && B(v)); if (!hasB) log(`SETUP: try ${k}, the older Orca does not hold text B`); await quiet(); await end(); saved(tag, `try ${k}, older Orca ended`, 'new1text')
+    await start(tag, 'new'); await sleep(6000); const early = await texts(); await connect(); await sleep(15000); const n = (await texts()).filter(([k]) => /^new1text\//.test(k)); await q.shot(`newer-${k}`); const f = readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).sort().at(-1), line = readFileSync(join(q.out, f), 'utf8').replace(/\0/g, '').split(/\r?\n/).find((l) => l.includes('"step":"read"')); let repos = null; try { repos = JSON.parse(line.slice(line.indexOf('{'))).repos } catch {}
+    const files = await js(`return (g().openFiles||[]).filter(f=>/new1text/.test(decodeURIComponent(f.filePath)+f.worktreeId)).map(f=>[f.filePath.split('/').slice(-2).join('/'),f.isDirty,f.runtimeEnvironmentId?.slice(0,8)??null])`), seen = await open('new1text', true), own = n.filter(([k]) => k === 'new1text/a.txt'), r = { projectsLoadedBeforeRead: repos ? repos.length > 0 : 'NO LOG LINE', olderHeldB: hasB, tabHoldsA: own.length === 1 && A(own[0][1]), editorShowsA: seen?.[2]?.some?.(A) ?? null, copiesOfB: n.filter(([, v]) => B(v)).length }; all.push(r)
+    log(`RESULT newer try ${k}: ${short(r)} | texts ${short(n)} | before connecting ${short(early)} | tabs ${short(files)} | on screen ${short(seen?.[2])} | projects at the read ${short(repos, 500)}`); await q.shot(`newer-${k}-opened`); await end(); probe(tag, `newer try ${k}`); saved(tag, `newer try ${k}, new Orca ended`, 'new1text')
+  }
+  log(`RESULT newer, all: ${short(all, 4000)}`)
+}
 // #82436: after the second move only the new Orca runs. The older one is needed before it: nothing else adds a project that can be moved
 async function calm(tag) {
   await round(tag, 'new1text', 'text')
@@ -157,6 +169,6 @@ export async function run(...hows) {
     await project('first'); log('open ' + short(await open('first', false))); log('older Orca lists ' + short(await rows())); await quiet(); await end()
     await start(tag, 'new'); let s = await connect(); for (let i = 0; i < 40 && s?.managedServer?.kind !== 'managed'; i++) { await sleep(5000); s = await js(`return await window.api.ssh.getState({targetId:A.id})`, { id: (await target())[0].id }) } log(`served by ${short(s, 900)}`); log('hosts ' + short(await target())); log('listed ' + short(await rows())); await q.shot('first-move'); if (s?.managedServer?.kind !== 'managed') throw new Error('SETUP: the host is not served by an Orca server'); log('RESULT the SSH stand-in is served by an Orca server after the first move'); await quiet(); await end()
     for (const d of ['ud', 'home']) cpSync(join(q.tmp, `${d}-${tag}`), join(q.tmp, `${d}-${tag}-copy`), { recursive: true, force: true, errorOnExist: false, filter: (p) => !/Singleton|lockfile$/i.test(p) }); log('profile copied')
-    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'probe') await twice(tag, 2); else if (h === 'calm') await calm(tag); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
+    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'probe') await twice(tag, 2); else if (h === 'newer') await newer(tag, 3); else if (h === 'calm') await calm(tag); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }
