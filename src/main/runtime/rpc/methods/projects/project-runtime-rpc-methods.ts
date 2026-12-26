@@ -10,6 +10,7 @@ import {
   ProjectHostSetupCreate,
   ProjectHostSetupDelete,
   ProjectHostSetupExistingFolder,
+  ProjectHostSetupFindExistingCheckouts,
   ProjectHostSetupUpdate,
   ProjectSecretBindingDelete,
   ProjectSecretBindingSet,
@@ -98,6 +99,14 @@ export const PROJECT_RUNTIME_METHODS = [
         context
       )
     })
+  }),
+  defineMethod({
+    name: 'projectHostSetup.findExistingCheckouts',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ProjectHostSetupFindExistingCheckouts,
+    handler: (params, { runtime }) => runtime.findExistingProjectCheckouts(params)
   }),
   defineMethod({
     name: 'projectHostSetup.clone',

@@ -18708,7 +18708,12 @@
             "cloneFromUrl": "Cloner depuis une URL",
             "cloneFromUrlHelp": "Clonez ce dépôt sur {{host}}.",
             "saveLocation": "Définir l'emplacement",
-            "projectType": "Type de projet"
+            "projectType": "Type de projet",
+            "existingCheckoutsSearching": "Recherche de copies existantes sur cet hôte…",
+            "existingCheckoutsHeading": "Trouvé sur cet hôte",
+            "existingCheckoutsUse": "Utiliser ce dossier",
+            "existingCheckoutsSameRemote": "Même dépôt distant",
+            "existingCheckoutsSameName": "Même nom"
           },
           "SmartWorkspaceNameField": {
             "e57c53727c": "Ajouter un projet...",
