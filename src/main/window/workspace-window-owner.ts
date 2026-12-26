@@ -1,8 +1,8 @@
 // Resolves which full window holds a workspace for terminal reveal routing.
-// O1c wires its authoritative ownerWindow(ws): AppWindowEntry | null resolver here
-// (bridging worktreeId -> WorkspaceIdentity once O1a introduces WorkspaceIdentity).
-// Once installed, that resolver is final; the P3/view-report/fallback chain below is
-// pre-O1 only and O1c deletes it along with bindCreatedPtyToRevealWindow (D11 bindPty).
+// The desktop window-ownership adapter installs its owner resolver here.
+// Once installed, that resolver's answer is final.
+// The chain below (PTY holder, view report, then any live full window)
+// runs only while no resolver is installed.
 
 import type { PtyRendererDelivery } from '../ipc/pty/session'
 import {
@@ -16,7 +16,7 @@ export type WorkspaceOwnerWindowEntry = {
   readonly window: PtyRendererDelivery
 }
 
-// O1c adapts worktreeId: string -> WorkspaceIdentity and returns ownerWindow(ws): AppWindowEntry | null.
+// The adapter maps worktreeId to a WorkspaceIdentity and returns the window owning it, or null when closed.
 export type WorkspaceOwnerWindowResolver = (
   worktreeId: string,
   ptyId?: string | null
@@ -25,7 +25,7 @@ export type WorkspaceOwnerWindowResolver = (
 // Null-initialized wrapper avoids Rolldown no-op folding (STA-5661).
 let workspaceOwnerWindowResolverImpl: WorkspaceOwnerWindowResolver | null = null
 
-/** O1c registers its workspace -> AppWindowEntry ownership resolver here; once installed its answer is final. */
+/** Registers the workspace -> owner window resolver; once installed its answer is final. */
 export function setWorkspaceOwnerWindowResolver(
   resolver: WorkspaceOwnerWindowResolver | null
 ): void {
@@ -36,13 +36,13 @@ export type ResolveRevealTargetWindowArgs = {
   worktreeId: string
   ptyId?: string | null
   mainWindow: PtyRendererDelivery | null
-  /** Live PTYs already registered in `worktreeId`, used to locate its holder via P3 before O1c lands. */
+  /** Live PTYs already registered in `worktreeId`, used to locate its holder window when no resolver is installed. */
   listWorktreePtyIds?: (worktreeId: string) => readonly string[]
-  /** Window id currently reporting `viewByWorkspace` for `worktreeId`, used before O1c lands. */
+  /** Window id currently reporting `viewByWorkspace` for `worktreeId`, used when no resolver is installed. */
   reportingWindowId?: (worktreeId: string) => number | null
   /** Resolves a BrowserWindow.id to its live delivery window. */
   windowById?: (windowId: number) => PtyRendererDelivery | null
-  /** Pre-O1 fallback live full window if `mainWindow` is closed. */
+  /** Without a resolver, the live full window to fall back to if `mainWindow` is closed. */
   fallbackFullWindow?: () => PtyRendererDelivery | null
 }
 
@@ -52,22 +52,22 @@ function isSameWindow(a: PtyRendererDelivery | null, b: PtyRendererDelivery | nu
 
 /**
  * Resolves the window that should reveal a runtime-created terminal in `worktreeId`.
- * When O1's owner resolver is installed, its answer is final (O1 §5 & §6.2): null means
- * the owner window is closed (caller fails closed or re-creates main via O1), never another window.
- * Without an installed O1 resolver, falls back through pre-O1 heuristics (deleted in O1c).
+ * When the owner resolver is installed, its answer is final: null means
+ * the owner window is closed (caller fails closed or re-creates main), never another window.
+ * Without an installed resolver, falls back through PTY holders and view reports.
  */
 export function resolveRevealTargetWindow(
   args: ResolveRevealTargetWindowArgs
 ): PtyRendererDelivery | null {
   const { worktreeId, ptyId, mainWindow } = args
 
-  // Final once installed: never fall through to another live window when O1 says the owner is absent.
+  // Final once installed: never fall through to another live window when the resolver says the owner is absent.
   if (workspaceOwnerWindowResolverImpl !== null) {
     const entry = workspaceOwnerWindowResolverImpl(worktreeId, ptyId)
     return entry && isPtyRendererWindowLive(entry.window) ? entry.window : null
   }
 
-  // Pre-O1 fallback chain only; O1c deletes everything below once ownerWindow(ws) is always wired.
+  // Fallback chain for when no resolver is installed.
   const liveMain = isPtyRendererWindowLive(mainWindow) ? mainWindow : null
 
   const directHolder = ptyId ? resolvePtyHolderWindow(ptyId) : null

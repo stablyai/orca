@@ -5,7 +5,7 @@
 // that crashed or lost its network between pulls stops showing, never hides or blocks a live one, and
 // fails fast as offline before anything is queued.
 import type { z } from 'zod'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeKey } from '../../../construction/runtime-key'
 import { OrchestrationError } from '../../orchestration-error'
 import type { BotRosterClient } from '../../../../../shared/bot-roster'
 import { toSafeDisplayLine } from '../../../../../shared/text/display-text-safety'
@@ -70,14 +70,11 @@ const isLive = (listener: ClientAskListener, now: number, generation: number): b
     now - listener.seenAt <= CLIENT_ROSTER_LIVE_MS)
 
 /** The runtime whose server the computers listen on; a test's runtimes keep separate listeners. */
-export type ClientAskListenerOwner = Pick<OrcaRuntimeService, 'getOrchestrationDb'>
+type ClientAskListenerOwner = RuntimeKey
 
 const listenersByOwner = new WeakMap<ClientAskListenerOwner, Map<string, ClientAskListener>>()
 // The name each computer last pulled with, so a send while it's away can still name it.
 const namesByOwner = new WeakMap<ClientAskListenerOwner, Map<string, string>>()
-// Each pairing a re-pair replaced, by installation, to the pairing that replaced it; kept past the
-// pull that announced it, so a reply on the older conversation follows the computer.
-const replacementsByOwner = new WeakMap<ClientAskListenerOwner, Map<string, string>>()
 
 function listenersOf(owner: ClientAskListenerOwner): Map<string, ClientAskListener> {
   let listeners = listenersByOwner.get(owner)
@@ -123,14 +120,6 @@ export function clientAskPullStarted(
     namesByOwner.set(owner, names)
   }
   names.set(pull.installationId, pull.name)
-  if (pull.previousPairing !== undefined && pull.previousPairing !== caller.fingerprint) {
-    let replacements = replacementsByOwner.get(owner)
-    if (!replacements) {
-      replacements = new Map()
-      replacementsByOwner.set(owner, replacements)
-    }
-    replacements.set(keyOf(pull.previousPairing, pull.installationId), caller.fingerprint)
-  }
   listeners.set(key, {
     deviceId: caller.deviceId,
     installationId: pull.installationId,
@@ -328,32 +317,11 @@ export function requireListeningClient(
   return client
 }
 
-/** The listening computer a conversation's environment names: the same device first, so copies
- *  sharing an installation id stay apart; else the one that re-paired from `pairing`. */
-export function listenerForClientEnvironment(
+/** The computer listening on that device: copies sharing its installation id have their own. */
+export function clientListeningOnDevice(
   owner: ClientAskListenerOwner,
   deviceId: string,
-  installationId: string,
-  pairing: string
+  installationId: string
 ): ClientAskListener | null {
-  const listeners = listenersOf(owner)
-  const same = listeners.get(keyOf(deviceId, installationId))
-  if (same) {
-    return same
-  }
-  // The newest pairing that replaced this one, through every re-pair since.
-  const replacements = replacementsByOwner.get(owner)
-  const seen = new Set<string>()
-  let current = pairing
-  while (!seen.has(current) && replacements?.has(keyOf(current, installationId))) {
-    seen.add(current)
-    current = replacements.get(keyOf(current, installationId))!
-  }
-  const repaired = [...listeners.values()].filter(
-    (listener) =>
-      listener.installationId === installationId &&
-      current !== pairing &&
-      listener.fingerprint === current
-  )
-  return repaired.length === 1 ? repaired[0]! : null
+  return listenersOf(owner).get(keyOf(deviceId, installationId)) ?? null
 }

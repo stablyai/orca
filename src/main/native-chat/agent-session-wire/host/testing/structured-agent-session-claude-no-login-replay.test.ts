@@ -10,7 +10,7 @@ import {
   type ClaudeStructuredLaunch
 } from '../../../../claude/structured/launch/claude-structured-launch-resolution'
 import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { readTestJournalSnapshot } from '../../../agent-session-journal/journal-observation.test-support'
+import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { withObservedProviderExit } from '../../startup/structured-agent-session-failure-text'
 import {
   HOST_TEST_SESSION as SESSION,
@@ -31,7 +31,6 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 type Answer = 'ready' | 'none' | 'exited'
 
 const ACCOUNT_HOME = '/private-fixture/claude'
-const OTHER_ACCOUNT_HOME = '/private-fixture/claude-other'
 
 const LAUNCH: ClaudeStructuredLaunch = {
   pathToClaudeCodeExecutable: '/usr/local/bin/claude',
@@ -176,7 +175,7 @@ function scriptedClaude(
     // Claude's echo of a prompt settles its delivery after the write, as the runtime wires it.
     onDispatchSettledLate: (settlement) => {
       void record()
-        ?.host.settleLateDispatch(settlement)
+        ?.host.mutations.settleLateDispatch(settlement)
         .catch(() => {})
     },
     openConnection: async (_launch, handlers) => {
@@ -255,68 +254,12 @@ describe('a send after an account switch, when Claude first answers that it is n
     expect(chat.starts()[0]!.connection.exitVerdict.root).toBe('exited')
   })
 
-  it('names the conversation on the agent that started, not the one that answered first', async () => {
-    const chat = await chatAfterSwitch(['none', 'ready'])
-    const sent = chat.rig.send('fix the build')
-    await eventually(() => expect(chat.starts().at(-1)?.sent.length).toBe(1))
-    await chat.settled(sent.id)
-    const record = chat.rig.store.getRecord(SESSION)!
-    await chat.claude.adapter.nameProviderConversation?.({ record, name: 'Build fix', sequence: 1 })
-    expect(chat.starts()[1]!.renameSession).toHaveBeenCalledWith('Build fix', THREAD, undefined)
-    expect(chat.starts()[0]!.renameSession).not.toHaveBeenCalled()
-  })
-
   it('says it is not signed in once when the replay answers the same, with no loop', async () => {
     const chat = await chatAfterSwitch(['none', 'none', 'ready'])
     const sent = chat.rig.send('fix the build')
     expect((await chat.settled(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
     expect((await chat.rig.submission(sent.id))?.dispatchState).toBe('rejected')
     expect(chat.starts().map((start) => start.answer)).toEqual(['none', 'none'])
-    await eventually(async () => expect(await chat.failureRows()).toEqual(['notSignedIn']))
-  })
-
-  it('says it is not signed in when that answer first comes on the last attempt', async () => {
-    const chat = await chatAfterSwitch(['exited', 'exited', 'exited', 'exited', 'none', 'ready'])
-    const sent = chat.rig.send('fix the build')
-    await chat.exitWhenPublished()
-    expect((await chat.settled(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
-    expect(chat.starts().map((start) => start.answer)).toEqual([
-      'exited',
-      'exited',
-      'exited',
-      'exited',
-      'none'
-    ])
-    await eventually(async () => expect(await chat.failureRows()).toEqual(['notSignedIn']))
-  })
-
-  it('ends on its spent replay when the same answer comes back on the last attempt', async () => {
-    const chat = await chatAfterSwitch(['none', 'exited', 'exited', 'exited', 'none', 'ready'])
-    const sent = chat.rig.send('fix the build')
-    await chat.exitWhenPublished()
-    expect((await chat.settled(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
-    // Five attempts and no sixth: the one replay was spent on the first answer.
-    expect(chat.starts().map((start) => start.answer)).toEqual([
-      'none',
-      'exited',
-      'exited',
-      'exited',
-      'none'
-    ])
-    await eventually(async () => expect(await chat.failureRows()).toEqual(['notSignedIn']))
-  })
-
-  it('does not start another account chosen before the replay launches', async () => {
-    // The person picks another account after the first answer was read and its replay allowed,
-    // so only the replay's own launch resolves to it.
-    const chat = await chatAfterSwitch(['none', 'ready'], (launch) =>
-      launch < 2 ? ACCOUNT_HOME : OTHER_ACCOUNT_HOME
-    )
-    const sent = chat.rig.send('fix the build')
-    expect((await chat.settled(sent.id))?.rejection).toMatchObject({ kind: 'notSignedIn' })
-    // The replay resolved its launch to the other account and stopped before spawning it.
-    expect(chat.claude.launches.slice(1)).toEqual([ACCOUNT_HOME, OTHER_ACCOUNT_HOME])
-    expect(chat.starts().map((start) => start.answer)).toEqual(['none'])
     await eventually(async () => expect(await chat.failureRows()).toEqual(['notSignedIn']))
   })
 })

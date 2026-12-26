@@ -17,7 +17,8 @@ import {
   formatBotItemNumber,
   type BotItem,
   type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
+} from '../../../../../shared/bots/items/bot-items'
+import { useBotItemOffline } from './bot-item-offline-context'
 
 /** A Waiting move asking what it waits on, the items it moves, and the line to start from (a wait being
  *  edited). */
@@ -80,6 +81,7 @@ function BotItemStatusNoteDialog({
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
   // Keep the last note visible while the dialog closes.
   const [shown, setShown] = useState<BotItemNoting | null>(null)
   if (noting !== null && noting !== shown) {
@@ -92,6 +94,9 @@ function BotItemStatusNoteDialog({
   const item = count === 1 ? shown?.items[0] : undefined
   const prompt = t('bots.items.wait.placeholder', 'Waiting on')
   const submit = (): void => {
+    if (offline) {
+      return
+    }
     setAttempted(true)
     if (noting && note.trim()) {
       onDone(noting, note.trim())
@@ -139,7 +144,7 @@ function BotItemStatusNoteDialog({
           <Button variant="ghost" size="sm" onClick={onClose}>
             {t('bots.items.wait.keep', 'Cancel')}
           </Button>
-          <Button size="sm" onClick={submit}>
+          <Button size="sm" disabled={offline} onClick={submit}>
             {t('bots.items.wait.confirm', 'Set Waiting')}
           </Button>
         </DialogFooter>

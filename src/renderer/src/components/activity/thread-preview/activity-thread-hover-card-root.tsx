@@ -1,6 +1,6 @@
 import type React from 'react'
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
-import { useActivityThreadHoverCardIntent } from './activity-thread-hover-card-intent'
+import { isRowControl, useActivityThreadHoverCardIntent } from './activity-thread-hover-card-intent'
 
 export function ActivityThreadHoverCardRoot({
   open,
@@ -9,6 +9,7 @@ export function ActivityThreadHoverCardRoot({
   pointerOpenMode,
   closeDelay,
   enabled = true,
+  onPointerInside,
   trigger,
   children
 }: {
@@ -18,6 +19,8 @@ export function ActivityThreadHoverCardRoot({
   pointerOpenMode?: 'rest' | 'immediate'
   closeDelay?: number
   enabled?: boolean
+  /** The pointer entered or left the part of the trigger that opens the card. */
+  onPointerInside?: (inside: boolean) => void
   trigger: React.ReactElement
   children: React.ReactNode
 }): React.JSX.Element {
@@ -35,6 +38,18 @@ export function ActivityThreadHoverCardRoot({
         asChild
         data-hover-card-resting={intent.resting ? '' : undefined}
         {...intent.triggerHandlers}
+        onPointerOver={(event) => {
+          intent.triggerHandlers.onPointerOver(event)
+          if (isRowControl(event.target)) {
+            onPointerInside?.(false)
+          } else if (event.pointerType !== 'touch' && event.buttons === 0) {
+            onPointerInside?.(true)
+          }
+        }}
+        onPointerLeave={() => {
+          intent.triggerHandlers.onPointerLeave()
+          onPointerInside?.(false)
+        }}
       >
         {trigger}
       </HoverCardTrigger>

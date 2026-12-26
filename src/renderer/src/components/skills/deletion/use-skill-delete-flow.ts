@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type {
   SkillDeletePlan,
   SkillDeleteRequest,
@@ -27,7 +29,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 export type SkillDeleteFlow = {
   /** False while the target is unresolved or the host predates the capability. */
   supported: boolean
-  /** Distinguish unresolved-target and missing-capability causes; null means deletion is available. */
+  /** Distinguish unresolved-target and missing-capability causes; null while checking or when deletion is available. */
   unsupportedReason: string | null
   running: boolean
   result: SkillDeleteResult | null
@@ -61,7 +63,14 @@ export function useSkillDeleteFlow(
     'checking' | 'supported' | 'unsupported' | 'unavailable'
   >('checking')
   const [running, setRunning] = useState(false)
-  const [result, setResult] = useState<SkillDeleteResult | null>(null)
+  const [results, setResults] = useState<
+    ReadonlyMap<RuntimeClientTarget | null, SkillDeleteResult>
+  >(() => new Map())
+  const isSelectedTarget = useLatestHandler(
+    (target: RuntimeClientTarget) => target === runtimeTarget
+  )
+  // After switching away and back, the caller's current callback refreshes the list.
+  const notifyDeleted = useLatestHandler(onDeleted)
 
   useEffect(() => {
     let current = true
@@ -99,10 +108,13 @@ export function useSkillDeleteFlow(
       setRunning(true)
       try {
         const plan = await previewSkillDeletionOnRuntimeTarget(runtimeTarget, request)
+        if (!isSelectedTarget(runtimeTarget)) {
+          return false
+        }
         const actionable = plan.skills.filter((skill) => !skill.blocked)
         if (actionable.length === 0) {
           // Persist blocked reasons instead of offering destructive confirmation for a plan that removes nothing.
-          setResult(blockedOnlyResult(plan))
+          setResults((current) => new Map(current).set(runtimeTarget, blockedOnlyResult(plan)))
           toast.error(skillDeleteNothingToDoLabel(plan.skills.length))
           return false
         }
@@ -132,7 +144,7 @@ export function useSkillDeleteFlow(
           confirmLabel: translate('common.delete', 'Delete'),
           confirmVariant: 'destructive'
         })
-        if (!confirmed) {
+        if (!confirmed || !isSelectedTarget(runtimeTarget)) {
           return false
         }
         const outcome = await deleteSkillsOnRuntimeTarget(runtimeTarget, request)
@@ -143,14 +155,15 @@ export function useSkillDeleteFlow(
         if (deleted > 0) {
           toast.success(skillDeletedToast(deleted))
         }
-        setResult(outcome)
-        onDeleted(outcome)
+        setResults((current) => new Map(current).set(runtimeTarget, outcome))
+        if (isSelectedTarget(runtimeTarget)) {
+          notifyDeleted(outcome)
+        }
         return true
       } catch (error) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : translate('auto.components.skills.SkillDelete.failed', 'Could not delete skills')
+          readIpcErrorDetail(error) ??
+            translate('auto.components.skills.SkillDelete.failed', 'Could not delete skills')
         )
         return false
       } finally {
@@ -159,16 +172,26 @@ export function useSkillDeleteFlow(
         }
       }
     },
-    [confirm, hostLabel, mountedRef, onDeleted, runtimeTarget]
+    [confirm, hostLabel, isSelectedTarget, mountedRef, notifyDeleted, runtimeTarget]
   )
 
   return {
     supported: capability === 'supported',
     unsupportedReason:
-      capability === 'supported' ? null : unsupportedReason(runtimeTarget, capability),
+      capability === 'supported' || capability === 'checking'
+        ? null
+        : unsupportedReason(runtimeTarget, capability),
     running,
-    result,
-    dismissResult: useCallback(() => setResult(null), []),
+    result: results.get(runtimeTarget) ?? null,
+    dismissResult: useCallback(
+      () =>
+        setResults((current) => {
+          const next = new Map(current)
+          next.delete(runtimeTarget)
+          return next
+        }),
+      [runtimeTarget]
+    ),
     reprobe: useCallback(() => setProbeGeneration((generation) => generation + 1), []),
     requestDelete
   }
@@ -190,7 +213,7 @@ function blockedOnlyResult(plan: SkillDeletePlan): SkillDeleteResult {
 
 function unsupportedReason(
   runtimeTarget: RuntimeClientTarget | null,
-  capability: 'checking' | 'supported' | 'unsupported' | 'unavailable'
+  capability: 'unsupported' | 'unavailable'
 ): string {
   // Keep wire error constants separate from the translated explanation shown in this panel.
   if (capability === 'unavailable') {

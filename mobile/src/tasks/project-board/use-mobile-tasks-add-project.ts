@@ -12,6 +12,7 @@ import { useProjectAdmissionHosts } from '../../project-admission/use-project-ad
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { hostRepoId } from '../repositories/twin-repo-ids'
 
 const NO_SERVERS: ReadonlyMap<ExecutionHostId, RpcClient> = new Map()
 const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
@@ -78,7 +79,7 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
       // keeps the create waiting for the next refresh.
       void repoListReload()
         .then((listed) =>
-          listed.some((entry) => entry.id === repo.id) ? undefined : repoListReload()
+          listed.some((entry) => hostRepoId(entry.id) === repo.id) ? undefined : repoListReload()
         )
         .catch(() => undefined)
     },
@@ -97,7 +98,7 @@ export function useMobileTasksAddProject(model: ConnectionPresentationModel) {
     const ready = pending.current.find((waiting) =>
       repos.some(
         (repo) =>
-          repo.id === waiting.repoId &&
+          hostRepoId(repo.id) === waiting.repoId &&
           getRepoExecutionHostId(repo) === (waiting.executionHost ?? LOCAL_EXECUTION_HOST_ID)
       )
     )

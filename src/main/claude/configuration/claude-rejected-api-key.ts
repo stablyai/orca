@@ -1,5 +1,5 @@
 import { readClaudeGlobalConfig } from './claude-global-config'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Non-interactive Claude bills even rejected API keys; omit them to match the TUI’s login. */
 export async function withoutRejectedClaudeApiKey(
@@ -14,7 +14,7 @@ export async function withoutRejectedClaudeApiKey(
     return env
   }
   const responses = (await readClaudeGlobalConfig(env, platform))?.customApiKeyResponses
-  const { approved, rejected } = isRecord(responses) ? responses : {}
+  const { approved, rejected } = isPlainRecord(responses) ? responses : {}
   // Claude records answers by the trimmed key's last 20 characters.
   const suffix = apiKey.trim().slice(-20)
   const lists = (answers: unknown) => Array.isArray(answers) && answers.includes(suffix)
