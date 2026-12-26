@@ -323,6 +323,8 @@ orca bot chats close <chat-id>... --bot <name> --json # history stays
 orca bot chats open <chat-id> --bot <name> --json     # opens a closed chat again
 ```
 
+`orca bot list --local-only` lists only bots on the host selected by `--environment` and skips paired computers. Use `--environment local --local-only` to query only this machine.
+
 To locate the calling chat in a specific bot's chat list, run this read-only command on the bot's host:
 
 ```bash
