@@ -10096,7 +10096,9 @@
           "hostKeepsWorkspaces_one": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. Der zugehörige {{count}} Arbeitsbereich bleibt in Orca — entfernte Dateien bleiben unberührt.",
           "hostKeepsWorkspaces_other": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. Die zugehörigen {{count}} Arbeitsbereiche bleiben in Orca — entfernte Dateien bleiben unberührt.",
           "alsoRemoveWorkspaces_one": "Diesen Arbeitsbereich auch aus Orca entfernen",
-          "alsoRemoveWorkspaces_other": "Diese {{count}} Arbeitsbereiche auch aus Orca entfernen"
+          "alsoRemoveWorkspaces_other": "Diese {{count}} Arbeitsbereiche auch aus Orca entfernen",
+          "automationsStop_one": "{{count}} Automatisierung wird nicht mehr ausgeführt.",
+          "automationsStop_other": "{{count}} Automatisierungen werden nicht mehr ausgeführt."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "Host umbenennen",
