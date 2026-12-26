@@ -165,12 +165,15 @@ export function createPushServer(
       invalidBearerIps.allow(ip)
       return context.json({ error: 'invalid_token' }, 401)
     }
-    const session = await authAdmission.run(async () => {
-      if (!invalidBearerIps.available(ip)) return null
-      const result = await sessions.resolve(bearer)
-      if (!result.ok) invalidBearerIps.allow(ip)
-      return result
-    })
+    // Admission bounds database lookups, so a cached session must not queue for it.
+    const session =
+      sessions.resolveCached(bearer) ??
+      (await authAdmission.run(async () => {
+        if (!invalidBearerIps.available(ip)) return null
+        const result = await sessions.resolve(bearer)
+        if (!result.ok) invalidBearerIps.allow(ip)
+        return result
+      }))
     if (!session) {
       context.header('Retry-After', '1')
       return context.json({ error: 'busy' }, 503)
