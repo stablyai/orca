@@ -33,6 +33,8 @@ export type BotChatSlotFields = {
   /** The items this note asked the owner about, drawn as Needs you cards. */
   needsYou?: readonly NativeChatBotAskedItem[]
   botUpdateKey?: string
+  /** A fold taking the place of its lone first row, which fades out over it. */
+  replacesRow?: boolean
 }
 
 function failedWorker(
@@ -191,9 +193,13 @@ export function nativeChatBotChatFolds(
   let members: NativeChatMessageSlot[] = []
   // A fading turn counts as gone, so updates fold across it at once; what the fold takes in goes with it.
   let fading: NativeChatMessageSlot[] = []
+  // How many updates drew together before the fading turn let more in.
+  let before: number | undefined
   const flush = (): void => {
     if (members.length > 1) {
-      result.push(foldSlot(members, typography))
+      // A row still fading is not in the fold yet, except that a lone row needs a second to become one.
+      const shown = before !== undefined && before > 1 ? members.slice(0, before) : members
+      result.push({ ...foldSlot(shown, typography), replacesRow: before === 1 })
     } else if (members.length === 1) {
       const sole = members[0]!
       result.push({ ...sole, botUpdateKey: oldestId(sole.message) })
@@ -201,6 +207,7 @@ export function nativeChatBotChatFolds(
     result.push(...fading)
     members = []
     fading = []
+    before = undefined
   }
   for (const slot of slots) {
     if (slot.kind === 'message' && slot.leaving === 'row' && members.length > 0) {
@@ -219,6 +226,7 @@ export function nativeChatBotChatFolds(
           : joins && !hidden
       ) {
         fading.push({ ...slot, leaving: 'row' })
+        before ??= hidden ? undefined : members.length
       }
       if (hidden) {
         // The request card already shows this mail; skip it without splitting surrounding updates.

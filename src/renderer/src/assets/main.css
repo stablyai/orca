@@ -4194,6 +4194,11 @@ svg.stale-review-shimmer {
   --native-chat-quiet-leave-gap: 1rem;
 }
 
+.native-chat-quiet-turn-leave[data-gap='over'] {
+  position: absolute;
+  width: 100%;
+}
+
 .native-chat-quiet-turn-leave[data-gap='row'] {
   --native-chat-quiet-leave-top: calc(-16px * var(--chat-estimated-spacing-scale, 1));
 }

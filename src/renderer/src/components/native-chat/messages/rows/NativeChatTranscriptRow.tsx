@@ -192,6 +192,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
         <NativeChatBotUpdateFold
           updates={updates}
           foldKey={slot.botUpdateKey}
+          arriving={slot.replacesRow}
           revealedMember={revealedMember}
           renderUpdate={renderUpdate}
         />
@@ -266,6 +267,9 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
           workRun={workRun}
         />
       )}
+      {slot.replacesRow ? (
+        <NativeChatQuietTurnLeave gap="over">{renderUpdate(message)}</NativeChatQuietTurnLeave>
+      ) : null}
       {newRowsMarker?.place === 'above-turn-bar' ? marker : null}
       {slot.statusAbove ? null : statusRow}
       {turnDiff ? <NativeChatTurnDiffRollup diff={turnDiff} /> : null}
