@@ -119,9 +119,11 @@ const openTerminal = (spawnStartedAt = performance.now()) =>
 function runInGuest(spec: WslSpec, stdin?: Promise<void>) {
   const { promise, resolve } = Promise.withResolvers<object>()
   const child = spawn('sh', ['-c', spec.script ?? '', 'sh', ...(spec.args ?? [])])
+  let stdout = ''
+  child.stdout.on('data', (chunk) => (stdout += chunk))
   let stderr = ''
   child.stderr.on('data', (chunk) => (stderr += chunk))
-  child.on('close', (code) => resolve({ code, stdout: '', stderr, timedOut: false }))
+  child.on('close', (code) => resolve({ code, stdout, stderr, timedOut: false }))
   void Promise.resolve(stdin).then(() => child.stdin.end(spec.input ?? ''))
   return promise
 }
