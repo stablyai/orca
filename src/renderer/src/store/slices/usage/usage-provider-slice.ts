@@ -29,11 +29,16 @@ export function createUsageProviderSlice<
       intent: Intent
       phase: 'reading' | 'refreshing' | 'projecting'
       disconnected: boolean
+      superseded: boolean
       readOnFailure: boolean
       promise: Promise<void>
     }
-    // A lost connection or a view no longer shown ends the operation at its next step.
-    const ended = (op: Operation): boolean => op.disconnected || op.view !== shownView()
+    // A lost connection, a changed tracking setting or a view no longer shown ends the operation at its next step.
+    const ended = (op: Operation): boolean =>
+      op.superseded || op.disconnected || op.view !== shownView()
+    // A scan the host is still finishing is not shown as running once tracking is off.
+    const settled = (state: T['snapshot']['scanState']): T['snapshot']['scanState'] =>
+      state.enabled ? state : { ...state, isScanning: false }
     let operation: Operation | null = null
     let pending: Intent | null = null
     const queueIntent = (intent: Intent): void => {
@@ -107,6 +112,7 @@ export function createUsageProviderSlice<
         intent,
         phase: 'reading',
         disconnected: false,
+        superseded: false,
         readOnFailure: false,
         promise: Promise.resolve()
       }
@@ -130,7 +136,7 @@ export function createUsageProviderSlice<
       current.promise = Promise.resolve()
         .then(async () => {
           let next: Intent | null = intent
-          while (next !== null && view === shownView()) {
+          while (next !== null && view === shownView() && !current.superseded) {
             current.intent = next
             current.phase = 'reading'
             current.disconnected = false
@@ -146,7 +152,7 @@ export function createUsageProviderSlice<
                   scanState:
                     (next === 2 || pending === 2) && state.enabled
                       ? { ...state, isScanning: true }
-                      : state
+                      : settled(state)
                 })
                 if (state.enabled) {
                   const baseline = await project(api, current, next > 0)
@@ -187,7 +193,7 @@ export function createUsageProviderSlice<
                 updateFailure(view, { read: false })
               }
             } catch (error) {
-              if (view !== shownView()) {
+              if (view !== shownView() || current.superseded) {
                 break
               }
               updateFailure(view, { read: true, ...(next === 2 ? { refresh: true } : {}) })
@@ -199,7 +205,7 @@ export function createUsageProviderSlice<
               }
               console.error(`Failed to fetch ${config.name} usage:`, error)
             }
-            next = view === shownView() ? pending : null
+            next = view === shownView() && !current.superseded ? pending : null
           }
           if (operation === current) {
             operation = null
@@ -262,6 +268,12 @@ export function createUsageProviderSlice<
         if (!nextScanState) {
           return
         }
+        // Why: reads sent before the change would write the old setting and rows back.
+        if (operation && view === shownView()) {
+          operation.superseded = true
+          operation = null
+          pending = null
+        }
         updateFailure(
           view,
           enabled
@@ -276,7 +288,7 @@ export function createUsageProviderSlice<
                 lastScanCompletedAt: null,
                 lastScanError: null
               }
-            : nextScanState,
+            : settled(nextScanState),
           summary: null,
           daily: [],
           modelBreakdown: [],
@@ -304,7 +316,6 @@ export function createUsageProviderSlice<
       [`set${config.name}UsageRange`]: (range: T['range']) => select({ range }),
       [`fetch${config.name}Usage`]: fetchUsage,
       [`observe${config.name}Usage`]: observeUsage,
-      [`enable${config.name}Usage`]: () => setEnabled(true),
       [`refresh${config.name}Usage`]: () => fetchUsage({ forceRefresh: true })
     } as ProviderUsageSlice<Prefix, Name, T>
   }
