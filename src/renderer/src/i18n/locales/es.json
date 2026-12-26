@@ -19107,6 +19107,8 @@
           "94756f08ba": "Cambiar a diff inline",
           "c98ce191da": "Este diff no tiene ningún archivo del lado modificado para abrir",
           "9b80bbe1de": "Abrir pestaña de archivo",
+          "executableAdded": "Bit de ejecución agregado",
+          "executableRemoved": "Bit de ejecución eliminado",
           "f0fd4174b5": "Abre la pestaña de archivo para usar la edición enriquecida de Markdown",
           "a10d9b8337": "Abrir archivo",
           "2076ecfc9c": "Cambio anterior",
