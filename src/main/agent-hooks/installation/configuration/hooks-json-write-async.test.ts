@@ -194,9 +194,11 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
           code: 'EPERM',
           path: dirname(target)
         })
+        const expectedMessage = thrown.message
         vi.mocked(fsPromises.mkdir).mockRejectedValueOnce(thrown)
         return {
           thrown,
+          expectedMessage,
           expectedPath: dirname(target),
           promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: null })
         }
@@ -208,9 +210,11 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
       run: async () => {
         const target = join(dir, 'step-temp', 'hooks.json')
         const thrown = Object.assign(new Error('temp write refused'), { code: 'EPERM' })
+        const expectedMessage = thrown.message
         vi.mocked(fsPromises.writeFile).mockRejectedValueOnce(thrown)
         return {
           thrown,
+          expectedMessage,
           expectedPath: target,
           promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: null })
         }
@@ -224,6 +228,7 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
         mkdirSync(dirname(target), { recursive: true })
         writeFileSync(target, '{"a":0}\n')
         const thrown = Object.assign(new Error('backup write refused'), { code: 'EACCES' })
+        const expectedMessage = thrown.message
         vi.mocked(fsPromises.writeFile).mockImplementation(async (file, data, options) => {
           if (typeof file === 'string' && file.includes('.bak.')) {
             throw thrown
@@ -232,6 +237,7 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
         })
         return {
           thrown,
+          expectedMessage,
           expectedPath: target,
           promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: '{"a":0}\n' })
         }
@@ -245,6 +251,7 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
         mkdirSync(dirname(target), { recursive: true })
         writeFileSync(target, '{"a":0}\n')
         const thrown = Object.assign(new Error('rename refused'), { code: 'EBUSY' })
+        const expectedMessage = thrown.message
         vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
           if (to === target) {
             throw thrown
@@ -253,6 +260,7 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
         })
         return {
           thrown,
+          expectedMessage,
           expectedPath: target,
           promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: '{"a":0}\n' })
         }
@@ -264,9 +272,11 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
       run: async () => {
         const target = join(dir, 'step-replace-link', 'hooks.json')
         const thrown = Object.assign(new Error('link refused'), { code: 'EPERM' })
+        const expectedMessage = thrown.message
         vi.mocked(fsPromises.link).mockRejectedValueOnce(thrown)
         return {
           thrown,
+          expectedMessage,
           expectedPath: target,
           promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: null })
         }
@@ -281,7 +291,7 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
     vi.mocked(fsPromises.link).mockImplementation(realFs.link!)
     trackMock.mockClear()
 
-    const { thrown, expectedPath, promise } = await run()
+    const { thrown, expectedMessage, expectedPath, promise } = await run()
     let caught: unknown
     try {
       await promise
@@ -290,8 +300,12 @@ it('tags folder, temp, backup, and replace refusals for install failure telemetr
     }
 
     expect(caught).toBe(thrown)
-    expect((caught as NodeJS.ErrnoException).code).toBe(code)
-    expect((caught as NodeJS.ErrnoException).path).toBe(expectedPath)
+    expect(caught).toBeInstanceOf(Error)
+    expect(caught).toMatchObject({
+      message: expectedMessage,
+      code,
+      path: expectedPath
+    })
 
     recordManagedHookInstallFailure('antigravity', caught)
     expect(trackMock).toHaveBeenCalledWith('agent_hook_install_failed', {

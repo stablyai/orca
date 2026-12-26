@@ -196,6 +196,7 @@ describe('hook install failure step telemetry', () => {
       trackMock.mockClear()
 
       const { target, thrown, expectedPath } = setup()
+      const expectedMessage = thrown.message
       let caught: unknown
       try {
         writeHooksJson(target, { hooks: { Stop: [] } })
@@ -205,9 +206,11 @@ describe('hook install failure step telemetry', () => {
 
       expect(caught).toBe(thrown)
       expect(caught).toBeInstanceOf(Error)
-      expect((caught as NodeJS.ErrnoException).message).toBe(thrown.message)
-      expect((caught as NodeJS.ErrnoException).code).toBe(code)
-      expect((caught as NodeJS.ErrnoException).path).toBe(expectedPath)
+      expect(caught).toMatchObject({
+        message: expectedMessage,
+        code,
+        path: expectedPath
+      })
 
       recordManagedHookInstallFailure('claude', caught)
       expect(trackMock).toHaveBeenCalledWith('agent_hook_install_failed', {
