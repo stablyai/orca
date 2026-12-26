@@ -1,5 +1,6 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
+import { readKimiComposerDraft } from '../../../../shared/terminal/input/kimi-composer'
 import {
   miniMaxCodeProjectedDraftHolds,
   readMiniMaxCodeComposerDraft
@@ -20,7 +21,7 @@ export function agentComposerHoldsUnsentText(
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null
 ): boolean {
-  // Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
+  // Why: OpenCode, Pi, OMP, Kimi, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
   if (context && (agent === 'opencode' || agent === 'opencode2')) {
     return openCodeComposerHoldsDraft(context)
   }
@@ -33,9 +34,11 @@ export function agentComposerHoldsUnsentText(
   const agentDraft =
     agent === 'omp'
       ? readOmpComposerDraft(context)
-      : agent === 'minimax-code'
-        ? readMiniMaxCodeComposerDraft(context)
-        : null
+      : agent === 'kimi'
+        ? readKimiComposerDraft(context)
+        : agent === 'minimax-code'
+          ? readMiniMaxCodeComposerDraft(context)
+          : null
   const typed = agentDraft ?? readTerminalComposerTypedText(context)
   // Why the fallback: a Codex draft taller than its composer reads as null typed text (#51750).
   return Boolean(
