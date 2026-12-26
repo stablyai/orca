@@ -64,6 +64,7 @@ export function createTerminalQueryControls(
     awaitLocalProviderStartup: () => ptyHost.ptyController?.awaitLocalPtyProviderStartup?.(),
     refreshInventory: () => ptyHost.refreshEveryWorkspaceInventory(),
     isStillBinding: (pty) =>
+      ptyHost.closingPtys.isClosing(pty.ptyId, pty.incarnationId) ||
       ptyHost.ptyRegistrationClaims.isPending(pty.ptyId) ||
       ptyHost.terminalLeases.hasActiveSpawns(pty.worktreeId),
     applyLayoutCommand: (command) => layout.applyLayoutCommand(command),
