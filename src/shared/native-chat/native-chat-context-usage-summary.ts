@@ -16,6 +16,8 @@ export type NativeChatContextUsageSummary = {
     percentage: number
     deferred?: true
   }[]
+  sessionCostUsd?: number
+  sessionStartedAt?: number
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
@@ -55,6 +57,8 @@ export function summarizeContextUsage(
     windowTokens: usage.windowTokens,
     percentage: usage.percentage,
     estimated: usage.estimated,
+    ...(usage.sessionCostUsd !== undefined ? { sessionCostUsd: usage.sessionCostUsd } : {}),
+    ...(usage.sessionStartedAt !== undefined ? { sessionStartedAt: usage.sessionStartedAt } : {}),
     rows: usage.categories
       .filter((row) => row.tokens > 0)
       .map((row) => ({
