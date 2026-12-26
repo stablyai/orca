@@ -78,10 +78,12 @@ export function agentRegistrationMark(): number {
  * Roots registered or first linked after `mark` are left out: a sample taken earlier may hold an exited run's row under a reused pid.
  */
 export function listAgentProcessRoots(
-  mark = Number.POSITIVE_INFINITY
+  mark = Number.POSITIVE_INFINITY,
+  by: 'root' | 'agent' = 'root'
 ): { pid: number; agentSessionId: string | null }[] {
   const roots: { pid: number; agentSessionId: string | null }[] = []
-  for (const [pid, { chat, shared, isLive, sequence }] of registrationByRoot) {
+  const registrations = by === 'agent' ? registrationByAgentPid : registrationByRoot
+  for (const [pid, { chat, shared, isLive, sequence }] of registrations) {
     // A run no chat has linked (a sign-in, a probe) isn't a chat agent, so it isn't counted.
     if (chat !== undefined && sequence <= mark && isLive()) {
       roots.push({ pid, agentSessionId: shared ? null : chat })

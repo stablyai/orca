@@ -1,5 +1,7 @@
 // The host list's servers each chat actually got, after its agent's own same-named servers won, so
 // its `/mcp` tray can show them as Orca's and an edit to one it didn't get never restarts it.
+import { createHash } from 'node:crypto'
+import type { McpCommandServer } from './mcp-shared-process-servers'
 import type {
   AgentSessionMcpOrcaServer,
   AgentSessionMcpResult
@@ -12,6 +14,18 @@ import { SIGN_IN_NEEDED } from '../bots/tool-relay/bot-tool-relay-sign-in-answer
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
 const delivered = new BoundedMap<string, ReadonlySet<string>>({ maxEntries: 2_000 })
+// Keep configuration identity with the bounded delivery record, without holding on to env or args.
+const commands = new WeakMap<ReadonlySet<string>, ReadonlyMap<string, string>>()
+export function commandLaunchDigest(server: McpCommandServer): string {
+  return createHash('sha256').update(JSON.stringify(server)).digest('hex')
+}
+export function deliveredCommandDigests(
+  sessionId: string
+): ReadonlyMap<string, string> | undefined {
+  const names = delivered.peek(sessionId)
+  return names && !ignoring.peek(sessionId) ? commands.get(names) : undefined
+}
+
 /** Chats whose agent ignores a session's servers: no host-list edit is theirs. */
 const ignoring = new BoundedMap<string, true>({ maxEntries: 2_000 })
 
@@ -75,7 +89,17 @@ export async function deliverHostMcpServers(
       `[mcp-servers] ${agent}'s own settings already have ${shadowed.join(', ')}; this session uses those instead of Orca's`
     )
   }
-  delivered.set(sessionId, new Set([...kept.hostNames, ...bridged]))
+  const names = new Set([...kept.hostNames, ...bridged])
+  const launched = new Map<string, string>()
+  for (const server of kept.servers) {
+    if (kept.hostNames.has(server.name) && 'command' in server) {
+      launched.set(server.name, commandLaunchDigest(server))
+    }
+  }
+  if (launched.size) {
+    commands.set(names, launched)
+  }
+  delivered.set(sessionId, names)
   return kept
 }
 

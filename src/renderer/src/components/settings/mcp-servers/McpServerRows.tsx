@@ -67,6 +67,7 @@ export function McpServerListRow({
   line,
   status,
   summary,
+  matchingProcesses,
   onOpen,
   onSignIn,
   onEnterKey
@@ -76,6 +77,7 @@ export function McpServerListRow({
   line: string
   status: McpRowStatus | null
   summary: string
+  matchingProcesses?: number
   onOpen: () => void
   onSignIn?: () => void
   onEnterKey?: () => void
@@ -96,6 +98,15 @@ export function McpServerListRow({
             {title}
           </span>
           <McpStatusLine line={line} status={status} />
+          {matchingProcesses && matchingProcesses > 1 ? (
+            <span className="mt-1 block text-xs text-muted-foreground">
+              {t(
+                'settings.mcpServers.shared.matchingProcesses',
+                '{{total}} matching processes. Open to review sharing across agents.',
+                { total: matchingProcesses }
+              )}
+            </span>
+          ) : null}
         </span>
         {action ? null : (
           <span className="flex max-w-[45%] min-w-0 shrink-0 items-center gap-2 text-xs text-muted-foreground">
