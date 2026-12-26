@@ -41,6 +41,13 @@
   font-family: var(--chat-code-font-family, var(--font-mono));
 }
 
+:root:is([data-theme-background], [data-window-material]) {
+  --chat-canvas-opacity: calc(
+    max(var(--orca-theme-background-surface-opacity, var(--orca-window-surface-opacity, 1)), 0.8) *
+      100%
+  );
+}
+
 /* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,
    a split one its own pane's (neighboring terminal panes keep theirs). */
 :root:is([data-theme-background], [data-window-material])
@@ -65,8 +72,11 @@
    above it stay. Opacity, not visibility, so the covered terminal can still take focus handoffs. */
 :root:is([data-theme-background], [data-window-material])
   [data-terminal-chat-pane]
-  .pane:has(> .native-chat-pane-shell)
-  > :is(.xterm-container, .session-restored-banner, .pane-top-banner) {
+  .pane
+  > :is(.xterm-container, .session-restored-banner, .pane-top-banner):is(
+    :has(~ .native-chat-pane-shell),
+    .native-chat-pane-shell ~ *
+  ) {
   opacity: 0;
 }
 
@@ -96,16 +106,23 @@
     var(--chat-source-foreground) var(--chat-composer-mix),
     var(--chat-canvas)
   );
-  background-color: color-mix(
+  background-color: color-mix(in srgb, var(--chat-canvas) var(--chat-canvas-opacity), transparent);
+}
+
+/* Continue the canvas up to the tab strip, over the card's transparent top border. Terminal roots keep their box,
+   which terminals fit to, and paint that row instead. */
+:root:is([data-theme-background], [data-window-material])
+  [data-flush-edges]:is([data-structured-agent-session-overlay-tab-id], [data-room-overlay-tab-id])
+  .pane-card {
+  margin-top: -1px;
+}
+
+:root:is([data-theme-background], [data-window-material])
+  [data-flush-edges]
+  [data-terminal-chat-pane]:not([data-pane-zoomed]) {
+  border-top-color: color-mix(
     in srgb,
-    var(--chat-canvas)
-      calc(
-        max(
-            var(--orca-theme-background-surface-opacity, var(--orca-window-surface-opacity, 1)),
-            0.8
-          ) *
-          100%
-      ),
+    var(--terminal-chat-canvas) var(--chat-canvas-opacity),
     transparent
   );
 }
@@ -127,6 +144,11 @@
   --native-chat-scroll-outer: 100cqi;
 }
 
+/* Only the inset needs the outer width. Inheriting each change restyles every message. */
+[data-native-chat-transcript-column] {
+  --native-chat-scroll-outer: initial;
+}
+
 /* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
 .native-chat-transcript-inset {
   --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);
@@ -144,6 +166,42 @@
   .native-chat-transcript-inset {
     padding-right: max(calc(var(--spacing) * 9), var(--chat-lane-half));
   }
+}
+
+/* Registered so find reads the fade as px. */
+@property --native-chat-dock-fade {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* A chat transcript, and a bot item's page, fade out down to the message box's top edge: the scroller reaches
+   over the box's top gap, padded so the last line keeps its place. The fade fits inside their end padding, so
+   nothing is faded at scroll end, and the 12px scrollbar lanes, where no text sits, stay whole. */
+:is([data-native-chat-scroll]:has(> .native-chat-transcript-inset), [data-bot-item-scroll]) {
+  --native-chat-dock-fade: calc(var(--spacing) * 6 + var(--native-chat-dock-gap, 0px));
+  padding-bottom: var(--native-chat-dock-gap, 0px);
+  mask-image:
+    linear-gradient(to top, transparent, #000 var(--native-chat-dock-fade)),
+    linear-gradient(
+      to right,
+      #000 12px,
+      transparent 12px,
+      transparent calc(100% - 12px),
+      #000 calc(100% - 12px)
+    );
+}
+
+/* The dock's first row (message box, tray, prompt) sits 8px below the transcript. */
+[data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
+  --native-chat-dock-gap: calc(var(--spacing) * 2);
+  height: calc(100% + var(--native-chat-dock-gap));
+}
+
+/* As does a bot item's comment box below its page. */
+[data-bot-item-scroll='comment-box'] {
+  --native-chat-dock-gap: calc(var(--spacing) * 2);
+  margin-bottom: calc(var(--native-chat-dock-gap) * -1);
 }
 
 :is([data-composer-field], [data-native-chat-composer-tray-stack]) {
@@ -296,12 +354,9 @@
 }
 
 .native-chat-question-card-surface {
-  timeline-scope: --native-chat-question-options, --native-chat-question-body;
+  timeline-scope: --native-chat-question-scroll;
 }
 
-.native-chat-question-card-options,
-.native-chat-question-card-question,
-[data-native-chat-dock-fit~='card'] .native-chat-question-card-body,
 [data-native-chat-dock-fit~='dock'] [data-native-chat-dock] {
   mask-image: linear-gradient(
     to bottom,
@@ -309,32 +364,23 @@
     transparent
   );
   animation: native-chat-scroll-fade linear both;
-}
-
-.native-chat-question-card-options {
-  scroll-timeline: --native-chat-question-options block;
   animation-timeline: scroll(self);
 }
 
-[data-native-chat-dock-fit~='card'] .native-chat-question-card-body {
-  scroll-timeline: --native-chat-question-body block;
-  animation-timeline: --native-chat-question-body;
+.native-chat-question-card-scroll {
+  scroll-timeline: --native-chat-question-scroll block;
+  /* Keep the active editing line and caret clear of the pinned footer edge while scrolling. */
+  scroll-padding-bottom: calc(var(--spacing) * 8);
 }
 
-[data-native-chat-dock-fit~='dock'] [data-native-chat-dock] {
-  animation-timeline: scroll(self);
-}
-
-/* A long question scrolls in its own box; it fades only while more of it lies below. */
-.native-chat-question-card-question {
-  animation-timeline: scroll(self);
+/* Without options in a fitted dock, give up transcript room first; sheets and post-transcript still scroll. */
+[data-native-chat-root]:not([data-native-chat-dock-fit~='transcript'])
+  [data-native-chat-dock]
+  .native-chat-question-card-scroll[data-native-chat-typed-only] {
+  overflow-y: hidden;
 }
 
 .native-chat-question-card-footer {
   animation: native-chat-scroll-shadow linear both;
-  animation-timeline: --native-chat-question-options;
-}
-
-[data-native-chat-dock-fit~='card'] .native-chat-question-card-footer {
-  animation-timeline: --native-chat-question-body;
+  animation-timeline: --native-chat-question-scroll;
 }

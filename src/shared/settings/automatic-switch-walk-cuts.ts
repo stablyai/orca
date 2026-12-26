@@ -1,4 +1,8 @@
 export const MAX_HANDLED_SWITCH_CUTS = 64
+
+export function finiteTimestamp(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? value : 0
+}
 const HANDLED_SWITCH_WALK_MARKER = ':walk:{'
 
 export type ParsedHandledSwitchWalk = {

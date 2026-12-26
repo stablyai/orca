@@ -11,6 +11,7 @@ import {
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import { installOpenDraftAddReviewNoteGuard } from '../../commands/editor-shortcuts'
 import { useActiveEditorTransientDraft } from '../../../diff-comments/active-diff-comment-drafts'
+import { DiffCommentQuote } from '../../../diff-comments/DiffCommentQuote'
 import { NotesSendMenu } from '../../review-note-delivery/NotesSendMenu'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -58,11 +59,13 @@ export function MarkdownPreviewSingleNoteSendMenu({
 }
 
 export function MarkdownPreviewAnnotationComposer({
+  quote,
   onCancel,
   onSubmit
 }: {
   lineNumber: number
   startLine?: number
+  quote?: string
   onCancel: () => void
   onSubmit: (body: string) => Promise<boolean>
 }): React.JSX.Element {
@@ -119,11 +122,13 @@ export function MarkdownPreviewAnnotationComposer({
       <div className="orca-diff-comment-popover-label">
         {t('auto.components.editor.MarkdownPreview.b1bfc04034', 'Selected text')}
       </div>
+      <DiffCommentQuote quote={quote} />
       <ImeTextarea
         ref={focusTextareaRef}
         className="orca-diff-comment-popover-textarea"
         placeholder={t('auto.components.editor.MarkdownPreview.d737791433', 'Add note for the AI')}
         value={body}
+        readOnly={submitting}
         onChange={(event) => {
           setBody(event.target.value)
           const el = event.currentTarget
@@ -133,6 +138,9 @@ export function MarkdownPreviewAnnotationComposer({
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             event.preventDefault()
+            if (submitting) {
+              return
+            }
             onCancel()
             return
           }

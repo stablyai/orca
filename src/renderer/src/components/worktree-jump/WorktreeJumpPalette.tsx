@@ -22,17 +22,24 @@ const waitForSettings = createPaletteSettingsLoader(() =>
 
 const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
   openSession,
+  includesSettings,
   paintReady,
   settingsStatus,
   settingsUnavailable,
   setSettingsState
 }: Pick<
   WorktreeJumpPaletteController,
-  'openSession' | 'settingsStatus' | 'settingsUnavailable' | 'setSettingsState'
+  'openSession' | 'includesSettings' | 'settingsStatus' | 'settingsUnavailable' | 'setSettingsState'
 > & {
   paintReady: boolean
 }) {
   const [PaletteSettings, setPaletteSettings] = useState<typeof WorktreeJumpPaletteSettings>()
+  // Give the compositor a frame to present Jump before building an unused catalog.
+  const needsCatalog = includesSettings || settingsStatus === 'ready'
+  const { resultsReady: idleReady } = useResultsReadyAfterOpeningPaint(
+    !!openSession && paintReady && !needsCatalog
+  )
+  const catalogReady = paintReady && (needsCatalog || idleReady)
   useLayoutEffect(() => {
     if (!openSession || settingsStatus !== 'loading' || PaletteSettings) {
       return
@@ -58,7 +65,7 @@ const PaletteSettingsLoader = memo(function PaletteSettingsLoader({
     })
     return () => controller.abort()
   }, [openSession, settingsUnavailable, setSettingsState, PaletteSettings])
-  return openSession && paintReady && PaletteSettings ? (
+  return openSession && catalogReady && PaletteSettings ? (
     <PaletteSettings onSections={setSettingsState} />
   ) : null
 })
@@ -110,6 +117,7 @@ function WorktreeJumpPaletteContent({
     <>
       <PaletteSettingsLoader
         openSession={controller.openSession}
+        includesSettings={controller.includesSettings}
         settingsUnavailable={controller.settingsUnavailable}
         paintReady={paintReady}
         settingsStatus={controller.settingsStatus}

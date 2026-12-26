@@ -3,10 +3,10 @@ import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accoun
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   automaticAccountSwitchAfter,
-  nextAutomaticAccountSwitchState,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { isEligibleSwitchChain, nextManagedSwitchState } from './automatic-switch-source-recording'
 import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import {
@@ -41,8 +41,7 @@ export function buildOnwardSwitchCut(
     return undefined
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
-  const { launchedAccount } = record
-  const { accountId: failed, home } = usageLimitCutLaunch(launchedAccount, cut.signedOut.fence)
+  const { accountId: failed, home } = usageLimitCutLaunch(record, cut.signedOut.fence)
   if (quota && failed === undefined) {
     return undefined
   }
@@ -51,7 +50,7 @@ export function buildOnwardSwitchCut(
     (quota && failed && adapter.followHostMove?.(cutId, failed, cut.turnEndedAt, true, false)
       ? failed
       : undefined)
-  const original = usageLimitCutLaunch(launchedAccount, cut.fence, cut.launchAccount).accountId
+  const original = usageLimitCutLaunch(record, cut.fence, cut.launchAccount).accountId
   if (!onwardAccountId || onwardAccountId === original) {
     return undefined
   }
@@ -116,11 +115,12 @@ export function filterManagedSwitchCuts(
   handled: ReadonlySet<string>,
   cutIdOf: (cut: AutomaticAccountSwitchCut) => string,
   cutResetAt: (cut: AutomaticAccountSwitchCut['cut'], now: number) => number,
-  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+  isCurrent: (cut: AutomaticAccountSwitchCut) => boolean,
+  hasRoom?: (cut: AutomaticAccountSwitchCut) => boolean
 ): { onward: boolean; pending: AutomaticAccountSwitchCut[] } {
   const eligible = cuts.filter((c) => {
     if (
-      c.cut.chain !== 0 ||
+      !isEligibleSwitchChain(c.cut.chain) ||
       c.cut.turnEndedAt <= after ||
       c.cut.turnEndedAt > now ||
       !isCurrent(c)
@@ -132,6 +132,7 @@ export function filterManagedSwitchCuts(
       ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
       : cutResetAt(c.cut, now) > now &&
           switchCutMatchesSelection(c, id) &&
+          !hasRoom?.(c) &&
           !readHandledSwitchRoot(handled, cutId).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)
@@ -261,30 +262,29 @@ export type ManagedRollbackDeps = {
 
 export function createManagedRollbackRecorder(
   provider: OrderedAccountProvider,
-  sourceKey: string | undefined,
-  resetAt: number,
-  handledIds: readonly string[],
-  onward: boolean,
   deps: ManagedRollbackDeps,
   current: () => boolean,
-  superseded: Error
+  superseded: Error,
+  renewed: readonly string[] | undefined,
+  resolveCooldown: () => Record<'explicit' | 'guessed', Record<string, number>> & {
+    resetAt: number
+  } = () => ({ explicit: {}, guessed: {}, resetAt: Infinity }),
+  handledIds: readonly string[] = [],
+  onward = false
 ) {
   let undo: (() => void) | undefined
   return {
-    beforeCommit: (stillIdle) => {
+    beforeCommit: (stillIdle: () => boolean) => {
       const at = deps.now()
-      if (!stillIdle() || !current() || (!onward && resetAt <= at)) {
+      const cd = resolveCooldown()
+      if (!stillIdle() || !current() || (!onward && cd.resetAt <= at)) {
         throw superseded
       }
+      if (!handledIds.length && !renewed?.length) {
+        return
+      }
       const before = deps.settings()
-      const rec = nextAutomaticAccountSwitchState(
-        before,
-        provider,
-        sourceKey,
-        resetAt,
-        handledIds,
-        at
-      )
+      const rec = nextManagedSwitchState(before, provider, cd, handledIds, at, renewed)
       deps.saveState(rec)
       undo = () => {
         const patch = restoreAutomaticSwitchStatePatch(deps.settings(), before, rec, provider)
@@ -294,7 +294,11 @@ export function createManagedRollbackRecorder(
       }
     },
     rollback: () => undo?.(),
-    watchTimeout: (selectP, expectedId, sameHost) =>
+    watchTimeout: (
+      selectP: Parameters<typeof onTimedOutSelect>[0],
+      expectedId: string,
+      sameHost: () => boolean
+    ) =>
       onTimedOutSelect(selectP, expectedId, (ok) => {
         if (!ok && sameHost()) {
           undo?.()

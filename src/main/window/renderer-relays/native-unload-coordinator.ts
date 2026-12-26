@@ -194,6 +194,15 @@ export async function prepareRendererForUpdate(
   }
 }
 
+/** For a restart the user asked for: null means the window could not save its state and has to ask. */
+export function prepareWindowForRestart(window: BrowserWindow): Promise<(() => void) | null> {
+  // Second windows have no coordinator until they need one.
+  if (!coordinators.has(window.webContents)) {
+    installNativeUnloadCoordinator(window)
+  }
+  return prepareRendererForUpdate(window.webContents)
+}
+
 export async function reloadWithRendererCheckpoint(
   contents: WebContents,
   ignoreCache = false,

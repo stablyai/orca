@@ -304,6 +304,12 @@ function decodeChunk(contentBase64: unknown, bytesRead: unknown): Uint8Array {
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
+  if (bytes.length === 0) {
+    return ''
+  }
+  if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') {
+    return bytes.toBase64()
+  }
   const parts: string[] = []
   // Why: a multiple of 3, so slices join without padding; small enough for fromCharCode's args.
   const slice = 0x2000 * 3

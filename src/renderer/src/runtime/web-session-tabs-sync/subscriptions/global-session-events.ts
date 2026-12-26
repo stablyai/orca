@@ -163,7 +163,11 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
             ]
           },
           recovered,
-          event.type === 'updated' && !replayed
+          event.type !== 'updated' || replayed
+            ? false
+            : args.wakeHiddenSinceMs !== undefined
+              ? { wakeHiddenSinceMs: args.wakeHiddenSinceMs, live: true }
+              : true
         )
         coordinator.recordSnapshot(environmentId, recovered, receivedFrame, runtimeId)
       } else {

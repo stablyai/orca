@@ -13,7 +13,7 @@ import type {
 } from '@/store/slices/browser/browser-slice-contract'
 import { retainCookieImportExecutionHost } from '@/store/slices/browser/hosts/browser-host-state'
 import { clientHostCookieImportTarget } from '@/store/slices/browser/profiles/browser-page-cookie-import-route'
-import type { BrowserImportDestinationRoute } from '@/components/browser-pane/import/browser-data-import-model'
+import type { BrowserImportDestinationRoute } from '@/lib/browser/cookies/browser-data-import-model'
 import { BROWSER_FAMILY_LABELS } from '../../../../../shared/browser/browser-family-labels'
 import { browserCookieImportFailure } from '../../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
@@ -131,7 +131,7 @@ export async function readBrowserCookieRefreshSource(
     if (desktop !== null || !fallbackEnvironmentId) {
       return desktop?.source ?? null
     }
-    const response = await callRuntimeRpc<{ source: BrowserCookieRefreshSource | null }>(
+    const response = await callRuntimeRpc(
       { kind: 'environment', environmentId: fallbackEnvironmentId },
       'browser.profileCookieRefreshSource',
       { profileId: route.profileId },
@@ -179,7 +179,7 @@ export async function runBrowserCookieRefresh(
       desktop !== null
         ? desktop
         : fallbackEnvironmentId
-          ? await callRuntimeRpc<BrowserCookieImportResult>(
+          ? await callRuntimeRpc(
               { kind: 'environment', environmentId: fallbackEnvironmentId },
               'browser.profileRefreshCookies',
               { profileId: route.profileId, includeChanged },

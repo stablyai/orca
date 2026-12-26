@@ -6,11 +6,13 @@ import { Features } from 'lightningcss'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { createKatexWoff2OnlyPlugin } from './build-plugins/katex-woff2-only.ts'
+import { createRendererCssSupportedFallbacksPlugin } from './build-plugins/renderer-css-supported-fallbacks.ts'
 import { createMinifyLocaleJsonPlugin } from './build-plugins/minify-locale-json.ts'
 import { createPdfjsViewerAssetsPlugin } from './build-plugins/pdfjs-viewer-assets.ts'
 import { createInlinedWasmAssetsPlugin } from './build-plugins/inlined-wasm-assets.ts'
 import { createPierreHighlightsCoreAliasPlugin } from './build-plugins/pierre-highlights-core-alias.ts'
 import { createPierreDiffsShikiStubPlugin } from './build-plugins/pierre-diffs-shiki-stub.ts'
+import { createXtermDevRebuildPlugin } from './build-plugins/xterm-dev-rebuild.ts'
 import { createViteCacheRetentionPlugin } from './build-plugins/vite-cache-retention.ts'
 import {
   ignoreIneffectiveDynamicImport,
@@ -35,6 +37,7 @@ export default defineConfig({
     createDarkBuildMarkerPlugin(),
     react(reactPluginOptions()),
     tailwindcss(),
+    createRendererCssSupportedFallbacksPlugin(),
     createKatexWoff2OnlyPlugin(),
     createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
@@ -42,6 +45,7 @@ export default defineConfig({
     createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
     createPierreHighlightsCoreAliasPlugin(),
     createPierreDiffsShikiStubPlugin(),
+    createXtermDevRebuildPlugin(),
     createViteCacheRetentionPlugin()
   ],
   define: {
@@ -51,10 +55,6 @@ export default defineConfig({
   resolve: {
     alias: {
       ...markdownParserAliases,
-      // Pin the browser-safe UMD entry so an unpatched package.json cannot bundle lib/addon-ligatures.mjs (which imports node:diagnostics_channel).
-      '@xterm/addon-ligatures': resolve(
-        'node_modules/@xterm/addon-ligatures/lib/addon-ligatures.js'
-      ),
       '@renderer': resolve('src/renderer/src'),
       '@': resolve('src/renderer/src')
     }
@@ -65,6 +65,8 @@ export default defineConfig({
     reportCompressedSize: false,
     chunkSizeWarningLimit: RENDERER_CHUNK_SIZE_WARNING_LIMIT_KB,
     target: 'es2022',
+    // Match Tailwind CSS v4's browser floor so Lightning CSS minify does not re-emit lab() fallbacks.
+    cssTarget: ['chrome111', 'safari16.4', 'firefox128'],
     rollupOptions: {
       input: resolve('src/renderer/web-index.html'),
       onwarn: ignoreIneffectiveDynamicImport,

@@ -33,7 +33,20 @@ export function resolveDivergedTwinsNextStep(args: {
   branchName: string
   pushTarget: GitPushTarget | undefined
   statusHead: string | null | undefined
-}): DivergedTwinsNextStep | undefined {
+  orcaRebaseApplies: boolean
+}): { nextStep: DivergedTwinsNextStep | undefined; suppressPullAfterRebase: boolean } {
+  const step = resolveTwinsStep(args)
+  return {
+    // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull.
+    suppressPullAfterRebase: args.orcaRebaseApplies && step !== 'pull',
+    // pull.ff=only makes Pull refuse the twin merge, so there is no Pull step to offer.
+    nextStep: step === 'pull' && args.remoteStatus?.pullFastForwardOnly ? undefined : step
+  }
+}
+
+function resolveTwinsStep(
+  args: Omit<Parameters<typeof resolveDivergedTwinsNextStep>[0], 'orcaRebaseApplies'>
+): DivergedTwinsNextStep | undefined {
   if (args.conflictOperation !== 'unknown' || !hasUpstreamPatchIdCollision(args.remoteStatus)) {
     return undefined
   }
@@ -63,7 +76,6 @@ export function useSourceControlPanelModel() {
     branchName,
     branchSummary,
     canUseHostedReviewPushTarget,
-    clearSelection,
     hasCommitMessage,
     compareBaseRef,
     conflictOperation,
@@ -86,6 +98,7 @@ export function useSourceControlPanelModel() {
     isCreatePrIntentInFlight,
     isCreatingPr,
     isExecutingBulk,
+    bulkOperation,
     isFolder,
     isHostedReviewCreationLoading,
     isHostedReviewStateLoading,
@@ -100,7 +113,6 @@ export function useSourceControlPanelModel() {
     rebaseAutoStash,
     remoteStatusForActions,
     resolveSplitTargetGroupId,
-    setIsExecutingBulk,
     sourceControlRef,
     suppressedGitHubPRState,
     unresolvedConflicts,
@@ -112,16 +124,17 @@ export function useSourceControlPanelModel() {
     orcaRebase: foundation.orcaRebase,
     remoteStatus
   })
-  const divergedTwinsNextStep = resolveDivergedTwinsNextStep({
-    conflictOperation,
-    remoteStatus: remoteStatusForActions,
-    orcaRebase: foundation.orcaRebase,
-    branchName,
-    pushTarget: activeWorktree?.pushTarget,
-    statusHead: activeGitStatusHead
-  })
-  // Twins without a proven Orca rewrite (e.g. the tip moved since) fall back to Pull.
-  const suppressPullAfterRebase = orcaRebaseApplies && divergedTwinsNextStep !== 'pull'
+  const { nextStep: divergedTwinsNextStep, suppressPullAfterRebase } = resolveDivergedTwinsNextStep(
+    {
+      conflictOperation,
+      remoteStatus: remoteStatusForActions,
+      orcaRebase: foundation.orcaRebase,
+      branchName,
+      pushTarget: foundation.reviewPushTarget,
+      statusHead: activeGitStatusHead,
+      orcaRebaseApplies
+    }
+  )
   const {
     handleAbortMerge,
     handleAbortRebase,
@@ -177,7 +190,6 @@ export function useSourceControlPanelModel() {
     hostedReviewReviewLabel: hostedReviewCreateCopy.reviewLabel,
     hasSuppressedGitHubPRState: suppressedGitHubPRState !== null,
     conflictOperation,
-    effectiveBaseRef,
     rebaseMenu: rebaseModel,
     suppressPullAfterRebase,
     divergedTwinsNextStep
@@ -262,8 +274,7 @@ export function useSourceControlPanelModel() {
     worktreePath,
     grouped,
     isExecutingBulk,
-    setIsExecutingBulk,
-    clearSelection,
+    bulkOperation,
     discardMany: entryMutations.discardMany,
     discardSingle: entryMutations.discardSingle,
     refreshActiveGitStatusAfterMutation

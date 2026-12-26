@@ -1,14 +1,11 @@
 import { PLUGIN_V1_CAPABILITY_ALIASES } from '../capabilities/plugin-capabilities'
 import { PLUGIN_V1_EVENT_ALIASES } from '../contributions/plugin-event-contribution'
 import { canonicalPluginPanelIcon } from '../contributions/plugin-panel-contribution'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../validation/plain-record'
 
 function mapRecords(list: unknown, map: (entry: Record<string, unknown>) => unknown[]): unknown {
   return Array.isArray(list)
-    ? list.flatMap((entry) => (isRecord(entry) ? map(entry) : [entry]))
+    ? list.flatMap((entry) => (isPlainRecord(entry) ? map(entry) : [entry]))
     : list
 }
 
@@ -24,14 +21,14 @@ function labelToTitle({ label, ...entry }: Record<string, unknown>): unknown[] {
 
 /** Rewrites names format 1 used into today's, so v1 manifests keep loading; v2 must use the new names. */
 export function upgradePluginManifestV1Names(raw: unknown): unknown {
-  if (!isRecord(raw) || raw.manifestVersion !== 1) {
+  if (!isPlainRecord(raw) || raw.manifestVersion !== 1) {
     return raw
   }
   const capabilities = mapRecords(raw.capabilities, (capability) => {
     const kinds = PLUGIN_V1_CAPABILITY_ALIASES.get(String(capability.kind))
     return kinds ? kinds.map((kind) => ({ ...capability, kind })) : [capability]
   })
-  if (!isRecord(raw.contributes)) {
+  if (!isPlainRecord(raw.contributes)) {
     return { ...raw, capabilities }
   }
   // Why drop agents: format 1 accepted entries Orca never read, so they stay inert forever.

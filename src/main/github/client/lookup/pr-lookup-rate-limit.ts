@@ -5,12 +5,9 @@ import {
 } from '../../repositories/github-repository-identity'
 import { getOriginGitHubApiRepository } from '../../repositories/github-api-repository-remote-probe'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import {
-  getRateLimit,
-  repositoryRateLimitGuard,
-  spendsSharedGitHubComQuota,
-  type RateLimitBucketKind
-} from '../../api/rate-limit'
+import { ensureRateLimitReading } from '../../api/rate-limit-reading'
+import { repositoryRateLimitGuard, spendsSharedGitHubComQuota } from '../../api/rate-limit'
+import type { RateLimitBucketKind } from '../../api/rate-limit-windows'
 import type { GhExecOptions } from './../github-exec-scope'
 // REST branch lookup can fall back to GraphQL-backed gh commands; guard and debit both buckets.
 export const PR_BRANCH_LOOKUP_BUCKETS = ['core', 'graphql'] as const
@@ -35,7 +32,7 @@ export async function getGitHubPRLookupRateLimitBlock(
   }
   if (spendsSharedGitHubComQuota(repository, executionOptions)) {
     // Exempt budget-probe failures must not block otherwise usable lookups.
-    await getRateLimit().catch(() => undefined)
+    await ensureRateLimitReading(PR_BRANCH_LOOKUP_BUCKETS).catch(() => undefined)
   }
   // Retrying before every blocked bucket resets would immediately fail again.
   const resets = PR_BRANCH_LOOKUP_BUCKETS.map((bucket) =>
@@ -50,7 +47,7 @@ export async function assertRateLimitBudget(
   executionOptions?: Pick<GhExecOptions, 'cwd' | 'wslDistro'>
 ): Promise<void> {
   if (spendsSharedGitHubComQuota(repository, executionOptions)) {
-    await getRateLimit()
+    await ensureRateLimitReading([bucket])
   }
   const guard = repositoryRateLimitGuard(repository, bucket, executionOptions)
   if (guard.blocked) {

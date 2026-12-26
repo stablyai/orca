@@ -7,7 +7,7 @@ export const UNDERSCORE_DELIMITER_ATTRIBUTE = 'data-emphasis-delimiter'
 // Well below Chromium/WebKit's ~512-level HTML parser flattening limit so deep runs never lose source delimiters.
 export const MAX_DEPTH = 16
 
-const DELIM_STRIDE = 15
+const DELIM_STRIDE = 14
 const PAIR_STRIDE = 5
 const D_CHAR = 0
 const D_PART = 1
@@ -15,10 +15,10 @@ const D_START = 2
 const D_END = 3
 const D_COUNT = 5
 const D_FLAGS = 6
-const D_OPEN1 = 11
-const D_OPEN2 = 12
-const D_CLOSE1 = 13
-const D_CLOSE2 = 14
+const D_OPEN1 = 10
+const D_OPEN2 = 11
+const D_CLOSE1 = 12
+const D_CLOSE2 = 13
 
 const P_CHAR = 0
 const P_OPEN = 1

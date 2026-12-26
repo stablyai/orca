@@ -1,3 +1,5 @@
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
+import { addRepoBusyLabels } from '../dialog/add-repo-busy-labels'
 import { Button } from '@/components/ui/button'
 import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import {
@@ -38,6 +40,7 @@ export function AddRepoWindowsDriveNotice({
           size="sm"
           variant="secondary"
           className="self-start"
+          disabled={addForAgents?.busy}
           onClick={() => onAddOnThisComputer(windowsPath)}
         >
           {addOnThisComputerLabel(t)}
@@ -55,6 +58,7 @@ export function AddRepoWindowsDriveNotice({
           >
             {wslHostWindowsDriveFolderChoiceLabel(windowsPath, addForAgents.distro, t)}
           </Button>
+          {addForAgents.busy && <DelayedLoadingStatus label={addRepoBusyLabels.openingFolder()} />}
         </>
       ) : null}
     </div>

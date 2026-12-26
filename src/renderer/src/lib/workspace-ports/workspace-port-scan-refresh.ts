@@ -1,6 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { AppState } from '@/store/types'
 import {
   startWorkspacePortScan,
@@ -13,6 +14,16 @@ export const WORKSPACE_PORT_ALL_HOSTS_SCAN_KEY = 'all-hosts:all'
 export type WorkspacePortScanPublisher = {
   replaceWorkspacePortScans: AppState['replaceWorkspacePortScans']
   getWorkspacePortScansByKey: () => Record<string, WorkspacePortScanResult>
+}
+
+export function makeUnavailableScan(reason: string): WorkspacePortScanResult {
+  return {
+    platform: 'unknown',
+    scannedAt: Date.now(),
+    ports: [],
+    unavailableReason: reason,
+    requestFailed: true
+  }
 }
 
 export function mergeWorkspacePortScans(
@@ -92,7 +103,7 @@ export async function refreshWorkspacePortScanForTarget(
     if (args.signal?.aborted || !request.isCurrent()) {
       return
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     const unavailableReason =
       message ||
       translate(
@@ -103,7 +114,7 @@ export async function refreshWorkspacePortScanForTarget(
       args.onError(unavailableReason)
       return
     }
-    scan = { platform: 'unknown', scannedAt: Date.now(), ports: [], unavailableReason }
+    scan = makeUnavailableScan(unavailableReason)
   }
   if (!args.signal?.aborted) {
     publishWorkspacePortScanForHost({ ...args, request, scan })

@@ -1,6 +1,6 @@
 import { createReadStream, createWriteStream } from 'node:fs'
 import * as fs from 'node:fs/promises'
-import { Transform } from 'node:stream'
+import { Transform, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
 import { extract, Parser, zlibCodecs, type EntryData, type ParserOptions } from 'tar'
@@ -130,6 +130,30 @@ export async function extractVerifiedOrcadTar(
     { signal: lifetime }
   )
   await fs.rm(archivePath)
+  await extractInspectedTar(tarPath, extractDir, lifetime)
+}
+
+/** For an archive that is already unpacked to a plain tar. */
+export async function inspectAndExtractTar(
+  tarPath: string,
+  extractDir: string,
+  signal: AbortSignal
+): Promise<void> {
+  const lifetime = AbortSignal.any([signal, AbortSignal.timeout(TAR_TIMEOUT_MS)])
+  await pipeline(
+    createReadStream(tarPath),
+    inspectTar(),
+    new Writable({ write: (_chunk, _encoding, done) => done() }),
+    { signal: lifetime }
+  )
+  await extractInspectedTar(tarPath, extractDir, lifetime)
+}
+
+async function extractInspectedTar(
+  tarPath: string,
+  extractDir: string,
+  lifetime: AbortSignal
+): Promise<void> {
   lifetime.throwIfAborted()
   const input = createReadStream(tarPath, { signal: lifetime })
   const closed = new Promise<void>((resolve) => input.once('close', resolve))

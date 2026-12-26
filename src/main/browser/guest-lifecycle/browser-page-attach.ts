@@ -26,6 +26,7 @@ type Attach = {
   pendingRestore?: PromiseWithResolvers<boolean>
   /** Asked for after the first prepare (an address entered while the page waited to exist). */
   requested?: boolean
+  httpReferrer?: Electron.Referrer
 }
 const attachments = new Map<string, Attach>()
 const privateNavigations = createKagiPrivateNavigationQueue()
@@ -39,7 +40,8 @@ export function prepareBrowserPageAttach(
   rendererId: number,
   partition: string,
   url: string,
-  explicitlyRequested = false
+  explicitlyRequested = false,
+  httpReferrer?: Electron.Referrer
 ): string {
   let page = pages.get(pageId)
   if (page && (page.rendererId !== rendererId || page.partition !== partition)) {
@@ -49,11 +51,9 @@ export function prepareBrowserPageAttach(
     page.releaseThrottle = null
     page.guest = null
     page.restoring = null
-    if (page.partition !== partition) {
-      page.history = null
-    }
     page.rendererId = rendererId
     if (page.partition !== partition) {
+      page.history = null
       noteBrowserPageOpened(partition)
       noteBrowserPageClosed(page.partition)
     }
@@ -91,8 +91,16 @@ export function prepareBrowserPageAttach(
     (previous !== undefined &&
       !previous.admitted &&
       (previous.requested || previous.url !== safeUrl || url !== safeUrl))
+  const keepRef =
+    httpReferrer &&
+    !explicitlyRequested &&
+    (!previous || previous.admitted || (!previous.requested && previous.url === safeUrl))
   privateNavigations.queue(token, url)
-  attachments.set(token, { pageId, page, url: safeUrl, token, admitted: false, requested })
+  const attach: Attach = { pageId, page, url: safeUrl, token, admitted: false, requested }
+  if (keepRef) {
+    attach.httpReferrer = httpReferrer
+  }
+  attachments.set(token, attach)
   return MARKER + token
 }
 
@@ -101,6 +109,7 @@ export function deferBrowserPageAttach(marker: string, restore: Promise<void>): 
   if (attach && !attach.admitted) {
     // A timed-out marker can only signal readiness. A fresh prepare must recheck session policy.
     privateNavigations.discard(attach.token)
+    delete attach.httpReferrer
     const pending = Promise.withResolvers<boolean>()
     attach.pendingRestore = pending
     void pending.promise.catch(() => {})
@@ -216,7 +225,9 @@ export function startBrowserPageAttach(guest: Electron.WebContents, url?: string
     guest.navigationHistory.restore({ entries: snapshot!.entries, index: snapshot!.index })
   const firstLoad = (): Promise<void> => {
     if (!snapshot) {
-      return guest.loadURL(url ?? navigationUrl)
+      return attach.httpReferrer && (!url || redactKagiSessionToken(url) === attach.url)
+        ? guest.loadURL(url ?? navigationUrl, { httpReferrer: attach.httpReferrer })
+        : guest.loadURL(url ?? navigationUrl)
     }
     if (!attach.requested) {
       return restore()
@@ -266,10 +277,10 @@ export function forgetBrowserPageAttach(page: Page): void {
     attachments.delete(page.token)
     privateNavigations.discard(page.token)
   }
-  const pending = page.guest ? pendingLoads.get(page.guest) : undefined
-  if (pending) {
-    privateNavigations.discard(pending.token)
-    if (page.guest) {
+  if (page.guest) {
+    const pending = pendingLoads.get(page.guest)
+    if (pending) {
+      privateNavigations.discard(pending.token)
       pendingLoads.delete(page.guest)
     }
   }

@@ -20,7 +20,7 @@ import {
   type AgentCliUpdateMode as Mode
 } from '../../../../../shared/updater/agent-cli-update-mode'
 import type { AppState } from '@/store/types'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 type Consent = {
   revision: string

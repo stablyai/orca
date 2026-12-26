@@ -3,7 +3,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { firstFrameOptionState } from '@/components/native-chat/session/options/structured/structured-agent-session-option-first-frame'
+import { firstFrameOptionState } from '@/lib/agent-session/options/structured-agent-session-option-first-frame'
 import { structuredAgentSessionSeedCatalog } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import {
   applyStructuredAgentSessionModelCatalog,
@@ -54,7 +54,9 @@ export function usePendingNativeChatOptions(
   const settings = useAppStoreKey('settings')
   const launchSeed = useMemo(
     () =>
-      target?.kind === 'local' && agent ? structuredLaunchSeedOptions(settings, agent) : undefined,
+      target?.kind === 'local' && agent
+        ? structuredLaunchSeedOptions(settings, agent, 'chat')
+        : undefined,
     [agent, settings, target?.kind]
   )
   const seedsModel = launchSeed?.model !== undefined

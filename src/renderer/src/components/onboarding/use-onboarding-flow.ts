@@ -36,7 +36,7 @@ export function useOnboardingFlow(
   onOnboardingChange: (state: OnboardingState) => void
 ) {
   const settings = useAppStoreKey('settings')
-  const { isTreatment, waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
+  const { waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
   const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const detectedAgentIds = useAppStoreKey('detectedAgentIds')
   const isDetectingAgents = useAppStoreFields(
@@ -296,7 +296,6 @@ export function useOnboardingFlow(
 
   return {
     settings,
-    isTreatment,
     waitingForSettings,
     canNavigate,
     updateSettings: appStoreActions.updateSettings,

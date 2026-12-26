@@ -10,9 +10,9 @@ import {
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const ZCODE_SCRIPT_BASE = 'zcode-hook'
 
@@ -96,7 +96,7 @@ function getZCodeManagedCommandMatcher(
 
 export function readZCodeEventMap(config: ZCodeConfig): Record<string, unknown> {
   const events = config.hooks?.events
-  return isPlainObject(events) ? events : {}
+  return isPlainRecord(events) ? events : {}
 }
 
 function readEventDefinitions(
@@ -108,7 +108,7 @@ function readEventDefinitions(
     return []
   }
   // Filter malformed user scalars/nulls once so hook consumers cannot throw.
-  return definitions.filter((definition): definition is HookDefinition => isPlainObject(definition))
+  return definitions.filter((definition): definition is HookDefinition => isPlainRecord(definition))
 }
 
 export function applyZCodeManagedHooks(

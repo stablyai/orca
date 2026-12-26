@@ -71,20 +71,6 @@ export function hasWindowViewRecordMaps(view: WindowViewRecord): boolean {
   )
 }
 
-export function isUnchangedWindowView(
-  previousView: WindowViewRecord | null,
-  rawView: WindowViewRecord,
-  workspaces: ReadonlySet<string> | null
-): boolean {
-  return (
-    previousView !== null &&
-    workspaces !== null &&
-    previousView.workspaces.length === workspaces.size &&
-    previousView.workspaces.every((key) => workspaces.has(key)) &&
-    structuralValuesEqual(withSortedViewWorkspaces(previousView), withSortedViewWorkspaces(rawView))
-  )
-}
-
 const WORKSPACE_KEYED_VIEW_MAPS = [
   'groups',
   'lastFocusedAt',

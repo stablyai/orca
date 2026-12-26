@@ -1,6 +1,6 @@
 ---
 title: Bot use cases
-description: 'Eight jobs you can hand a bot today: where you ask, what it does, what comes back and where you step in.'
+description: 'Nine jobs you can hand a bot today: where you ask, what it does, what comes back and where you step in.'
 keywords:
   [
     'bots',
@@ -11,13 +11,15 @@ keywords:
     'pull request review',
     'standup',
     'release notes',
-    'webhooks'
+    'webhooks',
+    'orchestration',
+    'multi-repo'
   ]
 ---
 
 import { Callout, ImagePlaceholder } from '@/components/docs/prose'
 
-Each walk-through below is a job a bot can do today, built on a template or a connector Orca ships. Every one follows the same shape: you ask (in Slack, Linear, GitHub, its chat or on a schedule), the bot works on your computer, it reports where you asked, and it waits for you where a person should decide.
+Each walk-through below is a job a bot can do today, most of them built on a template or a connector Orca ships. Every one follows the same shape: you ask (in Slack, Linear, GitHub, its chat or on a schedule), the bot works on your computer, it reports where you asked, and it waits for you where a person should decide.
 
 The examples use a demo bot called Scout, a demo repo `acme/web` and a Slack channel `#eng`. Swap in your own.
 
@@ -31,6 +33,7 @@ Jump to a job:
 - [Draft release notes](#draft-release-notes)
 - [Keep docs in sync with the code](#keep-docs-in-sync-with-the-code)
 - [Respond to a webhook](#respond-to-a-webhook)
+- [Coordinate a feature across one or more repos](#coordinate-a-feature-across-one-or-more-repos)
 - [More templates](#more-templates)
 
 <ImagePlaceholder
@@ -131,6 +134,17 @@ A schedule runs only while the bot's computer is awake. See [Put it on a schedul
 - **What comes back.** A summary in the bot's chat after each deploy.
 - **Where you step in.** Ask about anything that looks wrong. If the URL leaks, use **Rotate key…** on the webhook. See [Webhooks](/docs/bots/connectors#webhooks).
 
+## Coordinate a feature across one or more repos
+
+**Start from:** a bot created from scratch for one project (single-repo or multi-repo), with GitHub or Linear connected if you track work there.
+
+- **The ask.** In a dedicated chat for the feature: "We're adding coupon codes across `acme/api` and `acme/web`. Split the work, start workers in each repo, keep the API contract aligned, and summarize the pull requests as they land."
+- **What the bot does.** The bot acts as a long-lived orchestrator rather than editing code directly. Its persona and an orchestration skill define how it breaks work down, routes tasks to the right repositories, and reports progress. It starts supervised workers in each repo's own worktree so every worker plans and implements using that repo's own skills, rules, and `CLAUDE.md`, passing shared feature context through worker prompts or linked issues.
+- **What comes back.** A running summary of worker progress, blockers, and pull requests in the feature chat, with each worker inspectable under the bot in the sidebar.
+- **Where you step in.** Answer scope or architecture questions under **Needs you**, review each repo's pull request, and optionally put the bot on a weekly retro schedule to review recent sessions and suggest updates to its orchestration skill.
+
+See [Orchestration](/docs/cli/orchestration) for how supervised workers coordinate, and [Multi-repo projects & task folders](/docs/model/multi-repo-projects#task-folders-vs-a-bot-orchestrator) to choose between a task folder and an orchestrator bot.
+
 <Callout title="It reports first, then acts">
   Most templates report what they found and ask before they change anything. You can widen what a
   bot does on its own in chat. Its asks wait under **Needs you** until you answer. To see what Orca
@@ -177,3 +191,4 @@ For example: "When a pull request is opened in acme/web, check it has a test for
 - [Bots quickstart](/docs/bots): create a bot and give it its first job.
 - [Connectors](/docs/bots/connectors): connect Slack, GitHub, Linear, Google and webhooks.
 - [Security](/docs/bots/security): what a bot can reach, and who can ask it.
+- [Orchestration](/docs/cli/orchestration): how runs, tasks, and supervised workers coordinate.

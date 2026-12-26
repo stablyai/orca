@@ -22,6 +22,10 @@ export class JournalSqlConnectorReplies {
     private readonly db: Pick<JournalSqlDatabase, 'readers' | 'serialize' | 'readOnly'>
   ) {}
 
+  get readOnly(): boolean {
+    return this.db.readOnly
+  }
+
   /** Rows not yet accepted: one chat's, specific keys, unfilled only, or all of them. */
   async read(
     sessionId?: string,
@@ -39,17 +43,22 @@ export class JournalSqlConnectorReplies {
     return result.rows
   }
 
-  /** Whether a turn's answer to one conversation is still unsent (a leave's line waits for it). */
+  /** Whether an answer to one conversation is still unsent (a leave's line or question card waits for it). */
   async unsentAnswer(
     sessionId: string,
     conversation: { source: string; externalId: string },
-    turnStartedAt: number
+    turnStartedAt?: number,
+    options?: { account?: string; excludeDeliveryIds?: readonly string[] }
   ): Promise<boolean> {
     const result = await this.db.readers.database({
       kind: 'connector-reply-unsent',
       sessionId,
       conversation,
-      turnStartedAt
+      ...(turnStartedAt === undefined ? {} : { turnStartedAt }),
+      ...(options?.account === undefined ? {} : { account: options.account }),
+      ...(options?.excludeDeliveryIds?.length
+        ? { excludeDeliveryIds: options.excludeDeliveryIds }
+        : {})
     })
     if (result.kind !== 'connector-reply-unsent') {
       throw new Error('journal reader returned no unsent answer check')
@@ -149,5 +158,10 @@ export class JournalSqlConnectorReplies {
         writer.maintain({ kind: 'connector-replies-sent', keys, now: Date.now() })
       )
     }
+  }
+
+  /** Drops every open and filled row for a disconnected connector account. */
+  async discardAccount(account: string): Promise<boolean> {
+    return await this.maintain({ kind: 'connector-replies-discard-account', account })
   }
 }

@@ -3,8 +3,8 @@ import { toast } from 'sonner'
 import { createEditorStore } from '../../autosave/editor-autosave-controller-test-fixture'
 import { createEditorSaveQueue } from './editor-save-queue'
 import { GUARDED_PATH, openGuardedFile, stubGuardedDisk } from './editor-save-guarded-disk-fixture'
-import { isAutosaveSuspendedForFile } from '../../autosave/editor-autosave'
-import { __clearNonUtf8AutosavePausesForTests } from '../../autosave/editor-non-utf8-autosave-pause'
+import { isAutosaveSuspendedForFile } from '@/lib/editor/autosave/editor-autosave'
+import { __clearNonUtf8AutosavePausesForTests } from '@/lib/editor/autosave/editor-non-utf8-autosave-pause'
 
 vi.mock('sonner', () => ({ toast: { warning: vi.fn() } }))
 
@@ -35,7 +35,7 @@ it('pauses autosave once for a non-UTF-8 file until a confirmed explicit save co
     expect(disk.files.get(GUARDED_PATH)).toBe(latin1)
     expect(await queue.queueSave(file(), `${latin1}!`, 'convert')).toBe('written')
     expect(disk.files.get(GUARDED_PATH)).toBe(`${latin1}!`)
-    expect(isAutosaveSuspendedForFile(file())).toBe(false)
+    expect(isAutosaveSuspendedForFile(file(), store.getState())).toBe(false)
   } finally {
     queue.dispose()
   }

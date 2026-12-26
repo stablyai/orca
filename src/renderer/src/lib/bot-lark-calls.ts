@@ -4,6 +4,7 @@ import type {
   ConnectorLarkAppStatus,
   ConnectorLarkCheckApprovalResult,
   ConnectorLarkDiagnosticsResult,
+  ConnectorLarkHearsAppsResult,
   ConnectorLarkManualConnectResult,
   ConnectorLarkPeopleResult,
   ConnectorLarkQrPollResult,
@@ -38,6 +39,8 @@ export function botLarkCalls(hostId: ExecutionHostId) {
       call<ConnectorLarkCheckApprovalResult>(hostId, 'bots.lark.checkApproval', args),
     people: (args: { appId: string; query: string }) =>
       call<ConnectorLarkPeopleResult>(hostId, 'bots.lark.people', args),
+    hearsApps: (args: { appId: string }) =>
+      call<ConnectorLarkHearsAppsResult>(hostId, 'bots.lark.hearsApps', args),
     disconnect: (args: { botId: string; appId: string }) =>
       call<undefined>(hostId, 'bots.lark.disconnect', args),
     exportDiagnostics: (args: { appId: string }) =>

@@ -6,6 +6,10 @@ import {
   RESUMABLE_TUI_AGENTS
 } from '../agent-session/lifecycle/agent-session-resume'
 import { AGENT_EFFORT_LEVEL } from '../agent-launch/choices/agent-effort-level'
+import {
+  MAX_PROVIDER_SESSION_MODEL_LENGTH,
+  PROVIDER_SESSION_MODEL
+} from '../agent-session/lifecycle/resume/provider-session-live-settings'
 import { isValidTerminalTabId } from '../workspace-layout/terminal-surfaces/terminal-tab-id'
 import { normalizeMainAgentStatusField } from '../agent-status/contracts/agent-status-types'
 import { salvagingRecord } from '../validation/zod-salvage'
@@ -23,6 +27,11 @@ const agentProviderSessionSchema = lazyZodSchema(() =>
       // Pi resume requires its persisted authoritative transcript path.
       transcriptPath: z.string().min(1).optional(),
       cwd: z.string().min(1).optional(),
+      model: z
+        .string()
+        .max(MAX_PROVIDER_SESSION_MODEL_LENGTH)
+        .regex(PROVIDER_SESSION_MODEL)
+        .optional(),
       effort: z.string().regex(AGENT_EFFORT_LEVEL).optional(),
       permissionMode: z.string().optional()
     })
@@ -70,6 +79,17 @@ const sleepingAgentLaunchEnvSchema = lazyZodSchema(() =>
   )
 )
 
+/** Shared by the persisted record and terminal.create so both accept the same ids. */
+export const forkParentSessionIdSchema = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(512)
+    // An id is a value, never an option of the resume line.
+    .refine((value) => !value.startsWith('-') && !hasUnsafeLaunchEnvChars(value))
+)
+
 export const sleepingAgentLaunchConfigBaseSchema = lazyZodSchema(() =>
   z.object({
     agentCommand: z.string().optional(),
@@ -82,7 +102,8 @@ export const sleepingAgentLaunchConfigBaseSchema = lazyZodSchema(() =>
       .min(1)
       .max(32 * 1024)
       .refine((value) => !hasUnsafeLaunchEnvChars(value))
-      .optional()
+      .optional(),
+    forkParentSessionId: forkParentSessionIdSchema.optional()
   })
 )
 

@@ -85,6 +85,7 @@ export type Tab = {
   isPreview?: boolean // preview tabs get replaced by next single-click open
   isPinned?: boolean // pinned tabs survive "close others"
   /** Provider backing a structured agent-session tab. */
+  sourceControlOwnerHostId?: ExecutionHostId
   agentSessionAgent?: AgentType
   /** Chat overlays retain the mounted terminal; missing/legacy mode uses raw xterm. */
   viewMode?: 'terminal' | 'chat'

@@ -22,6 +22,7 @@ import {
   focusExistingMainWindow,
   safelyRevealWindow
 } from '../../window/activation/focus-existing-window'
+import { acceptUserForegroundRequest } from '../../window/activation/foreground-activation-policy'
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { mainProcessState as state } from '../main-process-state'
 import { appWindows, mainWindow } from '../../window/app-window-registry'
@@ -47,7 +48,7 @@ export function setMainWindowOpener(
       !isWindowRevealBlocked() &&
       !isQuittingForUpdate() &&
       !isBlockingInstallDirAclRepairInFlight(),
-    open: () => openWindow()
+    open: (options) => openWindow({ revealInBackground: options?.inBackground })
   })
 }
 
@@ -56,6 +57,9 @@ const isWindowRevealBlocked = (): boolean =>
   isNativeUpdateInstallUnderWay() || quitTeardownStartGate.hasStarted()
 
 export function focusExistingWindow(request: DesktopActivationRequest = {}): void {
+  if (request.userLaunch && !isWindowRevealBlocked()) {
+    acceptUserForegroundRequest()
+  }
   focusExistingMainWindow({
     app,
     background: request.background === true,
@@ -82,6 +86,13 @@ export function showMainWindowFromTray(): void {
     void Promise.resolve(openWindow()).catch((error: unknown) =>
       console.warn('[window] Failed to open main window', error)
     )
+  }
+}
+
+function openMainWindowFromTray(): void {
+  if (!isWindowRevealBlocked()) {
+    acceptUserForegroundRequest()
+    showMainWindowFromTray()
   }
 }
 
@@ -180,11 +191,7 @@ export function showMessageBoxOnMainWindow(
     : dialog.showMessageBox(options)
 }
 
-/**
- * Quit Completely (app menu, tray): after confirmation the renderer runs Settings'
- * Kill all sessions, then asks main to quit. The renderer does the work because Kill all also
- * retires the tabs, so nothing reopens or resumes them on next launch.
- */
+// The renderer retires tabs along with their sessions so they won't reopen on the next launch.
 export function quitAndStopAllSessionsFromUserCommand(): void {
   // Why: under orca serve a user Quit only closes the windows (#15537), so this would never quit.
   if (state.isServeMode || quitAndStopAllSessionsConfirming || isWindowRevealBlocked()) {
@@ -198,21 +205,23 @@ export function quitAndStopAllSessionsFromUserCommand(): void {
   // Why before asking: without a daemon provider (starting or failed) or with a newer version's daemon held,
   // Kill all can't list every session, so it would close every tab and then refuse.
   void (async () => {
-    const [daemon, hold, prompt] = await Promise.all([
-      import('../../daemon/providers/lifecycle/daemon-provider-state'),
-      import('../../daemon/providers/routing/daemon-newer-protocol-hold'),
+    const [{ canStopAllSessions }, prompt] = await Promise.all([
+      import('../../ipc/pty/ipc/pty-management'),
       import('../quit/quit-and-stop-all-sessions-prompt')
     ])
-    const ask =
-      daemon.getDaemonProvider() && !hold.isHoldingForNewerProtocolDaemon()
-        ? prompt.confirmQuitAndStopAllSessions
-        : prompt.explainStopAllSessionsUnavailable
+    const ask = (await canStopAllSessions())
+      ? prompt.confirmQuitAndStopAllSessions
+      : prompt.explainStopAllSessionsUnavailable
     if (!(await ask(showMessageBoxOnMainWindow))) {
       return
     }
     const ready = await ensureMainWindowForUserAction()
     if (!ready) {
       console.warn('[quit] Quit Completely confirmed, but no main window could take the request')
+      return
+    }
+    if (!(await canStopAllSessions())) {
+      await prompt.explainStopAllSessionsUnavailable(showMessageBoxOnMainWindow)
       return
     }
     state.pendingQuitAndStopAllSessions.mark(
@@ -276,7 +285,7 @@ export function getSystemTrayOptions(): SystemTrayOptions | null {
     isDevInstance: state.devInstanceIdentity?.isDev ?? false,
     devInstanceLabel: state.devInstanceIdentity?.devLabel ?? null,
     installId: store.getSettings().telemetry?.installId ?? null,
-    onOpen: showMainWindowFromTray,
+    onOpen: openMainWindowFromTray,
     onOpenSettings: openSettingsFromSystemMenu,
     onCheckForUpdates: () => {
       if (isWindowRevealBlocked()) {

@@ -16,6 +16,8 @@ export type RuntimeEnvironmentSubscribeArgs = {
   background?: boolean
   /** The user asked for it: it may wake a WSL host Orca stopped idle. */
   wake?: boolean
+  /** An abortable call that is an explicit act; a feed or stream never sets it. */
+  personAsked?: boolean
 }
 
 export function assertUniqueSubscriptionId(

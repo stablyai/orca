@@ -4,15 +4,15 @@ import { formatNativeChatFileReference } from '../../../../shared/native-chat/in
 import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
-import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
 import type { NativeChatComposerNotice } from '../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatComposerError } from '../native-chat/composer/controls/use-native-chat-composer-notice'
-import { nativeChatLaunchPromptDraftScopeKey } from '../native-chat/drafts/native-chat-launch-draft-source'
+import { nativeChatLaunchPromptDraftScopeKey } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   readNativeChatComposerDraft,
   clearNativeChatComposerDraftIfUnchanged
-} from '../native-chat/drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { getNativeChatAgentProfile } from '../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -103,10 +103,18 @@ export function AgentLaunchPromptComposer({
         }
       },
       placeholder: getNativeChatAgentProfile(entry.agent)
-        ? t('agentPicker.promptPlaceholder', 'Add a prompt (optional): / for skills, @ for files')
-        : t('agentPicker.promptPlaceholderFilesOnly', 'Add a prompt (optional): @ for files')
+        ? t(
+            'agentPicker.launchPromptPlaceholder',
+            'What should {{agent}} do? / for skills, @ for files',
+            { agent: entry.label }
+          )
+        : t(
+            'agentPicker.launchPromptPlaceholderFilesOnly',
+            'What should {{agent}} do? @ for files',
+            { agent: entry.label }
+          )
     }),
-    [entry.agent, onLaunch, scopeKey, t]
+    [entry.agent, entry.label, onLaunch, scopeKey, t]
   )
   return (
     <NativeChatComposer

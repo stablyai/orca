@@ -1,4 +1,5 @@
-import { ClipboardCopy, FolderOpen, Share2, Trash2 } from 'lucide-react'
+import { FolderOpen, Share2, Trash2 } from 'lucide-react'
+import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -87,12 +88,6 @@ export function SkillDetailDialog({
     return null
   }
 
-  const copyPath = (): Promise<boolean> =>
-    copyPathText(
-      formatClipboardFilePath(skill.skillFilePath, ownerHostId),
-      t('auto.components.skills.SkillRow.pathCopied', 'Path copied')
-    )
-
   const agents = agentNames(skill, agentByRootPath)
 
   return (
@@ -135,16 +130,14 @@ export function SkillDetailDialog({
               {/* Use a labelled button so its tooltip cannot cover the path itself. */}
               <span className="flex min-w-0 items-start gap-2">
                 <span className="min-w-0 flex-1 break-all font-mono">{skill.skillFilePath}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  className="-my-1 shrink-0 text-muted-foreground"
-                  onClick={() => void copyPath()}
-                >
-                  <ClipboardCopy />
-                  {t('auto.components.skills.SkillDetailDialog.copy', 'Copy')}
-                </Button>
+                <CopyTextButton
+                  showLabel
+                  text={formatClipboardFilePath(skill.skillFilePath, ownerHostId)}
+                  writeText={copyPathText}
+                  label={t('auto.components.skills.SkillDetailDialog.copy', 'Copy')}
+                  variant="ghost-muted"
+                  className="-my-1 shrink-0"
+                />
               </span>
             </DetailRow>
           </dl>

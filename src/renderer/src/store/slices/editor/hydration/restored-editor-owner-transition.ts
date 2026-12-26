@@ -37,7 +37,7 @@ export function restoredEditorTargetGroupId(
 export function buildRestoredEditorOwnerTransition(
   args: RestoredEditorOwnerMigration,
   assignResult: (result: RestoredEditorOwnerResult) => void,
-  /** The group main was asked to append to (layout-owner build). */
+  /** The group main was asked to append to. */
   proposedTargetGroupId?: string
 ): ActiveWorktreeStateTransition {
   return (s) => {

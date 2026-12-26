@@ -18,6 +18,7 @@ import type {
 } from '../../../../../shared/worktree/create-types'
 import type { WorktreeStartupLaunch } from '../../../../../shared/worktree/creation/launch-types'
 
+import type { ActiveWorkspaceSelection } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type {
@@ -25,10 +26,11 @@ import type {
   WorkspaceRunContext
 } from '../../../../../shared/work-items/task-source-context'
 import type { AgentLaunchRoute } from '@/lib/agent-session/launch/routing/agent-launch-routing'
+import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { EnvironmentDoctorCheck } from '../../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
-import type { NativeChatComposerDraftImage } from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
@@ -62,6 +64,7 @@ export type WorktreeCreationRequest = {
     recipeId: string
     projectId: string
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
+    approvedRecipeHash?: string
   }
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
@@ -92,8 +95,14 @@ export type WorktreeCreationRequest = {
   linkedPR?: number
   pushTarget?: GitPushTarget
   agent: TuiAgent | null
+  /** The staging row can disappear before launch, so it cannot own chat input. */
+  showChatWhilePreparing?: boolean
   /** Renderer-owned route decision captured at submit time and reused on retry. */
   agentLaunchRoute?: AgentLaunchRoute
+  /** The surface the user picked for `agent`; absent for a default launch. */
+  requestedSurface?: AgentLaunchSurface
+  /** Both surfaces are available. Leave the agent launch to the window until checkout finishes. */
+  canSwitchToChat?: boolean
   launchInputs?: ReturnType<typeof agentPickerLaunchInputs>
   legacyLaunchInputs?: ReturnType<typeof agentPickerLaunchInputs>
   creationStartup?: {
@@ -122,6 +131,8 @@ export type WorktreeCreationRequest = {
   selectedGitMemberIds?: string[]
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
+  /** Captured at submit so a workspace activated since, or before Retry, cannot change the folder parent. */
+  submittedActiveWorkspace?: ActiveWorkspaceSelection
   workspaceStatus?: WorkspaceStatus
   linkedGitLabMR?: number
   linkedGitLabIssue?: number
@@ -211,10 +222,7 @@ export function pendingWorktreeCreationIsVisible(
   return entry !== undefined && (entry.loaderVisible || entry.status === 'error')
 }
 
-/** Draft scope of the chat composer shown while this creation has no workspace yet. */
-export function pendingCreationChatDraftScopeKey(creationId: string): string {
-  return `pending-worktree-creation:${creationId}`
-}
+export { pendingCreationChatDraftScopeKey } from '#shared/native-chat/input/drafts/draft-namespace'
 
 /** The first message this creation's chat will send: one sent while pending, else the composer's auto-submit prompt. */
 export function pendingCreationHeldChatMessage(
@@ -256,6 +264,16 @@ export function pendingCreationChatOptions(
     ? entry.chatLaunchPick.options
     : (entry?.request.launchInputs?.chatSessionOptions ??
         entry?.request.launchInputs?.sessionOptions)
+}
+
+export function canSwitchCreationToChat(entry: PendingWorktreeCreation): boolean {
+  return (
+    entry.status === 'creating' &&
+    !entry.request.hookPreparation &&
+    entry.request.canSwitchToChat === true &&
+    entry.request.agentLaunchRoute === 'terminal-tui' &&
+    entry.request.agent !== null
+  )
 }
 
 /** True when this creation ends in a native chat, so its pending surface is the chat itself. */
@@ -336,12 +354,11 @@ export function getCreationProgressLabel(
     )
   }
   if (entry.phase === 'provisioning-vm') {
-    if (entry.environmentCheck?.status === 'failed') {
-      return t('auto.lib.pendingWorktreeCreation.vmChecksFailed', 'Environment checks failed')
-    }
-    return entry.environmentCheck
-      ? t('auto.lib.pendingWorktreeCreation.checkingVmEnvironment', 'Checking VM environment…')
-      : t('auto.lib.pendingWorktreeCreation.provisioningVm', 'Provisioning VM…')
+    return entry.environmentCheck?.status === 'failed'
+      ? t('auto.lib.pendingWorktreeCreation.vmChecksFailed', 'Environment checks failed')
+      : entry.environmentCheck
+        ? t('auto.lib.pendingWorktreeCreation.checkingVmEnvironment', 'Checking VM environment…')
+        : t('auto.lib.pendingWorktreeCreation.provisioningVm', 'Provisioning VM…')
   }
   if (entry.indeterminate) {
     return t('auto.lib.pendingWorktreeCreation.settingUpWorkspace', 'Setting up your workspace…')

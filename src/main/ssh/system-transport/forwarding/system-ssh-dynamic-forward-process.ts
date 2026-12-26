@@ -4,6 +4,8 @@ import { StringDecoder } from 'node:string_decoder'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
+import { signalSystemSsh } from '../system-ssh-termination'
 import { waitForSystemSshForwardStop } from './system-ssh-forward-process'
 import { reserveBrowserTunnelOrcaListenerPort } from '../../../browser/network/tunnels/browser-network-tunnel-destination-policy'
 
@@ -23,7 +25,7 @@ export async function startSystemSshDynamicForwardProcess(
   options?: SystemSshBuildArgsOptions,
   signal?: AbortSignal
 ): Promise<SystemSshDynamicForwardProcess> {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error('No system ssh binary found. Install OpenSSH to use browser tunneling.')
   }
@@ -38,7 +40,8 @@ export async function startSystemSshDynamicForwardProcess(
   args.splice(destinationIndex === -1 ? 0 : destinationIndex, 0, ...dynamicArgs)
   const process = spawn(sshPath, args, {
     stdio: ['ignore', 'ignore', 'pipe'],
-    windowsHide: true
+    windowsHide: true,
+    env: createSystemSshEnv()
   })
   // The -D listener is an unauthenticated SOCKS proxy into the SSH target's network.
   const releaseTunnelReservation = reserveBrowserTunnelOrcaListenerPort(localPort)
@@ -50,7 +53,7 @@ export async function startSystemSshDynamicForwardProcess(
   }
   const onAbort = (): void => {
     try {
-      process.kill('SIGTERM')
+      signalSystemSsh(process)
     } catch {
       /* best-effort cancellation */
     }
@@ -83,7 +86,7 @@ export async function startSystemSshDynamicForwardProcess(
     },
     dispose: () => {
       try {
-        process.kill('SIGTERM')
+        signalSystemSsh(process)
       } catch {
         /* best-effort teardown */
       }

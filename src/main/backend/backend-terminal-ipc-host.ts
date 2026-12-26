@@ -75,6 +75,7 @@ export function createBackendTerminalIpcHost(): BackendTerminalIpcHost {
   let documents: BackendTerminalDocumentRegistry | undefined
   setPtyHostBindings({
     ipc: ipcSurface,
+    windowKeyOfSender: (sender) => documents?.windowKeyOfSender(sender) ?? null,
     resolveFullTrustWindowOfSender: (sender) =>
       documents?.resolveFullTrustWindowOfSender(sender) ?? null
   })

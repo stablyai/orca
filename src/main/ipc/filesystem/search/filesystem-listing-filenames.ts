@@ -46,7 +46,7 @@ export function readListingFilenameChunk(
   const isLowercase = loweredChunk === names
   const isComposed = loweredChunk !== '' && loweredChunk.normalize('NFC') === loweredChunk
   while (delimiter !== -1) {
-    if (visit(names.substring(start, delimiter), isLowercase, isComposed)) {
+    if (visit(names.slice(start, delimiter), isLowercase, isComposed)) {
       return true
     }
     start = delimiter + 1

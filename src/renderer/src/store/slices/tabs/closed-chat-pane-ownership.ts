@@ -7,7 +7,7 @@ import {
 import {
   chatTabsShowingConversation,
   structuredTabsShowingConversation
-} from '@/components/native-chat/session/status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 
 /** A closed chat tab's pane markers sit under its conversation address, which another open tab
  *  showing the same conversation still owns. */

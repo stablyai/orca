@@ -12,6 +12,7 @@ import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
 import { reconcileAgentChoiceArgs } from '../../../../../shared/agent-launch/choices/agent-choice-reconciliation'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { AgentChoiceFields } from './AgentChoiceControls'
 import { useAgentSettingsModelCatalog } from './use-agent-settings-model-catalog'
@@ -49,16 +50,28 @@ export function AgentLaunchChoiceEditor({
   const [draft, setDraft] = useState<string | null>(null)
   const text = draft ?? userArgs
   const { pending, write } = useAgentLaunchFieldWrite()
+  const offerUndo = useResetUndo({
+    field: `${agent}:arguments`,
+    label: t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments'),
+    atDefault: text === ''
+  })
+  const writeArgs = (raw: string, onSaved?: () => void): void =>
+    write(JSON.stringify([null, raw]), () => save(undefined, raw), onSaved)
   const saveArgs = (raw: string): void => {
     if (raw === userArgs.trim()) {
       setDraft(null)
       return
     }
-    write(
-      JSON.stringify([null, raw]),
-      () => save(undefined, raw),
-      () => setDraft((current) => (current === raw ? null : current))
-    )
+    writeArgs(raw, () => setDraft((current) => (current === raw ? null : current)))
+  }
+  const resetArgs = (): void => {
+    const previous = text.trim()
+    writeArgs('', () => {
+      setDraft(null)
+      if (previous) {
+        offerUndo(() => writeArgs(previous))
+      }
+    })
   }
   const onOpenChange = (open: boolean): void => {
     if (!open && !menu.current.committed) {
@@ -155,6 +168,7 @@ export function AgentLaunchChoiceEditor({
               : undefined
           }
           onSaveArgs={saveArgs}
+          onResetArgs={resetArgs}
         />
       ) : null}
     </div>

@@ -3,6 +3,8 @@ import {
   describeTerminalHostCapRefusal,
   readTerminalHostCapRefusal
 } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isOperatorClosedTerminalError } from '../../../../../terminal/wait/terminal-wait-results'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
@@ -51,7 +53,7 @@ export function reportedWorkerOutcome(
 }
 
 function settledWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
-  const worker = args.db.getWorkerDispatch(args.dispatchId)
+  const worker = args.db.workerDispatches.getWorkerDispatch(args.dispatchId)
   const workerOutcome = reportedWorkerOutcome(worker)
   if (!worker || !workerOutcome) {
     return undefined
@@ -103,8 +105,18 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
   )
   const unknown = isUnknownWorkerStartOutcome(args.error)
   const worker = unknown
-    ? args.db.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
-    : args.db.failWorkerStart(args.dispatchId, args.failedStage, reason)
+    ? args.db.workerDispatches.markWorkerStartUnknown(args.dispatchId, args.failedStage, reason)
+    : args.db.workerDispatches.failWorkerStart(
+        args.dispatchId,
+        args.failedStage,
+        reason,
+        isOperatorClosedTerminalError(args.error)
+          ? { terminationReason: OPERATOR_CLOSE_EXIT_CAUSE.kind }
+          : undefined
+      )
+  const circuitBroken =
+    !unknown &&
+    args.db.dispatches.getDispatchContextById(args.dispatchId)?.status === 'circuit_broken'
   const modelWarning = workerModelNotFoundStartWarning({
     error: args.error,
     structuredSession: args.structuredSession,
@@ -141,7 +153,9 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     })
   }
   // Offer cleanup for this start's still-owned resource, including a chat retaining its refused task.
-  const residual = unknown ? undefined : args.db.getWorkerTerminalResourceByOwner(args.dispatchId)
+  const residual = unknown
+    ? undefined
+    : args.db.workerTerminals.getWorkerTerminalResourceByOwner(args.dispatchId)
   const releasable = residual?.ownership_state === 'owned'
   return {
     runId: args.runId,
@@ -151,6 +165,7 @@ function failedWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
     stage: worker.stage,
     failedStage: args.failedStage,
     lastError: reason,
+    ...(circuitBroken ? { circuitBroken: true } : {}),
     ...(hostCap ? { blockedReason: hostCap.code } : {}),
     setup: args.setup,
     launch: args.launch,
