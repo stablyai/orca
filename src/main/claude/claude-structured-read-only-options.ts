@@ -37,6 +37,14 @@ function preToolUse(mode: ReadOnlySessionMode): HookCallback {
   }
 }
 
+/** Claude adds the resource tools with any server that has resources, past an empty `tools`. */
+const MANAGED_MCP_DISALLOWED_TOOLS = [
+  'mcp__*',
+  'ListMcpResourcesTool',
+  'ReadMcpResourceTool',
+  'ReadMcpResourceDirTool'
+]
+
 export type ClaudeReadOnlyOptions = Pick<
   ClaudeAgentSdkOptions,
   'hooks' | 'disallowedTools' | 'tools' | 'strictMcpConfig' | 'settings' | 'persistSession'
@@ -60,7 +68,7 @@ export function claudeReadOnlyOptions(
     : {
         ...guarded,
         ...(managedMcp
-          ? { disallowedTools: [...guarded.disallowedTools, 'mcp__*'] }
+          ? { disallowedTools: [...guarded.disallowedTools, ...MANAGED_MCP_DISALLOWED_TOOLS] }
           : { strictMcpConfig: true }),
         tools: [],
         settings: { disableAllHooks: true }
