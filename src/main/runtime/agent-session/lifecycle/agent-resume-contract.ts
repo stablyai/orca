@@ -90,7 +90,7 @@ export const AGENT_RESUME_API = [
   'resumeSleptPane',
   'resumeSleptWorkspaceAgents',
   'retireExitedPaneResume',
-  'retireStrandedSleepRecord',
+  'retireStrandedSleepRecords',
   'retrySleptMailboxWakes',
   'shutdownReconnectFactsFor',
   'sleptAgentHandleForPane',
