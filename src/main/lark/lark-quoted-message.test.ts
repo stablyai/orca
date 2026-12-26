@@ -171,7 +171,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     return { server, service, appConfig, deliveries, outbox }
   }
 
-  it('skips quoted images from non-admitted senders with a plain note in groups and DMs, while allowing own DM quotes', async () => {
+  it('admits a quoted image when the group requester is allowed, and skips non-admitted DM and bot quotes', async () => {
     const { server: srv, deliveries } = await boot(
       {
         messagesById: {
@@ -220,7 +220,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     srv.addResource('om_bot_img', 'img_bot_1', { bytes: PNG_A, contentType: 'image/png' })
     srv.addResource('om_own_dm_img', 'img_own_1', { bytes: PNG_B, contentType: 'image/png' })
 
-    // 1) Group not on "Who can ask": outsider's text arrives quoted, image is never downloaded.
+    // 1) The owner is allowed to ask, so the image from the quoted outsider is included.
     await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_owner_mira' }, sender_type: 'user' },
       message: {
@@ -235,20 +235,18 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
       }
     })
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
-    expect(deliveries[0]!.images).toBeUndefined()
+    expect(deliveries[0]!.images).toHaveLength(1)
+    expect(Buffer.from(readFileSync(deliveries[0]!.images![0]!))).toEqual(PNG_A)
     expect(deliveries[0]!.asker?.context).toEqual([
-      { kind: 'quoted', name: 'ou_outsider_paz', noAccess: true, text: 'See screenshot [image]' }
+      {
+        kind: 'quoted',
+        name: 'ou_outsider_paz',
+        noAccess: true,
+        text: expect.stringContaining('See screenshot [image]')
+      }
     ])
-    expect(deliveries[0]!.asker?.note).toContain('Skipped attachments from the quoted message')
-    expect(srv.resourceRequests).toEqual([])
-    expect(
-      srv.ops.some(
-        (op) =>
-          op.kind === 'reply' &&
-          op.targetId === 'om_grp_reply' &&
-          op.content?.includes('Skipped attachments from the quoted message')
-      )
-    ).toBe(true)
+    expect(deliveries[0]!.asker?.note ?? '').not.toContain('Skipped attachments')
+    expect(srv.resourceRequests.length).toBeGreaterThan(0)
 
     // 2) DM reply to bot's image: skipped with note, never downloaded.
     await srv.pushEvent(APP_ID, 'im.message.receive_v1', {
@@ -268,7 +266,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
       { kind: 'quoted', name: 'Scout', text: '[image]' }
     ])
     expect(deliveries[1]!.asker?.note).toContain('Skipped attachments from the quoted message')
-    expect(srv.resourceRequests).toEqual([])
+    expect(srv.resourceRequests).toHaveLength(1)
 
     // 3) DM reply to owner's own earlier image: downloaded and passed through.
     await srv.pushEvent(APP_ID, 'im.message.receive_v1', {

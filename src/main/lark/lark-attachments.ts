@@ -68,7 +68,7 @@ export function listLarkMessageAttachments(
 export const hasLarkMessageAttachments = (msgType: string, content: string): boolean =>
   listLarkMessageAttachments(msgType, content).length > 0
 
-/** Admits attachments only from human senders already allowed to ask this bot in the chat. */
+/** Admits attachments from an allowed sender, or for a quoted parent, from an allowed requester. */
 export function canIncludeLarkMessageAttachments(
   msg: Pick<LarkListedMessage, 'senderType' | 'senderId'>,
   scope: {
@@ -84,16 +84,22 @@ export function canIncludeLarkMessageAttachments(
     return false
   }
   const bot = { members: scope.bot.members ?? [] }
-  return scope.isGroup
-    ? canIncludeLocalGroupAttachments(
-        bot,
-        'lark',
-        scope.appId,
-        scope.ownerOpenId,
-        scope.chatId,
-        msg.senderId
-      )
-    : msg.senderId === (scope.requesterOpenId ?? scope.ownerOpenId)
+  if (!scope.isGroup) {
+    return msg.senderId === (scope.requesterOpenId ?? scope.ownerOpenId)
+  }
+  const allowedSender = (senderId: string) =>
+    canIncludeLocalGroupAttachments(
+      bot,
+      'lark',
+      scope.appId,
+      scope.ownerOpenId,
+      scope.chatId,
+      senderId
+    )
+  return (
+    Boolean(scope.requesterOpenId && allowedSender(scope.requesterOpenId)) ||
+    allowedSender(msg.senderId)
+  )
 }
 
 /** Formats attachment placeholder lines for a topic-history message (admitted senders get `--download`). */
