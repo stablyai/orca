@@ -28,7 +28,7 @@ import {
 } from './bot-tools-file'
 import { resolveBotToolInput, withSavedBotToolHeaders } from './bot-tool-details'
 import { claudeBotToolProblems } from './bot-tools-claude-check'
-import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { redactBotToolProblems } from './bot-tool-redaction'
 import { cliWithLaunchTools, withRelayProblems } from './bot-launch-tools'
 import {

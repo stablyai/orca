@@ -16,6 +16,7 @@ export type TabParts = ReturnType<typeof createTabParts>
 /** Browser pages, layouts, tab lists and the chats shown in them. */
 export function createTabParts(
   {
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -46,6 +47,8 @@ export function createTabParts(
     workspaceCreation: later.workspaceCreation
   })
   const layout = new WorkspaceLayoutsPart({
+    orchestration,
+    mainSurfaces,
     window,
     host,
     records,
@@ -62,6 +65,7 @@ export function createTabParts(
     stops: later.stops
   })
   const tabs = new SessionTabListsPart({
+    mainSurfaces,
     window,
     host,
     records,
@@ -79,6 +83,7 @@ export function createTabParts(
     graph: later.graph
   })
   const queries = new TerminalQueriesPart({
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -128,6 +133,7 @@ export function createTabParts(
     usageLimits: later.usageLimits
   })
   const chats = new ChatTabsPart({
+    mainSurfaces,
     window,
     host,
     records,
@@ -144,6 +150,7 @@ export function createTabParts(
     recovery: later.recovery
   })
   const tabClose = new SessionTabClosingPart({
+    mainSurfaces,
     window,
     host,
     orchestration,
