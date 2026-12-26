@@ -192,8 +192,8 @@ describe('outcome telemetry invariants', () => {
       },
       completedAt = DAY1_START
     ) => {
-      const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
-      const { dispatch } = db.createStartingWorkerDispatch({
+      const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'work' })
+      const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: 10,
         taskId: task.id,

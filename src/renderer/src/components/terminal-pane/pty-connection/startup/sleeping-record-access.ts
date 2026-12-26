@@ -1,4 +1,7 @@
-import { installSavedResumeStartupCancellation } from './saved-resume-startup-cancellation'
+import {
+  installSavedResumeStartupCancellation,
+  type SavedResumeStartupCancellationSession
+} from './saved-resume-startup-cancellation'
 import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { useAppStore } from '@/store/index'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
@@ -22,7 +25,10 @@ import {
 import { mainRunsPaneStart } from '../spawn/main-starts-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-import { installCommandInferredPaneAgent } from '../agent-identity/command-inferred-pane-agent'
+import {
+  installCommandInferredPaneAgent,
+  type CommandInferredPaneAgentSession
+} from '../agent-identity/command-inferred-pane-agent'
 import type { AgentLaunchConfigRegistryEntry } from '@/store/slices/agent-status/contracts/agent-status-contract'
 import type { AppState } from '@/store/types'
 import type { AutomaticAgentResumeClaim } from '@/store/terminals/terminal-contracts'
@@ -63,7 +69,15 @@ export type SleepingRecordAccess = {
   neutralTerminalTitle: () => string
 }
 
-export function installSleepingRecordAccess(session: ConnectPanePtySession): void {
+type SleepingRecordAccessSession = CommandInferredPaneAgentSession &
+  SleepingRecordAccess &
+  SavedResumeStartupCancellationSession &
+  Pick<
+    ConnectPanePtySession,
+    'runtimeEnvironmentId' | 'startupDraftPasteAttempted' | 'visibleForegroundSampleSettled'
+  >
+
+export function installSleepingRecordAccess(session: SleepingRecordAccessSession): void {
   session.getSleepingRecordForPane = (
     state: ReturnType<typeof useAppStore.getState>
   ): { paneKey: string; record: SleepingAgentSessionRecord } | null => {

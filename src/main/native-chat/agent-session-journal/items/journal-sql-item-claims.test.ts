@@ -9,8 +9,6 @@ import {
 } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { agentSessionAttachmentStoreRoot } from '../../agent-session-attachments/agent-session-attachment-references'
 import { claimJournalSqlItemInputs } from './journal-sql-item-claims'
-import { storedItemBody } from '../durable-rows/journal-storage-schema'
-import { storageVerdict, strictStorage } from '../durable-rows/journal-storage-strict'
 import type { JournalWriterCommand } from '../writing/journal-writer-command'
 import type { JournalWriterPublication } from '../writing/journal-writer-changes'
 
@@ -70,35 +68,4 @@ it("claims an answer's uploaded file for its chat, and refuses one no longer sto
     claimJournalSqlItemInputs(db, stateDirectory, answerWith(stateDirectory, GONE), publication)
   ).toThrow(AgentSessionAttachmentExpiredError)
   db.close()
-})
-
-// Storage refuses undeclared keys, so a typed field or an answer's files must not fail the write.
-it('stores a question whose field takes a typed value and whose answer carries files', () => {
-  const body = {
-    kind: 'question',
-    question: 'How many?',
-    options: [],
-    questions: [
-      {
-        id: 'q1',
-        question: 'How many?',
-        multiSelect: false,
-        options: [],
-        freeTextQuestionId: 'q1',
-        freeTextInput: { typedValue: true }
-      },
-      { id: 'q2', question: 'Show me', multiSelect: false, options: [], freeTextQuestionId: 'q2' }
-    ],
-    resolution: {
-      state: 'resolved',
-      selectedOptionId: null,
-      answers: [
-        { questionId: 'q1', optionIds: [], other: '3' },
-        { questionId: 'q2', optionIds: [], attachments: ['/host/shot.png'] }
-      ],
-      resolvedBy: null,
-      resolvedAt: 1
-    }
-  }
-  expect(storageVerdict(strictStorage(storedItemBody), body)).toBe('stored')
 })

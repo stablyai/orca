@@ -46,7 +46,7 @@ export async function getIssue(
   if (repositoryRateLimitGuard(ownerRepo, bucket, ghOptions).blocked) {
     return null
   }
-  await acquire()
+  await acquire(undefined, 'refresh')
   try {
     if (ownerRepo) {
       // ETag revalidation avoids spending primary quota when the issue has not changed.

@@ -30,8 +30,8 @@ import { readWorkerAttentionInputs } from '../worker-terminal/worker-terminal-at
 import {
   batchDispatchReports,
   readPrints
-} from '../../../../bots/bot-items-linked-worker-print-reads'
-import { readServerOwnedWorkerRows } from '../../../../bots/bot-work-server-owned-worker-rows'
+} from '../../../../bots/items/bot-items-linked-worker-print-reads'
+import { readServerOwnedWorkerRows } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import { readWorkerDockReasons } from '../../dock/worker-dock-reasons'
 import { readInboxReply } from '../messages/inbox-reply-read'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -73,7 +73,7 @@ const IN_PLACE: {
   botOrchestrationRows: (connection, args) =>
     queryBotOrchestrationRows(connection, args.worktreeIds),
   dispatchesCreatedByAny: (connection, args) =>
-    listDispatchesCreatedByAny.call(connection, args.creators, args.recentLimit),
+    listDispatchesCreatedByAny(connection, args.creators, args.recentLimit),
   dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
   dispatchWorkerRows: (connection, args) =>
     batchReadDispatchWorkerRows(connection, args.dispatchIds, {
@@ -91,6 +91,10 @@ const IN_PLACE: {
     reasons: readWorkerDockReasons(connection, args.reasonDispatchIds)
   }),
   inboxReply: readInboxReply,
+  // Why: importing this query here would load it on main; only the thread runs it.
+  mailboxesHoldingMail: () => {
+    throw new Error('mailboxesHoldingMail needs an orchestration database file')
+  },
   orchestrationDailyOutcomes: () => {
     throw new Error('orchestrationDailyOutcomes must run on the reader worker thread')
   },

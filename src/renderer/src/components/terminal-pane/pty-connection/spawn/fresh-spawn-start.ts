@@ -6,7 +6,7 @@ import { useAppStore } from '@/store/index'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
-import { settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
+import { isStartRetryable, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
@@ -18,7 +18,7 @@ import type {
   ColdRestoreAgentResumeStartup
 } from '../startup/fresh-spawn-types'
 
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { FreshSpawnStartSession } from './fresh-spawn-start-session'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
@@ -27,7 +27,7 @@ import { errorMessage } from '../../../../../../shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
 
-export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
+export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
   const startFreshSpawn = (
     startupOverride?: PendingStartupCommand | null,
     options: FreshSpawnOptions = {}
@@ -76,19 +76,18 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
     )
     let ownerRefused = false
     let paneClosed = false
+    let retryable = false
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
     const outputCallbacks = session.captureTransportOutputCallbacks(
       (message: string) => {
-        if (isClosedPaneRefusal(message)) {
-          paneClosed = true
-          return
-        }
-        if (options.onPassiveWslHold?.(message)) {
+        paneClosed ||= isClosedPaneRefusal(message)
+        if (isClosedPaneRefusal(message) || options.onPassiveWslHold?.(message)) {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
+        retryable = isStartRetryable(session, message, activeStartup)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
           claimedReplacedPtyId,
@@ -308,7 +307,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
         if (session.transport.getPtyId() || pendingSpawnByPaneKey.has(session.pendingSpawnKey)) {
           return
         }
-        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed }, () => {
+        settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed, retryable }, () => {
           armPaneOwnerRetry(session, outputCallbacks.generation, retry, startupOverride)
         })
       })

@@ -23,7 +23,7 @@ import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-win
 import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
-  replaySnapshotCoveredStatelessQueries
+  replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 import {
   isMultiplexStreamAttached,
@@ -44,6 +44,8 @@ function decodeViewportFrame(
 export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): void {
   const { runtime, streams } = state
   const inputSequenceLedger = getTerminalInputSequenceLedger(runtime)
+  const canUpdateViewport = (stream: TerminalMultiplexStream): boolean =>
+    isMultiplexStreamAttached(state, stream) && !stream.exitDrainTimer
   const applyStreamViewport = (
     stream: TerminalMultiplexStream,
     client: TerminalViewportClient,
@@ -74,6 +76,9 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       if (parsed.success) {
         state.acknowledgeOutput(stream, parsed.data.bytes)
       }
+      return
+    }
+    if (stream.exitDrainTimer) {
       return
     }
     if (frame.opcode === TerminalStreamOpcode.Input) {
@@ -131,7 +136,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         stream.desktopClaimTail,
         stream.supportsDesktopViewportClaims,
         () =>
-          isMultiplexStreamAttached(state, stream)
+          canUpdateViewport(stream)
             ? applyStreamViewport(stream, stream.client!, viewport)
             : Promise.resolve({ applied: false })
       )
@@ -144,8 +149,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       stream.registeredRemoteDesktopDriver = true
       const claim = () => {
-        // Unsubscribe can run while an earlier claim is settling. Never re-register a closed viewer.
-        if (!isMultiplexStreamAttached(state, stream)) {
+        if (!canUpdateViewport(stream)) {
           return false
         }
         return runtime.updateRemoteDesktopViewer(
@@ -258,7 +262,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
           if (typeof requestId !== 'number') {
-            replaySnapshotCoveredStatelessQueries(
+            replaySnapshotCoveredQueries(
               state,
               stream,
               pendingOutput,
