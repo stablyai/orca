@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { floatingWorkspaceToWorktree } from '#shared/workspace/identity/floating-workspace-worktree'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceEnabled } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import type { FloatingSessionOwnerWorkspace } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 /** The floating workspace as a session owner; null while it is off or its folder is unresolved. */
 export function useFloatingSessionOwnerWorkspace(): FloatingSessionOwnerWorkspace | null {
-  const enabled = useAppStore(selectFloatingWorkspaceEnabled)
+  const enabled = useAppStoreFields(
+    ['settings', 'floatingWorkspaceEnabledForWindow'],
+    selectFloatingWorkspaceEnabled
+  )
   const directory = useAppStoreKey('settings', (settings) => settings?.floatingTerminalCwd ?? '')
   const [resolved, setResolved] = useState<{
     directory: string
