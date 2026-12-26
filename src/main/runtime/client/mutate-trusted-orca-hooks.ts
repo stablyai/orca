@@ -148,46 +148,22 @@ async function runDurableUIUpdate(
   window.activeCount += 1
   inFlightTrustByStore.set(store, window)
   try {
-    let persisted: PersistedUIState
-    if (store.runDurableMutation) {
-      persisted = await store.runDurableMutation(() => {
-        const previousUI = store.getUI!()
-        const updates = computeUpdates(previousUI)
-        if (!updates) {
-          return { value: previousUI, persist: false }
-        }
-        store.updateUI!(updates)
-        const appliedUI = store.getUI!()
-        const keys = Object.keys(updates)
-        return {
-          value: appliedUI,
-          writtenHostIds: [],
-          rollback: () => restoreUnchangedFields(store, previousUI, appliedUI, keys),
-          rollbackOnIndeterminate: true
-        }
-      })
-    } else {
-      const previousUI = store.getUI()
+    const persisted = await store.runDurableMutation(() => {
+      const previousUI = store.getUI!()
       const updates = computeUpdates(previousUI)
       if (!updates) {
-        return previousUI
+        return { value: previousUI, persist: false }
       }
-      store.updateUI(updates)
-      const appliedUI = store.getUI()
+      store.updateUI!(updates)
+      const appliedUI = store.getUI!()
       const keys = Object.keys(updates)
-      if (store.flushPendingOrThrowAsync) {
-        try {
-          await store.flushPendingOrThrowAsync({
-            drainToStableGeneration: false,
-            trackedOnly: true
-          })
-        } catch (error) {
-          restoreUnchangedFields(store, previousUI, appliedUI, keys)
-          throw error
-        }
+      return {
+        value: appliedUI,
+        writtenHostIds: [],
+        rollback: () => restoreUnchangedFields(store, previousUI, appliedUI, keys),
+        rollbackOnIndeterminate: true
       }
-      persisted = store.getUI()
-    }
+    })
     window.baseline = persisted.trustedOrcaHooks ?? {}
     return persisted
   } finally {

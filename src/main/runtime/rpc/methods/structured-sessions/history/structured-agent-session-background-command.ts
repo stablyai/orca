@@ -13,6 +13,7 @@ export const STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS = [
     name: STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BackgroundCommandParams,
     handler: (params, ctx): { command: string | null } => {
       // Phones never receive exact commands, whatever they declare.
