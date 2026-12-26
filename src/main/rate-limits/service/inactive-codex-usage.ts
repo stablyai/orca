@@ -9,6 +9,7 @@ import { applyStalePolicy } from './service-result-policy'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   INACTIVE_FETCH_DEBOUNCE_MS,
+  STALE_THRESHOLD_MS,
   type InactiveCodexAccountInfo,
   type InactiveCodexHome
 } from './service-types'
@@ -21,6 +22,8 @@ export class InactiveCodexUsage {
   private accountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   private generation = 0
   private lastFetchAt = 0
+  /** When a switch's read last got a 429, per account: it often names no wait time. */
+  private readonly refusedAt = new Map<string, number>()
   private inFlight: { generation: number; plain: boolean; done: Promise<void> } | null = null
 
   constructor(
@@ -78,7 +81,9 @@ export class InactiveCodexUsage {
       return
     }
     const accounts = (this.accountsResolver?.() ?? []).filter(
-      (account) => !isRetryAfterActive(this.cache.get(account.id) ?? null)
+      (account) =>
+        !isRetryAfterActive(this.cache.get(account.id) ?? null) &&
+        !(plain && Date.now() - (this.refusedAt.get(account.id) ?? 0) < STALE_THRESHOLD_MS)
     )
     if (accounts.length === 0) {
       return
@@ -124,6 +129,7 @@ export class InactiveCodexUsage {
         }
         staggerNextProbe = !home.backendUsageOnly
         if ((await read) === 'rate-limited' && plain) {
+          this.refusedAt.set(account.id, Date.now())
           break
         }
       }

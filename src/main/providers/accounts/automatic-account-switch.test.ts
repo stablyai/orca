@@ -353,3 +353,34 @@ it.each([true, false])('leaves the account menu its own reading (refresh %s)', a
     rateLimits.stop()
   }
 })
+
+it('leaves a login that answered 429 alone and reads the next one', async () => {
+  const rateLimits = new RateLimitService()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  try {
+    rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+    rateLimits.setInactiveCodexAccountsResolver(() =>
+      ['b', 'c'].map((id) => ({
+        id,
+        readingAccount: { accountId: id, runtime: 'host', wslDistro: null },
+        resolveHome: () => ({ kind: 'ready', managedHomePath: id })
+      }))
+    )
+    const { makeReading } = await import('./automatic-switch.test-fixture')
+    vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => ({
+      ...makeReading('codex', options!.readingAccount!.accountId!, { updatedAt: Date.now() }),
+      status: 'error',
+      error: 'limited',
+      usageMetadata: { failureKind: 'rate-limited' }
+    }))
+    for (let pass = 0; pass < 3; pass++) {
+      await rateLimits.readOtherAccounts('codex')
+      vi.setSystemTime(Date.now() + 5 * 60_000)
+    }
+    const read = vi.mocked(fetchCodexRateLimits).mock.calls.map(([o]) => o!.codexHomePath)
+    expect(read).toEqual(['b', 'c'])
+  } finally {
+    vi.useRealTimers()
+    rateLimits.stop()
+  }
+})
