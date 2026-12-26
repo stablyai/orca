@@ -153,11 +153,8 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       Object.assign(ctx.result, savedResumeResult(ctx.resumeAdmission))
     }
     const outcome = await adapter.commit()
-    if (
-      outcome.kind === 'registration-exited' ||
-      ctx.result.isReattach ||
-      resumeSpawnRefusal(ctx.resumeAdmission)
-    ) {
+    const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
+    if (outcome.kind === 'registration-exited' || ctx.result.isReattach || refusal) {
       ctx.movedResumeClaim?.settleFailure(false)
     } else {
       ctx.movedResumeClaim?.bind(ctx.result.id)
@@ -166,7 +163,6 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
       outcome.kind === 'committed' ||
       (outcome.kind === 'registration-exited' && adapter.drainsExitedStart)
     ) {
-      const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
       forgetRefusedResume(facts.savedResumePaneKey ?? null, refusal)
       if (
         args.worktreeId &&
