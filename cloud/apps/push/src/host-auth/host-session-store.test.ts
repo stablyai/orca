@@ -8,7 +8,7 @@ afterEach(cleanupDurablePushFixtures)
 const DAY_MS = 24 * 60 * 60_000
 const UNKNOWN = { ok: false, reason: 'unknown_session' }
 
-it('rejects a replaced session at once here and within a minute on other instances', async () => {
+it('rejects a replaced session at once here and within five minutes on other instances', async () => {
   const { db, clock, advance } = await fixture()
   const here = new PushHostSessionStore(db, clock)
   const elsewhere = new PushHostSessionStore(db, clock)
@@ -25,7 +25,7 @@ it('rejects a replaced session at once here and within a minute on other instanc
   expect(here.resolveCached(other.sessionToken)).toMatchObject({ hostFingerprint: 'other-host' })
   expect(await here.resolve(replacement.sessionToken)).toMatchObject({ hostFingerprint: 'host' })
 
-  advance(59_999)
+  advance(299_999)
   expect(await elsewhere.resolve(old.sessionToken)).toMatchObject({ ok: true })
   advance(1)
   expect(elsewhere.resolveCached(old.sessionToken)).toBeNull()

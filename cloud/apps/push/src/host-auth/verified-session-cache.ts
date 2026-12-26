@@ -1,7 +1,7 @@
 export type VerifiedSession = { ok: true; hostFingerprint: string; expiresAt: number }
 
 // Upper bound on how long another gateway instance can accept a replaced session.
-export const SESSION_CACHE_TTL_MS = 60_000
+export const SESSION_CACHE_TTL_MS = 5 * 60_000
 export const SESSION_CACHE_MAX_ENTRIES = 10_000
 
 type Entry = { session: VerifiedSession; cachedUntil: number }
