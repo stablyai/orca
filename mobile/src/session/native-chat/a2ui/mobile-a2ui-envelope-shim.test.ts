@@ -78,6 +78,36 @@ describe('mobile a2ui envelope shim', () => {
     })
   })
 
+  it('carries theme and sendDataModel through the create-split when present', () => {
+    const themed: A2uiWireMessage = {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'themed',
+        catalogId: V1_CATALOG_ID,
+        theme: { primaryColor: '#FF0000' },
+        sendDataModel: true,
+        components: [{ id: 'root', component: 'Text', text: 'hi' }],
+        dataModel: { note: 'x' }
+      }
+    }
+    const shimmed = mobileA2uiEnvelopeShim(themed)
+    expect(shimmed).toHaveLength(3)
+    expect(shimmed[0]).toEqual({
+      version: 'v0.9',
+      createSurface: {
+        surfaceId: 'themed',
+        catalogId: V0_9_CATALOG_ID,
+        theme: { primaryColor: '#FF0000' },
+        sendDataModel: true
+      }
+    })
+    // Spread-when-defined: an absent pair leaves no undefined keys on the bare split.
+    expect(Object.keys(mobileA2uiEnvelopeShim(ORDER_SURFACE)[0].createSurface ?? {})).toEqual([
+      'surfaceId',
+      'catalogId'
+    ])
+  })
+
   it('passes updateComponents through, rewriting only the version', () => {
     const update: A2uiWireMessage = {
       version: '1.0',

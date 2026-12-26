@@ -5,7 +5,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MobileMarkdown } from '../../../components/markdown/MobileMarkdown'
 import type { A2uiWireMessage } from '../../../../../src/shared/native-chat/a2ui/native-chat-a2ui-schemas'
-import { getMobileA2uiEngine } from './mobile-a2ui-engine-registry'
+import { getMobileA2uiEngine, releaseMobileA2uiSession } from './mobile-a2ui-engine-registry'
 import { isMobileA2uiLanguage } from './mobile-a2ui-language'
 import { mobileA2uiEnvelopeShim } from './mobile-a2ui-envelope-shim'
 import { MobileNativeChatA2uiContext } from './mobile-native-chat-a2ui-context'
@@ -260,6 +260,29 @@ describe('mobile a2ui surface host', () => {
     const first = getMobileA2uiEngine('engine-alpha', () => {})
     expect(getMobileA2uiEngine('engine-alpha', () => {})).toBe(first)
     expect(getMobileA2uiEngine('engine-beta', () => {})).not.toBe(first)
+  })
+
+  it('releases the session on screen pop and rebuilds the surface on reopen', () => {
+    const gate: Gate = { sessionId: 'pop-release-session' }
+    const first = chatTree(REMOUNT_SOURCE, gate)
+    expect(rendersText(first, 'still here')).toBe(true)
+    const original = getMobileA2uiEngine('pop-release-session', () => {})
+    expect(original.getSnapshot().surfaceIds).toContain('remount_surface')
+
+    // The session screen's unmount: the overlay's release effect fires on pop and on session switch.
+    act(() => first.unmount())
+    releaseMobileA2uiSession('pop-release-session')
+
+    expect(getMobileA2uiEngine('pop-release-session', () => {})).not.toBe(original)
+    expect(original.getSnapshot().surfaceIds).toEqual([])
+
+    const second = chatTree(REMOUNT_SOURCE, gate)
+    expect(rendersText(second, 'still here')).toBe(true)
+    expect(
+      getMobileA2uiEngine('pop-release-session', () => {})
+        .getErrors()
+        .some((error) => /already exists/.test(error.message))
+    ).toBe(false)
   })
 
   it('sends the button action envelope through sendAction', () => {
