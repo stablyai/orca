@@ -33,3 +33,10 @@ export function formatRepoRefs(result: RuntimeRepoSearchRefs): string {
   const text = result.refs.map((ref) => labels.get(ref) ?? ref).join('\n')
   return result.truncated ? `${text}\n\ntruncated: yes` : text
 }
+
+export function formatProjectGroupList(result: { groups: Record<string, unknown>[] }): string {
+  if (result.groups.length === 0) {
+    return 'No project groups found.'
+  }
+  return result.groups.map((group) => `${String(group.id)}  ${String(group.name)}`).join('\n')
+}
