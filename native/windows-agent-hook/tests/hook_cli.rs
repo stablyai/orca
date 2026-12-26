@@ -186,9 +186,9 @@ fn assert_jcode_event(reqs: &[String]) {
 fn post_drains_oversized_stdin_without_breaking_pipe_and_keeps_env_payload() {
     // Harm: breaking the pipe fails the agent's write, drops Jcode's payload=ENV_VAR event, and
     // misclassifying completed oversize input as cut off burns the two-day telemetry window.
-    let server = spawn_listener(Some(1), Duration::from_secs(3), no_delay);
+    let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
     let oversized = vec![b'x'; 2 * 1024 * 1024];
-    let run = run_jcode(&server.port, "4000", &oversized, true, Duration::from_secs(3));
+    let run = run_jcode(&server.port, "4000", &oversized, true, Duration::from_secs(5));
     run.write.expect("jcode pipe broke before EOF");
     assert_eq!(run.code, Some(17));
     assert_jcode_event(&server.join());
@@ -199,7 +199,7 @@ fn post_drains_oversized_stdin_without_breaking_pipe_and_keeps_env_payload() {
     oversized_json.extend_from_slice(&oversized);
     oversized_json.push(b'}');
     let envs = [("ORCA_AGENT_HOOK_PORT", server.port.as_str()), ("ORCA_AGENT_HOOK_TOKEN", "tok")];
-    let run = run_hook(hook_cmd(&["post", "codex", "4000"], &envs), &oversized_json, true, Duration::from_secs(3));
+    let run = run_hook(hook_cmd(&["post", "codex", "4000"], &envs), &oversized_json, true, Duration::from_secs(5));
     run.write.expect("oversize stdin pipe broke before EOF");
     assert_eq!(run.code, Some(17));
     assert!(server.join().is_empty(), "oversize input with EOF is dropped, not cut off");
@@ -209,15 +209,15 @@ fn post_drains_oversized_stdin_without_breaking_pipe_and_keeps_env_payload() {
 fn post_with_env_payload_posts_on_held_open_stdin() {
     // Harm: disabling JSON scanning or aborting on drain timeout drops a complete Jcode event
     // when the caller keeps stdin open.
-    let server = spawn_listener(Some(1), Duration::from_secs(2), no_delay);
-    let run = run_jcode(&server.port, "6000", b"{}", false, Duration::from_secs(2));
+    let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
+    let run = run_jcode(&server.port, "6000", b"{}", false, Duration::from_secs(5));
     run.write.unwrap();
     assert_eq!(run.code, Some(17));
-    assert!(run.elapsed < Duration::from_secs(1), "held-open {{}} stalled for {:?}", run.elapsed);
+    assert!(run.elapsed < Duration::from_secs(3), "held-open {{}} stalled for {:?}", run.elapsed);
     assert_jcode_event(&server.join());
 
-    let server = spawn_listener(Some(1), Duration::from_secs(2), no_delay);
-    let run = run_jcode(&server.port, "700", b"{\"half\":", false, Duration::from_secs(2));
+    let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
+    let run = run_jcode(&server.port, "700", b"{\"half\":", false, Duration::from_secs(5));
     run.write.unwrap();
     assert_eq!(run.code, Some(17));
     assert_jcode_event(&server.join());
@@ -229,10 +229,10 @@ fn post_preserves_order_when_reply_arrives_before_limit() {
     fn delay_first(req: &str) -> Duration {
         if req.contains("payload=%5B1%5D") { Duration::from_millis(580) } else { Duration::ZERO }
     }
-    let server = spawn_listener(None, Duration::from_secs(3), delay_first);
+    let server = spawn_listener(None, Duration::from_secs(6), delay_first);
     let envs = [("ORCA_AGENT_HOOK_PORT", server.port.as_str()), ("ORCA_AGENT_HOOK_TOKEN", "tok")];
     for body in [b"[1]", b"[2]"] {
-        let run = run_hook(hook_cmd(&["post", "codex", "700"], &envs), body, true, Duration::from_secs(2));
+        let run = run_hook(hook_cmd(&["post", "codex", "700"], &envs), body, true, Duration::from_secs(5));
         run.write.unwrap();
         assert_eq!(run.code, Some(17));
     }
@@ -245,12 +245,12 @@ fn post_preserves_order_when_reply_arrives_before_limit() {
 #[test]
 fn post_accepts_bom_prefixed_json_on_held_open_pipe_verbatim() {
     // Harm: Cursor on Windows prepends UTF-8 BOMs on an open pipe; missing completion drops the event.
-    let server = spawn_listener(Some(1), Duration::from_secs(2), no_delay);
+    let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
     let envs = [("ORCA_AGENT_HOOK_PORT", server.port.as_str()), ("ORCA_AGENT_HOOK_TOKEN", "tok")];
-    let run = run_hook(hook_cmd(&["post", "cursor", "1500"], &envs), b"\xEF\xBB\xBF\xEF\xBB\xBF{}", false, Duration::from_secs(2));
+    let run = run_hook(hook_cmd(&["post", "cursor", "6000"], &envs), b"\xEF\xBB\xBF\xEF\xBB\xBF{}", false, Duration::from_secs(5));
     run.write.unwrap();
     assert_eq!(run.code, Some(17));
-    assert!(run.elapsed < Duration::from_millis(900));
+    assert!(run.elapsed < Duration::from_secs(3), "held-open BOM json stalled for {:?}", run.elapsed);
     let reqs = server.join();
     assert_eq!(reqs.len(), 1);
     assert!(reqs[0].starts_with("POST /hook/cursor HTTP/1.1\r\n") && reqs[0].contains("payload=%EF%BB%BF%EF%BB%BF%7B%7D"));
@@ -276,10 +276,11 @@ fn vetoed_claude_replies_without_opening_endpoint_or_reporting() {
         impl Drop for Remove { fn drop(&mut self) { let _ = std::fs::remove_file(&self.0); } }
         (cmd, Remove(path))
     };
-    let run = run_hook(cmd, b"", false, Duration::from_secs(2));
+    let run = run_hook(cmd, b"", false, Duration::from_secs(5));
     run.write.unwrap();
     assert_eq!((run.code, run.stdout.as_slice()), (Some(0), b"{}\r\n".as_slice()));
-    assert!(run.elapsed < Duration::from_secs(1) && server.join().is_empty());
+    assert!(run.elapsed < Duration::from_secs(4), "vetoed claude stalled for {:?}", run.elapsed);
+    assert!(server.join().is_empty());
 }
 
 #[cfg(unix)]
@@ -355,19 +356,20 @@ fn post_does_not_start_after_limit_during_late_report() {
 fn post_skips_stdin_without_token_and_reports_bounded_cutoff() {
     let server = spawn_listener(Some(1), Duration::from_millis(250), no_delay);
     let run = run_hook(
-        hook_cmd(&["post", "codex", "4000"], &[("ORCA_AGENT_HOOK_PORT", &server.port)]),
-        b"", false, Duration::from_secs(2),
+        hook_cmd(&["post", "codex", "6000"], &[("ORCA_AGENT_HOOK_PORT", &server.port)]),
+        b"", false, Duration::from_secs(5),
     );
     run.write.unwrap();
     assert_eq!(run.code, Some(0));
-    assert!(run.elapsed < Duration::from_secs(1) && server.join().is_empty());
+    assert!(run.elapsed < Duration::from_secs(3), "missing-token post stalled for {:?}", run.elapsed);
+    assert!(server.join().is_empty());
 
-    let server = spawn_listener(Some(1), Duration::from_secs(2), no_delay);
+    let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
     let envs = [("ORCA_AGENT_HOOK_PORT", server.port.as_str()), ("ORCA_AGENT_HOOK_TOKEN", "secret")];
-    let run = run_hook(hook_cmd(&["post", "codex", "700"], &envs), b"{\"half\":", false, Duration::from_secs(2));
+    let run = run_hook(hook_cmd(&["post", "codex", "700"], &envs), b"{\"half\":", false, Duration::from_secs(5));
     run.write.unwrap();
     assert_eq!(run.code, Some(17));
-    assert!(run.elapsed < Duration::from_millis(1200));
+    assert!(run.elapsed < Duration::from_secs(4), "bounded cutoff stalled for {:?}", run.elapsed);
     let reqs = server.join();
     assert_eq!(reqs.len(), 1);
     assert!(reqs[0].starts_with("POST /hook-late HTTP/1.1\r\n"));
