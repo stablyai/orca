@@ -40,6 +40,7 @@ export async function createFolderWorkspace(
     repo,
     settings: store.getSettings(),
     requestedName: args.branchNameOverride || displayNameRequest.value || args.name,
+    branchNameOverride: args.branchNameOverride,
     baseBranch: args.baseBranch,
     memberBaseBranches: args.memberBaseBranches,
     selectedGitMemberIds: args.selectedGitMemberIds,
