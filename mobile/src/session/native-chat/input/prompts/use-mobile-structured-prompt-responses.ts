@@ -43,7 +43,7 @@ export function useMobileStructuredPromptResponses(args: {
     send: ReturnType<typeof useMobileStructuredSendWithOutcome>
     append: MobileComposerWriter | undefined
   }
-  /** Null where steering would cancel the turn's other work. */
+  /** Null where steering would, or on an older host might, cancel the turn's other work. */
   sendFollowUp?: NativeChatSendFollowUp | null
 }): {
   respondPermission: (optionId: string, words?: string) => Promise<boolean>
