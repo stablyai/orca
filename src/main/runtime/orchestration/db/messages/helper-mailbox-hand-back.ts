@@ -11,12 +11,14 @@ export type MailHandBack = { mailbox: string; messageIds: string[]; types: strin
 export const HELPER_MAIL_HAND_BACK_SQL = `SELECT id, type FROM messages
   WHERE +run_id = ? AND to_handle = ? AND (
     (read = 0 AND delivery_contract = 'current_delivery'
-      AND type IN ('worker_done', 'escalation', 'status'))
+      AND (type IN ('worker_done', 'escalation', 'status')
+        OR (type = 'question' AND NOT EXISTS (
+          SELECT 1 FROM question_threads q WHERE q.message_id = messages.id))))
     OR EXISTS (
       SELECT 1 FROM question_threads q
       WHERE q.message_id = messages.id AND q.run_id = messages.run_id AND q.status = 'pending'))`
 
-/** Transfer unread reports and unanswered helper questions, including read ones, to the settled creator's Run. */
+/** Transfer unread reports, unread unthreaded send questions, and unanswered helper questions (including read ones) to the settled creator's Run. */
 export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): void {
   // Every settlement runs this; fetch only the needed Run id.
   const runId = db.db
@@ -74,7 +76,9 @@ export const COMMITTED_HAND_BACK_TYPES_SQL = `SELECT DISTINCT m.type
   FROM json_each(?1) AS transferred CROSS JOIN messages m ON m.id = transferred.value
   WHERE m.to_handle = ?2 AND m.read = 0 AND m.delivery_contract = 'current_delivery'
     AND (m.type <> 'question' OR EXISTS (
-      SELECT 1 FROM question_threads q WHERE q.message_id = m.id AND q.status = 'pending'))`
+      SELECT 1 FROM question_threads q WHERE q.message_id = m.id AND q.status = 'pending')
+      OR NOT EXISTS (
+      SELECT 1 FROM question_threads q WHERE q.message_id = m.id))`
 
 /** The types of handed-back rows the Run still owes attention to, read after the settlement. */
 export function committedHandBackTypes(db: OrchestrationDb, handBack: MailHandBack): string[] {
@@ -94,8 +98,10 @@ export function handBackReplayTargets(db: OrchestrationDb, dispatchId: string) {
          AND EXISTS (SELECT 1 FROM dispatch_contexts AS h
            WHERE h.creator_dispatch_id = d.id AND +h.run_id = d.run_id)
          AND (m.type IN ('worker_done', 'escalation', 'status') OR (m.type = 'question'
-           AND m.id IN (SELECT message_id FROM question_threads
-             WHERE run_id = d.run_id AND status = 'pending')))`
+           AND (m.id IN (SELECT message_id FROM question_threads
+             WHERE run_id = d.run_id AND status = 'pending')
+             OR m.id NOT IN (SELECT message_id FROM question_threads
+             WHERE run_id = d.run_id))))`
     )
     .all(dispatchId)
     .map((row) => ({ to: String(row.mailbox), type: String(row.type) }))
