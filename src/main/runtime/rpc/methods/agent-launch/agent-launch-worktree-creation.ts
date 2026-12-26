@@ -5,7 +5,7 @@ import type { RuntimeTerminalCreate } from '../../../../../shared/terminal/runti
 import { callerLaunchSource } from '../../../../agent-launch/agent-started-telemetry'
 import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/creation/cli-workspace-provenance'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { CreateWorktreeResult } from '../../../../../shared/worktree/create-types'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import type { WorkspaceCreationsPart } from '../../../workspaces/creation/workspace-creations-part'
 import {
   finishAutomationWorkspaceProvenanceRequest,
