@@ -30,7 +30,9 @@ it('answers a create refused for a Windows-only agent with its reason, not an un
     'create-worktree',
     trackTerminalSpawnDispatch()
   )
-  const answer = agentLaunchReplayAnswer(new AgentLaunchExecutionError(refused, code), {} as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a closed tab's answer reads the context.
+  const context = {} as never
+  const answer = agentLaunchReplayAnswer(new AgentLaunchExecutionError(refused, code), context)
 
   expect(mapRuntimeError('1', { runtimeId: 'host' }, answer)).toMatchObject({
     error: { code: 'agent_unconfigured', message: 'claude is installed only on Windows' }
