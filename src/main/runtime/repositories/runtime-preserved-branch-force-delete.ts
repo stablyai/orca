@@ -93,7 +93,7 @@ export async function forceDeletePreservedBranch(
   const [{ forceDeleteLocalBranch }, { cleanupUnusedWorktreePushTargetRemote }] = await Promise.all(
     [
       import('../../git/worktrees/removal/worktree-branch-removal'),
-      import('../../ipc/worktrees/worktree-remote')
+      import('../../git/remotes/worktree-push-target-reconciliation')
     ]
   )
   const isPending = () =>
