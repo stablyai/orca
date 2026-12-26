@@ -55,10 +55,14 @@ it('hides history before a remote /clear when the host clock is ahead', () => {
   expect(visibleIds([...history, row('new', SENT_AT + 61_000)], markers)).toEqual(['new'])
 })
 
-it('keeps a remote /clear boundary when a later /clear finds no transcript', () => {
+it('keeps a remote /clear boundary when later ones find no transcript', () => {
   const history = [row('old', 1_000)]
-  clear('reload', remote(history))
-  const markers = clear('reload', remote([]))
+  let markers = clear('reload', remote(history))
+  const first = markers[0]
+  // Enough to drop the first marker from the bounded list.
+  while (markers.includes(first)) {
+    markers = clear('reload', remote([]))
+  }
   expect(visibleIds([...history, row('new', 2_000)], markers)).toEqual(['new'])
 })
 

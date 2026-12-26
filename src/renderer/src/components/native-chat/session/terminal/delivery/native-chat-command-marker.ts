@@ -55,14 +55,15 @@ export function appendCommandMarkerCache(
   const sentAt = Date.now()
   commandMarkerCounter += 1
   const key = commandMarkerScopeKey(scope)
+  const earlier = commandMarkerCache.get(key) ?? []
   // Cache feedback across native/TUI remounts because slash commands create no transcript turn.
   const next = [
-    ...(commandMarkerCache.get(key) ?? []),
+    ...earlier,
     {
       id: `${sentAt}-${commandMarkerCounter}`,
       command,
       sentAt,
-      clearsThrough: isClearCommand(command) ? clearBoundary(transcript, sentAt) : null,
+      clearsThrough: isClearCommand(command) ? clearBoundary(transcript, sentAt, earlier) : null,
       ...(output === undefined ? {} : { output })
     }
   ].slice(-COMMAND_MARKER_LIMIT)
@@ -77,16 +78,22 @@ function isClearCommand(command: string): boolean {
 
 function clearBoundary(
   { messages, readPhase, remote }: NativeChatCommandMarkerTranscript,
-  sentAt: number
+  sentAt: number,
+  earlier: readonly NativeChatCommandMarker[]
 ): number | null {
   if (!remote) {
     return sentAt
   }
   // Until the read settles, rows may be missing, so send time is the only bound that covers them.
   let latest = readPhase === 'ready' ? null : sentAt
-  for (const { timestamp } of messages) {
-    if (timestamp !== null && (latest === null || timestamp > latest)) {
-      latest = timestamp
+  // Earlier boundaries carry over, since the marker limit drops the markers that set them.
+  const boundaries = [
+    ...messages.map((message) => message.timestamp),
+    ...earlier.map((marker) => marker.clearsThrough)
+  ]
+  for (const boundary of boundaries) {
+    if (boundary !== null && (latest === null || boundary > latest)) {
+      latest = boundary
     }
   }
   return latest
