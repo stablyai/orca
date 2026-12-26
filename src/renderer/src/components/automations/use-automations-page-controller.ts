@@ -21,9 +21,12 @@ import { useAutomationRunsDashboard } from './runs/use-automation-runs-dashboard
 import { createAutomationsPageNavigation } from './automations-page-navigation'
 import { useAutomationsPageBotFilterRequest } from './use-automations-page-bot-filter-request'
 
-export function useAutomationsPageController() {
+export function useAutomationsPageController({
+  processPendingNavigation = true,
+  enableContextualTour = true
+}: { processPendingNavigation?: boolean; enableContextualTour?: boolean } = {}) {
   const store = useAutomationsPageStoreState()
-  const local = useAutomationsPageLocalState(store)
+  const local = useAutomationsPageLocalState(store, { enableContextualTour })
   const list = useAutomationsPageListState({ store, local })
   const destination = useAutomationsPageDestinationState({ store, local, list })
   const runsDashboard = useAutomationRunsDashboard({
@@ -46,7 +49,7 @@ export function useAutomationsPageController() {
     list,
     draftRepos: destinationForm.dialogRepos
   })
-  const runPage = useAutomationRunPageState({ store, local, list, setup })
+  const runPage = useAutomationRunPageState({ store, local, list, setup, processPendingNavigation })
   const presentation = useAutomationsPagePresentationState({
     store,
     local,
@@ -58,7 +61,8 @@ export function useAutomationsPageController() {
     store,
     local,
     list,
-    destination
+    destination,
+    processPendingNavigation
   })
   const draftEffects = useAutomationDraftEffects({
     local,

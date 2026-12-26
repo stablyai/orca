@@ -31101,6 +31101,17 @@
       "replaceDetails": "This replaces the automation’s name, prompt, schedule and grace period.",
       "discardNamed": "Changes to “{{name}}” will be lost.",
       "discardDetails": "Closing the editor will delete this draft."
+    },
+    "sidebar": {
+      "empty": "No local automations yet.",
+      "loading": "Loading automations…",
+      "loadFailed": "Couldn't load automations.",
+      "retry": "Retry",
+      "oneHost": "Showing {{host}} only.",
+      "allHosts": "All hosts",
+      "pause": "Pause automation",
+      "resume": "Resume automation",
+      "hostLoadFailed": "Unable to load automations from {{host}}."
     }
   },
   "codeHost": {
