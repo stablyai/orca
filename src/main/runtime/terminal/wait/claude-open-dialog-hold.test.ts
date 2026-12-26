@@ -14,6 +14,19 @@ const DIALOG = [
   '    3. Type something else',
   '  ↑/↓ to navigate · enter to select · esc to cancel'
 ]
+// Captured at a phone-width pane (53 columns): the footer wraps and the cursor
+// sits in the free-text row, so no single row matches the footer.
+const DIALOG_WRAPPED_FOOTER = [
+  '  Ask · Color',
+  '  Which color do you prefer?',
+  '  ❯ 1. Red',
+  '       A warm, bold color often tied to energy and passion.',
+  '    2. Blue',
+  '       A cool, calm color often tied to trust and stability.',
+  '  ❯ 4. Type something else',
+  '  enter to submit · ctrl+g to edit in Vim · esc to',
+  '  cancel'
+]
 const COMPOSER = ['─'.repeat(40), '❯ ', '─'.repeat(40)]
 
 function hold(
@@ -51,5 +64,11 @@ describe('isClaudeDialogHoldingPane', () => {
   it('reads a question box only when its keyboard footer is the last painted line', () => {
     expect(showsClaudeQuestion(DIALOG)).toBe(true)
     expect(showsClaudeQuestion([...DIALOG, ...COMPOSER])).toBe(false)
+  })
+
+  it('holds a phone-width dialog whose wrapped footer hides the per-row match', () => {
+    expect(hold(1, DIALOG_WRAPPED_FOOTER)).toBe(true)
+    // showsClaudeQuestion keeps its single-row read: out of scope for this fix.
+    expect(showsClaudeQuestion(DIALOG_WRAPPED_FOOTER)).toBe(false)
   })
 })

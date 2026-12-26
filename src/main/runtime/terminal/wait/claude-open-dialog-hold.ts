@@ -55,7 +55,11 @@ function dialogRegion(lines: readonly string[]): readonly string[] {
 
 export function showsClaudeDialog(lines: readonly string[]): boolean {
   const region = dialogRegion(lines)
-  return region.some((line) => CLAUDE_DIALOG_FOOTER_RE.test(line)) || hasCursoredOptionList(region)
+  const wrappedFooter = region.slice(-3).join(' ').replace(/\s+/g, ' ')
+  return (
+    [...region, wrappedFooter].some((line) => CLAUDE_DIALOG_FOOTER_RE.test(line)) ||
+    hasCursoredOptionList(region)
+  )
 }
 
 /** Without a hook, require both the active option list and the question's keyboard footer. */
