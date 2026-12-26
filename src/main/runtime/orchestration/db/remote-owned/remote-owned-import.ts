@@ -21,6 +21,7 @@ import {
   recordRemoteDispatchState
 } from './remote-dispatch-records'
 import { recordRemoteDispatchProgress } from './remote-dispatch-progress'
+import { importedWorkerSettings } from './imported-worker-settings'
 import { ANSWERED_HERE } from './remote-start-answer'
 import { adoptRemoteAttempt, currentRemoteAttempt } from './remote-placements'
 import { noteRemoteRunLinkPeerRun } from './remote-placement-hold'
@@ -218,6 +219,7 @@ function importWorkerMail(
     threadId: mail.message.threadId ?? undefined,
     replyTo: mail.message.replyTo ?? undefined,
     payload: mail.message.payload ?? undefined,
+    workerSettings: importedWorkerSettings(mail),
     runId: link.run_id
   })
   if (mail.dispatchId && mail.taskId) {

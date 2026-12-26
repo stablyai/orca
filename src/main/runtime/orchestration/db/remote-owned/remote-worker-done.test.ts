@@ -72,7 +72,10 @@ describe('worker_done from a worker on a paired server', () => {
       type: 'worker_done',
       payload: JSON.stringify({ ...payload, outcome: 'succeeded' }),
       runId: peerRunId,
-      workerSettings: { runtime: { source: 'admitted', effort: 'medium' } },
+      workerSettings: {
+        configured: { model: 'opus', effort: 'high' },
+        runtime: { source: 'admitted', effort: 'medium' }
+      },
       senderDispatchId: dispatchId
     })
     expect(sent.payload).toContain('workerSettings')
@@ -142,5 +145,23 @@ describe('worker_done from a worker on a paired server', () => {
     expect(
       deliverWorkerDone(dispatchId, { taskId: 'task_nowhere', dispatchId }).result
     ).toMatchObject({ action: 'rejected', code: 'unknown_task' })
+  })
+
+  it("keeps the settings the worker's own server stamped on its report", () => {
+    const dispatchId = startOnServer(TASK, 'term_worker')
+    recordRemoteStart(home, {
+      conversationId: link.conversation_id,
+      taskId: TASK,
+      dispatchId,
+      requestKey: KEY,
+      peerRunId
+    })
+    const { result, message } = deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
+    expect(JSON.parse(message.payload!).workerSettings).toEqual({
+      configured: { model: 'opus', effort: 'high' },
+      runtime: { source: 'admitted', effort: 'medium' }
+    })
+    expect(result).toEqual({ action: 'ignored' })
+    expect(message).toMatchObject({ type: 'worker_done', subject: 'done', body: 'report' })
   })
 })
