@@ -12,6 +12,7 @@ import { blankMarkdown } from '../../../shared/markdown/blank-markdown'
 import { deliverTurn } from './bot-group-delivery'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import type { GroupTurnOperation } from './bot-group-turn-operation'
 
 /** A finished member turn's reply: whole, as mentions read it, and as saved for room history. */
 type GroupMemberReply = { full: string; text: string }
@@ -129,26 +130,42 @@ export async function handOffGroupMentions(
   }
 }
 
-/** Records that a member's turn sent peer request `messageId` to `botId`; a send from no room turn has none. */
+/** Records that a member's turn sent a peer request to `botId`; a send from no room turn has none. */
 export function noteGroupTurnMailed(
   groups: BotGroupRuntime,
-  operationId: string | undefined,
-  botId: string,
-  messageId: string
+  sent: GroupTurnOperation | null | undefined,
+  botId: string
 ): void {
-  const message = operationId ? groups.store.operationMessage(operationId) : null
-  if (!operationId || !message) {
+  const message = sent ? groups.store.operationMessage(sent.operationId) : null
+  if (!sent || !message) {
     return
   }
-  groups.store.bindPeerMail(messageId, operationId)
+  const { operationId, wokenOperationId } = sent
+  const adding = (botIds: string[] = []) => (botIds.includes(botId) ? botIds : [...botIds, botId])
   groups.store.update({
     ...message,
-    turns: message.turns.map((turn) =>
-      turn.operationId === operationId && !turn.mailed?.includes(botId)
-        ? { ...turn, mailed: [...(turn.mailed ?? []), botId] }
-        : turn
-    )
+    turns: message.turns.map((turn) => {
+      if (turn.operationId !== operationId) {
+        return turn
+      }
+      if (!wokenOperationId) {
+        return { ...turn, mailed: adding(turn.mailed) }
+      }
+      const { wokenMailed } = turn
+      const botIds = adding(wokenMailed?.[wokenOperationId])
+      return { ...turn, wokenMailed: { ...wokenMailed, [wokenOperationId]: botIds } }
+    })
   })
+}
+
+/** Whom a turn that no send opened mailed. */
+export function wokenGroupTurnMailed(
+  groups: BotGroupRuntime,
+  { operationId, wokenOperationId }: GroupTurnOperation
+): string[] | undefined {
+  const turns = groups.store.operationMessage(operationId)?.turns
+  const turn = turns?.find((candidate) => candidate.operationId === operationId)
+  return wokenOperationId ? turn?.wokenMailed?.[wokenOperationId] : undefined
 }
 
 function markHandedOff(

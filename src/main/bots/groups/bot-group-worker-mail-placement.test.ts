@@ -118,7 +118,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     if (admitted.kind !== 'sent') {
       throw new Error('Question not admitted')
     }
-    groups.noteMailed(operationId, 'writer', admitted.message.id)
+    groups.noteMailed({ operationId }, 'writer', admitted.message.id)
     return admitted.message
   }
   const answer = (question: MessageRow) =>

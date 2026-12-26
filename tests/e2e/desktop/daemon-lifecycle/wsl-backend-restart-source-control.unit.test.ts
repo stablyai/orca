@@ -32,7 +32,7 @@ vi.mock('electron', () => ({
     removeAllListeners: s.noop
   }
 }))
-vi.mock('../../../../src/main/ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
+vi.mock('../../../../src/main/filesystem/watcher-process/parcel-watcher-process', () => ({
   disposeWatcherProcessAndWait: async () => {}
 }))
 vi.mock('../../../../src/main/wsl/execution/wsl-exe-process', async (orig) => ({
@@ -48,7 +48,7 @@ vi.mock('../../../../src/main/wsl/discovery/wsl-installation', () => ({
 vi.mock('../../../../src/main/wsl/discovery/wsl-distro-registration-check', () => ({
   isWslDistroKnownUnregistered: async () => false
 }))
-vi.mock('../../../../src/main/ipc/worktrees/removal/registered-worktree-roots-cache', () => ({
+vi.mock('../../../../src/main/workspaces/authorized-roots/registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: async (p: string) => p
 }))
 vi.mock('../../../../src/main/git/source-control/status/status-read', () => ({
