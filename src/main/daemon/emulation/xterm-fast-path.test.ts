@@ -1,14 +1,11 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { Terminal } from '@xterm/headless'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { resolveTypecheckBunExecutable } from '../../../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { activateOrcaTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
-import { enablePlainOutputFastPath } from './plain-output-fast-path'
 
 type Cell = {
   content: number
@@ -42,30 +39,22 @@ function coreOf(terminal: Terminal): Core {
 
 const nodeRequire = createRequire(import.meta.url)
 let bundleDir = ''
-let TypedSourceTerminal: typeof Terminal
+let FastTerminal: typeof Terminal
 
-// Compiled by Bun, as in the AOT builds; the test runner cannot compile xterm's decorators.
+// The switch covers a whole copy of xterm, so the fast terminals need their own.
 beforeAll(() => {
-  bundleDir = mkdtempSync(join(tmpdir(), 'orca-xterm-typed-source-'))
-  const packageDir = dirname(nodeRequire.resolve('@xterm/headless/package.json'))
+  bundleDir = mkdtempSync(join(tmpdir(), 'orca-xterm-fast-path-'))
   const bundle = join(bundleDir, 'xterm.cjs')
-  const bun = resolveTypecheckBunExecutable(process.cwd())
-  execFileSync(bun ?? 'bun', [
-    'build',
-    join(packageDir, 'source/index.ts'),
-    '--target=node',
-    '--format=cjs',
-    '--outfile',
-    bundle
-  ])
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bundle exports the package's own API.
-  TypedSourceTerminal = (nodeRequire(bundle) as { Terminal: typeof Terminal }).Terminal
+  copyFileSync(nodeRequire.resolve('@xterm/headless'), bundle)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy of the package's own bundle.
+  FastTerminal = (nodeRequire(bundle) as { Terminal: typeof Terminal }).Terminal
 })
 
+beforeEach(() => FastTerminal.setFastPath(true))
 afterAll(() => rmSync(bundleDir, { recursive: true, force: true }))
 
 function createTerminal(cols: number, rows: number, fast: boolean): Terminal {
-  const terminal = new (fast ? TypedSourceTerminal : Terminal)({
+  const terminal = new (fast ? FastTerminal : Terminal)({
     cols,
     rows,
     scrollback: 30,
@@ -74,9 +63,6 @@ function createTerminal(cols: number, rows: number, fast: boolean): Terminal {
   })
   terminal.loadAddon(new Unicode11Addon())
   activateOrcaTerminalUnicodeProvider(terminal)
-  if (fast) {
-    expect(enablePlainOutputFastPath(terminal)).toBe(true)
-  }
   return terminal
 }
 
@@ -120,11 +106,13 @@ type Resize = { cols: number; rows: number }
 function expectSameScreen(
   cols: number,
   rows: number,
-  writes: readonly (string | Uint8Array | Resize)[]
+  writes: readonly (string | Uint8Array | Resize)[],
+  isFastFor: (write: number) => boolean = () => true
 ) {
   const slow = createTerminal(cols, rows, false)
   const fast = createTerminal(cols, rows, true)
   for (const [index, write] of writes.entries()) {
+    FastTerminal.setFastPath(isFastFor(index))
     for (const terminal of [slow, fast]) {
       if (typeof write === 'string' || write instanceof Uint8Array) {
         coreOf(terminal).writeSync(write)
@@ -233,7 +221,7 @@ function randomStream(random: (limit: number) => number, pieces: number): string
   return stream
 }
 
-describe('plain output fast path', () => {
+describe('xterm fast path', () => {
   it.each([
     ['a letter after an emoji joiner in an earlier write', ['👩\u200d', 'abc']],
     ['a letter after a joined narrow character', ['x\u200d', 'abc']],
@@ -245,6 +233,7 @@ describe('plain output fast path', () => {
       'text after a joiner that widened the last cell without wrapping',
       ['\x1b[?7l\x1b[20G', '👩\u200d', 'h[']
     ],
+    ['letters in the line-drawing set before anything else', ['\x1b(0Mxq']],
     ['a combining mark in the next write', ['abc', '\u0301', 'd']],
     ['wrapping exactly at the edge', ['x'.repeat(20), 'y', 'z'.repeat(41)]],
     ['no wrap at the edge', ['\x1b[?7l', 'abcdefghijklmnopqrstuvwxyz', '漢']],
@@ -267,7 +256,10 @@ describe('plain output fast path', () => {
     expectSameScreen(20, 5, writes)
   })
 
-  it('leaves the same screen as xterm for random output split at random places', () => {
+  it.each([
+    ['on', () => true],
+    ['switched during the output', (write: number) => write % 3 !== 0]
+  ])('leaves the same screen for random output, %s', (_name, isFastFor) => {
     for (let seed = 1; seed <= 150; seed += 1) {
       const random = createRandom(seed)
       const stream = randomStream(random, 150)
@@ -277,7 +269,7 @@ describe('plain output fast path', () => {
         writes.push(stream.slice(offset, offset + size))
         offset += size
       }
-      expectSameScreen(2 + random(50), 3 + random(10), writes)
+      expectSameScreen(2 + random(50), 3 + random(10), writes, isFastFor)
     }
   })
 })

@@ -559,6 +559,7 @@
         "cookieCount_other": "{{count}} cookies",
         "cookieCount_many": "{{count}} cookies"
       },
+      "detectFailed": "Impossible de rechercher les navigateurs installés.",
       "canceled": "L'importation a été annulée.",
       "closeBrowserFirst": "Assurez-vous que {{browser}} est complètement fermé",
       "cookiesAppBound": "{{count}} cookies utilisent un chiffrement lié à l'application et n'ont pas pu être déchiffrés.",
@@ -6565,6 +6566,9 @@
             "capacityDetail": "Git Bash a atteint sa limite de 128 consoles. Fermez les terminaux Git Bash inutilisés, puis redémarrez ce terminal.",
             "failedTitle": "Terminal terminé",
             "endedDetail": "Le terminal ne s'exécute plus.",
+            "inputClosedTitle": "Le terminal n'accepte plus de saisie",
+            "inputClosedDetail": "Son programme est peut-être encore en cours d'exécution, mais la saisie ne lui parvient plus. Le redémarrage arrête ce programme et ouvre un nouveau terminal ici.",
+            "dismiss": "Ignorer",
             "close": "Fermer",
             "restart": "Redémarrer"
           },
@@ -8249,7 +8253,7 @@
           "updateAction_many": "Mettre à jour {{count}} skills"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Remplacer par la copie d’Orca (conserve une sauvegarde)"
+          "replaceWithOrca": "Remplacer par la copie de cette version d’Orca (conserve une sauvegarde)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Mise à jour disponible",
@@ -15531,8 +15535,8 @@
           "updateServerDefaults": "Mettez à jour ce serveur pour configurer les visibilités par défaut."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Arrêter le nettoyage ?",
-          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez relancer le nettoyage plus tard.",
+          "title": "Arrêter le nettoyage de {{name}} ?",
+          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez réessayer plus tard.",
           "cancel": "Continuer le nettoyage",
           "stopping": "Arrêt…",
           "confirm": "Arrêter le nettoyage"
@@ -16046,7 +16050,11 @@
           "title": "Restaurer les hôtes supprimés ?",
           "description": "Rétablissez les hôtes ~/.ssh/config supprimés dans les paramètres et tous les sélecteurs d’hôtes.",
           "none": "Aucun hôte de ~/.ssh/config supprimé.",
-          "confirm": "Restaurer"
+          "confirm": "Restaurer",
+          "showHosts": "Afficher les hôtes",
+          "titleCount_one": "Restaurer {{count}} hôte supprimé ?",
+          "titleCount_many": "Restaurer {{count}} hôtes supprimés ?",
+          "titleCount_other": "Restaurer {{count}} hôtes supprimés ?"
         },
         "SshTargetList": {
           "addedInOrca": "Ajoutés dans Orca",
@@ -26050,6 +26058,8 @@
         "promptSuggestionsPredictorCopy": "Choisissez quel agent activé génère les suggestions via une requête supplémentaire lorsqu’il est disponible. Les chats Claude et Codex conservent toujours leurs propres suggestions.",
         "promptSuggestionsPredictorAuto": "Automatique (le plus rapide disponible)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (désactivé)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} est désactivé. Les suggestions via une requête supplémentaire sont en pause jusqu’à ce que vous le réactiviez ou choisissiez un autre agent de suggestion.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} est désactivé sur {{host}}. Les suggestions via une requête supplémentaire sont en pause jusqu’à ce que vous le réactiviez ou choisissiez un autre agent de suggestion.",
         "promptSuggestionsSearchNext": "prochain prompt",
         "promptSuggestionsSearchGhost": "texte fantôme",
         "usageLimitContinueForcedBySwitching": "Toujours activé tant que Changer de compte automatiquement est activé.",
@@ -29170,6 +29180,10 @@
       "skippedControlPaths": "Ce terminal Windows a ignoré les chemins contenant des caractères de contrôle.",
       "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal."
     },
+    "manualRecoveryBanner": {
+      "title": "Ce terminal ne répond plus",
+      "body": "Orca l'a déjà reconnecté plusieurs fois au cours des dernières minutes."
+    },
     "newerDaemonBanner": {
       "failedTitle": "Impossible de réouvrir ce terminal",
       "title": "Ce terminal a été ouvert dans une version plus récente d'Orca",
@@ -30979,7 +30993,8 @@
       "changed": "Déplacé auparavant, puis modifié ici par une version plus ancienne d'Orca. Il n'est pas déplacé à nouveau.",
       "chatsStay": "Les chats existants restent sur cet ordinateur. Les nouveaux chats de ce projet démarrent sur l'hôte WSL.",
       "browserLoginsConflict": "Les connexions du navigateur ne seront pas transférées, car le profil de navigateur de l'hôte est déjà utilisé. Reconnectez-vous dans les onglets de navigateur de l'hôte après le déplacement.",
-      "browserLoginsNotCarried": "Les connexions du navigateur ne seront pas transférées vers cet hôte. Reconnectez-vous dans ses onglets de navigateur après le déplacement."
+      "browserLoginsNotCarried": "Les connexions du navigateur ne seront pas transférées vers cet hôte. Reconnectez-vous dans ses onglets de navigateur après le déplacement.",
+      "relayedPhones": "Les téléphones connectés via un autre ordinateur ne verront plus ces projets après le déplacement."
     },
     "cancel": "Annuler",
     "progress": {
@@ -33323,6 +33338,7 @@
       "group": {
         "closed": "Fermés",
         "new": "Nouveautés : {{count}}",
+        "showFewer": "Afficher moins",
         "showMore": "Afficher {{count}} de plus",
         "stale": "Inactifs",
         "snoozed": "Reportés"
