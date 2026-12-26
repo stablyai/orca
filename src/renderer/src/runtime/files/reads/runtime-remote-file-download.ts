@@ -9,6 +9,10 @@ import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-
 import { translate } from '@/i18n/i18n'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
+
+/** Carries no message, so callers show their own "Failed to download" toast. */
+class RemoteFileChangedError extends Error {}
+
 function remoteDownloadUpdateRequiredMessage(): string {
   return translate(
     'auto.runtime.errors.remoteDownloadUpdateRequired',
@@ -130,12 +134,7 @@ export async function streamDownloadedFile(
         ctime !== first.ctime ||
         (size !== undefined && (end > size || (chunk.eof && end !== size)))
       ) {
-        throw new Error(
-          translate(
-            'auto.components.editor.fileLoadError.changedDuringRead',
-            'File changed on disk while it was loading. Reload the file to see the latest version.'
-          )
-        )
+        throw new RemoteFileChangedError()
       }
       if (chunk.bytesRead > 0) {
         await window.api.fs.appendDownloadedFileChunk({

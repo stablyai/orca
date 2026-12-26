@@ -128,7 +128,7 @@ describe('remote reads larger than one RPC reply', () => {
       ctime: offset === 0 ? 10 : 20
     }))
 
-    await expect(download).rejects.toThrow(/file changed/i)
+    await expect(download).rejects.toThrow(/^$/)
   })
 
   it('opens a paged HTML file as complete editable text', async () => {
