@@ -14,7 +14,8 @@ export const GIT_RAW_CHANGE_HEADER =
   /^:(?<oldMode>[0-7]{6}) (?<newMode>[0-7]{6}) [0-9a-f]+ (?<newOid>[0-9a-f]+) (?<code>[A-Z])\d*$/
 
 export function gitChangeListArgs(fromOid: string | null, toOid: string): string[] {
-  const format = ['--raw', '--numstat', '-z', '-M', '-C']
+  // Compare the recorded gitlinks even when the current checkout ignores a submodule.
+  const format = ['--raw', '--numstat', '-z', '-M', '-C', '--ignore-submodules=dirty']
   return fromOid
     ? ['diff', ...format, fromOid, toOid, '--']
     : ['diff-tree', '--root', '--no-commit-id', '-r', ...format, toOid, '--']

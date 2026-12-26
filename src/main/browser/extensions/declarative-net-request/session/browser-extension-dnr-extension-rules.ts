@@ -19,9 +19,11 @@ import {
   type DnrManifestRuleset
 } from './browser-extension-dnr-static-rulesets'
 import {
+  emptyBrowserExtensionDnrState,
   getBrowserExtensionDnrStore,
   readBrowserExtensionDnrState,
-  updateBrowserExtensionDnrState
+  updateBrowserExtensionDnrState,
+  type BrowserExtensionDnrState
 } from './browser-extension-dnr-store'
 
 /** What one extension's rules need from the session they run in. */
@@ -53,6 +55,8 @@ export class DnrExtensionRules {
   }
   private queue: Promise<unknown> = Promise.resolve()
   private unloaded = false
+  /** The saved state could not be read, so these are the manifest's defaults and must not be saved. */
+  private savedUnread = false
   displayActionCountAsBadgeText = false
 
   constructor(
@@ -68,27 +72,65 @@ export class DnrExtensionRules {
   /** Runs API updates one at a time, after the initial load, as Chrome sequences them. */
   enqueue<T>(task: () => Promise<T> | T): Promise<T> {
     // Why: the engine and saved state are keyed by extension id, so a replacement would take this work.
-    const run = this.queue.then(() =>
-      this.unloaded ? Promise.reject(new DnrApiError(DNR_ERRORS.internal)) : task()
-    )
+    const run = this.queue.then(async () => {
+      await this.retrySaved()
+      if (this.unloaded) {
+        throw new DnrApiError(DNR_ERRORS.internal)
+      }
+      return task()
+    })
     this.queue = run.catch(() => undefined)
     return run
   }
 
   load(): Promise<void> {
     return this.enqueue(async () => {
-      const state = readBrowserExtensionDnrState(this.host.profileId, this.extension)
-      this.disabledRuleIds = state.disabledRuleIds
-      this.displayActionCountAsBadgeText = state.displayActionCountAsBadgeText
-      const wanted = state.enabledRulesetIds
-        ? this.manifestRulesets.filter((ruleset) => state.enabledRulesetIds?.includes(ruleset.id))
-        : this.manifestRulesets.filter((ruleset) => ruleset.enabled)
-      await this.enableStaticWithinLimits(wanted)
-      await this.restoreScoped('dynamic', () => readableDnrRules(state.dynamicRules))
+      const saved = this.readSaved()
+      this.savedUnread = saved === null
+      // Failing here would turn an ad blocker off, so it starts with the manifest's rulesets.
+      await this.restore(saved ?? emptyBrowserExtensionDnrState())
       await this.restoreScoped('session', () =>
         getBrowserExtensionDnrStore().readSessionRules(this.host.profileId, this.extension)
       )
     })
+  }
+
+  private readSaved(): BrowserExtensionDnrState | null {
+    try {
+      return readBrowserExtensionDnrState(this.host.profileId, this.extension)
+    } catch (error) {
+      if (!this.savedUnread) {
+        console.warn('[browser-extensions] Could not read saved rules:', error)
+      }
+      return null
+    }
+  }
+
+  private async restore(state: BrowserExtensionDnrState): Promise<void> {
+    this.disabledRuleIds = state.disabledRuleIds
+    this.displayActionCountAsBadgeText = state.displayActionCountAsBadgeText
+    const wanted = state.enabledRulesetIds
+      ? this.manifestRulesets.filter((ruleset) => state.enabledRulesetIds?.includes(ruleset.id))
+      : this.manifestRulesets.filter((ruleset) => ruleset.enabled)
+    await this.enableStaticWithinLimits(wanted)
+    await this.restoreScoped('dynamic', () => readableDnrRules(state.dynamicRules))
+  }
+
+  /** After a failed read at load, the saved state takes over as soon as it can be read. */
+  private async retrySaved(): Promise<void> {
+    const saved = this.savedUnread && !this.unloaded ? this.readSaved() : null
+    if (!saved) {
+      return
+    }
+    this.savedUnread = false
+    await this.restore(saved)
+  }
+
+  /** Saving a change made to the defaults would replace the state that could not be read. */
+  private requireSaved(): void {
+    if (this.savedUnread) {
+      throw new DnrApiError(DNR_ERRORS.internal)
+    }
   }
 
   // Why read lazily: reading session rules drops another version's, possibly this one's replacement.
@@ -121,15 +163,18 @@ export class DnrExtensionRules {
     this.host.changed()
   }
 
-  // Load time skips what does not fit, as Chrome ignores rulesets past the limits.
+  // Load time skips what does not fit, as Chrome ignores rulesets past the limits. Rulesets already
+  // on stay on until every wanted one is, so requests are filtered all along.
   private async enableStaticWithinLimits(wanted: DnrManifestRuleset[]): Promise<void> {
+    const enabled = new Set<string>()
     let rules = 0
     let regexRules = 0
     for (const ruleset of wanted.slice(
       0,
       DNR_API_CONSTANTS.MAX_NUMBER_OF_ENABLED_STATIC_RULESETS
     )) {
-      const built = await acquireDnrStaticRuleset(this.extension, ruleset)
+      const active = this.enabledStatic.get(ruleset.id)
+      const built = active ?? (await acquireDnrStaticRuleset(this.extension, ruleset))
       if (this.unloaded) {
         releaseDnrStaticRuleset(this.extension, ruleset.id)
         return
@@ -139,12 +184,20 @@ export class DnrExtensionRules {
         rules + built.ruleCount <= this.host.staticRuleLimit(this.extension.id) &&
         regexRules + built.regexRuleCount <= DNR_API_CONSTANTS.MAX_NUMBER_OF_REGEX_RULES
       if (!fits) {
-        releaseDnrStaticRuleset(this.extension, ruleset.id)
+        if (!active) {
+          releaseDnrStaticRuleset(this.extension, ruleset.id)
+        }
         continue
       }
+      enabled.add(ruleset.id)
       rules += built.ruleCount
       regexRules += built.regexRuleCount
       this.attachStatic(ruleset, built)
+    }
+    for (const ruleset of this.manifestRulesets) {
+      if (!enabled.has(ruleset.id)) {
+        this.detachStatic(ruleset)
+      }
     }
     this.host.changed()
   }
@@ -157,6 +210,13 @@ export class DnrExtensionRules {
       ruleset.id,
       this.disabledRuleIds[ruleset.id] ?? []
     )
+  }
+
+  private detachStatic(ruleset: DnrManifestRuleset): void {
+    if (this.enabledStatic.delete(ruleset.id)) {
+      this.host.engine.setRuleset(this.extension.id, ruleset.source, null)
+      releaseDnrStaticRuleset(this.extension, ruleset.id)
+    }
   }
 
   private requireRuleset(id: string): DnrManifestRuleset {
@@ -208,6 +268,7 @@ export class DnrExtensionRules {
 
   updateEnabledRulesets(enableIds: string[], disableIds: string[]): Promise<void> {
     return this.enqueue(async () => {
+      this.requireSaved()
       const enable = new Set(enableIds.map((id) => this.requireRuleset(id).id))
       // Why: an id in both lists stays enabled (updateEnabledRulesets gives enable priority).
       const disable = new Set(disableIds.map((id) => this.requireRuleset(id).id))
@@ -237,10 +298,8 @@ export class DnrExtensionRules {
         return
       }
       for (const ruleset of this.manifestRulesets) {
-        if (this.enabledStatic.has(ruleset.id) && !next.includes(ruleset)) {
-          this.enabledStatic.delete(ruleset.id)
-          this.host.engine.setRuleset(this.extension.id, ruleset.source, null)
-          releaseDnrStaticRuleset(this.extension, ruleset.id)
+        if (!next.includes(ruleset)) {
+          this.detachStatic(ruleset)
         }
       }
       added.forEach((ruleset, index) => {
@@ -262,6 +321,7 @@ export class DnrExtensionRules {
 
   updateStaticRules(rulesetId: string, disableIds: number[], enableIds: number[]): Promise<void> {
     return this.enqueue(() => {
+      this.requireSaved()
       const ruleset = this.requireRuleset(rulesetId)
       const enable = new Set(enableIds)
       const ids = new Set([...(this.disabledRuleIds[ruleset.id] ?? []), ...disableIds])
@@ -292,6 +352,9 @@ export class DnrExtensionRules {
   /** `removeIds` 'all' empties the scope inside the same queued step (a clean start). */
   updateRules(scope: DnrRuleScope, removeIds: number[] | 'all', addRules: unknown[]) {
     return this.enqueue(async () => {
+      if (scope === 'dynamic') {
+        this.requireSaved()
+      }
       const remove = removeIds === 'all' ? null : new Set(removeIds)
       const kept = remove ? this.scoped[scope].rules.filter((rule) => !remove.has(rule.id)) : []
       const candidates = [...kept, ...addRules]
@@ -328,9 +391,15 @@ export class DnrExtensionRules {
   }
 
   setDisplayActionCountAsBadgeText(display: boolean): void {
-    this.displayActionCountAsBadgeText = display
+    if (this.savedUnread && !this.readSaved()) {
+      throw new DnrApiError(DNR_ERRORS.internal)
+    }
     updateBrowserExtensionDnrState(this.host.profileId, this.extension, {
       displayActionCountAsBadgeText: display
     })
+    this.displayActionCountAsBadgeText = display
+    if (this.savedUnread) {
+      void this.enqueue(() => undefined).catch(() => undefined)
+    }
   }
 }

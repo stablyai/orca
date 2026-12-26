@@ -46,6 +46,28 @@ export function relistedLiveListing(
   }
 }
 
+// Read each listing at most once, preserving the first match even if a CLI repeats an ID.
+function lookupListedModel(listing: AgentModelCatalogListing | null) {
+  const seen = new Map<string, AgentSessionModelOption>()
+  let cursor = 0
+  return (id: string) => {
+    const known = seen.get(id)
+    if (known || !listing) {
+      return known
+    }
+    while (cursor < listing.models.length) {
+      const model = listing.models[cursor++]
+      if (!seen.has(model.id)) {
+        seen.set(model.id, model)
+      }
+      if (model.id === id) {
+        return model
+      }
+    }
+    return undefined
+  }
+}
+
 /** Newer listings own menus; configured facts then discovery/live determine defaults. */
 export function mergedAgentModelCatalogModels(
   discovered: AgentModelCatalogListing | null,
@@ -55,9 +77,11 @@ export function mergedAgentModelCatalogModels(
 ): AgentSessionModelOption[] {
   const liveIsNewer = live !== null && (discovered === null || live.at >= discovered.at)
   const membership = newestModelList(discovered, live)
+  const findListed = lookupListedModel(discovered)
+  const findReported = lookupListedModel(live)
   return (membership?.models ?? []).map((member) => {
-    const listed = discovered?.models.find((entry) => entry.id === member.id)
-    const reported = live?.models.find((entry) => entry.id === member.id)
+    const listed = findListed(member.id)
+    const reported = findReported(member.id)
     const [newerModel, olderModel] = liveIsNewer ? [reported, listed] : [listed, reported]
     const model = newerModel ?? member
     const olderEfforts = olderModel?.efforts ?? []

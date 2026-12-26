@@ -116,7 +116,7 @@ async function headlessServerWithOnePane() {
   const created = { paneKey, tabId }
   const leafId = paneKey.slice(tabId.length + 1)
   const activate = (intent?: 'user' | 'automatic') =>
-    runtime.activateMobileSessionTab(
+    runtime.parts.tabEdits.activateMobileSessionTab(
       `id:${WORKTREE_ID}`,
       created.tabId,
       leafId,
@@ -136,7 +136,7 @@ describe('opening a pane while its server is putting it to sleep', () => {
     async (intent) => {
       const server = await headlessServerWithOnePane()
       server.stops.held = true
-      const sleep = server.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+      const sleep = server.runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
       await vi.waitFor(() => expect(server.stops.requested).toBe(1))
       let opened = false
       const open = server.activate(intent).then(() => (opened = true))
@@ -245,7 +245,7 @@ describe('terminal_agent_wake_outcome telemetry', () => {
     fields?: Pick<SleepingAgentSessionRecord, 'agent' | 'providerSession' | 'prompt'>
   ) {
     const server = await headlessServerWithOnePane()
-    await server.runtime.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
+    await server.runtime.parts.stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)
     if (fields) {
       const { paneKey, tabId } = server.created
       const session = server.sessions.getWorkspaceSession()

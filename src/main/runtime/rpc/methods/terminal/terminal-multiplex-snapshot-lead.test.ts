@@ -83,8 +83,8 @@ async function attachWithSnapshotAhead(covered: string) {
   expect(received).toEqual({ snapshot: covered, live: '' })
   return {
     print: (data: string, rawLength?: number, transformed?: boolean) =>
-      runtime.onPtyData(PTY_ID, data, 1, rawLength, transformed),
-    gap: (chars: number) => runtime.notePtyDataGap(PTY_ID, chars),
+      runtime.parts.ingestion.onPtyData(PTY_ID, data, 1, rawLength, transformed),
+    gap: (chars: number) => runtime.parts.ingestion.notePtyDataGap(PTY_ID, chars),
     live: (): string => {
       stream.outputBatcher.flush()
       return received.live

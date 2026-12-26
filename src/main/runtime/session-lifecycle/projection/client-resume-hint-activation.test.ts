@@ -68,7 +68,7 @@ async function hostAfterReboot(hookRows: AgentStatusIpcPayload[] = []) {
   })
   const spawn = startHost(after)
   const open = (intent: 'user' | 'automatic', resumeHint?: PaneResumeHint) =>
-    after.activateMobileSessionTab(`id:${WORKTREE_ID}`, tabId, leafId, {
+    after.parts.tabEdits.activateMobileSessionTab(`id:${WORKTREE_ID}`, tabId, leafId, {
       person: 'owner',
       intent,
       notifyClients: false,
