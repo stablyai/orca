@@ -408,6 +408,7 @@
     "agentMarkStack": {
       "summary": "{{agents}} · {{status}}"
     },
+    "lockWidth": "Lock sidebar width",
     "projectWindow": {
       "searchProject": "Search {{project}}",
       "settingsOpensInMain": "Settings (opens in main window)",

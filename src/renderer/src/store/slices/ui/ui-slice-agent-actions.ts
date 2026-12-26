@@ -44,9 +44,11 @@ export function createUiAgentActions(
   UISlice,
   | 'sidebarOpen'
   | 'sidebarWidth'
+  | 'sidebarWidthLocked'
   | 'toggleSidebar'
   | 'setSidebarOpen'
   | 'setSidebarWidth'
+  | 'setSidebarWidthLocked'
   | 'agentSendPopoverTargetMode'
   | 'openAgentSendPopoverTargetMode'
   | 'closeAgentSendPopoverTargetMode'
@@ -66,9 +68,14 @@ export function createUiAgentActions(
     ...createUiActivityActions(set, get),
     sidebarOpen: !isTabWindow(),
     sidebarWidth: 280,
+    sidebarWidthLocked: false,
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     setSidebarOpen: (open) => set({ sidebarOpen: open }),
     setSidebarWidth: (width) => set({ sidebarWidth: width }),
+    setSidebarWidthLocked: (locked) => {
+      set({ sidebarWidthLocked: locked })
+      window.api.ui.set({ sidebarWidthLocked: locked }).catch(console.error)
+    },
     agentSendPopoverTargetMode: null,
     openAgentSendPopoverTargetMode: (args) => {
       const targets = deriveRunningAgentSendTargets(get(), args.worktreeId)

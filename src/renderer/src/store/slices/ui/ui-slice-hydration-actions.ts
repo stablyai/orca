@@ -120,6 +120,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
             s.combinedDiffFileTreeWidth
           ),
           sidebarOpen: typeof ui.sidebarOpen === 'boolean' ? ui.sidebarOpen : !isTabWindow(),
+          sidebarWidthLocked: ui.sidebarWidthLocked === true,
           rightSidebarOpen:
             typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
