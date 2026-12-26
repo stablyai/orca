@@ -22,20 +22,39 @@ export function setWslMoveHostAutomationRestorer(host: WslMoveHostAutomationRetr
   restoreHostAutomations = host
 }
 
-function hasUnfinishedMove(userDataPath: string): boolean {
+function hasUnfinishedMove(userDataPath: string, environmentId?: string): boolean {
   try {
     // Main-side steps only: renderer stores run on the window's next load, not on a timer.
     return listWslMoveCutovers(userDataPath).some(
       (cutover) =>
-        (cutover.phase === 'destination-committed' &&
+        (environmentId === undefined || cutover.destinationEnvironmentId === environmentId) &&
+        ((cutover.phase === 'destination-committed' &&
           pendingWslMoveDesktopRewriteStores(cutover.rewrittenStores).some(
             (store) => store.side === 'main'
           )) ||
-        (restoreHostAutomations !== null && (cutover.hostAutomationsLeftOff?.length ?? 0) > 0)
+          (restoreHostAutomations !== null && (cutover.hostAutomationsLeftOff?.length ?? 0) > 0))
     )
   } catch {
     // Unreadable: the pass cannot advance anything either; startup tries again.
     return false
+  }
+}
+
+async function retryUnfinishedMoves(userDataPath: string, environmentId?: string): Promise<void> {
+  await runWslMoveDesktopRewritePass({ userDataPath, environmentId })
+  if (restoreHostAutomations) {
+    await retryWslMoveHostAutomationsLeftOff(userDataPath, restoreHostAutomations, environmentId)
+  }
+}
+
+/** A host that just connected need not wait out the delay; the waiting retry keeps its place. */
+export async function retryWslMoveRewriteOnHostReady(
+  userDataPath: string,
+  environmentId: string
+): Promise<void> {
+  // No retry waits: startup recovery or a pass still runs, or nothing is left.
+  if (timer && wslHostsServing() && hasUnfinishedMove(userDataPath, environmentId)) {
+    await retryUnfinishedMoves(userDataPath, environmentId)
   }
 }
 
@@ -51,13 +70,8 @@ export function scheduleWslMoveRewriteRetry(
   const delay = delaysMs[Math.min(attempt, delaysMs.length - 1)] ?? 0
   timer = setTimeout(() => {
     timer = null
-    void runWslMoveDesktopRewritePass({ userDataPath })
-      .then(() =>
-        restoreHostAutomations
-          ? retryWslMoveHostAutomationsLeftOff(userDataPath, restoreHostAutomations)
-          : false
-      )
-      .catch(() => false)
+    void retryUnfinishedMoves(userDataPath)
+      .catch(() => {})
       .then(() => scheduleWslMoveRewriteRetry(userDataPath, delaysMs, attempt + 1))
   }, delay)
   timer.unref?.()

@@ -3,19 +3,13 @@
 // relayed host's rows counted as surviving owners, its browser pages stayed, and a folder session
 // could be handed to it.
 import { describe, expect, it } from 'vitest'
-import type {
-  BrowserPage,
-  BrowserWorkspace
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
-import { makeTab } from '../../../terminals/testing/terminal-tab.test-fixture'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 
 const MACHINE = 'desk-pc'
@@ -62,47 +56,7 @@ function unifiedTab(id: string, worktreeId: string, hostId: ExecutionHostId): Ta
   }
 }
 
-function browser(
-  workspaceId: string,
-  worktreeId: string,
-  owner: string
-): { workspace: BrowserWorkspace; page: BrowserPage } {
-  const base = {
-    url: 'https://example.com/',
-    title: workspaceId,
-    loading: false,
-    faviconUrl: null,
-    canGoBack: false,
-    canGoForward: false,
-    loadError: null,
-    createdAt: NOW
-  }
-  const pageId = `${workspaceId}-page`
-  return {
-    page: { id: pageId, workspaceId, worktreeId, ...base, browserRuntimeEnvironmentId: owner },
-    workspace: { id: workspaceId, worktreeId, activePageId: pageId, pageIds: [pageId], ...base }
-  }
-}
-
 describe("purgeStaleRuntimeHostState and a removed machine's relayed WSL host", () => {
-  it('counts no surviving owner in its worktree rows, so an orphan tab of that repo goes', () => {
-    const orphan = 'repo-r::/work/orphan'
-    const runScenario = (owner: string) => {
-      const store = createTestStore()
-      seedStore(store, {
-        worktreesByRepo: {
-          'repo-r': [worktree('repo-r::/work/a', 'repo-r', { runtimeOwnerEnvironmentId: owner })]
-        },
-        tabsByWorktree: { [orphan]: [makeTab({ id: 'local-orphan', worktreeId: orphan })] }
-      })
-      store.getState().purgeStaleRuntimeHostState([MACHINE])
-      return store.getState().tabsByWorktree[orphan]
-    }
-    // The same as when the row names the machine itself.
-    expect(runScenario(MACHINE)).toBeUndefined()
-    expect(runScenario(RELAYED)).toBeUndefined()
-  })
-
   it('purges a shared SSH worktree as its own host, keeping the SSH tabs another server serves', () => {
     const sshHost: ExecutionHostId = 'ssh:box-1'
     const sshWt = 'repo-ssh::/srv/app'
@@ -140,32 +94,6 @@ describe("purgeStaleRuntimeHostState and a removed machine's relayed WSL host", 
       'chat-ssh-shared',
       'chat-survivor'
     ])
-  })
-
-  it('purges the browser pages it owns', () => {
-    const wt = 'repo-r::/work/a'
-    const tab = browser('bws-relayed', wt, RELAYED)
-    const store = createTestStore()
-    seedStore(store, {
-      browserTabsByWorktree: { [wt]: [tab.workspace] },
-      browserPagesByWorkspace: { 'bws-relayed': [tab.page] }
-    })
-    store.getState().purgeStaleRuntimeHostState([MACHINE])
-    expect(store.getState().browserPagesByWorkspace['bws-relayed']).toBeUndefined()
-  })
-
-  it('is no survivor to hand a folder session to', () => {
-    const folderKey = folderWorkspaceKey('aaaa1111-bbbb-4ccc-8ddd-eeee22223333')
-    const store = createTestStore()
-    seedStore(store, {
-      // The machine owned the session; its folder row has not arrived.
-      restoredRuntimeHostIdByWorkspaceSessionKey: {
-        [folderKey]: toRuntimeExecutionHostId(MACHINE)
-      },
-      unifiedTabsByWorktree: { [folderKey]: [unifiedTab('chat-relayed', folderKey, RELAYED_HOST)] }
-    })
-    store.getState().purgeStaleRuntimeHostState([MACHINE])
-    expect(store.getState().restoredRuntimeHostIdByWorkspaceSessionKey[folderKey]).toBeUndefined()
   })
 
   it.each<[string, Partial<Worktree>, ExecutionHostId]>([

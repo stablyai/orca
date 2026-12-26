@@ -124,6 +124,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   const litId = open ? target.id : (resultId ?? openerId ?? rail.activeId)
   const expanded = open || openerId !== null
   const previewIndex = search ? resultIndex : index
+  const searchAnchorId = rail.activeId ?? items.at(-1)?.id ?? target?.id ?? null
 
   if (openerId && (!enabled || !positions.has(openerId))) {
     setSearch(null)
@@ -290,7 +291,11 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             open={expanded}
             index={previewIndex}
             total={results.length}
-            onSearch={!search && target ? () => startSearch(target.id, false) : undefined}
+            onSearch={
+              !search && target && searchAnchorId
+                ? () => startSearch(searchAnchorId, false)
+                : undefined
+            }
           />
         )}
         {(hiddenOpener ? [...ticks, hiddenOpener] : ticks).map((item, slot) => {

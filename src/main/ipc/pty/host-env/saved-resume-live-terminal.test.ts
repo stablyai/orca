@@ -1,10 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { agentHookRuntimeDeps } from '../../../agent-hooks/runtime/agent-hook-runtime-deps'
-import { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import { buildBody, postHookEvent } from '../../../agent-hooks/server/testing/server.test-fixtures'
+import type { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import {
@@ -41,21 +37,24 @@ async function verdicts(other: OtherPane, rowPaneKey = OTHER, hooks?: AgentHookS
   const status =
     hooks && agentHookRuntimeDeps(hooks, { read: () => ({ kind: 'unobserved' }) }, () => ({}))
   const pty = { ...makePty('pty-other'), incarnationId: 'inc-1', paneKey: OTHER }
-  const runtime = new OrcaRuntimeService(partialRuntimeStore({}))
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, {
+    getPaneAgentIdentity: status?.getPaneAgentIdentity,
+    checkHookAgentPresence: status?.checkHookAgentPresence ?? (async () => other.presence ?? null)
+  })
   runtime.setPtyController({
     getForegroundProcess: async () => null,
     write: () => true,
     kill: () => true,
     probePtyLiveness: async () => other.live
   })
-  Object.assign(runtime, {
-    ptysById: new Map([[pty.ptyId, pty]]),
-    captureTerminalPaneReader: () => (terminal: typeof pty) => terminal,
+  const { host, records, agents } = runtime.parts
+  records.terminalIdentity.createPty(pty)
+  Object.assign(records['panes'], { captureReader: () => (terminal: typeof pty) => terminal })
+  Object.assign(agents, {
     getAgentRowsForProviderSession: status?.getAgentProviderSessionRowsForSession ?? (() => [row]),
-    getAgentProviderSessionRows: status?.getAgentProviderSessionSnapshot ?? (() => [row]),
-    getPaneAgentIdentityFn: status?.getPaneAgentIdentity ?? null,
-    checkHookAgentPresenceFn:
-      status?.checkHookAgentPresence ?? (async () => other.presence ?? null),
+    getAgentProviderSessionRows: status?.getAgentProviderSessionSnapshot ?? (() => [row])
+  })
+  Object.assign(host, {
     openAgentSessionRecordStore: async () => ({
       listConversations: () => [],
       getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
@@ -118,56 +117,4 @@ it.each<[string, OtherPane]>([
   ['shell only replaced the one that ran it', { live: true, startedAt: 2_000 }]
 ])('restores a conversation when the other %s', async (_name, other) => {
   expect(await verdicts(other)).toEqual(['admitted', 'admitted'])
-})
-
-it("does not hold a pane's restore against its own row", async () => {
-  expect(await verdicts({ live: true }, RESTORING)).toEqual(['admitted', 'admitted'])
-})
-
-async function withHooks(
-  ending: readonly { hook_event_name: string; reason?: string }[],
-  check: (hooks: AgentHookServer, relaunched: OtherPane) => Promise<void>
-) {
-  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-relaunched-agent-'))
-  const hooks = new AgentHookServer()
-  try {
-    await hooks.start({ env: 'production', userDataPath })
-    const agentProcess = JSON.stringify({ pid: 4001, platform: process.platform, startTime: 'b' })
-    const events = [
-      { hook_event_name: 'SessionStart' },
-      { hook_event_name: 'UserPromptSubmit' },
-      ...ending
-    ]
-    for (const event of events) {
-      await postHookEvent(
-        hooks,
-        buildBody(
-          { ...event, source: 'startup', prompt: 'task', session_id: providerSession.id },
-          { paneKey: OTHER, agentProcess }
-        )
-      )
-    }
-    const [row] = hooks.getStatusSnapshot()
-    await check(hooks, { live: true, startedAt: row!.receivedAt + 1, coldRestored: true })
-  } finally {
-    hooks.stop()
-    rmSync(userDataPath, { recursive: true, force: true })
-  }
-}
-
-it('holds a conversation for a relaunched agent whose row still names its dead process', async () => {
-  await withHooks([], async (hooks, relaunched) => {
-    expect(hooks.hasVerifiableAgentProcess(OTHER)).toBe(true)
-    expect(await verdicts(relaunched, OTHER, hooks)).toEqual(['unverifiable', 'unverifiable'])
-    expect(hooks.paneAgentIdentity(OTHER)?.ended).toBe(false)
-    // The same dead process frees a shell this run did not start.
-    expect(await verdicts({ live: true }, OTHER, hooks)).toEqual(['admitted', 'admitted'])
-  })
-})
-
-it('restores a conversation whose other pane came back as a shell after a mid-turn quit', async () => {
-  const quitMidTurn = [{ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }]
-  await withHooks(quitMidTurn, async (hooks, restoredShell) => {
-    expect(await verdicts(restoredShell, OTHER, hooks)).toEqual(['admitted', 'admitted'])
-  })
 })

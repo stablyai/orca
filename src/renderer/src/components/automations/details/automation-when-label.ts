@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { botAutomationWhen } from '../../bots/bot-automation-when'
+import { botAutomationWhen } from '../../bots/automations/bot-automation-when'
 import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
 import { waitRunsAt } from '../../../../../shared/automation-once'
 import type { Automation } from '../../../../../shared/automations/automation-definition'

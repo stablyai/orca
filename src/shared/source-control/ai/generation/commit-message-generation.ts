@@ -1,8 +1,5 @@
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
 import { limitSection, truncateDiffForPrompt } from './commit-message-prompt'
-import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
-
-export type CommitMessageDraftAgent = TuiAgent | 'custom'
 
 export type CommitMessageDraftContext = {
   branch: string | null
@@ -12,7 +9,7 @@ export type CommitMessageDraftContext = {
   linkedIssue?: number | null
 }
 
-export type GeneratedCommitMessage = {
+type GeneratedCommitMessage = {
   subject: string
   body: string
   message: string

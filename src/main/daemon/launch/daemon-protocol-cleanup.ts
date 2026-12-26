@@ -6,8 +6,7 @@ import { DaemonHelloTimeoutError } from '../transport/client/daemon-client-hello
 import * as adoption from './daemon-endpoint-adoption'
 import * as exitWait from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
-import type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult } from './daemon-spawner-types'
-export type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult }
+import type { OrphanedDaemonCleanupResult } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
