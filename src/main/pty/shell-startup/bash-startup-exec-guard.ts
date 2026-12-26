@@ -90,6 +90,12 @@ __orca_exec_guard() {
       case "$__orca_word" in '$SHELL'|'\${SHELL}') __orca_word="\${SHELL:-}" ;; esac
       __orca_zsh_dir="\${BASH_SOURCE[0]%/bash/rcfile}/zsh"
       [[ "\${__orca_word##*/}" == zsh && -f "$__orca_zsh_dir/.zshenv" ]] || return 0
+      # A system zshenv runs before the wrapper; with ZDOTDIR already set it would skip its own default.
+      for __orca_word in /etc/zshenv /etc/zsh/zshenv; do
+        [[ -f "$__orca_word" && -r "$__orca_word" ]] || continue
+        IFS= read -r -d '' __orca_name <"$__orca_word"
+        [[ "$__orca_name" == *ZDOTDIR* ]] && return 0
+      done
       __orca_zsh_handoff=1
       export ORCA_ORIG_ZDOTDIR="\${ZDOTDIR:-}" ZDOTDIR="$__orca_zsh_dir"
       export ${SHELL_STARTUP_FEATURE_ENV}="${zshFeatures}\${__orca_ready_marker:+,ready}"
