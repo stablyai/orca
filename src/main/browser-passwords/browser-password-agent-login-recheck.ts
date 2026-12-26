@@ -1,8 +1,8 @@
 /** What can change while the user confirms an agent login, checked again in the page's turn. */
 import type { WebContents } from 'electron'
-import type { BrowserPasswordEntrySummary } from '../../shared/browser/passwords/browser-passwords-types'
-import type { BrowserPasswordAgentLoginResult } from '../../shared/browser/passwords/browser-password-agent-login'
-import type { BrowserPasswordAgentAuditCaller } from '../../shared/browser/passwords/browser-password-agent-access'
+import type { BrowserPasswordEntrySummary } from '#shared/browser/passwords/browser-passwords-types'
+import type { BrowserPasswordAgentLoginResult } from '#shared/browser/passwords/browser-password-agent-login'
+import type { BrowserPasswordAgentAuditCaller } from '#shared/browser/passwords/browser-password-agent-access'
 import {
   BROWSER_PASSWORD_AGENT_ACCESS_OFF_DETAIL,
   decideBrowserPasswordAgentAccess,

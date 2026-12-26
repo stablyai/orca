@@ -1,11 +1,11 @@
 /** Waiting for a submitted agent login's verdict, and asking the page whether a challenge is up. */
 import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
-import { BROWSER_PASSWORDS_TO_GUEST_CHANNELS } from '../../shared/browser/passwords/browser-passwords-types'
+import { BROWSER_PASSWORDS_TO_GUEST_CHANNELS } from '#shared/browser/passwords/browser-passwords-types'
 import type {
   BrowserPasswordAgentChallengeProbe,
   BrowserPasswordAgentLoginResult
-} from '../../shared/browser/passwords/browser-password-agent-login'
+} from '#shared/browser/passwords/browser-password-agent-login'
 import { browserPasswordAgentResultForVerdict } from './browser-password-agent-login-rules'
 import type {
   BrowserPasswordLoginOutcome,

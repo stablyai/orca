@@ -3,8 +3,8 @@
  * Only the tab's top frame is asked, and only its answer counts (see browser-password-agent-guests).
  */
 import { randomUUID } from 'node:crypto'
-import { BROWSER_PASSWORDS_TO_GUEST_CHANNELS } from '../../shared/browser/passwords/browser-passwords-types'
-import type { BrowserPasswordAgentDocumentQuery } from '../../shared/browser/passwords/browser-password-agent-login'
+import { BROWSER_PASSWORDS_TO_GUEST_CHANNELS } from '#shared/browser/passwords/browser-passwords-types'
+import type { BrowserPasswordAgentDocumentQuery } from '#shared/browser/passwords/browser-password-agent-login'
 import {
   browserPasswordAgentGuest,
   requestBrowserPasswordAgentReply

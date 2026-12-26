@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { BrowserPasswordGuestCapture } from '../../shared/browser/passwords/browser-passwords-types'
+import type { BrowserPasswordGuestCapture } from '#shared/browser/passwords/browser-passwords-types'
 import {
   BrowserPasswordLoginTracker,
   type BrowserPasswordLoginOutcome

@@ -7,7 +7,7 @@ import type {
   BrowserPasswordAgentFillOutcome,
   BrowserPasswordAgentFillRequest,
   BrowserPasswordAgentFillResult
-} from '../../../shared/browser/passwords/browser-password-agent-login'
+} from '#shared/browser/passwords/browser-password-agent-login'
 import {
   applyBrowserPasswordFill,
   type BrowserPasswordFillContext
