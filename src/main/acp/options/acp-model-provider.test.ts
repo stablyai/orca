@@ -112,6 +112,22 @@ it('preserves the legacy current model without exposing other legacy models as p
   expect(options.read().models.map(({ id }) => id)).toEqual(['sonnet'])
 })
 
+it('keeps provider-scoped models out of the account catalog on start and reattach', () => {
+  const scoped = new AcpStructuredOptions(GOOSE_ACP_DIALECT)
+  scoped.adoptSession({ configOptions: config('google', 'flash') })
+  expect(scoped.modelListing.start(false)).toBeUndefined()
+  expect(scoped.modelListing.start(true)).toBeUndefined()
+  expect(scoped.modelListing.update()).toBeUndefined()
+
+  const ordinary = new AcpStructuredOptions()
+  ordinary.adoptSession({
+    configOptions: config('anthropic', 'sonnet').filter(({ id }) => id !== 'provider')
+  })
+  expect(ordinary.modelListing.start(false)?.models.map(({ id }) => id)).toEqual(['sonnet'])
+  expect(ordinary.modelListing.start(true)?.relisted).toBe('reattached')
+  expect(ordinary.modelListing.update()?.relisted).toBe('same-models')
+})
+
 it('replaces the saved Goose model only after a current child confirms the provider switch', async () => {
   const agent = new AcpScriptedAgent()
   const spec = GOOSE_LAUNCH_SPEC

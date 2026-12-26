@@ -97,8 +97,20 @@ export function structuredAgentSessionOptionAvailability(
     ) {
       return { ...descriptor, settable: false }
     }
-    return (descriptor.id === 'interactionMode' || descriptor.id === 'modelProvider') &&
-      descriptor.kind.type === 'select'
+    if (descriptor.id === 'modelProvider' && descriptor.kind.type === 'select') {
+      const { choices, currentValue } = descriptor.kind
+      return {
+        ...descriptor,
+        settable:
+          descriptor.settable &&
+          choices.some(
+            ({ value }) =>
+              value !== currentValue &&
+              admitsStructuredAgentSessionOption(context, descriptor.id, value)
+          )
+      }
+    }
+    return descriptor.id === 'interactionMode' && descriptor.kind.type === 'select'
       ? {
           ...descriptor,
           settable:

@@ -12,11 +12,12 @@ export class AcpSessionModelListing {
   constructor(private readonly options: Pick<AcpStructuredOptions, 'read' | 'configuredDefault'>) {}
 
   /** `kept`: the process was already running before this app reattached it. */
-  start(kept: boolean): AgentModelCatalogLiveListing {
-    const { catalogListing } = withLiveCatalogListing(
-      this.options.read(),
-      this.options.configuredDefault()
-    )
+  start(kept: boolean): AgentModelCatalogLiveListing | undefined {
+    const options = this.options.read()
+    if (options.modelProvider) {
+      return undefined
+    }
+    const { catalogListing } = withLiveCatalogListing(options, this.options.configuredDefault())
     this.listed = catalogListing.models
     return kept ? { ...catalogListing, relisted: 'reattached' } : catalogListing
   }
