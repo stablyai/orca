@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/github/repositories/repository-identity-key'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import { classifyPRRefreshError } from '../../pull-requests/refresh/pr-refresh-error-classification'
-import { outsideGroupSlot, withOperationSlot } from '../../execution/github-operation-slots'
+import { withOperationSlot } from '../../execution/github-operation-slots'
 import type { GhExecOptions } from '../github-exec-scope'
 import {
   parsePullRequestSidebarResponse,
@@ -159,22 +159,19 @@ export async function readBatchedPullRequestSidebarQuery(
   executionScope: string,
   checkPageLimit?: number
 ) {
-  if (isDefaultGitHubHost(repository.host) && !options.signal) {
-    const response = await outsideGroupSlot(() =>
-      requestFirstPage(repository, number, options, executionScope)
-    )
-    if (response) {
-      const review = await parsePullRequestSidebarResponse(
-        repository,
-        number,
-        options,
-        response,
-        checkPageLimit
-      )
-      if (review !== undefined) {
-        return review
-      }
-    }
+  const grouped = inPRReadGroup()
+  const response =
+    isDefaultGitHubHost(repository.host) && !options.signal
+      ? await requestFirstPage(repository, number, options, executionScope)
+      : undefined
+  const finish = async () => {
+    const review =
+      response &&
+      (await parsePullRequestSidebarResponse(repository, number, options, response, checkPageLimit))
+    return review !== undefined
+      ? review
+      : readPullRequestSidebarQuery(repository, number, options, checkPageLimit)
   }
-  return readPullRequestSidebarQuery(repository, number, options, checkPageLimit)
+  // Group members wait here without a slot, so what follows takes its own.
+  return grouped ? withOperationSlot('answered', finish) : finish()
 }
