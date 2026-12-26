@@ -60,6 +60,8 @@ export const RichMarkdownLink = Link.extend({
       )
     return helpers.applyMark('link', content, attrs)
   },
+  // Tiptap makes an autolinking link inclusive, so text typed after it would join the link.
+  inclusive: false,
   renderMarkdown: (node, helpers, context) =>
     Link.config.renderMarkdown?.(
       {

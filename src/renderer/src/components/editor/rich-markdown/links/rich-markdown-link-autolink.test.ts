@@ -24,8 +24,11 @@ function saved(write: (editor: Editor) => void): string {
   }
 }
 
-function typed(text: string): string {
+function typed(text: string, pastedFirst?: string): string {
   return saved((editor) => {
+    if (pastedFirst) {
+      editor.view.pasteText(pastedFirst)
+    }
     // One character per transaction, the way typing reaches the autolink plugin.
     for (const char of text) {
       editor.view.dispatch(editor.state.tr.insertText(char))
@@ -112,5 +115,11 @@ describe('rich markdown typed urls left unlinked', () => {
         view.pasteHTML(`<p>${docs}<img src="https://example.com/x.png"></p>`)
       )
     ).toBe('[https://example.com/docs](https://example.com/docs)![](https://example.com/x.png)')
+  })
+
+  it('leaves text and urls typed after a link out of that link', () => {
+    expect(typed(' for the details, or https://example.org/faq ', 'https://example.com/docs')).toBe(
+      '[https://example.com/docs](https://example.com/docs) for the details, or [https://example.org/faq](https://example.org/faq)'
+    )
   })
 })
