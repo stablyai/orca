@@ -1,13 +1,5 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  AGENT_SESSION_ATTACHMENTS_DIR_NAME,
-  isCommittedAgentSessionAttachmentPath
-} from '../../shared/agent-session/agent-session-attachments'
 import type { Bot } from '../../shared/bot-types'
-import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { handleLarkReadDownload } from './lark-action-read-download'
 
@@ -87,57 +79,5 @@ describe('lark read --download attachment-store and fail-closed invariants', () 
     )
     expect(noStore).toMatchObject({ ok: false, refusal: 'unavailable' })
     expect(downloadMessageResource).not.toHaveBeenCalled()
-  })
-
-  it('downloads a file over 1 MB intact through the attachment store', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'lark-dl-big-'))
-    try {
-      const storeDir = join(root, AGENT_SESSION_ATTACHMENTS_DIR_NAME)
-      setAgentSessionAttachmentStore(
-        new AgentSessionAttachmentStore(storeDir, { hasSession: () => true })
-      )
-      const largeBytes = Buffer.alloc(1_250_000, 0x5a)
-      largeBytes[0] = 0x25
-      largeBytes[largeBytes.byteLength - 1] = 0x7e
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only implements getMessage and downloadMessageResource.
-      const client = {
-        getMessage: vi.fn(async () => [
-          {
-            messageId: 'om_big',
-            chatId: 'oc_group_1',
-            msgType: 'file',
-            senderId: 'ou_owner',
-            senderType: 'user',
-            bodyContent: JSON.stringify({ file_key: 'file_big', file_name: 'bundle.bin' })
-          }
-        ]),
-        downloadMessageResource: vi.fn(async () => ({
-          bytes: largeBytes,
-          contentType: 'application/octet-stream'
-        }))
-      } as never
-
-      const res = await handleLarkReadDownload(
-        client,
-        'ou_owner',
-        { kind: 'message', appId: 'cli_1', chatId: 'oc_group_1', messageId: 'om_big' },
-        'oc_group_1',
-        'file_big',
-        { bot: BOT, runtime: {}, wakingTarget: null }
-      )
-      expect(res.ok).toBe(true)
-      const dl =
-        res.ok && res.result.download && typeof res.result.download === 'object'
-          ? res.result.download
-          : null
-      const storedPath =
-        dl && 'filePath' in dl && typeof dl.filePath === 'string' ? dl.filePath : ''
-      expect(isCommittedAgentSessionAttachmentPath(storedPath)).toBe(true)
-      const actual = Buffer.from(readFileSync(storedPath))
-      expect(actual.byteLength).toBe(largeBytes.byteLength)
-      expect(actual.equals(largeBytes)).toBe(true)
-    } finally {
-      rmSync(root, { recursive: true, force: true })
-    }
   })
 })

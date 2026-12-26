@@ -29,7 +29,7 @@ export type StructuredAgentSessionRestartWitnesses = {
   ) => Promise<number>
   /** Ends a launch's automatic turn; what still waits is left to a person from then on. */
   passOverAutomatic: (recordedBy: number) => Promise<void>
-  cuts: Pick<StructuredAgentSessionRestartResume, 'offeredCuts' | 'cutOf'>
+  cuts: Pick<StructuredAgentSessionRestartResume, 'offeredCuts' | 'cutOf' | 'stoppedTurn'>
   /** Explicit actions supersede unwritten witnesses only for readable agents in their audience. */
   clear: (audience?: (agent: string) => boolean) => void
 }
@@ -160,6 +160,29 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
     },
     cuts: {
       offeredCuts,
+      stoppedTurn: async (sessionId) => {
+        const journal = deps.sessions.get(sessionId)?.journal
+        const stop = await journal?.stopMarks.latest()
+        if (!journal || stop?.event.reason !== 'host-stop' || !stop.event.turnId) {
+          return
+        }
+        const turn = await journal.reads.newestTurn()
+        if (turn?.turnId !== stop.event.turnId || (turn.outcome ?? turn.state) !== 'interrupted') {
+          return
+        }
+        if (
+          (await journal.reads.pendingSubmissions()).some(
+            (send) => (send.submittedSequence ?? Infinity) > stop.sequence
+          )
+        ) {
+          return
+        }
+        const accepted = await journal.reads.input({ kind: 'latest-accepted-handover' })
+        return accepted.sequence <= stop.sequence &&
+          (await journal.stopMarks.latest())?.sequence === stop.sequence
+          ? turn.turnId
+          : undefined
+      },
       cutOf: async (sessionId, offered) => {
         const offer = (offered ?? (await offeredCuts())).get(sessionId)
         if (offer) {

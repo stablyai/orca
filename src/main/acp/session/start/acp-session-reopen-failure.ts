@@ -14,7 +14,7 @@ import {
   nothingExchangedOn,
   savedItemRecorded,
   type SavedProviderTurnReads
-} from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+} from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
 import { createLegacyProviderTimelineIdentityScheme } from '../../../native-chat/agent-session-timeline/provider-timeline-identity'
 import {

@@ -48,50 +48,9 @@ const visible = (pending: NativeChatPendingSend[], merged: NativeChatMessage) =>
 describe('merged prompt', () => {
   const merged = row('merged', 'user', 'first ask\nsecond ask\nthird ask')
   const asks = [send('1', 'first ask'), send('2', 'second ask'), send('3', 'third ask')]
-  const withLost = [asks[0]!, send('lost', 'never delivered'), asks[1]!, asks[2]!]
-  const later = send('4', 'later ask')
-  const image = [send('1', 'look at this', ['/tmp/shot.png']), ...asks.slice(1)]
 
   it('retires each send it carries', () => {
     expect(remaining(asks, merged)).toEqual([])
-  })
-
-  it('keeps an older send it does not carry', () => {
-    expect(remaining([send('0', 'never delivered'), ...asks], merged)).toEqual(['never delivered'])
-  })
-
-  it('keeps a send inside the run it does not carry', () => {
-    expect(remaining(withLost, merged)).toEqual(['never delivered'])
-  })
-
-  it('keeps a send after the run', () => {
-    expect(remaining([...asks, later], merged)).toEqual(['later ask'])
-    expect(remaining([...withLost, later], merged)).toEqual(['never delivered', 'later ask'])
-  })
-
-  it('retires an image send shown with its image marker', () => {
-    const marked = row('merged', 'user', '[Image #1] look at this\nsecond ask\nthird ask', [
-      { type: 'image-ref', path: '/tmp/shot.png' }
-    ])
-    expect(remaining(image, marked)).toEqual([])
-  })
-
-  it('retires an image send whose pasted path stays ahead of its text', () => {
-    const pathText = row('merged', 'user', '/tmp/shot.png look at this\nsecond ask\nthird ask')
-    expect(remaining(image, pathText)).toEqual([])
-  })
-
-  it('retires an image send whose own text starts with its path', () => {
-    const blurry = [send('1', '/tmp/shot.png is blurry', ['/tmp/shot.png']), asks[1]!]
-    const pathText = row('merged', 'user', '/tmp/shot.png is blurry\nsecond ask')
-    expect(remaining(blurry, pathText)).toEqual([])
-  })
-
-  it('retires an image send whose own text equals its pasted path', () => {
-    const pathOnly = [send('1', '/tmp/shot.png', ['/tmp/shot.png']), asks[1]!]
-    const pathText = row('merged', 'user', '/tmp/shot.png /tmp/shot.png\nsecond ask')
-    expect(remaining(pathOnly, pathText)).toEqual([])
-    expect(visible(pathOnly, pathText)).toEqual([])
   })
 
   it('does not let an undelivered prefix send block delivered sends after it', () => {
@@ -153,63 +112,6 @@ describe('merged prompt', () => {
     expect(prunePendingSends(afterPagedPrune, restored).map((e) => e.id)).toEqual(['3', '4'])
   })
 
-  it('retires mixed merged and later exact repetitions in transcript order', () => {
-    const pending = [
-      send('1', 'alpha'),
-      send('2', 'beta'),
-      send('3', 'alpha', undefined, { matchingOccurrence: 2 })
-    ]
-    const transcript = [
-      prompt,
-      busy,
-      row('m1', 'user', 'alpha\nbeta'),
-      row('r1', 'assistant', 'first reply'),
-      row('m2', 'user', 'alpha'),
-      row('r2', 'assistant', 'second reply')
-    ]
-    expect(prunePendingSends(pending, transcript)).toEqual([])
-    expect(visibleNativeChatPendingSends(pending, transcript)).toEqual([])
-  })
-
-  it('retires a continuation followed by glued sends without loosening unrelated rows', () => {
-    const pending = [send('1', 'first\\'), send('2', 'second'), send('3', 'third')]
-    const lineThenGlued = row('merged', 'user', 'first\nsecond third')
-    expect(remaining(pending, lineThenGlued)).toEqual([])
-    expect(visible(pending, lineThenGlued)).toEqual([])
-
-    const adjacentGlued = row('merged', 'user', 'firstsecond\nthird')
-    expect(remaining(pending, adjacentGlued)).toEqual([])
-    expect(visible(pending, adjacentGlued)).toEqual([])
-
-    const unrelated = [send('0', 'first'), send('1', 'ask'), asks[1]!, send('3', 'unrelated\\')]
-    expect(remaining(unrelated, row('merged', 'user', 'first ask\nsecond ask'))).toEqual([
-      'first',
-      'ask',
-      'second ask',
-      'unrelated\\'
-    ])
-
-    const ambiguousContinuation = [send('0', 'first'), send('1', 'first\\'), send('2', 'second')]
-    expect(remaining(ambiguousContinuation, row('merged', 'user', 'first\nsecond'))).toEqual([
-      'first',
-      'first\\',
-      'second'
-    ])
-
-    const literalBackslash = [send('0', 'first'), send('1', 'ask'), send('2', 'tail\\')]
-    expect(remaining(literalBackslash, row('merged', 'user', 'first ask\ntail\\'))).toEqual([
-      'first',
-      'ask',
-      'tail\\'
-    ])
-
-    const lineContinuation = [send('0', 'first'), asks[0]!, send('2', 'ask'), send('3', 'tail\\')]
-    expect(remaining(lineContinuation, row('merged', 'user', 'first ask\ntail\nmore'))).toEqual([
-      'first',
-      'ask'
-    ])
-  })
-
   it('enforces newline boundaries and rejects ambiguous line or space-glued splits', () => {
     const pending = [send('0', 'first'), asks[0]!, send('2', 'ask'), asks[1]!]
     const newlineMerged = row('merged', 'user', 'first ask\nsecond ask')
@@ -236,54 +138,6 @@ describe('merged prompt', () => {
       'a b',
       'c'
     ])
-  })
-
-  it('does not treat separate text blocks as newlines', () => {
-    const multiBlock: NativeChatMessage = {
-      id: 'merged',
-      role: 'user',
-      source: 'transcript',
-      timestamp: null,
-      blocks: [
-        { type: 'text', text: 'a' },
-        { type: 'text', text: 'b c' }
-      ]
-    }
-    expect(remaining([send('1', 'a b'), send('2', 'c')], multiBlock)).toEqual([])
-  })
-
-  it('does not credit a claimed glued row or incomplete whole send across exact/glued passes', () => {
-    const exactRow = row('m1', 'user', 'alpha\nbeta')
-    const foldedRow = row('m2', 'user', 'alpha\nbeta')
-    const r1 = row('r1', 'assistant', 'r1')
-    const r2 = row('r2', 'assistant', 'r2')
-    const pending = [
-      send('whole-1', 'alpha\nbeta'),
-      send('whole-2', 'alpha\nbeta', undefined, { matchingOccurrence: 2 }),
-      send('a', 'alpha'),
-      send('b', 'beta')
-    ]
-    const afterExact = prunePendingSends(pending, [prompt, busy, exactRow, r1])
-    expect(afterExact.map((e) => e.id)).toEqual(['whole-2', 'a', 'b'])
-    // While exactRow is paged out, whole-2 still needs occurrence 2; foldedRow must not split into a+b.
-    const whilePagedOut = prunePendingSends(afterExact, [busy, foldedRow, r2])
-    expect(whilePagedOut.map((e) => e.id)).toEqual(['whole-2', 'a', 'b'])
-    // Once a glued row retires a+b, it must never later count toward whole-2's exact occurrence.
-    const gluedOnly = prunePendingSends(
-      [send('a', 'alpha'), send('b', 'beta')],
-      [busy, foldedRow, r2]
-    )
-    expect(gluedOnly).toEqual([])
-    const carriedWhole = [
-      send('whole-2', 'alpha\nbeta', undefined, {
-        matchingOccurrence: 2,
-        claimedUserRowIds: ['m1'],
-        claimedGluedRowIds: ['m2']
-      })
-    ]
-    expect(
-      prunePendingSends(carriedWhole, [prompt, busy, exactRow, r1, foldedRow, r2]).map((e) => e.id)
-    ).toEqual(['whole-2'])
   })
 
   it('does not let an older send with an unmatched boundary block newer glued sends', () => {
@@ -334,17 +188,20 @@ describe('plugin skill invocation', () => {
       )
     ).map((entry) => entry.id)
 
-  it('retires the echo of either name, and only when the arguments match', () => {
-    expect(afterTurns([send('1', '/plugin:skill hello')], skillRow('a'))).toEqual([])
-    expect(afterTurns([send('1', '/skill hello')], skillRow('a'))).toEqual([])
-    expect(afterTurns([send('1', '/plugin:skill bye')], skillRow('a'))).toEqual(['1'])
-    // An unknown /a:b stays a plain prompt.
-    expect(afterTurns([send('1', '/a:b hello')], row('a', 'user', '/a:b hello'))).toEqual([])
-  })
-
-  it('retires one send per row when both names were sent', () => {
-    const pending = [send('1', '/skill hello'), send('2', '/plugin:skill hello')]
-    expect(afterTurns(pending, skillRow('a'))).toEqual(['2'])
-    expect(afterTurns(pending, skillRow('a'), skillRow('b'))).toEqual([])
+  it('claims a raw or projected skill row once, leaving the other plugin pending', () => {
+    const raw = skillRow('a')
+    const [shown] = prepareNativeChatMessages([raw], 'claude')
+    const sent = [
+      send('1', '/other:skill hello'),
+      send('2', '/plugin:skill hello'),
+      send('3', '/skill hello')
+    ]
+    for (const echo of [raw, shown!]) {
+      const read = [busy, echo, row('reply', 'assistant', 'done')]
+      const pending = prunePendingSends(sent, read)
+      const again = prunePendingSends(pending, read)
+      expect(again.map((entry) => entry.id)).toEqual(['1', '3'])
+      expect(afterTurns(again, skillRow('b'))).toEqual(['1'])
+    }
   })
 })

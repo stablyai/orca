@@ -1,7 +1,7 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import type { BotReadAuthority } from '@/components/bots/bot-read-authority'
+import type { BotReadAuthority } from '@/components/bots/hosts/bot-read-authority'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { prepareAutomationLaunchSetup, rethrowRerunError } from './automation-capability-probe'
 import type {

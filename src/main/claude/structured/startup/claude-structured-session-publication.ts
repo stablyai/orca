@@ -119,6 +119,7 @@ export function createClaudeSessionPublication(input: {
   >
 }): { acquisition: AgentSessionAcquisition; session: ClaudeSession } {
   const acquisitionGeneration = mintClaudeAcquisitionGeneration(input.deps)
+  const childWork = new ClaudeChildWorkDecoder(input.translator?.taskInvocations)
   const linkId = input.deps.mintLinkId?.()
   const link = claudeProviderHandleLink({
     sessionId: input.launch.providerSessionId,
@@ -183,9 +184,11 @@ export function createClaudeSessionPublication(input: {
       dispatchWaiters: [],
       retiredDispatchWaiters: [],
       replayContentFallbackBlocked: false,
-      backgroundTasks: new ClaudeBackgroundTaskTracker(),
-      childWork: new ClaudeChildWorkDecoder(input.translator?.taskInvocations),
-      schedules: new ClaudeLiveSchedules(),
+      backgroundTasks: new ClaudeBackgroundTaskTracker(undefined, (id) =>
+        childWork.workflowMembers.has(id)
+      ),
+      childWork,
+      schedules: new ClaudeLiveSchedules(kept !== null || !!input.launch.options?.resume),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,

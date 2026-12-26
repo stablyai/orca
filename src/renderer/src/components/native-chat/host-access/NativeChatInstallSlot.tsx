@@ -1,4 +1,4 @@
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   aiVaultScanIssueText,
   type AiVaultScanIssueText
@@ -46,7 +47,7 @@ export function wslTranscriptFsProcessFailureError(detail: unknown): WslTranscri
   )
 }
 
-/** Reading would boot the distro (E9), or WSL couldn't say it runs; nothing touched its files. */
+/** Reading would boot the distro, or WSL couldn't say it runs; nothing touched its files. */
 export function wslTranscriptFsDistroNotRunningError(
   distro: string,
   state: 'stopped' | 'unverifiable'
@@ -64,4 +65,10 @@ export function wslTranscriptFsRefusal(error: unknown): WslTranscriptFsError {
     return error
   }
   throw error
+}
+
+/** Windows gave up on a share that never answered (after about 17 s): a stall, not an answer. */
+export function isWslShareStall(error: unknown): boolean {
+  const code = errnoCodeOrUnknown(error)
+  return code === 'ECANCELED' || code === 'ETIMEDOUT'
 }

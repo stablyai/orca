@@ -1,13 +1,15 @@
 import {
   findEnvironmentEphemeralVmRuntime,
-  isEphemeralVmSuspended,
-  isRecipeVmRuntimeEnvironment
+  isEphemeralVmSuspended
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
 import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import { onEphemeralVmRuntimesChanged } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
 import type { EphemeralVmHostLifecycle } from '../../shared/execution-host/execution-host-health'
 import type { ManagedOrcadDeploymentSummary } from '../../shared/execution-host/managed-orcad-execution-host'
-import type { RuntimeEnvironmentSource } from '../../shared/remote-runtime/host-catalog/runtime-environments'
+import {
+  isEphemeralVmRuntimeEnvironment,
+  type RuntimeEnvironmentSource
+} from '../../shared/remote-runtime/host-catalog/runtime-environments'
 import { listEphemeralVmRuntimes } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { isRuntimeOwnedSshTargetId } from '../../shared/execution-host/execution-host'
@@ -114,7 +116,7 @@ export async function ephemeralVmHostLifecyclesFor(
     orcadDeployment?: ManagedOrcadDeploymentSummary | null
   }[]
 ): Promise<EphemeralVmHostLifecycle[] | undefined> {
-  const vmIds = new Set(environments.filter(isRecipeVmRuntimeEnvironment).map((e) => e.id))
+  const vmIds = new Set(environments.filter(isEphemeralVmRuntimeEnvironment).map((e) => e.id))
   if (vmIds.size === 0) {
     return undefined
   }

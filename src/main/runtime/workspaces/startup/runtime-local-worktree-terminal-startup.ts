@@ -96,6 +96,7 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     const sequenced = createSequencedSetupAgentCommands({
       runnerScriptPath: setup.runnerScriptPath,
       startupCommand: startup.command,
+      launchAgent: args.createdWithAgent,
       platform,
       shell: setup.shell,
       ...(completionToken ? { completionToken } : {})

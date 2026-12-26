@@ -20,11 +20,11 @@ import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
-import { antigravityChatBrainDir } from '../../antigravity/antigravity-chat-home'
+import { antigravityChatBrainDir } from '../../antigravity/chat/antigravity-chat-home'
 import {
   antigravitySessionSlotRoots,
   isAntigravityConversationOwnedByChat
-} from '../../antigravity/antigravity-session-slot-lookup'
+} from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   sessionDeleteAgentSource,

@@ -10,7 +10,7 @@ import {
   ORCA_EDITOR_SAVE_AND_CLOSE_EVENT,
   type EditorRequestFileCloseDetail,
   type EditorSaveAndCloseDetail
-} from '../../editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import {
   EDITOR_NOT_UTF8_SAVE_MESSAGE,
   EDITOR_STALE_SAVE_MESSAGE

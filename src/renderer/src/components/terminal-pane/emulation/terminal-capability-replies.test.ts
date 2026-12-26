@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/xterm'
 import {
-  createDiscardedPixelSizeQueryResponder,
   installTerminalCapabilityReplyHandlers,
   rescalePixelMouseReport
 } from './terminal-capability-replies'
@@ -50,19 +49,29 @@ describe('installTerminalCapabilityReplyHandlers', () => {
     ])
   })
 
-  it('answers the same pixel-size queries as the dropped-chunk scan', async () => {
-    const queries = '\x1b[14;2t\x1b[16;1t\x1b[14t'
+  it('reports mode 2031 as the program left it at each query, even within one chunk', async () => {
     const terminal = createPixelTerminal()
-    const parsedReplies = installReplyCollector(terminal)
-    await writeToTerminal(terminal, queries)
-    const scannedReplies: string[] = []
-    createDiscardedPixelSizeQueryResponder(
-      terminal,
-      (reply) => void scannedReplies.push(reply)
-    )(queries)
+    const replies = installReplyCollector(terminal)
+    terminal.onData((reply) => void replies.push(reply))
+    const query = '\x1b[?2031$p'
 
-    expect(parsedReplies).toEqual(['\x1b[4;384;640t'])
-    expect(scannedReplies).toEqual(parsedReplies)
+    await writeToTerminal(
+      terminal,
+      `${query}\x1b[?2031h${query}\x1b[?2031l${query}` +
+        `\x1b[?25;2031h${query}\x1b[!p${query}\x1b[?2031h${query}\x1bc${query}\x1b[?1$p`
+    )
+
+    expect(replies).toEqual([
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;1$y',
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;1$y',
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;1$y',
+      '\x1b[?2031;2$y',
+      '\x1b[?1;2$y'
+    ])
+    terminal.dispose()
   })
 })
 

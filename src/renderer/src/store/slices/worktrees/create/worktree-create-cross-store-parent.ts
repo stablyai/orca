@@ -104,9 +104,12 @@ async function inferWithin(
   if (!serverInstallationId || !supportsCrossStoreLineage(status.capabilities)) {
     return undefined
   }
-  const resolved = await callRuntimeRpc<
-    { parent: CrossStoreParentRef; source: CrossStoreInferredSource } | { reason: string }
-  >(LOCAL_TARGET, 'worktree.resolveCallerParent', { comment: note }, { signal })
+  const resolved = await callRuntimeRpc(
+    LOCAL_TARGET,
+    'worktree.resolveCallerParent',
+    { comment: note },
+    { signal }
+  )
   // A client whose own Orca is this server has nothing to add: the server reads the note itself.
   if ('reason' in resolved || resolved.parent.installationId === serverInstallationId) {
     return undefined

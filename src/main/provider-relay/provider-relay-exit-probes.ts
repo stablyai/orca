@@ -5,16 +5,17 @@ import {
 } from '../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { AgentSessionDeathEvidence } from '../../shared/agent-session/lifecycle/leases/agent-session-death-evidence'
 import type { AgentSessionProcessIdentity } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { isProvenDeadProbe } from '../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { probeAgentSessionProcessIdentity } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { readEchoedAgentSessionSpawnToken } from '../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 
-/** Exit proof for a relayed run's daemon or agent: pid gone or replaced; anything else is unproven. */
+/** Require the same death evidence for a relayed run's daemon or agent as for a lease owner. */
 export async function provenGone(identity: AgentSessionProcessIdentity, readToken: boolean) {
   const probe = await probeAgentSessionProcessIdentity({
     identity,
     deps: readToken ? { readEchoedSpawnToken: readEchoedAgentSessionSpawnToken } : {}
   }).catch(() => null)
-  return probe?.outcome === 'pid-absent' || probe?.outcome === 'identity-mismatch'
+  return probe !== null && isProvenDeadProbe(probe)
 }
 
 /** One process's start-time-only exit proof: 2 s while in-flight/negative, 5 min once proven gone. */

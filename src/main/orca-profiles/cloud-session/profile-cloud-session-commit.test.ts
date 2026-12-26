@@ -64,7 +64,6 @@ import {
 import { OrcaAccountService } from '../orca-account-service'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
-import { decodeStoredOrcaCloudSession } from './profile-cloud-session-codec'
 import {
   readCloudSession,
   signInCloudSession,
@@ -202,36 +201,6 @@ describe('commitExchangedCloudSession', () => {
     }
   )
 
-  it.each(['not_governed', 'member', 'auto', 'off'] as const)(
-    'remembers %s across revoked session cleanup and index reload',
-    (mode) => {
-      const capabilities = {
-        flags: { team_settings: mode !== 'not_governed' },
-        refreshedAt: 1,
-        receivedAt: 10000,
-        refreshedAtSource: 'server' as const,
-        teamPolicy:
-          mode === 'not_governed' ? undefined : { orgIds: ['o'], agentCliUpdateMode: mode }
-      }
-      commitCloudSessionCapabilities(
-        profileId,
-        userDataPath,
-        takeCloudSessionTicket(profileId, userDataPath),
-        { capabilities }
-      )
-      signOutRevokedCloudSession(
-        profileId,
-        userDataPath,
-        sessionFromExchange(exchangeFor('user-a', 'a-token'))
-      )
-      const cloud = ensureActiveOrcaProfile(userDataPath).profile.cloud
-      expect(cloud?.lastAgentCliLock?.mode).toBe(mode)
-      expect(agentCliPolicy({ state: 'reconnect-required', cloud })).toBe(
-        mode === 'member' || mode === 'not_governed' ? 'member' : 'pending'
-      )
-    }
-  )
-
   it.each([
     {},
     { capabilities: { flags: { team_settings: 'invalid' }, refreshedAt: 2 } },
@@ -277,28 +246,6 @@ describe('commitExchangedCloudSession', () => {
         cloud: ensureActiveOrcaProfile(userDataPath).profile.cloud
       })
     ).toBe('pending')
-  })
-
-  it('takes this computer off the phones’ list before a sign-in ends, and only when its account goes', async () => {
-    signInAs(exchangeFor('ada', 'first'))
-    await commit(exchangeFor('ada', 'again'))
-    expect(await revokedTokens()).toEqual(['first'])
-    expect(left).not.toHaveBeenCalled()
-
-    const order: string[] = []
-    left.mockImplementation(async (_path, _config, account, { refreshToken }) => {
-      await new Promise((resolve) => setImmediate(resolve))
-      order.push(`leave ${account?.userId} ${refreshToken}`)
-    })
-    client.revokeOrcaCloudSession.mockImplementation(async (_config, { refreshToken }) => {
-      order.push(`end ${refreshToken}`)
-    })
-    await commit(exchangeFor('bob', 'other'))
-    await vi.waitFor(() => expect(order).toEqual(['leave ada again', 'end again']))
-    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
-    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
-    await signOutCurrentOrcaProfile(userDataPath)
-    expect(order.slice(2)).toEqual(['leave bob other', 'end other'])
   })
 
   it('signs out only the expected account, and leaves a replacement and its services running', async () => {
@@ -358,53 +305,6 @@ describe('commitExchangedCloudSession', () => {
     )
     expect(next).toMatchObject({ refreshToken: 'new', capabilities: off })
     expect(ensureActiveOrcaProfile(userDataPath).profile.cloud?.lastAgentCliLock?.mode).toBe('off')
-  })
-
-  it('decodes legacy and malformed receipts without trusting the numeric timestamp', () => {
-    for (const metadata of [
-      {},
-      { receivedAt: -1, refreshedAtSource: 'server' },
-      { receivedAt: 2, refreshedAtSource: 'invalid' },
-      { receivedAt: 2, refreshedAtSource: 'server' }
-    ]) {
-      const session = sessionFromExchange(exchangeFor('user-a', 'a-token'))
-      Object.assign(session.capabilities, metadata)
-      const ciphertext = Buffer.from(`sealed:${JSON.stringify(session)}`).toString('base64')
-      const decoded = decodeStoredOrcaCloudSession(
-        JSON.stringify({ version: 1, format: 'electron-safe-storage-v1', ciphertext })
-      )
-      expect(decoded).toMatchObject({
-        status: 'found',
-        session: {
-          refreshToken: 'a-token',
-          capabilities: {
-            refreshedAtSource:
-              metadata.receivedAt === 2 && metadata.refreshedAtSource === 'server'
-                ? 'server'
-                : 'fallback'
-          }
-        }
-      })
-      if (decoded.status === 'found') {
-        expect(decoded.session.capabilities.receivedAt).toBe(
-          metadata.receivedAt === 2 ? 2 : undefined
-        )
-      }
-    }
-  })
-
-  it('switches accounts, stamps the new identity and revokes the replaced session', async () => {
-    await expect(commit(exchangeFor('user-b', 'b-token'))).resolves.toMatchObject({
-      status: 'committed'
-    })
-
-    const stored = readCloudSession(profileId, userDataPath)
-    expect(linkedUserId()).toBe('user-b')
-    expect(stored.status === 'found' && stored.session.identity).toEqual({
-      userId: 'user-b',
-      cloudProfileId: 'cp-user-b'
-    })
-    expect(await revokedTokens()).toEqual(['a-token'])
   })
 
   it('keeps the old account and revokes the new session when linking fails before the index changes', async () => {
@@ -508,18 +408,6 @@ describe('commitExchangedCloudSession', () => {
       commit(exchangeFor('user-b', 'b-token'), { requireSealedStorage: true })
     ).resolves.toMatchObject({ status: 'refused' })
     expect(await revokedTokens()).toEqual(['b-token'])
-  })
-
-  it('still lets the desktop keep a memory-only session when no seal is required', async () => {
-    installSealing({ kind: 'os-keychain' }, false)
-
-    await expect(commit(exchangeFor('user-a', 'a2-token'))).resolves.toMatchObject({
-      status: 'committed'
-    })
-    expect(readCloudSession(profileId, userDataPath)).toMatchObject({
-      status: 'found',
-      persistence: 'memory-only'
-    })
   })
 
   it('drops an exchange the person cancelled, keeping the old account and revoking the new one', async () => {

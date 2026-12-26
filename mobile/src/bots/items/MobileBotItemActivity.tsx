@@ -10,13 +10,13 @@ import {
   botItemLiveAskKey,
   botItemWaitEntryKey,
   type BotItemActivityEntry
-} from '../../../../src/shared/bots/bot-item-activity'
+} from '../../../../src/shared/bots/items/bot-item-activity'
 import type { Bot } from '../../../../src/shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
-import type { BotItemPendingComments } from '../../../../src/shared/bots/bot-item-pending-comments'
-import { botItemRepliedAsks } from '../../../../src/shared/bots/bot-item-replying'
-import { botItemPendingCommentRow } from '../../../../src/shared/bots/bot-item-pending-comment-row'
-import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
+import type { BotItemPendingComments } from '../../../../src/shared/bots/items/bot-item-pending-comments'
+import { botItemRepliedAsks } from '../../../../src/shared/bots/items/bot-item-replying'
+import { botItemPendingCommentRow } from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
+import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import type { MobileBotItemAttachmentSource } from './MobileBotItemCommentAttachments'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -32,7 +32,7 @@ import {
 } from './bot-item-activity-fold'
 import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
 import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItemActivityEventLine'
-import { botItemUnansweredComment } from '../../../../src/shared/bots/bot-item-comment-wait'
+import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-item-comment-wait'
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
@@ -53,6 +53,7 @@ export function MobileBotItemActivity({
   answeredThisVisit,
   asking,
   hasEarlier = false,
+  earlierFailed = false,
   onLoadEarlier,
   onExpandEarlier
 }: {
@@ -76,6 +77,8 @@ export function MobileBotItemActivity({
   asking: boolean
   /** Host has older activity pages beyond the loaded events. */
   hasEarlier?: boolean
+  /** The last ask for those pages failed. */
+  earlierFailed?: boolean
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
@@ -242,6 +245,14 @@ export function MobileBotItemActivity({
       />
     )
   }
+  const loadEarlier =
+    hasEarlier && onLoadEarlier
+      ? () => {
+          onExpandEarlier?.()
+          setFoldVisit('open')
+          onLoadEarlier()
+        }
+      : null
   return (
     <View>
       {earlierFolded ? (
@@ -262,14 +273,21 @@ export function MobileBotItemActivity({
             })}
           </Text>
         </Pressable>
-      ) : hasEarlier && onLoadEarlier ? (
+      ) : loadEarlier && earlierFailed ? (
+        <View style={styles.earlierFailed} accessibilityRole="alert">
+          <Text style={styles.earlierFailedText}>
+            {t('bots.items.view.earlierFailed', 'Couldn’t show earlier.')}
+          </Text>
+          <MobileBotTextButton
+            label={t('bots.items.retry', 'Retry')}
+            accent
+            onPress={loadEarlier}
+          />
+        </View>
+      ) : loadEarlier ? (
         <MobileBotTextButton
           label={t('bots.items.view.showEarlier', 'Show earlier')}
-          onPress={() => {
-            onExpandEarlier?.()
-            setFoldVisit('open')
-            onLoadEarlier()
-          }}
+          onPress={loadEarlier}
         />
       ) : null}
       {shownEntries.map(renderEntry)}

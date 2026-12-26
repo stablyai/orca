@@ -12,6 +12,9 @@ export type MobileNativeChatAskDraft = { picks: readonly number[]; other: string
 export type MobileNativeChatAskDrafts = {
   saved?: Readonly<Record<string, MobileNativeChatAskDraft>>
   onChange: (questions: Record<string, MobileNativeChatAskDraft>) => void
+  /** The question a several-question card was left on, and each move to another. */
+  step?: number
+  onStep?: (index: number) => void
 }
 
 export function useMobileNativeChatAskAnswers(

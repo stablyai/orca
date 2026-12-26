@@ -9,7 +9,7 @@ import { NoticeCloseButton } from '../../../ui/notice-close-button'
 import {
   KEEP_LOCAL_MAIN_UP_TO_DATE_SECTION_ID,
   getKeepLocalMainUpToDateTitle
-} from '../../../settings/source-control/keep-local-main-up-to-date-setting'
+} from '@/store/slices/worktrees/create/keep-local-main-up-to-date-setting'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -38,10 +38,6 @@ function toastId(
 
 // Settings owners whose prompt got "Not now": it offers an owner-wide setting, so it stays quiet until restart.
 const deferredThisSession = new Set<string>()
-
-export function resetLocalBaseRefSuggestionSessionForTests(): void {
-  deferredThisSession.clear()
-}
 
 function SuggestionToastConfirmedCard({
   suggestion,

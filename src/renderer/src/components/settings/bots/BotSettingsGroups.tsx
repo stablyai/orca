@@ -47,8 +47,8 @@ import { PairedServerAgentAccessSection } from './PairedServerAgentAccessSwitch'
 import { PairedHostServerAccessSwitches } from './PairedHostServerAccessSwitches'
 import { usePairedServerAgentAccess } from './use-paired-server-agent-access'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { openBotSettingsPage } from '@/components/bots/bot-settings-open'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { openBotSettingsPage } from '@/lib/bots/settings/bot-settings-open'
 import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRows'
 import {
   SETTINGS_GROUP_BLOCK_CLASS,

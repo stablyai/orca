@@ -5,7 +5,6 @@ import {
   paneTerminalFact,
   type RuntimePtyRegistryView
 } from '../records/runtime-leaf-record-projection'
-import { startedMainTerminalSurfaces, type SurfacesOwner } from './main-terminal-surfaces'
 
 /** A pane main owns: its bound terminal, and whether a status says that binding is not live. */
 export type MainPaneBinding = {
@@ -35,7 +34,8 @@ export function mainPaneVerdict(
   return pane.hasStatus && verdict === 'live' ? 'unverifiable' : verdict
 }
 
-function provenAbsent(
+/** Whether this machine's inventory proves the terminal is not running. */
+export function provenAbsent(
   ptyId: string | null,
   host: Pick<Parameters<typeof mainPaneVerdict>[1], 'inventoryLivePtyIds' | 'controllerHasPty'>
 ): boolean {
@@ -54,19 +54,4 @@ function provenAbsent(
     parseAppSshPtyId(ptyId) === null &&
     !host.controllerHasPty(ptyId)
   )
-}
-
-/** Main-bound disconnected PTYs can survive listing gaps; certified exit or host-unverifiable evidence ends this retained-live claim. */
-export function mainBindsUnendedTerminal(
-  runtime: SurfacesOwner,
-  ptyId: string,
-  recorded: { verdict: { status: string } } | undefined
-): boolean {
-  const status = recorded?.verdict.status
-  return status !== 'exited' && status !== 'unverifiable' && mainHoldsTerminal(runtime, ptyId)
-}
-
-/** Whether a pane main owns holds the terminal now: its workspace and stamped incarnation match. */
-export function mainHoldsTerminal(runtime: SurfacesOwner, ptyId: string): boolean {
-  return (startedMainTerminalSurfaces(runtime)?.findPaneForPty(ptyId) ?? null) !== null
 }

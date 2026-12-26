@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useCallback } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import { Bot } from 'lucide-react-native'
@@ -19,75 +20,40 @@ import {
   workspaceRouteHref,
   workspaceRouteParams
 } from '../navigation/workspace-execution-host'
-import type { MobileSessionPresentationModel } from './use-mobile-session-presentation'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 
-type MobileSessionPanelRouteActionsScope = Pick<
-  MobileSessionPresentationModel,
-  | 'hostId'
-  | 'worktreeId'
-  | 'isFolderWorkspaceRoute'
-  | 'isFloatingWorkspaceRoute'
-  | 'router'
-  | 'worktreeName'
-  | 'activePanel'
-  | 'setActivePanel'
-  | 'setSessionContentRowWidth'
-  | 'canDockPanel'
-  | 'prRepoContextLoaded'
-  | 'prIsGithubRepo'
-  | 'pendingDiffNotesDelivery'
-  | 'setPendingDiffNotesDelivery'
-  | 'creating'
-  | 'creatingBrowser'
-  | 'creatingMarkdown'
-  | 'setShowCreateTabDrawer'
-  | 'createTabAgentLoadState'
-  | 'createTabAgentOptions'
-  | 'agentSessionHistorySupported'
-  | 'clearDeliveredDiffComments'
-  | 'sendDiffNotesToNewAgent'
-  | 'handleCreateTerminal'
-  | 'setCreateError'
-  | 'setShowQuickCommands'
-  | 'quickCommandsSupported'
-  | 'showToast'
->
-
-export function useMobileSessionPanelRouteActions(scope: MobileSessionPanelRouteActionsScope) {
+export function useMobileSessionPanelRouteActions(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'workspace'
+    | 'screenLayout'
+    | 'diffNotes'
+    | 'creation'
+    | 'sheets'
+    | 'hostFeatures'
+    | 'feedback'
+    | 'diffNoteActions'
+    | 'attachments'
+    | 'terminalCreate'
+  >
+) {
   const t = useMobileTranslation()
   const hostUpdate = useHostUpdateToast()
   const executionHost = useWorkspaceExecutionHost()
-  const {
-    hostId,
-    worktreeId,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
-    router,
-    worktreeName,
-    activePanel,
-    setActivePanel,
-    setSessionContentRowWidth,
-    canDockPanel,
-    prRepoContextLoaded,
-    prIsGithubRepo,
-    pendingDiffNotesDelivery,
-    setPendingDiffNotesDelivery,
-    creating,
-    creatingBrowser,
-    creatingMarkdown,
-    setShowCreateTabDrawer,
-    createTabAgentLoadState,
-    createTabAgentOptions,
-    agentSessionHistorySupported,
-    clearDeliveredDiffComments,
-    sendDiffNotesToNewAgent,
-    handleCreateTerminal,
-    setCreateError,
-    setShowQuickCommands,
-    quickCommandsSupported,
-    showToast
-  } = scope
+  const { hostId, worktreeId, isFolderWorkspaceRoute, isFloatingWorkspaceRoute, router } =
+    scope.route
+  const { worktreeName, prRepoContextLoaded, prIsGithubRepo } = scope.workspace
+  const { activePanel, setActivePanel, setSessionContentRowWidth, canDockPanel, canDockItems } =
+    scope.screenLayout
+  const { pendingDiffNotesDelivery, setPendingDiffNotesDelivery } = scope.diffNotes
+  const { creating, creatingBrowser, creatingMarkdown, setCreateError } = scope.creation
+  const { setShowCreateTabDrawer, setShowQuickCommands } = scope.sheets
+  const { createTabAgentLoadState, createTabAgentOptions } = scope.attachments
+  const { agentSessionHistorySupported, quickCommandsSupported } = scope.hostFeatures
+  const { clearDeliveredDiffComments, sendDiffNotesToNewAgent } = scope.diffNoteActions
+  const { handleCreateTerminal } = scope.terminalCreate
+  const { showToast } = scope.feedback
   const agentStatusRow = (errorHint: string): ActionSheetAction | null =>
     mobileAgentLoadStatusRow({
       loadState: createTabAgentLoadState,
@@ -135,7 +101,8 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPanelRoute
   // `params` say where a pushed panel opens; a docked one is told by its own state.
   const handlePanelTap = (tapped: Exclude<ActivePanel, null>, params?: Record<string, string>) => {
     const action = resolvePanelAction({
-      canDock: canDockPanel && params?.[ITEM_ONLY_PARAM] !== '1',
+      canDock:
+        (tapped === 'items' ? canDockItems : canDockPanel) && params?.[ITEM_ONLY_PARAM] !== '1',
       tapped,
       current: activePanel
     })
@@ -212,6 +179,3 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPanelRoute
     handleOpenQuickCommands
   }
 }
-
-export type MobileSessionPanelRouteActionsModel = MobileSessionPresentationModel &
-  ReturnType<typeof useMobileSessionPanelRouteActions>

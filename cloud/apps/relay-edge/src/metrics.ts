@@ -29,7 +29,7 @@ export type MetricEvent =
   | 'splice_bytes'
   // Every close the edge sends: label '<role>:<code>', reason in blob 4. Alerts: 4401 share, 4429/4503 spikes.
   | 'refuse'
-  // One per database operation: label 'ok' | 'transient' | 'error', value = ms (Hyperdrive latency, R6).
+  // One per database operation: label 'ok' | 'transient' | 'error', value = ms (Hyperdrive latency).
   | 'db_op'
   // Object backend daily sweep: label 'swept' | 'wiped'.
   | 'sweep'
@@ -61,7 +61,7 @@ export type MetricEvent =
   // ends that way: value = seconds past the held exp. A hold that runs out is auth_expired_close
   // 'keys_unavailable'. Reason 'keepalive' | 'legacy'.
   | 'auth_expired_held'
-  // Control closed for silence (deadControlMetric, host-relay-control.ts).
+  // Control closed for silence (host-relay/control-liveness.ts).
   | 'silence_close'
   // A host's control came back after its last control closed: value = seconds from when that
   // control was last known alive (silence closes) or closed (others) to this activation; label =
@@ -123,9 +123,19 @@ export type MetricEvent =
 // is sum(_sample_interval * double2). No other event has it.
 const HEARTBEAT_FACTOR = 10
 
-export function metric(env: Env, event: MetricEvent, value = 1, label = '', extra: number[] = [], reason = '', place = ''): void {
+export function metric(
+  env: Env,
+  event: MetricEvent,
+  value = 1,
+  label = '',
+  extra: number[] = [],
+  reason = '',
+  place = ''
+): void {
   const heartbeat = event === 'alarm_lag_ms' || event === 'pong_rtt_ms'
-  if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) { return }
+  if (heartbeat && Math.random() >= 1 / HEARTBEAT_FACTOR) {
+    return
+  }
   try {
     env.METRICS?.writeDataPoint({
       indexes: [event],
@@ -138,9 +148,15 @@ export function metric(env: Env, event: MetricEvent, value = 1, label = '', extr
 }
 
 // From the Worker's request (cf is absent in local dev).
-export function requestPlace(request: Request, ingress?: { name: string; country?: string } | null): string {
-  const cf = (request as Request & { cf?: { colo?: string; continent?: string; country?: string } }).cf
-  if (!cf) { return ingress ? `local/${ingress.name}` : 'local' }
+export function requestPlace(
+  request: Request,
+  ingress?: { name: string; country?: string } | null
+): string {
+  const cf = (request as Request & { cf?: { colo?: string; continent?: string; country?: string } })
+    .cf
+  if (!cf) {
+    return ingress ? `local/${ingress.name}` : 'local'
+  }
   const place = `${cf.continent ?? '?'}/${cf.colo ?? '?'}`
   return ingress ? `${place}/${ingress.country ?? cf.country ?? '?'}/${ingress.name}` : place
 }

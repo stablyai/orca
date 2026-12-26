@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { vi } from 'vitest'
-import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import type { Bot } from '../../../../shared/bot-types'
 import { MOBILE_RELAY_CLOSE_CODE } from '../../../../shared/remote-runtime/relay/mobile-relay-close-codes'
 import type { DeviceCredentialInstalled } from '../../../../shared/remote-runtime/relay/mobile-relay-credential-contract'
@@ -27,6 +27,7 @@ const overflow = defineStreamingMethod({
   name: 'runtime.clientEvents.subscribe',
   permission: 'workspace',
   share: SHARE_SCOPED,
+  callers: { phone: 'paired-desktop', teammate: { class: 'filtered', hostWindow: 'none' } },
   params: null,
   handler: async (_params, { sendBinary }) => {
     for (let index = 0; index < 32; index += 1) {

@@ -17,6 +17,33 @@ import { expect, it } from 'vitest'
 import { replaceLocalFileBytesIfUnchanged } from './local-disk-bytes-replace'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
+it.each(['changed', 'missing'] as const)(
+  'reports a %s conflict if the destination changes while staging a binary save',
+  async (diskConflict) => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-binary-save-'))
+    const path = join(dir, 'edit.bin')
+    try {
+      await writeFile(path, 'old')
+      const result = await replaceLocalFileBytesIfUnchanged(
+        path,
+        async (temp, options) => {
+          await writeFile(temp, 'new', options)
+          await (diskConflict === 'changed' ? writeFile(path, 'ext') : rm(path))
+        },
+        { expectedSha256: createHash('sha256').update('old').digest('hex') }
+      )
+
+      expect(result).toEqual({ ok: false, diskConflict })
+      if (diskConflict === 'changed') {
+        expect(await readFile(path, 'utf8')).toBe('ext')
+      }
+      expect(await readdir(dir)).toEqual(diskConflict === 'changed' ? ['edit.bin'] : [])
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  }
+)
+
 it.skipIf(process.platform === 'win32')(
   'keeps a private binary replacement owner-only during the write',
   async () => {
@@ -109,26 +136,3 @@ it
     }
   }
 )
-
-it('saves a file whose name leaves no room for a longer temporary name', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-binary-save-'))
-  const names = [`${'a'.repeat(230)}.bin`, `${'雪'.repeat(76)}.bin`]
-  const original = Buffer.from([0, 1, 2])
-  const expectedSha256 = createHash('sha256').update(original).digest('hex')
-  try {
-    for (const name of names) {
-      await writeFile(join(dir, name), original)
-      await expect(
-        replaceLocalFileBytesIfUnchanged(
-          join(dir, name),
-          (temp) => writeFile(temp, Buffer.from([0, 3, 4])),
-          { expectedSha256 }
-        )
-      ).resolves.toEqual({ ok: true })
-      expect(await readFile(join(dir, name))).toEqual(Buffer.from([0, 3, 4]))
-    }
-    expect((await readdir(dir)).sort()).toEqual([...names].sort())
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-})

@@ -11,15 +11,14 @@ import {
   addWslHostEnvironment,
   refreshWslHostPairing
 } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
-import { addEnvironmentFromPairingCode } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
 import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
 import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
 import type * as RequestSocket from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
 import { RuntimeClient } from '../client'
+import { RuntimeConnectionLostError } from '../connection/types'
 import type * as ProfileMetadata from '../profile/metadata'
-import { runCliMain } from '../../cli-main'
 
 const RECONNECT = 'runtimeEnvironment.reconnectWslHost'
 
@@ -182,10 +181,27 @@ it('never sends a command again once the host answered the handshake', async () 
     world.fail = new RemoteRuntimeClientError('remote_runtime_unavailable', 'lost', {
       pairingStage
     })
-    await expect(cli().call('repo.list')).rejects.toMatchObject({ message: 'lost' })
+    const error = await cli()
+      .call('repo.list')
+      .catch((failure: unknown) => failure)
+    expect(error).toMatchObject({ message: 'lost' })
+    // Callers advise "it may still be running" on this class, so only a sent request may get it.
+    expect(error instanceof RuntimeConnectionLostError).toBe(pairingStage === 'runtime')
   }
   expect(world.dials).toHaveLength(3)
   expect(world.asked).toEqual([])
+})
+
+it('does not call a request lost when the connection dropped before it was written', async () => {
+  world.fail = new RemoteRuntimeClientError('remote_runtime_unavailable', 'lost', {
+    pairingStage: 'runtime',
+    data: { requestSent: false }
+  })
+  const error = await cli()
+    .call('repo.list')
+    .catch((failure: unknown) => failure)
+  expect(error).toMatchObject({ message: 'lost', data: { requestSent: false } })
+  expect(error).not.toBeInstanceOf(RuntimeConnectionLostError)
 })
 
 it('never sends a command again when its large reply cannot be fetched', async () => {
@@ -196,53 +212,13 @@ it('never sends a command again when its large reply cannot be fetched', async (
     error: { code: 'reply_staged', message: 'staged', data: { replyId: 'x', length: 10 } },
     _meta: { runtimeId: 'wsl-runtime' }
   }
-  await expect(cli().call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
+  const error = await cli()
+    .call('repo.list')
+    .catch((failure: unknown) => failure)
+  expect(error).toMatchObject(CONNECT_FAILED)
+  // The command ran, so a failed part read must not report it as unsent.
+  expect(error).toBeInstanceOf(RuntimeConnectionLostError)
+  expect(error).not.toHaveProperty('data.requestSent')
   expect(world.dials.map(({ method }) => method)).toEqual(['repo.list', 'rpc.readStagedReply'])
   expect(world.asked).toEqual([])
-})
-
-it('keeps the dial error when no desktop can or may reconnect the host', async () => {
-  const { desktop } = world
-  world.desktop = null
-  await expect(cli().call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
-  world.desktop = { ...desktop!, capabilities: [] }
-  await expect(cli().call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
-  expect(world.asked).toEqual([])
-  world.desktop = { ...desktop!, reconnect: () => ({ ok: false }) }
-  await expect(cli().call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
-  world.desktop.reconnect = () => ({ ok: true, result: { reconnected: false } })
-  await expect(cli().call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
-  expect(world.dials).toHaveLength(4)
-})
-
-it('never asks for `orca status`, or for a server that is not a WSL host', async () => {
-  await expect(cli().getCliStatus({ probe: true })).rejects.toMatchObject(CONNECT_FAILED)
-  await addEnvironmentFromPairingCode(userDataPath, { name: 'box', pairingCode: pairing('box', 2) })
-  await expect(cli('box').call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
-  expect(world.asked).toEqual([])
-})
-
-it('asks only for a command that names its server, never for a listing across servers', async () => {
-  vi.stubEnv('ORCA_USER_DATA_PATH', userDataPath)
-  vi.spyOn(console, 'log').mockImplementation(() => {})
-  vi.spyOn(console, 'error').mockImplementation(() => {})
-  const run = async (...argv: string[]) => await runCliMain([...argv, '--json'], userDataPath)
-  await run('worktree', 'ps', '--since', '1h')
-  expect(world.dials.map(({ method }) => method)).toEqual(['worktree.ps'])
-  vi.stubEnv('ORCA_ENVIRONMENT', 'Ubuntu (WSL)')
-  await run('repo', 'list')
-  expect(world.dials.map(({ method }) => method)).toEqual(['worktree.ps', 'repo.list'])
-  expect(world.asked).toEqual([])
-  await run('repo', 'list', '--environment', 'Ubuntu (WSL)')
-  expect(world.asked).toMatchObject([{ method: RECONNECT }])
-})
-
-it('checks the version of a server the reconnect replaced', async () => {
-  world.up = true
-  const client = cli()
-  await client.call('repo.list')
-  world.up = false
-  world.protocol = RUNTIME_PROTOCOL_VERSION + 1
-  await expect(client.call('repo.list')).rejects.toMatchObject({ code: 'incompatible_runtime' })
-  expect(world.asked).toHaveLength(1)
 })

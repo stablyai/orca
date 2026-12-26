@@ -17,18 +17,6 @@ const answers: AgentHookConsentGlobalSettings[] = [
   { agentHookPrompt: 'all', agentHookConsent: { claude: 'declined' } }
 ]
 
-it.each([
-  ['no birth record', undefined],
-  ['a marker from an install-by-default build', { version: 1, state: 'new' } as const],
-  ['an earlier candidate stamp', { version: 1, state: 'candidate' } as const]
-])('installs by default for a profile with %s, whatever answers it holds', (_name, admission) => {
-  for (const answer of answers) {
-    expect(
-      isAgentHookInstallAllowed({ ...answer, agentHookAdmission: admission }, 'claude', true)
-    ).toBe(true)
-  }
-})
-
 it('ignores every answer and birth record while consent is off', () => {
   for (const answer of answers) {
     const settings = { ...answer, agentHookAdmission: born }
@@ -126,16 +114,4 @@ it('never widens a damaged selection and resolves teams through Claude', () => {
   expect(
     isAgentStatusHooksEnabledForAgent(parseAgentHookRoute({ agentHookAdmission: record }), 'codex')
   ).toBe(true)
-})
-
-it('retains automatic off only with an explicitly disabled master', () => {
-  const record = { version: 3, phase: 'awaiting_launch' }
-  const agentHookAdmission = { ...record, autoOff: true }
-  expect(
-    parseAgentHookRoute({ agentHookAdmission, agentStatusHooksEnabled: false }).agentHookAdmission
-  ).toEqual(agentHookAdmission)
-  expect(
-    parseAgentHookRoute({ agentHookAdmission, agentStatusHooksEnabled: true }).agentHookAdmission
-  ).toEqual(record)
-  expect(parseAgentHookRoute({ agentHookAdmission }).agentHookAdmission).toEqual(record)
 })

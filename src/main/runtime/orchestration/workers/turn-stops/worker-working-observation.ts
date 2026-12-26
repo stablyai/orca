@@ -39,13 +39,13 @@ export function observeWorkerWorking(
 /** A turn seen begin proves a start left unknown ran: its worker is ready. */
 export function confirmUnknownWorkerStart(db: OrchestrationDb, dispatchId: string): void {
   if (
-    db.getWorkerDispatch(dispatchId)?.state !== 'start_unknown' ||
-    db.getDispatchContextById(dispatchId)?.status !== 'pending'
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'start_unknown' ||
+    db.dispatches.getDispatchContextById(dispatchId)?.status !== 'pending'
   ) {
     return
   }
   try {
-    db.markWorkerDispatchReady(dispatchId, undefined, 'start_unknown')
+    db.workerDispatches.markWorkerDispatchReady(dispatchId, undefined, 'start_unknown')
   } catch (error) {
     console.warn('[orchestration] confirming a worker start failed', dispatchId, error)
   }

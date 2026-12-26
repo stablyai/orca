@@ -86,7 +86,14 @@ export function useMobileSlackMirror(
   }, [client, folderId, botId, sessionId, connState])
   const botName = bot?.name ?? ''
   return useMemo(() => {
-    if (!client || !link || !sessionId) {
+    if (
+      !client ||
+      !link ||
+      !sessionId ||
+      !botId ||
+      link.sessionId !== sessionId ||
+      link.bot.botId !== botId
+    ) {
       return null
     }
     const after = (sent: Promise<unknown>) =>
@@ -110,5 +117,5 @@ export function useMobileSlackMirror(
         }
       }
     }
-  }, [client, link, sessionId, botName, openSheet])
+  }, [client, link, sessionId, botId, botName, openSheet])
 }

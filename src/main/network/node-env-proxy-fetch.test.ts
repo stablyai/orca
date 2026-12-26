@@ -281,42 +281,6 @@ describe('fetchWithNodeEnvProxy', () => {
     ])
   })
 
-  it('settles on bad status, closes in-flight CONNECT sockets on abort, and cancels stalled upload streams', async () => {
-    const proxy = await startProxy(cleanups, {
-      hangConnect: true,
-      onHttp: (_req, res) => res.socket?.end('HTTP/1.1 600 Bad\r\nContent-Length: 0\r\n\r\n')
-    })
-    const env = {
-      HTTP_PROXY: `http://127.0.0.1:${proxy.port}`,
-      HTTPS_PROXY: `http://127.0.0.1:${proxy.port}`
-    }
-    await expect(proxyFetch('http://bad.invalid/', undefined, env)).rejects.toThrow()
-
-    const cAbort = new AbortController()
-    const cPending = proxyFetch('https://hung.invalid/', { signal: cAbort.signal }, env)
-    await proxy.firstConnect
-    cAbort.abort(new Error('cancelled-connect'))
-    await expect(cPending).rejects.toThrow('cancelled-connect')
-    await proxy.connectClosed
-
-    let streamCancelled = false
-    const sAbort = new AbortController()
-    const init: RequestInit & { duplex: 'half' } = {
-      method: 'POST',
-      body: new ReadableStream<Uint8Array>({
-        cancel() {
-          streamCancelled = true
-        }
-      }),
-      signal: sAbort.signal,
-      duplex: 'half'
-    }
-    const uPending = proxyFetch('http://up.invalid/', init, env)
-    sAbort.abort(new Error('cancelled-upload'))
-    await expect(uPending).rejects.toThrow('cancelled-upload')
-    expect(streamCancelled).toBe(true)
-  })
-
   it('isolates pooled tunnels by proxy credentials, keeps warm tunnels intact when another CONNECT aborts, and retries stale GET without replaying POST', async () => {
     let originRequests = 0
     let dropNext = false

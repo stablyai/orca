@@ -110,16 +110,29 @@ export async function removeLocalSharedSkill(
       return conflictResult(input, receipt, 'modified')
     }
 
-    const allowedProviderRoots = [
-      ...input.allowedProviderRoots,
-      ...historicalSuccessfulProviderRoots(receipt)
-    ]
+    const providerRoots = historicalSuccessfulProviderRoots(receipt)
+    const allowedProviderRoots = [...input.allowedProviderRoots, ...providerRoots]
+    const roots = await filesystem
+      .inspectPaths?.([dirname(input.canonicalPath), ...providerRoots])
+      .catch(() => null)
+    const entryKey = (path: string): string => {
+      const parent = dirname(path)
+      return join(roots?.get(parent)?.realpath ?? parent, basename(path))
+    }
+    const planned = new Set<string>()
+    if (state !== 'missing') {
+      planned.add(entryKey(input.canonicalPath))
+    }
 
     const removedPlacements: SkillPlacementResult[] = []
     const skippedPlacements: SkillPlacementResult[] = []
     const moves: RemovalMove[] = []
     for (const placement of receipt.placements) {
       if (placement.topology === 'canonical-copy') {
+        continue
+      }
+      const key = entryKey(placement.path)
+      if (planned.has(key)) {
         continue
       }
       if (
@@ -130,6 +143,7 @@ export async function removeLocalSharedSkill(
           filesystem
         })
       ) {
+        planned.add(key)
         moves.push({
           sourcePath: placement.path,
           backupPath: join(

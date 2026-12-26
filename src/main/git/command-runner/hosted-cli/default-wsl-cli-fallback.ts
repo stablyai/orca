@@ -13,7 +13,7 @@ import {
 
 /**
  * The distro a cwd-less gh/glab call falls back to when its host CLI is missing. Background work must
- * not boot a stopped distro (E9), so a stopped or unverifiable one refuses with its own error rather
+ * not boot a stopped distro, so a stopped or unverifiable one refuses with its own error rather
  * than "not installed"; inside a user act for that distro it may still start it.
  */
 async function admittedDefaultWslCliDistro(): Promise<string | null> {

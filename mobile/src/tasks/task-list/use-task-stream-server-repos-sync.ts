@@ -54,7 +54,6 @@ export function useTaskStreamServerReposSync(
   invalidateTaskStreams: (options?: InvalidateTaskStreamsOptions) => void,
   clearMatchingFailures: (matches: (scope: StreamFailureScope, key: string) => boolean) => void
 ): {
-  effectiveRepoKey: string
   lastServerRepoSyncRef: RefObject<LastServerRepoListSync | null>
 } {
   const {
@@ -188,7 +187,6 @@ export function useTaskStreamServerReposSync(
     tasksSupported
   ])
   return {
-    effectiveRepoKey: model.effectiveRepoIds ? [...model.effectiveRepoIds].sort().join('\n') : '',
     lastServerRepoSyncRef
   }
 }

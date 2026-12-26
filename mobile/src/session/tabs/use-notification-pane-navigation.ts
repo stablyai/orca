@@ -1,10 +1,9 @@
 import { isStructuredAgentId } from '../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { isBotGroupMemberSession } from '../../../../src/shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-group'
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
 import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { useEffect, useRef } from 'react'
 import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
-import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import type { OpenMobileNativeSessionOptions } from '../use-mobile-structured-session-opening'
 import { useSessionRouteRequest } from '../use-session-route-request'
@@ -51,13 +50,17 @@ export function useNotificationPaneNavigation({
     if (!request || applied.current === request || !paneKey) {
       return
     }
-    setPendingOpenTarget({ awaitingInitialRouteOpenRef }, false)
+    if (awaitingInitialRouteOpenRef) {
+      awaitingInitialRouteOpenRef.current = false
+    }
     if (!terminalsLoaded) {
       return
     }
+    const acknowledge = request.acknowledge
     if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
       applied.current = request
       optimisticAttemptRef.current += 1
+      acknowledge?.()
       return
     }
     const tab = notificationPaneTab(sessionTabs, paneKey)
@@ -96,6 +99,7 @@ export function useNotificationPaneNavigation({
               )
             }
           })
+          acknowledge?.()
         } else {
           void openNativeSession(
             {
@@ -105,10 +109,11 @@ export function useNotificationPaneNavigation({
               agent: tab.agent
             },
             { isCancelled: () => optimisticAttemptRef.current !== attempt }
-          )
+          ).then(acknowledge)
         }
       } else {
         switchSessionTab(tab)
+        acknowledge?.()
       }
     } else if (openNativeSession && worktreeId) {
       const sessionId = structuredSessionIdFromNotificationPane(paneKey)
@@ -118,7 +123,7 @@ export function useNotificationPaneNavigation({
         void openNativeSession(
           { kind: 'notification', sessionId, worktreeId },
           { isCancelled: () => optimisticAttemptRef.current !== attempt }
-        )
+        ).then(acknowledge)
       }
     }
   }, [

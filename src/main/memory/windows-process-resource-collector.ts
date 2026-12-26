@@ -16,8 +16,6 @@ import {
   type WindowsProcessResourceRow
 } from './windows-process-sample-parsing'
 
-export type { WindowsProcessResourceRow } from './windows-process-sample-parsing'
-
 const PROCESS_QUERY_TIMEOUT_MS = 5_000
 const PROCESS_QUERY_MAX_BUFFER = 10 * 1024 * 1024
 const CPU_MIN_SAMPLE_MS = 250

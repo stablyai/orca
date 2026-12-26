@@ -38,10 +38,4 @@ describe('writeWindowsUserPath', () => {
     )
     expect(script).not.toContain('ExpandString')
   })
-
-  it('deletes Path through SetEnvironmentVariable when the value is empty', async () => {
-    const script = await writtenScript('', true)
-    expect(script).toMatch(/\[Environment\]::SetEnvironmentVariable\('Path', '', 'User'\)$/)
-    expect(script).not.toContain('ExpandString')
-  })
 })

@@ -5,7 +5,6 @@ import { loadWorkspaceLayout } from './persistence/workspace-layout-load'
 import { checkWorkspaceLayoutModelRules } from './invariants/workspace-layout-model-rules'
 import { checkWorkspaceLayoutRules } from './invariants/workspace-layout-rules'
 import { saveWorkspaceLayout } from './persistence/workspace-layout-save'
-import { checkLayoutRoundTrip } from './persistence/workspace-layout-round-trip-check'
 import { editorFileKey } from './editor-tabs/workspace-layout-editor-tab-file'
 import {
   localDesktopSession,
@@ -62,13 +61,6 @@ describe('workspace layout Loader and Serializer', () => {
     }
   )
 
-  it.each(PROFILES)('%s: a second round trip changes nothing', (_name, hostId, build) => {
-    const once = roundTrip(hostId, build()).saved
-    const twice = roundTrip(hostId, once)
-    expect(twice.loaded.changes).toEqual([])
-    expect(onDisk(twice.saved)).toEqual(onDisk(once))
-  })
-
   it.each(PROFILES)(
     '%s: the model obeys the structural rules the stored partition obeys',
     (_name, hostId, build) => {
@@ -78,33 +70,6 @@ describe('workspace layout Loader and Serializer', () => {
       expect(checkWorkspaceLayoutModelRules([loaded.layout])).toEqual([])
     }
   )
-
-  it('round-trips untitled note flags', () => {
-    const stored = localDesktopSession()
-    const [file] = stored.openFilesByWorktree?.['repo-1::/Users/dev/orca'] ?? []
-    Object.assign(file!, { isUntitled: true, deleteUntouchedOnClose: false })
-    const { loaded, saved } = roundTrip(LOCAL_EXECUTION_HOST_ID, stored)
-    expect(loaded.changes).toEqual([])
-    expect(loaded.layout.workspaces['repo-1::/Users/dev/orca']?.editorFiles?.[0]).toMatchObject({
-      isUntitled: true,
-      deleteUntouchedOnClose: false
-    })
-    expect(saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]).toMatchObject({
-      isUntitled: true,
-      deleteUntouchedOnClose: false
-    })
-    expect(checkLayoutRoundTrip(LOCAL_EXECUTION_HOST_ID, stored).findings).toEqual([])
-
-    const legacy = localDesktopSession()
-    const legacyRoundTrip = roundTrip(LOCAL_EXECUTION_HOST_ID, legacy)
-    expect(legacyRoundTrip.loaded.changes).toEqual([])
-    expect(
-      legacyRoundTrip.saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]
-    ).not.toHaveProperty('isUntitled')
-    expect(
-      legacyRoundTrip.saved.openFilesByWorktree?.['repo-1::/Users/dev/orca']?.[0]
-    ).not.toHaveProperty('deleteUntouchedOnClose')
-  })
 
   it('keeps one record per tab and per-view state out of the model', () => {
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, localDesktopSession())

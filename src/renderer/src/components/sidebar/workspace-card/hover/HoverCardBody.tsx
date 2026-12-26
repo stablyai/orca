@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pencil, StickyNote } from 'lucide-react'
+import { Info, Pencil, StickyNote } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,6 +19,8 @@ import { WorktreeCardTaskActions } from '../review/WorktreeCardTaskDetailSection
 import { getWorktreeCardTaskActions } from '../review/worktree-card-task-actions'
 import { useWslHostOffForRepo } from '../review/use-wsl-host-off-review'
 import type { WorkspaceLinkedItemRow } from '../review/workspace-hover-attachments'
+import { WslMoveStayedWorkspaceText } from '../../../wsl-move/WslMoveStayedWorkspaceNotice'
+import { useStayedWorkspace } from '../../../wsl-move/wsl-move-stayed-workspace-store'
 import { HoverCardAgentLines } from './HoverCardAgentLines'
 import { HoverCardOriginLines } from './HoverCardOriginLines'
 import { HoverCardPortLine } from './HoverCardPortLine'
@@ -58,6 +60,7 @@ export function HoverCardBody({
   const { onManageLinks, onUnlinkReview, onOpenAutomation, onOpenAutomationRun } = props
   const menuScope = React.useContext(WorktreeContextMenuPortalScope)
   const hostOff = useWslHostOffForRepo(repo)
+  const stayed = useStayedWorkspace(workspace?.id, { withClosed: true })
   const title = props.workspaceTitle || props.branchName
   const taskActions = getWorktreeCardTaskActions(closeHover, props)
   const dismissing = (handler: ((event: React.MouseEvent) => void) | undefined) =>
@@ -106,6 +109,16 @@ export function HoverCardBody({
             <LazyWorktreeCardAutoNameFailureSection failure={props.autoNameFailure} />
           </div>
         </React.Suspense>
+      ) : null}
+      {stayed ? (
+        <div className="flex gap-2 py-1 text-xs leading-4">
+          <HoverCardGlyph>
+            <Info className="size-3.5" />
+          </HoverCardGlyph>
+          <div className="min-w-0 flex-1">
+            <WslMoveStayedWorkspaceText workspace={stayed} />
+          </div>
+        </div>
       ) : null}
       {title && workspace ? (
         <HoverCardAgentLines workspace={workspace} cardTitle={title} closeHover={closeHover} />

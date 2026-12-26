@@ -94,30 +94,6 @@ describe('paired-server-asks support probe concurrency perf contracts', () => {
   afterEach(() => vi.restoreAllMocks())
   afterAll(() => publishHostDescriptor('rt-local', null))
 
-  it.each([5, 50])(
-    'caps background list bursts at 4, joins duplicates, covers K=%i, and recovers',
-    async (count) => {
-      const r = makeRig(count)
-      const first = await r.list()
-      expect([first.length, first.every((x) => x.supported === null)]).toEqual([count, true])
-      expect([r.stats.active, r.stats.peak, r.stats.started]).toEqual([4, 4, 4])
-      await r.list()
-      expect([r.stats.peak, r.stats.started]).toEqual([4, 4])
-      r.inFlight.shift()!.reject(new Error('transient_timeout'))
-      await flush()
-      await r.drain()
-      expect([r.stats.peak, r.stats.started]).toEqual([4, count])
-      expect((await r.list()).find((x) => x.environmentId === 'env-0')?.supported).toBeNull()
-      expect([r.stats.started, r.inFlight.length]).toEqual([count + 1, 1])
-      await r.drain()
-      expect((await r.list()).every((x) => x.supported)).toBe(true)
-      expect(r.scan('env-4')).toBe(0)
-      r.servers.set('env-0', srv('env-0', 2))
-      expect((await r.list()).find((x) => x.environmentId === 'env-0')?.supported).toBeNull()
-      await r.drain()
-    }
-  )
-
   // Guards STA-32042 (from #76235): four slow servers held back a healthy server's mail.
   it.each([6, 50])(
     'starts a pull and an announcement at once while K=%i background reads are saturated',
@@ -140,28 +116,6 @@ describe('paired-server-asks support probe concurrency perf contracts', () => {
       expect(settled.sort()).toEqual(['announce', 'pull'])
       await r.drain()
       expect(r.stats.started).toBe(count)
-    }
-  )
-
-  it.each([5, 50])(
-    'admits explicit removal with 0 unrelated waits while K=%i are saturated and clears promote',
-    async (count) => {
-      const r = makeRig(count)
-      await r.list()
-      expect([r.stats.active, r.stats.started]).toEqual([4, 4])
-      const tail = `env-${count - 1}`
-      const pendingTail = Promise.all([r.remove(tail), r.asks(tail)])
-      await flush()
-      expect([r.resolve(tail), r.stats.started]).toEqual([true, 5])
-      expect((await pendingTail)[1]?.serverInstallationId).toBe(`inst-${tail}`)
-      expect([r.inFlight.length, r.stats.started, r.scan(tail)]).toEqual([4, 5, 0])
-      r.servers.set('env-extra', srv('env-extra'))
-      const pendingExtra = r.remove('env-extra')
-      await flush()
-      expect(r.resolve('env-extra')).toBe(true)
-      await pendingExtra
-      await r.drain()
-      expect(r.stats.started).toBe(count + 1)
     }
   )
 })

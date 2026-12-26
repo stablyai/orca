@@ -3,8 +3,10 @@ import {
   AGENT_PROMPT_EFFECT_TIMEOUT_MS,
   ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
 } from '../../../../../../../../shared/orchestration/orchestration-timing-budgets'
+import { agentSessionSendSubmission } from '#shared/agent-session/agent-session-wire'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import type { RunRow, TaskRow } from '../../../../../../orchestration/db/orchestration-records'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -13,7 +15,11 @@ import {
   deliverWorkerDispatchPreamble
 } from './deliver-worker-dispatch-preamble'
 import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
-import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import { confirmUnknownWorkerStart } from '../../../../../../orchestration/workers/turn-stops/worker-working-observation'
+import {
+  WORKER_AGENT_STARTING_STAGE,
+  WORKER_AWAITING_AGENT_STAGE
+} from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
 import {
@@ -33,6 +39,7 @@ import {
 } from '../placement/worker-placement-topology'
 import { agentChatPermissionModeCopy } from '../../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { tuiAgentDisplayName } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-startup-attempt-contract'
 import { firstStartFellBackToAsk } from '../../../../../../../native-chat/agent-session-wire/startup/structured-agent-session-refused-auto-fallback'
 
 type StructuredSession = Awaited<ReturnType<typeof createStructuredWorkerSessionForWorktree>> | null
@@ -53,6 +60,12 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  /** The process the caller's terminal ran when this start took it; its brief goes to no other. */
+  reusedProcess?: AgentPromptExpectedBinding
+  /** Takes a reused terminal for this worker, right before its brief is typed. */
+  bindReusedTerminal?: () => void
+  /** The slept agent this start resumed in the caller's `terminalHandle`. */
+  wokenAgent?: string | null
   /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
   startupPromptCarried?: boolean
   /** Spawn-registered (or already-observed) delivery receipt for a carried launch. */
@@ -72,8 +85,12 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const { runtime, db, run, task, structuredSession, terminalHandle, effects } = args
 
   args.onStage('dispatch_input')
-  // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
-  db.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
+  // Recorded, so a start a restart cuts from here on is known to have handed its brief over. A reused
+  // terminal's bind records it instead, right before the brief is typed.
+  db.workerStages.recordWorkerStage({
+    dispatchId: args.dispatchId,
+    stage: args.reusedProcess ? WORKER_AWAITING_AGENT_STAGE : 'dispatch_input'
+  })
   const deliveryStartedAt = Date.now()
   const delivery = args.startupPromptCarried
     ? {
@@ -94,6 +111,9 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
+        reusedProcess: args.reusedProcess,
+        bindReusedTerminal: args.bindReusedTerminal,
+        wokenAgent: args.wokenAgent,
         readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
       })
   const warning = joinWorkerStartWarnings(
@@ -134,20 +154,29 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     effects
   })
   // A worker report can settle the dispatch while turn observation is outstanding.
-  const currentWorker = db.getWorkerDispatch(args.dispatchId)
+  const currentWorker = db.workerDispatches.getWorkerDispatch(args.dispatchId)
   const alreadySettled = currentWorker && currentWorker.state !== 'starting'
   // Only Orca's own worker chat queues behind its own turn, so its card is sure to run; a user's chat may drop it.
   const queuedOnOwnWorker =
     turnStart.queued === true &&
-    db.getWorkerTerminalResourceByOwner(args.dispatchId)?.ownership_state === 'owned'
+    db.workerTerminals.getWorkerTerminalResourceByOwner(args.dispatchId)?.ownership_state ===
+      'owned'
   if (turnStart.agentStarting && !alreadySettled) {
     // Its agent has not attached yet: the host hands the held brief over when it does.
-    const worker = db.markWorkerStartUnknown(
+    const worker = db.workerDispatches.markWorkerStartUnknown(
       args.dispatchId,
       WORKER_AGENT_STARTING_STAGE,
       turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent),
       effects
     )
+    if (structuredSession) {
+      void confirmHeldBrief(
+        db,
+        args.dispatchId,
+        structuredSession,
+        turnStart.agentStarting.clientMessageId
+      )
+    }
     return {
       runId: run.id,
       taskId: task.id,
@@ -175,7 +204,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
     })
     const reason = turnStart.reason ?? describeUnobservedWorkerTurnStart(args.agent)
     const submit = deliveredPrompt?.submit
-    const worker = db.markWorkerStartUnknown(
+    const worker = db.workerDispatches.markWorkerStartUnknown(
       args.dispatchId,
       // Durable, so a report a restart sends still warns that Enter would answer the dialog.
       submit && 'withheldFor' in submit ? SUBMIT_WITHHELD_STAGE : 'turn_start_unobserved',
@@ -219,7 +248,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   }
   const worker = alreadySettled
     ? currentWorker
-    : db.markWorkerDispatchReady(args.dispatchId, effects)
+    : db.workerDispatches.markWorkerDispatchReady(args.dispatchId, effects)
   const reportedOutcome = reportedWorkerOutcome(worker)
   return {
     runId: run.id,
@@ -253,4 +282,37 @@ async function workerPermissionWarning(session: StructuredSession): Promise<stri
   const agent = record.provider
   const label = (mode: 'ask' | 'auto') => agentChatPermissionModeCopy(agent, mode).label
   return `${tuiAgentDisplayName(agent) ?? agent} doesn't offer ${label('auto')} on this computer or account, so this worker runs in ${label('ask')}.`
+}
+
+/** The agent may be seen working before its start is marked unknown, and then nothing clears the mark:
+ *  the agent taking the brief it was sent does. */
+async function confirmHeldBrief(
+  db: OrchestrationDb,
+  dispatchId: string,
+  { host, identity }: NonNullable<StructuredSession>,
+  clientMessageId: string
+): Promise<void> {
+  try {
+    const settled = await host.waitForSendSettlement(identity.sessionId, clientMessageId, {
+      until: 'dispatched',
+      budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
+    })
+    const submission = agentSessionSendSubmission(settled?.value)
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+    if (
+      submission?.dispatchState === 'accepted' &&
+      dispatch?.assignee_handle === identity.handle &&
+      !dispatch.capability_revoked_at &&
+      db.workerStops.isDispatchProcessCurrent({
+        dispatchId,
+        paneKey: identity.paneKey,
+        processIncarnation: identity.processIncarnation
+      }) &&
+      db.workerDispatches.getWorkerDispatch(dispatchId)?.stage === WORKER_AGENT_STARTING_STAGE
+    ) {
+      confirmUnknownWorkerStart(db, dispatchId)
+    }
+  } catch (error) {
+    console.warn('[orchestration] observing a held worker brief failed', dispatchId, error)
+  }
 }

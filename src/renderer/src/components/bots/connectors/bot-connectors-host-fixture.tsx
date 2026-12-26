@@ -9,7 +9,7 @@ import { refreshBotLinear } from '@/lib/bot-linear-state'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { resetComposioClientForTest } from '../composio/composio-client'
 import { resetBotToolSignInsForTest } from '../tools/bot-tools-client'
-import { retryBotToolCheck } from '../tools/bot-tools-revision'
+import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotOwnTool, BotToolProblem } from '../../../../../shared/bot-tools'
 import type {

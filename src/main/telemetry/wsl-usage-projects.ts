@@ -1,8 +1,10 @@
 // The WSL-backed projects (repos and folder workspaces) the usage snapshot counts.
 import type { Store } from '../persistence/loading-store/store'
+import type { StorePartsPick } from '../persistence/loading-store/store-parts'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../shared/execution-host/execution-host'
@@ -14,19 +16,19 @@ import {
 import {
   classifyLocalWslProject,
   classifyWslHostProject,
+  isMovedWslRow,
   type WslUsageProject
 } from './wsl-usage-snapshot'
 
 export type WslUsageStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getProjects'
-  | 'getFolderWorkspaces'
-  | 'getProjectGroups'
-  | 'getHostRepoCatalogSnapshots'
-> & {
-  getSettings: () => Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry'>>
-}
+  'getRepos' | 'getProjects' | 'getFolderWorkspaces' | 'getProjectGroups' | 'getAllWorktreeMeta'
+> &
+  StorePartsPick<{ hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' }> & {
+    getSettings: () => Partial<
+      Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'telemetry' | 'workspaceDir'>
+    >
+  }
 
 export function collectWslProjects(
   store: WslUsageStore,
@@ -98,4 +100,25 @@ export function collectWslProjects(
     }
   }
   return projects
+}
+
+/** This computer's unmoved repos and folder workspaces. */
+export function unmovedLocalRows(store: WslUsageStore): (Pick<Repo, 'path'> & { repo?: Repo })[] {
+  const repos = store.getRepos()
+  const folderWorkspaces = store.getFolderWorkspaces()
+  const catalog = { folderWorkspaces, projectGroups: store.getProjectGroups(), repos }
+  return [
+    ...repos.flatMap((repo) =>
+      getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
+      !isMovedWslRow(repo, { repoId: repo.id })
+        ? [{ path: repo.path, repo }]
+        : []
+    ),
+    ...folderWorkspaces.flatMap((folder) =>
+      resolveFolderWorkspaceRowHost(catalog, folder).kind === 'local' &&
+      !isMovedWslRow(folder, { folderWorkspaceId: folder.id })
+        ? [{ path: folder.folderPath }]
+        : []
+    )
+  ]
 }

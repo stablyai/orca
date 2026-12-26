@@ -1,4 +1,4 @@
-// Hydrate editor drafts and disk signatures carried on layout frames, clearing dropped workspaces and adopting late main updates without clobbering local typing (REVIEW-55988 H1-H4).
+// Hydrate editor drafts and disk signatures carried on layout frames, clearing dropped workspaces and adopting late main updates without clobbering local typing (REVIEW-55988).
 
 import type { EditorDraft } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { writeEditorBuffer } from '../../slices/editor/buffers/editor-buffer-record'
@@ -16,16 +16,74 @@ export type FrameEditorDraftStoreState = Pick<AppState, 'openFiles'> &
       | 'editorBufferIdOf'
       | 'editorBufferViews'
       | 'frameEditorDraftsByFileId'
+      | 'strandedEditorDrafts'
     >
   >
 
+/** The files a frame brings a tab of that this window did not have yet. */
+export function arrivingEditorFiles(
+  drawn: AppState['unifiedTabsByWorktree'],
+  built: AppState['unifiedTabsByWorktree'],
+  keys: readonly string[],
+  /** Also names a tab drawn as one already here; null: only the drawn tabs tell. */
+  arrivingFiles: (key: string) => readonly string[] | null = () => null,
+  /** Drawn here before the first frame, without main's stored text. */
+  drawnWithoutText: ReadonlySet<string> = new Set()
+): ReadonlySet<string> {
+  return new Set(
+    keys.flatMap((key) => {
+      const arriving = arrivingFiles(key)
+      if (arriving) {
+        return arriving
+      }
+      const drawnTabIds = new Set(drawn[key]?.map((tab) => tab.id))
+      return (built[key] ?? []).flatMap((tab) =>
+        drawnTabIds.has(tab.id) && !drawnWithoutText.has(tab.entityId) ? [] : [tab.entityId]
+      )
+    })
+  )
+}
+
 export type FrameEditorDraftPatch = Partial<
-  Pick<AppState, 'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId'>
+  Pick<
+    AppState,
+    'editorDrafts' | 'editorBuffers' | 'frameEditorDraftsByFileId' | 'strandedEditorDrafts'
+  >
 >
 
 export type FrameEditorDraftResult = {
   readonly files: OpenFile[]
   readonly patch: FrameEditorDraftPatch
+}
+
+/** The further unsaved texts main stores for a file go along with the one this window takes over. */
+function withTakenStrandedDrafts(
+  held: AppState['strandedEditorDrafts'],
+  arriving: AppState['strandedEditorDrafts'],
+  takenFiles: readonly OpenFile[]
+): AppState['strandedEditorDrafts'] {
+  let next = held
+  for (const { worktreeId, filePath, runtimeEnvironmentId } of takenFiles) {
+    const here = next[worktreeId] ?? []
+    const added = (arriving[worktreeId] ?? []).filter(
+      (draft) =>
+        draft.filePath === filePath &&
+        !here.some(
+          (other) =>
+            other.filePath === filePath && other.dirtyDraftContent === draft.dirtyDraftContent
+        )
+    )
+    if (added.length > 0) {
+      next = {
+        ...next,
+        [worktreeId]: [
+          ...here,
+          ...added.map((draft) => ({ ...draft, worktreeId, runtimeEnvironmentId }))
+        ]
+      }
+    }
+  }
+  return next
 }
 
 function frameDraftBaselineOf(
@@ -78,16 +136,19 @@ function sameDraftBaseline(a: EditorDraft | null, b: EditorDraft | null): boolea
 
 export function buildLayoutFrameEditorDraftPatch(params: {
   readonly state: FrameEditorDraftStoreState
-  readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts'>
+  readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts' | 'strandedEditorDrafts'>
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
   readonly droppedFileIds: readonly string[]
+  /** Set when frames bring a text only with the file's tab: for any other file they change nothing. */
+  readonly arrivingFileIds?: ReadonlySet<string> | null
 }): FrameEditorDraftResult {
-  const { state, built, keptFiles, addedFiles, droppedFileIds } = params
+  const { state, built, keptFiles, addedFiles, droppedFileIds, arrivingFileIds } = params
   let openFiles: OpenFile[] = [...keptFiles, ...addedFiles]
   let editorDrafts = state.editorDrafts
   let editorBuffers = state.editorBuffers
   let baselines = state.frameEditorDraftsByFileId
+  const takenFiles: OpenFile[] = []
 
   const setDraftEntry = (fileId: string, content: string | undefined): void => {
     if (editorDrafts === undefined) {
@@ -158,6 +219,9 @@ export function buildLayoutFrameEditorDraftPatch(params: {
     const nextBaseline = frameDraftBaselineOf(file, built.editorDrafts)
     setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
     setBaseline(file.id, nextBaseline, false)
+    if (nextBaseline) {
+      takenFiles.push(file)
+    }
   }
 
   if (keptFiles.length > 0 && built.openFiles.length > 0 && editorDrafts !== undefined) {
@@ -168,18 +232,22 @@ export function buildLayoutFrameEditorDraftPatch(params: {
         continue
       }
       const nextBaseline = frameDraftBaselineOf(builtFile, built.editorDrafts)
-      const prevBaseline = baselines?.[file.id]
+      if (arrivingFileIds && (nextBaseline === null || !arrivingFileIds.has(file.id))) {
+        continue
+      }
+      const prevBaseline = arrivingFileIds ? undefined : baselines?.[file.id]
       const localBaseline = localDraftBaselineOf(file, editorDrafts)
-      if (
-        prevBaseline !== undefined &&
-        !prevBaseline.locallyEdited &&
-        sameDraftBaseline(localBaseline, prevBaseline.draft) &&
-        !sameDraftBaseline(nextBaseline, prevBaseline.draft)
-      ) {
+      // No baseline yet: opened here while another window held the file and its draft.
+      const untouchedHere = prevBaseline
+        ? !prevBaseline.locallyEdited && sameDraftBaseline(localBaseline, prevBaseline.draft)
+        : !file.isDirty && editorDrafts[file.id] === undefined
+      if (untouchedHere && !sameDraftBaseline(nextBaseline, prevBaseline?.draft ?? null)) {
         const bufferPatch = {
           isDirty: nextBaseline !== null,
           lastKnownDiskSignature: nextBaseline?.lastKnownDiskSignature
         }
+        const tabPatch: Partial<OpenFile> =
+          nextBaseline && builtFile.fromProjectMove ? { fromProjectMove: true } : {}
         if (editorBuffers !== undefined && state.editorBufferIdOf && state.editorBufferViews) {
           const updated = writeEditorBuffer(
             {
@@ -189,17 +257,19 @@ export function buildLayoutFrameEditorDraftPatch(params: {
               editorBufferViews: state.editorBufferViews
             },
             file.id,
-            bufferPatch
+            bufferPatch,
+            tabPatch
           )
           openFiles = updated.openFiles
           editorBuffers = updated.editorBuffers
         } else {
           openFiles = openFiles.map((candidate) =>
-            candidate.id === file.id ? { ...candidate, ...bufferPatch } : candidate
+            candidate.id === file.id ? { ...candidate, ...bufferPatch, ...tabPatch } : candidate
           )
         }
         setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
         setBaseline(file.id, nextBaseline, false)
+        takenFiles.push(file)
         continue
       }
       setBaseline(file.id, nextBaseline, prevBaseline?.locallyEdited ?? false)
@@ -215,6 +285,16 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   }
   if (baselines !== state.frameEditorDraftsByFileId) {
     patch.frameEditorDraftsByFileId = baselines
+  }
+  if (arrivingFileIds && state.strandedEditorDrafts) {
+    const stranded = withTakenStrandedDrafts(
+      state.strandedEditorDrafts,
+      built.strandedEditorDrafts,
+      takenFiles
+    )
+    if (stranded !== state.strandedEditorDrafts) {
+      patch.strandedEditorDrafts = stranded
+    }
   }
   return { files: openFiles, patch }
 }

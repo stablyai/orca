@@ -1,5 +1,5 @@
 // `orca bot reply --note path:line:text`: the inline notes a reply carries.
-import { ConnectorReview } from '../../shared/connector-review-contract'
+import { ConnectorReview } from '#shared/connector-review-contract'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'

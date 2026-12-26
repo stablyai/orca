@@ -1,4 +1,4 @@
-import type { RuntimeReplacedPaneStop } from '../lifecycle/replaced-pane-stop'
+import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
@@ -13,6 +13,7 @@ import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layou
 import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
+import { isWslMoveLayoutCommandRefused } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-move-layout-refusal'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { applyWindowPaneMove } from './runtime-layout-pane-move'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -46,8 +47,8 @@ export type RuntimeLayoutApplyRun = Pick<
 
 /** Main's records that follow a committed command. */
 export type WindowLayoutCommandFollowUps = {
-  isPaneReplacing?: RuntimeReplacedPaneStop['isPaneReplacing']
-  pendingPaneMove?: RuntimeReplacedPaneStop['pendingPaneMove']
+  isPaneReplacing?: PaneRestarts['isPaneReplacing']
+  pendingPaneMove?: PaneRestarts['pendingPaneMove']
   /** Agent status and orchestration records follow a pane moved to another tab. */
   onPaneMoved?: (move: TerminalLeafMoveRequest) => void
   /** Every pane close main applies is the user's; effects name the terminal it ended. */
@@ -73,11 +74,7 @@ export async function applyWindowLayoutCommand(
   if (command.type === 'renameTabs') {
     return renameTabs(store, hostIdsFor, command)
   }
-  if (
-    isWslMoveWorkspaceSessionFrozen(command.workspace) ||
-    // Refuse a dropped target write before source gives up its tab.
-    (command.type === 'moveTabToWorkspace' && isWslMoveWorkspaceSessionFrozen(command.toWorkspace))
-  ) {
+  if (isWslMoveLayoutCommandRefused(command, store)) {
     return { ok: false, code: 'wsl_move_in_progress' }
   }
   if (command.type === 'moveTabToWorkspace') {
@@ -162,8 +159,24 @@ export async function applyWindowLayoutCommand(
     return reply
   }
   const { workspace, tabId, leafId } = command
-  // Cancel pending launches in user-closed panes, as legacy close did.
-  markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
+  // Cancel pending launches in user-closed panes, as legacy close did; a close that may be refused cancels none until admitted.
+  const cancelLaunches = (): void =>
+    markAgentLaunchesClosedByUser(workspace, { kind: 'pane', tabId, leafId })
+  const admit = run?.admit
+  if (admit) {
+    run = {
+      ...run,
+      admit: (partitions) => {
+        const admitted = admit(partitions)
+        if (admitted) {
+          cancelLaunches()
+        }
+        return admitted
+      }
+    }
+  } else {
+    cancelLaunches()
+  }
   const closeCommand = {
     type: 'closePane' as const,
     workspace,
@@ -209,10 +222,10 @@ async function renameTabs(
     }
   }
   if (byHost.size > 0) {
-    if (!store.applyTabRenames) {
+    if (!store.parts.layoutCommands?.applyTabRenames) {
       throw new Error('layout_store_unavailable')
     }
-    const refused = await store.applyTabRenames(
+    const refused = await store.parts.layoutCommands.applyTabRenames(
       [...byHost].map(([hostId, renames]) => ({ hostId, renames }))
     )
     untitled.push(
@@ -243,12 +256,12 @@ async function moveTabToWorkspace(
     return { ok: false, code: 'host_not_owned' }
   }
   if (from !== to) {
-    if (!store.moveTabToWorkspaceAcrossPartitions) {
+    if (!store.parts.layoutCommands?.moveTabToWorkspaceAcrossPartitions) {
       throw new Error('layout_store_unavailable')
     }
     return run
-      ? store.moveTabToWorkspaceAcrossPartitions(command, from, to, run)
-      : store.moveTabToWorkspaceAcrossPartitions(command, from, to)
+      ? store.parts.layoutCommands.moveTabToWorkspaceAcrossPartitions(command, from, to, run)
+      : store.parts.layoutCommands.moveTabToWorkspaceAcrossPartitions(command, from, to)
   }
   if (!store.applyLayoutCommand) {
     throw new Error('layout_store_unavailable')
@@ -294,10 +307,10 @@ async function renameEditorFilesInWorkspaces(
     }
     return store.applyLayoutCommand(only.command, [only.hostId])
   }
-  if (!store.applyEditorFileRenamesAcrossPartitions) {
+  if (!store.parts.layoutCommands?.applyEditorFileRenamesAcrossPartitions) {
     throw new Error('layout_store_unavailable')
   }
-  return store.applyEditorFileRenamesAcrossPartitions(batches)
+  return store.parts.layoutCommands.applyEditorFileRenamesAcrossPartitions(batches)
 }
 
 /** A tab-bar id's terminal id, which a legacy entry's can differ from. */
@@ -308,8 +321,7 @@ function terminalIdOf(
   tabId: string
 ): string {
   return (
-    store
-      .getWorkspaceSession?.(hostId)
-      ?.unifiedTabs?.[workspace]?.find((entry) => entry.id === tabId)?.entityId ?? tabId
+    store.getWorkspaceSession(hostId).unifiedTabs?.[workspace]?.find((entry) => entry.id === tabId)
+      ?.entityId ?? tabId
   )
 }

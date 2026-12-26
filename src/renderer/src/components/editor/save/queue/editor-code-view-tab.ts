@@ -4,14 +4,14 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   toEditorModelUriWith,
   type EditorModelUriFactory
-} from '../../model-lifetime/identity/editor-model-uri-core'
-import { getEditorModelOwnerKey } from '../../model-lifetime/identity/editor-model-owner'
+} from '@/lib/editor/monaco/editor-model-uri-core'
+import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import {
   getDefaultMarkdownViewMode,
   getEditorViewLanguage,
   getMarkdownViewModes
-} from '../../view-mode/markdown-preview-controls'
+} from '@/lib/editor/view-state/markdown-view-modes'
 
 export function editorTabModelUri(
   state: AppState,

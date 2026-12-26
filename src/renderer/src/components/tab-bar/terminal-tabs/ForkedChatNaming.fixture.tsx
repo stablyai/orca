@@ -123,6 +123,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
               <div key={id} className="flex h-full" style={width ? { width } : undefined}>
                 <TabBarItemRow
                   item={item}
+                  bot={null}
                   actions={actions}
                   worktreeId={WORKTREE}
                   groupId="group"

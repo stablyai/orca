@@ -26,7 +26,7 @@ import { useIntegrationSubordinateRowClass } from '../presentation/integration-c
 import { RecheckButton } from '../source-control/cli-source-control-integration-cards'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import type { JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   isSameHost,
   NO_PICKED_HOST,

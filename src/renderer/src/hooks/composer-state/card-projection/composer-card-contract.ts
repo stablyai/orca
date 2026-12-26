@@ -1,120 +1,101 @@
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 import type { ComposerAgentRows } from './composer-agent-rows-target'
 
-export type ComposerCardSourceProps = Pick<
-  ComposerModel,
-  | 'eligibleRepos'
-  | 'repoId'
-  | 'projectOptions'
-  | 'selectedProjectId'
-  | 'selectedRepoIsGit'
-  | 'projectHostSetupOptions'
-  | 'selectedProjectHostSetupId'
-  | 'ephemeralVmRecipes'
-  | 'selectedEphemeralVmRecipeId'
-  | 'ephemeralVmRecipeError'
-  | 'name'
-  | 'branchNameOverride'
-  | 'parentWorktreeId'
-  | 'selectedRepoExecutionHostId'
-  | 'selectedRepoProjectId'
-  | 'smartNameSelection'
-  | 'smartNameMode'
-  | 'reuseSelectedBranch'
-  | 'createMultiple'
-  | 'agentPrompt'
-  | 'attachmentPaths'
-  | 'linkedWorkItem'
-  | 'linkPopoverOpen'
-  | 'linkQuery'
-  | 'filteredLinkItems'
-  | 'linkItemsLoading'
-  | 'linkDirectLoading'
-  | 'normalizedLinkQuery'
-  | 'tuiAgent'
-  | 'detectedAgentIds'
-  | 'advancedOpen'
-  | 'setupChoiceRevealRequest'
-  | 'projectError'
-  | 'creating'
-  | 'note'
-  | 'baseBranch'
-  | 'selectedRepoIsRemote'
-  | 'selectedRepoConnectionId'
-  | 'selectedRepoSshStatus'
-  | 'selectedRepoRequiresConnection'
-  | 'selectedRepoConnectInProgress'
-  | 'onConnectSelectedRepo'
-  | 'startFromResetHint'
-  | 'forkPushWarning'
-  | 'setupConfig'
-  | 'requiresExplicitSetupChoice'
-  | 'setupDecision'
-  | 'setupAgentStartupPolicy'
-  | 'shouldWaitForSetupCheck'
-  | 'resolvedSetupDecision'
-  | 'createError'
-  | 'sparsePresets'
-  | 'sparseSelectedPresetId'
->
+export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore'], 'eligibleRepos'> &
+  Pick<ComposerGroups['initialTargetState'], 'projectError'> &
+  Pick<
+    ComposerGroups['runtimeTargetSelection'],
+    | 'repoId'
+    | 'projectOptions'
+    | 'selectedProjectId'
+    | 'selectedRepoIsGit'
+    | 'projectHostSetupOptions'
+    | 'selectedProjectHostSetupId'
+    | 'ephemeralVmRecipes'
+    | 'selectedEphemeralVmRecipeId'
+    | 'ephemeralVmRecipeError'
+    | 'selectedRepoExecutionHostId'
+    | 'selectedRepoProjectId'
+    | 'selectedRepoConnectionId'
+    | 'selectedRepoSshStatus'
+    | 'selectedRepoRequiresConnection'
+    | 'selectedRepoConnectInProgress'
+  > &
+  Pick<ComposerGroups['sourceContextState'], 'name' | 'linkedWorkItem' | 'note'> &
+  Pick<
+    ComposerGroups['workspaceIdentityState'],
+    | 'branchNameOverride'
+    | 'parentWorktreeId'
+    | 'smartNameMode'
+    | 'reuseSelectedBranch'
+    | 'detectedAgentIds'
+    | 'baseBranch'
+    | 'startFromResetHint'
+    | 'forkPushWarning'
+  > &
+  Pick<
+    ComposerGroups['asyncComposerState'],
+    | 'createMultiple'
+    | 'advancedOpen'
+    | 'setupChoiceRevealRequest'
+    | 'creating'
+    | 'setupDecision'
+    | 'setupAgentStartupPolicy'
+    | 'createError'
+    | 'sparseSelectedPresetId'
+  > &
+  Pick<
+    ComposerGroups['derivedComposerState'],
+    | 'setupConfig'
+    | 'requiresExplicitSetupChoice'
+    | 'shouldWaitForSetupCheck'
+    | 'resolvedSetupDecision'
+    | 'sparsePresets'
+  > &
+  Pick<ComposerGroups['hostRuntimeEffects'], 'onConnectSelectedRepo'> &
+  Pick<ComposerGroups['issueSourceActions'], 'smartNameSelection'>
 
 export type ComposerCardActionProps = {
   agentRows?: ComposerAgentRows | null
-  selectedRepo?: ComposerModel['selectedRepo'] | null
-  onRepoChange: ComposerModel['handleRepoChange']
-  onProjectChange: ComposerModel['handleProjectChange']
-  onProjectHostSetupChange: ComposerModel['handleProjectHostSetupChange']
-  onEphemeralVmRecipeChange: ComposerModel['setSelectedEphemeralVmRecipeId']
-  repoBackedSearchRepos?: ComposerModel['eligibleRepos']
+  selectedRepo?: ComposerGroups['runtimeTargetSelection']['selectedRepo'] | null
+  onRepoChange: ComposerGroups['targetChangeActions']['handleRepoChange']
+  onProjectChange: ComposerGroups['projectTargetActions']['handleProjectChange']
+  onProjectHostSetupChange: ComposerGroups['targetChangeActions']['handleProjectHostSetupChange']
+  onEphemeralVmRecipeChange: ComposerGroups['runtimeTargetSelection']['setSelectedEphemeralVmRecipeId']
+  repoBackedSearchRepos?: ComposerGroups['composerTargetStore']['eligibleRepos']
   repoBackedSourcesDisabled?: boolean
   allowSmartNameAddProject?: boolean
   smartNameRepoSwitchTarget?: 'project' | 'task-source'
-  onNameValueChange: ComposerModel['handleNameValueChange']
-  onBranchNameOverrideChange: ComposerModel['handleBranchNameOverrideChange']
-  onParentWorktreeIdChange: ComposerModel['setParentWorktreeId']
-  onSmartGitHubItemSelect: ComposerModel['handleSmartGitHubItemSelect']
-  onSmartGitLabItemSelect: ComposerModel['handleSmartGitLabItemSelect']
-  onSmartBranchSelect: ComposerModel['handleSmartBranchSelect']
-  onSmartNameModeChange?: ComposerModel['setSmartNameMode']
-  onSmartLinearIssueSelect: ComposerModel['handleSmartLinearIssueSelect']
-  onSmartJiraIssueSelect: ComposerModel['handleSmartJiraIssueSelect']
-  onOpenJiraSettings: ComposerModel['handleOpenJiraSettings']
-  smartNameGitHubSourceContext?: ComposerModel['selectedRepoGitHubSourceContext']
-  smartNameJiraSourceContext?: ComposerModel['smartNameJiraSourceContext']
-  onBaseBranchMrSelect?: ComposerModel['handleBaseBranchMrSelect']
-  onClearSmartNameSelection: ComposerModel['handleClearSmartNameSelection']
-  reuseEligibleBranch?: ComposerModel['reuseEligibleBranch']
+  onNameValueChange: ComposerGroups['sourceIdentityActions']['handleNameValueChange']
+  onBranchNameOverrideChange: ComposerGroups['sourceIdentityActions']['handleBranchNameOverrideChange']
+  onParentWorktreeIdChange: ComposerGroups['workspaceIdentityState']['setParentWorktreeId']
+  onSmartGitHubItemSelect: ComposerGroups['githubProviderSelection']['handleSmartGitHubItemSelect']
+  onSmartGitLabItemSelect: ComposerGroups['gitlabProviderSelection']['handleSmartGitLabItemSelect']
+  onSmartBranchSelect: ComposerGroups['workItemSourceActions']['handleSmartBranchSelect']
+  onSmartNameModeChange?: ComposerGroups['workspaceIdentityState']['setSmartNameMode']
+  onSmartLinearIssueSelect: ComposerGroups['issueSourceActions']['handleSmartLinearIssueSelect']
+  onSmartJiraIssueSelect: ComposerGroups['issueSourceActions']['handleSmartJiraIssueSelect']
+  onOpenJiraSettings: ComposerGroups['composerNavigationActions']['handleOpenJiraSettings']
+  smartNameGitHubSourceContext?: ComposerGroups['sourceContextState']['selectedRepoGitHubSourceContext']
+  smartNameJiraSourceContext?: ComposerGroups['sourceContextState']['smartNameJiraSourceContext']
+  onClearSmartNameSelection: ComposerGroups['issueSourceActions']['handleClearSmartNameSelection']
+  reuseEligibleBranch?: ComposerGroups['workspaceIdentityState']['reuseEligibleBranch']
   canReuseSelectedBranch: boolean
   onOpenSelectedBranchWorkspace?: () => void
-  onReuseSelectedBranchChange: ComposerModel['handleReuseSelectedBranchChange']
+  onReuseSelectedBranchChange: ComposerGroups['workItemSourceActions']['handleReuseSelectedBranchChange']
   showCreateMultiple: boolean
-  onCreateMultipleChange: ComposerModel['setCreateMultiple']
-  onAgentPromptChange: ComposerModel['setAgentPrompt']
-  linkedOnlyTemplatePreview: string | null
-  getAttachmentLabel: (pathValue: string) => string
-  onNativeFileDrop?: ComposerModel['applyNativeDrop']
-  onAddAttachment: () => void
-  onRemoveAttachment: (pathValue: string) => void
-  onRemoveLinkedWorkItem: ComposerModel['handleRemoveLinkedWorkItem']
-  onLinkPopoverOpenChange: ComposerModel['handleLinkPopoverChange']
-  onLinkQueryChange: ComposerModel['setLinkQuery']
-  onSelectLinkedItem: ComposerModel['handleSelectLinkedItem']
-  onTuiAgentChange: ComposerModel['setTuiAgent']
-  onOpenAgentSettings: ComposerModel['handleOpenAgentSettings']
+  onCreateMultipleChange: ComposerGroups['asyncComposerState']['setCreateMultiple']
   onToggleAdvanced: () => void
   onSetupChoiceRevealed: () => void
   createDisabled: boolean
-  onNoteChange: ComposerModel['setNote']
-  onBaseBranchChange: ComposerModel['handleBaseBranchChange']
-  onBaseBranchPrSelect: ComposerModel['handleBaseBranchPrSelect']
-  baseBranchLinkedPrNumber: number | null
+  onNoteChange: ComposerGroups['sourceContextState']['setNote']
+  onBaseBranchChange: ComposerGroups['branchStartPointActions']['handleBaseBranchChange']
   branchesEnabled?: boolean
   setupControlsEnabled?: boolean
   defaultSetupDecision?: 'run' | 'skip' | null
-  onSetupDecisionChange: ComposerModel['setSetupDecision']
-  onSetupAgentStartupPolicyChange: ComposerModel['handleSetupAgentStartupPolicyChange']
+  onSetupDecisionChange: ComposerGroups['asyncComposerState']['setSetupDecision']
+  onSetupAgentStartupPolicyChange: ComposerGroups['providerRuntimeSync']['handleSetupAgentStartupPolicyChange']
   canUseSparseCheckout: boolean
-  selectedRepoPath: string | null
-  onSparseSelectPreset: ComposerModel['handleSparseSelectPreset']
+  onSparseSelectPreset: ComposerGroups['branchStartPointActions']['handleSparseSelectPreset']
   sparseControlsEnabled?: boolean
 }

@@ -5,13 +5,16 @@ import {
   isLastEditorBufferView
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { discardEditorGenerations } from './editor-discard-epoch'
-import { requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
-import { flushClosingEditorBuffers, flushPendingEditorBuffer } from './editor-pending-flush'
+import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
+import {
+  flushClosingEditorBuffers,
+  flushPendingEditorBuffer
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   isEditDroppedOnClose,
   markEditsDropped,
   unmarkDroppedEdits
-} from './edits-dropped-on-close'
+} from '@/store/slices/editor/closing/edits-dropped-on-close'
 import {
   shouldDeleteUntouchedUntitledFile,
   untitledFileDeletionsSettled

@@ -1,3 +1,4 @@
+import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
 import {
@@ -7,7 +8,7 @@ import {
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/opencode-model-refusals'
-import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '../../../../shared/worktree/removal/removal'
+import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
@@ -140,8 +141,8 @@ export function unwrapIpcErrorMessage(
       if (offline) {
         return t(
           'wslMove.offline.refusal',
-          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.',
-          { distro: offline.distro }
+          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}',
+          { distro: offline.distro, command: wslSetVersion2Command(offline.distro) }
         )
       }
       return unwrapped || undefined

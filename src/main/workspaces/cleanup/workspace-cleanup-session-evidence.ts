@@ -1,6 +1,7 @@
 // What this host's saved session and its windows say about a workspace: unsaved editors and saved agents.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { holdsUnsavedText } from '../../../shared/workspace-session/repeated-editor-files'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -21,7 +22,7 @@ export function readCleanupSessions(
   if (workspaceCount === 1) {
     return (worktreeId) => readCleanupSession(store, runtime, worktreeId)
   }
-  const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+  const session = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
   const dirtyEditors = dirtyEditorWorktreeKeys(session, runtime)
   const savedAgentTurnAt = savedAgentTurnAtByWorktreeKey(session)
   return (worktreeId) => {
@@ -36,7 +37,7 @@ export function readCleanupSession(
   runtime: OrcaRuntimeService,
   worktreeId: string
 ): CleanupSessionEvidence {
-  const session = store.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID)
+  const session = store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
   const key = worktreeIdentityKey(worktreeId)
   return {
     dirtyEditor: dirtyEditorWorktreeKeys(session, runtime).has(key),
@@ -62,7 +63,7 @@ function dirtyEditorWorktreeKeys(
 ): Set<string> {
   const ids = new Set([...listClientUnsavedEditorWorktreeIds(runtime)].map(worktreeIdentityKey))
   for (const [worktreeId, files] of Object.entries(session?.openFilesByWorktree ?? {})) {
-    if (files.some((file) => file.dirtyDraftContent !== undefined)) {
+    if (files.some(holdsUnsavedText)) {
       ids.add(worktreeIdentityKey(worktreeId))
     }
   }

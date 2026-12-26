@@ -6,6 +6,8 @@ import { normalizeWorkspaceCreatorProvenance } from '../../../shared/workspace/i
 import { createWorktreeIdentity } from '../../../shared/worktree/identity'
 import { automaticWorktreeDisplayName } from '../../../shared/worktree/metadata/display-name-provenance'
 
+type WorktreeDisplayName = Pick<Worktree, 'displayName' | 'displayNameMode'>
+
 export function mergeWorktree(
   repoId: string,
   git: GitWorktreeInfo,
@@ -23,9 +25,6 @@ export function mergeWorktree(
       projectName: defaultDisplayName,
       path: git.path
     })
-  // CLI-created labels predate displayNameIsPinned but are still explicit names.
-  const legacyCliDisplayNameIsPinned =
-    meta?.displayNameIsPinned === undefined && meta?.cliProvenance?.kind === 'created-by-cli'
   return {
     id: worktreeId,
     ...(meta?.instanceId && meta.hostId
@@ -37,20 +36,78 @@ export function mergeWorktree(
           })
         }
       : {}),
-    ...(meta?.instanceId !== undefined ? { instanceId: meta.instanceId } : {}),
+    ...recordedFields(meta, ['instanceId']),
     repoId,
-    ...(meta?.projectId !== undefined ? { projectId: meta.projectId } : {}),
-    ...(meta?.hostId !== undefined ? { hostId: meta.hostId } : {}),
-    ...(meta?.projectHostSetupId !== undefined
-      ? { projectHostSetupId: meta.projectHostSetupId }
-      : {}),
-    ...(meta?.taskFolderId !== undefined ? { taskFolderId: meta.taskFolderId } : {}),
-    ...(meta?.taskFolderRoot !== undefined ? { taskFolderRoot: meta.taskFolderRoot } : {}),
-    ...(meta?.taskFolderMembers !== undefined ? { taskFolderMembers: meta.taskFolderMembers } : {}),
-    ...(meta?.ephemeralVmCheckoutMode !== undefined
-      ? { ephemeralVmCheckoutMode: meta.ephemeralVmCheckoutMode }
-      : {}),
+    ...recordedFields(meta, [
+      'projectId',
+      'hostId',
+      'projectHostSetupId',
+      'taskFolderId',
+      'taskFolderRoot',
+      'taskFolderMembers',
+      'ephemeralVmCheckoutMode'
+    ]),
     ...(creatorProvenance ? { creatorProvenance } : {}),
+    ...gitCheckoutFields(git),
+    ...worktreeDisplayName(meta, branchShort, automaticDisplayName),
+    comment: meta?.comment || '',
+    linkedIssue: meta?.linkedIssue ?? null,
+    linkedPR: meta?.linkedPR ?? null,
+    ...recordedFields(meta, ['suppressedGitHubPR']),
+    linkedLinearIssue: meta?.linkedLinearIssue ?? null,
+    linkedLinearIssueWorkspaceId: meta?.linkedLinearIssueWorkspaceId ?? null,
+    linkedLinearIssueOrganizationUrlKey: meta?.linkedLinearIssueOrganizationUrlKey ?? null,
+    ...getLinkedWorkItemMetadata(meta),
+    isArchived: meta?.isArchived ?? false,
+    isUnread: meta?.isUnread ?? false,
+    isPinned: meta?.isPinned ?? false,
+    sortOrder: meta?.sortOrder ?? 0,
+    ...recordedFields(meta, ['manualOrder']),
+    lastActivityAt: meta?.lastActivityAt ?? 0,
+    ...(meta?.smartTier !== undefined ? { smartTier: meta.smartTier, smartAt: meta.smartAt } : {}),
+    ...recordedFields(meta, [
+      'lastTerminalUseAt',
+      'createdAt',
+      'createdWithAgent',
+      'automationProvenance',
+      'cliProvenance',
+      'orchestrationProvenance',
+      'botOwner',
+      'pendingFirstAgentMessageRename',
+      'firstAgentMessageRenameError'
+    ]),
+    ...(git.isSparse === true
+      ? {
+          sparseDirectories: meta?.sparseDirectories,
+          sparseBaseRef: meta?.sparseBaseRef,
+          sparsePresetId: meta?.sparsePresetId
+        }
+      : {}),
+    ...recordedFields(meta, ['baseRef', 'pushTarget', 'priorWorktreeIds']),
+    workspaceStatus: meta?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    diffComments: meta?.diffComments,
+    mobileDiffReview: meta?.mobileDiffReview
+  }
+}
+
+/** Omits a field with no saved value, so readers can tell it was never recorded. */
+function recordedFields<K extends keyof WorktreeMeta>(
+  meta: WorktreeMeta | undefined,
+  fields: readonly K[]
+): Partial<Pick<WorktreeMeta, K>> {
+  const recorded: Partial<Pick<WorktreeMeta, K>> = {}
+  if (meta) {
+    for (const field of fields) {
+      if (meta[field] !== undefined) {
+        recorded[field] = meta[field]
+      }
+    }
+  }
+  return recorded
+}
+
+function gitCheckoutFields(git: GitWorktreeInfo): GitWorktreeInfo {
+  return {
     path: git.path,
     head: git.head,
     branch: git.branch,
@@ -63,66 +120,27 @@ export function mergeWorktree(
     isMainWorktree: git.isMainWorktree,
     ...(git.removalError ? { removalError: git.removalError } : {}),
     ...(git.removing ? { removing: true } : {}),
-    ...(git.removalRecorded ? { removalRecorded: true } : {}),
-    // Automatic labels follow the live branch; persisted values are only authoritative when pinned.
-    displayName:
-      meta?.displayNameIsPinned === false
-        ? automaticDisplayName
-        : meta?.displayName || automaticDisplayName,
+    ...(git.removalRecorded ? { removalRecorded: true } : {})
+  }
+}
+
+/** Automatic labels follow the live branch; persisted values are only authoritative when pinned. */
+export function worktreeDisplayName(
+  meta: WorktreeMeta | undefined,
+  branchShort: string,
+  automaticDisplayName: string
+): WorktreeDisplayName {
+  if (meta?.displayNameIsPinned === false) {
+    return { displayName: automaticDisplayName, displayNameMode: 'automatic' }
+  }
+  const saved = meta?.displayName
+  // CLI-created labels predate displayNameIsPinned but are still explicit names.
+  const namedByCli =
+    meta?.displayNameIsPinned === undefined && meta?.cliProvenance?.kind === 'created-by-cli'
+  const renamed = Boolean(saved) && saved?.trim() !== branchShort
+  return {
+    displayName: saved || automaticDisplayName,
     displayNameMode:
-      meta?.displayNameIsPinned === true || legacyCliDisplayNameIsPinned
-        ? 'fixed'
-        : meta?.displayNameIsPinned === false
-          ? 'automatic'
-          : meta?.displayName && meta.displayName.trim() !== branchShort
-            ? 'fixed'
-            : 'automatic',
-    comment: meta?.comment || '',
-    linkedIssue: meta?.linkedIssue ?? null,
-    linkedPR: meta?.linkedPR ?? null,
-    ...(meta?.suppressedGitHubPR !== undefined
-      ? { suppressedGitHubPR: meta.suppressedGitHubPR }
-      : {}),
-    linkedLinearIssue: meta?.linkedLinearIssue ?? null,
-    linkedLinearIssueWorkspaceId: meta?.linkedLinearIssueWorkspaceId ?? null,
-    linkedLinearIssueOrganizationUrlKey: meta?.linkedLinearIssueOrganizationUrlKey ?? null,
-    ...getLinkedWorkItemMetadata(meta),
-    isArchived: meta?.isArchived ?? false,
-    isUnread: meta?.isUnread ?? false,
-    isPinned: meta?.isPinned ?? false,
-    sortOrder: meta?.sortOrder ?? 0,
-    ...(meta?.manualOrder !== undefined ? { manualOrder: meta.manualOrder } : {}),
-    lastActivityAt: meta?.lastActivityAt ?? 0,
-    ...(meta?.smartTier !== undefined ? { smartTier: meta.smartTier, smartAt: meta.smartAt } : {}),
-    ...(meta?.lastTerminalUseAt !== undefined ? { lastTerminalUseAt: meta.lastTerminalUseAt } : {}),
-    ...(meta?.createdAt !== undefined ? { createdAt: meta.createdAt } : {}),
-    ...(meta?.createdWithAgent !== undefined ? { createdWithAgent: meta.createdWithAgent } : {}),
-    ...(meta?.automationProvenance !== undefined
-      ? { automationProvenance: meta.automationProvenance }
-      : {}),
-    ...(meta?.cliProvenance !== undefined ? { cliProvenance: meta.cliProvenance } : {}),
-    ...(meta?.orchestrationProvenance !== undefined
-      ? { orchestrationProvenance: meta.orchestrationProvenance }
-      : {}),
-    ...(meta?.botOwner !== undefined ? { botOwner: meta.botOwner } : {}),
-    ...(meta?.pendingFirstAgentMessageRename !== undefined
-      ? { pendingFirstAgentMessageRename: meta.pendingFirstAgentMessageRename }
-      : {}),
-    ...(meta?.firstAgentMessageRenameError !== undefined
-      ? { firstAgentMessageRenameError: meta.firstAgentMessageRenameError }
-      : {}),
-    ...(git.isSparse === true
-      ? {
-          sparseDirectories: meta?.sparseDirectories,
-          sparseBaseRef: meta?.sparseBaseRef,
-          sparsePresetId: meta?.sparsePresetId
-        }
-      : {}),
-    ...(meta?.baseRef !== undefined ? { baseRef: meta.baseRef } : {}),
-    ...(meta?.pushTarget !== undefined ? { pushTarget: meta.pushTarget } : {}),
-    ...(meta?.priorWorktreeIds !== undefined ? { priorWorktreeIds: meta.priorWorktreeIds } : {}),
-    workspaceStatus: meta?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
-    diffComments: meta?.diffComments,
-    mobileDiffReview: meta?.mobileDiffReview
+      meta?.displayNameIsPinned === true || namedByCli || renamed ? 'fixed' : 'automatic'
   }
 }

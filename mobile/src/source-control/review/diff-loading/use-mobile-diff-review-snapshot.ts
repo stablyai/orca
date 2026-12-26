@@ -167,7 +167,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
         return
       }
       // Without a cached read, join the one the status query is making; the compare base starts alongside it.
-      // A regular read, not an action's: an effect runs this build, so only a noted open or Retry may wake (E9).
+      // A regular read, not an action's: an effect runs this build, so only a noted open or Retry may wake.
       builtFromRef.current = status ?? AWAITING
       const statusInput = status
         ? Promise.resolve(status)
@@ -297,7 +297,7 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
   }, [statusRead, statusReadAt, worktreeReview])
 
   // The compare base is read when a snapshot is built; a later setting or PR base change rebuilds without re-reading
-  // status, and without bumping the user's reload, so the host's settings arriving never wake a distro (E9).
+  // status, and without bumping the user's reload, so the host's settings arriving never wake a distro.
   const shownCompareKeyRef = useRef(compare.key)
   useEffect(() => {
     if (shownCompareKeyRef.current !== compare.key) {

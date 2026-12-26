@@ -5,7 +5,10 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from './mobile-native-chat-draft-persistence'
-import type { MobileNativeChatSavedTargetSelection } from './mobile-native-chat-saved-drafts'
+import type {
+  MobileNativeChatSavedTargetSelection,
+  MobileNativeChatUnconfirmedPost
+} from './mobile-native-chat-saved-drafts'
 import { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
 export { MobileNativeChatDraftDestination }
 import type {
@@ -21,6 +24,7 @@ export type MobileNativeChatDraftInputs = {
   pending?: number
   targetSelection?: MobileNativeChatSavedTargetSelection
   targetSelectionTouched?: true
+  unconfirmedPost?: MobileNativeChatUnconfirmedPost
 }
 const empty: MobileNativeChatDraftInputs = { images: [], files: [], skills: [] }
 const drafts = new Map<string, MobileNativeChatDraftInputs>()
@@ -33,6 +37,10 @@ export function mobileNativeChatDraftDestination(scope: string): MobileNativeCha
     destinations.set(scope, destination)
   }
   return destination
+}
+/** Whether anything was written or sent from this scope since the page opened. */
+export function hasMobileNativeChatDraftDestination(scope: string): boolean {
+  return destinations.has(scope)
 }
 export function readMobileNativeChatDraftInputs(scope: string | null): MobileNativeChatDraftInputs {
   return scope ? (drafts.get(scope) ?? empty) : empty
@@ -136,6 +144,8 @@ export function closeMobileNativeChatEditInputs(
   const target = typeof to === 'string' ? mobileNativeChatDraftDestination(to) : to
   if (target?.active) {
     updateMobileNativeChatDraftInputs(target, (current) => ({
+      ...input,
+      ...current,
       images: [
         ...current.images,
         ...input.images.filter(

@@ -3,7 +3,7 @@ import {
   readCsvColumnWidths,
   writeCsvColumnWidths,
   type CsvColumnWidths
-} from './csv-column-width-preferences'
+} from '@/lib/editor/csv/csv-column-width-preferences'
 
 export function useCsvColumnWidths(key: string) {
   const [state, setState] = useState(() => ({ key, widths: readCsvColumnWidths(key) }))

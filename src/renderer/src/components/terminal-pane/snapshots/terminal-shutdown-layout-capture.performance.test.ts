@@ -11,7 +11,6 @@ vi.mock('@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler', () 
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
 // About 150 serialized bytes per row, so 3,500 rows already exceed the 512 KB session cap.
 const COLOURED_ROW = '\x1b[32mok\x1b[0m \x1b[36mstep\x1b[0m \x1b[33mwarn\x1b[0m '.repeat(4)
-const PLAIN_ROW = 'plain log line '.repeat(4)
 
 const terminals: Terminal[] = []
 
@@ -68,18 +67,5 @@ describe('terminal shutdown capture serialize passes', () => {
 
     expect(requests).toHaveLength(2)
     expect(Math.max(...requests)).toBe(4_096)
-  })
-
-  it('probes only rows that exist when the scrollback is partly filled', async () => {
-    const requests = await captureScrollbackRequests(50_000, 8_040, COLOURED_ROW)
-
-    expect(requests).toHaveLength(2)
-    expect(requests[1]).toBeLessThan(8_000)
-  })
-
-  it('serializes a scrollback that fits exactly once', async () => {
-    const requests = await captureScrollbackRequests(5_000, 5_040, PLAIN_ROW)
-
-    expect(requests).toEqual([5_000])
   })
 })

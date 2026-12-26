@@ -58,7 +58,7 @@ function observeRealpath(
 }
 
 /**
- * A WSL root's realpath is a 9P touch that starts a stopped distro (E9). The port scan is background,
+ * A WSL root's realpath is a 9P touch that starts a stopped distro. The port scan is background,
  * so it never wakes one: a stopped root's alias stays unknown, as a timed-out lookup's does.
  */
 async function realpathUnlessWslStopped(

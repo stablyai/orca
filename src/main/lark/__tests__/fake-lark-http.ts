@@ -11,7 +11,6 @@ import {
 export type {
   FakeLarkAppConfig,
   FakeLarkEndpointOverride,
-  FakeLarkHttpState,
   FakeLarkPushAck,
   FakeLarkResource,
   FakeLarkWsClientConfig,

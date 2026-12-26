@@ -14,7 +14,7 @@ const deferredResumes = new Map<string, DeferredResume>()
 // Resumes still asking whether their distro is stopped; a user's re-delete meanwhile is noted here.
 const undecidedResumes = new Map<string, { userAsked: boolean }>()
 
-/** Resumes an interrupted removal now, or once its stopped distro runs (E9) unless a user asks sooner. */
+/** Resumes an interrupted removal now, or once its stopped distro runs unless a user asks sooner. */
 export async function resumeWorktreeRemovalUnlessStopped(
   worktreeId: string,
   stoppedDistro: () => Promise<string | null>,
@@ -30,7 +30,7 @@ export async function resumeWorktreeRemovalUnlessStopped(
     void resume()
     return
   }
-  deferWorktreeRemovalResume(distro, worktreeId, resume)
+  deferWorktreeRemovalResume(distro, worktreeId, stoppedDistro, resume)
   if (undecided.userAsked) {
     resumeDeferredWorktreeRemovalAsUserAct(worktreeId)
   }
@@ -39,6 +39,7 @@ export async function resumeWorktreeRemovalUnlessStopped(
 function deferWorktreeRemovalResume(
   distro: string,
   worktreeId: string,
+  stoppedDistro: () => Promise<string | null>,
   resume: () => Promise<void> | undefined
 ): void {
   deferredResumes.get(worktreeId)?.cancel()
@@ -46,7 +47,8 @@ function deferWorktreeRemovalResume(
     if (deferredResumes.get(worktreeId)?.resume === resume) {
       deferredResumes.delete(worktreeId)
     }
-    return resume()
+    // Its Git may look into a second distro that is still stopped.
+    return resumeWorktreeRemovalUnlessStopped(worktreeId, stoppedDistro, resume)
   })
   deferredResumes.set(worktreeId, { distro, resume, cancel })
 }

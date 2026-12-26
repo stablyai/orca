@@ -5,7 +5,7 @@ import {
   isSimulatorDeviceChoiceRequested
 } from '@/lib/simulator/launch/simulator-launch-coordination'
 import type { EmulatorSelectionRequired } from '../../../../../shared/emulator/emulator-opening-preferences'
-import type { EmulatorPaneSession } from './emulator-pane-types'
+import type { EmulatorPaneSession } from '@/lib/simulator/runtime/emulator-pane-types'
 
 /** What the launch that opened this pane left for it, read once so later launches are kept. */
 export function useSimulatorLaunchHandoff(worktreeId: string): {

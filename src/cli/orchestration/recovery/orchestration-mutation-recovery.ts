@@ -1,6 +1,8 @@
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
+import { rewordClientError } from '../../runtime/connection/client-error-recovery'
+import { RuntimeClientError } from '../../runtime/connection/types'
 import {
+  forwardedWorkerStartServer,
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable
 } from './orchestration-recovery-command'
@@ -17,8 +19,13 @@ export function orchestrationMutationRecoveryError(
   error: unknown,
   {
     unsent = false,
-    flags
-  }: { unsent?: boolean; flags?: ReadonlyMap<string, string | boolean> } = {}
+    flags,
+    method
+  }: {
+    unsent?: boolean
+    flags?: ReadonlyMap<string, string | boolean>
+    method?: string
+  } = {}
 ): unknown {
   if (!(error instanceof RuntimeClientError) || !isUnknownMutationOutcomeCode(error.code)) {
     return error
@@ -42,8 +49,14 @@ export function orchestrationMutationRecoveryError(
     : undefined
   const executable = originalCommand?.[0] ?? resolveOrchestrationCliExecutable()
   // A command forwarded to a paired server keeps its receipt there; else ask the Orca it chose.
+  const receiptServer =
+    typeof data?.server === 'string'
+      ? data.server
+      : method === 'orchestration.workerStart' && !unsent
+        ? forwardedWorkerStartServer(flags)
+        : undefined
   const target = recoveryTargetArgs(flags)
-  const receiptTarget = typeof data?.server === 'string' ? [...target, '--on', data.server] : target
+  const receiptTarget = receiptServer ? [...target, '--on', receiptServer] : target
   // Without a dispatch id, query by request id to inspect the outcome before retrying a mutation.
   const query = dispatchId
     ? [executable, 'orchestration', 'worker-show', '--dispatch', dispatchId, ...target, '--json']
@@ -112,18 +125,7 @@ export function orchestrationMutationRecoveryError(
     recovery,
     nextSteps
   }
-  // Preserve request id and runtime metadata for --json recovery.
-  if (error instanceof RuntimeRpcFailureError) {
-    return new RuntimeRpcFailureError({
-      ...error.response,
-      error: {
-        ...error.response.error,
-        message: message.join('\n'),
-        data: recoveredData
-      }
-    })
-  }
-  return new RuntimeClientError(error.code, message.join('\n'), recoveredData)
+  return rewordClientError(error, message.join('\n'), recoveredData)
 }
 
 function recoveryTargetArgs(flags?: ReadonlyMap<string, string | boolean>): string[] {

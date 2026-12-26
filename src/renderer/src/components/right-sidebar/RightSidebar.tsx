@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { LazyBotNowProbe } from '../bots/LazyBotNowProbe'
+import { LazyBotNowProbe } from '../bots/needs-you/LazyBotNowProbe'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { RightSidebarPendingBotChats } from './RightSidebarPendingBotChats'

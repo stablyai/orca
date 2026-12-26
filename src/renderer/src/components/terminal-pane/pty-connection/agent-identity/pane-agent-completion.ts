@@ -11,20 +11,38 @@ import {
   hookLaneOwnsAgentTurnEnds,
   hookLaneTitleTurnEndEvidence
 } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-turn-end-ownership'
-import { absorbBurstBellForHookOwnedIdle } from '../notifications/agent-task-complete-notify'
+import {
+  absorbBurstBellForHookOwnedIdle,
+  type BurstBellSession
+} from '../notifications/agent-task-complete-notify'
 import { resolveCompatibleAgentTypeForOwner } from '../../../../../../shared/agent-status/title/agent-title-owner'
 import { isAgentTaskCompleteTrackingEnabled } from '../notifications/agent-task-complete-settings'
 import { isAgentProcessInspectionCostly } from '../../agent-completion/process-inspection/agent-process-inspection-cost'
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
-import { retireLiveAgentRowOnConfirmedProcessExit } from './confirmed-process-exit-row-retire'
+import {
+  retireLiveAgentRowOnConfirmedProcessExit,
+  type ConfirmedProcessExitRowRetireSession
+} from './confirmed-process-exit-row-retire'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAgentTurn } from '../pane-session-field-groups'
 import type { AgentCompletionCoordinator } from '../../agent-completion/agent-completion-coordinator-types'
 
 export type PaneAgentCompletion = {
   agentCompletionCoordinator: AgentCompletionCoordinator
 }
 
-export function installPaneAgentCompletion(session: ConnectPanePtySession): void {
+type PaneAgentCompletionSession = ConfirmedProcessExitRowRetireSession &
+  PaneAgentTurn &
+  BurstBellSession &
+  Pick<
+    ConnectPanePtySession,
+    | 'remotePtyIncarnationId'
+    | 'mainSideEffectAuthority'
+    | 'paneForegroundAgentTracker'
+    | 'scheduleAgentTaskCompleteNotification'
+  >
+
+export function installPaneAgentCompletion(session: PaneAgentCompletionSession): void {
   session.agentCompletionCoordinator = createAgentCompletionCoordinator({
     paneKey: session.cacheKey,
     statusLane: 'pty',

@@ -6,6 +6,8 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import { RateLimitedLinearError } from '../../requests/linear-graphql-errors'
 import { linearTransportErrorCodes } from '../../requests/linear-request-recovery'
 
+const TIMEOUT_TRANSPORT_CODE_PATTERN = /^ETIMEDOUT$|_(?:TIMED_OUT|TIMEOUT)$/
+
 export class LinearAgentAccessError extends Error {
   readonly code: LinearErrorCode
   readonly data?: unknown
@@ -36,7 +38,7 @@ export function toLinearAccessError(error: unknown): LinearAgentAccessError {
   }
   const codes = linearTransportErrorCodes(error)
   return new LinearAgentAccessError(
-    classifyLinearError(message.toLowerCase()),
+    classifyLinearError(message.toLowerCase(), codes),
     message,
     undefined,
     codes.length ? new Error(`Linear transport failure: ${codes.join(', ')}`) : undefined
@@ -57,11 +59,15 @@ export function includeErrorCode(error: unknown): LinearIncludeErrorCode {
   return 'linear_include_failed'
 }
 
-function classifyLinearError(message: string): LinearErrorCode {
+function classifyLinearError(message: string, codes: readonly string[]): LinearErrorCode {
   if (message.includes('rate limit') || message.includes('429')) {
     return 'linear_rate_limited'
   }
-  if (message.includes('timeout') || message.includes('timed out')) {
+  if (
+    message.includes('timeout') ||
+    message.includes('timed out') ||
+    codes.some((code) => TIMEOUT_TRANSPORT_CODE_PATTERN.test(code))
+  ) {
     return 'linear_timeout'
   }
   if (message.includes('permission') || message.includes('forbidden') || message.includes('403')) {

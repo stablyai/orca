@@ -14,6 +14,7 @@ import {
   isImplicitDefaultIdentityList,
   resolveIdentityFilePaths
 } from '../authentication/ssh-auth-resolution'
+import { isPlainShellWord } from '../../../shared/shell/launch/shell-argument-quoting'
 import { resolveSshConfigHomePath } from '../config/ssh-config-path-expansion'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
 import { sshRouteKey, type SshRoute } from './ssh-target-identity'
@@ -60,6 +61,20 @@ function resolvedRouteProxy(resolved: SshResolvedConfig): SshRoute['proxy'] | nu
   return resolved.proxyJump ? { kind: 'jump-host', jumpHost: resolved.proxyJump } : undefined
 }
 
+function systemSshRouteKey(alias: string, system: SshResolvedConfig | null): string {
+  const proxy = system ? resolvedRouteProxy(system) : null
+  if (!system || proxy === null) {
+    return ''
+  }
+  return sshRouteKey({
+    alias,
+    host: system.hostname,
+    port: system.port,
+    username: system.user ?? '',
+    proxy
+  })
+}
+
 /** Route key ('' when unknown) plus the configured keys IdentitiesOnly limits the target to. */
 type ResolvedSshRoute = { key: string; pinnedIdentity?: string }
 
@@ -81,19 +96,13 @@ function resolvePinnedIdentity(target: SshTarget, resolved: SshResolvedConfig): 
 }
 
 // A target may connect through ssh2 or system ssh, which order host and proxy differently, so both must agree.
-async function resolveRoute(
+function agreedRouteKey(
   target: SshTarget,
-  resolvers: SshRouteResolvers
-): Promise<ResolvedSshRoute> {
-  // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
-  const resolved = await (resolvers.config ?? resolveWithSshG)(
-    target.configHost || target.label
-  ).catch(() => null)
+  resolved: SshResolvedConfig,
+  system: SshResolvedConfig | null
+): string {
   // `%n` is the destination system ssh is given.
   const alias = target.configHost || target.host
-  if (!resolved) {
-    return { key: '' }
-  }
   const ssh2Key = sshRouteKey(
     {
       alias,
@@ -102,6 +111,20 @@ async function resolveRoute(
     },
     'ssh2'
   )
+  return ssh2Key === systemSshRouteKey(alias, system) ? ssh2Key : ''
+}
+
+async function resolveRoute(
+  target: SshTarget,
+  resolvers: SshRouteResolvers
+): Promise<ResolvedSshRoute> {
+  // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
+  const resolved = await (resolvers.config ?? resolveWithSshG)(
+    target.configHost || target.label
+  ).catch(() => null)
+  if (!resolved) {
+    return { key: '' }
+  }
   // An unclaimed alias makes system ssh restore the saved endpoint, as the connection does.
   const aliasClaimed = target.configHost
     ? (resolvers.aliasClaimed ?? mayUserSshConfigClaimAlias)(target.configHost)
@@ -121,20 +144,8 @@ async function resolveRoute(
           target,
           aliasClaimed ? {} : { aliasClaimedByConfig: false }
         ).catch(() => null)
-  const systemProxy = system ? resolvedRouteProxy(system) : null
-  if (!system || systemProxy === null) {
-    return { key: '' }
-  }
-  const systemKey = sshRouteKey({
-    alias,
-    host: system.hostname,
-    port: system.port,
-    username: system.user ?? '',
-    proxy: systemProxy
-  })
-  return ssh2Key === systemKey
-    ? { key: ssh2Key, pinnedIdentity: resolvePinnedIdentity(target, resolved) }
-    : { key: '' }
+  const key = agreedRouteKey(target, resolved, system)
+  return key ? { key, pinnedIdentity: resolvePinnedIdentity(target, resolved) } : { key }
 }
 
 /** Routes for each target, in order, at most four `ssh -G` at once; key '' where the route is unknown. */
@@ -246,4 +257,44 @@ export async function findSshRouteDuplicates(
     }
   })
   return duplicates
+}
+
+// OpenSSH runs a proxy through the user's shell unquoted, Orca's ssh2 path does not; only plain words mean the same in both.
+function proxyIsPlainWords(target: SshTarget, resolved: SshResolvedConfig): boolean {
+  const proxy = resolveEffectiveProxy(target, resolved)
+  if (!proxy) {
+    return true
+  }
+  if (proxy.kind === 'jump-host') {
+    return proxy.jumpHost.split(',').every(isPlainShellWord)
+  }
+  const { host, port, username } = resolveEffectiveSshEndpoint(target, resolved)
+  const inserted: Record<string, string> = {
+    '%h': host,
+    '%p': String(port),
+    '%r': username,
+    '=': '_'
+  }
+  return proxy.command
+    .trim()
+    .split(/\s+/)
+    .every((word) => isPlainShellWord(word.replace(/%[hpr]|=/g, (token) => inserted[token]!)))
+}
+
+/** Whether an editor's plain `ssh <configHost>` takes the saved target's route; false when unknown. */
+export async function configHostReachesTarget(target: SshTarget): Promise<boolean> {
+  // The editor ignores the override, whose config could even name another jump host.
+  if (!target.configHost || process.env.ORCA_SYSTEM_SSH_PATH) {
+    return false
+  }
+  const [resolved, system, plain] = await Promise.all([
+    resolveWithSshG(target.configHost),
+    resolveSystemSshRoute(target, {}),
+    resolveSystemSshRoute({ ...target, source: 'ssh-config' }, {})
+  ])
+  if (!resolved || !proxyIsPlainWords(target, resolved)) {
+    return false
+  }
+  const key = agreedRouteKey(target, resolved, system)
+  return key !== '' && key === systemSshRouteKey(target.configHost, plain)
 }

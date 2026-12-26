@@ -43,6 +43,7 @@ export const PREFLIGHT_METHODS = [
     name: 'preflight.installedAgents',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PreflightAgentDetection,
     handler: (params, { runtime }) => listInstalledWorkspaceAgents(runtime, params)
   }),
@@ -50,6 +51,7 @@ export const PREFLIGHT_METHODS = [
     name: 'preflight.agentModels',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PreflightAgentModels,
     handler: async (params, ctx) =>
       (await import('./workspace-agent-models')).readWorkspaceAgentModels(params, ctx)
@@ -58,6 +60,8 @@ export const PREFLIGHT_METHODS = [
     name: 'preflight.check',
     permission: 'workspace',
     share: 'not-shared',
+    // Agent availability is a fact about the machine that spawns the process.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: PreflightCheck,
     handler: (params) => runPreflightCheck(params.force)
   }),
@@ -65,6 +69,7 @@ export const PREFLIGHT_METHODS = [
     name: 'preflight.detectAgents',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PreflightProjectAgentDetection,
     // Only the host knows the workspace's actual project runtime, including WSL.
     handler: async (params, { runtime }) => {
@@ -73,7 +78,7 @@ export const PREFLIGHT_METHODS = [
         return runtime.detectProjectLaunchContext(params.project.repo)
       }
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)
-      // A client's inventory read is background work: it must not start a stopped WSL distro (E9).
+      // A client's inventory read is background work: it must not start a stopped WSL distro.
       await assertAgentDetectionHostRunning(host)
       return detectAgentsOnHost(host, hostDetectionOptions(runtime))
     }
@@ -82,6 +87,7 @@ export const PREFLIGHT_METHODS = [
     name: 'preflight.detectRemoteAgents',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: PreflightDetectRemoteAgents,
     handler: async (params) =>
       detectAgentsOnHost({ kind: 'ssh', connectionId: params.connectionId })
@@ -90,6 +96,7 @@ export const PREFLIGHT_METHODS = [
     name: 'preflight.detectRemoteWindowsTerminalCapabilities',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PreflightDetectRemoteWindowsTerminalCapabilities,
     handler: async (params) => detectRemoteWindowsTerminalCapabilities(params)
   }),
@@ -97,6 +104,7 @@ export const PREFLIGHT_METHODS = [
     name: 'preflight.refreshAgents',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: PreflightAgentRefresh,
     handler: async (params, { runtime }) => {
       const host = await resolveQualifiedAgentDetectionHost(runtime, params)

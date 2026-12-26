@@ -9,7 +9,7 @@ import type {
   ProjectGroupHeaderDragItem,
   ProjectGroupHeaderDragRect
 } from './project-group-header-drop'
-import type { SidebarDragPreview } from './worktree-sidebar-pointer-drag-dom'
+import type { SidebarDragPreview } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { REPO_HEADER_ACTION_SELECTOR } from './project-header-drag-contract'
 
 export type ProjectGroupDragState = {
@@ -29,6 +29,8 @@ export const INITIAL_PROJECT_GROUP_DRAG_STATE: ProjectGroupDragState = {
 export type DragPoint = Pick<globalThis.PointerEvent, 'clientX' | 'clientY'>
 
 export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
+  /** False when the list ranks itself, so a header can only go to another window. */
+  canReorder?: boolean
   sidebarProjectGroupHeaderIdsByBucket: ReadonlyMap<
     ProjectGroupHeaderDragBucketKey,
     readonly string[]

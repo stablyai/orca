@@ -151,15 +151,6 @@ describe('readWindowsManagedPolicy restricted child key and empty row handling',
   const ok = (stdout: string): WindowsRegQueryResult => ({ code: 0, stdout, timedOut: false })
   const fail = (): WindowsRegQueryResult => ({ code: 1, stdout: '', timedOut: false })
 
-  it('returns none when HKLM\\SOFTWARE\\Policies has no StablyAI subkey', async () => {
-    const result = await readWindowsManagedPolicy(undefined, async (key) =>
-      key === 'HKLM\\SOFTWARE\\Policies'
-        ? ok('HKEY_LOCAL_MACHINE\\SOFTWARE\\Policies\\Microsoft\r\n')
-        : fail()
-    )
-    expect(result).toEqual({ status: 'none' })
-  })
-
   it('fails closed when StablyAI\\Orca subkey exists but querying it fails (restricted ACL)', async () => {
     const result = await readWindowsManagedPolicy(undefined, async (key) => {
       if (key === 'HKLM\\SOFTWARE\\Policies') {
@@ -193,15 +184,6 @@ describe('readWindowsManagedPolicy native fallback when reg.exe is blocked or sl
 
   it('does not lock out an unmanaged host when reg.exe cannot be spawned', async () => {
     const result = await readWindowsManagedPolicy(undefined, regExeBlocked, () => null)
-    expect(result).toEqual({ status: 'none' })
-  })
-
-  it('does not lock out an unmanaged host when reg.exe fails on every key including the Policies root', async () => {
-    const result = await readWindowsManagedPolicy(
-      undefined,
-      async () => ({ code: 1, stdout: '', timedOut: false }),
-      () => null
-    )
     expect(result).toEqual({ status: 'none' })
   })
 

@@ -1,7 +1,7 @@
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
-import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
+import { forgetDisplayedPanesForWorktrees } from '@/lib/workspace/activity/worktree-card-slot-pane-index'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
@@ -22,7 +22,10 @@ import {
 } from './purged-structured-launch-retirement'
 import { buildWorktreePurgeSurfacePatch } from './worktree-purge-surface-patch'
 import { noticeRemovedUnsavedFiles } from './removed-workspace-unsaved-files'
-import { mergeEditorBufferKeepRequests } from '../../editor/buffers/editor-buffer-kept'
+import {
+  dropKeptLateEdits,
+  mergeEditorBufferKeepRequests
+} from '../../editor/buffers/editor-buffer-kept'
 import { buildHostTwinPurgeState } from './host-twin-worktree-purge'
 import { collectHostTwinPurgeScopes } from './host-twin-purge-scopes'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -172,6 +175,9 @@ export function buildFullWorktreePurgeState(
 
   const patch: Partial<AppState> = {
     editorBufferKeepRequest,
+    editorBufferKept: dropKeptLateEdits(s.editorBufferKept, ({ worktreeId }) =>
+      worktreeIdSet.has(worktreeId)
+    ),
     ...removeWorkspaceUnreadState(
       s,
       [...worktreeIdSet].map((id) => ({ id }))

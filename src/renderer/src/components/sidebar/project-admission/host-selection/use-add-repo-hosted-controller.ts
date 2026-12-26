@@ -8,7 +8,7 @@ import type { AddRepoDialogEntryRequest, AddRepoDialogStep } from '../dialog/add
 import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
+import { markOnboardingProjectAdded } from '@/store/onboarding/onboarding-project-checklist'
 import { appStoreActions } from '@/store/actions'
 
 /** Nest Add Project in a host surface rather than replacing the store modal. */

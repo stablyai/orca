@@ -183,6 +183,8 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
       adapter.setColorQueryReplyColors(colors)
     }
   }
+  syncDeviceThemes = (deviceId?: string): void =>
+    this.allAdapters().forEach((adapter) => adapter.syncDeviceThemes(deviceId))
 
   supportsForegroundObservation(id: string): boolean {
     return this.targetInspection.supportsForegroundObservation(id)

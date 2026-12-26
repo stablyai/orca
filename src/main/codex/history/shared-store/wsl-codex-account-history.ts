@@ -23,14 +23,15 @@ export type WslCodexAccountHistoryTarget = {
 
 type WslAccountHistoryDependencies = {
   runHelper: typeof runWslGuestNodeHelper
-  /** Throws unless the distro runs; each step outlives the launch that started it (E9). */
+  /** Throws unless the distro runs; each step outlives the launch that started it. */
   requireRunning: (distro: string) => Promise<void>
   subscribeStops: typeof onRunningWslDistrosStopped
 }
 
 const defaultDependencies: WslAccountHistoryDependencies = {
   runHelper: runWslGuestNodeHelper,
-  requireRunning: (distro) => assertWslUncPathRunning('', distro),
+  // A stop no Orca process saw leaves the 15 s answer standing, and each step would boot the distro.
+  requireRunning: (distro) => assertWslUncPathRunning('', distro, { fresh: true }),
   // Gate notes carry running-list stops and explicit ones (a relay or watcher exit) no list saw yet.
   subscribeStops: (listener) =>
     onWslDistroGateNote((note) => {
@@ -60,7 +61,11 @@ async function linkInGuest(
     helperArgs: [target.shared ? 'share' : 'unshare', target.accountHome, target.storeHome],
     timeoutMs: HELPER_TIMEOUT_MS,
     maxOutputBytes: HELPER_MAX_OUTPUT_BYTES,
-    requireRunning: () => dependencies.requireRunning(target.distro)
+    requireRunning: () => dependencies.requireRunning(target.distro),
+    task: {
+      name: 'codex-history',
+      answered: (code, output) => code === 0 && parseHelperOutput(output) !== null
+    }
   })
   return parseHelperOutput(stdout)
 }
@@ -156,7 +161,7 @@ async function clearPendingMarkers(
     if (shouldStop()) {
       throw new Error('WSL Codex index marker cleanup stopped')
     }
-    // Re-check before every wsl.exe spawn so a distro stopped mid-loop is never rebooted (E9).
+    // Re-check before every wsl.exe spawn so a distro stopped mid-loop is never rebooted.
     await stillRunning()
     const batch = names.slice(offset, offset + CLEAR_BATCH_SIZE)
     const result = await runProcess({
@@ -171,8 +176,6 @@ async function clearPendingMarkers(
     }
   }
 }
-
-export const _internals = { clearPendingMarkers }
 
 /**
  * WSL account history passes, one at a time per distro (homes merging into its store at once would

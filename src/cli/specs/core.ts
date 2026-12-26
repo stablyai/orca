@@ -238,7 +238,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal'],
     notes: [
       'It asks an Orca window to show the terminal; agents should run it only when the user asked to switch.',
-      "With --environment, Orca asks that server's window first, then this machine's desktop app if the server succeeds without confirming.",
+      "With --environment, Orca asks this machine's desktop app first, then that server's window if the terminal was not shown here.",
       'This is a request. With --json, result.focus.navigated: false means no window confirmed it, so do not tell the user their screen changed.'
     ],
     examples: ['orca terminal switch --terminal term_abc123']

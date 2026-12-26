@@ -4,7 +4,7 @@ const TOP_LEVEL_URL_NAV_COMMANDS = new Set(['open', 'goto', 'navigate'])
 export const BATCH_OPTIONS: ReadonlySet<string> = new Set(['--bail', '--json', '--omit-command'])
 const META_EXIT_FLAGS = new Set(['--help', '-h', '--version', '-V'])
 
-function hasMetaExitFlag(args: readonly string[]): boolean {
+export function hasMetaExitFlag(args: readonly string[]): boolean {
   for (const arg of args) {
     if (arg === '--') {
       return false

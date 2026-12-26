@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useState } from 'react'
 import { Check, Star } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,15 +12,16 @@ import {
   CommandItem,
   CommandEmpty
 } from '@/components/ui/command'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 
 export function TaskPageJiraFavouriteFilters({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'jiraSavedFilterState' | 'jiraFavouriteState'>
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const { jiraSavedFiltersLoading, jiraSavedFiltersPending, jiraSavedFiltersReady } =
+    groups.jiraSavedFilterState
   const {
     jiraFavouriteFiltersEnabled: enabled,
     jiraFavouriteFilters: filters,
@@ -32,11 +34,8 @@ export function TaskPageJiraFavouriteFilters({
     retryJiraFavouriteFilters: retry,
     loadJiraFavouriteFilters: load,
     applyJiraFavouriteFilter: apply,
-    clearJiraFavouriteFilter: clear,
-    jiraSavedFiltersLoading,
-    jiraSavedFiltersPending,
-    jiraSavedFiltersReady
-  } = model
+    clearJiraFavouriteFilter: clear
+  } = groups.jiraFavouriteState
   const disabled =
     loading ||
     pending ||

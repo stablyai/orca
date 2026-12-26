@@ -1,7 +1,12 @@
 import * as z from 'zod'
-import { BotLinkOpenTargetSchema } from '../../bots/bot-link-open-target'
+import { BotLinkOpenTargetSchema } from '../../bots/links/bot-link-open-target'
 import { CompactInstructions } from './structured-agent-session-message-params'
-import { Identifier, JournalCursor, SessionId } from './structured-agent-session-identifiers'
+import {
+  Identifier,
+  JournalCursor,
+  SessionId,
+  WorktreeIdentifier
+} from './structured-agent-session-identifiers'
 import {
   AGENT_SESSION_HISTORY_DIRECTIONS,
   AGENT_SESSION_HISTORY_MAX_LIMIT
@@ -63,6 +68,14 @@ export const BackgroundCommandParams = lazyZodSchema(() =>
   }).strict()
 )
 
+/** One workflow agent's own transcript; `revision` is the last read's, to skip an unchanged one. */
+export const WorkflowAgentTranscriptParams = lazyZodSchema(() =>
+  OptionsParams.extend({
+    agentId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+    revision: z.string().max(64).optional()
+  }).strict()
+)
+
 export const ToolCallerParams = lazyZodSchema(() =>
   z.object({ token: z.string().min(1).max(256) }).strict()
 )
@@ -86,7 +99,7 @@ export const ModelCatalogParams = lazyZodSchema(() =>
   z.strictObject({
     agent: StructuredAgent,
     sessionId: SessionId.optional(),
-    worktree: Identifier('Invalid worktree selector').optional(),
+    worktree: WorktreeIdentifier.optional(),
     waitForListing: z.boolean().optional(),
     // Read saved data without starting a listing; gate on saved-only capability because older hosts refuse unknown keys.
     savedOnly: z.boolean().optional(),

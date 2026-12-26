@@ -1,5 +1,5 @@
 import type { AgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionJournal } from '../../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionProviderChildIdentity } from '../../host/structured-agent-session-host-types'
 
 export function indexedStatusFeedSession<P extends AgentSessionHandleProvider = 'codex'>(session: {

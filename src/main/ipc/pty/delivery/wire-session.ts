@@ -131,9 +131,6 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     movePtyToWindow: (ptyId, targetWindow, options) =>
       session.movePtyToWindow(ptyId, targetWindow, options),
     clearHolder: (ptyId) => session.ptyWindowHolders.clearHolder(ptyId),
-    setDefaultWindow: (window) => {
-      session.setDefaultWindow(window)
-    },
     dispose: () => session.ptyWindowHolders.dispose()
   })
 

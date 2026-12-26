@@ -102,7 +102,7 @@ export function fetchHostedReviewForBranch(
       ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
       ...(args.currentHeadOid ? { currentHeadOid: args.currentHeadOid } : {}),
       ...(args.force ? { force: true } : {}),
-      // The user's Refresh alone may start the host's stopped WSL distro (E9).
+      // The user's Refresh alone may start the host's stopped WSL distro.
       ...(args.userRefresh ? { userRefresh: true, wakeWslDistro: true } : {}),
       // Why: the mobile PR sidebar is only ever open on the selected worktree,
       // so it belongs in the host's fast re-check tier (#11532).
@@ -252,7 +252,7 @@ export function fetchPRChecks(
         worktreeId,
         {
           prNumber: args.prNumber,
-          // Only an action's read may start the host's stopped WSL distro (E9); passive loads never do.
+          // Only an action's read may start the host's stopped WSL distro; passive loads never do.
           ...(args.refresh ? { noCache: true, userRefresh: true, wakeWslDistro: true } : {}),
           ...(args.background && !args.refresh ? { reason: 'swr' } : {})
         },
@@ -271,7 +271,7 @@ export function fetchPRCheckDetails(
     checkName?: string
     url?: string | null
     prRepo?: GitHubPrRepoSlug | null
-    // Only a user's tap or action may start the host's stopped WSL distro (E9); prefetches never do.
+    // Only a user's tap or action may start the host's stopped WSL distro; prefetches never do.
     wakeWslDistro?: boolean
   }
 ): Promise<GitHubPrReadOutcome<PRCheckRunDetails | null>> {

@@ -26,9 +26,6 @@ export type {
   PublishedLayoutRecords,
   PublishedPaneBinding,
   PublishedPaneTree,
-  PublishedTabRow,
-  PublishedTreePane,
-  PublishedWorkspaceFields,
   WorkspaceLayoutRecordChange,
   WorkspaceLayoutRecordChanges
 } from './workspace-layout-record-types'
@@ -290,6 +287,18 @@ export function applyWorkspaceLayoutRecordChange(
   )
 }
 
+/** A window gets no frame for a draft it cleared itself, so the file's close must drop it. */
+function withoutDraftsOfClosedFiles(
+  drafts: PublishedEditorDraftRecord[],
+  closedFiles: readonly string[] | undefined
+): PublishedEditorDraftRecord[] {
+  if (!closedFiles) {
+    return drafts
+  }
+  const closed = new Set(closedFiles)
+  return drafts.filter(({ key }) => !closed.has(key))
+}
+
 export function applyPublishedLayoutRecordChanges(
   records: PublishedLayoutRecords,
   change: WorkspaceLayoutRecordChanges
@@ -301,7 +310,7 @@ export function applyPublishedLayoutRecordChanges(
     bindings: applyKind(records.bindings, change.bindings, RECORD_KEYS.bindings, false),
     editorFiles: applyKind(records.editorFiles, change.editorFiles, RECORD_KEYS.editorFiles, true),
     editorDrafts: applyKind(
-      records.editorDrafts,
+      withoutDraftsOfClosedFiles(records.editorDrafts, change.editorFiles?.removed),
       change.editorDrafts,
       RECORD_KEYS.editorDrafts,
       false

@@ -3,7 +3,7 @@
 import { memo, useMemo, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { CircleHelp, Shield } from 'lucide-react-native'
-import { formatBotItemNumber } from '../../../../src/shared/bots/bot-items'
+import { formatBotItemNumber } from '../../../../src/shared/bots/items/bot-items'
 import { ListRow } from '../../components/list/ListGroup'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import type { Translate } from '../../i18n/mobile-i18n'

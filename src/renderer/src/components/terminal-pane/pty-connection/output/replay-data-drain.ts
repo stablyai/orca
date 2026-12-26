@@ -24,6 +24,7 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSnapshotReplay, PaneSessionBase } from '../pane-session-field-groups'
 
 export type ReplayDataDrain = {
   pendingReattachFit: SafeFitContinuationHandle | null
@@ -35,7 +36,27 @@ export type ReplayDataDrain = {
   scheduleReplayDataDrain: () => void
 }
 
-export function bindReplayDataDrain(session: ConnectPanePtySession): void {
+export type ReplayDataDrainSession = PaneSessionBase &
+  PaneSnapshotReplay &
+  ReplayDataDrain &
+  Pick<
+    ConnectPanePtySession,
+    | 'transportStreamGeneration'
+    | 'reattachReplayPayloadSignalGeneration'
+    | 'reattachReplayImageTitle'
+    | 'hasLiveAgentReattachStatusOrTitleSignal'
+    | 'reattachReplayPayloadHasCursorAgentSignal'
+    | 'pendingReplayData'
+    | 'replayPayloadGeneration'
+    | 'writeReplayDataAsync'
+    | 'rememberReattachPayloadAgentSignal'
+    | 'chooseReattachReplayReset'
+    | 'createReattachGridPush'
+    | 'reattachDeferral'
+    | 'replayWriteQueue'
+  >
+
+export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
   session.sendFocusedReattachFocusInAfterReplay = (
     expectedPtyId: string | null = session.transport.getPtyId(),
     expectedStreamGeneration = session.transportStreamGeneration
@@ -241,7 +262,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
     // Hold newer live bytes until clear/replay/reset parse so replay cannot erase them.
     const scheduledStreamGeneration =
       session.pendingReplayData?.streamGeneration ?? session.transportStreamGeneration
-    session.beginReattachLiveDataDeferral(scheduledStreamGeneration)
+    session.reattachDeferral.begin(scheduledStreamGeneration)
     let replayCompleted = false
     session.replayWriteQueue = session.replayWriteQueue
       .catch(() => undefined)
@@ -268,7 +289,7 @@ export function bindReplayDataDrain(session: ConnectPanePtySession): void {
           // Retain callback-time PTY identity so later rebind cannot retag stale bytes.
           session.scheduleReplayDataDrain()
         }
-        session.finishReattachLiveDataDeferral(replayCompleted, scheduledStreamGeneration)
+        session.reattachDeferral.finish(replayCompleted, scheduledStreamGeneration)
       })
   }
 }

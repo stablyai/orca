@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import type {
-  ArtifactCloudOperation,
   ArtifactPublishResult,
   ArtifactWriteRequest
 } from '../../../../shared/artifacts/artifacts'
@@ -89,11 +88,7 @@ export async function publishArtifactFromSurface(
       return null
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const result = await callRuntimeRpc<ArtifactCloudOperation<ArtifactPublishResult>>(
-        LOCAL_RUNTIME,
-        'artifacts.publish',
-        request
-      )
+      const result = await callRuntimeRpc(LOCAL_RUNTIME, 'artifacts.publish', request)
       if (result.status === 'ok') {
         showArtifactPublishedToast(result.value)
         return result.value

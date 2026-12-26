@@ -1,3 +1,5 @@
+import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
+import { fingerprintStringList } from '../../text/string-fingerprint'
 import { isPlainRecord } from '../../validation/plain-record'
 
 // MCP Apps (SEP-1865): a tool whose `_meta.ui.resourceUri` names a `ui://` HTML resource the host renders.
@@ -10,7 +12,7 @@ export const MCP_APP_FRAME_NAME_PREFIX = 'orca-mcp-app:'
 /** A snapshot travels in one remote reply, whose JSON is capped at 4 MiB. */
 export const MCP_APP_MAX_SNAPSHOT_BYTES = 3 * 1024 * 1024
 
-const MAX_RESOURCE_URI_LENGTH = 4096
+export const MAX_RESOURCE_URI_LENGTH = 4096
 const MAX_DOMAINS = 32
 const MAX_DOMAIN_LENGTH = 256
 // Scheme-qualified origins with at most a leading subdomain wildcard, so a server can't widen the policy.
@@ -57,12 +59,28 @@ export type AgentJournalMcpApp = {
   /** The call's input, result and the app's policy; the document lives apart, once per content. */
   snapshotPath: string
   documentPath: string
+  hasAppData?: boolean
   prefersBorder?: boolean
 }
 
 /** On a tool-call block: the row to ask the chat's host about; its storage stays on the host. */
-export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'> & {
+export type NativeChatMcpAppRef = Omit<
+  AgentJournalMcpApp,
+  'snapshotPath' | 'documentPath' | 'hasAppData'
+> & {
   itemId: string
+  version?: string
+}
+
+/** The host stores both files by content. Keep its local paths off the wire. */
+export function mcpAppVersion(app: AgentJournalMcpApp): string {
+  return fingerprintStringList([
+    app.server,
+    app.tool,
+    app.resourceUri,
+    app.documentPath,
+    app.snapshotPath
+  ])
 }
 
 /** A `ui://` URI within bounds, else null. */
@@ -110,22 +128,28 @@ function isLoopback(host: string): boolean {
   }
 }
 
-function readDomains(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined
-  }
-  const domains = value.filter(isAllowedDomain).slice(0, MAX_DOMAINS)
-  return domains.length > 0 ? domains : undefined
-}
-
-export function readMcpAppCsp(value: unknown): McpAppCsp | undefined {
+export async function readMcpAppCsp(value: unknown): Promise<McpAppCsp | undefined> {
   if (!isPlainRecord(value)) {
     return undefined
   }
   const csp: McpAppCsp = {}
   for (const key of CSP_KEYS) {
-    const domains = readDomains(value[key])
-    if (domains) {
+    const entries = value[key]
+    if (!Array.isArray(entries)) {
+      continue
+    }
+    const domains: string[] = []
+    for (let i = 0; i < entries.length && domains.length < MAX_DOMAINS; i++) {
+      // A long run of invalid origins must not block the chat host.
+      if (i > 0 && i % 2048 === 0) {
+        await yieldToEventLoop()
+      }
+      const domain: unknown = entries[i]
+      if (isAllowedDomain(domain)) {
+        domains.push(domain)
+      }
+    }
+    if (domains.length) {
       csp[key] = domains
     }
   }
