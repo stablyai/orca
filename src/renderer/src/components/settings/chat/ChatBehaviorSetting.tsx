@@ -60,6 +60,23 @@ export function ChatBehaviorSetting({
   const automaticSwitchingOn =
     hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
   const entries = getChatBehaviorEntriesByKey()
+  const transcriptSwitches = [
+    {
+      entry: entries.scrollToLatestOnSend,
+      checked: nativeChatScrollsToLatestOnSend(settings),
+      onChange: (value: boolean) => updateSettings({ nativeChatScrollToLatestOnSend: value })
+    },
+    {
+      entry: entries.markNewMessages,
+      checked: nativeChatMarksNewMessages(settings),
+      onChange: (value: boolean) => updateSettings({ nativeChatMarkNewMessages: value })
+    },
+    {
+      entry: entries.messageRailHover,
+      checked: settings.nativeChatMessageRailHover !== false,
+      onChange: (value: boolean) => updateSettings({ nativeChatMessageRailHover: value })
+    }
+  ]
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
@@ -72,8 +89,7 @@ export function ChatBehaviorSetting({
     entries.claudeArtifactTool,
     entries.sendShortcut,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
-    entries.scrollToLatestOnSend,
-    entries.markNewMessages,
+    ...transcriptSwitches.map(({ entry }) => entry),
     entries.linkPreviews,
     entries.bareGitHubReferences,
     entries.composerSpellcheck,
@@ -88,8 +104,6 @@ export function ChatBehaviorSetting({
   }
   const sendShortcut = nativeChatSendShortcut(settings)
   const queueFollowUps = nativeChatQueueFollowUps(settings)
-  const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
-  const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
   const linksBareGitHubReferences = settings.nativeChatLinkBareGitHubReferences !== false
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
@@ -257,34 +271,17 @@ export function ChatBehaviorSetting({
           />
         </SearchableSetting>
       ) : null}
-      <SearchableSetting
-        {...entries.scrollToLatestOnSend}
-        id={entries.scrollToLatestOnSend.targetSectionId}
-        forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.scrollToLatestOnSend.title}
-          description={entries.scrollToLatestOnSend.description}
-          checked={scrollToLatestOnSend}
-          ariaLabel={entries.scrollToLatestOnSend.title}
-          onChange={() => updateSettings({ nativeChatScrollToLatestOnSend: !scrollToLatestOnSend })}
-        />
-      </SearchableSetting>
-      <SearchableSetting
-        {...entries.markNewMessages}
-        id={entries.markNewMessages.targetSectionId}
-        forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <SettingsSwitchRow
-          label={entries.markNewMessages.title}
-          description={entries.markNewMessages.description}
-          checked={markNewMessages}
-          ariaLabel={entries.markNewMessages.title}
-          onChange={() => updateSettings({ nativeChatMarkNewMessages: !markNewMessages })}
-        />
-      </SearchableSetting>
+      {transcriptSwitches.map(({ entry, ...control }) => (
+        <SearchableSetting
+          key={entry.targetSectionId}
+          {...entry}
+          id={entry.targetSectionId}
+          forceVisible={forceVisible}
+          className="max-w-none"
+        >
+          <SettingsSwitchRow label={entry.title} description={entry.description} {...control} />
+        </SearchableSetting>
+      ))}
       <SearchableSetting
         {...entries.linkPreviews}
         id={entries.linkPreviews.targetSectionId}

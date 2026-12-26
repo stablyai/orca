@@ -26190,7 +26190,11 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "messageRailHoverTitle": "Show message list on hover",
+        "messageRailHoverCopy": "Preview messages and replies when you hover over the marks on the right side of a chat.",
+        "messageRailHoverSearchRail": "message rail",
+        "messageRailHoverSearchPopup": "popup"
       },
       "voice": {
         "dictationLanguage": {
