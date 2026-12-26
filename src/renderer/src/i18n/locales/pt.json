@@ -30888,6 +30888,8 @@
       "waitingConnectFailed": "Sua movimentação para o host {{distro}} está aguardando porque o Orca não conseguiu se conectar a ele.",
       "waitingConnectOnLaunchOff": "Sua movimentação para o host {{distro}} está aguardando porque Conectar ao iniciar está desativado. Escolha Verificar novamente para continuar.",
       "waitingTryFailed": "A última tentativa de mover para o host {{distro}} não funcionou. Escolha Verificar novamente para tentar outra vez.",
+      "earlierMoveWaitsForText": "Uma movimentação anterior para o host {{distro}} aguarda alterações não salvas. Salve ou desfaça essas alterações. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
+      "unsavedTextNotKept": "Nada foi movido porque não foi possível manter algumas alterações não salvas. Salve ou desfaça essas alterações. Se um arquivo não estiver aberto, reabra a visualização de alterações em que você o editou, como Todas as alterações.",
       "stuck": "Uma movimentação anterior para o host {{distro}} ainda não terminou de se acomodar.",
       "declined": "A movimentação está pausada porque você trouxe estes projetos de volta para este computador.",
       "stateLost": "O Orca perdeu sua escolha anterior para {{distro}}, então não moverá estes projetos por conta própria.",
