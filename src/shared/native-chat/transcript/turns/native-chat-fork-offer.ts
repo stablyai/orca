@@ -21,6 +21,12 @@ export type NativeChatForkSupport =
       inheritedOriginal?: boolean
     }
 
+// A recap or a relay is built from the transcript itself, so any finished reply can start one.
+export const NATIVE_CHAT_RECAP_FORK_SUPPORT: NativeChatForkSupport = {
+  kind: 'known',
+  fork: 'checkpoint'
+}
+
 /** `agent` is the host's registered row for the chat's agent: undefined until the host has listed it.
  *  `session` is the chat's options answer about its installed agent; absent until that read lands. */
 export function nativeChatForkSupport(

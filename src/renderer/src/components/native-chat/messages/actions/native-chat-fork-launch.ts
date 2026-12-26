@@ -26,6 +26,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { nameForkedStructuredChat } from '@/runtime/native-chat/naming/structured-chat-fork-name'
 
 export type NativeChatForkRequest = {
   agent: TuiAgent
@@ -35,6 +36,10 @@ export type NativeChatForkRequest = {
   /** Client-only admission requirement; reacquired from the child after reload. */
   forkRequiresInheritedOriginal?: boolean
   surfaceAddress: StructuredLaunchSurfaceAddress
+  /** Text left unsent in the fork's composer, as when forking from one of your own messages. */
+  draft?: string
+  /** Saved as the fork's own name once it exists. */
+  name?: string
 }
 
 /** Right after the source chat's tab, in that tab's group; read at the click, before the tab can move. */
@@ -69,6 +74,8 @@ export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
 
 /** The chat a fork opened (or may have opened), and, for a side question, whether it went out. */
 export type NativeChatForkOutcome = {
+  /** The copy started, or may have; absent when it failed, so the Fork window keeps its choices. */
+  started?: true
   chat?: { sessionId: string; executionHostId: ExecutionHostId }
   question?: NativeChatSideQuestionDelivery
 }
@@ -89,7 +96,11 @@ export async function launchNativeChatFork(
       // A side chat is selected once it sits beside its source.
       activate: request.side === undefined,
       surfaceAddress: request.surfaceAddress,
-      ...(question ? { prompt: question, promptKeptByCaller: true as const } : {})
+      ...(question
+        ? { prompt: question, promptKeptByCaller: true as const }
+        : request.draft
+          ? { prompt: request.draft, promptDelivery: 'draft' as const }
+          : {})
     })
   } catch (error) {
     reportNativeChatForkFailure(request.agent, error, false)
@@ -99,19 +110,26 @@ export async function launchNativeChatFork(
     () => null,
     (error: unknown) => ({ error })
   )
+  // Read at the failure: a reconnect during the question's wait can clear it for a copy that exists.
+  const unconfirmed = failure !== null && launch.isVisibilityUnknown()
   // A question sent after create can still be refused once the chat exists.
   const delivery = launch.promptDeliveryResult
     ? await sideQuestionDelivery(launch.promptDeliveryResult)
     : undefined
   const chat = forkChat(launch)
+  if (!failure && request.name) {
+    void nameForkedStructuredChat(chat.executionHostId, chat.sessionId, request.name)
+  }
   if (delivery === 'unconfirmed') {
     reportSideQuestion(request.agent, delivery)
-    return { chat, question: delivery }
+    return { started: true, chat, question: delivery }
   }
   if (failure && !(failure.error instanceof StructuredAgentSessionCreateAbandonedError)) {
-    const unconfirmed = launch.isVisibilityUnknown()
     reportNativeChatForkFailure(request.agent, failure.error, unconfirmed)
-    return { ...(unconfirmed ? { chat } : {}), ...(delivery ? { question: delivery } : {}) }
+    return {
+      ...(unconfirmed ? { started: true, chat } : {}),
+      ...(delivery ? { question: delivery } : {})
+    }
   }
   // The fork may have said so too, but it stays in the background.
   if (delivery === 'failed') {
@@ -120,7 +138,10 @@ export async function launchNativeChatFork(
   if (!failure && !request.side) {
     void noticeNativeChatForkSourceRuns(request.target, request.forkFrom.sessionId)
   }
-  return { ...(failure ? {} : { chat }), ...(delivery ? { question: delivery } : {}) }
+  return {
+    ...(failure ? {} : { started: true, chat }),
+    ...(delivery ? { question: delivery } : {})
+  }
 }
 
 function forkChat(launch: ReturnType<typeof startStructuredAgentLaunch>) {

@@ -6,6 +6,7 @@ import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-t
 
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store/index'
+import { nameAgentSessionContinuation } from './agent-session-continuation-name'
 import {
   acquireAgentLaunchChoices,
   AgentLaunchChoiceCancelled
@@ -45,6 +46,10 @@ type LaunchAgentSessionContinuationArgs = {
   sessionOptions?: Readonly<Record<string, string>>
   chatSessionOptions?: Readonly<Record<string, string>>
   agentArgs?: string | null
+  /** Leaves the prompt in the new session's composer for you to edit and send. */
+  keepPromptUnsent?: boolean
+  /** The new session's name, on its tab or as its chat's own name. */
+  name?: string
   replacedSessionId?: string
 }
 
@@ -111,10 +116,13 @@ async function ensureAgentAvailable(
 
 function resolveContinuationPromptDelivery(
   agent: TuiAgent,
-  route: AgentLaunchRoute
+  route: AgentLaunchRoute,
+  keepPromptUnsent: boolean | undefined
 ): NativeChatLaunchPromptDelivery {
   // An automatic Enter can accept Claude's TUI startup warning and exit it (#21912); native chat has no such screen.
-  return agent === 'claude' && route === 'terminal-tui' ? 'draft' : 'submit-after-ready'
+  return keepPromptUnsent || (agent === 'claude' && route === 'terminal-tui')
+    ? 'draft'
+    : 'submit-after-ready'
 }
 
 export async function launchAgentSessionContinuation({
@@ -129,6 +137,8 @@ export async function launchAgentSessionContinuation({
   sessionOptions,
   chatSessionOptions,
   agentArgs,
+  keepPromptUnsent,
+  name,
   replacedSessionId
 }: LaunchAgentSessionContinuationArgs): Promise<boolean> {
   const label = getAgentLabel(agent)
@@ -143,7 +153,7 @@ export async function launchAgentSessionContinuation({
     ...(groupId ? { groupId } : {}),
     prompt,
     // A chat the host declines reopens as a terminal with these arguments, so they keep its delivery.
-    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui'),
+    promptDelivery: resolveContinuationPromptDelivery(agent, 'terminal-tui', keepPromptUnsent),
     launchSource,
     ...(initialCwd ? { initialCwd } : {}),
     onPromptDeliveryUnconfirmed: () => {
@@ -152,6 +162,10 @@ export async function launchAgentSessionContinuation({
     onPromptDelivered: () => {
       if (deliveryUnconfirmed) {
         notifyDeliveryUnconfirmed(label, prompt)
+        return
+      }
+      // An unsent prompt waits in the composer the launch just revealed; nothing was sent.
+      if (keepPromptUnsent) {
         return
       }
       toast.success(
@@ -188,7 +202,7 @@ export async function launchAgentSessionContinuation({
     : planAgentSessionLaunch(useAppStore.getState(), request)
   const plan = adoptAgentSessionLaunchVerdict({
     ...planned,
-    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route)
+    promptDelivery: resolveContinuationPromptDelivery(agent, planned.route, keepPromptUnsent)
   })
   // A dialog closed while detection ran must not start the session the user just left.
   if (!(await ensureAgentAvailable(agent, worktreeId, plan.route, signal)) || signal?.aborted) {
@@ -241,6 +255,9 @@ export async function launchAgentSessionContinuation({
       .catch((error) => {
         console.warn('[bots] Failed to settle continued Home Chat:', error)
       })
+  }
+  if (name) {
+    nameAgentSessionContinuation(result, name, worktreeId, executionHostId)
   }
 
   if (result.promptDeliveryResult) {

@@ -20,6 +20,7 @@ import type { LivePtyHandle } from '../identity/terminal-handle-records'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { PtyPane } from '../surface/pty-pane-query'
 import type { MobileTerminalCreateRuns } from './mobile-terminal-create-runs'
+import type { ChatForkImportLaunchRef } from './mobile-terminal-create-options'
 import type { ClientTabNavigation } from '../../client/navigation/client-tab-navigation'
 
 // Allow lost-response reconnect retries for one minute; later intentional resumes fork fresh.
@@ -27,7 +28,9 @@ const MOBILE_TERMINAL_CREATE_RESULT_TTL_MS = 60_000
 
 export type MobileSessionTerminalCreateRequest = {
   afterTabId?: string
-  sourceChatFork?: { sessionId: string }
+  sourceChatFork?: { sessionId: string; throughEntryId?: string }
+  sourceChatImport?: ChatForkImportLaunchRef
+  forkName?: string
   targetGroupId?: string
   command?: string
   shellOverride?: string

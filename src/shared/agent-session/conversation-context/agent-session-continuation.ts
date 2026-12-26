@@ -178,7 +178,9 @@ function buildContextSection(args: {
   const fence = markdownFenceFor(transcript)
   return [
     args.sourceKind === 'chat'
-      ? 'A saved session transcript was unavailable, so use these recent chat messages:'
+      ? args.transcriptTruncated
+        ? 'A saved session transcript was unavailable, so use these recent chat messages (earlier messages were not loaded and are left out):'
+        : 'A saved session transcript was unavailable, so use these recent chat messages:'
       : 'A saved session transcript was unavailable, so use this bounded recent terminal capture:',
     `${fence}text`,
     transcript,

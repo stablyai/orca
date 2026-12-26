@@ -23713,7 +23713,11 @@
         "sourceTooltip": "{{name}}에서 분기",
         "unknownSourceTooltip": "다른 채팅에서 분기",
         "sourceRuns": "워커가 계속 원래 채팅에 보고합니다",
-        "sourceRunsDetail": "{{runs}}에 대한 워커 질문과 보고는 그곳에 남습니다. 대신 분기된 채팅에서 조정하려면 {{command}}을(를) 실행하도록 요청하세요. 그러면 분기된 채팅이 조정 중인 다른 오케스트레이션 실행을 해제합니다."
+        "sourceRunsDetail": "{{runs}}에 대한 워커 질문과 보고는 그곳에 남습니다. 대신 분기된 채팅에서 조정하려면 {{command}}을(를) 실행하도록 요청하세요. 그러면 분기된 채팅이 조정 중인 다른 오케스트레이션 실행을 해제합니다.",
+        "window": {
+          "chatNameLabel": "채팅 이름",
+          "chatNameDefault": "{{name}} (분기)"
+        }
       },
       "importPlan": {
         "comes": "가져옴",

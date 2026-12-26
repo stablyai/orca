@@ -37,6 +37,7 @@ export type MobileTerminalCreateRunsHost = {
   hydrateTabList(worktreeId: string): void
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   getAvailableWindowId(): number | null
+  renameTerminal(handle: string, title: string): Promise<unknown>
 }
 
 type MobileTerminalCreateRunsParts = {
@@ -79,8 +80,8 @@ export class MobileTerminalCreateRuns {
       opts.clientNavigationId && opts.supportsSplitGroupPlacement === false
         ? undefined
         : requestedAfterTabId
-    if (opts.sourceChatFork) {
-      return this.parts.chatForks.create({
+    if (opts.sourceChatFork || opts.sourceChatImport) {
+      const created = await this.parts.chatForks.create({
         workspace,
         worktreeId,
         list,
@@ -88,6 +89,18 @@ export class MobileTerminalCreateRuns {
         afterTabId,
         graphEpoch
       })
+      // Not every agent's CLI takes a name, so the chosen one titles its tab too.
+      const title = opts.forkName?.trim()
+      if (title && typeof created.tab.terminal === 'string') {
+        try {
+          await this.host.renameTerminal(created.tab.terminal, title)
+          // The phone titles the new terminal from this reply, captured before the rename.
+          return { ...created, tab: { ...created.tab, title, customTitle: title } }
+        } catch (error) {
+          console.warn('[mobile-chat-fork] naming the fork tab failed:', error)
+        }
+      }
+      return created
     }
     const afterDesktopTabId = anchorTabOfCreate(
       this.host.getSnapshot(list)?.tabs,

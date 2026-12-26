@@ -3,7 +3,7 @@ import {
   withoutBlockedFullAccessSpawn
 } from '../permissions/agent-full-access-args'
 import { isAgentFullAccessBlocked } from '../permissions/agent-full-access-policy'
-import { getAgentForkArgv, getAgentResumeArgv } from './agent-resume-argv'
+import { getAgentForkArgv, getAgentResumeArgv, getAgentSessionNameArgv } from './agent-resume-argv'
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent
@@ -72,6 +72,8 @@ export function buildAgentResumeStartupPlan(requested: {
   forkParentSessionId?: string | null
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
+  /** The session's display name, for agents whose CLI takes one. */
+  displayName?: string | null
   /** Claude only: the folder this one launch runs in, over the pane's selected account. */
   claudeResumeFolder?: ClaudeResumeFolder
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
@@ -188,10 +190,12 @@ export function buildAgentResumeStartupPlan(requested: {
       ? (sessionArgv({ ...args.providerSession, effort: undefined }) ?? resumeArgv)
       : resumeArgv
   // Codex otherwise asks for its old folder, even if deleted (#17745). Keep before resume so argv removal preserves the folder choice.
-  const argv =
-    args.agent === 'codex' && args.resumeInLaunchCwd
+  const argv = [
+    ...(args.agent === 'codex' && args.resumeInLaunchCwd
       ? [effectiveResumeArgv[0], '-c', 'tui.resume_cwd=current', ...effectiveResumeArgv.slice(1)]
-      : effectiveResumeArgv
+      : effectiveResumeArgv),
+    ...getAgentSessionNameArgv(args.agent, args.displayName)
+  ]
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
     agentArgs: recorded.agentArgs,

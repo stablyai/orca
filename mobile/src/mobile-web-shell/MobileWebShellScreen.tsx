@@ -22,7 +22,6 @@ import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
-import { useNativeDeviceVerbs } from '../platform/use-native-device-verbs'
 import { useNativeHostFileVerbs } from '../platform/host-file-handoff/use-native-host-file-verbs'
 import { useSupportedVideoSave } from '../platform/file-sharing/native-file-share'
 import { useNativeImageActions } from '../platform/image-actions/native-image-actions'
@@ -30,6 +29,7 @@ import { processDeviceStore } from '../device-store/device-store'
 import { serveDeviceStoreVerb } from './native-capabilities/device-store-verb-server'
 import { keepPairConfirmServerName } from '../pairing/pair-confirm-server-name'
 import { BRIDGE_STORE_VERB } from './bridge/native-capabilities/bridge-store-verb'
+import { useShellDeviceVerbs } from './native-capabilities/use-shell-chat-fork-sheet'
 import { useShellPageBack } from './routing/use-shell-page-back'
 import { useShellConnectorReturnOwner } from './session/shell-connector-returns'
 import { useShellStackPop } from './routing/use-shell-stack-pop'
@@ -167,9 +167,9 @@ export function MobileWebShellScreen({
     readWorkspaceKey
   } = usePageHostSnapshot(hostId, route.pathname, ownsHostArea)
   // Create the media registry before the bridge; staged files belong to this page session.
-  const serveDeviceVerb = useNativeDeviceVerbs(
-    readySessionId,
+  const { serve: serveDeviceVerb, sheet: forkSheet } = useShellDeviceVerbs(
     hostId,
+    readySessionId,
     routeGrants.includes('native.media.skipped')
   )
   const serveHostFile = useNativeHostFileVerbs(hostId, readySessionId)
@@ -219,12 +219,8 @@ export function MobileWebShellScreen({
       return
     }
     if (onStack) {
-      navigation.dispatch({
-        type: 'POP',
-        payload: { count: onStack.count },
-        target: onStack.target,
-        source: onStack.source
-      })
+      const { count, target, source } = onStack
+      navigation.dispatch({ type: 'POP', payload: { count }, target, source })
       return
     }
     // Host exits preserve notice params and replace cold deep links at either width.
@@ -436,6 +432,7 @@ export function MobileWebShellScreen({
       />
       {overlay ? null : <ShellPageCover label={openingLabel} visible={pageFrame === 'unpainted'} />}
       <ShellDevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
+      {forkSheet}
     </View>
   )
 }

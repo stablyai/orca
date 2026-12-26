@@ -22,6 +22,8 @@ function stripDanglingDisplayApostrophes(input: string): string {
     .replace(/([\p{L}\p{N}])'(?=$|[^\p{L}\p{N}])/gu, '$1')
 }
 
+export const WORKSPACE_NAME_MAX_LENGTH = 48
+
 export function slugifyForWorkspaceName(input: string): string {
   const normalized = removeIntraWordApostrophes(foldLatinAccents(input))
     .trim()
@@ -34,7 +36,7 @@ export function slugifyForWorkspaceName(input: string): string {
       // Match main’s sanitizer: git check-ref-format rejects repeated dots.
       .replace(/\.{2,}/g, '.')
       .replace(/^[.-]+|[.-]+$/g, '')
-      .slice(0, 48)
+      .slice(0, WORKSPACE_NAME_MAX_LENGTH)
       .replace(/[-._]+$/g, '')
   )
 }

@@ -1,5 +1,6 @@
 import { selectsInList } from '../../../../bots/team-share/teammate-rules'
 import { terminalCreateFeatureRequirement } from '../../startup/agent-launch-feature-requirement'
+import { chatForkImportLaunchOption } from '../../../../ai-vault/fork-transfer/chat-fork-transfer-ownership'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
@@ -18,6 +19,10 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   params: CreateTerminalTab,
   handler: async (params, context) => {
     const { runtime, signal, clientKind, clientCapabilities } = context
+    // A teammate's grant covers the destination, not the host owner's saved terminal transcripts.
+    if (params.sourceChatFork?.throughEntryId && context.callerScope?.kind === 'bot-share') {
+      throw new Error('chat_fork_source_unavailable')
+    }
     const tabTarget = await resolveSessionTabTarget(params, context)
     if (params.command && parseResumeInvocations(params.command).length > 0) {
       const workspace = await runtime
@@ -34,6 +39,8 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
     }
     return runtime.parts.mobileTerminals.createMobileSessionTerminal(params.worktree, {
       ...(params.sourceChatFork ? { sourceChatFork: params.sourceChatFork } : {}),
+      ...chatForkImportLaunchOption(params.sourceChatImport, context),
+      ...(params.forkName ? { forkName: params.forkName } : {}),
       terminalImageViewerSupported: terminalImageViewerSupported(context),
       afterTabId: params.afterTabId,
       targetGroupId: params.targetGroupId,
