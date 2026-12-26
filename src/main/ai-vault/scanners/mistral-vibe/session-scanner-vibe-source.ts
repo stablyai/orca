@@ -3,7 +3,7 @@ import { basename, dirname, join } from 'node:path'
 import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
 import { isVibeUnifiedSessionPath } from '../../../../shared/ai-vault/session-display/vibe-unified-session-path'
 import { sessionRootDirs } from '../../discovery/session-scanner-roots'
-import type { AiVaultAgentSource } from '../../discovery/session-scanner-agent-sources'
+import type { AiVaultAgentSource } from '../../discovery/ai-vault-agent-source'
 
 // Vibe stores sessions in $VIBE_HOME/logs/session: session_<ts>_<id>/{messages.jsonl,meta.json} in older
 // releases, unified/<id>/{meta.json,CURRENT,...} since.
