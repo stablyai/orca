@@ -306,6 +306,8 @@ export type FilesystemApi = {
     interrupt: (args: { filePath: string }) => Promise<void>
     shutdownKernel: (args: { filePath: string }) => Promise<void>
     onKernelFrame: (callback: (event: KernelFrameEvent) => void) => () => void
+    /** Fires in desktop backend mode when the backend disconnects and running kernels are lost. */
+    onBackendDisconnected?: (callback: () => void) => () => void
   }
   export: ExportApi
 }
