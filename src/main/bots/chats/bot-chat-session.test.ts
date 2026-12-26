@@ -31,6 +31,7 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 const ALICE = { accountId: 'acct-alice' }
 const BO = { accountId: 'acct-bo' }
 const ALICE_HOME = '00000000-0000-4000-8000-00000000a11c'
+const ALICE_NEXT = '00000000-0000-4000-8000-00000000a11d'
 const BO_HOME = 'bo-home'
 
 function share(accountId: string, name: string, homeSessionId: string): BotAccountShare {
@@ -278,6 +279,32 @@ describe('a Home Chat for each person', () => {
     failHomeSaves()
 
     await expect(chats.reset('bot-1', ALICE)).rejects.toThrow('bot_store_write_failed')
+
+    expect(questionHolds).toEqual([{ sessionId: ALICE_HOME, released: true }])
+  })
+
+  it('holds retired Home questions through adoption and releases them after handover', async () => {
+    const { chats, attach, host, questionHolds, bot } = await setup()
+    await attach(ALICE_NEXT)
+    await host.setSessionTabVisibility(ALICE_NEXT, true)
+
+    await expect(chats.adoptContinuedHome('bot-1', ALICE, ALICE_HOME, ALICE_NEXT)).resolves.toBe(
+      true
+    )
+
+    expect(botHome(bot(), ALICE)).toBe(ALICE_NEXT)
+    expect(questionHolds).toEqual([{ sessionId: ALICE_HOME, released: true }])
+  })
+
+  it('releases adopted Home question holds when the Home save fails', async () => {
+    const { chats, attach, host, failHomeSaves, questionHolds } = await setup()
+    await attach(ALICE_NEXT)
+    await host.setSessionTabVisibility(ALICE_NEXT, true)
+    failHomeSaves()
+
+    await expect(chats.adoptContinuedHome('bot-1', ALICE, ALICE_HOME, ALICE_NEXT)).rejects.toThrow(
+      'bot_store_write_failed'
+    )
 
     expect(questionHolds).toEqual([{ sessionId: ALICE_HOME, released: true }])
   })

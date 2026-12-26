@@ -200,8 +200,13 @@ export function botHomeLifecycle(
       pending.nextSessionId === nextSessionId &&
       pending.replacedRoot === replacedRoot
     ) {
-      await finalizeAdoptedHome(host, bot, of, replacedRoot, pending.oldSessionId, nextSessionId)
-      return bot
+      const releaseQuestions = deps.holdQuestions?.(pending.oldSessionId) ?? (() => {})
+      try {
+        await finalizeAdoptedHome(host, bot, of, replacedRoot, pending.oldSessionId, nextSessionId)
+        return bot
+      } finally {
+        releaseQuestions()
+      }
     }
     if (!currentHome || rootOf(currentHome) !== replacedRoot || nextRoot === replacedRoot) {
       return null
@@ -240,51 +245,56 @@ export function botHomeLifecycle(
           : currentHome
     const hadOld = Boolean(host.deps.store.getConversation(oldSessionId))
     const wasActive = hadOld && of === 'owner' && deps.isTabActive?.(bot, oldSessionId) === true
-    if (hadOld) {
-      place?.hold(oldSessionId)
-      const closed = await deps.closeChat(oldSessionId)
-      if (!closed.stopped) {
-        throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
-      }
-    }
-    const nextAgent =
-      of === 'owner' && isBotAgent(nextRecord.provider) && nextRecord.provider !== bot.agent
-        ? nextRecord.provider
-        : undefined
-    let saved: Bot
+    const releaseQuestions = hadOld ? (deps.holdQuestions?.(oldSessionId) ?? (() => {})) : () => {}
     try {
-      saved = await deps.bots.setHome(
-        bot.id,
-        of,
-        {
-          sessionId: nextSessionId,
-          agent: nextAgent ?? bot.agent,
-          followedMode: continuedFollow(
-            bot.homePermissionFollowed?.[currentHome],
-            nextRecord,
-            nextAgent
-          )
-        },
-        nextAgent
-      )
-    } catch (error) {
-      if (hadOld && of === 'owner') {
-        const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
-        await restore(bot, oldSessionId).catch(() => undefined)
-        await place?.show(bot, oldSessionId).catch(() => undefined)
+      if (hadOld) {
+        place?.hold(oldSessionId)
+        const closed = await deps.closeChat(oldSessionId)
+        if (!closed.stopped) {
+          throw new Error(`bot_chat_close_failed: ${closed.reason ?? 'unknown'}`)
+        }
       }
-      throw error
-    }
-    if (wasActive) {
-      await deps
-        .activateTab?.(saved, nextSessionId)
-        .catch((error: unknown) =>
-          console.warn('[bots] the adopted Home tab was not brought to the front:', error)
+      const nextAgent =
+        of === 'owner' && isBotAgent(nextRecord.provider) && nextRecord.provider !== bot.agent
+          ? nextRecord.provider
+          : undefined
+      let saved: Bot
+      try {
+        saved = await deps.bots.setHome(
+          bot.id,
+          of,
+          {
+            sessionId: nextSessionId,
+            agent: nextAgent ?? bot.agent,
+            followedMode: continuedFollow(
+              bot.homePermissionFollowed?.[currentHome],
+              nextRecord,
+              nextAgent
+            )
+          },
+          nextAgent
         )
+      } catch (error) {
+        if (hadOld && of === 'owner') {
+          const restore = wasActive && deps.activateTab ? deps.activateTab : deps.showTab
+          await restore(bot, oldSessionId).catch(() => undefined)
+          await place?.show(bot, oldSessionId).catch(() => undefined)
+        }
+        throw error
+      }
+      if (wasActive) {
+        await deps
+          .activateTab?.(saved, nextSessionId)
+          .catch((error: unknown) =>
+            console.warn('[bots] the adopted Home tab was not brought to the front:', error)
+          )
+      }
+      await place?.show(saved, nextSessionId).catch(() => undefined)
+      await finalizeAdoptedHome(host, saved, of, replacedRoot, oldSessionId, nextSessionId)
+      return saved
+    } finally {
+      releaseQuestions()
     }
-    await place?.show(saved, nextSessionId).catch(() => undefined)
-    await finalizeAdoptedHome(host, saved, of, replacedRoot, oldSessionId, nextSessionId)
-    return saved
   }
 
   /** Existing Home Chats stay open across bot default changes; only a missing record replaces. */
