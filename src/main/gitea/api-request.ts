@@ -3,8 +3,6 @@ import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl, type GiteaAuthConfig } 
 import { mainSessionFetch } from '../network/main-session-fetch'
 
 const REQUEST_TIMEOUT_MS = 5000
-// Gateways may rewrite `rel="next"` as the equally valid unquoted `rel=next`.
-const NEXT_LINK_PATTERN = /;\s*rel\s*=\s*(?:"(?:[^"]*\s)?next(?:\s[^"]*)?"|next\s*(?:[;,]|$))/i
 
 export type GiteaRequestOptions = {
   searchParams?: Record<string, string | number>
@@ -90,7 +88,20 @@ export async function requestJsonAtBase<T>(
   return response ? response.data : null
 }
 
-/** `hasMore` is undefined when the server sent no Link header. */
+function hasNextPage(link: string | null): boolean | undefined {
+  // Gateways may unquote `rel="next"`; URLs are dropped so their queries cannot match.
+  const relations = [
+    ...(link ?? '').replace(/<[^>]*>/g, ' ').matchAll(/[;\s]rel\s*=\s*(?:"([^"]*)"|([^\s;,"]+))/gi)
+  ].flatMap((match) => (match[1] ?? match[2]).toLowerCase().split(/\s+/))
+  if (relations.includes('next')) {
+    return true
+  }
+  return relations.some((relation) => ['first', 'prev', 'previous', 'last'].includes(relation))
+    ? false
+    : undefined
+}
+
+/** `hasMore` is undefined when the server sent no pagination links. */
 export async function requestJsonPageAtBase<T>(
   baseUrl: string,
   path: string,
@@ -98,12 +109,10 @@ export async function requestJsonPageAtBase<T>(
   throwOnFailure = false
 ): Promise<{ list: T[]; hasMore?: boolean } | null> {
   const response = await requestJsonResponseAtBase<T[]>(baseUrl, path, options, throwOnFailure)
-  if (!response) {
-    return null
-  }
-  const link = response.headers.get('link')
-  return {
-    list: response.data,
-    hasMore: link === null ? undefined : NEXT_LINK_PATTERN.test(link)
-  }
+  return (
+    response && {
+      list: response.data,
+      hasMore: hasNextPage(response.headers.get('link'))
+    }
+  )
 }
