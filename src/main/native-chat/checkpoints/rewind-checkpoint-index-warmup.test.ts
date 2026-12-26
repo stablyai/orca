@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -254,9 +255,39 @@ it('stops hashing a workspace over and over when no capture ever succeeds', asyn
   expect(await ranAfterChange('22')).toBe(true)
   expect(await ranAfterChange('333')).toBe(false)
   expect(await ranAfterChange('4444', 'other-chat')).toBe(false)
-  warmer.noteCaptured('chat', 'repo')
-  expect(await ranAfterChange('55555')).toBe(true)
-  expect(await ranAfterChange('666666', 'other-chat')).toBe(true)
+})
+
+it('bounds the copies of a rewritten large file, also when captures succeed in between', async () => {
+  const { repo, hashed } = await setUp()
+  const size = 200_000
+  const warmer = new RewindCheckpointIndexWarmer(new CheckpointTimeoutTracker(), logger, 2.5 * size)
+  const storedCopies = async () => {
+    const { stdout } = await execFileAsync(
+      'git',
+      ['cat-file', '--batch-all-objects', '--batch-check=%(objectsize)'],
+      { cwd: repo }
+    )
+    return stdout.split(/\r?\n/).filter((line) => line === String(size)).length
+  }
+  const passes: number[] = []
+  for (let rewrite = 0; rewrite < 8; rewrite++) {
+    const sessionId = rewrite % 2 ? 'other-chat' : 'chat'
+    await writeFile(path.join(repo, 'big.slow'), randomBytes(size))
+    const before = (await hashed()).length
+    await warmer.start({
+      sessionId,
+      cwd: repo,
+      wslDistro: null,
+      checkpointRef: `${checkpointScopeRefPrefix(sessionId)}turn`,
+      lockKey: 'repo'
+    })
+    if ((await hashed()).length > before) {
+      passes.push(rewrite)
+    }
+    warmer.noteCaptured(sessionId, 'repo')
+  }
+  expect(await storedCopies()).toBe(3)
+  expect(passes).toEqual([0, 1, 2, 3])
 })
 
 it('refuses other Git actions during a capture, but not during the background pass', async () => {

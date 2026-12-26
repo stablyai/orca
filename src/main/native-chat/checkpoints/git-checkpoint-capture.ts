@@ -52,6 +52,8 @@ type CaptureOptions = {
   includeSubmodules?: boolean
   /** Keep the staged index and its objects for the next capture, but publish no checkpoint. */
   indexOnly?: boolean
+  /** Asked before new objects are published; false discards them. */
+  mayStore?: (bytes: number) => boolean
   /** Skips looking for a clean tree; a stale `true` only costs the general capture. */
   differsFromHead?: boolean
 }
@@ -225,7 +227,7 @@ async function captureOnce(
           lfsFilters,
           env: commitEnv
         })
-    await publishPrivateGitObjects(privateObjects, sharedObjects, target.signal)
+    await publishPrivateGitObjects(privateObjects, sharedObjects, target.signal, options.mayStore)
     if (commitOid !== null) {
       await runCheckpointGit(target, ['update-ref', checkpointRef, commitOid])
     }
@@ -301,11 +303,9 @@ export async function captureGitCheckpoint(
 /** Stage the working tree without a time-critical budget, so the next capture only re-checks file stats. */
 export async function warmGitCheckpointIndex(
   target: CheckpointGitTarget,
-  checkpointRef: string
+  checkpointRef: string,
+  mayStore: (bytes: number) => boolean
 ): Promise<void> {
-  await captureWorkingTree(
-    { ...target, privateIndexOnly: true, terminationBarrier: true },
-    checkpointRef,
-    { indexOnly: true }
-  )
+  const pass = { ...target, privateIndexOnly: true, terminationBarrier: true }
+  await captureWorkingTree(pass, checkpointRef, { indexOnly: true, mayStore })
 }

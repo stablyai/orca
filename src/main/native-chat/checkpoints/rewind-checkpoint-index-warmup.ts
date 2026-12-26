@@ -11,6 +11,8 @@ const INDEX_WARMUP_BUDGET_MS = 5 * 60_000
 const MAX_REMEMBERED = 128
 /** Two, so files added after the first pass still get theirs. Each pass can copy large files into `.git`. */
 const MAX_PASSES_WITHOUT_CAPTURE = 2
+/** Besides the largest pass, so gigabytes of new files still fit but not a copy of each rewrite. */
+const MAX_REPEATED_BYTES = 2 * 1024 ** 3
 
 type WarmUpTarget = {
   sessionId: string
@@ -21,6 +23,8 @@ type WarmUpTarget = {
 }
 
 type ChatPasses = { left: number; pauseLifted: boolean }
+
+type StoredBytes = { total: number; largest: number; spent: boolean }
 
 type WarmUpRun = WarmUpTarget & { abort: AbortController; done: Promise<void> }
 
@@ -35,11 +39,14 @@ export class RewindCheckpointIndexWarmer {
   private readonly passes = new BoundedMap<string, ChatPasses>({ maxEntries: MAX_REMEMBERED })
   /** Workspaces a pass is too short for or does not help, so no other chat hashes them either. */
   private readonly tooSlow = new BoundedMap<string, true>({ maxEntries: MAX_REMEMBERED })
+  /** What passes of all chats added to `.git` for a workspace; a successful capture frees none of it. */
+  private readonly stored = new BoundedMap<string, StoredBytes>({ maxEntries: MAX_REMEMBERED })
   private disposed = false
 
   constructor(
     private readonly timeouts: CheckpointTimeoutTracker,
-    private readonly logger: StructuredAgentSessionLogger
+    private readonly logger: StructuredAgentSessionLogger,
+    private readonly maxRepeatedBytes = MAX_REPEATED_BYTES
   ) {}
 
   /** Resolves when the pass it started ends, or at once when it starts none. */
@@ -51,7 +58,7 @@ export class RewindCheckpointIndexWarmer {
     if (this.passes.get(passesKey(target))?.left === 0) {
       this.tooSlow.set(target.lockKey, true)
     }
-    if (this.tooSlow.has(target.lockKey)) {
+    if (this.tooSlow.has(target.lockKey) || this.stored.get(target.lockKey)?.spent) {
       return Promise.resolve()
     }
     const run: WarmUpRun = {
@@ -95,6 +102,15 @@ export class RewindCheckpointIndexWarmer {
     }
   }
 
+  private mayStore(lockKey: string, bytes: number): boolean {
+    const before = this.stored.get(lockKey) ?? { total: 0, largest: 0, spent: false }
+    const total = before.total + bytes
+    const largest = Math.max(before.largest, bytes)
+    const spent = total - largest > this.maxRepeatedBytes
+    this.stored.set(lockKey, spent ? { ...before, spent } : { total, largest, spent })
+    return !spent
+  }
+
   private stop(run: WarmUpRun): Promise<void> {
     run.abort.abort()
     return run.done
@@ -122,7 +138,8 @@ export class RewindCheckpointIndexWarmer {
           timeoutMs: INDEX_WARMUP_BUDGET_MS,
           admissionTier: 'background'
         },
-        checkpointRef
+        checkpointRef,
+        (bytes) => this.mayStore(lockKey, bytes)
       )
       // Lift the pause only once, or a workspace too slow even when warmed would hold back every message.
       if (!passes.pauseLifted) {
