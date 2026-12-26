@@ -21,6 +21,7 @@ import {
   assertPersistedAgentSessionStoreWritable,
   collectMigratedFolderWorktreePairs
 } from './migrated-folder-workspace-rekey'
+import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 
 const NOW = 1_800_000_000_000
 const OLD_ID = 'folder:ws-1'
@@ -60,7 +61,7 @@ function makeUpgradedStore(onFlush?: () => void) {
     addedAt: 1,
     kind: 'folder' as const
   }
-  const worktreeMeta = {
+  const worktreeMeta: Record<string, WorktreeMeta> = {
     [NEW_ID]: {
       instanceId: 'ws-1',
       hostId: 'local' as const,
