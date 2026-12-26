@@ -28,7 +28,7 @@ import {
   GoogleStatusParams
 } from '../../../../shared/rpc-contract/google-params'
 import type { Bot } from '../../../../shared/bot-types'
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../../shared/bots/core/bot-failure-copy'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller, rpcCallerOperationKey } from '../callers/rpc-caller-identity'
 import { googleCallerAccount } from '../google-caller-api'

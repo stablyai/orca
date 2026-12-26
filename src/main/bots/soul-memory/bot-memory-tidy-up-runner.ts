@@ -339,5 +339,3 @@ export class BotTidyUpRunner {
     }
   }
 }
-
-export type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
