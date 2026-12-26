@@ -126,7 +126,14 @@ export function recordStopEvent(
   }
   const fence = structuredAgentSessionConversationFence(context.deps.store, sessionId)
   return session.journal
-    .appendStopEvent({ reason: ending.cause, ...(turnId !== null ? { turnId } : {}) }, fence)
+    .appendStopEvent(
+      {
+        reason: ending.cause,
+        ...(turnId !== null ? { turnId } : {}),
+        ...(ending.asked ? { asked: true } : {})
+      },
+      fence
+    )
     .then(
       () => (ending.cause === 'user-close' ? session.journal.stopMarks.beginSettle() : null),
       (error: unknown) => {

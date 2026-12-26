@@ -106,7 +106,6 @@ export async function stopStructuredAgentSessionAgentUnderSerialize(
       ...('evictedBy' in ending && ending.evictedBy ? { evictedBy: ending.evictedBy } : {}),
       ...('quit' in ending && ending.quit ? { quit: true as const } : {}),
       ...(resting ? { resting: true as const } : {}),
-      ...('asked' in ending && ending.asked ? { asked: true as const } : {}),
       reason: ('reason' in ending ? ending.reason : undefined) ?? null,
       ...('failure' in ending && ending.failure ? { failure: ending.failure } : {}),
       recorded,

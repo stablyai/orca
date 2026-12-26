@@ -68,6 +68,9 @@ export function memoryLatestAcceptedSendUnopened(state: JournalReducerState): bo
 
 /** A session-ending Stop owns every turn ending while it settles; a targeted Stop owns its turn. */
 function stopIsTurnCancellation(stop: JournalLatestStop, turnId: string): boolean {
+  if (stop.event.asked && stop.event.turnId === turnId) {
+    return true
+  }
   if (!stopIsAPersons(stop.event.reason)) {
     return false
   }

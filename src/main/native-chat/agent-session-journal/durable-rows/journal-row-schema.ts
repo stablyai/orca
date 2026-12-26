@@ -97,6 +97,8 @@ export type JournalStopEvent = {
   turnId?: string
   at: number
   caller?: string
+  /** A person asked for what Orca stopped it for, so its named turn ends as their own Stop would. */
+  asked?: true
 }
 
 export type JournalStopOrResumeRow = JournalTombstoneRow &
