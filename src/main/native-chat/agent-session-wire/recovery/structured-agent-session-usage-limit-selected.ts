@@ -244,6 +244,7 @@ export function selectedMoveTarget(
     }
     const accountId = terminal.hostAccount()
     const revision = terminal.accountRevision?.()
+    // Not the witness: starting Claude re-reads the shell environment, which moves it.
     const current = () => {
       const latest = host.store.getRecord(id)
       return (
@@ -252,8 +253,7 @@ export function selectedMoveTarget(
         cuts.isUsageLimitChatOpen(host.store, id) &&
         adapter.idle() &&
         terminal.accountRevision?.() === revision &&
-        terminal.hostAccount() === accountId &&
-        auto?.accountWitness?.(provider) === binding.witness
+        terminal.hostAccount() === accountId
       )
     }
     return { kind: 'move', target: { accountId, current } }
