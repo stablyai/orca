@@ -1,8 +1,7 @@
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
-import type { ClaudeResumeFolder } from '#shared/agent-launch/startup/claude-resume-folder'
-import type { WindowsCodexRestartRefusal } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 
 export type PaneRestartSession = {
   manualMove?: {
@@ -26,10 +25,12 @@ export type PaneRestartSession = {
   claudeResumeFolder?: ClaudeResumeFolder
 }
 
-export type CorePaneRestartRefusal = WindowsCodexRestartRefusal
-
 export type AgentPaneRestartRefusal =
-  | CorePaneRestartRefusal
+  /** Not a live terminal of this host's own (an SSH relay or another server's pane). */
+  | 'not_local'
+  /** A client viewing the pane would be left on a dead pane by an older Orca. */
+  | 'viewer_cannot_follow'
+  | 'no_resume_command'
   | 'wrong_successor'
   | 'restart_in_progress'
   | 'resume_in_progress'
@@ -42,11 +43,20 @@ export type AgentPaneRestartRefusal =
   | 'turn_started'
   | 'timeout'
   | 'superseded'
+  | 'restart_unavailable'
   | 'resume_save_failed'
   | 'resume_conflict'
+  | 'account_preparation_failed'
+  | 'busy'
+  /** The saved layout gives the pane to another terminal or lacks its tab: the binding retire after
+   *  the stop would refuse, leaving no replacement. */
+  | 'saved_layout_differs'
+  /** The stop was sent but its exit unconfirmed: the terminal may still end, with no replacement. */
+  | 'stop_failed'
+  /** Stopped, but no new terminal took the pane: it is left as a slept pane, so its next view
+   *  starts it afresh and resumes the conversation. */
+  | 'create_failed'
 
-export type PaneRestartResult<Refusal extends string = AgentPaneRestartRefusal> =
+export type AgentPaneRestartResult =
   | { ok: true; ptyId: string; keptOldAccount?: true; followupAccepted?: Promise<boolean> }
-  | { ok: false; reason: Refusal }
-
-export type AgentPaneRestartResult = PaneRestartResult<AgentPaneRestartRefusal>
+  | { ok: false; reason: AgentPaneRestartRefusal }

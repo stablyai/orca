@@ -19,13 +19,10 @@ import {
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
 import {
-  settleKeptCodexRestartPty,
-  type KeptCodexRestartSettleSession
-} from '../spawn/kept-codex-restart-settle'
-import {
   CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   notifyWindowsCodexRestartKeptOldAccount,
-  readWindowsCodexRestartRefusal
+  readWindowsCodexRestartRefusal,
+  settleKeptWindowsCodexRestartPty
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { reattachRoutedPaneAfterStart } from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
@@ -125,7 +122,7 @@ export function reattachMainStartedPane(session: MainPaneAttachSession): Promise
  * pane again through the same per-pane starter, as a new start; the pane then attaches to it.
  */
 export function restartMainStartedPane(
-  session: MainPaneAttachSession & KeptCodexRestartSettleSession,
+  session: MainPaneAttachSession,
   /** Main ran nothing (a paired server's twin): the window restarts it, as before. */
   asToday?: () => void
 ): void {
@@ -185,7 +182,13 @@ export function restartMainStartedPane(
         asToday: today,
         refused: (code) => {
           if (code === CODEX_WINDOWS_RESTART_KEPT_RUNNING && replaced) {
-            settleKeptCodexRestartPty(session, replaced, attemptGeneration, () => {})
+            settleKeptWindowsCodexRestartPty(
+              replaced,
+              session,
+              attemptGeneration,
+              () => {},
+              () => attachMainStartedPane(session)
+            )
             return
           }
           const refusal = readWindowsCodexRestartRefusal(code)

@@ -500,11 +500,9 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.laneKey).toBe('host')
   })
 
-  it('reattaches a mounted pane and preserves an already-bound unmounted PTY on :kept refusal', () => {
+  it('reattaches mounted and preserves already-bound unmounted PTY on :kept refusal', () => {
     vi.spyOn(toast, 'error').mockImplementation(() => 'err-toast')
     const kill = vi.fn(async () => true)
-    const consumeSuppressedPtyExit = vi.fn(() => true)
-    const updateTabPtyId = vi.fn()
     vi.stubGlobal('window', { api: { pty: { kill }, codexAccounts: {} } })
     useAppStore.setState({
       tabsByWorktree: { 'wt-a': [makeTab('tab-1', 'wt-a', 'pty-kept')] },
@@ -512,8 +510,8 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       terminalLayoutsByTabId: { 'tab-1': makeLayout(LEAF_1, 'pty-kept') },
       codexRestartNoticeByPtyId: {
         'pty-kept': {
-          previousAccountLabel: 'Account A',
-          nextAccountLabel: 'Account B',
+          previousAccountLabel: 'A',
+          nextAccountLabel: 'B',
           previousAccountId: 'acct-a',
           nextAccountId: 'acct-b',
           restartRequested: true
@@ -521,39 +519,31 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       }
     })
     const reattach = vi.fn()
-    settleKeptWindowsCodexRestartPty(
-      'pty-kept',
-      {
-        disposed: false,
-        transportStreamGeneration: 1,
-        pane: { leafId: LEAF_1 },
-        tabGeneration: 0,
-        deps: { worktreeId: 'wt-a', tabId: 'tab-1', consumeSuppressedPtyExit, updateTabPtyId }
-      },
-      1,
-      () => {},
-      reattach
-    )
+    const settle = (disposed: boolean) =>
+      settleKeptWindowsCodexRestartPty(
+        'pty-kept',
+        {
+          disposed,
+          transportStreamGeneration: 1,
+          pane: { leafId: LEAF_1 },
+          tabGeneration: 0,
+          deps: {
+            worktreeId: 'wt-a',
+            tabId: 'tab-1',
+            consumeSuppressedPtyExit: () => true,
+            updateTabPtyId: () => {}
+          }
+        },
+        1,
+        () => {},
+        reattach
+      )
+    settle(false)
     expect(reattach).toHaveBeenCalledTimes(1)
-    expect(kill).not.toHaveBeenCalled()
-    expect(
-      useAppStore.getState().codexRestartNoticeByPtyId['pty-kept']?.restartRequested
-    ).toBeUndefined()
-
-    const kept = settleKeptWindowsCodexRestartPty(
-      'pty-kept',
-      {
-        disposed: true,
-        transportStreamGeneration: 1,
-        pane: { leafId: LEAF_1 },
-        tabGeneration: 0,
-        deps: { worktreeId: 'wt-a', tabId: 'tab-1', consumeSuppressedPtyExit, updateTabPtyId }
-      },
-      1,
-      () => {},
-      reattach
+    expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-kept']?.restartRequested).toBe(
+      undefined
     )
-    expect(kept).toBe('pty-kept')
+    expect(settle(true)).toBe('pty-kept')
     expect(kill).not.toHaveBeenCalled()
   })
 })

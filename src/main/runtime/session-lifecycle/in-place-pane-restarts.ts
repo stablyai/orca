@@ -10,21 +10,10 @@ import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS } from './projection/automatic-pane-
 import { paneStartRejected, retainManualResume } from './projection/manual-pane-recovery'
 import type { PaneRestartAdmission } from './projection/pane-restart-admission'
 import type {
-  AgentPaneRestartRefusal,
   AgentPaneRestartResult,
-  CorePaneRestartRefusal,
-  PaneRestartResult,
   PaneRestartSession
 } from './projection/restart-agent-pane-types'
 import type { RestartedPaneRows } from './projection/restarted-pane-rows'
-
-type PickRefusal<Extra extends string = never> = (
-  manualReason: AgentPaneRestartRefusal,
-  fallback: CorePaneRestartRefusal
-) => CorePaneRestartRefusal | Extra
-
-const pickCore: PickRefusal = (_manual, fallback) => fallback
-const pickManual: PickRefusal<AgentPaneRestartRefusal> = (reason) => reason
 
 /** Replaces a pane's terminal with one that continues its conversation. */
 export class InPlacePaneRestarts {
@@ -49,44 +38,15 @@ export class InPlacePaneRestarts {
    *  Claude resume itself elsewhere. The replacement must prove the requested conversation for a
    *  manual move. `stillCurrent` confirms, last before the stop, that the pane still runs `session`
    *  and should move. A null `providerSession` starts the agent afresh. */
-  restart(
+  async restart(
     ptyId: string,
     session: PaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
-    return this.run(
-      ptyId,
-      session,
-      stillCurrent,
-      beforeStop,
-      session.manualMove ? pickManual : pickCore
-    )
-  }
-
-  restartCore(
-    ptyId: string,
-    session: Omit<PaneRestartSession, 'manualMove'> & { manualMove?: undefined }
-  ): Promise<PaneRestartResult<CorePaneRestartRefusal>> {
-    return this.run(
-      ptyId,
-      session,
-      () => true,
-      () => true,
-      pickCore
-    )
-  }
-
-  private async run<Extra extends string = never>(
-    ptyId: string,
-    session: PaneRestartSession,
-    stillCurrent: () => boolean | Promise<boolean>,
-    beforeStop: (current: RuntimePtyWorktreeRecord) => boolean,
-    pick: PickRefusal<Extra>
-  ): Promise<PaneRestartResult<CorePaneRestartRefusal | Extra>> {
     const { host, restoredPanes, launches, resume, mobileTerminals } = this.deps
     const manual = session.manualMove
-    const inspected = this.admission.inspect(ptyId, pick)
+    const inspected = this.admission.inspect(ptyId, !!manual)
     if (!inspected.ok) {
       return inspected
     }
@@ -96,8 +56,7 @@ export class InPlacePaneRestarts {
       this.admission,
       inspected,
       session,
-      beforeStop,
-      pick
+      beforeStop
     )
     this.admission.restarting.add(key)
     try {
@@ -116,10 +75,10 @@ export class InPlacePaneRestarts {
         return { ok: false, reason: 'no_resume_command' }
       }
       if (!attempt.claimConversation()) {
-        return { ok: false, reason: pick('resume_in_progress', 'busy') }
+        return { ok: false, reason: manual ? 'resume_in_progress' : 'busy' }
       }
       if (await attempt.isLiveElsewhere()) {
-        return attempt.refuse(pick('shared_session', 'busy'))
+        return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
       const wasActive = this.paneRows.wasActive(pty.worktreeId, paneRef.tabId, paneRef.leafId)
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
@@ -128,21 +87,21 @@ export class InPlacePaneRestarts {
         .capture(pty.worktreeId, new Set([ptyId]))
         .catch(() => null)
       if (manual && !retainManualResume(resumeRecord, pty, attempt.paneKey, session)) {
-        return attempt.refuse(pick('resume_conflict', 'busy'))
+        return attempt.refuse('resume_conflict')
       }
       const history = await this.restartHistory(ptyId, !!manual)
       if (history.busy) {
-        return attempt.refuse(pick('history_unavailable', 'busy'))
+        return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
       const isCurrent = await Promise.resolve()
         .then(stillCurrent)
         .catch(() => false)
       if (!isCurrent) {
-        return attempt.refuse(pick('foreground_unverified', 'busy'))
+        return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await attempt.isLiveElsewhere()) {
-        return attempt.refuse(pick('shared_session', 'busy'))
+        return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
       const finishSave =
         manual && resumeRecord
@@ -151,7 +110,7 @@ export class InPlacePaneRestarts {
               .catch(() => null)
           : undefined
       if (finishSave === null) {
-        return attempt.refuse(pick('resume_save_failed', 'busy'))
+        return attempt.refuse('resume_save_failed')
       }
       if (manual) {
         attempt.followSuccessor()
@@ -189,7 +148,7 @@ export class InPlacePaneRestarts {
         const { status, ptyId: newPtyId } = created.tab
         if (newPtyId && attempt.isRunning(newPtyId) && status === 'ready') {
           if (attempt.successor && !attempt.successor.matches(newPtyId)) {
-            return attempt.refuse(pick('wrong_successor', 'create_failed'))
+            return attempt.refuse('wrong_successor')
           }
           attempt.replacement = newPtyId
           await finishSave?.(true)
@@ -207,7 +166,7 @@ export class InPlacePaneRestarts {
         attempt.settleFailure(attempt.dispatched && !startedNothing, error)
         warnRestartFailed(ptyId, error)
         if (manual && !manual.stopBegan) {
-          return attempt.refuse(pick('preflight_failed', 'create_failed'))
+          return attempt.refuse('preflight_failed')
         }
         return attempt.stopped ? await leaveSlept() : { ok: false, reason: 'stop_failed' }
       } finally {
@@ -226,8 +185,7 @@ export class InPlacePaneRestarts {
       warnRestartFailed(ptyId, error)
       return {
         ok: false,
-        reason:
-          manual && !manual.stopBegan ? pick('preflight_failed', 'create_failed') : 'create_failed'
+        reason: manual && !manual.stopBegan ? 'preflight_failed' : 'create_failed'
       }
     } finally {
       this.admission.restarting.delete(key)

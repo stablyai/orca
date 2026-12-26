@@ -14,7 +14,6 @@ import type { RuntimeTerminalViewSubscribers } from '../../terminal/view/runtime
 import type { AgentSessionResumeClaims } from './agent-session-resume-claims'
 import type { PaneRestartCommands } from './pane-restart-commands'
 import type { ProviderSessionHolders } from './provider-session-holders'
-import type { CorePaneRestartRefusal } from './restart-agent-pane-types'
 import { indexedPaneBinding } from './stored-pane-binding'
 
 export type PaneRestartAdmissionHost = {
@@ -63,13 +62,7 @@ export class PaneRestartAdmission {
     return taken ? 'saved_layout_differs' : null
   }
 
-  inspect<Extra extends string = never>(
-    ptyId: string,
-    pick: (
-      manual: 'restart_unavailable' | 'restart_in_progress',
-      fallback: 'busy'
-    ) => CorePaneRestartRefusal | Extra
-  ) {
+  inspect(ptyId: string, manual: boolean) {
     const pty = this.host.terminals.get(ptyId)
     const recorded = this.host.terminals.paneOf(pty)
     const pane = parsePaneKey(recorded.paneKey ?? '')
@@ -91,10 +84,10 @@ export class PaneRestartAdmission {
     const key = paneStartKey(paneRef)
     const ptyController = this.host.getPtyController()
     if (!ptyController?.stopAndWait) {
-      return { ok: false, reason: pick('restart_unavailable', 'busy') } as const
+      return { ok: false, reason: manual ? 'restart_unavailable' : 'busy' } as const
     }
     if (this.restarting.has(key)) {
-      return { ok: false, reason: pick('restart_in_progress', 'busy') } as const
+      return { ok: false, reason: manual ? 'restart_in_progress' : 'busy' } as const
     }
     return { ok: true, pty, paneRef, key, ptyController } as const
   }

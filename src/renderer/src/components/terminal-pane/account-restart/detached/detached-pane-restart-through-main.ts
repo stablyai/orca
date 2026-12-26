@@ -5,7 +5,6 @@ import {
   type WindowRefusalCode
 } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
-  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
   notifyWindowsCodexRestartKeptOldAccount
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
@@ -77,10 +76,7 @@ export async function restartsDetachedPaneInMain(
       resolve('as-today')
     }
   })
-  if (
-    outcome === CODEX_WINDOWS_RESTART_UNAVAILABLE ||
-    outcome === CODEX_WINDOWS_RESTART_KEPT_RUNNING
-  ) {
+  if (outcome.startsWith(CODEX_WINDOWS_RESTART_UNAVAILABLE)) {
     throw new Error(outcome)
   }
   if (outcome === 'restarted') {

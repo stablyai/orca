@@ -251,12 +251,12 @@ export const WINDOWS_CODEX_RESTART_REFUSALS = [
   'stop_failed',
   'create_failed'
 ] as const
-export type WindowsCodexRestartRefusal = (typeof WINDOWS_CODEX_RESTART_REFUSALS)[number]
 
 export const WINDOWS_CODEX_RESTART_RESULTS = [
   'moved',
   'kept_old_account',
-  ...WINDOWS_CODEX_RESTART_REFUSALS
+  ...WINDOWS_CODEX_RESTART_REFUSALS,
+  'other'
 ] as const
 
 export const windowsCodexRestartResultSchema = lazyZodSchema(() =>

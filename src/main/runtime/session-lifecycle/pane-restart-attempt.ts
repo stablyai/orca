@@ -12,14 +12,13 @@ import type { PaneRestartAdmission } from './projection/pane-restart-admission'
 import type { PaneRestartCommands } from './projection/pane-restart-commands'
 import type {
   AgentPaneRestartRefusal,
-  CorePaneRestartRefusal,
-  PaneRestartResult,
+  AgentPaneRestartResult,
   PaneRestartSession
 } from './projection/restart-agent-pane-types'
 
 type ResumeCommand = NonNullable<Awaited<ReturnType<PaneRestartCommands['resolve']>>>
-type StopRequest<Refusal extends string> = Parameters<
-  typeof stopAgentPaneWithOptionalCodexAccountPrep<Refusal>
+type StopRequest = Parameters<
+  typeof stopAgentPaneWithOptionalCodexAccountPrep<AgentPaneRestartRefusal>
 >[0]
 type PaneStarter = ReturnType<PaneRestartsDeps['restoredPanes']['paneStarter']>
 type ReplacementCreateOptions = NonNullable<
@@ -27,13 +26,8 @@ type ReplacementCreateOptions = NonNullable<
 >
 type Followup = { prompt: string; accepted: PromiseWithResolvers<boolean> }
 
-type PickRefusal<Extra extends string> = (
-  manualReason: AgentPaneRestartRefusal,
-  fallback: CorePaneRestartRefusal
-) => CorePaneRestartRefusal | Extra
-
 /** One restart of one pane: the process it replaces, the conversation and worker it holds, and how far it got. */
-export class PaneRestartAttempt<Extra extends string = never> {
+export class PaneRestartAttempt {
   readonly paneKey: string
   worker: PaneRestartWorker | undefined
   successor: ReturnType<typeof trackSuccessor> | undefined
@@ -55,8 +49,7 @@ export class PaneRestartAttempt<Extra extends string = never> {
     private readonly admission: PaneRestartAdmission,
     private readonly pane: Extract<ReturnType<PaneRestartAdmission['inspect']>, { ok: true }>,
     private readonly session: PaneRestartSession,
-    private readonly beforeStop: (current: RuntimePtyWorktreeRecord) => boolean,
-    private readonly pick: PickRefusal<Extra>
+    private readonly beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
   ) {
     this.paneKey = makePaneKey(pane.paneRef.tabId, pane.paneRef.leafId)
   }
@@ -105,9 +98,7 @@ export class PaneRestartAttempt<Extra extends string = never> {
     this.claim?.settleFailure(dispatched, error)
   }
 
-  refuse(
-    reason: CorePaneRestartRefusal | Extra
-  ): PaneRestartResult<CorePaneRestartRefusal | Extra> {
+  refuse(reason: AgentPaneRestartRefusal): AgentPaneRestartResult {
     this.settleFailure(false)
     return { ok: false, reason }
   }
@@ -134,10 +125,7 @@ export class PaneRestartAttempt<Extra extends string = never> {
     )
   }
 
-  stopRequest(
-    command: ResumeCommand,
-    starter: PaneStarter
-  ): StopRequest<CorePaneRestartRefusal | Extra> {
+  stopRequest(command: ResumeCommand, starter: PaneStarter): StopRequest {
     const { pty, paneRef, ptyController } = this.pane
     const { agent, providerSession, manualMove, useSelectedAccount, reportAccountPrepFailure } =
       this.session
@@ -163,7 +151,7 @@ export class PaneRestartAttempt<Extra extends string = never> {
     }
   }
 
-  private refusalBeforeStop(): CorePaneRestartRefusal | Extra | null {
+  private refusalBeforeStop(): AgentPaneRestartRefusal | null {
     const { records, ptyHost, restoredPanes } = this.deps
     const { pty, paneRef, ptyController } = this.pane
     const { agent, manualMove } = this.session
@@ -189,23 +177,17 @@ export class PaneRestartAttempt<Extra extends string = never> {
     if (manualMove && !restoredPanes.isRestoredPaneBoundTo(paneRef, pty.ptyId)) {
       return 'saved_layout_differs'
     }
-    const manualRefusal = manualMove?.beforeStop()
     return (
       this.admission.refusalBeforeStop(current) ??
-      (manualRefusal ? this.pick(manualRefusal, 'busy') : null) ??
+      manualMove?.beforeStop() ??
       (this.beforeStop(current) ? null : 'busy')
     )
   }
 
-  stopRefused(
-    reason: CorePaneRestartRefusal | Extra
-  ): PaneRestartResult<CorePaneRestartRefusal | Extra> {
+  stopRefused(reason: AgentPaneRestartRefusal): AgentPaneRestartResult {
     if (this.session.manualMove && reason === 'busy') {
       return this.refuse(
-        this.pick(
-          this.worker?.eligible() ? 'account_preparation_failed' : 'worker_unavailable',
-          'busy'
-        )
+        this.worker?.eligible() ? 'account_preparation_failed' : 'worker_unavailable'
       )
     }
     return { ok: false, reason }
