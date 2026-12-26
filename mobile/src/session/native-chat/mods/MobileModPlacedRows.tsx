@@ -38,13 +38,10 @@ export function MobileModPlacement({
       return null
     }
     const noOlder = modRowsStartLoaded(messages, { ready, hasOlder })
-    const dated = messages.flatMap((message) =>
-      message.timestamp === null ? [] : [{ id: message.id, at: message.timestamp }]
-    )
     const byKey = new Map(timed.map(({ key, row }) => [key, row]))
     const placed = new Map<string, AgentSessionModPlacedRow[]>()
     for (const [key, messageId] of anchorNativeChatTimedRows(
-      dated,
+      messages,
       timed.map((row) => ({ ...row, noOlder }))
     )) {
       const row = byKey.get(key)

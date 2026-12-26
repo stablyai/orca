@@ -6,11 +6,11 @@ import {
   isNativeChatStagedFileInScope,
   useIsNativeChatStagedFileInScope,
   useNativeChatStagedScopePaths
-} from '../../drafts/native-chat-draft-attachment-staging'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
   useNativeChatStagedUploadState
-} from '../../drafts/native-chat-staged-uploads'
+} from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import {
   nativeChatAttachmentDisplay,
@@ -19,6 +19,7 @@ import {
   isAttachmentCardPath,
   isChatAttachmentStorePath
 } from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isDropStagingPath } from '../../../../../../shared/file-import/drop-staging-ignore'
 import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import {
   useNativeChatFileOpen,
@@ -27,7 +28,7 @@ import {
 import type { NativeChatFileOpener } from '../../links/actions/use-native-chat-file-link-click'
 import { NativeChatAttachmentPreview } from '../files/NativeChatAttachmentPreview'
 import { NativeChatMarkdownImageOwnerContext } from '../images/native-chat-markdown-image-owner'
-import { useNativeChatVisualOwner } from '../visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { handleChatAttachmentClick, isChatAttachmentHtmlPage } from './native-chat-attachment-click'
 import { isPairedStagedAttachmentTarget } from './native-chat-text-attachment-read'
 
@@ -72,7 +73,8 @@ function StructuredAttachmentScope({
   const context = imageOwner?.runtimeContext ?? null
   const effectiveTarget = context?.target ?? visualOwner?.target ?? null
   const visible = imageOwner?.isVisible ?? true
-  const owner = JSON.stringify(context)
+  // Two chats in one workspace share a context; only the draft tells them apart.
+  const owner = JSON.stringify([context, draftScopeKey ?? null])
   const fileOpen = useNativeChatFileOpen()
   const [selection, setSelection] = useState<{
     owner: string
@@ -174,6 +176,8 @@ function AttachmentButton({
     setOpen(null)
   }
   const stored = staged || isChatAttachmentStorePath(path)
+  // A referenced file shows its path, to tell same-named files apart; an uploaded copy's is internal.
+  const hoverName = stored || isDropStagingPath(path) ? name : path
   const openPreview = staged
     ? () => setOpen('staged')
     : stored
@@ -204,6 +208,7 @@ function AttachmentButton({
         variant="card"
         path={path}
         name={name}
+        hoverName={hoverName}
         // Type only in v1: a size would need an owner-scoped read per attachment.
         meta={
           uploadProgress !== undefined
@@ -215,12 +220,11 @@ function AttachmentButton({
           canOpen
             ? {
                 label: actionLabel,
-                // The full name, which the card may truncate, alongside what a click does.
                 tooltip: uploadFailed
                   ? uploadState.reason
                   : uploadProgress !== undefined
                     ? `${name} (${uploadProgress}%)`
-                    : `${actionLabel}: ${name}`,
+                    : `${actionLabel}: ${hoverName}`,
                 onOpen: (event) => {
                   if (!visible) {
                     return

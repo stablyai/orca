@@ -6,7 +6,7 @@ import type { SparsePreset } from '../../../shared/worktree/create-types'
 import {
   normalizeSparsePresetDirectories,
   normalizeSparsePresetName
-} from './sparse-preset-validation'
+} from '../../workspaces/creation/sparse-preset-validation'
 import {
   SparsePresetValidationError,
   type SparsePresetFailure
@@ -20,7 +20,7 @@ export function registerSparsePresetHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('sparsePresets:list', (_event, args: { repoId: string }) => {
-    return store.getSparsePresets(args.repoId)
+    return store.parts.sparsePresets.getSparsePresets(args.repoId)
   })
 
   ipc.handle(
@@ -47,7 +47,9 @@ export function registerSparsePresetHandlers(
       }
       const now = Date.now()
       const existing = args.id
-        ? store.getSparsePresets(args.repoId).find((preset) => preset.id === args.id)
+        ? store.parts.sparsePresets
+            .getSparsePresets(args.repoId)
+            .find((preset) => preset.id === args.id)
         : undefined
       const preset: SparsePreset = {
         id: existing?.id ?? randomUUID(),
@@ -57,7 +59,7 @@ export function registerSparsePresetHandlers(
         createdAt: existing?.createdAt ?? now,
         updatedAt: now
       }
-      const saved = store.saveSparsePreset(preset)
+      const saved = store.parts.sparsePresets.saveSparsePreset(preset)
       notifySparsePresetsChanged(mainWindow, args.repoId)
       return saved
     }
@@ -69,7 +71,7 @@ export function registerSparsePresetHandlers(
       throw new Error(`Repo "${args.repoId}" not found`)
     }
     assertWslMoveProjectWritable(store, { repoId: args.repoId })
-    store.removeSparsePreset(args.repoId, args.presetId)
+    store.parts.sparsePresets.removeSparsePreset(args.repoId, args.presetId)
     notifySparsePresetsChanged(mainWindow, args.repoId)
   })
 }

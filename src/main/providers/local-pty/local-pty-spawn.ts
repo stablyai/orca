@@ -10,6 +10,7 @@ import { win32 as pathWin32 } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { JCODE_RUNTIME_DIR_ENV_KEY } from '../../../shared/agent-launch/startup/jcode-runtime-dir'
 import { SessionNotFoundError } from '../../daemon/protocol/daemon-errors'
+import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { prepareMacosTccLoginShell } from '../shell-launch/macos/tcc-login-shell'
 import { finalizeLocalPtySpawnEnvironment } from './local-pty-finalize-environment'
 import { normalizeLocalCallerSessionId } from './local-pty-launch-context'
@@ -91,7 +92,7 @@ export async function spawnLocalPty(
       plan = plan.finish(resolved)
     }
     throwIfCanceled()
-    // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
+    // Daemon-off (the daemon failed to start) a restore spawns here: same stopped-distro hold as the daemon's.
     await holdPassiveRestoreOfStoppedWslDistro(args, plan.launchWslDistro ?? undefined)
     throwIfCanceled()
     if (args.prevalidatedCwd !== plan.validationCwd) {
@@ -106,12 +107,15 @@ export async function spawnLocalPty(
       }
       throwIfCanceled()
     }
+    const vsCodeGitAskpassDead = await isInheritedVsCodeGitAskpassDead()
+    throwIfCanceled()
     const plugins: hooks.PluginPreparation = { files: {} }
     const envResult = hooks.preparingPlugins.run(plugins, buildLocalPtySpawnEnvironment, {
       id,
       spawn: args,
       getOptions,
-      plan
+      plan,
+      vsCodeGitAskpassDead
     })
     const finalEnv = envResult instanceof Promise ? await envResult : envResult
     throwIfCanceled()

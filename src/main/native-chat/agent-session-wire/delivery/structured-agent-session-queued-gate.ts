@@ -1,14 +1,29 @@
-import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import type { JournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { structuredAgentSessionChildAcceptsInput } from './structured-agent-session-input-readiness'
 import { codexTurnOptionsDiffer } from '../options/structured-agent-session-message-options'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import {
+  pausesAtUsageLimit,
+  type DerivedQueuePause
+} from '../../agent-session-journal/queued-messages/queued-message-pause'
+import { visibleResumableQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause-visible'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { structuredAgentSessionSendBlock } from '../operations/structured-agent-session-send-preparation'
+import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
+import { activeUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-disposition'
+import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
+import { refuseUnclassified } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  usageLimitContinueAtForCut,
+  usageLimitContinueResetForCut
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 
 /** Host-local gate shared by admission, drain and Send-now; automatic mail steering and Send-now may join active work. */
 export type StructuredQueueHold = 'blocked' | 'working' | 'prompt'
@@ -36,23 +51,58 @@ export function structuredQueueHold(
   return input.work.working() ? 'working' : null
 }
 
-/** Publication uses the same SQL barriers and ordered selector as the writer claim. */
-export async function nextStructuredQueuedMessage(
-  input: StructuredQueueGateInput & {
-    journal: AgentSessionJournal
-    cards?: readonly QueuedMessageRow[]
-    steer?: boolean
-    canSteer?: (card: QueuedMessageRow) => boolean | Promise<boolean>
+/** Send, Send all and Resume would only fail into a usage limit until its card offers Continue: at
+ *  the reset, later while the account still shows spent, or when a switched account frees the chat.
+ *  An unknown reset refuses nothing, and neither does the limit of a provider the chat has left. */
+export async function usageLimitRefusal(
+  context: Pick<StructuredAgentSessionMutationContext, 'now'> & {
+    readStatusSummary: (
+      sessionId: string
+    ) => Pick<AgentSessionStatusSummary, 'usageLimitContinue'> | undefined
+  },
+  ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
+  record: AgentSessionRecord | null
+) {
+  const limited = activeUsageLimitCut(record, await ctx.journal.reads.usageLimitCut())
+  const published = context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
+  const resetsAt = usageLimitContinueResetForCut(published, limited)
+  if (!limited || resetsAt === undefined) {
+    return null
   }
-): Promise<QueuedMessageRow | null> {
-  const card = await input.journal.queuedMessages.eligibleInputCard(
-    input.authority,
-    input.steer === true,
-    input.cards
-  )
-  return card && (input.work.activeTurnId() === null || (await input.canSteer?.(card)) === true)
-    ? card
+  const until =
+    usageLimitContinueAtForCut(published, { turnItemId: limited.turnItemId, resetsAt }) ?? resetsAt
+  return context.now() < until
+    ? {
+        ok: false as const,
+        refusal: refuseUnclassified(
+          'agent_session_operation_invalid',
+          'This chat is at its usage limit.'
+        )
+      }
     : null
+}
+
+/** The cut behind a queue's usage-limit pause, read only when cards wait behind one. */
+export async function queuePauseUsageLimitCut(
+  journal: AgentSessionJournal,
+  pauses: readonly DerivedQueuePause[],
+  cards: readonly QueuedMessageRow[]
+): Promise<HostUsageLimitCut | null> {
+  return cards.length > 0 && pausesAtUsageLimit(pauses) ? journal.reads.usageLimitCut() : null
+}
+
+/** The resumable pause clients see. They show a usage limit as its own wait, not a pause; a
+ *  person's Stop still shows over it. */
+export function visibleQueuePauseOverUsageLimit(
+  cut: HostUsageLimitCut | null,
+  pauses: readonly DerivedQueuePause[],
+  cards: readonly QueuedMessageRow[],
+  record: AgentSessionRecord | null
+): DerivedQueuePause | null {
+  return visibleResumableQueuePause(
+    activeUsageLimitCut(record, cut) ? pauses.filter((pause) => !pause.usageLimit) : pauses,
+    cards
+  )
 }
 
 export function canSteerStructuredQueuedMessage(
@@ -63,9 +113,9 @@ export function canSteerStructuredQueuedMessage(
     stopping: boolean
     adapter: StructuredAgentSessionAdapter
   },
-  card: QueuedMessageRow
+  card: QueuedMessageRow,
+  effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
 ): boolean {
-  const effectiveOptions = queuedCardTurnOptions(card, undefined, input.record ?? undefined)
   return Boolean(
     input.record &&
     input.work &&

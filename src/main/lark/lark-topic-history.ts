@@ -3,7 +3,7 @@ import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { formatLarkTopicAttachmentLines } from './lark-attachments'
-import { clearLarkChatMembers, loadLarkChatMembers } from './lark-chat-members'
+import { clearLarkChatMembers, larkChatMembersWithin } from './lark-chat-members'
 import { formatLarkListedMessage } from './lark-message-text'
 import { addLarkCardNames, withOriginalLarkCards } from './lark-original-cards'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
@@ -212,7 +212,7 @@ async function fetchHistory(
     )
   ]
   const members = humanIds.some((id) => !names.has(id))
-    ? loadLarkChatMembers(client, event.chatId)
+    ? larkChatMembersWithin(client, event.chatId, extraReadsEnd - Date.now())
     : undefined
   // A saved answer already has all its words.
   const cards = await withOriginalLarkCards(

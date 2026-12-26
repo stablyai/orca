@@ -11,8 +11,12 @@ export type MobileMessageTime = {
   /** The label with today named too ("Today 2:56 PM"), for a line that stands alone. */
   dayLabel: (at: number) => string
   /** A status row's: the time today, else only the day. */
-  compact: (at: number) => string
+  compact: (at: number, since?: boolean) => string
   full: (at: number) => string
+  /** The time alone, for a line under a label that names its day. */
+  clock: (at: number) => string
+  /** That label: "Today", "Yesterday", "Nov 14", then with the year. */
+  day: (at: number) => string
   /** What several arrived between: "Today 10:30 – 11:08 AM". */
   range: (from: number, to: number) => string
 }
@@ -46,19 +50,36 @@ export function useMobileMessageTime(enabled = true): MobileMessageTime {
       }
       return t('chat.messageTime.today', 'Today {{time}}', { time: label(at) })
     },
-    compact: (at) => {
+    compact: (at, since) => {
       const date = valid(at)
-      return date
-        ? formatter.formatCompact(
-            date,
-            today.date,
-            t('settings.bots.memoryHistory.yesterday', 'Yesterday')
-          )
-        : ''
+      if (!date) {
+        return ''
+      }
+      const yesterday = since
+        ? t('bots.settingsPage.yesterday', 'yesterday')
+        : t('settings.bots.memoryHistory.yesterday', 'Yesterday')
+      return formatter.formatCompact(date, today.date, yesterday)
     },
     full: (at) => {
       const date = valid(at)
       return date ? formatter.formatFull(date) : ''
+    },
+    clock: (at) => {
+      const date = valid(at)
+      return date ? formatter.format(date, date) : ''
+    },
+    day: (at) => {
+      const date = valid(at)
+      if (!date) {
+        return ''
+      }
+      return date.toDateString() === today.date.toDateString()
+        ? t('components.native-chat.botRuns.today', 'Today')
+        : formatter.formatCompact(
+            date,
+            today.date,
+            t('settings.bots.memoryHistory.yesterday', 'Yesterday')
+          )
     },
     range: (from, to) => {
       const first = valid(from)

@@ -4,7 +4,7 @@ import type {
   AgentSessionModPaneResult,
   AgentSessionModSurface
 } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { isProviderRecord } from '../../provider-process/provider-json-record'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 import type { ClaudeRawControlRequest } from '../sdk-transport/claude-ui-control-request'
 import { CLAUDE_MOD_ASKS } from './claude-mod-asks'
 
@@ -45,7 +45,7 @@ function clientAddress(address: AgentSessionModClientAddress): Record<string, un
 }
 
 function readClientModules(answer: Record<string, unknown>): Record<string, string> | undefined {
-  return isProviderRecord(answer.client_modules)
+  return isPlainRecord(answer.client_modules)
     ? Object.fromEntries(
         Object.entries(answer.client_modules).filter(
           (entry): entry is [string, string] => typeof entry[1] === 'string'
@@ -58,7 +58,7 @@ export function readClaudeModPaneAnswer(
   action: AgentSessionModPaneOperation['action'],
   answer: unknown
 ): AgentSessionModPaneResult {
-  const record = isProviderRecord(answer) ? answer : null
+  const record = isPlainRecord(answer) ? answer : null
   if (action === 'client-module') {
     return { status: 'ok', module: answer }
   }
@@ -66,7 +66,7 @@ export function readClaudeModPaneAnswer(
     return {
       status: 'ok',
       handled: record?.handled === true,
-      ...(isProviderRecord(record?.props) ? { props: record.props } : {})
+      ...(isPlainRecord(record?.props) ? { props: record.props } : {})
     }
   }
   if (action !== 'render' && action !== 'render-site') {
@@ -78,7 +78,7 @@ export function readClaudeModPaneAnswer(
     tree: record?.tree,
     ...(clientModules ? { clientModules } : {}),
     ...(action === 'render-site' ? { hooked: record?.hooked === true } : {}),
-    ...(action === 'render-site' && isProviderRecord(record?.props) ? { props: record.props } : {})
+    ...(action === 'render-site' && isPlainRecord(record?.props) ? { props: record.props } : {})
   }
 }
 

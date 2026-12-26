@@ -3,6 +3,7 @@
 
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { withoutOtherDesktopsOwnTabs } from '../frames/other-desktop-browser-tabs'
+import { withoutWslMovedChatCopies } from '@/store/repos/wsl-moved-host-chat-copies'
 import { createServerHandleWaits } from './server-handle-wait'
 import {
   filterUnknownServerTabKinds,
@@ -22,7 +23,7 @@ import type {
   WorkspaceLayoutRecordsFrame
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
-export { serverLayoutForDesktop, serverTabIdOf }
+export { serverTabIdOf }
 
 /** One server stream's frames under desktop ids, and the changes a new terminal handle makes. */
 export type ServerLayoutFrameTranslator = {
@@ -41,12 +42,16 @@ export type ServerLayoutFrameTranslator = {
   handleWaitDeadline: () => number | null
   /** Marks workspaces whose latest whole layout has been flushed into the store. */
   markHydrated: (keys: readonly string[]) => void
+  /** Files whose tab came since the last flush, also one drawn as a tab already there; null before the first. */
+  arrivingFiles: (key: string) => readonly string[] | null
 }
 
 /** Retain server workspace copies and re-diff under desktop IDs; group/tab references depend on records a single delta may omit. */
 export function createServerLayoutFrameTranslator(
   environmentId: string,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  /** Chats this computer keeps for projects it moved to the server, whose tabs there are dead. */
+  localChatIds: () => ReadonlySet<string> = () => new Set()
 ): ServerLayoutFrameTranslator {
   const server = new Map<string, PublishedWorkspaceLayout>()
   const handleWaits = createServerHandleWaits(now)
@@ -54,13 +59,17 @@ export function createServerLayoutFrameTranslator(
   const shown = new Map<string, PublishedWorkspaceLayout>()
   const desktop = new Map<string, Translated>()
   const hydrated = new Set<string>()
+  /** Outlives a reopened stream's snapshot, which brings no tab by repeating it. */
+  const flushedTabIds = new Map<string, ReadonlySet<string>>()
   /** The last server frame's stream identity, which a desktop-made frame repeats. */
   let position = { epoch: '', seq: 0 }
 
   const warnedUnknownKinds = new Set<string>()
   const show = (key: string, layout: PublishedWorkspaceLayout): Translated => {
     const ownTabs = withoutOtherDesktopsOwnTabs(layout, readBrowserClientHostId())
-    const { layout: drawn, droppedKinds } = filterUnknownServerTabKinds(ownTabs)
+    const { layout: drawn, droppedKinds } = filterUnknownServerTabKinds(
+      withoutWslMovedChatCopies(ownTabs, localChatIds())
+    )
     for (const kind of droppedKinds) {
       const warnKey = `${key}\0${kind}`
       if (!warnedUnknownKinds.has(warnKey)) {
@@ -85,6 +94,7 @@ export function createServerLayoutFrameTranslator(
     shown.delete(key)
     desktop.delete(key)
     hydrated.delete(key)
+    flushedTabIds.delete(key)
   }
   const changeTo = (
     key: string,
@@ -105,13 +115,16 @@ export function createServerLayoutFrameTranslator(
       hydrated.delete(change.key)
       return [{ ...change, layout: show(change.key, change.layout).layout }]
     }
-    // Strip one-shot browser hydration once flushed; before flush, keep it even across workspace deltas.
+    // Strip one-shot hydration once flushed, or a file closed and reopened shows its old text; before flush, keep it even across workspace deltas.
     const prev = server.get(change.key)
     const isHydrated = hydrated.has(change.key)
-    const hasHydration = Boolean(prev?.browserTabStates || prev?.browserPagesByWorkspace)
+    const hasHydration = Boolean(
+      prev?.browserTabStates || prev?.browserPagesByWorkspace || prev?.editorDrafts
+    )
     const base =
       prev && isHydrated && hasHydration
-        ? (({ browserTabStates: _s, browserPagesByWorkspace: _p, ...rest }) => rest)(prev)
+        ? (({ browserTabStates: _s, browserPagesByWorkspace: _p, editorDrafts: _d, ...rest }) =>
+            rest)(prev)
         : prev
     // Throws for a change that does not fit: the stream then resubscribes for a snapshot.
     const applied = applyWorkspaceLayoutRecordChange(base, change)!
@@ -140,6 +153,11 @@ export function createServerLayoutFrameTranslator(
           desktop.clear()
           hydrated.clear()
           position = { epoch: frame.epoch ?? '', seq: frame.seq ?? 0 }
+          for (const key of flushedTabIds.keys()) {
+            if (!frame.workspaces.some((workspace) => workspace.key === key)) {
+              flushedTabIds.delete(key)
+            }
+          }
           return {
             ...frame,
             workspaces: frame.workspaces.map(({ key, layout }) => ({
@@ -172,10 +190,20 @@ export function createServerLayoutFrameTranslator(
     handleWaitDeadline: handleWaits.deadline,
     markHydrated: (keys) => {
       for (const key of keys) {
-        if (server.has(key)) {
+        const layout = desktop.get(key)?.layout
+        if (layout) {
           hydrated.add(key)
+          flushedTabIds.set(key, new Set(layout.tabs.map((tab) => tab.id)))
         }
       }
+    },
+    arrivingFiles: (key) => {
+      const flushed = flushedTabIds.get(key)
+      return flushed
+        ? (desktop.get(key)?.layout.tabs ?? []).flatMap((tab) =>
+            flushed.has(tab.id) ? [] : [tab.entityId]
+          )
+        : null
     },
     rebind: (key) => {
       const layout = server.get(key)

@@ -34,7 +34,7 @@ export function NativeChatModFooter({
     <div className={offered ? 'flex min-w-0 items-center gap-3' : 'contents'}>
       <div className={offered ? 'min-w-0 flex-1' : 'contents'}>{children}</div>
       {offered ? (
-        <ModSiteCompactContext value={true}>
+        <ModSiteCompactContext value>
           {status.map(({ plugin, text }) => (
             <span
               key={plugin}

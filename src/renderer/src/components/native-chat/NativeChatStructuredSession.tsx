@@ -25,7 +25,7 @@ import {
 } from './session/status/native-chat-view-state'
 import { NativeChatMarkdownImageOwnerContext } from './media/images/native-chat-markdown-image-owner'
 import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-native-chat-file-link-existence'
-import { useBotChatOwner } from '../bots/use-bot-chat-identity'
+import { useBotChatOwner } from '../bots/chats/use-bot-chat-identity'
 import {
   NativeChatSlackMirrorContext,
   useNativeChatSlackMirror
@@ -46,13 +46,15 @@ import { NativeChatRowActionsProvider } from './messages/actions/NativeChatRowAc
 import { cancelStructuredPrompt } from './session/structured/writes/native-chat-structured-stop-controls'
 import { useNativeChatBotHome } from './NativeChatBotHomeScope'
 import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import { useVisibleChatHostAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents-sync'
+import { useNativeChatStartingActivity } from './session/status/use-native-chat-starting-activity'
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { NativeChatModDock } from './mod-panes/NativeChatModDock'
-import { useNativeChatModPlacedRows } from './mod-panes/use-native-chat-mod-placed-rows'
+import { NativeChatModTimeline } from './mod-panes/NativeChatModTimeline'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
-import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/bot-chat-switch'
+import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/chats/bot-chat-switch'
 import { NativeChatStructuredComposerTrayStack } from '@/components/native-chat/pane/actions/NativeChatStructuredComposerTabStrips'
 import { nativeChatPaneHeader } from '@/components/native-chat/pane/actions/NativeChatPaneHeader'
 import { NativeChatWorkerAutoCloseBanner } from '@/components/native-chat/worker-lifetime/NativeChatWorkerAutoCloseBanner'
@@ -69,10 +71,6 @@ import {
   NativeChatWorkerChipHost,
   NativeChatWorkerChipSlot
 } from './tools/tasks/dock/worker-chip-slot'
-import {
-  NativeChatWorkerApprovalTimeline,
-  nativeChatWorkerApprovalParty
-} from './worker-approvals/NativeChatWorkerApprovals'
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
@@ -84,6 +82,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   const { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller } =
     useNativeChatStructuredSessionController(props, provisionalLaunch)
   const activeAgent = hostExecution.agent ?? props.agent
+  const { stagedTargetSelection: staged } = hostExecution
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
@@ -104,6 +103,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostOutage === null
   )
   const agentLabel = structuredAgentLabel(activeAgent)
+  const startingActivity = useNativeChatStartingActivity(
+    hostExecution.startingMcpServers,
+    agentLabel
+  )
   const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
@@ -175,24 +178,20 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerRef,
     questionAnswerInputRef,
     transcriptRef: submits.messageListRef,
-    fileLinkContext,
+    fileLinkContext: imageOwner?.wslMovedFileLinkContext ?? fileLinkContext,
     composerReady: composerShown && install.unavailableHint === undefined,
     surfaceReady: !composerShown || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
     modPaneTarget: activeAgent === 'claude' ? props.target : null,
     ...paneCommands
   })
-  const withPlacedRows = useNativeChatModPlacedRows(
-    surface.modPanes?.placed,
-    session.messages,
-    controller
-  )
   const hostFind = useStructuredNativeChatHostFind(
     props.target,
     props.sessionId,
     controller,
     surface.find.isOpen
   )
+  useVisibleChatHostAgents(props.target, props.isVisible, props.sessionId)
   const forks = useNativeChatPaneFork(activeProps, controller, ownerWorktreeId)
   const transport = useNativeChatStructuredComposerTransport({
     props: activeProps,
@@ -214,7 +213,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     target: props.target,
     agent: activeAgent,
     sessionId: props.sessionId,
-    isWorking: controller.isWorking || hostHeld,
+    isWorking: controller.sendsWait || hostHeld,
     reportComposerError,
     focusComposer,
     transport
@@ -294,10 +293,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                       <NativeChatOrcaStopContext.Provider value={continuation.view}>
                         <NativeChatHostSetupContext.Provider value={setup}>
                           <BotChatSwitchScopeContext.Provider value={switchScope}>
-                            <NativeChatWorkerApprovalTimeline
-                              party={nativeChatWorkerApprovalParty(activeProps)}
-                              target={props.target}
-                            >
+                            <NativeChatModTimeline pane={activeProps} {...{ session, controller }}>
                               {(timedRows) => (
                                 <NativeChatSubagentTranscripts
                                   find={surface.find}
@@ -314,21 +310,22 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   railOutline={controller.railOutline}
                                   isVisible={props.isVisible}
                                   isWorking={controller.isWorking}
+                                  queueSendsNext={controller.queueSendsNext}
                                   expandSignal={false}
                                   workingStartedAt={controller.workingStartedAt}
                                   settledTurns={controller.settledTurns}
                                   awaitingInput={prompt === null ? null : 'shown'}
-                                  turnActivity={controller.turnActivity}
+                                  turnActivity={controller.turnActivity ?? startingActivity}
                                   stopping={bot.stopControls.stopping}
                                   structuredAttachments
                                   runtimeContext={imageRuntimeContext}
                                   deliveryNotices={deliveryNotices}
-                                  {...{ turnBot, botHome: bot.kickoff, transport }}
-                                  timedRows={withPlacedRows(timedRows)}
+                                  {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                  workflowAgents={subagents.workflowAgents}
                                   workerChip={<NativeChatWorkerChipSlot />}
                                 />
                               )}
-                            </NativeChatWorkerApprovalTimeline>
+                            </NativeChatModTimeline>
                           </BotChatSwitchScopeContext.Provider>
                         </NativeChatHostSetupContext.Provider>
                       </NativeChatOrcaStopContext.Provider>
@@ -379,6 +376,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   statedFailures: startFailures,
                   steerHeld: bot.stopControls.stopping || hostHeld,
                   hideSwitchBadge: hidePreWorkSwitchUi,
+                  retrySwitches: staged ? staged.agent !== activeAgent : undefined,
                   focusComposer,
                   editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                 }}

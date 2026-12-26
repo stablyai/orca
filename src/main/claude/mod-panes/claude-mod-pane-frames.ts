@@ -7,7 +7,7 @@ import {
   type AgentSessionModSite,
   type AgentSessionModStatusLine
 } from '../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { isProviderRecord } from '../../provider-process/provider-json-record'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** The CLI draws mod panes for a surface that attaches; it lists this in `initialize`. */
 export const CLAUDE_UI_SURFACE_CAPABILITY = 'ui_surface_v1'
@@ -17,7 +17,7 @@ function paneId(value: unknown): string | null {
 }
 
 function readPane(value: unknown): AgentSessionModPane | null {
-  if (!isProviderRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const id = paneId(value.id)
@@ -31,7 +31,7 @@ function readPane(value: unknown): AgentSessionModPane | null {
 
 /** The pane roster from a `ui_panes` push or the `ui_panes` request's answer. */
 export function readClaudeModPaneRoster(value: unknown): AgentSessionModPaneRoster | null {
-  if (!isProviderRecord(value) || !Array.isArray(value.panes)) {
+  if (!isPlainRecord(value) || !Array.isArray(value.panes)) {
     return null
   }
   const panes = value.panes.flatMap((entry) => readPane(entry) ?? [])
@@ -80,7 +80,7 @@ export function readClaudeModPaneInvalidation(
   if (!Array.isArray(message.instances)) {
     return { paneIds: null, sites: null }
   }
-  const instances = message.instances.filter(isProviderRecord)
+  const instances = message.instances.filter(isPlainRecord)
   return {
     paneIds: instances.flatMap((entry) =>
       entry.component === 'Pane' ? (paneId(entry.instance_id) ?? []) : []
@@ -103,7 +103,7 @@ export function readClaudeModPlacedRows(
     return null
   }
   return message.rows
-    .filter(isProviderRecord)
+    .filter(isPlainRecord)
     .flatMap(({ plugin, id, request_id: requestId, after_uuid: afterUuid }) =>
       typeof plugin === 'string' && typeof id === 'string' && typeof requestId === 'string'
         ? [{ plugin, id, requestId, afterUuid: typeof afterUuid === 'string' ? afterUuid : null }]

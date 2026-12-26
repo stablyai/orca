@@ -2,7 +2,7 @@ import { Text } from 'react-native'
 import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
   type AutomationResultNote
-} from '../../../../../src/shared/bots/bot-automation-result-note'
+} from '../../../../../src/shared/bots/automations/bot-automation-result-note'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
 import { sayAutomationRunEnglish as say } from '../../../../../src/shared/automations/automation-run-row-words'
 import { MobileNativeChatMarkdown } from './message-content/MobileNativeChatMarkdown'
@@ -26,9 +26,10 @@ export function MobileNativeChatAutomationResultRow({
 }): React.JSX.Element {
   const finished = note.outcome === 'finished'
   const mark: AutomationRowMark = note.trigger === 'schedule' ? 'schedule' : 'event'
+  const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
   const said = mobileNativeChatFirstLine(note.result)
-  // What it said, once it finished; else how it stood.
-  const preview = finished ? said || say('finished') : say('couldNotFinish')
+  // What it said, once it finished; else its trigger and how it stood.
+  const preview = finished ? said || say('finished') : [label, say('couldNotFinish')].join(' · ')
   return (
     <MobileAutomationRowFrame
       testID="automation-result-row"

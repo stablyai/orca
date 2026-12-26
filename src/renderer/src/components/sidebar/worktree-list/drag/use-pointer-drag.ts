@@ -7,7 +7,7 @@ import {
   createSidebarDragPreview,
   isSidebarPointerDragBlocked,
   setSidebarPointerDragDocumentStyles
-} from './worktree-sidebar-pointer-drag-dom'
+} from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 import { getWorktreeSidebarDragGrab } from './worktree-sidebar-drag-geometry'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from './drop-commit-context'
 import type {
@@ -139,6 +139,7 @@ export function useWorktreePointerDrag(args: {
     (drag: WorktreePointerDrag) => {
       const lifted = createSidebarDragPreview({
         sourceRow: drag.sourceRow,
+        card: drag.sourceRow.querySelector<HTMLElement>('[data-worktree-card-surface]'),
         pointerX: drag.currentX,
         pointerY: drag.currentY,
         draggedCount: drag.draggedIds.length

@@ -19,7 +19,9 @@ import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/nati
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
-import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import type { BotItemNoteView } from '../../../../../../src/shared/bots/items/bot-item-note'
+import { nativeChatBotNoteAskedItems } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { rowDrawsNothing } from '../../../../../../src/shared/bots/items/bot-item-note-runs'
 import type { MobileNativeChatTurnLineSide } from '../turn-state/mobile-native-chat-turn-line-sides'
 import { spacing } from '../../../../theme/mobile-theme'
 import {
@@ -148,6 +150,8 @@ export type MobileNativeChatRowShape = {
   /** The reply draws its copy and ⋯. */
   actions: boolean
   liveReasoning: boolean
+  /** A note's reply says what it changed, so only its questions draw. */
+  othersInReply?: boolean
 }
 
 /** A bot's notes and its reports of something done: a line each, whatever the shared table calls them. */
@@ -158,6 +162,24 @@ function drawsBotLine(notice: Chat.NativeChatTextBlock): boolean {
     kind === 'botRequest' ||
     kind === 'sentSessionRequest' ||
     [notice.botContext, notice.tidyUp, notice.lookAroundOff, notice.tidyUpOff].some(Boolean)
+  )
+}
+
+/** Whether a note still asks the owner something, as of each item's last event. */
+function nativeChatBotNoteWaits(note: BotItemNoteView): boolean {
+  return nativeChatBotNoteAskedItems(note).some(
+    ({ uid }) => note.entries.findLast((entry) => entry.uid === uid)?.status === 'needs_you'
+  )
+}
+
+/** Whether a note draws a line besides its open questions: each other item, unless its reply says
+ *  them, and each question that no longer waits. */
+function nativeChatBotNoteDrawsLines(note: BotItemNoteView, othersInReply: boolean): boolean {
+  const asked = new Set(nativeChatBotNoteAskedItems(note).map(({ uid }) => uid))
+  return note.entries.some(({ uid }) =>
+    asked.has(uid)
+      ? note.entries.findLast((entry) => entry.uid === uid)?.status !== 'needs_you'
+      : !othersInReply
   )
 }
 
@@ -189,7 +211,10 @@ export function mobileNativeChatContentEdges(
     return { top: 'line', bottom: 'line' }
   }
   if (message.botItemNote) {
-    return { top: 'card', bottom: 'card' }
+    // Its questions are cards, above a line each for the rest.
+    const asks = nativeChatBotNoteWaits(message.botItemNote)
+    const others = nativeChatBotNoteDrawsLines(message.botItemNote, row.othersInReply === true)
+    return { top: asks ? 'card' : 'line', bottom: asks && !others ? 'card' : 'line' }
   }
   const card = nativeChatBotMessageCardOf(message)
   if (card) {

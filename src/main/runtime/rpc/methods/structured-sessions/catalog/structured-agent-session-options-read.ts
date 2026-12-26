@@ -6,7 +6,7 @@ import {
 // Older hosts return method_not_found (mobile may see forbidden); clients retain static seeds.
 
 import { defineMethod } from '../../../core'
-import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_SESSION } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
@@ -20,11 +20,9 @@ import {
   ModelCatalogParams,
   OptionsParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { ContinuationContextParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-identifiers'
 import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { blockedWslDistroForPath } from '../../../../../wsl/filesystem/wsl-path-blocked-distro'
 import { optionCatalogAgent } from '../../../../../../shared/agent-session/options/option-catalog-agent'
 import {
   clientRequestsCommands,
@@ -172,7 +170,12 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
         const resolving =
           launchDirectory || worktree === undefined
             ? undefined
-            : ctx.runtime.resolveStructuredAgentCatalogWorkspacePath(worktree)
+            : ctx.runtime.modelCatalogWorkspaceFolder.resolve(worktree)
+        // Showing models must not boot a stopped distro; null reads as uninspectable.
+        const readable = async (folder: string | null): Promise<string | null> =>
+          folder && (await blockedWslDistroForPath(folder)) ? null : folder
+        const inTime = (folder: Promise<string | null>): Promise<string | null> =>
+          withTimeout(folder.then(readable), Math.max(0, deadline - Date.now()), null)
         const later = !waits && isFloatingWorkspaceSelector(worktree)
         const request = {
           ...params,
@@ -182,17 +185,15 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
             ctx.clientKind === undefined ||
             ctx.clientCapabilities?.includes(AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY) ===
               true,
-          ...(waits && resolving ? { deadline } : {}),
+          ...(waits && (resolving || launchDirectory) ? { deadline } : {}),
           ...(launchDirectory
-            ? { workspacePath: launchDirectory }
+            ? { workspacePath: await inTime(Promise.resolve(launchDirectory)) }
             : !resolving
               ? {}
               : {
                   // Past the read's own budget, a stalled mount reads as a workspace this host
                   // can't inspect: no default and no exact listing.
-                  workspacePath: later
-                    ? null
-                    : await withTimeout(resolving, Math.max(0, deadline - Date.now()), null)
+                  workspacePath: later ? null : await inTime(resolving)
                 })
         }
         const follows = later && resolving && !params.savedOnly
@@ -200,13 +201,11 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
           // The listing for the folder it resolves to starts once it does, inside this read's own
           // budget and retirement; the answer says so, so the picker follows with a waiting read.
           const operation = catalog.captureRead({ ...request, deadline })
-          void withTimeout(resolving, Math.max(0, deadline - Date.now()), null).then(
-            (workspacePath) => {
-              if (workspacePath && operation.current()) {
-                void catalog.demand({ ...request, workspacePath, deadline, operation })
-              }
+          void inTime(resolving).then((workspacePath) => {
+            if (workspacePath && operation.current()) {
+              void catalog.demand({ ...request, workspacePath, deadline, operation })
             }
-          )
+          })
         }
         // A floating read lists the folder it resolves to (above), never the unresolved one.
         const demands = !waits && !params.savedOnly && !follows
