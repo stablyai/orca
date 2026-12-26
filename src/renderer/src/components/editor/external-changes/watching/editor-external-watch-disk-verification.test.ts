@@ -23,7 +23,7 @@ vi.mock('@/store', () => ({
 }))
 
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
-  readRuntimeFileContent: (...args: unknown[]) => mocks.readRuntimeFileContent(...args)
+  readEditorRuntimeFileContent: (...args: unknown[]) => mocks.readRuntimeFileContent(...args)
 }))
 
 vi.mock('@/components/editor/external-changes/editor-changed-on-disk-mark', () => ({

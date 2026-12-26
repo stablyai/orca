@@ -343,7 +343,20 @@
       "certificateChallengeChanged": "Запрос сертификата изменился. Повторите загрузку страницы и просмотрите новое предупреждение.",
       "certificateProceedFailed": "Orca не смогла подтвердить сертификат. Загрузите страницу снова и повторите попытку.",
       "certificateChallengeUnavailable": "Этот запрос сертификата больше недоступен. Загрузите страницу снова, чтобы создать новый.",
-      "thisAddress": "этот адрес"
+      "thisAddress": "этот адрес",
+      "cantReachHost": "Не удаётся связаться с {{value0}}",
+      "cantLoadPage": "Не удаётся загрузить эту страницу",
+      "blockedTitle": "Сайт {{host}} заблокирован",
+      "blockedDescription": "Расширение заблокировало эту страницу. Чтобы открыть её, разрешите доступ к этому сайту в расширении и повторите попытку.",
+      "notRunningTitle": "На {{host}} пока ничего не запущено",
+      "notRunningDescription": "Запустите сервер разработки для этого адреса.",
+      "refusedTitle": "{{host}} отклонил соединение",
+      "refusedDescription": "Сайт может быть недоступен, или адрес указан неверно.",
+      "dnsTitle": "Не удалось найти {{host}}",
+      "dnsDescription": "Проверьте адрес на опечатки.",
+      "offlineTitle": "Нет подключения к интернету",
+      "timeoutTitle": "{{host}} слишком долго не отвечает",
+      "resetTitle": "Соединение с {{host}} прервано"
     },
     "stream": {
       "updateApp": "Обновите приложение Orca, чтобы транслировать сюда вкладки браузера.",
@@ -3233,7 +3246,11 @@
     },
     "filePreviewShare": {
       "preparing": "Подготовка файла к отправке…",
-      "retry": "Повторить отправку"
+      "retry": "Повторить отправку",
+      "savingVideo": "Сохранение видео…",
+      "saveVideoFailed": "Не удалось сохранить видео",
+      "videoTooLarge": "Видео больше 256 МБ нельзя сохранить на телефон",
+      "videoHostOutdated": "Обновите Orca там, где работает это рабочее пространство, чтобы сохранять видео"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Редактор «{{title}}»"
@@ -3317,7 +3334,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Открыть в сессии",
-      "saveFirst": "Сначала сохраните изменения"
+      "saveFirst": "Сначала сохраните изменения",
+      "saveVideo": "Сохранить видео",
+      "videoSaved": "Видео сохранено"
     },
     "markdownFileLink": {
       "openFailed": "Не удалось открыть {{path}}",
@@ -6328,6 +6347,7 @@
       "moreFields_many": "+{{count}} полей",
       "moreFields_one": "+{{count}} поле",
       "moreFields_other": "+{{count}} поля",
+      "noField": "Без {{field}}",
       "noItems": "В проекте нет элементов",
       "pullRequestSubtitle": "Пул-реквест · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "Ещё {{count}}",
