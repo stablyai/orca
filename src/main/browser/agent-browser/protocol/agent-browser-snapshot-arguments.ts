@@ -1,6 +1,8 @@
 import type { BrowserSnapshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
+import { assertAgentBrowserOperands } from './agent-browser-operands'
 
 export function agentBrowserSnapshotArgs(options: BrowserSnapshotOptions): string[] {
+  assertAgentBrowserOperands('Snapshot selector', [options.selector])
   const args = ['snapshot']
   if (options.interactive) {
     args.push('-i')
