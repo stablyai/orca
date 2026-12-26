@@ -194,7 +194,9 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
     botId: OptionalString,
     after: OptionalString,
     newest: z.boolean().optional(),
-    before: OptionalString
+    before: OptionalString,
+    /** Return only the requested events page without item detail or linked-work joins; older hosts ignore it. */
+    eventsOnly: OptionalBoolean
   })
 )
 
