@@ -305,9 +305,11 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
   })
 )
 
-export const BotItemChatOpenTarget = lazyZodSchema(() => z.object({ item: Item }))
+export const BotItemChatOpenTarget = lazyZodSchema(() =>
+  z.object({ item: Item, answerForBot: z.string().min(1).optional() })
+)
 export type BotItemChatOpenTargetResult = {
-  sessionId: string
+  sessionId?: string
   /** The live session the owner's answer goes to; absent while the host can't tell, and from older hosts. */
   answerSessionId?: string
 }

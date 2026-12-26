@@ -93,20 +93,17 @@ function clickBotOpen(): ChatOpenIntent {
  * Opens one of the bot's chats as a focused tab, on the host that runs the bot. `intent` starts at the
  * user's click (a new chat's starts before the host made it); absent, the click is now. Retry is a
  * new click that repeats both steps for this same chat, so a home that failed to load gets another
- * try and nothing starts anew. `onSuperseded` tells an open the user moved on from apart from one
- * that failed; a `quiet` open that failed only returns false.
+ * try and nothing starts anew.
  */
 export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
   intent: ChatOpenIntent = clickBotOpen(),
-  signal?: AbortSignal,
-  { onSuperseded, quiet }: { onSuperseded?: () => void; quiet?: boolean } = {}
+  signal?: AbortSignal
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
   if (signal?.aborted) {
     intent.stop()
-    onSuperseded?.()
     return false
   }
   if (!isBotGroupMemberSession(sessionId)) {
@@ -138,12 +135,11 @@ export async function openBotChatTab(
     const moved = intent.moved()
     intent.stop()
     if (moved) {
-      onSuperseded?.()
       return false
     }
     return activateAiVaultStructuredSession(
       { structuredSession: { sessionId, workspaceId: folderWorkspaceKey(bot.folderWorkspaceId) } },
-      { retry, onSuperseded, quiet, deps: sessionOpenDeps(signal) },
+      { retry, deps: sessionOpenDeps(signal) },
       botTarget(bot)
     )
   }
@@ -153,26 +149,23 @@ export async function openBotChatTab(
     signal ? { ...intent, moved: () => signal.aborted || intent.moved() } : intent
   ).finally(intent.stop)
   if (home !== 'opened') {
-    if (home === 'refused' && !quiet) {
+    if (home === 'refused') {
       showChatOpenUnavailable({
         message: homeDidNotLoad(),
         retry: () => void retry().catch(() => {})
       })
-    } else if (home === 'stale') {
-      onSuperseded?.()
     }
     return false
   }
   // A thread link opened since the click is newer; this open would cancel it, so it yields.
   if (signal?.aborted || intent.linkOpened()) {
-    onSuperseded?.()
     return false
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, onSuperseded, quiet, deps: sessionOpenDeps(signal) },
+    { retry, deps: sessionOpenDeps(signal) },
     target
   )
 }

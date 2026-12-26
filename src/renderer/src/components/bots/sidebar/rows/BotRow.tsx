@@ -236,18 +236,8 @@ export function BotRow({
 // Each row open; a fallback Home open still in flight yields to any later sidebar open.
 let rowOpenClick = 0
 
-/** How a sidebar open lands: the bot's last active tab, or what the caller opens there instead. */
-type SidebarBotOpen = (bot: Bot, current: () => boolean) => Promise<boolean>
-
-const openLastActiveTab: SidebarBotOpen = (bot, current) => openBotWorkspace(bot, { current })
-
-function startSidebarBotOpen(
-  bot: Bot,
-  onOpened: () => void,
-  current: () => boolean,
-  open: SidebarBotOpen
-): void {
-  void open(bot, current)
+function startSidebarBotOpen(bot: Bot, onOpened: () => void, current?: () => boolean): void {
+  void openBotWorkspace(bot, current ? { current } : undefined)
     .then((opened) => {
       if (opened) {
         onOpened()
@@ -259,11 +249,7 @@ function startSidebarBotOpen(
 }
 
 /** Opens the bot's workspace on its last active tab (falling back to Home if none); `onOpened` runs once opened. */
-export function openBotFromSidebar(
-  bot: Bot,
-  onOpened: () => void,
-  open: SidebarBotOpen = openLastActiveTab
-): boolean {
+export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
@@ -275,7 +261,7 @@ export function openBotFromSidebar(
   if (active && isPersonWorkspaceKey(active) && homeOfPersonWorkspace(active) === home) {
     const click = rowOpenClick
     endTeammateView(home, 'agent-row', () => {
-      startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick, open)
+      startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
     })
     return true
   }
@@ -286,7 +272,7 @@ export function openBotFromSidebar(
     return true
   }
   const click = rowOpenClick
-  startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick, open)
+  startSidebarBotOpen(bot, onOpened, () => click === rowOpenClick)
   return true
 }
 

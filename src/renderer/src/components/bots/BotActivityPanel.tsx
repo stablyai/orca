@@ -38,6 +38,7 @@ import { BotGroupItemsPanel } from './BotGroupItemsPanel'
 import { setBotSettingsPlace, useBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotSettingsView } from './settings-view/BotSettingsView'
 import {
+  BOT_ITEM_GROUP_IDS,
   BOT_ITEM_NO_FILTER,
   botItemsByDispatch,
   type BotItemFilter
@@ -58,9 +59,10 @@ import {
 import { useBotPeoplePick } from './access/BotPersonPickItems'
 import { BotItemsSection } from './items/BotItemsSection'
 import { BotItemsReadFailed } from './items/BotItemsReadFailed'
+import { beginItemChatFollow, useItemChatFollow } from './items/bot-item-beside-chat-open'
 import { BotItemPane } from './items/BotItemPane'
-import { hasPendingBotItemOpenRequest } from './items/bot-item-open'
-import { useBotItemPanelOpens } from './items/use-bot-item-panel-opens'
+import { hasPendingBotItemOpenRequest, useBotItemOpenRequest } from './items/bot-item-open'
+import { botItemWalkReturnRow } from '../../../../shared/bots/items/bot-item-walk'
 import { useBotItems } from './items/use-bot-items'
 import { useBotItemsHeldView } from './items/use-bot-items-held-view'
 import { useBotItemsSeenMark, useMarkBotItemsOpened } from './items/use-bot-items-seen-mark'
@@ -249,7 +251,20 @@ function BotActivityTab({
     items.landed,
     walk.uid === null && !hasPendingBotItemOpenRequest(bot)
   )
-  const { openListed, back } = useBotItemPanelOpens({ bot, list, walk, walkList, setReturnTo })
+  const openItem = useItemChatFollow(openUid, (uid) => {
+    setReturnTo(null)
+    walk.open(uid)
+  })
+  const openListed = (item: BotItem): void => {
+    const needs = list.groups.needs_you.some((each) => each.uid === item.uid)
+    openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined)
+  }
+  useBotItemOpenRequest(bot, (uid, _owner, follow) => openItem(uid, follow))
+  const back = (): void => {
+    const left = walk.close()
+    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map((item) => item.uid))
+    setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
+  }
   const gutterResize = useRightSidebarGutterResize(scroll)
   useBotItemBackFocus(walk.uid !== null, scroll)
   const automationRows = useMemo(

@@ -131,6 +131,9 @@ let itemOpenSuppression: { matches: (tabId: string) => boolean } | null = null
 /** While an item open brings its chat forward, that chat's activation leaves focus on the item.
  *  Returns the release, which clears only this suppression, not a newer one. */
 export function suppressComposerFocusForItemOpen(matches: (tabId: string) => boolean): () => void {
+  if (pendingFocusRequest?.tabId && matches(pendingFocusRequest.tabId)) {
+    pendingFocusRequest.cancel()
+  }
   const suppression = { matches }
   itemOpenSuppression = suppression
   return () => {
@@ -140,13 +143,12 @@ export function suppressComposerFocusForItemOpen(matches: (tabId: string) => boo
   }
 }
 
-let itemChatReveal: { tabId: string; onEnd: () => void } | null = null
+let itemChatReveal: { tabId: string } | null = null
 
 /** The chat an item open just brought in front leaves focus on the item for this one reveal, however
- *  late its composer mounts. Returns the end of it; `onEnd` runs however it ends. */
-export function markItemChatReveal(tabId: string, onEnd: () => void): () => void {
-  endItemChatReveal()
-  const reveal = { tabId, onEnd }
+ *  late its composer mounts. Leaving the item releases an unclaimed reveal. */
+export function markItemChatReveal(tabId: string): () => void {
+  const reveal = { tabId }
   itemChatReveal = reveal
   return () => {
     if (itemChatReveal === reveal) {
@@ -162,9 +164,7 @@ export function isItemChatReveal(tabId: string): boolean {
 /** Ends the reveal of `tabId`, or of any chat when absent. */
 export function endItemChatReveal(tabId = itemChatReveal?.tabId): void {
   if (itemChatReveal && itemChatReveal.tabId === tabId) {
-    const { onEnd } = itemChatReveal
     itemChatReveal = null
-    onEnd()
   }
 }
 
@@ -178,7 +178,7 @@ export function requestNativeChatComposerFocus(
     revealedComposerReclaims.get(tabId)?.reclaim(true)
     return
   }
-  if (options.append === undefined && itemOpenSuppression?.matches(tabId)) {
+  if (!options.revealDraft && options.append === undefined && itemOpenSuppression?.matches(tabId)) {
     return
   }
   endItemChatReveal()

@@ -13,7 +13,6 @@ import {
 import type { GroupClosedPaging, GroupClosedWalk } from '../groups/bot-group-closed-page-load'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import type { BotItemRestoreResult } from './bot-item-cold-restore'
-import { supersedeItemOpen } from './newest-item-open'
 import {
   readStoredOpenItem,
   isGroupWalkKey,
@@ -241,7 +240,6 @@ export function useBotItemWalk(
     if (!first) {
       return
     }
-    supersedeItemOpen()
     if (first.kind === 'open') {
       settle(moved(current, current.walk, first.uid))
       return

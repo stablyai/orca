@@ -15,6 +15,7 @@ import {
 } from './items/bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './items/bot-items-schema'
+import { siblingChatOfAsk } from './items/bot-item-chat-questions'
 import { BotItemsTables } from './items/bot-items-tables'
 import { BOT_ITEM_OWNER_VIEWER } from './items/bot-item-author'
 import { readBotItemViewRows, type BotItemViewRows } from './items/bot-items-view-rows'
@@ -33,7 +34,27 @@ export { peopleScope, type BotItemListQuery }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
 
+export type AnswerChats = { chatId: string; sibling: string | null }
+
 export class BotItemsReads extends BotItemsTables {
+  /** Resolve the current question and its sibling in one worker read only for explicit opens. */
+  override get(uid: string, answerForBot: string): AnswerChats | null
+  override get(uid: string): BotItemRecord | null
+  override get(uid: string, answerForBot?: string): BotItemRecord | AnswerChats | null {
+    const item = super.get(uid)
+    if (!item || answerForBot === undefined) {
+      return item
+    }
+    if (
+      item.ownerBotId !== answerForBot ||
+      item.status !== 'needs_you' ||
+      item.source.kind === 'automation'
+    ) {
+      return null
+    }
+    return { chatId: item.chatId, sibling: siblingChatOfAsk(this.db, item.questionEvent, item) }
+  }
+
   /** Links of a kind to any of these refs, across items. */
   linksTo(kind: BotItemLinkKind, refs: readonly string[]): BotItemLinkRecord[] {
     if (refs.length === 0) {

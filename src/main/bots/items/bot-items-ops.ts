@@ -1,5 +1,6 @@
 // The items store's calls the bots DB worker answers, and their async shape on the main side. Each
 // call is one request, and each write is one transaction in the worker.
+import type { AnswerChats } from '../bot-items-reads'
 import type { BotItemsStore } from './bot-items-store'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
@@ -74,6 +75,8 @@ export type BotItemsRemote = {
   [K in BotItemsOp]: BotItemsStore[K] extends (...args: infer A) => infer R
     ? (...args: A) => Promise<R>
     : never
+} & {
+  get(uid: string, answerForBot: string): Promise<AnswerChats | null>
 }
 
 export type BotNeedsYouCountOptions = {

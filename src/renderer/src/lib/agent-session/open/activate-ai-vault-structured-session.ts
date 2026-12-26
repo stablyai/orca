@@ -1,6 +1,7 @@
 import { openDesktopStructuredSessionInteraction } from './open-existing-structured-session'
 import type { StructuredSessionOpenAdapterDeps } from './open-existing-structured-session'
 import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
+import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
 import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
@@ -73,7 +74,6 @@ export async function activateAiVaultStructuredSession(
     retry: () => Promise<unknown>
     current?: () => boolean
     onSuperseded?: () => void
-    quiet?: boolean
   },
   target?: RuntimeClientTarget
 ): Promise<boolean> {
@@ -122,13 +122,7 @@ export async function activateAiVaultStructuredSession(
     }
     const result = await openDesktopStructuredSessionWhileCurrent(
       source,
-      {
-        target: owner,
-        deps: options?.deps,
-        feedback: options?.feedback,
-        retry,
-        quiet: options?.quiet
-      },
+      { target: owner, deps: options?.deps, feedback: options?.feedback, retry },
       current
     )
     if (result.kind === 'superseded') {
@@ -149,8 +143,6 @@ type DesktopStructuredSessionOpenOptions = {
   locate?: StructuredSessionOpenDeps['locate']
   feedback?: StructuredSessionOpenFeedback
   retry?: 'open' | (() => Promise<unknown>)
-  /** A failure shows no message, and no other server's copy of the chat opens instead. */
-  quiet?: boolean
 }
 
 export async function openDesktopStructuredSession(
@@ -174,7 +166,7 @@ async function openDesktopStructuredSessionWhileCurrent(
   options: DesktopStructuredSessionOpenOptions,
   current: () => boolean
 ): Promise<StructuredSessionOpenResult> {
-  const { target, deps, locate, feedback, retry, quiet, allowPairedRedirect = !quiet } = options
+  const { target, deps, locate, feedback, retry, allowPairedRedirect = true } = options
   const agent = source.kind === 'sender' ? source.displayName : source.agent
   const base = feedback ?? deps ?? structuredSessionOpenFeedback
   // Read when the open starts: the selection may move before it settles.
@@ -197,7 +189,7 @@ async function openDesktopStructuredSessionWhileCurrent(
       redirect = allowPairedRedirect
         ? selectPairedOpenRedirect(answer, owner, options.pairedServer)
         : undefined
-      if (!redirect && !(quiet && answer.kind === 'failed')) {
+      if (!redirect) {
         presentDesktopStructuredSession(answer, source, base, pairedHostId, {
           owner,
           retry: retryOpen
@@ -266,7 +258,22 @@ function presentDesktopStructuredSession(
   } else if (result.kind === 'failed') {
     const agent = source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? '')
     if (result.failure.reason === 'workspace-missing') {
-      toast.error(structuredSessionOpenFeedbackText.workspaceRemoved(result.failure.workspaceKind))
+      toast.error(
+        result.failure.workspaceKind === 'folder'
+          ? translate(
+              'auto.lib.activateAiVaultStructuredSession.folderWorkspaceRemoved',
+              'The folder workspace was removed.'
+            )
+          : result.failure.workspaceKind === 'project'
+            ? translate(
+                'auto.lib.activateAiVaultStructuredSession.projectRemoved',
+                'The project was removed from Orca.'
+              )
+            : translate(
+                'auto.lib.activateAiVaultStructuredSession.worktreeDeleted',
+                'The worktree was deleted.'
+              )
+      )
     } else if (
       deps.ended &&
       (result.failure.reason === 'gone' ||
