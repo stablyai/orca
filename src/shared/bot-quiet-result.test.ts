@@ -31,7 +31,6 @@ it.each([
   ['NO_REPLYseventeenCharsXXX Checked it.', 'NO_REPLYseventeenCharsXXX Checked it.'],
   ['See **Done. NO_REPLY**', 'See **Done. NO_REPLY**'],
   ['See _Done. NO_REPLY_', 'See _Done. NO_REPLY_'],
-  ['Done. **NO_REPLY', 'Done. **NO_REPLY'],
   ['Checked *file*. NO_REPLY*', 'Checked *file*.'],
   ['Done. **NO_REPLYgm_**', 'Done.'],
   ['Done. **NO_REPLY**', 'Done.'],

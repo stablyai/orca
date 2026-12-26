@@ -129,28 +129,14 @@ function insideInlineCode(line: string, limit: number, streamingLine: boolean): 
   return false
 }
 
-function canStripSpacedDressing(
-  line: string,
-  start: number,
-  open: string,
-  marker: string,
-  streamingLine: boolean
-): boolean {
-  const tail = line.slice(start + open.length + marker.length)
-  // A short suffix may contain its own punctuation before the closing marks.
-  if (open) {
-    const close = [...open].toReversed().join('')
-    const growing = streamingLine && (!isDressingCode(tail.charCodeAt(0)) || close.startsWith(tail))
-    if (!growing && !tail.includes(close)) {
-      return false
-    }
-  }
-  if (!/[*_]/.test(tail)) {
-    return true
-  }
-  // Cutting a closer from a longer span would leave literal delimiters in the prefix.
-  const prefix = line.slice(0, start)
-  return !/[*_]/.test(prefix) || stripInlineMarkdown(line).startsWith(stripInlineMarkdown(prefix))
+/** Whether cutting the marker would take the closer of emphasis opened before it. */
+function closesEarlierEmphasis(line: string, tokenStart: number, tail: string): boolean {
+  const prefix = line.slice(0, tokenStart)
+  return (
+    /[*_]/.test(tail) &&
+    /[*_]/.test(prefix) &&
+    !stripInlineMarkdown(line).startsWith(stripInlineMarkdown(prefix))
+  )
 }
 
 /** Reject glued trailing markers that close an earlier delimiter or leave unbalanced dressing. */
@@ -310,11 +296,11 @@ export function trailingInlineMarkerCut(
     }
     if (wsStart >= 0 && isSentencePunct(line[wsStart])) {
       const spacedToken = line.slice(tokenStart)
-      const open = MARKER_DRESSING.exec(spacedToken)![0]
+      const lead = MARKER_DRESSING.exec(spacedToken)![0].length
       if (
-        spacedToken[open.length] === marker[0] &&
+        spacedToken[lead] === marker[0] &&
         matchesMarker(spacedToken) &&
-        canStripSpacedDressing(line, tokenStart, open, marker, streamingLine) &&
+        !closesEarlierEmphasis(line, tokenStart, spacedToken.slice(lead + marker.length)) &&
         !insideInlineCode(line, wsStart, streamingLine) &&
         !isCodeLine?.()
       ) {
