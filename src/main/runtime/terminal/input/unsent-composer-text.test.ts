@@ -42,7 +42,7 @@ class ComposerRuntime extends OrcaRuntimeService {
   async show(ptyId: string, agent: TuiAgent, screen: string): Promise<void> {
     this.registerPty(ptyId, 'wt-1')
     this.parts.records.ptysById.get(ptyId)!.launchAgent = agent
-    this.onPtyData(ptyId, screen, 1)
+    this.parts.ingestion.onPtyData(ptyId, screen, 1)
     await this.parts.screens.headlessTerminals.get(ptyId)!.writeChain
   }
 
@@ -115,7 +115,7 @@ it('counts only text a person typed as unsent, whatever else the composer shows'
     ['agy-ready', 'antigravity', capture('antigravity-1-4-11-ready-background-task')],
     ['no-composer', 'claude', 'plain output\r\n']
   ])
-  expect(shown.filter((ptyId) => panes.composerHoldsUnsentText(ptyId))).toEqual([
+  expect(shown.filter((ptyId) => panes.parts.input.composerHoldsUnsentText(ptyId))).toEqual([
     'claude-draft',
     'codex-tall-draft',
     'agy-draft'
@@ -133,7 +133,7 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   const wouldStop: [ptyId: string, stops: boolean][] = []
   vi.spyOn(panes.parts.restarts, 'restartAgentPaneInPlace').mockImplementation(
     async (ptyId, _session, stillCurrent, beforeStop) => {
-      panes.onPtyData(ptyId, ptyId === 'typed' ? CLAUDE_DRAFT : '\x1b[?2026h', 2)
+      panes.parts.ingestion.onPtyData(ptyId, ptyId === 'typed' ? CLAUDE_DRAFT : '\x1b[?2026h', 2)
       const current = await stillCurrent?.()
       wouldStop.push([ptyId, !!current && !!beforeStop?.(panes.parts.records.ptysById.get(ptyId)!)])
       return { ok: false, reason: 'busy' }
@@ -151,8 +151,8 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
       hostPick: { id: 'b', by: 'person', keep: true }
     }
   })
-  expect(await panes.moveRunningClaudePanes(A_TO_B)).toBeUndefined()
-  await panes.moveRunningClaudePanes({ ...A_TO_B, runningSessions: 'restart' })
+  expect(await panes.parts.usageLimits.moveRunningClaudePanes(A_TO_B)).toBeUndefined()
+  await panes.parts.usageLimits.moveRunningClaudePanes({ ...A_TO_B, runningSessions: 'restart' })
   settings.mockRestore()
   guard.mockRestore()
   // The plan read both prompts as empty, so one unreadable by now still moves as announced.
@@ -162,8 +162,10 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   ]
   await vi.waitFor(() => expect(wouldStop).toEqual(switched))
   // Under Ask, the switch leaves the same terminals running until a person answers.
-  expect(await panes.moveRunningClaudePanes(A_TO_B)).toMatchObject({ canRestart: 2 })
-  await panes.moveRunningClaudePanes({ ...A_TO_B, answersAskFor: 'b' })
+  expect(await panes.parts.usageLimits.moveRunningClaudePanes(A_TO_B)).toMatchObject({
+    canRestart: 2
+  })
+  await panes.parts.usageLimits.moveRunningClaudePanes({ ...A_TO_B, answersAskFor: 'b' })
   await vi.waitFor(() =>
     expect(wouldStop).toEqual([...switched, ['typed', true], ['mid-frame', true]])
   )

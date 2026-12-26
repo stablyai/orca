@@ -62,7 +62,9 @@ export async function ownerOf(
   const rows = runtime?.getAgentRowsForProviderSession('claude', session) ?? []
   const owners = new Set<string | null | undefined>()
   if (rows.length && runtime) {
-    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('claude')?.terminal
+    const terminal = runtime.parts.usageLimits
+      .getAutomaticSwitchRuntime()
+      .adapters.get('claude')?.terminal
     if ((await terminal?.warm?.()) === false) {
       throw new ClaudeResumeAccountError('cannot_check')
     }

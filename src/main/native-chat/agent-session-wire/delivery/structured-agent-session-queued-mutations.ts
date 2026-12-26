@@ -28,11 +28,14 @@ import {
 import type { CommandReceiptResult } from '../../agent-session-journal/writing/command-receipt-schema'
 import { settleRestartSelection } from './structured-agent-session-input-readiness'
 import { structuredQueueHold, usageLimitRefusal } from './structured-agent-session-queued-gate'
-import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import {
+  handOverQueuedCard,
+  handOverSteersAheadOfSend
+} from './structured-agent-session-queued-steer-ahead'
 import {
   mutateStructuredAgentSession,
   type StructuredAgentSessionMutationContext
@@ -192,21 +195,19 @@ export async function sendQueuedStructuredAgentMessage(
       }
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
-        await ctx.journal.appendSubmission(
-          {
-            clientMessageId: operationId,
-            origin: 'client',
-            payloadFingerprint: row.fingerprint,
-            body: row.body,
-            ...(prepared.options ? { options: prepared.options } : {}),
-            ...(prepared.targetSelection ? { targetSelection: prepared.targetSelection } : {}),
-            fence: ctx.fence,
-            handoverRecorded: true
-          },
-          { messageId, expect: row.state, ...(owed && { owed }) },
-          ctx.operationReceipt,
-          () => assertUpdateAllowsSend(context, ctx.sessionId, prepared.switchesAgent)
-        )
+        // A card about to be refused below sends nothing ahead of it.
+        if (!owed || owed() === 'owed') {
+          await handOverSteersAheadOfSend(context, ctx, record, work, row)
+        }
+        await handOverQueuedCard(context, ctx, row, {
+          clientMessageId: operationId,
+          options: prepared.options,
+          targetSelection: prepared.targetSelection,
+          expect: row.state,
+          owed,
+          switchesAgent: prepared.switchesAgent,
+          receipt: ctx.operationReceipt
+        })
       } catch (error) {
         settleRestartSelection(context.sessions.get(ctx.sessionId), operationId)
         if (error instanceof QueuedMessageNotConsumableError) {

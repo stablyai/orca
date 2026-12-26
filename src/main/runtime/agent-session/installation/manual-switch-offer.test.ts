@@ -56,7 +56,7 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
   const { home, runtime, store } = await fixture()
   try {
     const service = claudeService(store, home)
-    const adapter = runtime.getAutomaticSwitchRuntime().adapters.get('claude')!
+    const adapter = runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters.get('claude')!
     adapter.idle = service.accountMutationIdle
     adapter.terminal!.hostAccount = () => 'a'
     watchSelectionReceipts(runtime, store, async (_pick, batch) => {
@@ -227,7 +227,7 @@ it('lets a handed-over limit recovery resolve its target inside the move', async
     const target = selectedMoveTarget({
       ...rig.host.deps,
       usageLimitAutoContinue: Object.assign({}, rig.host.deps.usageLimitAutoContinue, {
-        automaticSwitchAdapters: runtime.getAutomaticSwitchRuntime().adapters,
+        automaticSwitchAdapters: runtime.parts.usageLimits.getAutomaticSwitchRuntime().adapters,
         accountWitness: () => 'same'
       })
     })
