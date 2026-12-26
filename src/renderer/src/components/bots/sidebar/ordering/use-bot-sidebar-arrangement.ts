@@ -61,6 +61,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
 
 export type BotHomeWorkersEntry = {
+  allWorkers: readonly Worktree[]
   own: WorktreeStatus
   /** The reader's own workers (`useBotsStatusWorkers`), whose activity orders it. */
   workers: readonly Worktree[]
@@ -164,9 +165,24 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
           collectAsks(asks, id)
         }
       }
-      return { own: ownStatus, workers, workerStatuses: workerStates, asks }
+      return {
+        own: ownStatus,
+        allWorkers: workersByHome[index]!,
+        workers,
+        workerStatuses: workerStates,
+        asks
+      }
     })
-  }, [homes, statusWorkersByHome, own, feedFlags, workerStatuses, waitingPanes, others])
+  }, [
+    homes,
+    workersByHome,
+    statusWorkersByHome,
+    own,
+    feedFlags,
+    workerStatuses,
+    waitingPanes,
+    others
+  ])
 }
 
 type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>

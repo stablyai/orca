@@ -19,7 +19,9 @@ export const BotSidebarViewParam = lazyZodSchema(() =>
         status: z.boolean()
       })
       .optional(),
-    hideSleepingWorkers: z.boolean()
+    hideSleepingWorkers: z.boolean(),
+    compactRows: z.boolean().optional(),
+    hideBotChats: z.boolean().optional()
   })
 )
 

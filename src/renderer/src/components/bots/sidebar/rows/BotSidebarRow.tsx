@@ -51,6 +51,8 @@ export type BotSidebarRowProps = {
   isUnread: boolean
   isActive: boolean
   dimmed?: boolean
+  /** Its host is disconnected: the avatar's offline badge, when the row's line doesn't say it. */
+  offline?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
@@ -132,6 +134,7 @@ export function BotSidebarRow({
   isUnread,
   isActive,
   dimmed = false,
+  offline = false,
   actionsDisabled = false,
   dragHandle = false,
   onOpen,
@@ -169,7 +172,8 @@ export function BotSidebarRow({
   const badge = {
     status: badgeStatus,
     sleeping: useBotAvatarBadgeSleeping(workspaceId, badgeStatus, hostId, windowMarkerKey),
-    stopTip
+    stopTip,
+    offline
   }
   return (
     <ContextMenu

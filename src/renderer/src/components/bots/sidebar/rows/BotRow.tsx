@@ -16,6 +16,7 @@ import {
   isPersonWorkspaceKey
 } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
@@ -92,6 +93,7 @@ export function BotRow({
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const compact = useAppStoreKey('botSidebarView', (view) => view.compactRows === true)
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks })
   const {
     workspaceId,
@@ -109,7 +111,7 @@ export function BotRow({
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const needsYou = offline ? 0 : details.attentionCount
   const age =
-    !isMarker && !offline && line?.kind === 'activity' && line.at !== null ? (
+    !isMarker && !compact && !offline && line?.kind === 'activity' && line.at !== null ? (
       <BotActivityAge at={line.at} />
     ) : null
   const shareLine = useBotShareLine(bot)
@@ -118,7 +120,7 @@ export function BotRow({
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
   const showsUpNext = upNextNew > 0 && !offline
-  const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
+  const hostPill = !compact && hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
@@ -140,7 +142,12 @@ export function BotRow({
     <>
       <BotSidebarRow
         entryKey={purposeKey}
-        avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
+        avatar={
+          <BotAvatar
+            bot={bot}
+            className={compact ? 'size-5 rounded text-xs' : 'size-8 rounded-md text-sm'}
+          />
+        }
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
         windowBadge={
@@ -161,6 +168,7 @@ export function BotRow({
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
         dimmed={bot.paused || offline}
+        offline={!isMarker && compact && offline}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
         beginRename={beginRename}
@@ -176,7 +184,8 @@ export function BotRow({
         age={needsYou ? null : age}
         needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
         line={
-          isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
+          isMarker ? null : !compact &&
+            (line || description || fold || upNextNew > 0 || hostPill || offline) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
               fallback={description}
