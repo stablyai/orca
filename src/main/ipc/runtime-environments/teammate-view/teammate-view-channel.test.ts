@@ -14,9 +14,9 @@ import {
   registerRuntimeEnvironmentPassiveHandlers
 } from '../connectivity/runtime-environment-connectivity-handlers'
 import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions/runtime-environment-subscription-handlers'
-import { setTeammateViewHost } from './teammate-view-channel'
+import { setTeammateViewHost } from '../../../runtime/environments/teammate-view/teammate-view-channel'
 import { registerRuntimeEnvironmentHandlers } from '../runtime-environments'
-import { noteRuntimeEnvironmentTransportPublished } from '../connections/runtime-environment-transport-publication'
+import { noteRuntimeEnvironmentTransportPublished } from '../../../runtime/environments/connections/runtime-environment-transport-publication'
 import { closePairedRuntimeBrowserClientHostEnvironment } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
 import { clientHostRouteIdentities } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { NO_SHARED_HOSTS, setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
