@@ -58,7 +58,8 @@ it('reads no files of a project in a distro, or with a worktree in one, on Windo
           generation: 0,
           revision: 0,
           adminFingerprint: 'listed',
-          startedBy: 'runtime'
+          startedBy: 'runtime',
+          witness: undefined
         }
       })
     },
