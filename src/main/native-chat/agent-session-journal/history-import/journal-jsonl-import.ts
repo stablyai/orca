@@ -1,5 +1,5 @@
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { decodePiSessionEntryLine } from './journal-pi-active-branch'
 import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'

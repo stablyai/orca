@@ -1,5 +1,5 @@
-import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
-import type { ConversationMarkdownTurn } from '../../../shared/native-chat/transcript/conversation-markdown'
+import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
+import type { ConversationMarkdownTurn } from '#shared/native-chat/transcript/conversation-markdown'
 import type { DecodedSessionMessage } from './session-decoded-message'
 import type { TranscriptMessageSink } from './session-transcript-consumers'
 

@@ -4,7 +4,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { defineFixture } from '@/component-fixtures/component-fixture'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 
 const session: AiVaultSession = {

@@ -59,6 +59,7 @@ export const AI_VAULT_METHODS = [
     name: 'aiVault.exportConversationMarkdown',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AiVaultConversationMarkdownParams,
     handler: async (params, { signal }) => {
       const { exportHistoryConversationMarkdown } =

@@ -1,5 +1,5 @@
-import type { AiVaultConversationMarkdownArgs } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import type { AiVaultConversationMarkdownArgs } from '#shared/ai-vault/contracts/ai-vault-types'
+import { splitOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import {
   aiVaultSessionListCacheGeneration,
   findLocalHistorySession
@@ -15,7 +15,7 @@ import { wakeNativeChatTranscriptDistro } from '../../native-chat/transcript-dis
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { readCodexGoneRunRolloutFromWorker } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import { join, posix } from 'node:path'
-import { wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
+import { wslUncPathToLinux } from '#shared/file-access/wsl-paths'
 import { readCodexConversationMarkdown } from './codex-conversation-markdown'
 import { waitForOpenCodeWslReader } from '../scanners/opencode/reader-transport/opencode-wsl-runtime-preparation'
 import {

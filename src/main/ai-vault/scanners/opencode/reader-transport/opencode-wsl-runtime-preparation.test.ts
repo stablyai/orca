@@ -9,7 +9,7 @@ vi.mock('node:fs/promises', async (original) => ({
   ...(await original<object>()),
   access: async () => {}
 }))
-vi.mock('../../../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getAppPath: () => '/app' })
 }))
 vi.mock('../../../../wsl/execution/relay-bundle-paths', () => ({

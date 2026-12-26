@@ -1,12 +1,12 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { parseAgentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
-import { nativeChatMessageCopyText } from '../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
+import { nativeChatMessageCopyText } from '#shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import {
   formatConversationMarkdown,
   type ConversationMarkdownTurn
-} from '../../../shared/native-chat/transcript/conversation-markdown'
+} from '#shared/native-chat/transcript/conversation-markdown'
 import { usableJournalHistoryOrigin } from '../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
 import { sameJournalCursor } from '../../native-chat/agent-session-journal/replay/journal-cursor'

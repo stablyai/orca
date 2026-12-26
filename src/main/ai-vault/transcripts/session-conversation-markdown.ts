@@ -2,11 +2,11 @@ import { createInterface } from 'node:readline'
 import { readCodexConversationMarkdown } from './codex-conversation-markdown'
 import { geminiSessionContext } from '../scanners/gemini/session-scanner-gemini-parsers'
 import { sessionIdFromFileName } from '../parsing/session-scanner-accumulator'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   formatConversationMarkdown,
   type ConversationMarkdownTurn
-} from '../../../shared/native-chat/transcript/conversation-markdown'
+} from '#shared/native-chat/transcript/conversation-markdown'
 import {
   openTranscriptReadStream,
   transcriptFileStat
@@ -20,13 +20,13 @@ import {
   isClaudeInjectedUserMessage
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { decodeClaudeTranscriptRecord } from '../../native-chat/transcript-decoding/transcript-line-decoders-claude'
-import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
-import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
+import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
-} from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
-import { isAiVaultDatabaseAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+} from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isAiVaultDatabaseAgent } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
 import {
   createMarkdownTurnSink,
   markdownTurn,

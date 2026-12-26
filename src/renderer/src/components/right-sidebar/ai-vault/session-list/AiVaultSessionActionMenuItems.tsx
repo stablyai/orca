@@ -20,8 +20,8 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import {
   isAiVaultSessionResumableContent,
   type AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { isCursorAcpSessionStorePath } from '../../../../../../shared/ai-vault/session-display/cursor-acp-session-path'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
 import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
 import { isAiVaultFolderWorkspaceId } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 

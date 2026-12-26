@@ -1,5 +1,5 @@
 import { dirname, join, posix, win32 } from 'node:path'
-import { formatConversationMarkdown } from '../../../shared/native-chat/transcript/conversation-markdown'
+import { formatConversationMarkdown } from '#shared/native-chat/transcript/conversation-markdown'
 import { physicalLocalCodexGoneRunPath } from '../../codex/structured/threads/codex-gone-run-rollout'
 import type { CodexGoneRunRolloutRead } from '../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import {

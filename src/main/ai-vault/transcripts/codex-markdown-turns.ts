@@ -1,4 +1,4 @@
-import type { ConversationMarkdownTurn } from '../../../shared/native-chat/transcript/conversation-markdown'
+import type { ConversationMarkdownTurn } from '#shared/native-chat/transcript/conversation-markdown'
 import { readCodexLocalHistory } from '../../native-chat/transcript-history/codex/codex-local-history'
 import { isCodexVisibleHistoryRecord } from '../../native-chat/transcript-decoding/transcript-line-decoders-codex'
 import { asRecord } from '../parsing/session-record-fields'
@@ -6,7 +6,7 @@ import { isHiddenContextOpening } from '../parsing/session-scanner-text-normaliz
 import { codexUserRequestContent } from '../scanners/codex/session-scanner-codex-request-text'
 import { decodeSessionMessage } from './session-decoded-message'
 import { incompleteConversation } from './conversation-markdown-sink'
-import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
+import { isKnownHarnessInjectedUserTurnText } from '#shared/agent-session/journal/harness-injected-user-turns'
 
 function codexMessage(
   record: Record<string, unknown>,

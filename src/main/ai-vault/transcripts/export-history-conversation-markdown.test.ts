@@ -7,9 +7,9 @@ import { basename, join } from 'node:path'
 import { writeCodexHistoryFixture } from '../../native-chat/agent-session-journal/history-import/codex-history-test-fixture'
 import { handleOpenCodeSqliteRequest } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-dispatch'
 import type { CodexMarkdownReadArgs } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
-import { aiVaultSessionAt } from '../../../shared/ai-vault/session-display/ai-vault-session-test-fixture'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { aiVaultSessionAt } from '#shared/ai-vault/session-display/ai-vault-session-test-fixture'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   listAiVaultSessions,
   invalidateAiVaultSessionListCache,
