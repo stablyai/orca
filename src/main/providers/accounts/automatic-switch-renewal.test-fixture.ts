@@ -166,6 +166,10 @@ export async function createRenewalRig(
     after: () => automaticAccountSwitchAfter(state, provider),
     targetHold,
     ...onwardAdapterMethods(provider, getSettings),
+    ...(provider === 'claude' && {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chosen account's target reads only the selected account.
+      terminal: { hostAccount: active } as unknown as AutomaticSwitchAdapter['terminal']
+    }),
     switch: (request) =>
       switchAccountAfterLimit(
         { ...request, provider },
@@ -188,6 +192,28 @@ export async function createRenewalRig(
     agent: provider === 'claude' ? 'claude' : undefined,
     restartable: true,
     attach: { accountHome: launchHome() },
+    // A Claude start for a chosen account must prove the folder it ran in.
+    wrapAdapter: (adapter) => ({
+      ...adapter,
+      acquire: async (request) => {
+        const acquired = await adapter.acquire(request)
+        const accountId = request.targetAccount?.accountId
+        if (provider !== 'claude' || !accountId) {
+          return acquired
+        }
+        const home = router.accountHome(accountId)
+        const recipe = { route: 'managed' as const, accountId, home }
+        return {
+          ...acquired,
+          launchAccount: {
+            kind: 'fresh' as const,
+            ...recipe,
+            accountHome: { variable: 'CLAUDE_CONFIG_DIR' as const, path: home },
+            accountAcquisition: { recipe, generation: acquired.acquisitionGeneration }
+          }
+        }
+      }
+    }),
     acquiredAccountHome: launchHome,
     accountKey: launchId,
     now,
