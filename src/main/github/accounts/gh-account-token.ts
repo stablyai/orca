@@ -32,6 +32,7 @@ const AMBIENT_GH_ENV_KEYS = [
   'GH_HOST',
   'GH_REPO'
 ] as const
+const AMBIENT_GH_ENV_KEY_SET: ReadonlySet<string> = new Set(AMBIENT_GH_ENV_KEYS)
 
 type TokenCacheEntry =
   | { kind: 'positive'; token: string; expiresAt: number }
@@ -236,11 +237,13 @@ async function readGhAccountToken(
   }
 }
 
-/** Drops ambient GH_TOKEN/GH_HOST/GH_REPO so a bound call cannot inherit the globally active login. */
+/** Drops ambient GH_TOKEN/GH_HOST/GH_REPO (including Windows case variants) so a bound call cannot inherit the globally active login. */
 export function stripAmbientGhTokenEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const next = { ...env }
-  for (const key of AMBIENT_GH_ENV_KEYS) {
-    delete next[key]
+  for (const key of Object.keys(next)) {
+    if (AMBIENT_GH_ENV_KEY_SET.has(key.toUpperCase())) {
+      delete next[key]
+    }
   }
   return next
 }
@@ -259,7 +262,14 @@ export function buildBoundGhChildEnv(args: {
   }
   const tokenVar = ghTokenEnvVarForHost(binding.host)
   const env = stripAmbientGhTokenEnv(args.baseEnv ?? process.env)
-  env.GH_PROMPT_DISABLED = env.GH_PROMPT_DISABLED ?? '1'
+  let promptDisabled = env.GH_PROMPT_DISABLED
+  for (const key of Object.keys(env)) {
+    if (key !== 'GH_PROMPT_DISABLED' && key.toUpperCase() === 'GH_PROMPT_DISABLED') {
+      promptDisabled ??= env[key]
+      delete env[key]
+    }
+  }
+  env.GH_PROMPT_DISABLED = promptDisabled ?? '1'
   env[tokenVar] = args.token
   if (args.forWsl) {
     addWslEnvKeys(env, [tokenVar, 'GH_PROMPT_DISABLED'])
