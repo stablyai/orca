@@ -12,7 +12,7 @@ import {
   historyConversation,
   listStructuredProviderSessionOwnership
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { historyRowOwnershipLookup } from './history-row-ownership-lookup'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 

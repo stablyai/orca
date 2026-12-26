@@ -25,7 +25,7 @@ import { AI_VAULT_AGENTS } from '../../shared/ai-vault/contracts/ai-vault-types'
 import {
   hasAiVaultSearchQueryOperators,
   splitAiVaultSearchQuery
-} from '../../shared/ai-vault/search/ai-vault-search-query-operators'
+} from '#shared/ai-vault/search/ai-vault-search-query-operators'
 import { compatibleSearchAgents } from '../../shared/ai-vault/search/ai-vault-search-agent-compatibility'
 
 let service: SessionSearchService | null = null

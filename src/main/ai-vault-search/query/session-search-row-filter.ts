@@ -1,9 +1,9 @@
 import {
   hasAiVaultSearchQueryOperators,
   type AiVaultSearchQuerySplit
-} from '../../../shared/ai-vault/search/ai-vault-search-query-operators'
-import { matchesAiVaultQueryOperators } from '../../../shared/ai-vault/session-display/ai-vault-session-filters'
-import { toComposedSearchQuery } from '../../../shared/quick-open/quick-open-path-search'
+} from '#shared/ai-vault/search/ai-vault-search-query-operators'
+import { matchesAiVaultQueryOperators } from '#shared/ai-vault/session-display/ai-vault-session-filters'
+import { toComposedSearchQuery } from '#shared/quick-open/quick-open-path-search'
 import { cwdKey } from '../storage/session-search-file-records'
 import type { SessionSearchFilters, SessionSearchMovedSession } from './session-search-engine-types'
 import type { RetrievalScope } from './session-search-retrieval'
