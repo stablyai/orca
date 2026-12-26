@@ -34,10 +34,14 @@ const plan = {
   ],
   nestedCheckouts: ['/home/alex/orca/workspaces/billing/invoice-export/vendor/ledger']
 }
-const card = (shown: React.ComponentProps<typeof WslDriveWorktreeMoveCard>['plan']) => (
+const card = (
+  shown: React.ComponentProps<typeof WslDriveWorktreeMoveCard>['plan'],
+  runsWindowsGit = false
+) => (
   <WslDriveWorktreeMoveCard
     projectId="p"
     plan={shown}
+    runsWindowsGit={runsWindowsGit}
     isChecking={false}
     hasOtherBlockers={false}
     offersLineEndings
@@ -47,6 +51,12 @@ const card = (shown: React.ComponentProps<typeof WslDriveWorktreeMoveCard>['plan
 )
 
 export const canMove = defineFixture({ width: 640, store: settings, render: () => card(plan) })
+
+export const canMoveOnWindowsGit = defineFixture({
+  width: 640,
+  store: settings,
+  render: () => card(plan, true)
+})
 
 export const blocked = defineFixture({
   width: 640,
@@ -72,6 +82,7 @@ const dialog = () => (
   <WslDriveWorktreeMoveDialog
     projectId="p"
     plan={plan}
+    runsWindowsGit={false}
     offersLineEndings
     onCancel={() => {}}
     onNotMoved={() => {}}
@@ -93,6 +104,7 @@ export const afterRestart = defineFixture({
   render: () => (
     <WslDriveWorktreeMoveNoticeView
       notice={{ kind: 'moved', migrationId: 'm', distro: 'Ubuntu', worktrees }}
+      runsWindowsGit={false}
       onDismiss={() => {}}
     />
   )
@@ -109,6 +121,7 @@ export const notGivenBack = defineFixture({
         distro: 'Ubuntu',
         worktrees: [{ ...worktrees[0], hasNewFolder: true }]
       }}
+      runsWindowsGit={false}
       onDismiss={() => {}}
     />
   )

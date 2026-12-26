@@ -12,7 +12,10 @@ vi.mock('electron', () => ({
 vi.mock('../../orca-profiles/profile-index-store', () => ({
   getOrcaProfileListState: () => ({ activeProfileId: 'default' })
 }))
-vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({ wslHostsOptedIn: () => true }))
+vi.mock('../../wsl/host-lifecycle/wsl-host-gate', () => ({
+  wslHostsAcceptNewWork: () => true,
+  wslHostsOptedIn: () => false
+}))
 vi.mock('./wsl-drive-unc-conversion-handlers', () => ({
   registerWslDriveUncConversionHandlers: () => {}
 }))

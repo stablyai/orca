@@ -9,9 +9,17 @@ import type { ProjectUpdateArgs } from '../../../../shared/project/project-types
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
 import { checkWslDriveProject, type WslDriveProjectCheck } from './wsl-drive-project-check'
 import { WslDriveLineEndingsChoice } from './WslDriveLineEndingsChoice'
-import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
+import {
+  WslDriveProjectBlockers,
+  wslDriveProjectBlockerRepairable
+} from './WslDriveProjectBlockers'
 import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
-import { WslDriveConvertedWorktreeLinks } from './WslDriveConvertedWorktreeLinks'
+import {
+  offersLineEndings as canOfferLineEndings,
+  useWorktreesToMoveFirst,
+  WslDriveLinkedWorktrees
+} from './WslDriveLinkedWorktrees'
+import { WslDriveWorktreesInDistro } from './WslDriveWorktreesInDistro'
 import {
   reportWslWorktreeRepair,
   reportWslWorktreeRepairThrew
@@ -66,13 +74,23 @@ export function WslDriveProjectGitRow({
     const ids = useAppStore.getState().settings?.wslDriveLegacyGitRepoIds ?? []
     void updateSettings({ wslDriveLegacyGitRepoIds: ids.filter((id) => !repoIds.includes(id)) })
   }
-  if (!isWslDriveProject(resolution, repoPath)) {
+  const isWslDrive = isWslDriveProject(resolution, repoPath)
+  const offersWindowsGit = isWslDrive && resolution.runtime.git !== 'windows-host' && acceptsNewWork
+  const moveFirst = useWorktreesToMoveFirst(
+    projectId,
+    offersWindowsGit && (step.kind === 'idle' || step.kind === 'checking')
+  )
+  const linkedWorktrees = (distro: string, isDistroMissing: boolean): React.JSX.Element => (
+    <WslDriveLinkedWorktrees
+      key={projectId}
+      {...{ projectId, distro, isDistroMissing, runsWindowsGit, onMoveResultCleared }}
+    />
+  )
+  if (!isWslDrive) {
     // Its distro is missing, but links on the Windows drive are still repairable without it.
-    return resolution.status === 'repair-required' &&
-      runsWindowsGit &&
-      isWindowsDrivePath(repoPath) ? (
-      <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
-    ) : null
+    return resolution.status === 'repair-required' && isWindowsDrivePath(repoPath)
+      ? linkedWorktrees(resolution.repair.preferredRuntime.distro ?? 'WSL', true)
+      : null
   }
   if (resolution.runtime.git === 'windows-host') {
     return (
@@ -86,13 +104,13 @@ export function WslDriveProjectGitRow({
           )}
           control={null}
         />
-        <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
+        {linkedWorktrees(resolution.runtime.distro, false)}
       </div>
     )
   }
-  // The converted state above always shows, since its preference still applies; the offer does not.
-  if (!acceptsNewWork) {
-    return null
+  // Leaving WSL needs no host, so only the way out of the distro shows; the offer does not.
+  if (!offersWindowsGit) {
+    return linkedWorktrees(resolution.runtime.distro, false)
   }
   const check = async ({ startDistro } = { startDistro: false }): Promise<void> => {
     const shown = 'found' in step ? step.found : null
@@ -136,10 +154,8 @@ export function WslDriveProjectGitRow({
   }
   const found = 'found' in step ? step.found : null
   const preview = found?.preview ?? null
-  const offersLineEndings =
-    preview?.repos.some(
-      (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
-    ) === true
+  const offersLineEndings = found !== null && canOfferLineEndings(found)
+  const needsRepair = found?.otherBlockers.some(wslDriveProjectBlockerRepairable) === true
   return (
     <div className="space-y-2">
       <SettingsRow
@@ -166,26 +182,38 @@ export function WslDriveProjectGitRow({
                   {t('wslDriveProject.useWslGit', 'Use WSL Git')}
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={step.kind === 'checking'}
-                onClick={() => void check()}
-              >
-                {t('wslDriveProject.useWindowsGit', 'Use Git for Windows')}
-              </Button>
+              {moveFirst ? null : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={step.kind === 'checking'}
+                  onClick={() => void check()}
+                >
+                  {t('wslDriveProject.useWindowsGit', 'Use Git for Windows')}
+                </Button>
+              )}
             </div>
           )
         }
       />
+      {moveFirst ? (
+        <WslDriveWorktreesInDistro
+          distro={resolution.runtime.distro}
+          paths={moveFirst}
+          isDistroMissing={false}
+          isChecking={step.kind === 'checking'}
+          onCheck={() => void check()}
+        />
+      ) : null}
       {found && found.otherBlockers.length > 0 ? (
         <WslDriveProjectBlockers blockers={found.otherBlockers} onRepair={repairWorktrees} />
       ) : null}
-      {found?.worktreeMoves ? (
+      {found?.worktreeMoves && !needsRepair ? (
         <WslDriveWorktreeMoveCard
           projectId={projectId}
           plan={found.worktreeMoves}
+          runsWindowsGit={false}
           isChecking={step.kind !== 'review'}
           hasOtherBlockers={found.otherBlockers.length > 0}
           offersLineEndings={offersLineEndings}

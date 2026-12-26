@@ -90,11 +90,10 @@ describe('repairWslDriveProjectWorktrees', () => {
     expect(records.map((record) => record.link)).toEqual(['C:/src/wt-a/.git', 'C:/src/wt-b/.git'])
   })
 
-  it('changes nothing when any record is stale, inside the distro, or another repo’s folder', async () => {
+  it('changes nothing when any record is stale or another repo’s folder', async () => {
     const { deps, records, runWindowsGit } = fixture([
       live('wt-a'),
       { id: 'gone', link: '/mnt/c/src/gone/.git' },
-      { id: 'inside', link: '/home/me/inside/.git' },
       // The folder now holds repo B's worktree; repairing it would re-point B's `.git` here.
       { id: 'taken', link: '/mnt/c/src/taken/.git', gitFile: '/mnt/c/src/other/.git/worktrees/x' }
     ])
@@ -103,12 +102,28 @@ describe('repairWslDriveProjectWorktrees', () => {
       createdBy: 'wsl-git',
       records: [
         { path: '/mnt/c/src/gone', reason: 'missing' },
-        { path: '/home/me/inside', reason: 'out-of-reach' },
         { path: '/mnt/c/src/taken', reason: 'other-repo' }
       ]
     })
     expect(repairCalls(runWindowsGit)).toEqual([])
     expect(records[0].link).toBe('/mnt/c/src/wt-a/.git')
+  })
+
+  it('repairs those on a drive and never touches the link of one inside the distro', async () => {
+    const inside = { id: 'inside', link: '/home/me/inside/.git' }
+    const { deps, records, runWindowsGit } = fixture([inside, live('wt-a')])
+    expect(await repairWslDriveProjectWorktrees(deps, request)).toEqual({
+      outcome: 'repaired',
+      repaired: 1,
+      skipped: ['/home/me/inside']
+    })
+    expect(repairCalls(runWindowsGit)).toEqual([
+      [['worktree', 'repair', '--', 'C:\\src\\wt-a'], 'C:\\src\\app']
+    ])
+    expect(records.map((record) => record.link)).toEqual([
+      '/home/me/inside/.git',
+      'C:/src/wt-a/.git'
+    ])
   })
 
   it('calls a folder it can’t read unreadable, not gone, and changes nothing', async () => {

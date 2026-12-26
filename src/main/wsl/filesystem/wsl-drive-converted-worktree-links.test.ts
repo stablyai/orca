@@ -79,6 +79,23 @@ describe('Repair on a project already on Git for Windows', () => {
     expect(files.get(B_RECORD)).toBe('C:/src/b/.git\n')
   })
 
+  it('repairs a pair on a drive and never touches the link of one inside the distro', async () => {
+    const files = drive()
+    files.set(A_RECORD, '/home/me/a/.git\n')
+    const written: string[] = []
+    const repair = deps(files)
+    const { write } = repair.worktreeLinkIo
+    repair.worktreeLinkIo.write = async (file, text) => {
+      written.push(file)
+      await write(file, text)
+    }
+    await expect(
+      repairWslDriveProjectWorktreesForRuntime(repair, { projectId: 'p', repoId: 'r' })
+    ).resolves.toEqual({ outcome: 'repaired', repaired: 1, skipped: ['/home/me/a'] })
+    expect(written.sort()).toEqual([B_GIT, B_RECORD].sort())
+    expect(files.get(A_RECORD)).toBe('/home/me/a/.git\n')
+  })
+
   it('never calls a pair it could not rewrite repaired', async () => {
     const files = drive()
     files.set(A_RECORD, '/mnt/c/src/a/.git\n')

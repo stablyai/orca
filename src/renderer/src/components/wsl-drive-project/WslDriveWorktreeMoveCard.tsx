@@ -19,6 +19,7 @@ type CheckedPlan = Extract<DistroWorktreeMovePlan, { outcome: 'checked' }>
 export function WslDriveWorktreeMoveCard({
   projectId,
   plan,
+  runsWindowsGit,
   isChecking,
   hasOtherBlockers,
   offersLineEndings,
@@ -27,6 +28,8 @@ export function WslDriveWorktreeMoveCard({
 }: {
   projectId: string
   plan: DistroWorktreeMovePlan
+  /** Already on Git for Windows, so the move only brings the workspaces. */
+  runsWindowsGit: boolean
   isChecking: boolean
   /** Git for Windows couldn't take the project over even with these moved. */
   hasOtherBlockers: boolean
@@ -52,7 +55,7 @@ export function WslDriveWorktreeMoveCard({
   }
   const showResult = (result: DistroWorktreeMoveResult): void => {
     setIsConfirming(false)
-    setProblem(worktreeMoveProblem(result, t))
+    setProblem(worktreeMoveProblem(result, runsWindowsGit, t))
     void onCheck({ startDistro: false })
   }
   return (
@@ -65,18 +68,7 @@ export function WslDriveWorktreeMoveCard({
         </div>
       ) : null}
       {plan.outcome === 'checked' ? (
-        <p>
-          {t(
-            'wslDriveWorktreeMove.card.text',
-            '{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.',
-            {
-              count: plan.worktrees.length,
-              distro: plan.distro,
-              defaultValue_one:
-                'One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.'
-            }
-          )}
-        </p>
+        <p>{moveOffer(plan, runsWindowsGit, t)}</p>
       ) : (
         <p>{unknownPlanMessage(plan, t)}</p>
       )}
@@ -130,6 +122,7 @@ export function WslDriveWorktreeMoveCard({
         <WslDriveWorktreeMoveDialog
           projectId={projectId}
           plan={plan}
+          runsWindowsGit={runsWindowsGit}
           offersLineEndings={offersLineEndings}
           onCancel={() => setIsConfirming(false)}
           onNotMoved={showResult}
@@ -137,6 +130,34 @@ export function WslDriveWorktreeMoveCard({
       ) : null}
     </div>
   )
+}
+
+function moveOffer(
+  { worktrees, distro }: CheckedPlan,
+  runsWindowsGit: boolean,
+  t: ReturnType<typeof useTranslate>
+): string {
+  return runsWindowsGit
+    ? t(
+        'wslDriveWorktreeMove.card.onWindowsGit',
+        '{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them.',
+        {
+          count: worktrees.length,
+          distro,
+          defaultValue_one:
+            'One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive. The old folder stays on disk; Orca deletes nothing in it.'
+        }
+      )
+    : t(
+        'wslDriveWorktreeMove.card.text',
+        '{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.',
+        {
+          count: worktrees.length,
+          distro,
+          defaultValue_one:
+            'One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.'
+        }
+      )
 }
 
 function reasonsToStay(
