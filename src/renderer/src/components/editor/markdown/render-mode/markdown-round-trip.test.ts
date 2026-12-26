@@ -102,6 +102,14 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(saved)).toBe(saved)
   })
 
+  it('keeps an indented first block in a collapsible section', () => {
+    const section = (body: string) => `<details>\n<summary>Steps</summary>\n\n${body}\n\n</details>`
+    expect(roundTripMarkdown(section('    npm install\n    npm test'))).toBe(
+      section('```\nnpm install\nnpm test\n```')
+    )
+    expect(roundTripMarkdown(section('  - one\n  - two'))).toBe(section('- one\n- two'))
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
@@ -110,6 +118,26 @@ describe('rich markdown round trip', () => {
         'Switch'
       )
     ).toBe('<details>\n<summary>Switch ![i](x.png)</summary>\n\nBody\n\n</details>')
+  })
+
+  it('keeps tags inside code when a collapsible section is edited', () => {
+    const section = (body: string) =>
+      `<details>\n<summary>Toggle</summary>\n\n${body}\n\n\`a<br>b\`\n\n\`\`\`html\n<p>one<br>two</p>\n\`\`\`\n\n</details>`
+    expect(markdownAfterTextReplace(section('Body'), 'Body', 'Text')).toBe(section('Text'))
+  })
+
+  it('keeps tags in quoted and list code inside a collapsible section', () => {
+    for (const code of [
+      '> ~~~html\n> <p>one<br>two</p>\n> ~~~',
+      '> ```html\n> <p>one<br>two</p>\n> ```',
+      '- Item\n\n    ~~~html\n    <p>one<br>two</p>\n    ~~~'
+    ]) {
+      const source = `<details>\n<summary>\`Array<T>\`</summary>\n\n${code}\n\n</details>`
+      expect(roundTripMarkdown(source)).toContain('<p>one<br>two</p>')
+    }
+    const list = '- ```js\n  a()\n  ```'
+    const source = `<details>\n<summary>Toggle</summary>\n\n${list}\n\n<div align="center">Centered</div>\n\n\`\`\`js\nrun()\n\`\`\`\n\n</details>\n\nBody`
+    expect(markdownAfterTextReplace(source, 'Body', 'Text')).toContain('<div align="center">')
   })
 
   it('keeps inline formatting and HTML after a fenced block in a tight list', () => {

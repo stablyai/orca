@@ -40,13 +40,15 @@ export async function acpModelCatalogInputStamp(
   )
 }
 
-/** Stamps inputs and retains config file bytes when the spec also parses config-declared efforts. */
+/** Stamps inputs and retains config file bytes only for listings that consume them. */
 export async function acpModelCatalogStampWithConfig(
   spec: AcpLaunchSpec,
   input: Parameters<typeof acpModelCatalogInputStamp>[1]
-): Promise<{ inputStamp: string; configEffortsInput: AcpModelConfigInput }> {
-  const configFiles =
-    spec.modelConfigFiles && spec.modelConfigEfforts ? new Map<string, Buffer>() : undefined
+): Promise<{ inputStamp: string; configInput: AcpModelConfigInput }> {
+  const readsConfig =
+    spec.modelConfigEfforts ||
+    (spec.modelDiscovery.kind === 'command' && spec.modelDiscovery.usesConfigFiles)
+  const configFiles = spec.modelConfigFiles && readsConfig ? new Map<string, Buffer>() : undefined
   const inputStamp = await acpModelCatalogInputStamp(
     spec,
     input,
@@ -54,7 +56,7 @@ export async function acpModelCatalogStampWithConfig(
   )
   return {
     inputStamp,
-    configEffortsInput: {
+    configInput: {
       env: input.env,
       homePath: input.homePath,
       directory: input.workspace || input.homePath,

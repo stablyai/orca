@@ -274,6 +274,7 @@ export function MobileBotShareReceiveSheet(props: {
   return (
     <BottomDrawer
       visible={props.visible}
+      dismissible={!draft.creating}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
       scrollResetKey={`${step.kind}:${nav.length}:${permissionsOpen}`}

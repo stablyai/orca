@@ -28,7 +28,7 @@ it.each([
         writes.push(data)
         if (data.startsWith('\x1b[200~')) {
           if (dialog) {
-            queueMicrotask(() => runtime.onPtyData('pty-1', DIALOG, ++seq))
+            queueMicrotask(() => runtime.parts.ingestion.onPtyData('pty-1', DIALOG, ++seq))
           }
           if (input !== null) {
             // After the write returns, so it lands after the paste was recorded.
@@ -43,7 +43,7 @@ it.each([
     })
     const { records } = runtime.parts
     runtime.registerPty('pty-1', 'wt-1')
-    runtime.onPtyData('pty-1', COMPOSER, seq)
+    runtime.parts.ingestion.onPtyData('pty-1', COMPOSER, seq)
     records.issuePtyHandle(records.ptysById.get('pty-1')!)
     const [handle] = records.handles.keys()
     try {

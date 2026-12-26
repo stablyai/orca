@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { GITHUB_ISSUE_CLOSE_REASONS } from '../../work-items/issue-mutation-types'
-import { OptionalString } from '../rpc-param-primitives'
+import { OptionalPlainString, OptionalString } from '../rpc-param-primitives'
 
 // Why: repo-selector and slug-addressed issue updates must accept the identical field set.
 export const IssueUpdate = lazyZodSchema(() =>
@@ -10,7 +10,7 @@ export const IssueUpdate = lazyZodSchema(() =>
     stateReason: z.enum(GITHUB_ISSUE_CLOSE_REASONS).optional(),
     duplicateOf: z.number().optional(),
     title: OptionalString,
-    body: OptionalString,
+    body: OptionalPlainString,
     baseBody: z.string().optional(),
     unconfirmedBodies: z.array(z.string()).optional(),
     addLabels: z.array(z.string()).optional(),

@@ -34,11 +34,18 @@ export function followAgentChanges(parts: RuntimeParts): void {
     service,
     () => orchestration.openedDb
   )
-  inputs.subscribeAgentProviderSessionChanges?.((sessions) => {
+  const saveWorkerSessions: typeof saveMovedWorkerSessions = (panes) => {
     try {
-      saveMovedWorkerSessions(sessions)
+      saveMovedWorkerSessions(panes)
     } catch (error) {
       console.warn('[orchestration] a worker conversation change was not saved', error)
+    }
+  }
+  inputs.subscribeAgentProviderSessionChanges?.(saveWorkerSessions)
+  // A terminal assigned mid-turn may finish the brief without starting another turn.
+  agentTransitions.subscribe((change) => {
+    if (change.kind === 'moved' && (change.to === 'working' || change.from === 'working')) {
+      saveWorkerSessions([change])
     }
   })
 

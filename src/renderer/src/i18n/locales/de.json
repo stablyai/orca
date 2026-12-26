@@ -1815,7 +1815,7 @@
         "unsupported": "Aktualisiere Orca auf {{host}}, um diese Einstellung dort zu ändern.",
         "updateFailed": "Die Einstellung auf {{host}} konnte nicht aktualisiert werden."
       },
-      "installCliForTerminal": "Installiere die {{value0}}-CLI, um es in einem Terminal zu öffnen.",
+      "installCliForTerminal": "Installiere die {{value0}}-CLI, um den Agenten in einem Terminal zu öffnen.",
       "chatRuntime": "Chat-Laufzeit",
       "chatChoiceTitle": "Als Chat oder CLI öffnen",
       "chatChoiceDescription": "Jeden Agenten im Chat oder in seiner CLI öffnen.",
@@ -1857,7 +1857,7 @@
       },
       "defaultAgentTitle": "Standard-Agent",
       "defaultAgentAuto": "Automatisch",
-      "reasoningEffort": "Denktiefe",
+      "reasoningEffort": "Denkaufwand",
       "search": {
         "duration": "Dauer"
       }
@@ -2248,7 +2248,7 @@
       "command": "Befehl",
       "commandHelp": "Ohne Shell im Stammverzeichnis des Arbeitsbereichs auf dem Host der Datei ausführen. stdin lesen und nur formatierten Text auf stdout ausgeben. Für Pfade ${file} oder ${relativeFile} verwenden. Niemals --write verwenden. Zum Deaktivieren leer lassen.",
       "include": "Einzuschließende Glob-Muster (eines pro Zeile)",
-      "includeHelp": "Nur passende Pfade werden formatiert. Glob-Muster beginnen am Stammverzeichnis des Arbeitsbereichs. Versteckte Pfade explizit angeben (z. B. .github/**/*.yml). Im Editor „Beim Speichern formatieren“ aktivieren.",
+      "includeHelp": "Nur passende Pfade werden formatiert. Glob-Muster beginnen am Stammverzeichnis des Arbeitsbereichs. Versteckte Pfade explizit angeben (z. B. .github/**/*.yml). Unter „Editor und Diffs“ die Option „Beim Speichern formatieren“ aktivieren.",
       "saving": "Wird gespeichert…",
       "save": "Formatierer speichern",
       "710343e374": "Formatierungsbefehl",
@@ -2374,7 +2374,7 @@
       },
       "detail": {
         "commandStillRegistered": "Der Befehl ist noch registriert.",
-        "disableHooksFailed": "Agenten-Status-Hooks konnten nicht deaktiviert werden: {{detail}}",
+        "disableHooksFailed": "Agentenstatus-Hooks konnten nicht deaktiviert werden: {{detail}}",
         "hooksStillPresent": "Orca-Hooks sind noch in dieser Datei vorhanden.",
         "otherBuildUsesHooks": "{{otherBuild}} verwendet diese Hooks noch.",
         "otherBuildUsesScripts": "{{otherBuild}} verwendet sie noch.",
@@ -3125,7 +3125,7 @@
         "browserBlockGuidanceMany": "Beende die Browser-Prozesse (PIDs {{pids}}) und versuche es erneut. Ihre Server laufen weiter.",
         "blocked": "Blockiert",
         "heldNarrow": "{{version}} ab {{date}}",
-        "notes": "Notizen",
+        "notes": "Hinweise",
         "checking": "Wird geprüft…",
         "upToDate": "Aktuell",
         "heldUntil": "{{version}} zurückgestellt bis {{date}}",
@@ -4224,7 +4224,7 @@
           "examples": {
             "f91fe27f2a": "Eine große Änderung in kleinere PRs aufteilen",
             "9e37a5b1b3": "Unabhängige Arbeiten parallel ausführen",
-            "bddc4c09b8": "Einen Arbeitsablauf in mehreren Phasen ausführen",
+            "bddc4c09b8": "Einen Workflow in mehreren Phasen ausführen",
             "ab0e9803b7": "An einen anderen Worktree übergeben",
             "5e0d489fe1": "Eine aktive Aufgabe übergeben",
             "handoffSummary": "Die Verantwortung an einen anderen Agenten mit ausreichend Kontext zum Fortfahren übergeben.",
@@ -4644,7 +4644,7 @@
           "registeredAt": "Registriert unter {{path}}.",
           "registeredInDistroAt": "In {{distro}} unter {{path}} registriert.",
           "registrationUnavailable": "Die CLI-Registrierung ist in diesem Build nicht verfügbar.",
-          "unreadableSymlink": "{{path}} kann nicht gelesen werden. Registriere erneut, um das Problem zu beheben.",
+          "unreadableSymlink": "{{path}} kann nicht gelesen werden. Führe die Registrierung erneut aus, um das Problem zu beheben.",
           "windowsLauncherMissing": "Der Windows-Orca-CLI-Launcher fehlt.",
           "windowsPathCheckFailed": "Der Orca-Launcher ist vorhanden, aber Orca konnte deinen Windows-Benutzer-PATH nicht prüfen.",
           "windowsPathTimedOut": "Der Windows-PATH-Befehl hat nach {{ms}} ms das Zeitlimit überschritten.",
@@ -12378,7 +12378,7 @@
           "openIntegrations": "Integrationen",
           "connectInIntegrations": "Integrationen öffnen",
           "connectJiraTitle": "Jira verbinden",
-          "connectJiraDescription": "Eine Jira Cloud-Site oder eine selbst gehostete Instanz mit einem API-Token oder PAT hinzufügen.",
+          "connectJiraDescription": "Eine Website für Jira Cloud oder eine selbst gehostete Instanz mit einem API-Token oder PAT hinzufügen.",
           "manageJira": "Schlüssel verwalten",
           "addJira": "Jira-Zugang hinzufügen",
           "githubDescription": "GitHub-Issues durchsuchen und daraus Arbeitsbereiche erstellen.",
@@ -14670,7 +14670,7 @@
                 "3e7c10d286": "Wird getestet…",
                 "a2c0015fb8": "Überprüft",
                 "e2ff968276": "Jira verbinden",
-                "60996beda6": "Jira-Site hinzufügen",
+                "60996beda6": "Jira-Website hinzufügen",
                 "7ca5ffffdb": "Issues aus Jira Cloud durchsuchen, erstellen und als Ausgangspunkt für die Arbeit verwenden.",
                 "a1093a06c7": "Der Jira-Zugriff wird geprüft, bevor Einrichtungsaktionen angezeigt werden.",
                 "1a12e33fe5": "Linear-Zugriff hinzufügen",
@@ -14681,8 +14681,8 @@
                 "statusConnected": "Verbunden",
                 "statusNotConnected": "Nicht verbunden",
                 "linearTokenName": "Linear-API-Token",
-                "connectedSiteSingular": "{{count}} Site verbunden",
-                "connectedSitePlural": "{{count}} Sites verbunden",
+                "connectedSiteSingular": "{{count}} Website verbunden",
+                "connectedSitePlural": "{{count}} Websites verbunden",
                 "connectedWorkspaceSingular": "{{count}} Arbeitsbereich verbunden",
                 "connectedWorkspacePlural": "{{count}} Arbeitsbereiche verbunden"
               }
@@ -14801,7 +14801,7 @@
           "windows": "Windows",
           "wsl": "WSL",
           "selectDistro": "Distribution auswählen",
-          "runtimeChangeHelp": "Gilt für neue Terminals, Agentenprüfungen und Skill-Erkennung. Bestehende Terminals behalten ihre Laufzeit.",
+          "runtimeChangeHelp": "Gilt für neue Terminals, Agentenprüfungen und Skill-Erkennung. Bestehende Terminals behalten ihre Laufzeitumgebung.",
           "wslUnavailable": "WSL ist nicht verfügbar. Dieses Projekt auf Windows umstellen oder WSL reparieren.",
           "distroMissing": "{{value0}} ist nicht in WSL installiert. Eine installierte Distribution auswählen oder dieses Projekt auf Windows umstellen.",
           "distroRequired": "Eine WSL-Distribution auswählen oder dieses Projekt auf Windows umstellen.",
@@ -14959,7 +14959,7 @@
           "provisioning": "Wird bereitgestellt",
           "untrackedRuntimeHint": "Orca hat die Details dieser VM nie erhalten. Die Bereinigung führt destroy nur mit der Instanz-ID {{instanceId}} aus; schlägt das fehl, lösche die VM bei deinem Anbieter und entferne sie dann aus dieser Liste.",
           "removeFromList": "Aus Liste entfernen",
-          "removeFromListFailed": "Die Cloud-VM-Laufzeit konnte nicht aus der Liste entfernt werden."
+          "removeFromListFailed": "Die Cloud-VM-Laufzeitumgebung konnte nicht aus der Liste entfernt werden."
         },
         "ephemeralVms": {
           "search": {
@@ -15047,7 +15047,7 @@
           "3325d996cb": "Nutzung aktualisieren",
           "a8f3e2c1b4": "Wöchentliche Credits",
           "b7e2d9f0a3": "Derselbe wöchentliche Credit-Verbrauch in % wie in der Ansicht grok /usage im Terminal.",
-          "c6d1a8f4e2": "Wird {{when}} zurückgesetzt",
+          "c6d1a8f4e2": "Zurücksetzung: {{when}}",
           "e6dadc1e2b": "Monatliche Nutzung",
           "75e396bf42": "Enthaltene monatliche Nutzung für Grok-Konten mit einheitlicher Abrechnung.",
           "b36fa2c908": "Angemeldet. Orca liest die auf dem Datenträger gespeicherte Sitzung von Grok CLI.",
@@ -15083,7 +15083,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Smartphone koppeln",
-          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile unter „Pair Desktop“ scannen.",
+          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile unter „Computer koppeln“ scannen.",
           "step1Title": "Verbindung",
           "step2Title": "Adresse dieses Computers",
           "step2LocalDescription": "Das Smartphone muss diese Adresse über Tailscale oder WLAN erreichen können.",
@@ -15142,7 +15142,7 @@
           "retry": "Erneut versuchen",
           "update": "Server aktualisieren",
           "description": "Gekoppelte Server prüfen und unterstützte Installationen über diesen Orca-Client aktualisieren.",
-          "restartWarning": "Bei der Aktualisierung werden diese Server neu gestartet. Die Verbindungen von {{value0}} und {{value1}} können kurzzeitig unterbrochen werden.",
+          "restartWarning": "Bei der Aktualisierung werden diese Server neu gestartet. {{value0}} und {{value1}} können kurzzeitig die Verbindung verlieren.",
           "checking": "Gekoppelte Server werden geprüft…",
           "empty": "Keine gekoppelten entfernten Orca-Server.",
           "updateAll": "Alle aktualisieren ({{value0}})",
@@ -15302,7 +15302,7 @@
           "resolvedDefaultBranch": "Kein Versions-Tag gefunden, daher wird der neueste Commit {{value0}} installiert."
         },
         "PluginKeybindingConsentPreview": {
-          "worktree": "Wird nur ausgeführt, wenn ein Arbeitsbereich aktiv ist."
+          "worktree": "Nur in einem Arbeitsbereich"
         },
         "PluginMarketplaceBrowser": {
           "loadFailed": "Marktplatz-Plugins konnten nicht geladen werden.",
@@ -15374,16 +15374,16 @@
           "settingsUpdateFailed": "Plugin-Einstellungen konnten nicht gespeichert werden.",
           "install": "Plugin installieren",
           "title": "Plugins",
-          "description": "Orca-Plugins installieren und verwalten. Plugins laufen auf diesem Computer, auch für SSH-Arbeitsbereiche.",
+          "description": "Designs, Sprachen, Befehle und mehr.",
           "logsFailed": "Plugin-Protokolle konnten nicht geladen werden.",
-          "rollbackFailed": "Dieses Plugin konnte nicht zurückgesetzt werden. Möglicherweise ist keine vorherige unveränderliche Version verfügbar.",
+          "rollbackFailed": "Dieses Plugin konnte nicht zurückgesetzt werden.",
           "fileTypeSuggestionsLabel": "Plugins für unbekannte Dateien vorschlagen",
           "restartFailed": "{{value0}} konnte nicht neu gestartet werden."
         },
         "PluginSettingsRow": {
           "loadingLogs": "Protokolle werden geladen…",
-          "noLogs": "Keine Protokollzeilen aufgezeichnet.",
-          "logCount": "Letzte {{value0}} von bis zu 200 gespeicherten Zeilen",
+          "noLogs": "Noch keine Protokolle",
+          "logCount": "Letzte Zeilen ({{value0}})",
           "bundled": "Mitgeliefert",
           "killListMessage": "Die Sicherheitsliste von Orca hat dieses Plugin deaktiviert: {{value0}}",
           "moreActions": "Weitere Aktionen für {{value0}}",
@@ -15498,10 +15498,10 @@
           "destination": "Link-Ziel",
           "loopbackTitle": "Dieser Link verweist auf dieses Gerät zurück",
           "loopbackDescription": "Er verwendet {{endpoint}}. Diese Adresse verweist auf das Gerät zurück, das den Link öffnet, und nicht auf den anderen Computer, der ihn erstellt hat.",
-          "identityMismatch": "Der erreichte Orca-Host stimmt nicht mit diesem Zugangslink überein",
-          "identityMismatchHelp": "Orca hat {{endpoint}} erreicht, aber dieser Host stimmt nicht mit diesem Link überein. Auf dem anderen Host einen neuen Link generieren.",
-          "invalidLink": "Dieser Zugangslink ist nicht mehr gültig",
-          "invalidLinkHelp": "Auf dem anderen Host einen neuen Zugangslink generieren und erneut versuchen.",
+          "identityMismatch": "Dieser Zugriffslink gehört nicht zum erreichten Orca-Host",
+          "identityMismatchHelp": "Orca hat {{endpoint}} erreicht, aber dieser Link gehört nicht zu diesem Host. Erstelle auf dem anderen Host einen neuen Link.",
+          "invalidLink": "Dieser Zugriffslink ist nicht mehr gültig",
+          "invalidLinkHelp": "Erstelle auf dem anderen Host einen neuen Zugriffslink und versuche es erneut.",
           "incompatible": "Die Orca-Versionen sind nicht kompatibel",
           "incompatibleHelp": "Orca auf diesem Gerät und dem anderen Host aktualisieren und anschließend erneut versuchen.",
           "interrupted": "Verbindung unterbrochen",
@@ -15515,7 +15515,7 @@
           "differentServer": "Dieser Link ist für einen anderen Server",
           "differentServerHelp": "Dieser Kopplungslink ist für einen anderen Server. Den Link auf dem Server erstellen, der erneut gekoppelt werden soll.",
           "loopbackRecoveryTunnel": "Auf dem anderen Computer „Diesen Computer freigeben“ öffnen und einen Link für „Anderes Gerät“ mit dessen Tailscale- oder LAN-Adresse erstellen. Bei Zugriff über einen SSH-Tunnel die folgende Option aktivieren.",
-          "sshTunnelReach": "Diese Adresse über einen SSH-Tunnel erreichen",
+          "sshTunnelReach": "Ich erreiche diese Adresse über einen SSH-Tunnel",
           "addServerWithTunnel": "Per Tunnel hinzufügen",
           "addServer": "Server hinzufügen",
           "nameLabel": "Name",
@@ -15847,13 +15847,13 @@
           "usageTitle": "Tarifnutzung",
           "usageDescription": "Cursor rechnet zwei Kontingente ab, die mit dem Abrechnungszeitraum zurückgesetzt werden, sowie bedarfsabhängige Kosten, sobald sie aufgebraucht sind.",
           "planTotal": "Tarif",
-          "resets": "Wird {{when}} zurückgesetzt",
+          "resets": "Zurücksetzung: {{when}}",
           "usageLabel": "Nutzung",
           "noAllowance": "Cursor hat für dieses Konto kein Nutzungskontingent gemeldet.",
           "staleUsage": "Letzte bekannte Nutzung – die letzte Aktualisierung ist fehlgeschlagen: {{reason}}"
         },
         "UnsealedCredentialNotice": {
-          "body": "{{credential}} wird unverschlüsselt gespeichert – auf diesem System steht Orca kein nutzbarer Betriebssystem-Schlüsselbund zur Verfügung. Wer den Datenträger oder eine Sicherung davon lesen kann, kann auch die Zugangsdaten lesen. gnome-keyring oder kwallet installieren und entsperren, dann die Zugangsdaten erneut speichern, um sie zu verschlüsseln."
+          "body": "Unverschlüsselt gespeichert: {{credential}} – auf diesem System steht Orca kein nutzbarer Betriebssystem-Schlüsselbund zur Verfügung. Wer den Datenträger oder eine Sicherung davon lesen kann, kann auch die Zugangsdaten lesen. gnome-keyring oder kwallet installieren und entsperren, dann die Zugangsdaten erneut speichern, um sie zu verschlüsseln."
         },
         "sshManagedHostRemove": {
           "descriptionServerHost": "Orca läuft auf {{label}}. Unter „Entfernte Orca-Server“ das Menü ⋯ von {{label}} öffnen und „Stoppen…“ wählen, um Orca vom Host zu entfernen, oder „Vergessen…“, wenn der Host nicht mehr vorhanden ist. Danach lässt sich dieser SSH-Host entfernen.",
@@ -15937,7 +15937,7 @@
             "terminals": "Auf diesem Host laufen noch Terminals ({{count}}). Diese zuerst schließen.",
             "portForwards": "Gespeicherte Portweiterleitungen verbleiben beim SSH-Host.",
             "dependents": "Noch nicht verschiebbare Zustandsdaten: {{kinds}}.",
-            "unverifiable": "Orca konnte die gespeicherten {{sources}} nicht lesen und daher nicht feststellen, was verschoben würde."
+            "unverifiable": "Orca konnte gespeicherte Daten nicht lesen ({{sources}}) und daher nicht feststellen, was verschoben würde."
           },
           "kind": {
             "portForward": "Portweiterleitungen",
@@ -16434,7 +16434,7 @@
             "shortcut": "Tastenkürzel"
           },
           "helpLabel": "Über das Claude-Plugin",
-          "helpTooltip": "Orca lädt ein lokales Plugin in neuen Claude-CLI-Terminals und fügt ein Tastenkürzel hinzu. Erfordert Claude 2.1.300+ und Agenten-Status-Hooks. Gelöschte Tastenkürzel bleiben gelöscht.",
+          "helpTooltip": "Orca lädt ein lokales Plugin in neuen Claude-CLI-Terminals und fügt ein Tastenkürzel hinzu. Erfordert Claude 2.1.300+ und Agentenstatus-Hooks. Gelöschte Tastenkürzel bleiben gelöscht.",
           "policyTitle": "Automatisch übersprungen.",
           "policyBody": "Die Claude-Richtlinie deiner Organisation blockiert Plugins, daher startet Claude CLI normal ohne das Plugin."
         },
@@ -19053,7 +19053,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
-          "openAppAndScan": "Orca Mobile öffnen, auf <strong>Desktop koppeln</strong> tippen und den Code scannen."
+          "openAppAndScan": "Orca Mobile öffnen, auf <strong>Computer koppeln</strong> tippen und den Code scannen."
         },
         "MobilePage": {
           "e17393c6a3": "Smartphone-Vorschau",
@@ -19100,7 +19100,7 @@
             "005afbad3d": "jetzt",
             "04a94cadee": "40 Worktrees · 5 aktiv",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "Desktop koppeln",
+            "aefd110ea5": "Computer koppeln",
             "d08ee9c466": "Neuer Arbeitsbereich",
             "aa44b4a6b2": "Deine Issues und Reviews durchsuchen",
             "eda5c8d01b": "Automatisierungen",
@@ -23938,7 +23938,7 @@
         "stop": "Stoppen",
         "stopTask": "{{value0}} stoppen",
         "agent": "Hintergrundagent",
-        "workflow": "Arbeitsablauf im Hintergrund",
+        "workflow": "Workflow im Hintergrund",
         "command": "Befehl im Hintergrund",
         "monitor": "Hintergrundüberwachung",
         "task": "Hintergrundaufgabe",
@@ -25256,7 +25256,7 @@
         "worker": "Worker",
         "agent": "Unteragent",
         "command": "Befehl",
-        "workflow": "Arbeitsablauf",
+        "workflow": "Workflow",
         "monitor": "Überwachung",
         "task": "Aufgabe",
         "workerCount_one": "{{count}} Worker",
@@ -26647,7 +26647,7 @@
           "paused": "Die automatische Bereinigung ist für {{name}} pausiert.",
           "followingGlobal": "Globale Regeln gelten: {{rules}}.",
           "title": "Bereinigung von Arbeitsbereichen",
-          "description": "Regeln nur für {{name}}. „Globale Einstellung verwenden“ folgt Einstellungen / Bereinigung von Arbeitsbereichen.",
+          "description": "Regeln nur für {{name}}. Mit „Globale Einstellung verwenden“ gelten die Regeln unter „Einstellungen / Arbeitsbereiche und Eingabe / Bereinigung von Arbeitsbereichen“.",
           "useGlobal": "Globale Einstellung verwenden",
           "off": "Aus",
           "custom": "Benutzerdefiniert",
@@ -28832,7 +28832,7 @@
       "signInHint": "Starte vibe und melde dich an oder setze MISTRAL_API_KEY auf dem Host. Aktualisiere dann die Nutzung.",
       "refresh": "Nutzung aktualisieren",
       "monthlyTitle": "Verbrauchtes Monatsbudget",
-      "resets": "Zurücksetzung {{when}}",
+      "resets": "Zurücksetzung: {{when}}",
       "searchTitle": "Nutzung von Mistral Vibe",
       "searchDescription": "Monatliches Vibe Code-Budget über die Anmeldung der vibe-CLI oder MISTRAL_API_KEY.",
       "source": {
@@ -32098,15 +32098,15 @@
       "bug-intake": {
         "name": "Fehlerberichte",
         "line": "Erfasst Fehlerberichte aus Slack als Issues mit Schritten zum Nachstellen, damit du ihren Status verfolgen kannst.",
-        "firstChat": "Liest den ausgewählten Kanal und entwirft für jede neue Fehlermeldung ein Issue. Legt Issues erst mit deiner Freigabe an.",
-        "watches": "Slack-Kanal für Fehlermeldungen",
-        "does": "Entwirft pro Fehlermeldung ein Linear-Issue mit Schritten zum Nachstellen. Legt es nach deiner Freigabe an.",
+        "firstChat": "Liest den ausgewählten Kanal und entwirft für jeden neuen Fehlerbericht ein Issue. Legt Issues erst mit deiner Freigabe an.",
+        "watches": "Slack-Kanal für Fehlerberichte",
+        "does": "Entwirft pro Fehlerbericht ein Linear-Issue mit Schritten zum Nachstellen. Legt es nach deiner Freigabe an.",
         "reports": "Hier, wenn ein Fehler gemeldet wird",
         "example1": "Entwurf: „Terminal friert nach dem Ruhezustand unter macOS 27 ein“, mit den Schritten aus dem Thread.",
         "example2": "Mögliches Duplikat von ORC-702.",
         "events": {
           "bug-posted": {
-            "trigger": "Wenn jemand in deinem Kanal für Fehlermeldungen schreibt",
+            "trigger": "Wenn jemand in deinem Kanal für Fehlerberichte schreibt",
             "action": "Issue entwerfen"
           }
         }
@@ -32623,7 +32623,7 @@
       "deleteDescription": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
       "rename": "Umbenennen",
-      "resume": "Bot reaktivieren",
+      "resume": "Bot fortsetzen",
       "pause": "Bot pausieren",
       "copyPath": "Pfad kopieren",
       "markRead": "Als gelesen markieren",
@@ -33419,7 +33419,7 @@
         "linearMentioned": "Wenn du in Linear erwähnt wirst",
         "linearIssueCreated": "Wenn ein Linear-Issue erstellt wird",
         "linearIssueMoved": "Wenn ein Linear-Issue verschoben wird",
-        "webhookCall": "Wenn sein Webhook aufgerufen wird",
+        "webhookCall": "Wenn der Webhook aufgerufen wird",
         "gmailNewEmail": "Bei einer neuen E-Mail",
         "calendarStartingSoon": "Bevor ein Meeting beginnt"
       },
@@ -33677,7 +33677,7 @@
       "resultsToThread": "Ergebnisse an den Thread des Ereignisses",
       "resultsNowhere": "Ergebnisse werden nicht gesendet",
       "resultsToPlace": "Ergebnisse an {{place}}",
-      "hostOffline": "Der Computer von {{bot}} ist offline",
+      "hostOffline": "Der Computer, auf dem {{bot}} läuft, ist offline",
       "hostNeedsUpdate": "Dein Orca braucht ein Update, bevor {{bot}} das kann.",
       "errors": {
         "notFound": "Dieser Webhook wurde gelöscht.",
@@ -33754,7 +33754,7 @@
       "lookNow": "Jetzt umsehen",
       "start": "Starten",
       "dismiss": "Ausblenden",
-      "hostOffline": "Der Computer von {{bot}} ist offline",
+      "hostOffline": "Der Computer, auf dem {{bot}} läuft, ist offline",
       "title": "Vorschläge",
       "lookNowRunning": "Sieht sich bereits um.",
       "lookNowPaused": "Schalte den Bot ein, damit er sich umsieht.",
@@ -34182,7 +34182,7 @@
       "planLimitDetail": "Composio stoppt Aufrufe bis zum nächsten Monat oder bis du den Tarif wechselst.",
       "byHand": {
         "copy": "Kopiere die Adresse von {{bot}}.",
-        "paste": "Öffne in Composio die Einstellungen deines Projekts, dann Webhooks, und füge sie dort ein.",
+        "paste": "Öffne in Composio die Einstellungen deines Projekts, dann „Webhooks“, und füge die Adresse dort ein.",
         "open": "Composio öffnen",
         "done": "Fertig",
         "doneNote": "Orca aktiviert dann {{trigger}} und speichert das Signatur-Secret von Composio."
@@ -35595,8 +35595,8 @@
     "workspaceStartupFailed": "{{agent}} konnte nicht gestartet werden. Überprüfe die Argumente in dieser Einrichtung und versuche es erneut.",
     "sameAsTextDefault": "Wie Standard · {{value0}}",
     "effortDefault": "Standard",
-    "chatChoicesNote": "Modell- oder Effort-Auswahlen für {{agent}} ohne CLI-Flag gelten für Chats.",
-    "composedChoicesNote": "Effort- und Geschwindigkeitsauswahlen für {{agent}} sind im Modellargument enthalten.",
+    "chatChoicesNote": "Gibt es für das Modell oder den Denkaufwand von {{agent}} kein CLI-Flag, gilt die Auswahl für Chats.",
+    "composedChoicesNote": "Denkaufwand und Geschwindigkeit für {{agent}} sind im Modellargument enthalten.",
     "catalogLoadFailed": "Die Modelle für {{agent}} konnten nicht geladen werden.",
     "catalogLoading": "Modelle werden geladen…",
     "catalogSignInToLoad": "Melde dich bei {{agent}} an, um die Modelle zu laden.",
@@ -36246,8 +36246,8 @@
     "setup": {
       "matchesChanged": "Passende Arbeitsbereiche haben sich geändert. Prüfe die aktualisierte Liste und wende sie erneut an.",
       "nothingDeleted": "Jetzt wird nichts gelöscht",
-      "settingsHint": "Du kannst dies jederzeit unter <settingsLink>Einstellungen > Arbeitsbereich-Bereinigung</settingsLink> ändern.",
-      "title": "Automatische Arbeitsbereich-Bereinigung",
+      "settingsHint": "Du kannst dies jederzeit unter <settingsLink>Einstellungen > Arbeitsbereiche und Eingabe > Bereinigung von Arbeitsbereichen</settingsLink> ändern.",
+      "title": "Automatische Bereinigung von Arbeitsbereichen",
       "changeRules": "Regeln ändern",
       "deleted_one": "{{count}} Arbeitsbereich gelöscht",
       "deleted_other": "{{count}} Arbeitsbereiche gelöscht",
@@ -36266,7 +36266,7 @@
       "notSavedDescription": "Es wurde nichts gelöscht und deine Regeln wurden nicht geändert.",
       "notSavedTitle": "Automatische Bereinigung konnte nicht aktiviert werden",
       "partialError": "{{summary}}. Deine Regeln sind aktiv und der nächste Durchlauf versucht es mit dem Rest erneut.",
-      "unknownDescription": "Prüfe unter „Einstellungen > Arbeitsbereich-Bereinigung“, was gelöscht wurde.",
+      "unknownDescription": "Prüfe unter „Einstellungen > Arbeitsbereiche und Eingabe > Bereinigung von Arbeitsbereichen“, was gelöscht wurde.",
       "unknownTitle": "Bereinigung läuft möglicherweise noch"
     }
   },
