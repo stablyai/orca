@@ -130,21 +130,6 @@ function isCopilotToolHookDuringBlock(
   )
 }
 
-/** Claude Code's own Stop fires before its user Stop hooks finish, and a hook can still block the turn; the program's live working report outranks that lead. */
-function isClaudeStopDuringWorkingTurn(
-  previous: EnrichedAgentHookEventPayload,
-  { payload, hookEventName }: AgentHookEventPayload,
-  facet: ProgramStatusFacet | undefined
-): boolean {
-  return (
-    hookEventName === 'Stop' &&
-    payload.agentType === 'claude' &&
-    previous.payload.agentType === 'claude' &&
-    previous.payload.state === 'working' &&
-    facet?.state === 'working'
-  )
-}
-
 /** A Copilot subagent's Stop is not the pane's while the program reports its own turn still open. */
 function isCopilotSubagentStopDuringTurn(
   previous: EnrichedAgentHookEventPayload,
@@ -172,9 +157,6 @@ export function programBlockKeptByHook(
 ): ParsedAgentStatusPayload | undefined {
   const { payload, hookEventName } = event
   if (isCopilotSubagentStopDuringTurn(previous, event, facet)) {
-    return previous.payload
-  }
-  if (isClaudeStopDuringWorkingTurn(previous, event, facet)) {
     return previous.payload
   }
   if (

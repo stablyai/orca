@@ -74,10 +74,9 @@ export function payloadForRow(
     return { ...payload, agentType: 'opencode2' }
   }
   // Copilot's reports name no prompt or tool, so a row they take over mid-turn keeps the hooks'.
-  // Claude's the same: a live report that takes over a hook row (Stop while hooks run) keeps its prompt.
   if (
-    (payload.agentType === 'copilot' || payload.agentType === 'claude') &&
-    previous?.payload.agentType === payload.agentType &&
+    payload.agentType === 'copilot' &&
+    previous?.payload.agentType === 'copilot' &&
     previous.payload.state !== 'done'
   ) {
     const { prompt, toolName, toolInput } = previous.payload
