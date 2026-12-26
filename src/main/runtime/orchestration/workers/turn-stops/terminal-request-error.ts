@@ -5,7 +5,6 @@ import {
   providerDiagnostic
 } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { claudeStopFailureAuthKind } from '../../../../claude/structured/journal/claude-auth-error-classification'
 import { claudeStopFailureFact } from '../../../../claude/structured/journal/claude-usage-limits'
 import type {
   AutomaticSwitchProvider,
@@ -27,9 +26,6 @@ export function terminalRequestError(
   options?: { adapterLimit?: TerminalAdapterLimitMatch | null; reasonText?: string }
 ): WorkerRequestError | null {
   const adapterLimit = options?.adapterLimit
-  const claude = !adapterLimit && row.agentType === 'claude'
-  const denied =
-    claude && claudeStopFailureAuthKind(row.mainAgent?.failure) === 'conversationDenied'
   // A time-only reset is read against when the turn stopped: a pane restored later keeps that day.
   const fact = adapterLimit
     ? agentSessionFailureFact('usageLimitReached', {
@@ -38,11 +34,9 @@ export function terminalRequestError(
         }),
         detail: providerDiagnostic(row.mainAgent?.failure?.message ?? '', 'person')
       })
-    : denied
-      ? agentSessionFailureFact('providerResponseFailed')
-      : row.agentType === 'claude'
-        ? claudeStopFailureFact(row.mainAgent?.failure, row.mainAgent?.stateStartedAt ?? Date.now())
-        : null
+    : row.agentType === 'claude'
+      ? claudeStopFailureFact(row.mainAgent?.failure, row.mainAgent?.stateStartedAt ?? Date.now())
+      : null
   if (!fact) {
     return null
   }
@@ -52,8 +46,7 @@ export function terminalRequestError(
     ...(provider === 'claude' || provider === 'codex' ? { provider } : {}),
     surface: 'row'
   })
-  const summary = denied ? 'Claude refused this conversation on this account.' : words.text
-  const error = failureRequestError(summary, fact)
+  const error = failureRequestError(words.text, fact)
   const text = `${redactFailure(error.text)}${options?.reasonText ? ` ${options.reasonText}` : ''}`
   const detail = error.detail && redactFailure(error.detail)
   const resetsAt = fact.kind === 'usageLimitReached' ? fact.usageLimit?.resetsAt : undefined

@@ -180,6 +180,7 @@ export async function continueLimitedTerminal(
     now: number
     deadline: number
     stateStartedAt: () => number
+    firstTurnAt: () => number | undefined
     canContinue: () => boolean
   }
 ): Promise<TerminalLimitSwitchOutcome> {
@@ -276,6 +277,7 @@ export async function continueLimitedTerminal(
     isCurrent,
     canContinue
   })
+  const hop = switched.value && !('reasons' in switched.value) ? (switched.value.hop ?? 0) : 0
   maybeRememberTerminalOnward(
     args.pendingOnwardByPane,
     paneKey,
@@ -285,9 +287,14 @@ export async function continueLimitedTerminal(
     account,
     originalCut,
     outcome,
-    deps.readHookRow(paneKey)?.stateStartedAt,
-    args.stateStartedAt(),
-    originalId
+    {
+      latest: deps.readHookRow(paneKey),
+      startStamp: args.stateStartedAt(),
+      originalId,
+      hop,
+      firstTurnAt: args.firstTurnAt(),
+      originalEnd: row.turnEndedAt
+    }
   )
   trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
   return outcome

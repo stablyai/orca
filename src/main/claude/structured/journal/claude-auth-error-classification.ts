@@ -156,23 +156,51 @@ export function claudeAuthFailureKind(
   return 'notSignedIn'
 }
 
-export function claudeStopFailureAuthKind(
+export type ClaudeTerminalAuthRefusalReason =
+  | 'upstream_error'
+  | 'request_refused'
+  | 'auth_unconfirmed'
+
+const CLAUDE_TERMINAL_SIGN_OUT_LOCAL = new Set([
+  'not logged in · please run /login',
+  'login expired · please run /login',
+  'oauth token revoked · please run /login',
+  'login reached its time limit · please run /login'
+])
+
+const CLAUDE_TERMINAL_SIGN_OUT_API = new Set([
+  'api error: 401 invalid authentication credentials',
+  'api error: 401 oauth token has expired',
+  'api error: 403 oauth token has been revoked',
+  'api error: 403 oauth access token has been revoked',
+  'api error: 403 account is no longer a member of the organization',
+  'api error: 403 account is no longer a member of the organization associated with this token',
+  'api error: 403 this organization has been disabled'
+])
+
+const CLAUDE_TERMINAL_POLICY_DENIAL =
+  /^your organization has disabled api key authentication(?:\s·\s|$)/
+
+export function classifyClaudeTerminalAuthFailure(
   failure: AgentTurnFailure | undefined
-): 'notSignedIn' | 'conversationDenied' | null {
+): 'signedOut' | ClaudeTerminalAuthRefusalReason | null {
   if (failure?.error !== 'authentication_failed') {
     return null
   }
-  const text = failure.message ?? ''
-  if (claudeMessageHttpStatus({}, text) !== 403) {
-    return 'notSignedIn'
+  const raw = failure.message ?? ''
+  const norm = raw.trim().replace(/\s+/g, ' ').replace(/\.$/, '').toLowerCase()
+  if (
+    CLAUDE_TERMINAL_SIGN_OUT_LOCAL.has(norm) ||
+    CLAUDE_TERMINAL_SIGN_OUT_API.has(norm.replace(/^please run \/login · /, ''))
+  ) {
+    return 'signedOut'
   }
-  // Older clients add /login advice even when the login is valid.
-  const ownership =
-    /\b(?:conversation|session) (?:belongs to|(?:is )?from|was started with) (?:another|a different) (?:organization|account)\b/i
-  const signOut =
-    /\b(?:expired|revoked|disabled|signed out|not (?:logged|signed) in|no longer a member|login reached its time limit|invalid (?:api key|token|(?:authentication )?credentials)|failed to authenticate)\b/i
-  const message = text.replace(/\s+/g, ' ')
-  return ownership.test(message) && !signOut.test(message) ? 'conversationDenied' : 'notSignedIn'
+  if (isUpstreamNonAuthErrorText(raw)) {
+    return 'upstream_error'
+  }
+  return claudeMessageHttpStatus({}, raw) === 403 || CLAUDE_TERMINAL_POLICY_DENIAL.test(norm)
+    ? 'request_refused'
+    : 'auth_unconfirmed'
 }
 
 export function claudeAssistantText(message: Record<string, unknown>): string {

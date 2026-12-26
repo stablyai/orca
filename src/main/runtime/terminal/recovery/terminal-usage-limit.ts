@@ -8,6 +8,10 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
+  consumeTerminalOnwardResult,
+  noteClaudeWorkingTurnStart
+} from './claude-terminal-onward-gate'
+import {
   classifyTerminalAdapterLimit,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
@@ -57,12 +61,18 @@ export class TerminalUsageLimit {
       (change.kind === 'moved' && change.to === 'working') ||
       (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
     const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
-    if (previousStop) {
-      const row = this.deps.readHookRow(change.paneKey)
+    if (beganWorking) {
+      const row = noteClaudeWorkingTurnStart(
+        change,
+        this.pendingOnwardByPane,
+        previousStop,
+        this.deps.readHookRow
+      )
       if (
-        !row ||
-        (!previousStop.resolvedAccount &&
-          outcomes.terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt)
+        previousStop &&
+        (!row ||
+          (!previousStop.resolvedAccount &&
+            outcomes.terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt))
       ) {
         previousStop.superseded = true
         previousStop.unhydrated = undefined
@@ -119,11 +129,22 @@ export class TerminalUsageLimit {
     if (isRestored && limit?.cause === 'prediction-denied') {
       return
     }
-    const onward = retry
-      ? (retry.onward ?? null)
-      : isTurnEnd
-        ? takeTerminalOnward(this.pendingOnwardByPane, change.paneKey, eligibleRow, adapter, limit)
-        : null
+    const onward = consumeTerminalOnwardResult(
+      retry
+        ? (retry.onward ?? null)
+        : isTurnEnd
+          ? takeTerminalOnward(
+              this.pendingOnwardByPane,
+              change.paneKey,
+              eligibleRow,
+              adapter,
+              limit
+            )
+          : null
+    )
+    if (onward === 'refused') {
+      return
+    }
     if (!onward) {
       noteLocalTerminalLimit(
         this.limitReached,
@@ -271,6 +292,7 @@ export class TerminalUsageLimit {
       onwardAccount: onwardAccount ?? undefined,
       turnEndedAt: entry.turnEndedAt,
       stateStartedAt: () => entry.stateStartedAt,
+      firstTurnAt: () => entry.firstTurnAt,
       deps: this.deps,
       now,
       deadline,

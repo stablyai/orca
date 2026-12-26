@@ -1,6 +1,12 @@
+import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import { GOOD_PANE, PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
+import type { Store } from '../../../persistence/loading-store/store'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -8,6 +14,8 @@ import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
+import { validate } from '../../../telemetry/validator'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import { TerminalWorkerTurnStops } from '../../orchestration/workers/turn-stops/terminal-worker-turn-stops'
@@ -15,6 +23,13 @@ import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { createClaudeAutomaticTerminalAdapter } from '../../session-lifecycle/projection/automatic-terminal-adapters'
 import { AgentTerminalLaunches } from '../launch/agent-terminal-launches'
+import {
+  createClaudeHookGate,
+  flushMicrotasks,
+  makeMoverTestDouble,
+  makeOnwardTestAdapter,
+  type AccountPane
+} from './terminal-usage-limit-gate.test-fixture'
 import {
   makeMockRuntime,
   makePty,
@@ -25,6 +40,36 @@ import {
   PTY_ID
 } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
+
+type CapturedTelemetry = { event: string; properties: Record<string, unknown> }
+const { capturedTelemetry } = vi.hoisted(() => {
+  Object.assign(globalThis, {
+    ORCA_BUILD_IDENTITY: 'stable',
+    ORCA_POSTHOG_WRITE_KEY: 'phc_test_key'
+  })
+  const captured: CapturedTelemetry[] = []
+  return { capturedTelemetry: captured }
+})
+
+vi.mock('../../../../shared/app-lifecycle/app-environment', () => ({
+  getAppEnvironment: () => ({
+    getVersion: () => '1.5.0',
+    isPackaged: () => false,
+    getPath: tmpdir
+  }),
+  hasAppEnvironment: () => true
+}))
+vi.mock('posthog-node', () => ({
+  PostHog: class {
+    optedOut = false
+    capture = (msg: CapturedTelemetry) => void capturedTelemetry.push(msg)
+    optIn = () => Promise.resolve()
+    optOut = () => Promise.resolve()
+    on = () => () => {}
+    flush = () => Promise.resolve()
+    shutdown = () => Promise.resolve()
+  }
+}))
 
 function makeClaudeHarness(options?: {
   row?: AgentStatusIpcPayload | null
@@ -312,5 +357,330 @@ describe('TerminalUsageLimit', () => {
     })
     expect(manualFloor.switchSpy).not.toHaveBeenCalled()
     expect(manualFloor.restarted).toEqual([])
+  })
+})
+
+const REFUSED_ORG = 'API Error: 403 This conversation belongs to another organization.'
+const LOGIN_EXPIRED = 'Login expired · Please run /login'
+
+async function withTelemetryCapture(
+  optedIn: boolean,
+  run: (continued: () => CapturedTelemetry[]) => Promise<void>
+): Promise<void> {
+  for (const k of ['DO_NOT_TRACK', 'ORCA_TELEMETRY_DISABLED', 'CI', 'GITHUB_ACTIONS']) {
+    vi.stubEnv(k, undefined)
+  }
+  capturedTelemetry.length = 0
+  const defaults = getDefaultSettings('/tmp')
+  let settings: GlobalSettings = {
+    ...defaults,
+    telemetry: {
+      ...defaults.telemetry,
+      installId: '11111111-1111-4111-8111-111111111111',
+      optedIn,
+      existedBeforeTelemetryRelease: false
+    }
+  }
+  const storeObj = {
+    getSettings: () => settings,
+    updateSettings: (p: Partial<GlobalSettings>) => void (settings = { ...settings, ...p }),
+    getActivityBarPosition: () => 'left' as const
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal Store test double for telemetry capture
+  const store = storeObj as unknown as Store
+  const starts: (() => void)[] = []
+  initTelemetry(store, (fn) => (starts.push(fn), () => {}))
+  starts[0]?.()
+  await flushMicrotasks()
+  try {
+    await run(() =>
+      capturedTelemetry.filter((e) => e.event === 'automatic_account_switch_continued')
+    )
+  } finally {
+    await shutdownTelemetry()
+    vi.unstubAllEnvs()
+  }
+}
+
+describe('TerminalUsageLimit Claude refusal and onward gate', () => {
+  it('continues on C once for proved sign-out after resume/prompt before acceptance and ignores late old stops', async () => {
+    await withTelemetryCapture(true, async (events) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE, 0)
+        await g.stopAuth(PANE, LOGIN_EXPIRED, {
+          oldProcess: true,
+          promptId: '11111111-1111-4111-8111-111111111111'
+        })
+        expect(g.moves).toEqual(['1:acc-b'])
+        await g.stopAuth(PANE, LOGIN_EXPIRED)
+        expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+        expect(g.switches).toEqual([
+          { paneKey: PANE, onward: false, hop: 0 },
+          { paneKey: PANE, onward: true, hop: 1 }
+        ])
+        await g.followupAndAccept(PANE, 1)
+        await g.stopAuth(PANE, REFUSED_ORG)
+        await g.stopAuth(PANE, REFUSED_ORG)
+        expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+        const failed = events().filter((e) => e.properties.result === 'failed_other')
+        expect(failed).toHaveLength(1)
+        expect(failed[0]!.properties).toMatchObject({
+          provider: 'claude',
+          surface: 'terminal',
+          hop: 1,
+          result: 'failed_other',
+          reason: 'request_refused'
+        })
+        expect(failed[0]!.properties.recover_ms_bucket).toBeUndefined()
+      } finally {
+        g.cleanup()
+      }
+    })
+  })
+
+  it('keeps B on refusal, emits one strict telemetry event (none on opt-out), and reports worker once', async () => {
+    const cases: [string, 'request_refused' | 'upstream_error' | 'auth_unconfirmed'][] = [
+      [`Please run /login · ${REFUSED_ORG}`, 'request_refused'],
+      ['API Error: 403 Just a moment', 'request_refused'],
+      [
+        'Your organization has disabled API key authentication · Run /login to sign in with your claude.ai account',
+        'request_refused'
+      ],
+      ['API Error: 403 <!DOCTYPE html><html>Just a moment</html>', 'upstream_error'],
+      ['Invalid API key · Fix external API key', 'auth_unconfirmed']
+    ]
+    for (const [idx, [message, expectedReason]] of cases.entries()) {
+      await withTelemetryCapture(true, async (events) => {
+        const g = await createClaudeHookGate()
+        const db = idx === 0 ? new OrchestrationDb(':memory:') : null
+        try {
+          await g.triggerQuotaOnA(PANE)
+          let runId = ''
+          if (db) {
+            const run = db.runs.createRun({
+              objective: 'verify refusal report',
+              coordinatorHandle: 'coordinator',
+              coordinatorPaneKey: 'coordinator-tab:coordinator-leaf'
+            })
+            runId = run.id
+            const task = db.tasks.createTask({ spec: 'run work', runId })
+            const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+              creator: { kind: 'system' },
+              maxDepth: 10,
+              taskId: task.id,
+              startOptions: { topology: 'current', agent: 'claude' }
+            })
+            const handle = () => g.panes.get(PANE)!.pty.ptyId
+            db.workerAuthority.prepareStartingWorkerAuthority({
+              dispatchId: dispatch.id,
+              handle: handle(),
+              paneKey: PANE,
+              processIncarnation: `inc:${handle()}`,
+              worktreeId: 'wt-1',
+              terminalOwnership: 'created',
+              effects: [],
+              setupState: 'not_applicable'
+            })
+            db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+            const stops = new TerminalWorkerTurnStops({
+              getDb: () => db,
+              getHandle: handle,
+              getProcessIncarnation: (h) => `inc:${h}`,
+              readHookRow: (k) => g.detector.latestRow(k),
+              awaitLimitSwitch: (k, at) => g.trigger.awaitLimitSwitch(k, at),
+              classifyLimit: (row, now) => g.trigger.classifyLimit(row, now),
+              readScreen: async (h) => ({
+                handle: h,
+                status: 'running',
+                tail: [message],
+                truncated: false,
+                nextCursor: null
+              }),
+              setTimer: (fn) => (fn(), { cancel: () => {} }),
+              takeOpenApproval: async () => null,
+              markApprovalReported: () => {},
+              isWaitingForMail: () => false,
+              notify: () => {}
+            })
+            g.detector.subscribe((c) => stops.observe(c))
+          }
+          if (idx === 1) {
+            await g.clearAndResume(PANE)
+            await g.accept(PANE, 0)
+            await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+          } else {
+            await g.followupAndAccept(PANE, 0)
+          }
+          await g.stopAuth(PANE, message)
+          await g.stopAuth(PANE, message)
+          expect(g.host()).toBe('acc-b')
+          expect(g.moves).toEqual(['1:acc-b'])
+          const failed = events().filter((e) => e.properties.result === 'failed_other')
+          expect(failed).toHaveLength(1)
+          const { provider, surface, hop, result, reason } = failed[0]!.properties
+          const props = { provider, surface, hop, result, reason }
+          expect(props).toEqual({
+            provider: 'claude',
+            surface: 'terminal',
+            hop: 0,
+            result: 'failed_other',
+            reason: expectedReason
+          })
+          expect(validate('automatic_account_switch_continued', props).ok).toBe(true)
+          expect(validate('automatic_account_switch_continued', { ...props, message }).ok).toBe(
+            false
+          )
+          expect(failed[0]!.properties.recover_ms_bucket).toBeUndefined()
+          if (db) {
+            const mailbox = db.runDeliveries.getUnreadRunMailbox(runId, 20, ['escalation'])
+            expect(mailbox).toHaveLength(1)
+            const payload = JSON.parse(mailbox[0]!.payload ?? '{}')
+            expect(payload.stopReason).toBe('errored')
+            expect(payload.failureKind).toBeUndefined()
+            expect(mailbox[0]!.body).toContain(message)
+          }
+        } finally {
+          db?.close()
+          g.cleanup()
+        }
+      })
+    }
+    await withTelemetryCapture(false, async (events) => {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.followupAndAccept(PANE, 0)
+        await g.stopAuth(PANE, REFUSED_ORG)
+        expect(events()).toHaveLength(0)
+      } finally {
+        g.cleanup()
+      }
+    })
+  })
+
+  it('never moves on a newer prompt before or after acceptance, even with identical words', async () => {
+    for (const variant of ['person-before-ack', 'same-words-after-ack'] as const) {
+      const g = await createClaudeHookGate()
+      try {
+        await g.triggerQuotaOnA(PANE)
+        if (variant === 'person-before-ack') {
+          await g.clearAndResume(PANE)
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: 'different work' })
+          await g.accept(PANE, 0)
+        } else {
+          await g.followupAndAccept(PANE, 0)
+          await g.post(PANE, { hook_event_name: 'UserPromptSubmit', prompt: CONTINUE_PROMPT })
+        }
+        await g.stopAuth(PANE, LOGIN_EXPIRED)
+        expect(g.host()).toBe('acc-b')
+        expect(g.moves).toEqual(['1:acc-b'])
+      } finally {
+        g.cleanup()
+      }
+    }
+  })
+
+  it('handles two Claude terminals on B with different ends independently', async () => {
+    await withTelemetryCapture(true, async (events) => {
+      const g = await createClaudeHookGate([PANE, GOOD_PANE])
+      try {
+        await g.triggerQuotaOnA(PANE)
+        await g.triggerQuotaOnA(GOOD_PANE)
+        await g.followupAndAccept(PANE, 0)
+        await g.followupAndAccept(GOOD_PANE, 0)
+        await g.stopAuth(PANE, REFUSED_ORG)
+        await g.stopAuth(GOOD_PANE, LOGIN_EXPIRED)
+        expect(g.moves).toEqual(['1:acc-b', '2:acc-b', '2:acc-c'])
+        expect(g.switches).toEqual([
+          { paneKey: PANE, onward: false, hop: 0 },
+          { paneKey: GOOD_PANE, onward: true, hop: 1 }
+        ])
+        expect(events().filter((e) => e.properties.result === 'failed_other')).toHaveLength(1)
+      } finally {
+        g.cleanup()
+      }
+    })
+  })
+
+  it('keeps Codex and Antigravity onward behavior unchanged', async () => {
+    for (const provider of ['codex', 'antigravity'] as const) {
+      for (const stampChanged of [false, true]) {
+        let host = 'acc-a'
+        let pane: AccountPane = {
+          agent: provider,
+          paneKey: PANE_KEY,
+          session: { key: 'session_id', id: 'sess-1' },
+          pty: { ...makePty('pty-a'), incarnationId: 'inc-a' },
+          account: 'acc-a'
+        }
+        const failRow = (at: number, error: string) =>
+          makeRow({
+            agentType: provider,
+            stateStartedAt: at,
+            mainAgent: {
+              state: 'done',
+              outcome: 'failure',
+              stateStartedAt: at,
+              failure: { error, message: 'text' }
+            }
+          })
+        let row: AgentStatusIpcPayload | null = failRow(NOW - 1000, 'usage_limit_exceeded')
+        const movedToB = Promise.withResolvers<void>()
+        const gate = Promise.withResolvers<boolean>()
+        const moves: string[] = []
+        const adapter = makeOnwardTestAdapter({
+          provider,
+          panes: () => [pane],
+          paneForKey: () => pane,
+          host: () => host,
+          limit: (r) =>
+            r.mainAgent?.failure?.error === 'usage_limit_exceeded'
+              ? { resetsAt: NOW + 60_000 }
+              : null,
+          onSwitch: (cut) => ({
+            ...cut,
+            movedTo: (host = host === 'acc-a' ? 'acc-b' : 'acc-c')
+          })
+        })
+        const mover = makeMoverTestDouble(async (_p, _t, _pane, opts) => {
+          const target = opts?.target ?? ''
+          moves.push(target)
+          pane = {
+            ...pane,
+            pty: { ...makePty(`pty-${target}`), incarnationId: `inc-${target}` },
+            account: target
+          }
+          if (target === 'acc-b') {
+            movedToB.resolve()
+          }
+          return {
+            moved: true as const,
+            ptyId: pane.pty.ptyId,
+            followupAccepted: target === 'acc-b' ? gate.promise : Promise.resolve(true)
+          }
+        })
+        const trigger = new TerminalUsageLimit({
+          isSwitchingEnabled: () => true,
+          adapters: () => new Map([[provider, adapter]]),
+          paneMover: () => mover,
+          hostLaunchHome: async () => ({ variable: 'HOME', path: '/tmp/a' }),
+          readHookRow: () => row,
+          phaseOf: () => 'done',
+          readCooldowns: () => undefined,
+          now: () => NOW
+        })
+        trigger.observe(movedToDone())
+        await movedToB.promise
+        row = stampChanged ? makeRow({ agentType: provider, stateStartedAt: NOW - 500 }) : null
+        gate.resolve(true)
+        await trigger.awaitLimitSwitch(PANE_KEY, NOW - 1000)
+        row = failRow(NOW, provider === 'codex' ? 'unauthorized' : 'authentication_failed')
+        trigger.observe(movedToDone({ at: NOW + 10 }))
+        await trigger.awaitLimitSwitch(PANE_KEY, NOW)
+        expect(moves).toEqual(stampChanged ? ['acc-b'] : ['acc-b', 'acc-c'])
+      }
+    }
   })
 })

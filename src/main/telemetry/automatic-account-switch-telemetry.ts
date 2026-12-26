@@ -4,6 +4,7 @@
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type {
   AutomaticAccountSwitchAttemptProps,
+  AutomaticAccountSwitchContinuedReason,
   AutomaticAccountSwitchContinuedResult,
   AutomaticAccountSwitchFailureClass,
   AutomaticAccountSwitchRecoverMsBucket,
@@ -163,7 +164,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
   result: AutomaticAccountSwitchContinuedResult
-  reason?: 'person_or_newer_work' | 'continue_failed'
+  reason?: AutomaticAccountSwitchContinuedReason
   recoverMs?: number
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)

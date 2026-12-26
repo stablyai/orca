@@ -21,6 +21,7 @@ export type TerminalOutcomeEntry = {
   superseded?: true
   unhydrated?: true
   resolvedAccount?: true
+  firstTurnAt?: number
 }
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>

@@ -1,4 +1,4 @@
-import { claudeStopFailureAuthKind } from '../../../claude/structured/journal/claude-auth-error-classification'
+import * as claudeOnward from './claude-terminal-onward-gate'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -38,6 +38,8 @@ export type PendingTerminalOnward = {
   accountId: string
   sourceAccountId: string | null
   sessionId?: string
+  hop: number
+  turnStartedAt?: number
 }
 
 export type ActiveTerminalOnward = PendingTerminalOnward & {
@@ -49,29 +51,32 @@ export type ActiveTerminalOnward = PendingTerminalOnward & {
 export function takeTerminalOnward(
   map: Map<string, PendingTerminalOnward>,
   paneKey: string,
-  row: Pick<AgentStatusIpcPayload, 'mainAgent' | 'stateStartedAt' | 'turnEndDisposition'> | null,
+  row: AgentStatusIpcPayload | null,
   adapter: { provider: AutomaticSwitchProvider; terminal?: unknown } | undefined,
   limit?: AutomaticSwitchTerminalLimit | null
-): ActiveTerminalOnward | null {
+): claudeOnward.TerminalOnwardTakeResult {
   // Authority transfer removes the working row before the replacement row arrives.
   if (!row || !map.size) {
     return null
   }
   const key = paneIdentityKey(paneKey)
   const pending = map.get(key)
+  if (!pending) {
+    return null
+  }
   map.delete(key)
   if (
-    !pending ||
     !adapter?.terminal ||
     row.turnEndDisposition === 'ambiguous' ||
     pending.provider !== adapter.provider
   ) {
     return null
   }
-  const failure = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
-  const err = failure?.error
+  if (adapter.provider === 'claude') {
+    return claudeOnward.takeClaudeTerminalOnward(pending, row)
+  }
+  const err = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.error : undefined
   const isSignedOut =
-    (adapter.provider === 'claude' && claudeStopFailureAuthKind(failure) === 'notSignedIn') ||
     (adapter.provider === 'codex' && err === 'unauthorized') ||
     (adapter.provider === 'antigravity' &&
       (err === 'authentication_failed' || err === 'unauthorized' || err === 'unauthenticated'))
@@ -91,24 +96,21 @@ export function takeTerminalOnward(
   }
 }
 
-export function rememberTerminalOnward<
-  P extends {
-    session?: { id: string } | null
-    pty: { ptyId: string; incarnationId?: string | null }
-  }
->(
+export function maybeRememberTerminalOnward(
   map: Map<string, PendingTerminalOnward>,
   paneKey: string,
   provider: AutomaticSwitchProvider,
-  terminal: {
-    paneForKey?: (paneKey: string) => P | null | undefined
-    paneAccount: (pane: P) => string | null | undefined
-  },
+  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
   previousPty: { ptyId: string; incarnationId?: string | null },
   sourceAccountId: string | null,
   originalCut: AutomaticAccountSwitchCut['cut'],
-  originalId = `terminal:${paneKey}`
+  outcome: TerminalLimitSwitchOutcome,
+  state: claudeOnward.RememberOnwardRowState
 ): void {
+  const { latest, startStamp, originalId, hop = 0 } = state
+  if (outcome.outcome !== 'moved' || !outcome.continued) {
+    return
+  }
   const replaced = terminal.paneForKey?.(paneKey)
   const isNewIncarnation =
     replaced &&
@@ -118,6 +120,15 @@ export function rememberTerminalOnward<
   if (typeof acct !== 'string' || acct === sourceAccountId) {
     return
   }
+  const allowed =
+    provider === 'claude'
+      ? claudeOnward.canRememberClaudeTerminalOnward(state, replaced!.session?.id)
+      : !latest || latest.stateStartedAt === startStamp
+  if (!allowed) {
+    return
+  }
+  const turnStartedAt =
+    provider === 'claude' ? claudeOnward.liveClaudeLeadTurnStartedAt(latest) : undefined
   const key = paneIdentityKey(paneKey)
   map.delete(key)
   if (map.size >= 64) {
@@ -132,31 +143,10 @@ export function rememberTerminalOnward<
     incarnationId: replaced!.pty.incarnationId,
     sessionId: replaced!.session?.id,
     accountId: acct,
-    sourceAccountId
+    sourceAccountId,
+    hop,
+    ...(turnStartedAt !== undefined && { turnStartedAt })
   })
-}
-
-export function maybeRememberTerminalOnward(
-  map: Map<string, PendingTerminalOnward>,
-  paneKey: string,
-  provider: AutomaticSwitchProvider,
-  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
-  pty: { ptyId: string; incarnationId?: string | null },
-  source: string | null,
-  cut: AutomaticAccountSwitchCut['cut'],
-  outcome: TerminalLimitSwitchOutcome,
-  latestStamp: number | undefined,
-  startStamp: number,
-  originalId: string
-): void {
-  if (
-    outcome.outcome !== 'moved' ||
-    !outcome.continued ||
-    (latestStamp !== undefined && latestStamp !== startStamp)
-  ) {
-    return
-  }
-  rememberTerminalOnward(map, paneKey, provider, terminal, pty, source, cut, originalId)
 }
 
 export type TerminalSwitchOnward = Pick<
