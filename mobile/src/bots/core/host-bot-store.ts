@@ -1,3 +1,4 @@
+import { createKeyedUpdateListeners } from '../../host-screen/identity/updates/keyed-update-listeners'
 import type { QueryClient } from '@tanstack/react-query'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { useCallback, useSyncExternalStore } from 'react'
@@ -18,12 +19,17 @@ type HostBotIndex = SameHostBotIndex<PhoneBot>
 
 export const pendingHostBotReads = new Map<string, PendingHostBotRead>()
 
+type TaskBotRead = { epoch: string; readers: number; unsupported?: boolean }
+export const taskBotReads = new Map<string, TaskBotRead>()
+export const queuedTaskBotReads = new Map<string, () => void>()
+
 const entries = new Map<string, HostBotsEntry>()
 // The listing key each published bot object came from, so its upload reads only from that host.
 const botHostKeys = new WeakMap<object, string>()
 const indexForBots = createSameHostBotIndexCache<PhoneBot>()
 const byIdForBots = new WeakMap<readonly PhoneBot[], ReadonlyMap<string, PhoneBot>>()
 const listeners = createListenerSet()
+const keyed = createKeyedUpdateListeners()
 const botsListeners = new Set<(changedKey?: string) => void>()
 const statusListeners = new Set<(changedKey?: string) => void>()
 
@@ -33,6 +39,7 @@ function notifyBots(changedKey?: string): void {
   botsVersion += 1
   listeners.notify()
   botsListeners.forEach((listener) => listener(changedKey))
+  keyed.notify(changedKey ? [changedKey] : [...keyWatchers.keys()], true)
 }
 
 const once = (fn: () => void) => {
@@ -42,8 +49,13 @@ const once = (fn: () => void) => {
 
 /** Subscribes only to bot catalog edits, skipping status and othersWork ticks. */
 export function subscribeHostBots(l: (changedKey?: string) => void, key?: string): () => void {
-  void (botsListeners.add(l), key && bumpKey(key, 1))
-  return once(() => (botsListeners.delete(l), void (key && bumpKey(key, -1))))
+  if (key) {
+    bumpKey(key, 1)
+    const off = keyed.subscribeKey(key, l)
+    return once(() => (off(), bumpKey(key, -1)))
+  }
+  botsListeners.add(l)
+  return once(() => void botsListeners.delete(l))
 }
 
 const keyWatchers = new Map<string, number>()
@@ -80,7 +92,7 @@ export function forgetHostBots(pairedHostId: string): void {
   const prefix = `${pairedHostId}\n`
   const before = entries.size
   // Drop pending owners too, so a late list can't restore the removed host.
-  for (const store of [pendingHostBotReads, entries]) {
+  for (const store of [pendingHostBotReads, taskBotReads, queuedTaskBotReads, entries]) {
     for (const key of store.keys()) {
       if (key === pairedHostId || key.startsWith(prefix)) {
         store.delete(key)
@@ -131,7 +143,7 @@ export function useListedHostBots(
   source?: number
 ): readonly PhoneBot[] | undefined {
   return useSyncExternalStore(
-    useWatchSub(key, subscribeHostBots),
+    useCallback((l: () => void) => (key ? subscribeHostBots(l, key) : subscribeToNothing()), [key]),
     () => (key === null ? undefined : readListedHostBotsForSource(key, source)),
     () => undefined
   )

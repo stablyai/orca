@@ -1,0 +1,122 @@
+import { triage } from './task-bot.test-fixture'
+import { describe, expect, it, vi } from 'vitest'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import type { BotTask } from '../../../../src/shared/bots/bot-task-handoff'
+import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+import * as rpc from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import type { ActionableTaskItem } from '../../tasks/mobile-tasks-project-workspace-types'
+import { projectRowSendTarget, taskItemSendTarget } from './send-task-target'
+import { createTaskSend } from './send-task-to-bot'
+vi.mock('react-native', () => ({
+  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
+  Platform: { OS: 'ios', select: (spec: Record<string, unknown>) => spec.ios ?? spec.default }
+}))
+const issueUrl = 'https://github.example.com/acme/web/issues/4'
+const task: BotTask = { provider: 'github', url: issueUrl, number: 4 }
+let hosts = 0
+const accepted = () =>
+  rpc.rpcSuccess('1', {
+    ok: true,
+    value: { clientMessageId: 'm1', submission: { dispatchState: 'accepted' } }
+  })
+/** A computer answering at the wire, so the real list, start and send run against it. */
+type Answers = { bots?: unknown[]; start?: RpcResponse[]; send?: RpcResponse[] }
+function computer(answers: Answers = {}) {
+  const bots = answers.bots ?? [triage]
+  const sent: { method: string; params: unknown }[] = []
+  const client = rpc.createFakeRpcClient()
+  client.sendRequest = async (method, params) => {
+    sent.push({ method, params })
+    switch (method) {
+      case 'status.get':
+        return rpc.rpcSuccess('1', { capabilities: [BOTS_MOBILE_RUNTIME_CAPABILITY] })
+      case 'bots.list':
+        return rpc.rpcSuccess('1', { bots, botsEnabled: true, hideBotCreatedWorkspaces: false })
+      case 'bots.session.start':
+        return answers.start?.shift() ?? rpc.rpcSuccess('1', { sessionId: 'chat-1' })
+      case 'agentSession.send':
+        return answers.send?.shift() ?? accepted()
+      default:
+        throw new Error(`unexpected ${method}`)
+    }
+  }
+  const host = { hostId: 'local' as const, hostKey: `desk-${++hosts}\nlocal`, client }
+  const send = createTaskSend()
+  return {
+    tap: (note = '', target = task) => send(host, triage, target, note),
+    calls: (method: string) =>
+      sent.filter((entry) => entry.method === method).map((entry) => entry.params)
+  }
+}
+describe('sending a task to a bot from the phone', () => {
+  it('sends the link and note to a new chat, once for two taps', async () => {
+    const { tap, calls } = computer()
+    const [first, second] = await Promise.all([tap(' Find it '), tap(' Find it ')])
+    expect(first).toMatchObject({ ok: true, sessionId: 'chat-1', bot: { id: 'b1' } })
+    expect(second).toBeNull()
+    expect(calls('bots.session.start')).toEqual([{ botId: 'b1' }])
+    const text = 'https://github.example.com/acme/web/issues/4\n\nFind it'
+    const envelope = expect.objectContaining({ sessionId: 'chat-1', expectedRuntimeFence: null })
+    const body = expect.objectContaining({ blocks: [{ type: 'text', text }] })
+    expect(calls('agentSession.send')).toEqual([expect.objectContaining({ envelope, body })])
+  })
+  it('starts nothing for a bot deleted or paused since it was picked', async () => {
+    for (const bots of [[], [{ ...triage, paused: true }]]) {
+      const { tap, calls } = computer({ bots })
+      expect(await tap()).toEqual({
+        ok: false,
+        failure: "Triage can't take this now. Pick another bot."
+      })
+      expect(calls('bots.session.start')).toEqual([])
+    }
+  })
+  it('starts nothing for a link that carries credentials', async () => {
+    const { tap, calls } = computer()
+    const url = 'https://user:token@github.example.com/acme/web/issues/4'
+    expect(await tap('', { ...task, url })).toMatchObject({ ok: false })
+    expect(calls('bots.session.start')).toEqual([])
+  })
+  it('reports a failed start and a refused message, and can send again after', async () => {
+    const error = { code: 'invalid_argument', message: 'no' } as const
+    const refused: RpcResponse = { id: '1', ok: false, error }
+    const { tap } = computer({ start: [refused], send: [refused] })
+    expect(await tap()).toEqual({
+      ok: false,
+      failure: 'Couldn’t start the chat'
+    })
+    expect(await tap()).toEqual({
+      ok: false,
+      failure: "Couldn't send this to Triage. Try again."
+    })
+    expect(await tap()).toMatchObject({ ok: true })
+  })
+  it('opens the chat for an unconfirmed message, so a retry never sends the task twice', async () => {
+    const send = [rpc.rpcSuccess('1', { ok: true, value: { clientMessageId: 'm1' } })]
+    const { tap } = computer({ send })
+    expect(await tap()).toMatchObject({
+      ok: true,
+      sessionId: 'chat-1'
+    })
+  })
+})
+describe('the task a start control sends', () => {
+  it('keeps what tells one task from another on every tracker', () => {
+    const item = (provider: string, source: object) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the target reads only these fields of a task.
+      taskItemSendTarget({ provider, source: { title: 'T', ...source } } as ActionableTaskItem).task
+    const url = 'https://gl.example.com/a/-/merge_requests/45'
+    expect([
+      item('gitlab', { type: 'mr', url, number: 45 }),
+      item('linear', { id: 'uuid', url: 'https://l.example.com/ENG-412', identifier: 'ENG-412' }),
+      item('jira', { id: '10001', url: 'https://j.example.com/browse/PROJ-412', key: 'PROJ-412' })
+    ]).toEqual([
+      { provider: 'gitlab', kind: 'mr', url, number: 45 },
+      { provider: 'linear', url: 'https://l.example.com/ENG-412', identifier: 'ENG-412' },
+      { provider: 'jira', url: 'https://j.example.com/browse/PROJ-412', identifier: 'PROJ-412' }
+    ])
+  })
+  it('has nothing to send for a project draft', () => {
+    const content = { number: null, title: 'Draft', url: null }
+    expect(projectRowSendTarget({ content })).toBeNull()
+  })
+})
