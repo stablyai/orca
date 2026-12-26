@@ -137,9 +137,17 @@ function indentation(line: string, limit = Infinity): { at: number; column: numb
   return { at, column }
 }
 
+/** The line that closes a leading `---` block, or -1. */
+function frontMatterEndLine(lines: string[]): number {
+  return lines[0]?.trim() === '---'
+    ? lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
+    : -1
+}
+
 export async function markdownToDocText(markdown: string): Promise<MarkdownText> {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const hardBreaks = await markdownHardBreaks(lines)
+  const frontMatterEnd = frontMatterEndLine(lines)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
@@ -198,8 +206,15 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
     }
     const heading = /^(#{1,6})\s+(.*)$/.exec(trimmed)
     const item = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/.exec(line)
-    const underline = /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
-    if (underline && open === 'paragraph' && pending && underlinable) {
+    const underline = index > frontMatterEnd && /^ {0,3}(?:(=+)|-+)[ \t]*$/.exec(line)
+    if (
+      underline &&
+      open === 'paragraph' &&
+      pending &&
+      underlinable &&
+      // A line outside a list item can't underline a paragraph inside it.
+      indentation(line).column > (listColumns.at(-1) ?? -1)
+    ) {
       pending.style = { heading: underline[1] ? 1 : 2 }
       open = false
     } else if (
