@@ -1,7 +1,10 @@
 // A bot's Needs you items for the Activity tab: only what waits on the owner, without counts, closed
 // items or linked work, so a phone on cellular reads a few rows rather than the bot's whole list.
-import { botChangeConcerns, readBotChangeScope } from '../../../src/shared/bots/bot-change-scope'
-import type { BotItem } from '../../../src/shared/bots/bot-items'
+import {
+  botChangeConcerns,
+  readBotChangeScope
+} from '../../../src/shared/bots/core/bot-change-scope'
+import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { readBotItems } from '../bots/items/bot-item-operations'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'

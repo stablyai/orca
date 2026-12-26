@@ -53,7 +53,7 @@ async function readDeliveryHoldWithWarning(
     return null
   }
   if (recipient.startsWith('dispatch:')) {
-    const dispatch = db.getDispatchContextById(recipient.slice('dispatch:'.length))
+    const dispatch = db.dispatches.getDispatchContextById(recipient.slice('dispatch:'.length))
     // Mail to a Dispatch not running now follows its Task, not a terminal's note.
     if (dispatch?.status !== 'dispatched') {
       return null

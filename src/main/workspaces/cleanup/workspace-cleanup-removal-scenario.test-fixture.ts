@@ -19,6 +19,7 @@ import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-clean
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
+import { WorkspaceCleanupRunner } from './workspace-cleanup-runner'
 
 const tempDirs: string[] = []
 const openDbs: { close: () => void }[] = []
@@ -167,6 +168,8 @@ export async function runCleanupScenario(args: {
   isActive?: () => boolean
   /** The bot's worker ran as this chat, released at this time. */
   releasedChat?: { sessionId: string; releasedAt: number }
+  /** Goes through a whole run started this way; the clock must read `NOW`. */
+  trigger?: 'hourly' | 'run-now'
   /** Rows with no terminal, such as an open chat's. */
   agents?: RuntimeWorktreePsSummary['agents']
   /** A resume saved for an agent whose row and terminal a reboot dropped. */
@@ -203,6 +206,7 @@ export async function runCleanupScenario(args: {
   } as unknown as RuntimeWorktreePsSummary
   const prData = args.pr && { ...args.pr, headSha: args.pr.headSha ?? prHead }
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getWorktreeMeta: () => undefined,
     getWorkspaceSession: () => ({
@@ -257,6 +261,9 @@ export async function runCleanupScenario(args: {
         ]
       }),
     getExistingOrchestrationDb: () => db,
+    onClientEvent: () => () => {},
+    listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] }),
+    notifyWorkspaceCleanupRunFinished: () => {},
     listConnectedClientSessions: () => [],
     registerSubscriptionCleanup: () => {},
     listTerminals: () =>
@@ -283,6 +290,18 @@ export async function runCleanupScenario(args: {
     }
   } as unknown as OrcaRuntimeService
 
+  if (args.trigger) {
+    const historyDirectory = mkdtempSync(join(tmpdir(), 'orca-cleanup-history-'))
+    tempDirs.push(historyDirectory)
+    const runner = new WorkspaceCleanupRunner({ runtime, store, historyDirectory })
+    runner.start()
+    try {
+      const run = await runner['execute'](args.trigger)
+      return { repo, worktreePath, prHead, capturedOptions, ptysStopped, outcome: run.rows[0]! }
+    } finally {
+      runner.stop()
+    }
+  }
   const [workspace] = await collectWorkspaceCleanupWorkspaces({
     store,
     runtime,

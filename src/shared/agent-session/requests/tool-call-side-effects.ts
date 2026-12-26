@@ -2,6 +2,7 @@
 // shell command not known to only read. Unknown tools and commands count as acting, so a person
 // is told to check rather than left to assume nothing happened.
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
+import { cliPositionalWords, isCliSwitchValueOn } from '../../cli/cli-argument-boundary'
 import { isOrcaCliPath, ORCA_CLI_SHELL_LAUNCHER } from '../../cli/orca-cli-display-command'
 import { isGeneratedImageOperation } from '../../native-chat/transcript/images/native-chat-generated-image'
 import type { AgentJournalItemBody } from '../journal/agent-session-journal-types'
@@ -207,6 +208,17 @@ function orcaReads(args: readonly string[]): boolean {
   )
 }
 
+function orcaOpensOrClosesChat(args: readonly string[]): boolean {
+  // As the CLI parses it, the last `--help` wins, and help only prints.
+  const help = args.findLast((word) => /^--help(=|$)/.test(word))
+  return (
+    args[0] === 'bot' &&
+    args[1] === 'chats' &&
+    cliPositionalWords(args).some((word) => word === 'open' || word === 'close') &&
+    (help === undefined || !isCliSwitchValueOn(help.slice('--help='.length)))
+  )
+}
+
 /** Whether a long option names one of `options`: programs take any unique prefix (`--o=x`). */
 function namesOption(word: string, options: readonly string[]): boolean {
   const name = word.split('=')[0]!
@@ -226,7 +238,7 @@ function unwrapShell(command: string): string {
 }
 
 /** Whether every command in a shell line only reads. Anything this can't read plainly acts. */
-export function shellCommandOnlyReads(command: string): boolean {
+export function shellCommandOnlyReads(command: string, allowChatOpenClose = false): boolean {
   const line = unwrapShell(command)
     .replaceAll(ORCA_CLI_SHELL_LAUNCHER, 'orca')
     .replace(/\s2>&1(?=\s|$)/g, ' ')
@@ -243,6 +255,9 @@ export function shellCommandOnlyReads(command: string): boolean {
     }
     const [word = '', ...args] = parsed.words
     const program = isOrcaCliPath(word) ? 'orca' : word
+    if (!allowChatOpenClose && program === 'orca' && orcaOpensOrClosesChat(args)) {
+      return false
+    }
     const reads = Object.hasOwn(READ_PROGRAMS, program)
     // A glob can expand to a file named like a writing flag (`-delete`, `-i`), which the checks never see.
     return reads && (!parsed.globbed || GLOB_SAFE.has(program)) && READ_PROGRAMS[program]!(args)
@@ -251,7 +266,9 @@ export function shellCommandOnlyReads(command: string): boolean {
 
 // A word the shell passes through as written: plain characters, or one whole quoted string with
 // nothing the shell would expand inside. Any other text (inner quotes, `\\`, `$`, braces) is unread.
-const WORD = /(?<=^|\s)(?:'([^']*)'|"([^"$`\\]*)"|([A-Za-z0-9._/:=@,+%^*?-]+))(?=\s|$)/g
+// Not `\s`: the shell keeps a no-break space or CR inside the word.
+const WORD =
+  /(?<=^|[ \t\n])(?:'([^']*)'|"([^"$`\\]*)"|([\p{L}\p{M}\p{N}._/:=@,+%^*?-]+))(?=[ \t\n]|$)/gu
 
 /** A command's words as the program gets them, or null when the shell would change one. */
 function plainWords(part: string): { words: string[]; globbed: boolean } | null {
@@ -263,7 +280,7 @@ function plainWords(part: string): { words: string[]; globbed: boolean } | null 
     globbed ||= /[*?^]/.test(match[3] ?? '')
     consumed += match[0]
   }
-  const bare = (text: string) => text.replace(/\s/g, '')
+  const bare = (text: string) => text.replace(/[ \t\n]/g, '')
   return bare(consumed) === bare(part) ? { words, globbed } : null
 }
 
@@ -302,13 +319,22 @@ export function journalItemHasSideEffects(body: AgentJournalItemBody): boolean {
 
 /** Whether a tool call may have changed something: false only for a call known to only read. */
 export function toolCallHasSideEffects(name: string, input: unknown): boolean {
+  return !toolCallOnlyReads(name, input, false)
+}
+
+/** Whether a tool call may have written files: opening or closing a bot chat acts but writes none. */
+export function toolCallMayWriteFiles(name: string, input: unknown): boolean {
+  return !toolCallOnlyReads(name, input, true)
+}
+
+function toolCallOnlyReads(name: string, input: unknown, allowChatOpenClose: boolean): boolean {
   const command =
     typeof input === 'object' && input !== null && 'command' in input ? input.command : undefined
   if (
     typeof command === 'string' &&
     (isCommandToolName(name) || READ_TOOLS.has(name.toLowerCase()))
   ) {
-    return !shellCommandOnlyReads(command)
+    return shellCommandOnlyReads(command, allowChatOpenClose)
   }
-  return !READ_TOOLS.has(name.toLowerCase())
+  return READ_TOOLS.has(name.toLowerCase())
 }

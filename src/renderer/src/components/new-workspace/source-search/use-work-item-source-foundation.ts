@@ -28,7 +28,7 @@ import { localPreflightContextKey } from '../../../runtime/hosts/preflight/local
 import type {
   NormalizedWorkItemSourceSearchProps,
   RepoBackedSearchTarget
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearchProps) {
   const {
@@ -200,7 +200,6 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     sourceContext: jiraSourceContext,
     connection: jiraConnection
   })
-  const jiraSourceConnected = jiraConnectionStatus?.connected === true
   const jiraProject = useJiraComposerProject(
     selectedRepo,
     jiraSourceContext,
@@ -224,7 +223,7 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     linearStatusChecked: hasLinearSearchSource || linearStatusChecked,
     linearStatusPending: hasLinearSearchSource && !linearConnection.loaded,
     checkLinearConnection,
-    jiraSourceConnected
+    jiraConnection
   })
   const linearUrlIntentOwnsInput =
     parseBoundedSmartWorkspaceLinearIssueUrlIntent(value) !== null &&
@@ -294,8 +293,9 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     repoBackedSearchTargets,
     linearSourceContext,
     jiraConnectionStatus,
+    jiraConnection,
     jiraSource,
-    jiraSourceConnected,
+    jiraSourceConnected: jiraConnectionStatus?.connected === true,
     ...jiraProject,
     showJiraSiteContext,
     jiraStatusId,

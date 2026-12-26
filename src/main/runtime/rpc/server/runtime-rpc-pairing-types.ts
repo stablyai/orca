@@ -54,9 +54,8 @@ export type OrcaRuntimeRpcServerOptions = {
     includeForwardedPairings: boolean
   }
   webClientRoot?: string
-  // Test-only timing overrides; production keeps design §3.1 defaults.
+  // Test-only timing overrides; production keeps the defaults.
   keepaliveIntervalMs?: number
-  longPollCap?: number
   /** An update candidate binds its endpoints but answers nothing until `openCommittedAdmission`. */
   fenceUntilCommitted?: boolean
   // Why: test-only override for the ownership reclaim cadence.
@@ -76,10 +75,12 @@ export type PairingOfferUnavailable = {
 }
 
 export type MobilePairingOfferArgs = {
+  isCurrent?: () => boolean
   address?: string | null
   connectionMode?: MobilePairingConnectionMode
   name?: string
   rotate?: boolean
+  rotateFromDeviceId?: string
   offerTtlMs?: number
   createdByDeviceId?: string
   reach?: RuntimePairingReach
@@ -164,7 +165,7 @@ export type MobilePairingConnectionContext = Readonly<{
   transport: MobileSocketTransportMetadata
 }>
 
-// Keepalive counts as traffic at both ends so long polls survive 30s/60s idle limits (design §3.1).
+// Keepalive counts as traffic at both ends so long polls survive 30s/60s idle limits.
 
 export function createWebClientUrl(endpoint: string, pairingUrl: string): string {
   const url = new URL(endpoint)

@@ -1,6 +1,6 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
 import {
   agentSessionOwners,
@@ -21,7 +21,7 @@ import {
   SavedResumeFreshRefusal,
   suppressSavedResumeLaunch,
   type ResumeSpawnRefusal
-} from '../host-env/saved-resume-admission'
+} from '../../../pty/host-env/saved-resume-admission'
 import { failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
@@ -31,9 +31,10 @@ import {
   LocalPtyHostShuttingDownError,
   LocalPtyProviderChangedError
 } from '../provider/local-startup-promises'
-import { getLocalPtyProvider } from '../provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
@@ -111,6 +112,7 @@ export async function executePtySpawn(
         throw new LocalPtyProviderChangedError()
       }
       if (!facts.attachOnlyView && ctx.spawnOptions.attachOnly !== true) {
+        assertNoMoveMetPtyStart(ctx.deps.store, args, ctx.startAdmission)
         ctx.validateCodexResumeDispatch?.()
       }
       facts.beforeProviderSpawn?.()

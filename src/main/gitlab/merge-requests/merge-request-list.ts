@@ -11,7 +11,11 @@ import {
   isGlabSignedOutFailure
 } from '../requests/glab-error-classification'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import {
+  glabHostnameArgs,
+  glabProjectExecOptions,
+  glabRepoExecOptions
+} from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { parseGlabJsonList, parseGlabPaginationHeader } from '../requests/glab-api-response'
 import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
@@ -44,19 +48,6 @@ async function involvementFilterParam(
   return `&${INVOLVEMENT_PARAM[involvement]}=${viewerId}`
 }
 
-function mrListStateFlags(state: MRListState): string[] {
-  switch (state) {
-    case 'opened':
-      return []
-    case 'merged':
-      return ['--merged']
-    case 'closed':
-      return ['--closed']
-    case 'all':
-      return ['--all']
-  }
-}
-
 export async function listMergeRequests(
   repoPath: string,
   state: MRListState = 'opened',
@@ -68,6 +59,8 @@ export async function listMergeRequests(
   localGitOptions: LocalGitExecOptions = {},
   { involvement }: { involvement?: GitLabMRInvolvement } = {}
 ): Promise<ListMergeRequestsResult> {
+  const stateParam = state === 'all' ? '' : `&state=${state}`
+  const listQuery = `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${gitLabSearchParam(query, '!')}`
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
   // Resolve the same preference-selected project as issue listings.
   const { source: projectRef } = await resolveIssueSource(
@@ -111,27 +104,11 @@ export async function listMergeRequests(
       }
     }
     // Local compatibility can infer a project omitted from authenticated known hosts.
-    const stateFlag = mrListStateFlags(state)
-    const searchFlag = query?.trim() ? ['--search', query.trim()] : []
+    // Why: `mr list --output json` needs glab 1.37 (--order/--sort 1.53); :fullpath reads the same cwd project.
     await acquire()
     try {
       const { stdout } = await glabExecFileAsync(
-        [
-          'mr',
-          'list',
-          '--output',
-          'json',
-          '--per-page',
-          String(perPage),
-          '--page',
-          String(page),
-          '--order',
-          'updated_at',
-          '--sort',
-          'desc',
-          ...stateFlag,
-          ...searchFlag
-        ],
+        ['api', `projects/:fullpath/merge_requests?${listQuery}`],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
       )
       const data = parseGlabJsonList<Parameters<typeof mapMRToWorkItem>[0]>(stdout)
@@ -156,13 +133,9 @@ export async function listMergeRequests(
       release()
     }
   }
-  const stateParam = state === 'all' ? '' : `&state=${state}`
-  const searchParam = gitLabSearchParam(query, '!')
-  const path =
-    `projects/${encodedProject(projectRef.path)}/merge_requests?` +
-    `page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc&with_merge_status_recheck=false${stateParam}${searchParam}`
+  const path = `projects/${encodedProject(projectRef.path)}/merge_requests?${listQuery}`
   const repoId = projectRef.path
-  const execOptions = glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+  const execOptions = glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
   // A filtered list pins the project's host so the user lookup and the list share one account.
   const hostArgs = involvement
     ? ['--hostname', projectRef.host]

@@ -22,7 +22,7 @@ const ORCAD_COMPAT_BUILD_TARGET = 'node18'
 export const ORCAD_CHILD_ENTRY_POINTS = {
   environmentStore:
     'src/shared/remote-runtime/host-store/runtime-environment-store-worker-entry.ts',
-  watcher: 'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts',
+  watcher: 'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts',
   daemon: 'src/main/daemon/daemon-entry.ts',
   daemonRelay: 'src/main/daemon/daemon-relay-entry.ts',
   writer: 'src/main/persistence/profile-state/writer/profile-state-writer-worker-entry.ts',
@@ -37,7 +37,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/runtime/orchestration/db/reader-worker/orchestration-reader-entry.ts',
   pageMetadataWorker: 'src/main/network/page-metadata/page-metadata-worker-entry.ts',
   portScanCommandWorker: 'src/main/ports/port-scan-command-worker-entry.ts',
-  commandPathDirectoryWorker: 'src/main/ipc/command-path/command-path-directory-worker-entry.ts',
+  commandPathDirectoryWorker: 'src/main/command-path/command-path-directory-worker-entry.ts',
   sessionScanner: 'src/main/ai-vault/scan-service/session-scanner-service-entry.ts',
   wslTranscriptFs:
     'src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts',

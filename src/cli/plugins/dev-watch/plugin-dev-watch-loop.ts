@@ -1,5 +1,6 @@
 import type { DevLoadResult, LogsResult } from '../plugin-runtime'
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type {
   PluginDevWatchApproval,
   PluginDevWatchEvent,
@@ -103,10 +104,6 @@ function checkEvent(
     pluginStatus: snapshot.status,
     ...(snapshot.error ? { pluginError: snapshot.error } : {})
   }
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** `--shot`: picks the panel once; an unknown `--shot-panel` unloads what this run loaded and fails. */

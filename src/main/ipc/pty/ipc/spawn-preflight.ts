@@ -5,11 +5,11 @@ import {
   isClaudeLaunchCommand,
   recoverFreshSpawnProviderRouting,
   routesFreshSpawnsToLocalProvider
-} from '../host-env/fresh-spawn-routing'
-import { getProvider } from '../provider/registry'
-import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
+} from '../../../pty/host-env/fresh-spawn-routing'
+import { getProvider } from '../../../providers/pty/registry'
+import { resolvePtySpawnStartupTarget } from '../../../pty/host-env/spawn-startup-target'
 import type { PtyIpcSpawnState } from './spawn-state'
-import { localPtySpawnCwd } from '../host-env/spawn-cwd'
+import { localPtySpawnCwd } from '../../../pty/host-env/spawn-cwd'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
 export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promise<void> {
@@ -39,7 +39,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   ctx.spawnTiming.mark('stable_adoption_setup')
@@ -54,7 +54,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
       args.connectionId
     )
     if (admission) {
-      await admission
+      ctx.startAdmission = await admission
     }
   }
   const freshSpawnRecovery = ctx.preAdoptedStablePane
