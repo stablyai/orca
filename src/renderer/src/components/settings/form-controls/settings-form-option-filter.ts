@@ -1,4 +1,4 @@
-import { foldDottedI } from '#shared/palette-match/normalized-text'
+import { LOWERCASE_DOTTED_I } from '#shared/palette-match/normalized-text'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
 import {
   composeQuickOpenText,
@@ -22,6 +22,9 @@ export function normalizeSettingsFormOptionQuery(query: string): string | null {
   return trimmed.toLowerCase()
 }
 
+// Unlike foldDottedI, leaves other marks alone so plain queries still match decomposed (NFD) paths.
+const dropDottedI = (lower: string): string => lower.replaceAll(LOWERCASE_DOTTED_I, 'i')
+
 /** Keeps options whose label, keywords or group heading contain every query term; drops empty groups. */
 export function filterSearchableSelectGroups<
   TOption extends { label: string; keywords?: readonly string[] },
@@ -31,13 +34,13 @@ export function filterSearchableSelectGroups<
   if (normalizedQuery === null) {
     return []
   }
-  const terms = foldDottedI(normalizedQuery).split(/\s+/).filter(Boolean).map(toComposedSearchQuery)
+  const terms = dropDottedI(normalizedQuery).split(/\s+/).filter(Boolean).map(toComposedSearchQuery)
   if (terms.length === 0) {
     return groups.filter((group) => group.options.length > 0)
   }
   return groups.flatMap((group) => {
     const options = group.options.filter((option) => {
-      const text = foldDottedI(
+      const text = dropDottedI(
         `${option.label} ${option.keywords?.join(' ') ?? ''} ${group.heading ?? ''}`.toLowerCase()
       )
       // Compose the row at most once, and only when a non-ASCII term misses the plain text.
