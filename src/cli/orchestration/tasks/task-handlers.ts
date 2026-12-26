@@ -26,6 +26,7 @@ import {
   resolveCoordinatorTerminalHandle,
   runScopedSessionCaller
 } from '../identity/terminal-identity'
+import { validateTaskDepsFlag } from '../task-deps-flag'
 
 const TASK_STATUS_VALUES = [
   'pending',
@@ -49,7 +50,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       spec: await readTextOrFileFlag(flags, cwd, 'spec', true),
       taskTitle: getOptionalStringFlag(flags, 'task-title'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
-      deps: getPresentNonBlankStringFlag(flags, 'deps'),
+      deps: validateTaskDepsFlag(getPresentNonBlankStringFlag(flags, 'deps')),
       // An empty --parent must fail: a dropped parent silently creates a root task.
       parent: getPresentNonBlankStringFlag(flags, 'parent'),
       run: getPresentNonBlankStringFlag(flags, 'run')
