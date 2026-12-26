@@ -92,11 +92,8 @@ export function resolveTwinRepoSessionHostId(
   }
   const listed = listedHostsForWorktree(cachedWorktrees, worktreeId)
   const saved = [
-    ...new Set<ExecutionHostId>([
-      LOCAL_EXECUTION_HOST_ID,
-      ...(store.getWorkspaceSessionHostIds?.() ?? [])
-    ])
-  ].filter((hostId) => partitionHoldsWorktree(store.getWorkspaceSession?.(hostId), worktreeId))
+    ...new Set<ExecutionHostId>([LOCAL_EXECUTION_HOST_ID, ...store.getWorkspaceSessionHostIds()])
+  ].filter((hostId) => partitionHoldsWorktree(store.getWorkspaceSession(hostId), worktreeId))
   if (saved.length > 0) {
     const savedPrimary = pickPrimaryHostForClaims(saved)
     if (listed.length === 0 || listed.includes(savedPrimary)) {

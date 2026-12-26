@@ -1,11 +1,5 @@
-import { notifyLocalPtyProviderRebound } from '../../../providers/pty/local-provider-rebound'
 import type { PtyRendererDelivery } from '../session'
 
-// Re-registration must unsubscribe old provider listeners or macOS window reactivation forwards events twice.
-export let localDataUnsub: (() => void) | null = null
-export let localExitUnsub: (() => void) | null = null
-export let localBackgroundStreamUnsub: (() => void) | null = null
-export let localWriteUnavailableUnsub: (() => void) | null = null
 export let didFinishLoadHandler: (() => void) | null = null
 export let didFinishLoadWebContents: PtyRendererDelivery['webContents'] | null = null
 // Module cleanup reaches closure-owned pacing state; null-initialized wrappers avoid Rolldown no-op folding (STA-5661).
@@ -20,37 +14,8 @@ export type RendererNavigationDetails = {
   isSameDocument: boolean
 }
 
-// Provider replacement must rebind listeners or output stays attached to the disposed adapter.
-export let rebindProviderListeners: (() => void) | null = null
-
-export function rebindLocalProviderListeners(): void {
-  rebindProviderListeners?.()
-
-  notifyLocalPtyProviderRebound()
-}
-
-export function setRebindProviderListeners(fn: (() => void) | null): void {
-  rebindProviderListeners = fn
-}
-
 export function setClearBackgroundedDeliverySyncForPty(fn: (id: string) => void): void {
   clearBackgroundedDeliverySyncForPtyImpl = fn
-}
-
-export function setLocalDataUnsub(fn: (() => void) | null): void {
-  localDataUnsub = fn
-}
-
-export function setLocalExitUnsub(fn: (() => void) | null): void {
-  localExitUnsub = fn
-}
-
-export function setLocalBackgroundStreamUnsub(fn: (() => void) | null): void {
-  localBackgroundStreamUnsub = fn
-}
-
-export function setLocalWriteUnavailableUnsub(fn: (() => void) | null): void {
-  localWriteUnavailableUnsub = fn
 }
 
 export function setDidFinishLoadHandler(
@@ -59,16 +24,4 @@ export function setDidFinishLoadHandler(
 ): void {
   didFinishLoadHandler = handler
   didFinishLoadWebContents = contents
-}
-
-// Detach after synthetic exits fan out and before replacing the adapter.
-export function unbindLocalProviderListeners(): void {
-  localDataUnsub?.()
-  localExitUnsub?.()
-  localBackgroundStreamUnsub?.()
-  localWriteUnavailableUnsub?.()
-  localDataUnsub = null
-  localExitUnsub = null
-  localBackgroundStreamUnsub = null
-  localWriteUnavailableUnsub = null
 }

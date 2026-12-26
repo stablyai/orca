@@ -7,8 +7,8 @@ import {
   WATCHER_REMOVAL_FINAL_DRAIN_RESERVE_MS,
   type WatcherRemovalDeadline
 } from '../../../workspaces/removal/watcher-removal-drain'
-import { getLocalWatcherRoot } from './filesystem-watcher-paths'
-import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+import { getLocalWatcherRoot } from '../../../filesystem/local-watchers/filesystem-watcher-paths'
+import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import {
   abandonLocalUnsubscribes,
   registerWatcherSenderCleanup,
@@ -16,7 +16,7 @@ import {
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
 import { subscribeLocalWatcher } from './filesystem-watcher-local-subscription'
-import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 
 export async function closeLocalWatcherForWorktreePath(
   worktreePath: string,

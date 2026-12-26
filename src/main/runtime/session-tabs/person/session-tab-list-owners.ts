@@ -74,7 +74,7 @@ export class SessionTabListOwners {
   private persist(): void {
     this.host
       .getStore()
-      ?.parts?.mobileTabSelections?.setMobileClientTabSelections?.(
+      ?.parts.mobileTabSelections?.setMobileClientTabSelections?.(
         this.host.getSelections().serialize()
       )
   }
