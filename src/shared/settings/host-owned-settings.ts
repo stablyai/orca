@@ -183,6 +183,7 @@ const HostOwnedSettingsSchema = z.object({
   experimentalSlackQuestionCards: z.boolean(),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: z.boolean(),
+  experimentalPackIndexDuringMaintenance: z.boolean(),
   giteaApiBaseUrl: z.string().nullable()
 } satisfies { [K in keyof GlobalSettings]?: z.ZodType<Exclude<GlobalSettings[K], undefined>> })
 
@@ -230,6 +231,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   orchestrationCoordinatorApprovalsEnabled: false,
   experimentalSlackQuestionCards: false,
   experimentalShallowCloneRepack: false,
+  experimentalPackIndexDuringMaintenance: false,
   giteaApiBaseUrl: null
 }
 

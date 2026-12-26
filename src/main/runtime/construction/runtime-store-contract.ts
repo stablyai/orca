@@ -273,6 +273,7 @@ export type RuntimeStore = {
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
     experimentalSlackQuestionCards?: GlobalSettings['experimentalSlackQuestionCards']
     experimentalShallowCloneRepack?: GlobalSettings['experimentalShallowCloneRepack']
+    experimentalPackIndexDuringMaintenance?: GlobalSettings['experimentalPackIndexDuringMaintenance']
     nativeChatInheritShellEnvironment?: GlobalSettings['nativeChatInheritShellEnvironment']
     nativeChatShellEnvironmentVariables?: GlobalSettings['nativeChatShellEnvironmentVariables']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']

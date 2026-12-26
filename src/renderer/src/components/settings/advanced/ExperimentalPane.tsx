@@ -118,6 +118,15 @@ export function ExperimentalPane({
           settings={settings}
           updateSettings={updateSettings}
         />
+
+        <HostExperimentalSetting
+          id="experimental-pack-index-during-maintenance"
+          settingKey="experimentalPackIndexDuringMaintenance"
+          entry={getExperimentalSearchEntry(t).packIndexDuringMaintenance}
+          hostScope={hostScope}
+          settings={settings}
+          updateSettings={updateSettings}
+        />
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}

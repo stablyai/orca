@@ -23,7 +23,10 @@ export function HostExperimentalSetting({
   updateSettings
 }: {
   id: string
-  settingKey: 'experimentalSlackQuestionCards' | 'experimentalShallowCloneRepack'
+  settingKey:
+    | 'experimentalSlackQuestionCards'
+    | 'experimentalShallowCloneRepack'
+    | 'experimentalPackIndexDuringMaintenance'
   entry: SettingsSearchEntry
   hostScope: SettingsHostScope
   settings: GlobalSettings
