@@ -31,10 +31,7 @@ import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/rout
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
 import { preparePinnedClaudeLaunch } from '../../../claude-accounts/profiles/routing/claude-profile-pinned-launch'
 import { resolveStructuredClaudeAccountHomePath } from '../../../runtime/agent-session/environment/structured-agent-account-home'
-import {
-  CLAUDE_INJECTED_CONFIG_DIR_ENV,
-  CLAUDE_PROFILE_POINTER_ENV
-} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { ORCAD_WSL_HOST_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
 
@@ -72,7 +69,6 @@ export async function prepareClaudeLaunchAccount(
       ? await resolveStructuredClaudeAccountHomePath({
           launchEnv: env,
           wslDistro: null,
-          pinnedAccountId,
           getClaudeConfigDirectory: () => router.systemDefaultHome()
         })
       : preparation.configDir
@@ -80,26 +76,10 @@ export async function prepareClaudeLaunchAccount(
   if (pinnedAccountId) {
     // An inherited pointer would let a nested `claude` follow the host selection away from the pin.
     delete env[CLAUDE_PROFILE_POINTER_ENV]
-    if (preparation.provenance === 'system') {
-      // System default's own folder, not one an earlier launch left in the env: the recipe's
-      // configDir picks the credentials plan reads use.
-      setSystemDefaultConfigDir(env, router.userConfigDir(true))
-    }
   }
   return preparation.provenance.startsWith('profile:')
     ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home }
     : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
-}
-
-/** `configured` is spelled as the user set it, which Keychain lookups compare literally; it
- *  replaces whatever the launch env carried, even another spelling of the same folder. */
-function setSystemDefaultConfigDir(env: Record<string, string>, configured: string | undefined) {
-  delete env[CLAUDE_INJECTED_CONFIG_DIR_ENV]
-  if (configured?.trim()) {
-    env.CLAUDE_CONFIG_DIR = configured
-  } else {
-    delete env.CLAUDE_CONFIG_DIR
-  }
 }
 
 /** Inherited keys a pinned launch's child must not keep: the spawn merges Orca's own environment

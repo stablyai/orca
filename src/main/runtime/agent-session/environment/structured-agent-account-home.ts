@@ -20,7 +20,7 @@ export type StructuredClaudeAccountHomeDeps = {
   wslDistro: string | null
   /** `identity` names the selected account before its folder exists; the default checks availability. */
   purpose?: 'identity'
-  /** A bot's own account, used instead of the selection; refused when signed out or removed. */
+  /** A bot's own account, used instead of the selection; refused without its own sign-in. */
   pinnedAccountId?: string | null
   getClaudeConfigDirectory: (
     target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
@@ -41,11 +41,6 @@ export async function resolveStructuredClaudeAccountHomePath(
     : null
   if (accountHome) {
     return accountHome
-  }
-  if (router && deps.pinnedAccountId) {
-    // A pinned account whose login lives in System default runs there, the folder its launch
-    // prepared: a CLAUDE_CONFIG_DIR an earlier launch left in the env may name another account.
-    return router.systemDefaultHome()
   }
   return (
     deps.launchEnv.CLAUDE_CONFIG_DIR?.trim() ||

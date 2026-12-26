@@ -48,7 +48,7 @@ import { withNativeChatVisualsEnv } from '../../../native-chat/conversation-file
 import * as launchHomes from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
-import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { pendingAgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { claudeRewindForkOptions } from './claude-rewind-fork-options'
 
 import type {

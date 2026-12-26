@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { installClaudeAccountPins } from '../../claude-accounts/profiles/routing/claude-account-pins'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import type { AutomaticAccountSwitchCut } from './automatic-switch-adapter'

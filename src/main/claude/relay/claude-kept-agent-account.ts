@@ -2,7 +2,7 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import {
   acquiredAgentSessionAccount,
   type ClaudeAccountRecipe
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import {
   agentSessionAccountHome,
   type LegacyAgentSessionAccountHome

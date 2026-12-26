@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV
-} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
 import { claudeStateFile } from '../../sign-in/claude-account-folder'
 import { ClaudeProfileRouter } from './claude-profile-router'
 import { claudeRoutedHomeAsync } from './claude-profile-routed-home'
@@ -25,8 +25,7 @@ let router: ClaudeProfileRouter
 /** Saved accounts `work` and `personal`; the host selects `personal`. Only `signedIn` have a login. */
 async function setUp(
   signedIn: readonly string[],
-  refresh: 'hangs' | 'fails' | 'signsOutWork' = 'hangs',
-  env: NodeJS.ProcessEnv = {}
+  refresh: 'hangs' | 'fails' | 'signsOutWork' = 'hangs'
 ): Promise<void> {
   settings = getDefaultSettings(root)
   settings.claudeManagedAccounts = ['work', 'personal'].map((id) => ({
@@ -43,7 +42,7 @@ async function setUp(
     getSettings: () => settings,
     dataRoot: root,
     userHome: root,
-    env,
+    env: {},
     refreshWaitMs: 1,
     // A prepared folder only refreshes in the background; the refresh never needs to finish here.
     runSetup: async () => {
@@ -133,10 +132,8 @@ it("drops a selection pointer the chat's launch env inherited, so nested claude 
   expect(env.CLAUDE_CONFIG_DIR).toBe(router.accountHome('work'))
 })
 
-it('runs a pinned account covered by System default there, not in a folder the env still names', async () => {
-  // work has no login of its own; System default is signed in as work.
+it("refuses a pinned account whose only login is System default's", async () => {
   await setUp(['personal'], 'fails')
-  const systemHome = router.systemDefaultHome()
   const systemLogin = claudeStateFile(router.userConfigDir(), root)
   await mkdir(dirname(systemLogin), { recursive: true })
   await writeFile(
@@ -144,33 +141,32 @@ it('runs a pinned account covered by System default there, not in a folder the e
     JSON.stringify({ oauthAccount: { emailAddress: 'work@example.test' } })
   )
   installClaudeProfileRouter(router)
-  // An earlier launch of this chat left personal's folder in its env.
-  const env: Record<string, string> = { CLAUDE_CONFIG_DIR: router.accountHome('personal') }
-  const recipe = await prepareClaudeLaunchAccount(router, env, '', false, 'work')
-  expect(recipe.home).toBe(systemHome)
-  // System default here has no configured folder, so plan reads and the child use the default.
-  expect(recipe).toMatchObject({ route: 'system', configDir: null })
-  expect(env.CLAUDE_CONFIG_DIR).toBeUndefined()
+  const refused = { reason: 'claudeBotAccountUnavailable' }
+  await expect(prepareClaudeLaunchAccount(router, {}, '', false, 'work')).rejects.toMatchObject(
+    refused
+  )
+  await expect(claudeRoutedHomeAsync(router, 'checked', 'work')).rejects.toMatchObject(refused)
 })
 
-it("sets System default's configured folder as the user spelled it for a pinned launch it covers", async () => {
-  // Keychain lookups compare the folder literally, so the pin must not normalize it.
-  const spelled = `${join(root, 'system')}/`
-  await setUp(['personal'], 'fails', { CLAUDE_CONFIG_DIR: spelled })
-  const systemLogin = claudeStateFile(router.userConfigDir(), root)
-  await mkdir(dirname(systemLogin), { recursive: true })
-  await writeFile(
-    systemLogin,
-    JSON.stringify({ oauthAccount: { emailAddress: 'work@example.test' } })
-  )
-  installClaudeProfileRouter(router)
-  for (const carried of [router.accountHome('personal'), join(root, 'system')]) {
-    // Another account's folder, or the same folder spelled another way.
-    const env: Record<string, string> = { CLAUDE_CONFIG_DIR: carried }
-    const recipe = await prepareClaudeLaunchAccount(router, env, '', false, 'work')
-    expect(recipe).toMatchObject({ route: 'system', configDir: spelled })
-    expect(env.CLAUDE_CONFIG_DIR).toBe(spelled)
+it('refuses a pinned account marked signed out until Orca signs it in again', async () => {
+  await setUp(['work', 'personal'], 'fails')
+  const mark = (lastAuthenticatedAt: number) => {
+    settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((account) =>
+      account.id === 'work' ? { ...account, lastAuthenticatedAt, signedOutAt: NOW + 5 } : account
+    )
   }
+  // Its folder still has the login file, which the mark overrules.
+  mark(NOW)
+  const refused = { reason: 'claudeBotAccountUnavailable' }
+  await expect(preparePinnedClaudeLaunch(router, 'work', 1)).rejects.toMatchObject(refused)
+  await expect(claudeRoutedHomeAsync(router, 'checked', 'work')).rejects.toMatchObject(refused)
+  mark(NOW + 6)
+  await expect(preparePinnedClaudeLaunch(router, 'work', 1)).resolves.toMatchObject({
+    provenance: 'profile:work'
+  })
+  await expect(claudeRoutedHomeAsync(router, 'checked', 'work')).resolves.toBe(
+    router.accountHome('work')
+  )
 })
 
 it('refuses a pinned launch whose login goes while its folder refreshes', async () => {
@@ -181,47 +177,6 @@ it('refuses a pinned launch whose login goes while its folder refreshes', async 
     reason: 'claudeBotAccountUnavailable'
   })
 })
-
-// An identity read (the account chip's) must name the same home the checked launch will use.
-it.each(['checked', 'identity'] as const)(
-  "waits for the login shell before judging a pin that System default's folder covers (%s)",
-  async (availability) => {
-    const workHome = join(root, 'work-home')
-    const shellConfigDir = join(root, 'shell-claude')
-    await mkdir(workHome, { recursive: true })
-    const systemLogin = claudeStateFile(shellConfigDir, root)
-    await mkdir(dirname(systemLogin), { recursive: true })
-    await writeFile(systemLogin, JSON.stringify({ oauthAccount: { emailAddress: 'work@x.test' } }))
-    let shellResolved = false
-    let resolveShell = (): void => {}
-    const envReady = new Promise<void>((done) => {
-      resolveShell = () => {
-        shellResolved = true
-        done()
-      }
-    })
-    // Only the login shell names the folder System default is signed in to.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub carries every router member claudeRoutedHomeAsync reads.
-    const stub = {
-      selectedProfile: () => null,
-      describe: (accountId: string) => ({
-        version: 1 as const,
-        accountId,
-        target: { executionHostId: 'local', runtime: 'host' as const },
-        home: workHome
-      }),
-      accountHome: () => workHome,
-      savedAccount: () => ({ id: 'work', email: 'work@x.test' }),
-      userConfigDir: () => (shellResolved ? shellConfigDir : undefined),
-      userHome: root,
-      envReady
-    } as unknown as Parameters<typeof claudeRoutedHomeAsync>[0]
-    const read = claudeRoutedHomeAsync(stub, availability, 'work')
-    // The shell resolves after the read has checked the pinned folder's own login.
-    setTimeout(resolveShell, 50)
-    await expect(read).resolves.toBeNull()
-  }
-)
 
 it("deletes the inherited selection pointer from a pinned launch's child only", () => {
   expect(pinnedLaunchEnvToDelete('work')).toEqual([CLAUDE_PROFILE_POINTER_ENV])

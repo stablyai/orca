@@ -1,11 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { ClaudeAccountRecipe } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { keptClaudeAgentAccountRecipe } from '../../relay/claude-kept-agent-account'
 import { prepareClaudeLaunchAccount } from './claude-launch-account'
 import { claudeStructuredLaunchPart } from './claude-structured-launch-resolution'
 import { publishKeptClaudeAccount } from '../lifecycle/claude-structured-acquisition-frames'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
-import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 // The agent kept running on `work` while Orca was closed; the bot was pinned to `personal` since.
@@ -37,12 +37,9 @@ vi.mock('../../../claude-accounts/profiles/routing/claude-profile-installed-rout
 vi.mock('../../../claude-accounts/profiles/routing/claude-account-pins', () => ({
   claudeAccountPinFor: () => 'personal'
 }))
-vi.mock(
-  '../../../../shared/agent-session/conversation-context/agent-session-provider-context',
-  () => ({
-    activeProviderContext: vi.fn(() => ({ head: null, pendingClear: false, handleChain: [] }))
-  })
-)
+vi.mock('#shared/agent-session/conversation-context/agent-session-provider-context', () => ({
+  activeProviderContext: vi.fn(() => ({ head: null, pendingClear: false, handleChain: [] }))
+}))
 vi.mock('./claude-structured-child-env', () => ({
   resolveClaudeChildEnvSources: async () => ({ command: '/fixture/claude', prefixArgs: [] }),
   claudeChildEnvAsync: async () => ({})

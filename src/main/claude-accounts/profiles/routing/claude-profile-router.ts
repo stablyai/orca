@@ -67,8 +67,7 @@ export class ClaudeProfileRouter {
   private readonly setup: profileLifecycle.ClaudeProfileSetup
   private readonly homesCache: ClaudeProfileHomesCache
   private env: NodeJS.ProcessEnv
-  /** Settles once the login shell's env is read; System default's login depends on it. */
-  readonly envReady: Promise<unknown>
+  private readonly envReady: Promise<unknown>
   private readonly checks = new Map<string, Promise<string>>()
   private envResolved: boolean
   constructor(
@@ -276,9 +275,8 @@ export class ClaudeProfileRouter {
     return this.homesCache.copiedLoginIntoSystemDefaultAsync()
   }
 
-  /** Resolved, or `asSet` as the user spelled it, which Keychain lookups compare literally. */
-  userConfigDir(asSet = false): string | undefined {
-    return asSet ? readUserClaudeConfigDirAsSet(this.env) : readUserClaudeConfigDir(this.env)
+  userConfigDir(): string | undefined {
+    return readUserClaudeConfigDir(this.env)
   }
 
   describe(accountId: string): ClaudeProfileDescriptor {

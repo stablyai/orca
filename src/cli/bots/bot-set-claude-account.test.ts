@@ -5,8 +5,8 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
-import type { BotUpdateParams } from '../../shared/rpc-contract/bots-params'
-import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { getRuntimeMetadataPath } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { runCliMain } from '../cli-main'
 
 it('pins the Claude account alone or together with a launch choice, in one update', async () => {

@@ -1,45 +1,44 @@
-// A launch pinned to one saved Claude account (a bot's own), whatever the host selects. It never
-// falls back to the selection or another account: a removed or signed-out account is refused.
-import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+// A launch pinned to one saved Claude account (a bot's own), whatever the host selects. It runs only
+// on that account's own sign-in: never System default's, the selection's or another account's.
+import {
+  claudeStateFileAsync,
+  readClaudeFolderLoginAsync
+} from '../../sign-in/claude-account-folder'
+import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '#shared/agent-accounts/claude/claude-profile-routing'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
-import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileRouter } from './claude-profile-router'
-import { claudeBotAccountUnavailable, claudeProfileMissing } from './claude-profile-launch-errors'
+import { claudeBotAccountUnavailable } from './claude-profile-launch-errors'
 import { isClaudeProfileHomeDirectory } from '../claude-profile-homes'
 
 type PinRouter = Pick<
   ClaudeProfileRouter,
-  | 'savedAccount'
-  | 'describe'
-  | 'accountLogin'
-  | 'coveredBySystemDefault'
-  | 'envReady'
-  | 'prepareManagedLaunch'
-  | 'systemDefaultHome'
+  'savedAccount' | 'describe' | 'accountLogin' | 'prepareManagedLaunch'
 >
 
-/** The pinned account's folder; refused once the account is removed (or is a WSL one). */
-export function pinnedClaudeAccountProfile(
-  router: Pick<PinRouter, 'savedAccount' | 'describe'>,
-  accountId: string
-): ClaudeProfileDescriptor {
-  const saved = router.savedAccount(accountId)
-  if (!saved || saved.managedAuthRuntime === 'wsl') {
-    throw claudeBotAccountUnavailable()
-  }
-  return router.describe(accountId)
+/** A confirmed sign-out holds until Orca signs the account in again. */
+export function isClaudeAccountMarkedSignedOut(
+  account: Pick<ClaudeManagedAccount, 'lastAuthenticatedAt' | 'signedOutAt'>
+): boolean {
+  return account.signedOutAt !== undefined && account.lastAuthenticatedAt <= account.signedOutAt
 }
 
-/** Its own folder, or null when its login lives in System default; refused when signed out. */
-function pinnedClaudeProfile(router: PinRouter, accountId: string): ClaudeProfileDescriptor | null {
-  const profile = pinnedClaudeAccountProfile(router, accountId)
-  if (router.accountLogin(accountId)) {
-    return profile
+/** Refused once the account is removed, marked signed out, or a WSL one. */
+function assertPinnedClaudeAccountUsable(
+  router: Pick<PinRouter, 'savedAccount'>,
+  accountId: string
+): void {
+  const saved = router.savedAccount(accountId)
+  if (!saved || saved.managedAuthRuntime === 'wsl' || isClaudeAccountMarkedSignedOut(saved)) {
+    throw claudeBotAccountUnavailable()
   }
-  if (router.coveredBySystemDefault(accountId)) {
-    return null
+}
+
+function assertPinnedClaudeAccountSignedIn(router: PinRouter, accountId: string): void {
+  assertPinnedClaudeAccountUsable(router, accountId)
+  if (!router.accountLogin(accountId)) {
+    throw claudeBotAccountUnavailable()
   }
-  throw claudeBotAccountUnavailable()
 }
 
 /** `prepareLaunch` for a pinned account. No selection pointer: a nested `claude` must not follow
@@ -49,26 +48,40 @@ export async function preparePinnedClaudeLaunch(
   accountId: string,
   refreshWaitMs?: number
 ): Promise<ClaudeRuntimeAuthPreparation> {
-  await router.envReady
-  const profile = pinnedClaudeProfile(router, accountId)
-  if (profile) {
-    await router.prepareManagedLaunch(profile, false, refreshWaitMs)
-    if (!(await isClaudeProfileHomeDirectory(profile.home))) {
-      throw claudeProfileMissing()
-    }
-    // The login can go while the refresh runs; refuse rather than start Claude signed out.
-    if (!router.accountLogin(accountId)) {
-      throw claudeBotAccountUnavailable()
-    }
+  assertPinnedClaudeAccountSignedIn(router, accountId)
+  const profile = router.describe(accountId)
+  await router.prepareManagedLaunch(profile, false, refreshWaitMs)
+  // The login can go while the refresh runs; refuse rather than start Claude signed out.
+  assertPinnedClaudeAccountSignedIn(router, accountId)
+  if (!(await isClaudeProfileHomeDirectory(profile.home))) {
+    throw claudeBotAccountUnavailable()
   }
-  const home = profile?.home ?? null
   return {
-    configDir: home ?? router.systemDefaultHome(),
+    configDir: profile.home,
     runtime: 'host',
     wslDistro: null,
     wslLinuxConfigDir: null,
-    envPatch: home ? { CLAUDE_CONFIG_DIR: home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: home } : {},
-    provenance: profile ? `profile:${accountId}` : 'system',
-    readingAccount: { accountId: profile ? accountId : null, runtime: 'host', wslDistro: null }
+    envPatch: { CLAUDE_CONFIG_DIR: profile.home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: profile.home },
+    provenance: `profile:${accountId}`,
+    readingAccount: { accountId, runtime: 'host', wslDistro: null }
   }
+}
+
+/** The pinned account's folder. `identity` only names it, so a sweep that compares accounts never
+ *  fails on one that is signed out or removed. */
+export async function pinnedClaudeHomeAsync(
+  router: Pick<ClaudeProfileRouter, 'savedAccount' | 'accountHome' | 'userHome'>,
+  accountId: string,
+  availability: 'checked' | 'identity'
+): Promise<string> {
+  const home = router.accountHome(accountId)
+  if (availability === 'identity') {
+    return home
+  }
+  assertPinnedClaudeAccountUsable(router, accountId)
+  const login = await readClaudeFolderLoginAsync(await claudeStateFileAsync(home, router.userHome))
+  if (!login || !(await isClaudeProfileHomeDirectory(home))) {
+    throw claudeBotAccountUnavailable()
+  }
+  return home
 }

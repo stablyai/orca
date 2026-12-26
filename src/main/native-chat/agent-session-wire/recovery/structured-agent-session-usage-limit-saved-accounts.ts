@@ -5,7 +5,7 @@
 import { agyRecordQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import { isUnnamedAgyLogin } from '../../../antigravity/login/agy-login-key'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionLaunchedAccountRoute } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionLaunchedAccountRoute } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
 /** A move to another saved account in the same home; `limitedUntil` when that account is still out;
