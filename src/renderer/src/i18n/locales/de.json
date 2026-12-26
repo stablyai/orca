@@ -9989,7 +9989,7 @@
                 "partial": "Der Host konnte das Beenden des Chats nicht bestätigen. Andere Panels wurden möglicherweise geschlossen; die Verbindung prüfen und erneut versuchen."
               },
               "vm": {
-                "running": "Die Terminals des Arbeitsbereichs wurden beendet, aber seine Maschine konnte nicht in den Ruhezustand versetzt werden und läuft weiterhin."
+                "running": "Die Terminals des Arbeitsbereichs wurden beendet, aber seine Maschine konnte nicht angehalten werden und läuft weiterhin."
               }
             }
           }
@@ -18263,8 +18263,8 @@
             "deleteFailed": "„{{name}}“ konnte nicht gelöscht werden.",
             "deleteItems_one": "{{count}} Element löschen?",
             "deleteItems_other": "{{count}} Elemente löschen?",
-            "mixedRecycleBin": "Entfernte Elemente werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
-            "mixedTrash": "Entfernte Elemente werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
+            "mixedRecycleBin": "Elemente auf dem Remote-Host werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
+            "mixedTrash": "Elemente auf dem Remote-Host werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
             "permanentlyDeleteItems_one": "{{count}} Element dauerhaft löschen?",
             "permanentlyDeleteItems_other": "{{count}} Elemente dauerhaft löschen?",
             "recycleBinFailed": "„{{name}}“ konnte nicht in den Papierkorb verschoben werden.",
@@ -18437,8 +18437,8 @@
             "delete": "Löschen",
             "deleteReasonNonLocalHost": "Nur Sitzungen auf diesem Gerät können gelöscht werden.",
             "deleteReasonHostUpdateRequired": "{{value0}} aktualisieren, um dessen Sitzungen von hier aus zu löschen.",
-            "deleteReasonSyntheticPath": "Diese Sitzung kann nicht aus Orca gelöscht werden.",
-            "deleteReasonUnsupportedAgent": "{{value0}}-Sitzungen können nicht aus Orca gelöscht werden.",
+            "deleteReasonSyntheticPath": "Diese Sitzung kann nicht über Orca gelöscht werden.",
+            "deleteReasonUnsupportedAgent": "{{value0}}-Sitzungen können nicht über Orca gelöscht werden.",
             "resumeInNewNativeChat": "In neuem Chat fortsetzen",
             "resumeInNewCli": "In neuem Terminal fortsetzen",
             "resumeInNewCliTooltipFork": "Eine neue Agentensitzung im Terminal mit einer Kopie dieser Unterhaltung starten.",
@@ -18446,7 +18446,7 @@
           },
           "AiVaultSessionDeleteDialog": {
             "description": "„{{value0}}“ wird gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
-            "remoteDescription": "„{{value0}}“ wird von {{value2}} gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
+            "remoteDescription": "„{{value0}}“ wird auf {{value2}} gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
             "confirm": "Löschen"
           },
           "GitHistoryCommitFiles": {
@@ -36086,7 +36086,7 @@
       "failed": "Der Chat konnte nicht gelöscht werden",
       "undone": "Dies kann nicht rückgängig gemacht werden.",
       "title": "Diesen Chat löschen?",
-      "descriptionHost": "Dieser Chat wird von {{host}} entfernt. Das lässt sich nicht rückgängig machen.",
+      "descriptionHost": "Entfernt diesen Chat von {{host}}. Das lässt sich nicht rückgängig machen.",
       "action": "Löschen",
       "groupRoom": "Der Chat eines Gruppenraums kann nicht gelöscht werden",
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
