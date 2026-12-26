@@ -134,8 +134,8 @@ function requestDesktopActivation(
     sendToMainWindow('ui:openPluginInstallLink', link)
   })
   state.osOpenedDocuments.capture(argv, publishOsOpenedDocuments)
-  // An automated launch must leave a window closed to the tray alone.
-  if (launchKind === 'background') {
+  // Only an explicit `orca open` may show a tray-closed window from an automated launch.
+  if (launchKind === 'background' && !argvRequestsBackgroundOpen(argv)) {
     return
   }
   // Duplicate serve launches must not activate a desktop on a headless server (#11935).
