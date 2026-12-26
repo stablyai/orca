@@ -28848,9 +28848,7 @@
       "interruptedUnsentLost_one": "Die laufende Sitzung wird unterbrochen, und nicht gesendeter Text in Terminals geht verloren.",
       "interruptedUnsentLost_other": "Laufende Sitzungen werden unterbrochen, und nicht gesendeter Text in Terminals geht verloren.",
       "interrupted_one": "Die laufende Sitzung wird unterbrochen.",
-      "interrupted_other": "Laufende Sitzungen werden unterbrochen.",
-      "mayHaveStopped_one": "{{count}} Claude-Sitzung wurde beim Verschieben möglicherweise beendet.",
-      "mayHaveStopped_other": "{{count}} Claude-Sitzungen wurden beim Verschieben möglicherweise beendet."
+      "interrupted_other": "Laufende Sitzungen werden unterbrochen."
     }
   },
   "fileSearch": {

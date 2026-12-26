@@ -38,8 +38,6 @@
       "interruptedUnsentLost_other": "Running sessions will be interrupted, and unsent text in terminals will be lost.",
       "interrupted_one": "The running session will be interrupted.",
       "interrupted_other": "Running sessions will be interrupted.",
-      "mayHaveStopped_one": "{{count}} Claude session may have stopped during the move.",
-      "mayHaveStopped_other": "{{count}} Claude sessions may have stopped during the move.",
       "move_one": "Move {{count}} session",
       "move_other": "Move all {{count}}",
       "title_one": "Move {{count}} session to {{account}}?",

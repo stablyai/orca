@@ -28585,9 +28585,7 @@
       "interruptedUnsentLost_one": "実行中のセッションは中断され、ターミナルの未送信テキストは失われます。",
       "interruptedUnsentLost_other": "実行中のセッションは中断され、ターミナルの未送信テキストは失われます。",
       "interrupted_one": "実行中のセッションは中断されます。",
-      "interrupted_other": "実行中のセッションは中断されます。",
-      "mayHaveStopped_one": "{{count}} 件の Claude セッションが移動中に停止した可能性があります。",
-      "mayHaveStopped_other": "{{count}} 件の Claude セッションが移動中に停止した可能性があります。"
+      "interrupted_other": "実行中のセッションは中断されます。"
     }
   },
   "osDocumentOpen": {

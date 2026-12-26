@@ -1,9 +1,8 @@
 import { captureMoveQueue, movePrompts } from './structured-agent-session-account-move-queue'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { assert, expect, afterEach } from 'vitest'
+import { expect, afterEach } from 'vitest'
 import { join } from 'node:path'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { withNativeChatCutTurnNotices } from '../../../../shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
@@ -171,26 +170,7 @@ export async function ask(kind: 'approval' | 'question', turnItemId: string) {
   )
 }
 
-/** Opens the turn a sent message started, then reads the stop lines a window adds to the history. */
-export async function stopLinesAfterTurn(clientMessageId?: string) {
-  if (clientMessageId) {
-    await rig.journal().appendItem(
-      { provider: 'codex', threadId, turnId: clientMessageId, ordinal: 0 },
-      {
-        kind: 'turn',
-        turnId: clientMessageId,
-        startedAt: HOST_TEST_NOW,
-        userItemId: agentJournalSubmissionKey(clientMessageId),
-        state: 'running'
-      },
-      {
-        fence: rig.store.requireWritableRecord(id).lease.runtimeFence,
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE
-      }
-    )
-  }
-  const { result } = await rig.journal().history({ direction: 'tail', limit: 100 })
-  assert(result.ok)
-  const { items } = result.page
-  return withNativeChatCutTurnNotices(items).length - items.length
+export async function storedTurnEnd(itemId: string) {
+  const { outcome, state } = readAgentJournalTurn((await rig.journal().reads.item(itemId))?.body)!
+  return outcome ?? state
 }
