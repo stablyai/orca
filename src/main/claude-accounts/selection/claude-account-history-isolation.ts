@@ -1,4 +1,8 @@
-import type { ClaudeRateLimitAccountsState } from '../../../shared/agent-accounts/managed-account-types'
+import {
+  CLAUDE_HISTORY_NOT_SHARED_MESSAGE,
+  type ClaudeHistoryIsolationResult
+} from '../../../shared/agent-accounts/claude/claude-history-isolation-result'
+import { readClaudeHistorySharingStatus } from '../profiles/setup/claude-profile-history-sharing-status'
 import type {
   ClaudeAccountRuntime,
   ClaudeAccountSelection,
@@ -6,26 +10,36 @@ import type {
 } from './claude-account-selection'
 
 /** Saves the account's history choice, then re-runs its folder setup, which links or separates its
- *  history to match. A failed setup restores the previous choice and its links before rethrowing. */
+ *  history to match. A failed setup, or one that could not share the conversations, restores the previous choice and its links before rethrowing. */
 export async function setClaudeAccountHistoryIsolated(
   deps: {
     store: Pick<ClaudeAccountStore, 'getSettings'>
     selection: ClaudeAccountSelection
-    runtimeAuth: Pick<ClaudeAccountRuntime, 'prepareAccountFolder'>
+    runtimeAuth: Pick<ClaudeAccountRuntime, 'prepareAccountFolder' | 'router'>
   },
   accountId: string,
   isolated: boolean
-): Promise<ClaudeRateLimitAccountsState> {
+): Promise<ClaudeHistoryIsolationResult> {
   const account = deps.selection.requireAccount(accountId)
   if (account.managedAuthRuntime === 'wsl') {
     throw new Error('Separate history is available for accounts on this computer only.')
   }
   const wasIsolated = account.historyIsolated === true
   saveHistoryIsolated(deps, accountId, isolated)
+  let partlyShared = false
   try {
-    // Strict when separating: a setup that times out before separating must not leave the earlier
-    // marker, which lets an unbound launch skip setup while history is still shared.
-    await deps.runtimeAuth.prepareAccountFolder(accountId, { runtime: 'host' }, isolated)
+    // Strict: a setup that times out before separating must not leave the earlier marker, which lets
+    // an unbound launch skip setup while history is still shared; and a setup already running under
+    // the previous choice must not stand in for this one.
+    const folder = await deps.runtimeAuth.prepareAccountFolder(accountId, { runtime: 'host' }, true)
+    if (!isolated) {
+      const systemDefault = deps.runtimeAuth.router.systemDefaultHome()
+      const status = await readClaudeHistorySharingStatus(folder.readPath, systemDefault)
+      if (status === 'not-shared') {
+        throw new Error(CLAUDE_HISTORY_NOT_SHARED_MESSAGE)
+      }
+      partlyShared = status === 'partly-shared'
+    }
   } catch (error) {
     if (wasIsolated !== isolated) {
       saveHistoryIsolated(deps, accountId, wasIsolated)
@@ -37,7 +51,8 @@ export async function setClaudeAccountHistoryIsolated(
     }
     throw error
   }
-  return deps.selection.list()
+  const state = deps.selection.list()
+  return partlyShared ? { ...state, historyPartlyShared: true } : state
 }
 
 function saveHistoryIsolated(

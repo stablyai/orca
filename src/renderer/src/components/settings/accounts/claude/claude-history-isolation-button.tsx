@@ -1,4 +1,5 @@
 import { FolderLock, FolderSync, Loader2 } from 'lucide-react'
+import { toast } from 'sonner'
 import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
@@ -49,9 +50,24 @@ export function ClaudeHistoryIsolationButton({
       disabled={model.claudeAction !== 'idle' || model.accountRuntimeUnavailable}
       onClick={(event) => {
         event.stopPropagation()
-        void model.runClaudeAccountAction(action, () =>
-          setHistoryIsolated({ accountId: account.id, isolated: !isolated })
-        )
+        void model.runClaudeAccountAction(action, async () => {
+          const { historyPartlyShared, ...state } = await setHistoryIsolated({
+            accountId: account.id,
+            isolated: !isolated
+          })
+          if (historyPartlyShared) {
+            toast.warning(
+              t('accounts.claude.historyPartlyShared', 'Some conversations were not shared'),
+              {
+                description: t(
+                  'accounts.claude.historyPartlySharedHint',
+                  'They stay in this account’s folder because a file with the same name already exists or is in use. Orca tries again each time it prepares this account. Removing the account now would delete them.'
+                )
+              }
+            )
+          }
+          return state
+        })
       }}
     >
       {pending ? (

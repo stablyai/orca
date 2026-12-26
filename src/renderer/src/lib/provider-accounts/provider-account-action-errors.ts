@@ -8,6 +8,7 @@ import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { CLAUDE_HISTORY_NOT_SHARED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-history-isolation-result'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
@@ -77,6 +78,9 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
       'auto.components.settings.accountsPaneActionErrors.claudeSignInClosedEarly',
       "Claude sign-in didn't finish"
     )
+  }
+  if (message === CLAUDE_HISTORY_NOT_SHARED_MESSAGE) {
+    return translate('accounts.claude.historyNotShared', CLAUDE_HISTORY_NOT_SHARED_MESSAGE)
   }
   if (message === CLAUDE_CLI_NOT_FOUND_MESSAGE) {
     return translate(

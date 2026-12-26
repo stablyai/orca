@@ -7,6 +7,7 @@ import { ClaudeAccountRegistration } from './sign-in/claude-account-registration
 import { claudeStateFileAsync, readClaudeFolderLoginAsync } from './sign-in/claude-account-folder'
 import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-default-sign-in'
 import { registerListener } from './listener-registration'
+import type { ClaudeHistoryIsolationResult } from '../../shared/agent-accounts/claude/claude-history-isolation-result'
 import { setClaudeAccountHistoryIsolated } from './selection/claude-account-history-isolation'
 import {
   ClaudeAccountSelection,
@@ -218,7 +219,7 @@ export class ClaudeAccountService {
     return registerListener(this.renameListeners, listener)
   }
 
-  setHistoryIsolated(accountId: string, isolated: boolean): Promise<ClaudeRateLimitAccountsState> {
+  setHistoryIsolated(accountId: string, isolated: boolean): Promise<ClaudeHistoryIsolationResult> {
     const deps = { store: this.store, selection: this.selection, runtimeAuth: this.runtimeAuth }
     return this.mutateAccounts(() => setClaudeAccountHistoryIsolated(deps, accountId, isolated))
   }

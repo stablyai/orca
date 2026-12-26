@@ -1,3 +1,4 @@
+import type { ClaudeHistoryIsolationResult } from '../../../shared/agent-accounts/claude/claude-history-isolation-result'
 import type {
   ClaudeAccountSelectionChange,
   ClaudeHostRunningSessionsMove,
@@ -79,7 +80,7 @@ export type ClaudeAccountsApi = {
   setHistoryIsolated?: (args: {
     accountId: string
     isolated: boolean
-  }) => Promise<ClaudeRateLimitAccountsState>
+  }) => Promise<ClaudeHistoryIsolationResult>
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'
