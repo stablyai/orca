@@ -34,8 +34,9 @@ export function standingRefusals(
     const fresh =
       r?.status === 'ok' && r.updatedAt > turnEndedAt && r.usageMetadata?.source !== 'live-session'
     const current = fresh && withoutResetWindows(r, now)
-    if (current && !cut.blockers?.length) {
-      const blockers = p === 'claude' && !cut.window ? bothWindows : undefined
+    // Codex readings round window lengths, so match its session and week by kind.
+    if (current && (p === 'codex' || !cut.blockers?.length)) {
+      const blockers = p === 'claude' && !cut.window ? bothWindows : cut.blockers
       if (stoppingWindowRecovered({ ...cut, resetsAt, blockers }, current, true)) {
         continue
       }
