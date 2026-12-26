@@ -94,6 +94,12 @@ const IN_PLACE: {
   // Why: importing this query here would load it on main; only the thread runs it.
   mailboxesHoldingMail: () => {
     throw new Error('mailboxesHoldingMail needs an orchestration database file')
+  },
+  orchestrationDailyOutcomes: () => {
+    throw new Error('orchestrationDailyOutcomes must run on the reader worker thread')
+  },
+  automationRunsDailyOutcomes: () => {
+    throw new Error('automationRunsDailyOutcomes must run on the reader worker thread')
   }
 }
 
@@ -150,6 +156,19 @@ export class OrchestrationReaderClient {
     }
     if (!path) {
       return IN_PLACE[read](connection, args)
+    }
+    return this.readFile(path, read, args, signal)
+  }
+
+  /** Dispatches a read-only query against an explicit database file path, never in-place. */
+  async readFile<K extends OrchestrationReadName>(
+    path: string,
+    read: K,
+    args: OrchestrationReads[K]['args'],
+    signal?: AbortSignal
+  ): Promise<OrchestrationReads[K]['value']> {
+    if (!path) {
+      throw new Error(`orchestration read failed: ${read} requires a database file path`)
     }
     const response = await this.queue.dispatch(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `read` and `args` share K, which the union cannot correlate.

@@ -113,7 +113,7 @@ export function isWideRun(): boolean {
 }
 
 /** compact() for the common line in one style; false leaves the line untouched. */
-export function packUniform(line: BufferLine, cols: number, noData: Uint32Array, noCombined: BufferLine['_combined'], noExtended: BufferLine['_extendedAttrs']): boolean {
+export function packUniform(line: BufferLine, cols: number): boolean {
   const data = line._data;
   if (
     !isFastPathOn
@@ -127,9 +127,7 @@ export function packUniform(line: BufferLine, cols: number, noData: Uint32Array,
   line._compactChars = isWideRun() ? utf16Text(data, cols) : latin1Text(data, cols);
   line._compactFg = data[1];
   line._compactBg = data[2];
-  line._data = noData;
-  line._combined = noCombined;
-  line._extendedAttrs = noExtended;
+  line._releaseCells();
   line._cache = '';
   line._cacheValid = false;
   return true;
