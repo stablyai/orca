@@ -1,12 +1,13 @@
 import type { SshConnectionStatus } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnectAttempts } from './ssh-connect-attempts'
-import { INITIAL_RETRY_ATTEMPTS, INITIAL_RETRY_DELAY_MS, sleep } from './ssh-connection-timing'
+import { INITIAL_RETRY_ATTEMPTS, INITIAL_RETRY_DELAY_MS } from './ssh-connection-timing'
 import { isCancelledConnectAttemptError } from './reconnect/ssh-connect-attempt-cancellation'
 import {
   isTransientError,
   isAuthError,
   isPassphraseError
 } from './reconnect/ssh-reconnect-error-classification'
+import { sleep } from '#shared/timers/sleep'
 
 type SshInitialConnectHost = {
   attempts: Pick<SshConnectAttempts, 'isDisposed' | 'claim' | 'isCurrent' | 'assertCurrent'>

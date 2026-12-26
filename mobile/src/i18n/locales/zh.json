@@ -4486,6 +4486,7 @@
     },
     "header": {
       "backToWorktrees": "返回工作树",
+      "backToChat": "返回对话",
       "moreActions": "更多会话操作",
       "reconnectToDesktop": "重新连接到桌面",
       "showSidebar": "显示侧边栏",

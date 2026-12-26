@@ -12,6 +12,8 @@ export const STRUCTURED_AGENT_SESSION_THREAD_GOAL_METHODS = [
     name: 'agentSession.threadGoal',
     permission: 'workspace',
     share: 'not-shared',
+    // Gated on the phone by agent-session.thread-goal.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ThreadGoalParams,
     handler: async (params, ctx) =>
       requireSessionHost(ctx, params.envelope.sessionId).mutations.changeThreadGoal(

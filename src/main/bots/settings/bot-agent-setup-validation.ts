@@ -22,7 +22,7 @@ import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import {
   hostBotAgentChoices,
   type HostBotAgentChoices
-} from '../../runtime/rpc/methods/bots-agent-choices'
+} from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 import {
   isAgentRpcCaller,

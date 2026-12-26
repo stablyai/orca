@@ -36454,6 +36454,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "ウィンドウを開くには Orca を再起動してください。「後で」を選ぶと、Orca はウィンドウを開かずに動作を続けます。",
     "title": "ディスク上の Orca が更新されました",
     "message": "実行中にこのコンピューター上の Orca が更新されました。",
     "detailWithVersions": "バージョン {{installedVersion}} がインストールされていますが、このウィンドウは引き続き {{runningVersion}} を実行しています。Orca を再起動するまで、一部のパネルやファイルを開けない場合があります。",

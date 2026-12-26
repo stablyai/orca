@@ -4542,6 +4542,7 @@
     },
     "header": {
       "backToWorktrees": "워크트리로 돌아가기",
+      "backToChat": "채팅으로 돌아가기",
       "moreActions": "세션 작업 더 보기",
       "reconnectToDesktop": "데스크톱에 다시 연결",
       "showSidebar": "사이드바 표시",

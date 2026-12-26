@@ -37131,6 +37131,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Reinicia Orca para abrir una ventana. Si eliges «Más tarde», Orca seguirá en ejecución sin ninguna ventana.",
     "title": "Orca se actualizó en el disco",
     "message": "Orca se actualizó en este equipo mientras estaba en ejecución.",
     "detailWithVersions": "Ahora está instalada la versión {{installedVersion}}, pero esta ventana sigue ejecutando {{runningVersion}}. Hasta que se reinicie Orca, es posible que algunos paneles y archivos no se abran.",

@@ -4663,6 +4663,7 @@
     },
     "header": {
       "backToWorktrees": "Volver a los worktrees",
+      "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",
       "showSidebar": "Mostrar barra lateral",

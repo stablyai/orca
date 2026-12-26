@@ -4536,6 +4536,7 @@
     },
     "header": {
       "backToWorktrees": "ワークツリー一覧に戻る",
+      "backToChat": "チャットに戻る",
       "moreActions": "セッションのその他の操作",
       "reconnectToDesktop": "デスクトップに再接続",
       "showSidebar": "サイドバーを表示",

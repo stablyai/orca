@@ -21,9 +21,10 @@ export type EmulatorTabsHost = {
 export function ownedSavedTabs(
   store: Pick<RuntimeStore, 'getWorkspaceSessionHostIds' | 'getWorkspaceSession'>
 ): Record<string, Tab[]>[] {
-  return (store.getWorkspaceSessionHostIds?.() ?? [])
+  return store
+    .getWorkspaceSessionHostIds()
     .filter((hostId) => parseExecutionHostId(hostId)?.kind !== 'runtime')
-    .map((hostId) => store.getWorkspaceSession?.(hostId)?.unifiedTabs ?? {})
+    .map((hostId) => store.getWorkspaceSession(hostId).unifiedTabs ?? {})
 }
 
 export function listEmulatorTabs(

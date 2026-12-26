@@ -20,6 +20,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     name: 'terminal.chatAgentState',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: TerminalChatAgentState,
     handler: async (params, { runtime }) => {
       const stateNow = (): Promise<ChatAgentWatchdogState | null> =>
@@ -55,6 +56,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     name: 'terminal.restartAgent',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: TerminalRestartAgent,
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
       // A pane its window keeps after the shell's verified exit still restarts there. The terminal is taken with

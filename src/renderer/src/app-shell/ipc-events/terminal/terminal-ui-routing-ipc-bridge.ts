@@ -236,7 +236,8 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   )
 
   unsubs.push(
-    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, paneKey, userInitiated, inPlace }) => {
+    window.api.ui.onFocusEditorTab((request) => {
+      const { tabId, worktreeId, paneKey, userInitiated, inPlace } = request
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
       const tab = paneKey
@@ -255,24 +256,26 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
       ) {
         return
       }
+      const chatSessionId =
+        request.roomMemberSessionId ??
+        (userInitiated && !tab ? structuredAgentSessionIdOfTab(tabId) : null)
+      if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
+        // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
+        // opens the way Session History opens one.
+        void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+          .then(async ({ activateAiVaultStructuredSession }) => {
+            const session = {
+              structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
+            }
+            // Only a notification click names the pane.
+            if ((await activateAiVaultStructuredSession(session)) && paneKey) {
+              showLatestInFrontRoom(session)
+            }
+          })
+          .catch(() => {})
+        return
+      }
       if (!tab) {
-        const chatSessionId = userInitiated ? structuredAgentSessionIdOfTab(tabId) : null
-        if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
-          // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
-          // has no tab here; it opens the way Session History opens one.
-          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
-            .then(async ({ activateAiVaultStructuredSession }) => {
-              const session = {
-                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
-              }
-              // Only a notification click names the pane.
-              if ((await activateAiVaultStructuredSession(session)) && paneKey) {
-                showLatestInFrontRoom(session)
-              }
-            })
-            .catch(() => {})
-          return
-        }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {
           focusChatWhenListed(worktreeId, tabId)
           return
