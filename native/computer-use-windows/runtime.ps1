@@ -268,6 +268,12 @@ public static class OrcaDesktopWin32 {
     private static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
 
     [DllImport("user32.dll")]
+    private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool AreDpiAwarenessContextsEqual(IntPtr left, IntPtr right);
+
+    [DllImport("user32.dll")]
     private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
@@ -513,8 +519,12 @@ public static class OrcaDesktopWin32 {
     private static System.Drawing.Bitmap RenderWindow(IntPtr hwnd, int width, int height) {
         var previousDpiContext = IntPtr.Zero;
         try {
-            // Per-monitor-aware V2: a DPI-unaware caller would get a scaled rect but a full-size render.
-            previousDpiContext = SetThreadDpiAwarenessContext(new IntPtr(-4));
+            // PrintWindow paints in the target's DPI space; measure the bitmap in that same space.
+            var context = GetWindowDpiAwarenessContext(hwnd);
+            // Why: PrintWindow renders GDI-scaled (-5) windows at physical size, so they keep the per-monitor measurement.
+            if (context == IntPtr.Zero || AreDpiAwarenessContextsEqual(context, new IntPtr(-5))) { context = new IntPtr(-4); }
+            previousDpiContext = SetThreadDpiAwarenessContext(context);
+            if (previousDpiContext == IntPtr.Zero) { previousDpiContext = SetThreadDpiAwarenessContext(new IntPtr(-4)); }
         } catch (EntryPointNotFoundException) {}
         System.Drawing.Bitmap rendered = null;
         try {
@@ -1871,6 +1881,14 @@ function Get-OrcaBoundedScreenshotPayload([System.Drawing.Bitmap]$Bitmap, $Reque
 
 function Get-OrcaScreenshot($ScreenshotRequest, $WindowFrame, [IntPtr]$WindowHandle) {
     if ($null -eq $ScreenshotRequest -or $null -eq $WindowFrame) { return $null }
+    if ([OrcaDesktopWin32]::IsIconic($WindowHandle)) {
+        return [pscustomobject]@{
+            error = [pscustomobject]@{
+                code = "screenshot_failed"
+                message = "the window is minimized; its contents are unavailable for capture"
+            }
+        }
+    }
     $bitmap = $null
     try {
         $width = [int][Math]::Max(1, [Math]::Round($WindowFrame.width))
@@ -1962,7 +1980,7 @@ function Get-OrcaWindowList([string]$Query) {
             y = $y
             width = $width
             height = $height
-            isMinimized = $false
+            isMinimized = [OrcaDesktopWin32]::IsIconic($handle)
             isOffscreen = $false
             screenIndex = $null
             platform = [pscustomobject]@{ backend = "uia"; nativeWindowHandle = [int64]$handle }
