@@ -12,6 +12,7 @@ import { isJournalSqlSkippedRequestRow } from './request-failures/journal-reques
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './status/journal-status-items'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   usageLimitContinueTag,
@@ -30,11 +31,13 @@ import {
 
 export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
-/** Merge only the two request-boundary families; command exclusions use current point lookups. */
+/** Merge only the two request-boundary families; command exclusions use current point lookups.
+ *  `switchingFrom`, the chat's agent, looks past sends that wait for the chat to switch to another. */
 export function latestRequestBoundary(
   state: JournalSqlStatusContext,
   floor: number,
-  budget?: JournalCutRowBudget
+  budget?: JournalCutRowBudget,
+  switchingFrom?: string
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -49,13 +52,23 @@ export function latestRequestBoundary(
   if (isJournalCutBudgetExhausted(budget)) {
     return { kind: 'bounded' }
   }
-  if (hasPendingJournalSubmission(state, floor)) {
+  const sending = switchingFrom === undefined ? null : state.sendingSubmissions()
+  const pending = sending
+    ? !sending.every(
+        (send) =>
+          isQueuedAgentJournalSubmission(send) &&
+          send.targetSelection !== undefined &&
+          send.targetSelection.agent !== switchingFrom
+      )
+    : hasPendingJournalSubmission(state, floor)
+  if (pending) {
     return { kind: 'none' }
   }
   const commands = commandTurnsByBody((id) => {
     const item = state.displayed(id)
     return item && (!floor || item.sequence > floor) ? item.body : null
   })
+  const switching = new Set(sending?.map((send) => agentJournalSubmissionKey(send.clientMessageId)))
   const maxRows = budget?.remaining
   const hit = scanJournalRequestBoundary(
     state
@@ -66,6 +79,7 @@ export function latestRequestBoundary(
       [Symbol.iterator](),
     budget,
     ({ item }) =>
+      switching.has(item.itemId) ||
       isJournalSqlSkippedRequestRow(state, item, commands) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
@@ -152,9 +166,11 @@ export function usageLimitCutForBoundary(
 
 export function readJournalSqlUsageLimitCut(
   state: JournalSqlStatusContext,
-  floor = 0
+  floor = 0,
+  switchingFrom?: string
 ): HostUsageLimitCut | null {
-  return usageLimitCutForBoundary(state, latestRequestBoundary(state, floor), floor)
+  const latest = latestRequestBoundary(state, floor, undefined, switchingFrom)
+  return usageLimitCutForBoundary(state, latest, floor)
 }
 
 /** Bounded variant for background cleanup: caps scanned rows across latest-turn and continuation-chain walks. */
