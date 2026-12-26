@@ -13,6 +13,7 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import {
@@ -75,7 +76,7 @@ export function RepositoryGitHubAccountSection({
         if (generation !== loadGenerationRef.current) {
           return
         }
-        setError(readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err)))
+        setError(readIpcErrorDetail(err) ?? errorMessage(err))
         setInventory(null)
       } finally {
         if (generation === loadGenerationRef.current) {
@@ -164,7 +165,7 @@ export function RepositoryGitHubAccountSection({
         setNotEnforced(true)
       }
     } catch (err) {
-      setError(readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err)))
+      setError(readIpcErrorDetail(err) ?? errorMessage(err))
     } finally {
       setSaving(false)
     }

@@ -1,4 +1,4 @@
-/** Converting a UNC Windows-drive project to its drive path (D1c); desktop-only IPC. */
+/** Converting a UNC Windows-drive project to its drive path; desktop-only IPC. */
 import type { WslMoveBlocker } from './wsl-move-driver-types'
 import type { WslWorktreeRepairBlockedRecord } from './wsl-worktree-repair-types'
 
@@ -11,7 +11,7 @@ export type WslDriveUncConversionRequest = {
   acceptWorktreeLinks?: string[]
 }
 
-/** One side of a WSL Git worktree link D1c rewrites: `file` holds `from`, rewritten to `to`. */
+/** One side of a WSL Git worktree link the conversion rewrites: `file` holds `from`, rewritten to `to`. */
 export type WslDriveUncWorktreeLinkSide = { file: string; from: string; to: string }
 
 /**

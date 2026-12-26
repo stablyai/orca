@@ -1,5 +1,5 @@
 import { TerminalLimitSetting } from './session-management/TerminalLimitSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useState } from 'react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../../shared/terminal/input/terminal-word-separator'
@@ -21,6 +21,7 @@ import { TerminalMacKeyboardSection } from './platform/TerminalMacKeyboardSectio
 import { TerminalShellHistorySetting } from './TerminalShellHistorySetting'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
@@ -91,6 +92,10 @@ export function TerminalAdvancedSection({
     'auto.components.settings.TerminalPane.8abcfcf8d3',
     'Word separators'
   )
+  const offerWordSeparatorUndo = useResetUndo({
+    label: wordSeparatorsLabel,
+    atDefault: wordSeparatorDraft === TERMINAL_DEFAULT_WORD_SEPARATOR
+  })
   const powerShellImplementation = settings.terminalWindowsPowerShellImplementation ?? 'auto'
   const commitScrollbackRowsDraft = (): void => {
     const trimmed = scrollbackRowsDraft.trim()
@@ -239,7 +244,12 @@ export function TerminalAdvancedSection({
                     type="button"
                     variant="ghost"
                     size="xs"
-                    onClick={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
+                    onClick={() => {
+                      commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)
+                      if (wordSeparatorDraft) {
+                        offerWordSeparatorUndo(() => commitWordSeparatorDraft(wordSeparatorDraft))
+                      }
+                    }}
                   >
                     {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
                   </Button>

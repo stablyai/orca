@@ -1,5 +1,6 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
+import type { WslMoveTypingLockUiApi } from './ui-wsl-move-typing-lock-api'
 import type {
   RuntimeEditorTabReveal,
   RuntimeFileOpenPosition
@@ -35,7 +36,7 @@ import type {
 } from '../../../shared/agent-status/presentation/agent-list-status'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type {
-  ProjectMovePauseRequest,
+  ProjectMovePauseMessage,
   ProjectMovePauseResponse
 } from '../../../shared/project/move/project-move-pause'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
@@ -75,10 +76,13 @@ import type {
   RemoteCliBrowserScopeReply
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
+import type { AgentHeldForUnsentTextEvent } from '../../../shared/agent-accounts/usage-limited-switch'
 
 export type CloseActiveTabPayload = { sourceId: string }
 
 export type UiCommandEventApi = {
+  /** Desktop only. */
+  onAgentHeldForUnsentText?: (callback: (event: AgentHeldForUnsentTextEvent) => void) => () => void
   getJiraQuickFilters?: () => Promise<JiraQuickFilterState>
   setJiraQuickFilters?: (state: JiraQuickFilterState) => Promise<JiraQuickFilterState>
   getJiraSavedFilters?: () => Promise<JiraSavedFilterState>
@@ -122,6 +126,8 @@ export type UiCommandEventApi = {
   /** `openOnly` comes from the View menu item, which opens but never closes the palette. */
   onToggleWorktreePalette: (callback: (options?: { openOnly?: boolean }) => void) => () => void
   onToggleFloatingTerminal: (callback: () => void) => () => void
+  /** A shortcut press main handled, so the page got no keydown for it. */
+  onWindowShortcutConsumed: (callback: () => void) => () => void
   onTerminalShortcutCaptured: (
     callback: (data: { actionId: KeybindingActionId }) => void
   ) => () => void
@@ -303,8 +309,9 @@ export type UiCommandEventApi = {
   respondTerminalTabClose: (response: TerminalTabCloseResponse) => void
   /** Follow main's workspace sleep even when another client requested it. */
   onWorkspaceSleep: (callback: (notice: WorkspaceSleepNotice) => void) => () => void
-  onProjectMovePause?: (callback: (request: ProjectMovePauseRequest) => void) => () => void
+  onProjectMovePause?: (callback: (request: ProjectMovePauseMessage) => void) => () => void
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi
+} & SleepingMailUiApi &
+  WslMoveTypingLockUiApi

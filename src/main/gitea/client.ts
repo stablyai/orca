@@ -14,23 +14,22 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
-import { requestJsonAtBase, type GiteaRequestOptions } from './api-request'
+import { requestJsonAtBase, requestJsonPageAtBase, type GiteaRequestOptions } from './api-request'
 import {
   getGiteaAuthSnapshot,
   giteaApiBaseUrlForRepo,
   giteaAuthHeadersForBaseUrl,
-  normalizeGiteaApiBaseUrl,
   type GiteaAuthConfig
 } from './auth-config'
 
-export { giteaAuthHeadersForBaseUrl, normalizeGiteaApiBaseUrl }
+export { giteaAuthHeadersForBaseUrl }
 
 // Forgejo may spend several seconds loading reviewers for one pulls page.
 const PULL_REQUEST_LIST_TIMEOUT_MS = 15_000
 const PULL_REQUEST_PAGE_LIMIT = 50
 const MAX_PULL_REQUEST_PAGES = 5
 
-export type GiteaAuthStatus = {
+type GiteaAuthStatus = {
   configured: boolean
   authenticated: boolean
   account: string | null
@@ -234,7 +233,7 @@ export async function getGiteaPullRequestForBranch(
           // Strict scans must not inherit an empty result produced by a failed lenient scan.
           throwOnFailure ? `${scanKey}::strict` : scanKey,
           (page) =>
-            requestJsonAtBase<RawGiteaPullRequest[]>(
+            requestJsonPageAtBase<RawGiteaPullRequest>(
               apiBase,
               pullsPath,
               {

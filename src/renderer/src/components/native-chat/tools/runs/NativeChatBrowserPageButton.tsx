@@ -7,15 +7,15 @@ import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { findBrowserWorkspaceForRemotePage } from '@/runtime/web-session-tabs-sync/tab-projection/mirrored-browser-tabs'
 import { activateBrowserPagePaletteResult } from '@/lib/browser/palette/browser-page-palette-activation'
 import { browserPageActivationFailureMessage } from '@/components/tab-bar/create-entry/open-tab-selection-routing'
-import { useLastBrowserAgentPageId } from '../../../browser-pane/agent-cursor/browser-agent-activity-state'
+import { useLastBrowserAgentPageId } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner
-} from '../../media/visuals/native-chat-visual-owner'
+} from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   findStructuredAgentSessionReadOwner,
   subscribeStructuredReadOwner
-} from '../../session/structured/read/structured-agent-session-read-owner-registry'
+} from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import {
   nativeChatToolCategory,
   nativeChatToolRunCategory

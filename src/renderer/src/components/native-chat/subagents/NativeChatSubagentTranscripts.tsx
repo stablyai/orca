@@ -17,7 +17,7 @@ import {
 import { NativeChatMessageList } from '../NativeChatMessageList'
 import { NativeChatSideChatForkPointContext } from '../messages/actions/native-chat-fork-context'
 import { NativeChatSlackPeopleContext } from '../native-chat-markdown-mentions'
-import { focusNativeChatPromptCard } from '../prompts/use-native-chat-prompt-card-focus'
+import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { NativeChatToolRunWindowProvider } from '../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatGalleryCoveredFocusContext } from '../media/images/gallery/native-chat-image-gallery-context'
 import type { NativeChatFind } from '../viewport/find/use-native-chat-find'
@@ -30,8 +30,13 @@ import {
   takeNativeChatSubagentOpener,
   useNativeChatOpenSubagent,
   type NativeChatSubagentView
-} from './native-chat-open-subagent'
+} from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { NativeChatSubagentSheet } from './NativeChatSubagentSheet'
+import {
+  NativeChatWorkflowAgentTranscript,
+  type NativeChatWorkflowAgentSource
+} from './NativeChatWorkflowAgentTranscript'
+import { workflowAgentIdOfView } from '../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { NativeChatSubagentSheetHost } from './NativeChatSubagentSheetLayer'
 
@@ -82,6 +87,7 @@ export function NativeChatSubagentTranscripts({
   find,
   transport,
   followUps = null,
+  workflowAgents,
   ...props
 }: React.ComponentProps<typeof NativeChatMessageList> & {
   /** The chat's status pane key, which also names it to the sidebar's subagent rows. */
@@ -91,6 +97,8 @@ export function NativeChatSubagentTranscripts({
   transport?: NativeChatStructuredComposerTransport
   /** Sends the latest reply's follow-ups; absent where the chat only shows. */
   followUps?: NativeChatFollowUps | null
+  /** Absent where the chat's host runs no workflows of its own (a terminal chat). */
+  workflowAgents?: NativeChatWorkflowAgentSource
 }): React.JSX.Element {
   const mcpAppChat = useNativeChatMcpAppChat(
     transport,
@@ -104,6 +112,7 @@ export function NativeChatSubagentTranscripts({
   const waiting =
     host?.waiting !== undefined ? host.waiting : props.awaitingInput ? null : undefined
   const openId = useNativeChatOpenSubagent(paneKey)?.agentId ?? null
+  const workflowAgentId = workflowAgentIdOfView(openId)
   const open = useCallback(
     (agentId: string | null) => openNativeChatSubagent(paneKey, agentId),
     [paneKey]
@@ -214,20 +223,35 @@ export function NativeChatSubagentTranscripts({
             <NativeChatInSubagentSheet value>
               {/* The conversation's waiting mail draws in the conversation, not in a subagent's rows. */}
               <NativeChatWaitingAgentMailRowsContext value={null}>
-                <NativeChatMessageList
-                  key={openId}
-                  session={props.session}
-                  journalItems={props.journalItems}
-                  journalSubmissions={props.journalSubmissions}
-                  journalLatestTurn={props.journalLatestTurn}
-                  subagentRoster={props.subagentRoster}
-                  subagentView={shown}
-                  isVisible={isVisible}
-                  isWorking={false}
-                  expandSignal={props.expandSignal}
-                  structuredAttachments={props.structuredAttachments}
-                  runtimeContext={props.runtimeContext}
-                />
+                {workflowAgentId !== null && workflowAgents ? (
+                  <NativeChatWorkflowAgentTranscript
+                    key={openId}
+                    agentId={workflowAgentId}
+                    paneKey={paneKey}
+                    source={workflowAgents}
+                    view={shown}
+                    session={props.session}
+                    isVisible={isVisible}
+                    expandSignal={props.expandSignal}
+                    structuredAttachments={props.structuredAttachments}
+                    runtimeContext={props.runtimeContext}
+                  />
+                ) : (
+                  <NativeChatMessageList
+                    key={openId}
+                    session={props.session}
+                    journalItems={props.journalItems}
+                    journalSubmissions={props.journalSubmissions}
+                    journalLatestTurn={props.journalLatestTurn}
+                    subagentRoster={props.subagentRoster}
+                    subagentView={shown}
+                    isVisible={isVisible}
+                    isWorking={false}
+                    expandSignal={props.expandSignal}
+                    structuredAttachments={props.structuredAttachments}
+                    runtimeContext={props.runtimeContext}
+                  />
+                )}
               </NativeChatWaitingAgentMailRowsContext>
             </NativeChatInSubagentSheet>
           </NativeChatSideChatForkPointContext>

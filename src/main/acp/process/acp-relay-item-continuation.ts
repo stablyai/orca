@@ -47,7 +47,8 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
       overflow: boolean,
       savedThrough: number,
       openChildren: readonly string[]
-    ) => void
+    ) => void,
+    private readonly readUpdate = acpSessionUpdateFields
   ) {}
 
   /** The messages this attach's cut split, as the client named them; null: unnamed, so guessed. */
@@ -58,8 +59,8 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
     children: new Set()
   }
 
-  /** The turn running across the attach (the agent's own, or an adopted prompt's) until it ends or
-   *  a prompt is sent: a later prompt's messages are new, so none it streams was moved. */
+  /** The turn running across the attach (the agent's own, or an adopted prompt's) until the agent
+   *  answers a prompt: a later one's messages are new, so none it streams was moved. */
   private agentTurnOpen = true
 
   /** A moved message may still resume: while the turn running at attach goes on. */
@@ -81,7 +82,7 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
   }
 
   item(line: string): { key: string; start: boolean; end: boolean } | null {
-    const update = acpSessionUpdateFields(line)
+    const update = this.readUpdate(line)
     const kind = update?.sessionUpdate
     if (!update || !kind) {
       return null

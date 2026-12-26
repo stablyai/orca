@@ -1,4 +1,5 @@
 import {
+  isPosixAbsolutePath,
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike,
   resolveRuntimePath
@@ -35,11 +36,16 @@ export function resolveTerminalAbsolutePath(args: {
       return resolveWindowsDriveRelativePath(driveRelative, normalizedBase)
     }
   }
-  const absolutePath = isRuntimePathAbsolute(expanded)
-    ? expanded
-    : resolveRuntimePath(args.base, expanded)
+  const resolvedPath = normalizeLeadingSlashDrivePath(
+    isRuntimePathAbsolute(expanded) ? expanded : resolveRuntimePath(args.base, expanded),
+    args.worktreePath
+  )
+  // Why: only Windows hosts have UNC paths; on a POSIX host `//w/a.md` is `/w/a.md`.
+  const absolutePath = isPosixAbsolutePath(args.worktreePath)
+    ? resolvedPath.replace(/^\/{2,}/, '/')
+    : resolvedPath
   if (args.connectionId) {
-    return normalizeLeadingSlashDrivePath(absolutePath, args.worktreePath)
+    return absolutePath
   }
   const wsl = parseWslPath(args.worktreePath)
   if (wsl && absolutePath.startsWith('/') && !absolutePath.startsWith('//')) {
