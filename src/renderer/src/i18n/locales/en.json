@@ -6947,6 +6947,7 @@
             "retry": "Retry",
             "retrying": "Retrying…",
             "connectHost": "Connect",
+            "wslStartRetryHint": "WSL took too long to answer. When WSL is ready, Retry starts this terminal again and runs any command still waiting for it.",
             "retryUnavailable": "Retry could not reconnect yet. Try again shortly.",
             "openNewTerminal": "Open new terminal",
             "a7e2fd2699": "file an issue",

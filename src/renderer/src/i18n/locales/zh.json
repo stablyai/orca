@@ -5792,6 +5792,7 @@
             "remoteTerminalClosed": "远程终端已关闭",
             "retry": "重试",
             "retrying": "正在重试…",
+            "wslStartRetryHint": "WSL 响应时间过长。WSL 就绪后，点击“重试”会重新启动此终端，并运行仍在等待的命令（如有）。",
             "retryUnavailable": "暂时无法重新连接，请稍后重试",
             "ownerUnaskedDaemon": "较旧的终端服务可能仍在运行此终端，因此 Orca 没有启动第二个副本。请退出并重新打开 Orca 以尝试重新连接。",
             "retryStillHeld": "仍被保留。请退出并重新打开 Orca。",
