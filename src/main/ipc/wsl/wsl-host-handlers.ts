@@ -4,7 +4,6 @@ import {
   withWslHostIdleStop
 } from '../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
-export { WSL_HOST_HANDLER_CHANNELS } from './wsl-host-handler-channels'
 import { ipcMain } from 'electron'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { noteWslHostUserAction } from '../../wsl/host-lifecycle/wsl-host-user-actions'
@@ -28,6 +27,7 @@ import { WslHostVisibleWorkByWindow } from './wsl-host-visible-work-windows'
 import type { WslHostAutomationWake } from '../../wsl/host-lifecycle/wsl-host-automation-wake'
 import { lookForLegacyWslAuthLater } from './wsl-legacy-auth-look-wiring'
 import { createWslHostAutomationWake } from './wsl-host-automation-wake-wiring'
+import { retryWslMoveRewriteOnHostReady } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
 import { wslHostsAcceptNewWork } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { wslHostCapability } from './wsl-host-capability'
 import {
@@ -98,6 +98,7 @@ async function createService(args: WslHostHandlerArgs): Promise<WslHostService |
       pushHostAccounts(args.getUserDataPath, environmentId, distro)
       pushHostChatAutoName(args.getUserDataPath, environmentId, args.store)
       void automationWake?.learn(environmentId)
+      void retryWslMoveRewriteOnHostReady(args.getUserDataPath(), environmentId).catch(() => {})
       lookForLegacyWslAuthLater(distro, () => created.isConnected(environmentId))
     },
     removed: (environmentId) => {
@@ -299,10 +300,16 @@ export async function registerWslHostHandlers(args: WslHostHandlerArgs): Promise
     }
     wsl.setVisibleWork(visibleWork.report(windowId, ids))
   })
-  // The user switched to a workspace on this host: connects a running distro, never boots it.
-  handle('wslHosts:focusHost', async (_event, request: { environmentId: string | null }) => {
-    // null: the user is on a workspace that isn't on a WSL host.
-    await wsl.focusHost(typeof request?.environmentId === 'string' ? request.environmentId : null)
-  })
+  // A workspace on this host became active: connects a running distro, never boots it.
+  handle(
+    'wslHosts:focusHost',
+    async (_event, request: { environmentId: string | null; automatic?: boolean }) => {
+      // null: the user is on a workspace that isn't on a WSL host.
+      await wsl.focusHost(
+        typeof request?.environmentId === 'string' ? request.environmentId : null,
+        request?.automatic === true
+      )
+    }
+  )
   await ready
 }

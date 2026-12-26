@@ -20,8 +20,10 @@ import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.m
 import { planChangedChecks } from './check-changed-selection.mjs'
 import {
   BUN_PREFERRED_RATCHETS,
+  isRatchetScript,
   MAIN_BLOCKING_RATCHET_ENV,
-  MAIN_BLOCKING_RATCHETS
+  MAIN_BLOCKING_RATCHETS,
+  ratchetTreeEnv
 } from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
@@ -218,7 +220,7 @@ function buildWorkspacePackages(root, env) {
 
 const scriptName = (check) => path.basename(check.args?.[0] ?? '')
 
-export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
+export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive, treeEnv }) {
   const node = process.execPath
   const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
   const oxfmt = resolveOxcCliInvocation('oxfmt', 'oxfmt', root)
@@ -358,7 +360,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
           ...step(bun(), [
             'config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
           ]),
-          extraEnv: MAIN_BLOCKING_RATCHET_ENV
+          extraEnv: { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
         }
       ]
     })
@@ -376,8 +378,8 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
           : {
               ...step(useBun ? bun() : node, check.args),
               extraEnv: MAIN_BLOCKING_RATCHETS.has(scriptName(check))
-                ? MAIN_BLOCKING_RATCHET_ENV
-                : undefined
+                ? { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
+                : treeEnv
             }
       ]
     })
@@ -492,7 +494,9 @@ export async function main(root, argv) {
     await import('../../tool-invocation/pinned-bun-executable.mjs')
   let resolvedBun
   const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
+  const ratchetCount = plan.checks.filter((check) => isRatchetScript(scriptName(check))).length
   const tasks = buildTasks(root, plan, {
+    treeEnv: await ratchetTreeEnv(root, ratchetCount),
     files,
     mergeBase,
     maxWorkers: options.maxWorkers,

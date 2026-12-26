@@ -8,7 +8,7 @@ import {
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../../shared/bots/bot-mcp-apps'
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import {
   COMPOSIO_CURATED_APPS,
   type ComposioCuratedApp

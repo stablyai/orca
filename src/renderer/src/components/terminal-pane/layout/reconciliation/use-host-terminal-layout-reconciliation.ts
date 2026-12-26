@@ -7,7 +7,7 @@ import {
   trackRetiredLeafIds
 } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
 import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
 import {
@@ -17,40 +17,37 @@ import {
 import { withoutLayoutPersist } from '../persistence/without-layout-persist'
 
 export function useHostTerminalLayoutReconciliation({
-  executeClosePane,
-  expandedPaneIdRef,
-  hostRetiredLeafIdsRef,
-  isActive,
-  managerRef,
-  terminalManager,
-  paneCount,
-  paneTransportsRef,
-  persistLayoutSnapshot,
-  ptyRecoveryStatesByPaneId,
-  restoredLayout,
-  suppressLayoutPersistRef,
-  tabId,
-  toggleExpandPane,
-  worktreeId,
+  tabSurface,
+  paneHost,
+  expansion,
+  paneProcess,
+  savedTab,
+  persistence,
+  expandActions,
+  closeActions,
+  mount,
   hostLayoutLeafIdsRef
 }: Pick<
-  TerminalPaneMountedController,
-  | 'executeClosePane'
-  | 'expandedPaneIdRef'
-  | 'hostRetiredLeafIdsRef'
-  | 'isActive'
-  | 'managerRef'
-  | 'terminalManager'
-  | 'paneCount'
-  | 'paneTransportsRef'
-  | 'persistLayoutSnapshot'
-  | 'ptyRecoveryStatesByPaneId'
-  | 'restoredLayout'
-  | 'suppressLayoutPersistRef'
-  | 'tabId'
-  | 'toggleExpandPane'
-  | 'worktreeId'
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'expansion'
+  | 'paneProcess'
+  | 'savedTab'
+  | 'persistence'
+  | 'expandActions'
+  | 'closeActions'
+  | 'mount'
 > & { hostLayoutLeafIdsRef: React.RefObject<ReadonlySet<string>> }): void {
+  const { isActive, tabId, worktreeId } = tabSurface
+  const { managerRef, paneCount, paneTransportsRef } = paneHost
+  const { expandedPaneIdRef } = expansion
+  const { ptyRecoveryStatesByPaneId } = paneProcess
+  const { restoredLayout } = savedTab
+  const { hostRetiredLeafIdsRef, persistLayoutSnapshot, suppressLayoutPersistRef } = persistence
+  const { toggleExpandPane } = expandActions
+  const { executeClosePane } = closeActions
+  const { terminalManager } = mount
   useEffect(() => {
     const manager = managerRef.current
     if (!terminalManager || manager !== terminalManager || !restoredLayout.root) {
