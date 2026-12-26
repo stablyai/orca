@@ -27,7 +27,8 @@ import {
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
 import { standingRefusals } from './account-refusals'
-import { resolveNextHostAccountLogged } from './next-account-resolution'
+import { resolveNextHostAccount } from './next-account-resolution'
+import { logNoAccountOnce } from './next-account-skip-log'
 import {
   MANAGED_ACCOUNT_LANES,
   provenManagedSwitchCooldown,
@@ -70,7 +71,10 @@ type Deps = {
   lane: ManagedAccountLane
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
-  rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
+  rateLimits:
+    | (Pick<RateLimitService, 'cachedAccountUsage'> &
+        Partial<Pick<RateLimitService, 'readOtherAccounts'>>)
+    | null
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
@@ -213,37 +217,58 @@ export async function switchAccountAfterLimit(
       active && router && !('managedHomePath' in active)
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
-    const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
-    const lists = affected.map((c) =>
-      standingRefusals(onward ? undefined : c.cut.refused, now, provider, settings, obs)
-    )
-    const pick = (mode: 'some' | 'every') =>
-      resolveNextHostAccountLogged({
-        provider,
-        settings: deps.settings(),
-        refused: (account) => lists[mode]((list) => list.has(account)),
-        observations: obs,
-        cooldowns: settings.accountCooldowns?.[provider],
-        launchEnv,
-        activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-        affectedChats: affected.map(recoverySubject),
-        skipHistoryCheck: true,
-        recordsRenewed: true,
-        now,
-        assertCurrent
-      })
-    let next = await bound(pick('some'))
-    if ('reason' in next && lists.length > 1 && lists.some((list) => list.size)) {
-      next = await bound(pick('every'))
+    const search = async () => {
+      const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
+      const lists = affected.map((c) =>
+        standingRefusals(onward ? undefined : c.cut.refused, now, provider, settings, obs)
+      )
+      const pick = (mode: 'some' | 'every') =>
+        resolveNextHostAccount({
+          provider,
+          settings: deps.settings(),
+          refused: (account) => lists[mode]((list) => list.has(account)),
+          observations: obs,
+          cooldowns: settings.accountCooldowns?.[provider],
+          launchEnv,
+          activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
+          affectedChats: affected.map(recoverySubject),
+          skipHistoryCheck: true,
+          recordsRenewed: true,
+          now,
+          assertCurrent
+        })
+      const first = await bound(pick('some'))
+      return 'reason' in first && lists.length > 1 && lists.some((list) => list.size)
+        ? bound(pick('every'))
+        : first
     }
-    if (!preparing()) {
-      return stop?.('person_or_newer_work')
+    let next = await search()
+    let reread: AutomaticAccountSwitchResult['reread']
+    const wait = Math.min(10_000, deadlineAt - deps.now())
+    assertCurrent()
+    const pending =
+      !onward &&
+      'reason' in next &&
+      next.unread &&
+      wait > 0 &&
+      deps.rateLimits?.readOtherAccounts?.(provider)
+    if (pending) {
+      const settled = pending.catch(() => {})
+      const read = await withTimeoutResult(settled, wait)
+      // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
+      const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
+      settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+      assertCurrent()
+      next = await search()
+      assertCurrent()
+      reread = !read.ok ? 'timeout' : 'candidate' in next ? 'helped' : 'no_help'
     }
+    logNoAccountOnce(provider, next)
     const handledIds = affected.map((entry) =>
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )
     if ('reason' in next) {
-      const res = reasonResult(next.reason)
+      const res = { ...reasonResult(next.reason), ...(reread && { reread }) }
       return next.cooldownRoom ? { ...res, cooldownRoom: next.cooldownRoom } : res
     }
     return await commitAtCut(trigger, async () => {
@@ -274,6 +299,7 @@ export async function switchAccountAfterLimit(
         }
         return {
           ...trigger,
+          ...(reread && { reread }),
           ...(onwardFrom ? { movedFrom: onwardFrom } : {}),
           movedTo: next.candidate.label,
           ...(onwardHop !== undefined ? { hop: onwardHop } : {}),

@@ -118,6 +118,7 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       previous: z.enum([...switchReasons, 'moved']).optional(),
       outcome: automaticAccountSwitchOutcomeSchema,
       skip_reason: automaticAccountSwitchSkipReasonSchema.optional(),
+      reread: z.enum(['helped', 'no_help', 'timeout']).optional(),
       cooldown_room: z.enum(AUTOMATIC_ACCOUNT_SWITCH_COOLDOWN_ROOMS).optional(),
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
       onward: z.boolean(),
