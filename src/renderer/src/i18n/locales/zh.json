@@ -24730,8 +24730,8 @@
           "chatDrafts_other": "{{count}} 条未发送的聊天消息将被删除",
           "savedTerminals_one": "{{count}} 个终端中已保存的文本将被删除",
           "savedTerminals_other": "{{count}} 个终端中已保存的文本将被删除",
-          "keptFiles_one": "{{count}} 个文件中未保存的编辑（保留自已不存在的工作区）将被删除：{{files}}",
-          "keptFiles_other": "{{count}} 个文件中未保存的编辑（保留自已不存在的工作区）将被删除：{{files}}"
+          "keptFiles_one": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}",
+          "keptFiles_other": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}"
         }
       },
       "atRiskLocalFiles": {
