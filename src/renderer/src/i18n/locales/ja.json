@@ -9325,6 +9325,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "そのフォルダーは {{value1}} ではなく {{value0}} にあります。",
           "outsideDistro": "{{value0}} 内のフォルダーを選択してください。",
+          "typedPath": "Linux のパス、または \\\\wsl.localhost\\{{value0}} 以下のパスを入力してください。",
           "underDistro": "このホストで追加できるのは \\\\wsl.localhost\\{{value0}} 以下のフォルダーのみです。"
         },
         "RemoteFileBrowserEntryList": {

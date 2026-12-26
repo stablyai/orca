@@ -10,6 +10,7 @@ import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
 import { useTranslate } from '@/i18n/use-translate'
+import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   effectiveExternalWorktreeVisibility,
@@ -185,7 +186,14 @@ export function RepositoryWorktreeDefaultsSection({
           placeholder={settings?.workspaceDir ?? ''}
           onTextChange={() => {}}
           onBlur={(e) => {
-            const worktreeBasePath = e.currentTarget.value.trim() || undefined
+            const typed = typedPathForHostOrRefuse(
+              e.currentTarget.value.trim(),
+              getRepoExecutionHostId(repo)
+            )
+            if (typed === null) {
+              return
+            }
+            const worktreeBasePath = typed || undefined
             // Skip unchanged paths because main still prepares the root and may touch the filesystem.
             if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
               return

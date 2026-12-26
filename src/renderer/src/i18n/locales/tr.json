@@ -10378,6 +10378,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Bu klasör {{value1}} içinde değil, {{value0}} içinde.",
           "outsideDistro": "{{value0}} içinde bir klasör seçin.",
+          "typedPath": "Bir Linux yolu veya \\\\wsl.localhost\\{{value0}} altında bir yol girin.",
           "underDistro": "Bu ana makineye yalnızca \\\\wsl.localhost\\{{value0}} altındaki klasörler eklenebilir."
         },
         "RemoteFileBrowserEntryList": {

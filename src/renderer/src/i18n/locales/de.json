@@ -10468,6 +10468,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Dieser Ordner befindet sich in {{value0}}, nicht in {{value1}}.",
           "outsideDistro": "Einen Ordner innerhalb von {{value0}} auswählen.",
+          "typedPath": "Einen Linux-Pfad oder einen Pfad unter \\\\wsl.localhost\\{{value0}} eingeben.",
           "underDistro": "Dieser Host kann nur Ordner unter \\\\wsl.localhost\\{{value0}} hinzufügen."
         },
         "RemoteFileBrowserEntryList": {

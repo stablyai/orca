@@ -9,6 +9,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
@@ -75,7 +77,14 @@ export function RemoteWorkspaceDirectorySetting({
       return
     }
     const isWindowsRemote = WINDOWS_PATH_PREFIX_RE.test(confirmedValue)
-    const next = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsRemote)
+    const typed = normalizeWorkspaceDirInput(draftValueRef.current, isWindowsRemote)
+    const next =
+      hostScope.target.kind === 'environment'
+        ? typedPathForHostOrRefuse(typed, toRuntimeExecutionHostId(hostScope.target.environmentId))
+        : typed
+    if (next === null) {
+      return
+    }
     setDraft(next)
     if (next === confirmedValue) {
       return
