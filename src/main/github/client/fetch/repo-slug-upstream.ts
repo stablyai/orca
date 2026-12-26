@@ -3,12 +3,15 @@ import { acquire, release } from '../../execution/github-operation-slots'
 import {
   getRemoteUrlForRepo,
   githubRepoContext,
+  type GitHubRepoContext,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import {
   parseGitHubRemoteIdentity,
   gitHubSshConfigHostAlias,
-  effectiveGitHubRemoteHost
+  effectiveGitHubRemoteHost,
+  rawSshTransportHost,
+  remoteUrlUsesSshTransport
 } from '../../repositories/github-remote-identity-parsing'
 import type {
   GitHubRepositoryIdentity as OwnerRepo,
@@ -39,8 +42,19 @@ import { resolveSshConfigHostname } from '../../repositories/github-ssh-host-ali
 import { hostedReviewLocalGitOptionArgs, sameOwnerRepo } from './../github-exec-scope'
 
 /** Answers here are saved as project identity, so folding www would re-key a project and orphan its settings. */
-function isWwwGitHubRemoteUrl(url: string): boolean {
-  return normalizeGitRemoteUrl(url)?.startsWith('www.github.com/') === true
+async function isSavedAsWwwGitHubRemote(url: string, context: GitHubRepoContext): Promise<boolean> {
+  if (!normalizeGitRemoteUrl(url)?.startsWith('www.github.com/')) {
+    return false
+  }
+  if (!remoteUrlUsesSshTransport(url)) {
+    return true
+  }
+  // An ssh config that maps www to github.com already saves these remotes as github.com.
+  const { hostname } = await resolveSshConfigHostname(
+    rawSshTransportHost(url) ?? 'www.github.com',
+    context
+  )
+  return effectiveGitHubRemoteHost('www.github.com', hostname) !== 'github.com'
 }
 
 async function getRepositoryForSavedIdentity(
@@ -58,11 +72,9 @@ async function getRepositoryForSavedIdentity(
   if (repository?.host !== 'github.com') {
     return repository
   }
-  const url = await getRemoteUrlForRepo(
-    githubRepoContext(repoPath, connectionId, localGitOptions),
-    remoteName
-  ).catch(() => null)
-  return url && !isWwwGitHubRemoteUrl(url) ? repository : null
+  const context = githubRepoContext(repoPath, connectionId, localGitOptions)
+  const url = await getRemoteUrlForRepo(context, remoteName).catch(() => null)
+  return url && !(await isSavedAsWwwGitHubRemote(url, context)) ? repository : null
 }
 
 export async function getRepoSlug(
@@ -175,7 +187,7 @@ export async function probeRepoUpstream(
       if (!parsed) {
         return { upstream: null, origin }
       }
-      if (isWwwGitHubRemoteUrl(url)) {
+      if (await isSavedAsWwwGitHubRemote(url, context)) {
         return { upstream: undefined, origin }
       }
       let host = parsed.host
