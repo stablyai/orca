@@ -67,6 +67,7 @@ import type { WslMoveKeptEditsSetting } from '../wsl-move/wsl-move-kept-edit'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
+import type { CustomAcpAgentSettings } from '../agent-launch/custom-acp/custom-acp-agent'
 
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
@@ -184,4 +185,4 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     computerAwakeMode?: ComputerAwakeMode
     /** While Keep computer awake holds, hold the display too. Off by default; Modern Standby PCs hold it regardless. */
     keepScreenOn?: boolean
-  }
+  } & CustomAcpAgentSettings

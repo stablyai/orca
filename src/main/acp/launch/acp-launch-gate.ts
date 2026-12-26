@@ -72,6 +72,7 @@ export async function withAcpSpawnWindow<T>(
 
 export class AcpLaunchGate {
   private operating = false
+  private changes = 0
   private readonly starts = new Map<AbortController, Promise<void>>()
   private readonly spawnWindows = new Map<string, SpawnWindowWaiter[]>()
   private readonly retained = new Set<ProviderAcquisitionConnection>()
@@ -80,9 +81,16 @@ export class AcpLaunchGate {
   constructor(
     private readonly label: string,
     /** Sees every process started here, as it starts. */
-    private readonly onRetain?: (connection: ProviderAcquisitionConnection) => void
+    private readonly onRetain?: (connection: ProviderAcquisitionConnection) => void,
+    /** False for an agent whose sign-in Orca doesn't manage, so its starts never queue. */
+    private readonly serializesSpawns = true
   ) {
     this.refusal = `${label}'s setup is changing on this host. Try again after it finishes.`
+  }
+
+  /** Counts setup changes begun here, so a result can tell it predates one. */
+  get generation(): number {
+    return this.changes
   }
 
   /** Refuses starts during an operation and aborts existing starts when one begins. */
@@ -112,6 +120,9 @@ export class AcpLaunchGate {
   enterSpawnWindow(key: string, signal?: AbortSignal): Promise<() => void> {
     if (signal?.aborted) {
       return Promise.reject(signal.reason ?? new Error('aborted'))
+    }
+    if (!this.serializesSpawns) {
+      return Promise.resolve(() => {})
     }
     const waiters = this.spawnWindows.get(key)
     if (!waiters) {
@@ -191,6 +202,7 @@ export class AcpLaunchGate {
       throw new Error(this.refusal)
     }
     this.operating = true
+    this.changes += 1
     try {
       const starts = [...this.starts]
       starts.forEach(([controller]) => controller.abort())

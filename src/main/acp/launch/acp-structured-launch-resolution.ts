@@ -2,7 +2,7 @@ import {
   antigravityChatAuthEnvironment,
   launchAntigravityChatAuth
 } from '../../antigravity/chat/antigravity-chat-auth-environment'
-import { resolveAcpVersionedSpec } from './acp-launch-version'
+import { resolveAcpVersionedSpec, wantsAcpVersion } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/tools/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
@@ -47,6 +47,7 @@ export {
   type AcpStructuredLaunchPartDeps
 } from './acp-launch-invocation'
 import {
+  acpAgentDefaultEnv,
   acpLaunchSettingsKey,
   resolveAcpLaunchUserOverrides,
   withOpenCodeBackgroundCompactionEnv,
@@ -74,7 +75,7 @@ async function readAcpLaunchInvocation(
   accountHome: AgentSessionAccountHome,
   deps: AcpLaunchInvocationDeps
 ): Promise<AcpLaunchInvocation> {
-  const baseSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
+  const baseSpec = { ...acpLaunchSpecForAccount(agentSpec, accountHome) } // settings edit custom specs live
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
@@ -124,7 +125,7 @@ async function readAcpLaunchInvocation(
     invocation = { command: spec.command, prefixArgs: [], kept: 'only' }
   }
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const defaultEnv = commandSettings?.agentDefaultEnv?.[spec.agent]
+  const defaultEnv = acpAgentDefaultEnv(spec.agent, commandSettings)
   const baseInvocation = {
     ...invocation,
     ...resolved,
@@ -170,7 +171,7 @@ export function acpStructuredLaunchPart(
     const versioned = await resolveAcpVersionedSpec(
       invocation,
       basis,
-      { cwd, chat: identity.sessionId, wantVersion: roots.length > 0 },
+      { cwd, chat: identity.sessionId, wantVersion: wantsAcpVersion(spec, roots.length) },
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned

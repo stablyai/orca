@@ -13,6 +13,7 @@ import { ensureLocalRuntimeCapabilities } from '../../hosts/capabilities/local-r
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { rememberCustomAcpAgentLabels } from '@/lib/agent-catalog/custom-acp-agent-labels'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 /** One registered-agent cache per execution host/runtime. Query only capable hosts; unknown/unsupported hosts offer built-ins. Runtime changes invalidate learned lists until that instance answers. */
@@ -28,6 +29,8 @@ export type HostStructuredAgentsStatuses = ReadonlyMap<string, RuntimeEnvironmen
 
 const entries = new Map<string, HostAgentsEntry>()
 const inflight = new Map<string, Promise<void>>()
+/** A forced read waiting on an older one, which may predate the settings it must see. */
+const queuedRereads = new Map<string, Promise<void>>()
 /** Host runtimes whose last read failed, keyed like `inflight`: unlearned but not loading. */
 const failed = new Set<string>()
 const listeners = createListenerSet()
@@ -93,18 +96,31 @@ export function readHostStructuredAgents(
 export function loadHostStructuredAgents(
   executionHostId: string,
   hostCapabilities: readonly string[] | null | undefined,
-  runtimeId: string | null
+  runtimeId: string | null,
+  /** Ask again although this runtime answered: its settings changed which agents it defines. */
+  reread = false
 ): Promise<void> {
   const host = parseExecutionHostId(executionHostId)
+  const key = hostRuntimeKey(executionHostId, runtimeId)
   if (
     (host?.kind !== 'local' && host?.kind !== 'runtime') ||
     !hostCapabilities?.includes(STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY) ||
-    entries.get(executionHostId)?.runtimeId === runtimeId
+    // A failed read keeps the older list but is retried.
+    (!reread && entries.get(executionHostId)?.runtimeId === runtimeId && !failed.has(key))
   ) {
     return Promise.resolve()
   }
-  const key = hostRuntimeKey(executionHostId, runtimeId)
   const pending = inflight.get(key)
+  if (pending && reread) {
+    const queued =
+      queuedRereads.get(key) ??
+      pending.then(() => {
+        queuedRereads.delete(key)
+        return loadHostStructuredAgents(executionHostId, hostCapabilities, runtimeId, true)
+      })
+    queuedRereads.set(key, queued)
+    return queued
+  }
   if (pending) {
     return pending
   }
@@ -129,6 +145,7 @@ export function loadHostStructuredAgents(
         throw new Error('Invalid registered-agent response')
       }
       failed.delete(key)
+      rememberCustomAcpAgentLabels(agents)
       entries.set(executionHostId, { runtimeId, agents })
       publish()
     })
@@ -151,7 +168,11 @@ export async function relearnHostStructuredAgents(
   statuses: HostStructuredAgentsStatuses
 ): Promise<void> {
   const runtimeId = currentRuntimeId(executionHostId, statuses)
-  if (runtimeId === undefined || readHostStructuredAgentsForRuntime(executionHostId, runtimeId)) {
+  if (
+    runtimeId === undefined ||
+    (readHostStructuredAgentsForRuntime(executionHostId, runtimeId) &&
+      !hostStructuredAgentsReadFailed(executionHostId, runtimeId))
+  ) {
     return
   }
   const capabilities =

@@ -10,10 +10,16 @@ import {
   type AgentCliVersionCheck,
   type AgentCliVersionReader
 } from '../../agent-launch/preflight/agent-cli-version-probe'
+import { isBuiltinAcpAgent } from './acp-agent-id'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import { resolveAcpPermissionModeSpec } from './acp-launch-permission-modes'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import { noteAcpForkVersion } from '../capabilities/acp-fork-support'
+
+/** Only a skill loader reads the version; a custom agent has none, so its probe is skipped. */
+export function wantsAcpVersion(spec: AcpLaunchSpec, skillRootCount: number): boolean {
+  return skillRootCount > 0 && (isBuiltinAcpAgent(spec.agent) || !!spec.skillRoots)
+}
 
 /** Chats whose last launch skipped its check for a kept agent; a fresh spawn instead must not. */
 const skippedForKept = new Set<string>()
@@ -96,7 +102,8 @@ export async function resolveAcpVersionedSpec(
           context.wantVersion || spec.permissionModeConfig?.minimumVersion !== undefined,
           read
         )
-  if (checked.status === 'tooOld') {
+  // Custom agents set no minimum, so only a built-in is ever too old.
+  if (checked.status === 'tooOld' && isBuiltinAcpAgent(spec.agent)) {
     throw AgentCliInstallationError.tooOld(spec.agent, checked)
   }
   const launchedVersion = invocation.version ?? checked.version

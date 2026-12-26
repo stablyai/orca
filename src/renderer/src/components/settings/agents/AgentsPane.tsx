@@ -60,6 +60,8 @@ import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
+import { CustomAcpAgentsSetting } from './custom-acp/CustomAcpAgentsSetting'
+import { AcpRegistryCatalogSetting } from './acp-registry/AcpRegistryCatalogSetting'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -96,6 +98,12 @@ export function AgentsPane({
         hostScope={hostScope}
         renderPermissions={renderAgentPermissions}
       />
+      {/* Saved in this machine's settings; a paired server keeps its own. */}
+      {hostScope.target.kind === 'local' && !isPairedWebClientWindow() ? (
+        <CustomAcpAgentsSetting settings={settings} />
+      ) : null}
+      {/* Installs run on the host in scope, which saves the agent in its own settings. */}
+      {hostScope.available ? <AcpRegistryCatalogSetting target={hostScope.target} /> : null}
       <SettingsGroup>
         <SearchableSetting
           className="@container"

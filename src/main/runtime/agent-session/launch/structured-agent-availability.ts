@@ -16,9 +16,10 @@ import {
   type LaunchEnvironmentSettings
 } from './structured-agent-launch-support'
 import {
-  STRUCTURED_AGENT_RUNTIME_METADATA,
+  listStructuredAgentRuntimeMetadata,
   structuredAgentRuntimeMetadata
 } from '../installation/structured-agent-runtime-metadata'
+import { onCustomAcpAgentsChanged } from '../../../acp/custom/custom-acp-agent-registry'
 import type { StructuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-registration-types'
 import { recaptureHostShellEnvironment } from '../environment/structured-agent-shell-environment'
 import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
@@ -189,7 +190,7 @@ export function structuredAgentChatPrograms(
   agents: readonly string[],
   runtime: HealthRuntime
 ): Promise<ReadonlyMap<string, AgentSessionAgentAvailability['chatProgram']>> {
-  const looked = STRUCTURED_AGENT_RUNTIME_METADATA.filter(({ definition }) =>
+  const looked = listStructuredAgentRuntimeMetadata().filter(({ definition }) =>
     agents.includes(definition.agent)
   )
   return withCliCommandLookupPass(
@@ -218,7 +219,7 @@ export async function installedStructuredChatAgents(
         (entry): entry is StructuredAgentRuntimeMetadata =>
           entry !== null && !options.skipAgents?.has(entry.definition.agent)
       )
-    : STRUCTURED_AGENT_RUNTIME_METADATA.filter(
+    : listStructuredAgentRuntimeMetadata().filter(
         (entry) => !options?.skipAgents?.has(entry.definition.agent)
       )
   if (candidates.length === 0) {
@@ -250,7 +251,7 @@ export function installStructuredAgentAvailability(
       .then(() =>
         withCliCommandLookupPass(() =>
           Promise.all(
-            STRUCTURED_AGENT_RUNTIME_METADATA.map(
+            listStructuredAgentRuntimeMetadata().map(
               async (agent): Promise<AgentSessionAgentAvailability> => {
                 const [host, chatProgram] = await Promise.all([
                   observeHostAgent(agent, runtime),
@@ -277,6 +278,7 @@ export function installStructuredAgentAvailability(
   })
   onAgentsRefreshedOnHost(() => derive(false))
   onManagedRuntimeReleasesChanged(() => derive(false))
+  onCustomAcpAgentsChanged(() => derive(false))
   // A host program's new answer (e.g. agy found incompatible at a chat start) changes its chat program.
   ACP_LAUNCH_SPECS.forEach((spec) => spec.hostBackend?.onSelectionChanged?.(() => derive(false)))
   derive()

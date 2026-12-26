@@ -11,6 +11,7 @@ import type { StructuredAgentSessionCaller } from '../../../../../native-chat/ag
 import type { RpcContext } from '../../../core'
 import { rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
 import { structuredAgentSessionHostRefusal } from '../../../../agent-session/installation/structured-agent-session-host-refusal'
+import { customAcpAgentDisabled } from '../../../../../acp/custom/custom-acp-agent-registry'
 import {
   createSupportFollowsHostSetting,
   clientReadsStructuredSessionAgent,
@@ -187,6 +188,28 @@ export function structuredCallerFor(ctx: RpcContext): StructuredAgentSessionCall
         ? rpcCallerOperationKey(ctx.caller)
         : ctx.clientId?.trim() || `trusted-local:${ctx.clientKind ?? 'runtime'}`
   }
+}
+
+/** A custom agent switched off in this host's settings opens no new chat; one that exists, or a
+ *  resume or fork of one, still continues. */
+export async function requireCustomAcpAgentOnForNewChat(
+  ctx: RpcContext,
+  agent: string,
+  sessionId: string,
+  continuesChat: boolean
+): Promise<void> {
+  if (continuesChat || !customAcpAgentDisabled(agent)) {
+    return
+  }
+  await ensureStructuredHostInstalled(ctx, agent)
+  if (getStructuredAgentSessionHost()?.reads.sessionAgent(sessionId)) {
+    return
+  }
+  throw agentSessionRefusalError(
+    'structured_agent_session_unsupported',
+    { reason: 'hostUnsupported' },
+    'This agent is switched off on its host.'
+  )
 }
 
 /** A message picked for another agent switches the chat to it, so this client must use it too. */

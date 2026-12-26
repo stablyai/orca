@@ -238,6 +238,19 @@ it('keeps its backoff across host restarts, so a failing update is not fetched o
   expect(await readdir(join(data, 'agent-runtimes'))).toContain('.server-auto-update.json')
 })
 
+it('keeps a retained release, such as one saved settings still launch, through every reclaim', async () => {
+  await Promise.all([seedRelease(OLD), seedRelease(PINNED)])
+  const subject = installation(serve(), {
+    runtime: {
+      ...runtime({ updatesToPin: undefined, refreshPin: async () => undefined }),
+      retained: () => '1.5.0'
+    }
+  })
+  subject.install()
+  expect((await settled(subject)).operation?.phase).toBe('succeeded')
+  expect(await readdir(root)).toContain('1.5.0')
+})
+
 describe('limits on automatic attempts', () => {
   const day = 24 * 60 * 60_000
 

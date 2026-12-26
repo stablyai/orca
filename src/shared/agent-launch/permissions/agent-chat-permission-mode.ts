@@ -43,6 +43,7 @@ import {
   savedChatPermissionMode,
   type AgentChatPermissionModeSupport
 } from './agent-chat-permission-support'
+import { customAcpNewChatPermission, isCustomAcpAgentId } from '../custom-acp/custom-acp-agent'
 
 export function newChatPermissionMode(
   agent: string,
@@ -53,7 +54,7 @@ export function newChatPermissionMode(
 }
 
 export type NewChatPermissionSettings = AgentPermissionSettings &
-  Partial<Pick<GlobalSettings, 'nativeChatPermissionMode'>>
+  Partial<Pick<GlobalSettings, 'nativeChatPermissionMode' | 'customAcpAgents'>>
 
 /** The four-mode value shipped clients understand; delegation has no legacy representation. */
 export function publishedLegacyChatPermissionMode(
@@ -87,8 +88,10 @@ function resolveConfiguredPermission(
   if (!support) {
     return null
   }
-  const configured =
-    isTuiAgent(agent) && hasTypedAgentPermission(settings)
+  // A custom agent has no terminal settings to follow; its own setting names the default.
+  const configured = isCustomAcpAgentId(agent)
+    ? customAcpNewChatPermission(settings, agent)
+    : isTuiAgent(agent) && hasTypedAgentPermission(settings)
       ? resolveAgentPermission(agent, settings).choice
       : settings?.nativeChatPermissionMode
   const choice = savedChatPermissionMode(support, configured)

@@ -8,6 +8,7 @@ import type { AgentSessionOptionChoice } from '../../../shared/agent-session/age
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   applyConfigModelEfforts,
+  listingSessionHandled,
   type AcpSessionModelDiscovery
 } from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
@@ -109,7 +110,7 @@ export async function readSessionModels(
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
   const deletes = Boolean(initialized.agentCapabilities?.sessionCapabilities?.delete)
-  if (!deletes && !listing.argsInSessionFolder && !listing.discardSession) {
+  if (!deletes && !listingSessionHandled(listing)) {
     throw new Error(`${spec.agent} cannot delete a session, so it lists its models only in chats`)
   }
   const auth = authContext

@@ -5,7 +5,6 @@ import { resolveCliCommandAsync } from '../../../shared/shell/command-resolution
 import { homedir } from 'node:os'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { resolveCliCommand } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
-import { hasExplicitTuiLaunchCommand } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import {
   resolveStructuredAgentCommandAsync,
   type StructuredAgentCommand,
@@ -23,6 +22,7 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
+import { hasBuiltinCommandSetting } from './acp-agent-id'
 import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
@@ -82,7 +82,7 @@ export async function resolveAcpLaunchCommand(
       )
     )
   const { managedRuntime } = spec
-  const explicit = hasExplicitTuiLaunchCommand(settings, spec.agent)
+  const explicit = hasBuiltinCommandSetting(settings, spec.agent)
   if (!managedRuntime || explicit) {
     // A Command setting names the user's own program; only the stock name has namesakes.
     return spec.refusedVersionIsAnotherProgram && !explicit
@@ -235,7 +235,7 @@ export async function acpHostBackendInput(
   let commandResolutionError: Error | undefined
   const explicitCommand =
     !backend.spec.ignoreAgentCommandSetting &&
-    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+    hasBuiltinCommandSetting(settings, backend.spec.agent)
   if (explicitCommand) {
     try {
       const resolved = await resolveAcpLaunchCommand(backend.spec, env, {

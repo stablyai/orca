@@ -3,6 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { normalizeMatchQuery, scoreQueryTokens } from '../create-entry/query-token-match'
 import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import type { CustomAcpAgentMenuRow } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 export type TabCreateMenuOptionKind =
   | 'choose-simulator-device'
@@ -14,6 +15,7 @@ export type TabCreateMenuOptionKind =
   | 'new-terminal-shell'
   | 'open-markdown'
   | 'new-plugin-file'
+  | 'new-custom-acp-agent'
 
 /** A plugin's new-file type, as the + menu offers it. */
 export type TabCreateMenuPluginNewFile = {
@@ -33,6 +35,7 @@ export type TabCreateMenuOption = {
   label: string
   shell?: BuiltInWindowsTerminalShell
   pluginNewFile?: TabCreateMenuPluginNewFile
+  customAcpAgent?: CustomAcpAgentMenuRow
 }
 
 export type TabCreateMenuOptionsContext = {

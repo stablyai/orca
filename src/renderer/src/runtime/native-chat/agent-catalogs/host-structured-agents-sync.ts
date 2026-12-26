@@ -36,7 +36,9 @@ function launchesMayOpenChats(state: Pick<AppState, 'settings'>): boolean {
 }
 
 async function syncLocalHost(settings: AppState['settings']): Promise<void> {
-  if (!(await localStructuredChatsInUse(settings))) {
+  // Custom ACP agents open only as chats, so defining one is using chats.
+  const customAgents = (settings?.customAcpAgents?.length ?? 0) > 0
+  if (!customAgents && !(await localStructuredChatsInUse(settings))) {
     return
   }
   void useAppStore.getState().ensureNativeDetectedAgents()
@@ -45,6 +47,30 @@ async function syncLocalHost(settings: AppState['settings']): Promise<void> {
     await ensureLocalRuntimeCapabilities(),
     null
   )
+}
+
+/** Re-reads a host's agents after its custom ACP agents were saved. */
+export async function reloadHostStructuredAgents(
+  target: RuntimeClientTarget = { kind: 'local' }
+): Promise<void> {
+  if (target.kind === 'local') {
+    await loadHostStructuredAgents(
+      LOCAL_EXECUTION_HOST_ID,
+      await ensureLocalRuntimeCapabilities(),
+      null,
+      true
+    )
+    return
+  }
+  const status = lastVerifiedRuntimeStatus(readRuntimeStatuses().get(target.environmentId))
+  if (status) {
+    await loadHostStructuredAgents(
+      toRuntimeExecutionHostId(target.environmentId),
+      status.capabilities,
+      status.runtimeId,
+      true
+    )
+  }
 }
 
 function loadPairedHost(environmentId: string, statuses: RuntimeStatuses): void {
@@ -87,6 +113,13 @@ export function installHostStructuredAgentsSync(): () => void {
     if (launchesMayOpenChats(state) && !launchesMayOpenChats(previousState)) {
       void syncLocalHost(state.settings)
       syncPairedHosts(statuses)
+    }
+    // Any window's save lands here, so every window re-reads which local agents are enabled; hydration is not a save.
+    if (
+      previousState.settings &&
+      state.settings?.customAcpAgents !== previousState.settings.customAcpAgents
+    ) {
+      void reloadHostStructuredAgents()
     }
   })
   // A status write re-reads only the hosts it touched; an unpaired host is forgotten without loading the rest.

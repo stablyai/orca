@@ -32,7 +32,7 @@ import {
 } from '../../../shared/shell/launch/environment-overlay'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { isBuiltinAcpAgent, type AcpAgentId } from './acp-agent-id'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpVisualsLaunchFields &
@@ -142,9 +142,16 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
-export function acpLaunchSettingsKey(agent: TuiAgent, settings?: AcpLaunchSettings): string {
-  const cmd = settings?.agentCmdOverrides?.[agent]?.trim() ?? ''
-  const env = Object.entries(settings?.agentDefaultEnv?.[agent] ?? {}).sort(([a], [b]) =>
+/** A custom agent has no Command or environment setting; its definition is its whole command. */
+export const acpAgentDefaultEnv = (
+  agent: AcpAgentId,
+  settings?: AcpLaunchSettings
+): Record<string, string> | undefined =>
+  isBuiltinAcpAgent(agent) ? settings?.agentDefaultEnv?.[agent] : undefined
+
+export function acpLaunchSettingsKey(agent: AcpAgentId, settings?: AcpLaunchSettings): string {
+  const cmd = isBuiltinAcpAgent(agent) ? (settings?.agentCmdOverrides?.[agent]?.trim() ?? '') : ''
+  const env = Object.entries(acpAgentDefaultEnv(agent, settings) ?? {}).sort(([a], [b]) =>
     a.localeCompare(b)
   )
   return JSON.stringify([cmd, env])

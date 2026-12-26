@@ -13,6 +13,8 @@ const binaryTargetSchema = lazyZodSchema(() =>
   z.object({
     archive: z.string().url(),
     cmd: z.string().min(1),
+    args: z.array(z.string()).optional().catch(undefined),
+    env: z.record(z.string(), z.string()).optional().catch(undefined),
     sha256: z
       .string()
       .regex(/^[a-fA-F0-9]{64}$/)
@@ -21,11 +23,31 @@ const binaryTargetSchema = lazyZodSchema(() =>
   })
 )
 
+// Listing text is shown, never run, so a malformed optional field drops instead of hiding the agent.
+const optionalText = () => z.string().max(2048).optional().catch(undefined)
+const optionalLink = () =>
+  z
+    .string()
+    .url()
+    .refine((url) => /^https?:/.test(url))
+    .optional()
+    .catch(undefined)
+
 const registryAgentSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
+    name: optionalText(),
     version: z.string().regex(/^\d[0-9A-Za-z.+-]*$/),
-    distribution: z.object({ binary: z.record(z.string(), binaryTargetSchema).optional() })
+    description: optionalText(),
+    repository: optionalLink(),
+    website: optionalLink(),
+    authors: z.array(z.string().max(256)).max(32).optional().catch(undefined),
+    license: optionalText(),
+    distribution: z.object({
+      binary: z.record(z.string(), binaryTargetSchema).optional(),
+      npx: z.unknown().optional(),
+      uvx: z.unknown().optional()
+    })
   })
 )
 
@@ -49,19 +71,35 @@ async function fetchRegistry(signal?: AbortSignal): Promise<ReadonlyMap<string, 
 
 const registry = hourlyLookup(fetchRegistry)
 
-/** `id`'s registry listing, looked up at most hourly; a failed lookup answers from the last known one. */
-export async function acpRegistryAgent(
-  id: string,
-  signal?: AbortSignal
-): Promise<AcpRegistryAgent | null> {
+/** Looked up at most hourly; a failed lookup answers from the last known registry. */
+async function readRegistry(
+  signal?: AbortSignal,
+  onStale?: (error: unknown) => void
+): Promise<ReadonlyMap<string, AcpRegistryAgent>> {
   await registry.refresh(signal).catch((error: unknown) => {
     throwIfSignalAborted(signal)
     if (!registry.latest()) {
       throw error
     }
     console.warn('[acp-registry] lookup failed; using the last known registry:', error)
+    onStale?.(error)
   })
-  return registry.latest()?.get(id) ?? null
+  return registry.latest() ?? new Map()
+}
+
+export async function acpRegistryAgent(
+  id: string,
+  signal?: AbortSignal
+): Promise<AcpRegistryAgent | null> {
+  return (await readRegistry(signal)).get(id) ?? null
+}
+
+/** `onStale` hears why a refresh failed when the last known registry answers instead. */
+export async function acpRegistryAgents(
+  signal?: AbortSignal,
+  onStale?: (error: unknown) => void
+): Promise<AcpRegistryAgent[]> {
+  return [...(await readRegistry(signal, onStale)).values()]
 }
 
 /** The last known listing of `id` without a lookup; undefined before the registry was read. */

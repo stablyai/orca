@@ -90,13 +90,14 @@ export async function tearDownRuntime(
 }
 
 export function createPendingWritesDrainer(
-  adapters: readonly { drainPendingWrites?: () => Promise<void> }[],
+  /** Read at each drain, so custom adapters created after startup are drained too. */
+  adapters: () => readonly { drainPendingWrites?: () => Promise<void> }[],
   store: { queueTail: () => Promise<unknown>; drain: () => Promise<void> },
   logger?: StructuredAgentSessionLogger
 ): () => Promise<void> {
   const drainAdapters = async (): Promise<void> => {
     const results = await Promise.allSettled(
-      adapters.map((adapter) => Promise.resolve().then(() => adapter.drainPendingWrites?.()))
+      adapters().map((adapter) => Promise.resolve().then(() => adapter.drainPendingWrites?.()))
     )
     for (const result of results) {
       if (result.status === 'rejected') {

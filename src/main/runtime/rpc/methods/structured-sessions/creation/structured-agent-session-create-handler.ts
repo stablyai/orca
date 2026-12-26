@@ -20,6 +20,7 @@ import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireStructuredHost as requireHost,
   requireStructuredAgentAudience,
+  requireCustomAcpAgentOnForNewChat,
   requireStructuredCreateSupportAdmission,
   structuredCallerFor as callerFor
 } from './structured-agent-session-gate'
@@ -114,6 +115,13 @@ async function resolveAndCommitStructuredAgentSessionCreate(
 ) {
   // Before attach, return refusals instead of throwing so clients can distinguish no effects from unknown outcomes.
   const prepared = await resolveUncommittedStructuredCreate(async () => {
+    await requireCustomAcpAgentOnForNewChat(
+      ctx,
+      params.agent,
+      params.envelope.sessionId,
+      // An attach names a provider conversation that already exists.
+      !('worktree' in params) || Boolean(params.resumeFrom || params.forkFrom)
+    )
     if ('worktree' in params) {
       const conflict = agentSessionFingerprintConflict(
         params.envelope,

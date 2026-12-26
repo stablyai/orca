@@ -14,6 +14,7 @@ import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-wind
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { reloadHostStructuredAgents } from '../../native-chat/agent-catalogs/host-structured-agents-sync'
 import {
   beginSleptRemoteMirroredPtyDropBatch,
   flushSleptRemoteMirroredPtyDropBatch
@@ -109,6 +110,8 @@ function handleRuntimeClientEventResponse(
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
+    // A stream gap can miss a customAcpAgents change; each admission rereads the agent list.
+    void reloadHostStructuredAgents({ kind: 'environment', environmentId })
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {
@@ -145,6 +148,10 @@ function handleRuntimeClientEventResponse(
         message.keys.includes('pausedAccounts'))
     ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
+    }
+    // An install from another client changes the agents this host's new chat menus list.
+    if (Array.isArray(message.keys) && message.keys.includes('customAcpAgents')) {
+      void reloadHostStructuredAgents({ kind: 'environment', environmentId })
     }
     return
   }

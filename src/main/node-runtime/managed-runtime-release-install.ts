@@ -41,7 +41,7 @@ const EXTRACT_TIMEOUT_MS = 10 * 60_000
 
 export type RuntimeReleaseInstall = {
   agent: string
-  runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare'>
+  runtime: Pick<ManagedRuntime, 'label' | 'validate' | 'prepare' | 'replacing' | 'retained'>
   root: string
   pin: ManagedRuntimePin
   fetcher?: MainHttpClient['fetch']
@@ -154,7 +154,12 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await verifyMembers(release, pin, label, signal)
     await validate(input, release)
     await writeRuntimeReleaseReceipt(release, pin)
-    await publishRuntimeRelease(release, folder, previous, signal)
+    const swap = (): Promise<void> => publishRuntimeRelease(release, folder, previous, signal)
+    const { replacing, retained } = input.runtime
+    // A saved path to this version counts even when its folder is gone: restoring it changes what launches.
+    const replaces =
+      replacing && (retained?.() === pin.version || (await lstat(folder).catch(() => null)))
+    await (replaces ? replacing(swap) : swap())
     published = true
     input.commit()
   } finally {

@@ -45,6 +45,10 @@ export type ManagedRuntime = {
   validate?(folder: string, pin: ManagedRuntimePin, signal: AbortSignal): Promise<void>
   /** Add files the unpacked release needs before it is checked and published, e.g. a second command name. */
   prepare?(folder: string, pin: ManagedRuntimePin): Promise<void>
+  /** A version something besides launch resolution still runs, e.g. a saved settings path; reclaim keeps it. */
+  retained?(): string | null
+  /** Runs a same-version publish over the files launches use, so nothing started from the old copy outlives the swap. */
+  replacing?(swap: () => Promise<void>): Promise<void>
 }
 
 /** A managed runtime that is an agent CLI, and where its command sits in a release. */

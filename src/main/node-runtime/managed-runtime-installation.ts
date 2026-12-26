@@ -330,9 +330,9 @@ export class ManagedRuntimeInstallation {
     await this.reclaimOlderThan(release?.version ?? null, null)
   }
 
-  /** Keep the release launches resolve to and the one running chats may still use. */
+  /** Keep the release launches resolve to, the one running chats may still use, and any retained. */
   private async reclaimOlderThan(current: string | null, previous: string | null): Promise<void> {
-    const keep = [current, previous].filter((version) => version !== null)
+    const keep = [current, previous, this.runtime.retained?.() ?? null].filter((v) => v !== null)
     const failed = await reclaimRuntimeReleases(this.root, keep).catch((error: unknown) => [
       String(error)
     ])

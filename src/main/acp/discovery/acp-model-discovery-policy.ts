@@ -164,8 +164,18 @@ export type AcpSessionModelDiscovery = {
   /** A session in the chat's folder still reports the commands that chat gets, so a resting chat
    *  reads them there (current clients ask when a `/` menu opens). */
   listsCommandsInChatFolder?: true
+  /** Lists even when none of the above can remove the listing session, which the agent may keep
+   *  in its history; pair with `inPrivateFolder` and `listsOnDemand` so it only runs on request. */
+  keepsListingSession?: true
   /** Whether this release answers a new session only after every provider listed its models. */
   waitsForEveryProvider?(version: string): boolean
+}
+
+/** Whether listing can run when the agent can't delete the session over ACP. */
+export function listingSessionHandled(listing: AcpSessionModelDiscovery): boolean {
+  return Boolean(
+    listing.argsInSessionFolder || listing.discardSession || listing.keepsListingSession
+  )
 }
 
 export type AcpListingSession = {

@@ -4,6 +4,7 @@ import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { RuntimeAgentLaunchSettings } from './runtime-store-agent-launch-settings'
 
 type StorePart<Name extends keyof StoreParts> = Partial<
   Pick<StoreParts[Name], keyof StoreParts[Name]>
@@ -130,94 +131,87 @@ export type RuntimeStore = {
   saveBot?: Store['saveBot']
   removeBot?: Store['removeBot']
   saveBotOfferDraft?: Store['saveBotOfferDraft']
-  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
-    agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
-    checkAgentCliUpdates?: boolean
-    agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
-    telemetry?: GlobalSettings['telemetry']
-    browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
-    autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
-    notifications?: GlobalSettings['notifications']
-    claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
-    claudeOAuthUsageEnabled?: GlobalSettings['claudeOAuthUsageEnabled']
-    httpProxyUrl?: GlobalSettings['httpProxyUrl']
-    httpProxyBypassRules?: GlobalSettings['httpProxyBypassRules']
-    activeClaudeManagedAccountId?: GlobalSettings['activeClaudeManagedAccountId']
-    activeClaudeManagedAccountIdsByRuntime?: GlobalSettings['activeClaudeManagedAccountIdsByRuntime']
-    activeCodexManagedAccountId?: GlobalSettings['activeCodexManagedAccountId']
-    activeCodexManagedAccountIdsByRuntime?: GlobalSettings['activeCodexManagedAccountIdsByRuntime']
-    agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
-    codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
-    automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
-    automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
-    managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
-    codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
-    workspaceDir: string
-    nestWorkspaces: boolean
-    workspaceDirHistory?: GlobalSettings['workspaceDirHistory']
-    // Read by worktree placement: decides whether this project's worktrees
-    // mirror into a WSL distro instead of the Windows drive.
-    localWindowsRuntimeDefault?: GlobalSettings['localWindowsRuntimeDefault']
-    // WSL-host-only explanations and routing need the setting on (the default).
-    experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
-    refreshLocalBaseRefOnWorktreeCreate: boolean
-    branchPrefix: GlobalSettings['branchPrefix']
-    branchPrefixCustom: string
-    defaultTuiAgent?: GlobalSettings['defaultTuiAgent']
-    defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
-    newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
-    disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
-    agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
-    agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
-    agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
-    agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
-    agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
-    agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
-    terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
-    // Read by the launch-line carry rule to name the shell a local line is typed into.
-    terminalDefaultShell?: GlobalSettings['terminalDefaultShell']
-    floatingTerminalEnabled?: GlobalSettings['floatingTerminalEnabled']
-    floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
-    floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
-    agentHookAdmission?: GlobalSettings['agentHookAdmission']
-    followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
-    tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
-    theme?: GlobalSettings['theme']
-    agentDefaultSurfaceChosen?: GlobalSettings['agentDefaultSurfaceChosen']
-    nativeChatProviders?: GlobalSettings['nativeChatProviders']
-    antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
-    botsEnabled?: GlobalSettings['botsEnabled']
-    terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
-    gitlabProjects?: GlobalSettings['gitlabProjects']
-    mobileAutoRestoreFitMs?: number | null
-    mobileEmulatorEnabled?: boolean
-    mobileEmulatorDefaultDeviceUdid?: string | null
-    machineName?: GlobalSettings['machineName']
-    voice?: VoiceSettings
-    claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']
-    claudeAccountSwitchRunningSessions?: GlobalSettings['claudeAccountSwitchRunningSessions']
-    antigravityAccountSwitchRunningSessions?: GlobalSettings['antigravityAccountSwitchRunningSessions']
-    // Read query-responder kill switches per ingested chunk to capture reply ownership.
-    terminalMainSideEffectAuthority?: GlobalSettings['terminalMainSideEffectAuthority']
-    terminalHiddenDeliveryGate?: GlobalSettings['terminalHiddenDeliveryGate']
-    terminalModelQueryAuthority?: GlobalSettings['terminalModelQueryAuthority']
-    terminalInlineImages?: GlobalSettings['terminalInlineImages']
-    worktreeVisibilityDefaults?: GlobalSettings['worktreeVisibilityDefaults']
-    allowedUncHosts?: GlobalSettings['allowedUncHosts']
-    workspaceCleanupPolicy?: GlobalSettings['workspaceCleanupPolicy']
-    hostSettingOverrides?: GlobalSettings['hostSettingOverrides']
-    activeRuntimeEnvironmentId?: GlobalSettings['activeRuntimeEnvironmentId']
-    nativeChatSessionOptions?: GlobalSettings['nativeChatSessionOptions']
-    nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
-    nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
-    botFollowUps?: GlobalSettings['botFollowUps']
-    nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
-    experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
-    experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
-    aiVaultSearch?: GlobalSettings['aiVaultSearch']
-    sourceControlAi?: GlobalSettings['sourceControlAi']
-    commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & Partial<HostOwnedSettings> &
+  getSettings(): RuntimeAgentLaunchSettings &
+    Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+      agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
+      checkAgentCliUpdates?: boolean
+      agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
+      telemetry?: GlobalSettings['telemetry']
+      browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
+      autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
+      notifications?: GlobalSettings['notifications']
+      claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
+      claudeOAuthUsageEnabled?: GlobalSettings['claudeOAuthUsageEnabled']
+      httpProxyUrl?: GlobalSettings['httpProxyUrl']
+      httpProxyBypassRules?: GlobalSettings['httpProxyBypassRules']
+      activeClaudeManagedAccountId?: GlobalSettings['activeClaudeManagedAccountId']
+      activeClaudeManagedAccountIdsByRuntime?: GlobalSettings['activeClaudeManagedAccountIdsByRuntime']
+      activeCodexManagedAccountId?: GlobalSettings['activeCodexManagedAccountId']
+      activeCodexManagedAccountIdsByRuntime?: GlobalSettings['activeCodexManagedAccountIdsByRuntime']
+      agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
+      codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
+      automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
+      automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
+      managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
+      codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
+      workspaceDir: string
+      nestWorkspaces: boolean
+      workspaceDirHistory?: GlobalSettings['workspaceDirHistory']
+      // Read by worktree placement: decides whether this project's worktrees
+      // mirror into a WSL distro instead of the Windows drive.
+      localWindowsRuntimeDefault?: GlobalSettings['localWindowsRuntimeDefault']
+      // WSL-host-only explanations and routing need the setting on (the default).
+      experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
+      refreshLocalBaseRefOnWorktreeCreate: boolean
+      branchPrefix: GlobalSettings['branchPrefix']
+      branchPrefixCustom: string
+      defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
+      newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
+      terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
+      // Read by the launch-line carry rule to name the shell a local line is typed into.
+      terminalDefaultShell?: GlobalSettings['terminalDefaultShell']
+      floatingTerminalEnabled?: GlobalSettings['floatingTerminalEnabled']
+      floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
+      floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
+      agentHookAdmission?: GlobalSettings['agentHookAdmission']
+      followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
+      tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
+      theme?: GlobalSettings['theme']
+      agentDefaultSurfaceChosen?: GlobalSettings['agentDefaultSurfaceChosen']
+      nativeChatProviders?: GlobalSettings['nativeChatProviders']
+      antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
+      botsEnabled?: GlobalSettings['botsEnabled']
+      terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
+      gitlabProjects?: GlobalSettings['gitlabProjects']
+      mobileAutoRestoreFitMs?: number | null
+      mobileEmulatorEnabled?: boolean
+      mobileEmulatorDefaultDeviceUdid?: string | null
+      machineName?: GlobalSettings['machineName']
+      voice?: VoiceSettings
+      claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']
+      claudeAccountSwitchRunningSessions?: GlobalSettings['claudeAccountSwitchRunningSessions']
+      antigravityAccountSwitchRunningSessions?: GlobalSettings['antigravityAccountSwitchRunningSessions']
+      // Read query-responder kill switches per ingested chunk to capture reply ownership.
+      terminalMainSideEffectAuthority?: GlobalSettings['terminalMainSideEffectAuthority']
+      terminalHiddenDeliveryGate?: GlobalSettings['terminalHiddenDeliveryGate']
+      terminalModelQueryAuthority?: GlobalSettings['terminalModelQueryAuthority']
+      terminalInlineImages?: GlobalSettings['terminalInlineImages']
+      worktreeVisibilityDefaults?: GlobalSettings['worktreeVisibilityDefaults']
+      allowedUncHosts?: GlobalSettings['allowedUncHosts']
+      workspaceCleanupPolicy?: GlobalSettings['workspaceCleanupPolicy']
+      hostSettingOverrides?: GlobalSettings['hostSettingOverrides']
+      activeRuntimeEnvironmentId?: GlobalSettings['activeRuntimeEnvironmentId']
+      nativeChatSessionOptions?: GlobalSettings['nativeChatSessionOptions']
+      nativeChatPermissionMode?: GlobalSettings['nativeChatPermissionMode']
+      nativeChatQueueFollowUps?: GlobalSettings['nativeChatQueueFollowUps']
+      botFollowUps?: GlobalSettings['botFollowUps']
+      nativeChatInlineVisuals?: GlobalSettings['nativeChatInlineVisuals']
+      experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
+      experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
+      aiVaultSearch?: GlobalSettings['aiVaultSearch']
+      sourceControlAi?: GlobalSettings['sourceControlAi']
+      commitMessageAi?: GlobalSettings['commitMessageAi']
+    } & Partial<HostOwnedSettings> &
     Partial<ClientReadableSettings> &
     Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatPromptSuggestions'>
   updateSettings?: (
