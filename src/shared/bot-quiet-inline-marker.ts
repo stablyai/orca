@@ -285,7 +285,13 @@ export function trailingInlineMarkerCut(
     if (wsStart >= 0 && isSentencePunct(line[wsStart])) {
       const spacedToken = line.slice(tokenStart)
       const lead = MARKER_DRESSING.exec(spacedToken)![0].length
-      if (spacedToken[lead] === marker[0] && matchesMarker(spacedToken)) {
+      if (
+        spacedToken[lead] === marker[0] &&
+        matchesMarker(spacedToken) &&
+        isBalancedInlineMarker(spacedToken, marker, streamingLine) &&
+        !insideInlineCode(line, wsStart, streamingLine) &&
+        !isCodeLine?.()
+      ) {
         return wsStart + 1
       }
     }

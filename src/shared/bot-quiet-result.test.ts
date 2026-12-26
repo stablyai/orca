@@ -84,7 +84,18 @@ it.each([
   ['\tDone.NO_REPLY', '\tDone.NO_REPLY'],
   ['```ts\nDone.NO_REPLY', '```ts\nDone.NO_REPLY'],
   ['```ts\nconst x = 1\n```\nDone.NO_REPLY', '```ts\nconst x = 1\n```\nDone.'],
-  ['Done.**NO_REPLY', 'Done.**NO_REPLY']
+  ['Done.**NO_REPLY', 'Done.**NO_REPLY'],
+  ['Check `Done. NO_REPLY`', 'Check `Done. NO_REPLY`'],
+  ['See **Done. NO_REPLY**', 'See **Done. NO_REPLY**'],
+  ['See _Done. NO_REPLY_', 'See _Done. NO_REPLY_'],
+  ['Done. **NO_REPLY', 'Done. **NO_REPLY'],
+  ['Answer\n\n    Done. NO_REPLY', 'Answer\n\n    Done. NO_REPLY'],
+  ['Answer\n    Done. NO_REPLY', 'Answer\n    Done.'],
+  ['Answer\n\n    NO_REPLY', 'Answer\n\n    NO_REPLY'],
+  ['Answer\n    NO_REPLY', 'Answer'],
+  ['```ts\nDone. NO_REPLY', '```ts\nDone. NO_REPLY'],
+  ['```ts\nNO_REPLY', '```ts\nNO_REPLY'],
+  ['```ts\nNO_REPLY\n```\nNO_REPLY', '```ts\nNO_REPLY\n```']
 ])('keeps the words of a non-quiet bot answer (%j)', (input, expected) => {
   expect(
     quietBotAnswer(input, {
@@ -94,4 +105,23 @@ it.each([
       inActingTurn: false
     })
   ).toEqual({ words: expected, quiet: false, nothingToReport: false })
+})
+
+it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming', () => {
+  const streamingRow = {
+    botAnswer: true,
+    streaming: true,
+    inAutomationTurn: false,
+    inActingTurn: false
+  }
+  expect(quietBotAnswer('```ts\nNO_REPLY', streamingRow)).toEqual({
+    words: '```ts\nNO_REPLY',
+    quiet: false,
+    nothingToReport: false
+  })
+  expect(quietBotAnswer('Check `Done. NO_REPLY', streamingRow)).toEqual({
+    words: 'Check `Done. NO_REPLY',
+    quiet: false,
+    nothingToReport: false
+  })
 })

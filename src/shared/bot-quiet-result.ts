@@ -110,7 +110,10 @@ function withoutTrailingMarker(message: string, streaming: boolean): string {
     // A partial marker is only possible on the line the model is still writing.
     const streamingLine = !skippedMarker && streamLastLine
     const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
-    if (matchesMarker(words) || (skippedMarker && !words)) {
+    if (
+      (matchesMarker(words) && !isLineInCodeBlock(message, start, line)) ||
+      (skippedMarker && !words)
+    ) {
       skippedMarker = true
       end = start - 1
       continue
