@@ -86,17 +86,19 @@ export function botItemWalkDrop(walk: BotItemWalk, uid: string): BotItemWalk {
 }
 
 /** The row Back focuses: `uid`'s own, else the nearest walk member still listed after it, then
- *  before it, else the list's last row. */
+ *  before it, else the list's last row. A transfer can change the item's key in
+ *  the live list without changing its position in the original walk. */
 export function botItemWalkReturnRow(
   walk: BotItemWalk | null,
   uid: string,
-  listed: readonly string[]
+  listed: readonly string[],
+  originalKey = uid
 ): string | null {
   const shown = new Set(listed)
   if (shown.has(uid)) {
     return uid
   }
-  const index = walk ? botItemWalkIndex(walk, uid) : null
+  const index = walk ? botItemWalkIndex(walk, originalKey) : null
   if (walk && index !== null) {
     const after = walk.uids.slice(index + 1).find((entry) => shown.has(entry))
     const before = walk.uids.slice(0, index).findLast((entry) => shown.has(entry))

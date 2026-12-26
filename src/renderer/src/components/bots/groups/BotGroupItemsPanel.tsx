@@ -42,6 +42,12 @@ import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/r
 // while held.
 const heldByWalk = new Map<string, string>()
 
+// While reloading, retained rows must still belong to the selected members.
+function includesShownMembers(filter: BotItemFilter, shown: BotItemFilter): boolean {
+  const selected = filter.botIds
+  return selected === null || shown.botIds?.every((key) => selected.includes(key)) === true
+}
+
 export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.Element {
   const t = useTranslate()
   const walkKey = `group:${botRefKey(group)}`
@@ -109,12 +115,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     isHeld: holding,
     hold
   } = useBotItemsHeldView(currentView, !latest.ready && !latest.failedRetry)
-  // A second filter change can exclude members of the retained view. Only the
-  // current read may then supply rows, search results and bulk action targets.
-  const selected = filter.botIds
-  const isHeld =
-    holding &&
-    (selected === null || view.shownFilter.botIds?.every((key) => selected.includes(key)) === true)
+  const isHeld = holding && includesShownMembers(filter, view.shownFilter)
   const { merged: source, shownScope, shownFilter } = isHeld ? view : currentView
   const liveHosts = useLiveBotHostIds(isHeld)
   const ownerOf = source.botOf
@@ -190,9 +191,13 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     facePictures.retryFailed()
     setOpenOwner(null)
     const left = walk.close()
+    if (!left) {
+      setReturnTo(null)
+      return
+    }
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map(merged.rowKey))
-    const key = left && openBot ? groupItemRowKey(botRefKey(openBot), left.uid) : null
-    setReturnTo(left && key ? botItemWalkReturnRow(left.walk, key, listed) : null)
+    const key = openBot ? groupItemRowKey(botRefKey(openBot), left.uid) : left.rowKey
+    setReturnTo(key ? botItemWalkReturnRow(left.walk, key, listed, left.rowKey) : null)
   }
   const gutterResize = useRightSidebarGutterResize(scroll)
   const filteredBots = members.filter((bot) => filter.botIds?.includes(botRefKey(bot)))
