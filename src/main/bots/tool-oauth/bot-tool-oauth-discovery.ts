@@ -48,6 +48,7 @@ export type BotToolDiscoveryOptions = {
 }
 
 const PROBE_DEADLINE_MS = 15_000
+const END_SESSION_DEADLINE_MS = 5_000
 /** Busy or failing: says nothing about whether the app wants a sign-in. */
 const transient = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
@@ -102,6 +103,20 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   const ok = response.status >= 200 && response.status < 300
   const mcp = ok ? await answersInitialize(response).catch(() => false) : false
   await response.body?.cancel().catch(() => undefined)
+  const sessionId = response.headers.get('mcp-session-id')
+  if (ok && sessionId) {
+    // The check needs only the answer; without a DELETE the app keeps the session. Nothing waits on it.
+    void send(url, {
+      method: 'DELETE',
+      redirect: 'manual',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(END_SESSION_DEADLINE_MS),
+      // No protocol version: an older app may refuse the one Orca asked for.
+      headers: { 'mcp-session-id': sessionId }
+    })
+      .then((ended) => ended.body?.cancel())
+      .catch(() => undefined)
+  }
   return { status: response.status, mcp, challenge }
 }
 
