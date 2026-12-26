@@ -20,6 +20,13 @@ export type ClaudeUsageLocationBreakdown = {
   cacheWrite1hTokens: number
   /** Subset from requests over the model's long-context threshold. */
   longContext?: ClaudeUsageTokenTotals
+  /** The same tokens split by model; missing when part of them was saved before v5. */
+  byModel?: ClaudeUsageModelTokens[]
+}
+
+export type ClaudeUsageModelTokens = ClaudeUsageTokenTotals & {
+  model: string | null
+  longContext?: ClaudeUsageTokenTotals
 }
 
 export type ClaudeUsageSession = {
