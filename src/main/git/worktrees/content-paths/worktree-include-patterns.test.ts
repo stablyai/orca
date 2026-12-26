@@ -65,6 +65,7 @@ it('bounds wildcard-only directory scope to the pattern depth', () => {
     searchScope(
       [
         { path: 'target', isDirectory: true },
+        { path: 'other/bar', isDirectory: true },
         { path: 'foo/bar', isDirectory: true },
         { path: 'foo/bar/deep', isDirectory: true }
       ],
@@ -76,6 +77,7 @@ it('bounds wildcard-only directory scope to the pattern depth', () => {
     '.',
     ':(exclude,glob)**/node_modules/**',
     ':(exclude,glob)target/**',
+    ':(exclude,glob)other/bar/**',
     ':(exclude,glob)foo/bar/deep/**'
   ])
 

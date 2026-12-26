@@ -43,37 +43,43 @@ async function listUntracked(
     .filter(({ path }) => !parents.has(path))
 }
 
-type NamedFolder = {
-  prefix: string
-  suffix: string
-  maxDepth: number
-  /** The only depth the segment can match at; null below a `**`. */
-  depth: number | null
+type NamedFolder = { prefix: string; suffix: string; maxDepth: number }
+
+function parentSegments(pattern: string): string[] {
+  return pattern
+    .replace(/^\/|\/+$/g, '')
+    .split('/')
+    .slice(0, -1)
+}
+
+/** Literal text around any wildcards in a segment. */
+function literalEnds(segment: string): { prefix: string; suffix: string } {
+  return {
+    prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
+    suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase()
+  }
 }
 
 /** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
 function namedFolders(patterns: readonly string[]): NamedFolder[] {
   return patterns
-    .filter((pattern) => !pattern.startsWith('!'))
     .flatMap((pattern) => {
-      const folders = pattern
-        .replace(/^\/|\/+$/g, '')
-        .split('/')
-        .slice(0, -1)
+      const folders = parentSegments(pattern)
       // Below a named parent, a pattern without `**` matches nothing in folders deeper than the ones it lists.
       const maxDepth = pattern.includes('**') ? Infinity : folders.length
-      const globstar = folders.indexOf('**')
-      return folders.flatMap((segment, index) =>
-        segment === '**'
-          ? []
-          : {
-              prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
-              suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
-              maxDepth,
-              depth: globstar === -1 || index < globstar ? index + 1 : null
-            }
-      )
+      return folders.map((segment) => ({ ...literalEnds(segment), maxDepth }))
     })
+    .filter(({ prefix, suffix }) => prefix || suffix)
+}
+
+/** Levels a pattern such as `?/keep.txt` reaches before a segment that names a folder or is `**`. */
+function leadingWildcardDepth(pattern: string): number {
+  const folders = parentSegments(pattern)
+  const end = folders.findIndex((segment) => {
+    const { prefix, suffix } = literalEnds(segment)
+    return segment === '**' || prefix || suffix
+  })
+  return end === -1 ? folders.length : end
 }
 
 /** Git for Windows turns a pathspec backslash into a slash, so wildcards are escaped as one-character classes. */
@@ -87,30 +93,26 @@ export function searchScope(
   patterns: readonly string[],
   budget: number
 ): string[] {
-  const named = namedFolders(patterns)
+  const included = patterns.filter((pattern) => !pattern.startsWith('!'))
+  const named = namedFolders(included)
+  const wildcardDepth = Math.max(0, ...included.map(leadingWildcardDepth))
   const isNamed = (path: string): boolean => {
     const names = path.toLowerCase().split('/')
-    return named.some(({ prefix, suffix, maxDepth, depth }) =>
-      // A segment with no literal text fits every name, so only its depth can rule a folder out.
-      prefix || suffix
-        ? names.some(
-            (name, index) =>
-              (index === names.length - 1 || names.length <= maxDepth) &&
-              name.startsWith(prefix) &&
-              name.endsWith(suffix)
-          )
-        : depth === null || names.length === depth
+    return named.some(({ prefix, suffix, maxDepth }) =>
+      names.some(
+        (name, index) =>
+          (index === names.length - 1 || names.length <= maxDepth) &&
+          name.startsWith(prefix) &&
+          name.endsWith(suffix)
+      )
     )
   }
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.
-  const nodeModulesNamed = named.some(
-    ({ prefix, suffix }) =>
-      (prefix || suffix) && NODE_MODULES.startsWith(prefix) && NODE_MODULES.endsWith(suffix)
-  )
-  const excludes = nodeModulesNamed ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
+  const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
   for (const { path, isDirectory } of ignored) {
-    if (isDirectory && !isNodeModules(path) && !isNamed(path)) {
+    const isReached = path.split('/').length <= wildcardDepth || isNamed(path)
+    if (isDirectory && !isNodeModules(path) && !isReached) {
       excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/**`)
     }
   }
