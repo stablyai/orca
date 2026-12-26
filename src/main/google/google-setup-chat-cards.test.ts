@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -102,6 +102,38 @@ describe('writing the waiting card again', () => {
     const saved = new GoogleSetupRuns(() => file).get(id)
     expect(saved?.cardChats).toEqual({ progress: 'home', 'step:branding': 'home' })
     expect(saved?.cardWrites).toEqual({})
+  })
+
+  it('keeps an unsupported setup intact when another bot starts', async () => {
+    const file = join(dir, 'runs.json')
+    const saved = JSON.stringify({ runs: { 'bot-1': { ...run(), state: 'future' } } })
+    writeFileSync(file, saved)
+
+    expect(() => runs.apply('bot-2', 'owner', { action: 'start', mode: 'unchosen' })).toThrow()
+    await runs.settled()
+    expect(readFileSync(file, 'utf8')).toBe(saved)
+  })
+
+  it('persists a bot removal through one failed write and leaves its neighbor intact', async () => {
+    const file = join(dir, 'runs.json')
+    const other = run({ id: 'run-2', botId: 'bot-2' })
+    writeFileSync(file, JSON.stringify({ runs: { 'bot-1': run(), 'bot-2': other } }))
+    let target = file
+    const profile = new GoogleSetupRuns(() => {
+      const next = target
+      target = file
+      return next
+    })
+    await profile.load()
+    target = join(file, 'blocked')
+    try {
+      await profile.forget('bot-1')
+      const restarted = new GoogleSetupRuns(() => file)
+      await restarted.load()
+      expect(restarted.list()).toEqual([other])
+    } finally {
+      await profile.settled()
+    }
   })
 
   it('preserves a large profile when a read fails before deleting one bot', async () => {

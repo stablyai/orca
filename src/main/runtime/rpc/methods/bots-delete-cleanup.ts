@@ -2,7 +2,7 @@
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../../shared/bot-types'
 import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import type { BotDeleteParams } from '../../../../shared/rpc-contract/bots-params'
+import type { BotDeleteParams, BotDeleteResult } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
@@ -129,11 +129,22 @@ export async function cleanupDeletedBotOrchestration(
   })
 }
 
+// Deletion has committed. A failed cleanup must not skip the rest or turn it into a failed delete.
+async function cleanUpAfterDelete(label: string, run: () => unknown): Promise<boolean> {
+  try {
+    await run()
+    return true
+  } catch (error) {
+    console.warn(`[bots] could not clear deleted bot ${label}`, error)
+    return false
+  }
+}
+
 /** Handles `bots.delete`: refuses unsaved drafts, deletes the bot, releases links, and prunes state. */
 export async function deleteBotHandler(
   params: BotDeleteParams,
   runtime: OrcaRuntimeService
-): Promise<{ deleted: boolean }> {
+): Promise<BotDeleteResult> {
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
@@ -142,17 +153,16 @@ export async function deleteBotHandler(
     await forgetDeletedBotTools(runtime, bot)
   }
   const deleted = await runtime.bots.delete(params)
-  const cleanup = googleSetupRuns()
-    .forget(params.botId)
-    .catch((error) => {
-      console.warn('[bots] could not clear deleted bot Google setup', error)
-    })
+  const cleanup = cleanUpAfterDelete('Google setup', () => googleSetupRuns().forget(params.botId))
   if (bot) {
-    releaseDeletedBotLinks(runtime, bot)
-    await composioBotsOf(runtime).forget(bot.id)
+    await cleanUpAfterDelete('workspace links', () => releaseDeletedBotLinks(runtime, bot))
+    await cleanUpAfterDelete('Composio connections', () => composioBotsOf(runtime).forget(bot.id))
   }
-  await dropUnreadBotRequests(runtime, params.botId, 'deleted')
+  await cleanUpAfterDelete('unread requests', () =>
+    dropUnreadBotRequests(runtime, params.botId, 'deleted')
+  )
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
-  await Promise.all([cleanup, composioSetupHomes().forget(params.botId)])
-  return deleted
+  await cleanUpAfterDelete('Composio setup home', () => composioSetupHomes().forget(params.botId))
+  const cleared = await cleanup
+  return cleared ? deleted : { ...deleted, googleSetupCleanupUnconfirmed: true }
 }

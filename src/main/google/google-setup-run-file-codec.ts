@@ -1,3 +1,4 @@
+import { readFile, stat } from 'node:fs/promises'
 import { setImmediate as yieldToHost } from 'node:timers/promises'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -12,8 +13,34 @@ export function parseGoogleSetupRunsText(text: string): GoogleSetupRunMap {
   return FileSchema.parse(JSON.parse(text)).runs
 }
 
+export function createGoogleSetupRunReader() {
+  let failedParse: { version: string | undefined } | undefined
+  return async (path: string) => {
+    // A failed read can retry directly. Only check file metadata before repeating a failed parse.
+    const version = failedParse
+      ? await stat(path, { bigint: true }).then(
+          (s) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`,
+          () => undefined
+        )
+      : undefined
+    if (version && version === failedParse?.version) {
+      return null
+    }
+    failedParse = undefined
+    const text = await readFile(path, 'utf-8')
+    try {
+      return text.length > 64 * 1024
+        ? await readLargeGoogleSetupRuns(text)
+        : parseGoogleSetupRunsText(text)
+    } catch (error) {
+      failedParse = { version }
+      throw error
+    }
+  }
+}
+
 // Large profiles are parsed and validated one bot at a time, yielding between token batches.
-export async function readLargeGoogleSetupRuns(text: string): Promise<GoogleSetupRunMap> {
+async function readLargeGoogleSetupRuns(text: string): Promise<GoogleSetupRunMap> {
   const { FlexAssembler, objectRule } = await import('stream-json/core/utils/flex-assembler.js')
   const { createJsonTokenReader } = await import('../../shared/json-stream/json-token-reader')
   const runs: GoogleSetupRunMap = Object.create(null)

@@ -143,12 +143,11 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
     )
   }
 
-  const sendReply = createBridgeHostReplySender(sendJson, sendError)
-
   const requests = new BridgeHostRequests({
     client,
+    hostId: host.id,
     isIdTaken: (id) => subscriptions.has(id),
-    sendReply,
+    sendReply: createBridgeHostReplySender(sendJson, sendError),
     sendError,
     capExceeded: (message) => new BridgeCapExceededError(message),
     readClientIdentity: () => options.readClientIdentity(),
