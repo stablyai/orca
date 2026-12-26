@@ -51,6 +51,29 @@ jobs:
           name: git-links-round1
           path: qa-out/r1
           retention-days: 3
+  junction:
+    if: contains(github.event.head_commit.message, '[junction]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa/distros.ps1
+      - name: Junction into a distro
+        run: node qa/junction.mjs
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: junction-round1
+          path: qa-out/r1
+          retention-days: 3
   server:
     needs: plan
     strategy:
@@ -164,9 +187,139 @@ jobs:
         with:
           name: server-${{ matrix.run.old }}
           path: old-template
+      - name: Start round 1 in the background
+        id: w0
+        if: ${{ !cancelled() && matrix.run.watch }}
+        run: ./qa-harness/qa/watch-start.ps1
+      - name: Watch 1
+        id: w1
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 1
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w1.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part1
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 2
+        id: w2
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w1.outcome == 'success' && steps.w1.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 2
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w2.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part2
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 3
+        id: w3
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w2.outcome == 'success' && steps.w2.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 3
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w3.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part3
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 4
+        id: w4
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w3.outcome == 'success' && steps.w3.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 4
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w4.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part4
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 5
+        id: w5
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w4.outcome == 'success' && steps.w4.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 5
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w5.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part5
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 6
+        id: w6
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w5.outcome == 'success' && steps.w5.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 6
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w6.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part6
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 7
+        id: w7
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w6.outcome == 'success' && steps.w6.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 7
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w7.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part7
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 8
+        id: w8
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w7.outcome == 'success' && steps.w7.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 8
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w8.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part8
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 9
+        id: w9
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w8.outcome == 'success' && steps.w8.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 9
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w9.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part9
+          path: qa-out/r1
+          retention-days: 3
+      - name: Watch 10
+        id: w10
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' && steps.w9.outcome == 'success' && steps.w9.outputs.done != 'true' }}
+        timeout-minutes: 5
+        run: ./qa-harness/qa/watch-step.ps1 10
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w10.outcome == 'success' }}
+        continue-on-error: true
+        with:
+          name: ${{ matrix.run.name }}-part10
+          path: qa-out/r1
+          retention-days: 3
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.w0.outcome == 'success' }}
+        with:
+          name: ${{ matrix.run.name }}-round1
+          path: qa-out/r1
+          retention-days: 3
       - name: Round 1
         id: r1
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && !matrix.run.watch }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 1
       - uses: actions/upload-artifact@v7
@@ -178,7 +331,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 2
         id: r2
-        if: ${{ !cancelled() && steps.r1.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r1.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 2
       - uses: actions/upload-artifact@v7
@@ -190,7 +343,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 3
         id: r3
-        if: ${{ !cancelled() && steps.r2.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r2.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 3
       - uses: actions/upload-artifact@v7
@@ -202,7 +355,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 4
         id: r4
-        if: ${{ !cancelled() && steps.r3.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r3.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 4
       - uses: actions/upload-artifact@v7
@@ -214,7 +367,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 5
         id: r5
-        if: ${{ !cancelled() && steps.r4.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r4.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 5
       - uses: actions/upload-artifact@v7
@@ -226,7 +379,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 6
         id: r6
-        if: ${{ !cancelled() && steps.r5.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r5.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 6
       - uses: actions/upload-artifact@v7
@@ -238,7 +391,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 7
         id: r7
-        if: ${{ !cancelled() && steps.r6.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r6.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 7
       - uses: actions/upload-artifact@v7
@@ -250,7 +403,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 8
         id: r8
-        if: ${{ !cancelled() && steps.r7.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r7.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 8
       - uses: actions/upload-artifact@v7
@@ -262,7 +415,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 9
         id: r9
-        if: ${{ !cancelled() && steps.r8.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r8.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 9
       - uses: actions/upload-artifact@v7
@@ -274,7 +427,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 10
         id: r10
-        if: ${{ !cancelled() && steps.r9.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r9.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 10
       - uses: actions/upload-artifact@v7
@@ -286,7 +439,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 11
         id: r11
-        if: ${{ !cancelled() && steps.r10.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r10.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 11
       - uses: actions/upload-artifact@v7
@@ -298,7 +451,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 12
         id: r12
-        if: ${{ !cancelled() && steps.r11.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r11.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 12
       - uses: actions/upload-artifact@v7
@@ -310,7 +463,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 13
         id: r13
-        if: ${{ !cancelled() && steps.r12.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r12.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 13
       - uses: actions/upload-artifact@v7
@@ -322,7 +475,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 14
         id: r14
-        if: ${{ !cancelled() && steps.r13.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r13.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 14
       - uses: actions/upload-artifact@v7
@@ -334,7 +487,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 15
         id: r15
-        if: ${{ !cancelled() && steps.r14.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r14.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 15
       - uses: actions/upload-artifact@v7
@@ -346,7 +499,7 @@ jobs:
           if-no-files-found: warn
       - name: Round 16
         id: r16
-        if: ${{ !cancelled() && steps.r15.outputs.stop != 'true' }}
+        if: ${{ !cancelled() && !matrix.run.watch && steps.r15.outputs.stop != 'true' }}
         timeout-minutes: 45
         run: ./qa-harness/qa/round.ps1 16
       - uses: actions/upload-artifact@v7
