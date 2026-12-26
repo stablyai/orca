@@ -1500,7 +1500,7 @@
 1 src/main/runtime/terminal/launch/qoder-terminal-command-resolution.ts
 1 src/main/runtime/terminal/launch/runtime-agent-terminal-startup.ts
 1 src/main/runtime/terminal/launch/terminal-create-team-allocation.ts
-7 src/main/runtime/terminal/launch/wsl-host-agent-terminal-launch.ts
+6 src/main/runtime/terminal/launch/wsl-host-agent-terminal-launch.ts
 1 src/main/runtime/terminal/launch/wsl-host-windows-drive-guard.ts
 1 src/main/runtime/terminal/lifecycle/coordinator-pane-retirement.ts
 1 src/main/runtime/terminal/lifecycle/pane-restart-worker.ts
