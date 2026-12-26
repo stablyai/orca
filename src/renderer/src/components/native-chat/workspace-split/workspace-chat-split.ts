@@ -25,7 +25,13 @@ import {
   shareIdOfSharedHostId,
   unscopeSharedFolderWorkspaceKey
 } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getWorktreeExecutionHostId,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-surface-slots'
 
 export const workspaceChatSplitFields = [
@@ -56,6 +62,15 @@ export type WorkspaceChatSplit = {
 export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | null }>()(() => ({
   split: null
 }))
+
+export function workspaceChatSplitOwner(
+  worktree: Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>,
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'> | undefined
+): ExecutionHostId {
+  // Paired servers can share an SSH filesystem. The chat belongs to the server that launched it.
+  const runtime = worktree.runtimeOwnerEnvironmentId?.trim()
+  return runtime ? toRuntimeExecutionHostId(runtime) : getWorktreeExecutionHostId(worktree, repo)
+}
 
 function canSplitChat(state: SplitState, worktreeId: string, owner: ExecutionHostId): boolean {
   return (

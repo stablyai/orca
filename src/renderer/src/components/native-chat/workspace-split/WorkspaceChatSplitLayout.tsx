@@ -4,17 +4,14 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
+import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
 import { cn } from '@/lib/class-names'
 import {
   refreshTabGroupBodyRect,
   registerTabGroupBody
 } from '@/components/tab-group/retained-pane/tab-group-body-geometry'
 import { tabGroupBodyAnchorName } from '@/components/tab-group/retained-pane/tab-group-body-anchor'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
@@ -30,7 +27,19 @@ import {
 function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry }) {
   const t = useTranslate()
   const host = parseExecutionHostId(entry.owner)
-  const workspace = useWorktreeById(entry.worktreeId, host?.id)
+  const workspace = useAppStoreFields(
+    [
+      'worktreesByRepo',
+      'detectedWorktreesByRepo',
+      'folderWorkspaces',
+      'floatingWorkspacePath',
+      'repos',
+      'projectGroups',
+      'activeWorktreeId',
+      'activeWorkspaceExecutionHostId'
+    ],
+    (state) => selectKnownWorktreeById(state, entry.worktreeId, host?.id)
+  )
   const projectName = useAppStoreKey('repos', (repos) =>
     workspace
       ? getIndexedReposById(repos, workspace.repoId).find(
@@ -182,7 +191,7 @@ export function WorkspaceChatSplitLayout({
         </Tooltip>
       </div>
       <div
-        className="grid min-h-0 flex-1 gap-px bg-border"
+        className="grid min-h-0 flex-1 gap-px bg-[var(--split-divider)]"
         style={{
           gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
           gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`

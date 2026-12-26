@@ -7,6 +7,7 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import {
   createWorkspaceChatSplitSelector,
   selectedWorkspaceChat,
+  workspaceChatSplitOwner,
   type WorkspaceChatSplit
 } from './workspace-chat-split'
 
@@ -170,6 +171,18 @@ describe('workspace chat split ownership', () => {
     const state = makeState(panes)
     expect(selectedWorkspaceChat(state, shared.worktreeId)).toBeNull()
     expect(createWorkspaceChatSplitSelector({ ...split, panes })(state)).toBeNull()
+  })
+
+  it('distinguishes chat owners even when two paired servers reach the same SSH host', () => {
+    const row = { hostId: 'ssh:box' as const }
+    const owner = (runtimeOwnerEnvironmentId: string) =>
+      workspaceChatSplitOwner({ ...row, runtimeOwnerEnvironmentId }, undefined)
+    const pane = { ...split.panes[1]!, owner: 'runtime:server' as const }
+    const state = makeState([split.panes[0]!, pane])
+    const chat = selectedWorkspaceChat(state, pane.worktreeId)
+    expect(chat?.owner).toBe(owner('server'))
+    expect(chat?.owner).not.toBe(owner('other'))
+    expect(workspaceChatSplitOwner(row, undefined)).toBe('ssh:box')
   })
 
   it('keeps a remote chat on its recorded host while the other pane is local', () => {

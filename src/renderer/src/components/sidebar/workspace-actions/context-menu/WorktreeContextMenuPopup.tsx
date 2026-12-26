@@ -18,7 +18,7 @@ import { WorktreeWslHostStartMenuItem } from '../../workspace-card/host/Worktree
 import { WorktreeContextMenuOverlays } from './WorktreeContextMenuOverlays'
 import { WorktreeNotificationMuteMenuItem } from './WorktreeNotificationMuteMenuItem'
 import { WorkspaceChatSplitMenuItem } from './WorkspaceChatSplitMenuItem'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { workspaceChatSplitOwner } from '@/components/native-chat/workspace-split/workspace-chat-split'
 import { WorktreeWindowMenuItems } from './WorktreeWindowMenuItems'
 import { WorktreeBatchWindowMenuItems } from './WorktreeBatchWindowMenuItems'
 import type { WorkspaceWindowClaim } from '../../../../../../shared/window-ownership/window-claims'
@@ -235,7 +235,7 @@ export function WorktreeContextMenuPopup({
               {!isMultiContext && (
                 <WorkspaceChatSplitMenuItem
                   worktreeId={worktree.id}
-                  owner={getWorktreeExecutionHostId(worktree, repo ?? undefined)}
+                  owner={workspaceChatSplitOwner(worktree, repo ?? undefined)}
                   disabled={isDeleting}
                 />
               )}

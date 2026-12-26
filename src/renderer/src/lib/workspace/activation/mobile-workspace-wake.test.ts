@@ -1,5 +1,5 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { takePendingBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { takePendingBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 import { registerHibernatedAgentWakeOwner } from '../../agent-session/resume/hibernated-agent-wake-owners'
@@ -274,6 +274,22 @@ it('mounts the requested conversation once when a newer record wins during inven
   const id = tabs[0]!.id
   expect(pendingStartupByTabId[id]?.resumeProviderSession?.id).toBe('mobile-test')
   expect(takePendingBackgroundTerminalWorktreeMount(worktreeId)?.tabIds).toEqual([id])
+})
+
+it('includes an existing conversation stranded during the phone inventory check', async () => {
+  const { started, firstInventory } = setupWake()
+  placeSleepingTab('placed')
+  const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
+  await started.promise
+  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] } })
+  firstInventory.resolve([])
+  await pending
+  const { pendingStartupByTabId } = useAppStore.getState()
+  const mounted = takePendingBackgroundTerminalWorktreeMount(worktreeId)
+  const sessions = mounted?.tabIds?.map(
+    (id) => pendingStartupByTabId[id]?.resumeProviderSession?.id
+  )
+  expect(sessions?.sort()).toEqual(['mobile-test', 'placed'])
 })
 
 it('recovers a newly stranded tab on desktop without adding it to a blocked phone wake', async () => {
