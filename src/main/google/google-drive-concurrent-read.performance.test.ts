@@ -1,74 +1,43 @@
+// Perf contract for #50594: overlapping reads of one Drive file version share a single download,
+// and a failed download is not kept.
 import { setImmediate } from 'node:timers/promises'
-import { afterEach, expect, it, vi } from 'vitest'
-import { googleApi, EMAIL, NOW } from './google-api-http.test-fixture'
+import { expect, it } from 'vitest'
+import type { GoogleApi } from './google-api-client'
+import { readDrive } from './google-drive-read'
 
-const { readDrive } = await import('./google-drive-read')
+const id = 'concurrent-drive-read-fixture'
 
-afterEach(() => vi.useRealTimers())
+function apiWithDownload(bytes: GoogleApi['bytes']): GoogleApi {
+  return {
+    email: 'owner@example.test',
+    find: async (_service, _url, read) =>
+      read({ id, name: 'a.txt', mimeType: 'text/plain', modifiedTime: '2026-01-01T00:00:00Z' }),
+    bytes,
+    get: async () => {
+      throw new Error('Unexpected GET')
+    },
+    send: async () => {
+      throw new Error('Unexpected write')
+    }
+  }
+}
 
-// Incident: PR #50594 — concurrent reads downloaded the same unchanged Drive file more than once.
+it('shares one download between overlapping reads and retries after a failure', async () => {
+  const refused = apiWithDownload(async () => {
+    throw new Error('refused')
+  })
+  await expect(readDrive(refused, { ref: id })).rejects.toThrow('refused')
 
-it('shares concurrent reads of one version and retries a failed download', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime(NOW)
-  const release = Promise.withResolvers<void>()
-  const metadataRead = Promise.withResolvers<void>()
-  let metadataCount = 0
+  const download = Promise.withResolvers<Uint8Array>()
   let downloads = 0
-  const api = await googleApi(EMAIL, {
-    now: () => NOW,
-    http: async (input) => {
-      const url = new URL(String(input))
-      if (url.searchParams.get('alt') === 'media') {
-        downloads++
-        await release.promise
-        return new Response('The same saved file.')
-      }
-      if (++metadataCount === 2) {
-        metadataRead.resolve()
-      }
-      return Response.json({
-        id: 'concurrent-document-123',
-        name: 'Notes.txt',
-        mimeType: 'text/plain',
-        modifiedTime: '2026-01-01T00:00:00Z'
-      })
-    }
+  const api = apiWithDownload(() => {
+    downloads++
+    return download.promise
   })
-  const reads = Promise.all([
-    readDrive(api, { ref: 'concurrent-document-123' }),
-    readDrive(api, { ref: 'concurrent-document-123', offset: 4 })
-  ])
-  await metadataRead.promise
+  const reads = Promise.all([readDrive(api, { ref: id }), readDrive(api, { ref: id, offset: 4 })])
   await setImmediate()
-  release.resolve()
-  const [first, later] = await reads
+  download.resolve(Buffer.from('The saved file.'))
 
-  expect(first.text).toBe('The same saved file.')
-  expect(later.text).toBe('same saved file.')
+  expect((await reads).map((read) => read.text)).toEqual(['The saved file.', 'saved file.'])
   expect(downloads).toBe(1)
-
-  let available = false
-  const recoveryApi = await googleApi(EMAIL, {
-    now: () => NOW,
-    http: async (input) => {
-      if (new URL(String(input)).searchParams.get('alt') === 'media') {
-        return available ? new Response('Recovered file.') : new Response('', { status: 503 })
-      }
-      return Response.json({
-        id: 'retry-document-123456',
-        name: 'Notes.txt',
-        mimeType: 'text/plain',
-        modifiedTime: '2026-01-01T00:00:00Z'
-      })
-    }
-  })
-
-  await expect(readDrive(recoveryApi, { ref: 'retry-document-123456' })).rejects.toThrow(
-    'Google refused'
-  )
-  available = true
-  expect((await readDrive(recoveryApi, { ref: 'retry-document-123456' })).text).toBe(
-    'Recovered file.'
-  )
 })
