@@ -143,6 +143,14 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         (total, pending) => total + pending.bytes.byteLength,
         0
       )
+      if (stream.exitDrainTimer && stream.ackPendingOutput.length === 0) {
+        // Detach releases shared credit and runs the scheduler again, so finish outside this round.
+        queueMicrotask(() => {
+          if (isMultiplexStreamAttached(state, stream)) {
+            state.detachStream(stream.streamId, 'exited')
+          }
+        })
+      }
     }
     releaseAckPendingHoldbackIfDrained(state, stream)
     if (

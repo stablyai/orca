@@ -20,14 +20,25 @@ type SettledSettingsReader = {
   readSettledSettings: () => Promise<GlobalSettings>
 }
 
+function withoutClaudeUsers<T extends Partial<GlobalSettings>>(settings: T): T {
+  const accounts = settings.claudeManagedAccounts?.map((row) => ({ ...row, claudeUser: undefined }))
+  return accounts ? { ...settings, claudeManagedAccounts: accounts } : settings
+}
+
+/** The settings a window may read. */
+export function windowSettings(settings: GlobalSettings): GlobalSettings {
+  return withoutClaudeUsers(withEffectiveSharedCodexServersSetting(settings))
+}
+
 export function settingsChangedPayload(
   updates: Partial<GlobalSettings>,
   settings: GlobalSettings
 ): Partial<GlobalSettings> {
+  const shown = withoutClaudeUsers(updates)
   return 'experimentalSharedCodexServers' in updates ||
     'experimentalSharedCodexServersUserSet' in updates
-    ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
-    : updates
+    ? { ...shown, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
+    : shown
 }
 
 /** Registers the settings and GitHub cache IPC that main and the backend answer identically. */
@@ -42,7 +53,7 @@ export function registerSharedSettingsHandlers(
     while (pendingRailSaves.size) {
       await Promise.allSettled(pendingRailSaves)
     }
-    return withEffectiveSharedCodexServersSetting(store.getSettings())
+    return windowSettings(store.getSettings())
   }
 
   registrar.handle('settings:get', async () => {
