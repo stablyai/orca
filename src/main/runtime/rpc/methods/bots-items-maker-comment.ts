@@ -11,7 +11,7 @@ import type { RpcContext } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { sendItemRequest } from './bots-items-add'
 import type { BotItemWriter } from './bots-items-caller'
-import { botChatTakingMail } from './bots-chats'
+import { botChatTakingMail } from './bots-chat-reach'
 
 /** The item's original chat, required before a `--for` maker comments or admits files for it. */
 export async function requireMakerCommentChat(

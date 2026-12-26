@@ -4,10 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { parseSshGOutput, resolveWithSshG } from '../../ssh/config/ssh-g-config-resolution'
 import { addIssueComment, createIssue, listIssues } from '../issues/gitlab-issue-queries'
+import { getIssueProjectRef } from '../issues/gitlab-issue-source-resolution'
 import { updateIssue } from '../issues/issue-update'
 import { resolveReviewSourceProject } from '../merge-requests/branch-review-source'
 import { listMergeRequests } from '../merge-requests/merge-request-list'
+import { closeMR } from '../merge-requests/merge-request-state-mutations'
 import { addMRComment } from '../merge-requests/merge-request-review-mutations'
 import { updateMR } from '../merge-requests/merge-request-update'
 import { fetchMRFiles } from '../merge-requests/mr-file-diffs'
@@ -24,6 +27,11 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: vi.fn()
 }))
 
+vi.mock(import('../../ssh/config/ssh-g-config-resolution'), async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveWithSshG: vi.fn()
+}))
+
 const apiHost = 'gitlab.example.test'
 const otherApiHost = 'other.example.test'
 const sshHost = 'ssh.gitlab.example.test'
@@ -38,7 +46,11 @@ type GlabFixture = {
   defaultHost?: string
   /** Projects each API host serves, by path. */
   projects: Record<string, string[]>
+  /** Host glab picks by itself for a call that names none. */
+  inferredHost?: string
   unreachableHosts?: string[]
+  /** SSH port projects name on their own API host, instead of on `sshHost`. */
+  sshPort?: number
   /** Served projects whose reads fail with a 502. */
   failingProjects?: string[]
 }
@@ -48,6 +60,7 @@ let calls: string[]
 
 beforeEach(async () => {
   _resetKnownHostsCache()
+  mockSshConfig({})
   calls = []
   repoPath = await mkdtemp(join(tmpdir(), 'gitlab-split-host-'))
   execFileSync('git', ['init', '--quiet', repoPath])
@@ -60,6 +73,18 @@ afterEach(async () => {
 
 function addRemote(name: string, url: string): void {
   execFileSync('git', ['-C', repoPath, 'remote', 'add', name, url])
+}
+
+/** `HostName[:Port]` per `Host` alias, which OpenSSH matches by case; null makes `ssh -G` fail. */
+function mockSshConfig(hostnames: Record<string, string | null>): void {
+  vi.mocked(resolveWithSshG).mockImplementation(async (host) => {
+    const hostname = host in hostnames ? hostnames[host] : host
+    if (hostname === null) {
+      return null
+    }
+    const [name, port = '22'] = hostname.split(':')
+    return parseSshGOutput(`hostname ${name}\nport ${port}`)
+  })
 }
 
 function mockGlab(fixture: GlabFixture): void {
@@ -100,7 +125,16 @@ function mockGlab(fixture: GlabFixture): void {
     }
     // glab ignores gitlab.com as an override and infers the host from the checkout's remote.
     const pinnedHost = options?.env?.GITLAB_HOST
-    const target = !pinnedHost || pinnedHost === 'gitlab.com' ? 'cwd' : pinnedHost
+    const namedHost = args.includes('--hostname')
+      ? args[args.indexOf('--hostname') + 1]
+      : args.find((arg) => arg.startsWith('https://'))?.split('/')[2]
+    const target =
+      namedHost ??
+      (!pinnedHost || pinnedHost === 'gitlab.com' ? (fixture.inferredHost ?? 'cwd') : pinnedHost)
+    if (args[0] === 'mr') {
+      calls.push(`mr ${args[1]} @${target}`)
+      return reply('')
+    }
     const endpoint = args.find((arg) => arg.startsWith('projects/')) ?? args.at(-1) ?? ''
     const method = args.includes('-X') ? `${args[args.indexOf('-X') + 1]} ` : ''
     const projectPath = endpoint.match(/^projects\/([^/?:]+)$/)?.[1]
@@ -122,9 +156,10 @@ function mockGlab(fixture: GlabFixture): void {
       if (fixture.failingProjects?.includes(path)) {
         throw new Error('glab: 502 Bad Gateway (HTTP 502)')
       }
-      return reply(
-        JSON.stringify({ id: 5, path_with_namespace: path, ssh_url_to_repo: remote(path) })
-      )
+      const sshUrl = fixture.sshPort
+        ? `ssh://git@${servingHost}:${fixture.sshPort}/${path}.git`
+        : remote(path)
+      return reply(JSON.stringify({ id: 5, path_with_namespace: path, ssh_url_to_repo: sshUrl }))
     }
     if (method === 'POST ' && endpoint.endsWith('/issues')) {
       return reply(JSON.stringify({ iid: 44, web_url: 'https://gitlab.example.test/issues/44' }))
@@ -376,4 +411,152 @@ it('reports an unreachable mapped API host as a retryable read error', async () 
 
   fixture.unreachableHosts = []
   expect((await listIssues(repoPath)).items.map(({ number }) => number)).toEqual([42])
+})
+
+it.each([
+  ['a dotless alias', 'gitlab-work', apiHost, apiHost],
+  ['an alias with a dot and capitals', 'GitLab.com-Work', 'altssh.gitlab.com', 'gitlab.com'],
+  ['an alias of an ssh_host', 'gitlab-ssh', sshHost, apiHost],
+  ['a signed-in host whose HostName is another address', 'gitlab', '10.0.0.5', 'gitlab']
+])('finds the project behind %s', async (_, alias, hostname, host) => {
+  const url = `git@${alias}:demo/sample.git`
+  addRemote('origin', url)
+  mockSshConfig({ [alias]: hostname })
+  mockGlab({
+    sshHosts: { 'gitlab.com': '', [apiHost]: sshHost, gitlab: '' },
+    projects: { 'gitlab.com': ['demo/sample'], [apiHost]: ['demo/sample'] }
+  })
+  const project = { host, path: 'demo/sample' }
+
+  expect(await getProjectRef(repoPath, await getGlabKnownHosts())).toEqual(project)
+  expect(
+    await resolveReviewSourceProject({
+      repoPath,
+      target: project,
+      urls: [url],
+      localGitOptions: {}
+    })
+  ).toEqual({ project, id: 5 })
+})
+
+it.each([
+  [apiHost, 'gitlab-wild-work', 'gitlab.com'],
+  ['gitlab.com', 'gitlab-wild-public', apiHost]
+])(
+  'names %s behind an alias that glab itself would send elsewhere',
+  async (host, alias, inferredHost) => {
+    addRemote('origin', `git@${alias}:demo/sample.git`)
+    mockSshConfig({ [alias]: host })
+    mockGlab({ sshHosts: { 'gitlab.com': '', [apiHost]: '' }, projects: {}, inferredHost })
+
+    await listIssues(repoPath)
+    await addIssueComment(repoPath, 42, 'Comment')
+    await closeMR(repoPath, 43)
+
+    expect(calls).toEqual([
+      `api projects/demo%2Fsample/issues @${host}`,
+      `api POST projects/demo%2Fsample/issues/42/notes @${host}`,
+      `mr close @${host}`
+    ])
+  }
+)
+
+it('reads a review source behind an alias from the target host', async () => {
+  mockSshConfig({ 'gitlab-wild-source': apiHost })
+  mockGlab({
+    sshHosts: { [apiHost]: '' },
+    projects: { [apiHost]: ['demo/sample'] },
+    inferredHost: 'gitlab.com'
+  })
+  const project = { host: apiHost, path: 'demo/sample' }
+
+  expect(
+    await resolveReviewSourceProject({
+      repoPath,
+      target: project,
+      urls: ['git@gitlab-wild-source:demo/sample.git'],
+      localGitOptions: {}
+    })
+  ).toEqual({ project, id: 5 })
+})
+
+it('does not read an http host as an SSH alias', async () => {
+  addRemote('origin', 'http://gitlab-http/demo/sample.git')
+  mockSshConfig({ 'gitlab-http': apiHost })
+  mockGlab({ sshHosts: { [apiHost]: '' }, projects: { [apiHost]: ['demo/sample'] } })
+
+  expect(await getProjectRef(repoPath, await getGlabKnownHosts())).toBeNull()
+})
+
+it.each([
+  ['the port GitLab names', 2222, [], { host: apiHost, path: 'demo/sample' }],
+  ['the port of another forge on that hostname', 3022, [], null],
+  ['a port that GitLab cannot confirm', 2222, [apiHost], null]
+])('checks an alias to %s', async (_, port, unreachableHosts, project) => {
+  addRemote('origin', `git@forge-${port}:demo/sample.git`)
+  mockSshConfig({ [`forge-${port}`]: `${apiHost}:${port}` })
+  mockGlab({
+    sshHosts: { [apiHost]: '' },
+    projects: { [apiHost]: ['demo/sample'] },
+    sshPort: 2222,
+    unreachableHosts
+  })
+
+  expect(await getProjectRef(repoPath, await getGlabKnownHosts())).toEqual(project)
+})
+
+it.each([
+  ['a mirror', [`git@${apiHost}:me/app.git`, 'git@mirror.home:backups/app.git'], 5],
+  ['the only source', ['git@mirror.home:me/app.git'], 'Review source is unavailable'],
+  ['a dotless source', ['git@mirror-home:me/app.git'], 'Review source alias is unresolved'],
+  ['the same path', ['git@mirror.home:me/app.git', `git@${apiHost}:me/app.git`], 5],
+  ["GitLab's own port", ['git@gitlab-own-port:me/app.git'], 5],
+  ['an unreadable mirror', ['git@mirror.work:corp/hidden.git', `git@${apiHost}:me/app.git`], 5],
+  ['a mirror on a dotless host', [`git@${apiHost}:me/app.git`, 'git@nas.home.lan:me/app.git'], 5]
+])('finds the review source among SSH aliases: %s', async (_, urls, expected) => {
+  mockSshConfig({
+    'mirror.home': `${apiHost}:3022`,
+    'mirror-home': `${apiHost}:3022`,
+    'mirror.work': apiHost,
+    'nas.home.lan': 'nas',
+    'gitlab-own-port': `${apiHost}:2222`
+  })
+  mockGlab({
+    sshHosts: { [apiHost]: '' },
+    projects: { [apiHost]: ['me/app'] },
+    sshPort: 2222
+  })
+  const project = { host: apiHost, path: 'me/app' }
+  const source = resolveReviewSourceProject({
+    repoPath,
+    target: project,
+    urls,
+    localGitOptions: {}
+  })
+
+  await (typeof expected === 'number'
+    ? expect(source).resolves.toEqual({ project, id: expected })
+    : expect(source).rejects.toThrow(expected))
+})
+
+it('retries an alias whose SSH config could not be read', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  addRemote('origin', 'git@gitlab-retry:demo/sample.git')
+  addRemote('fork', 'https://gitlab.com/me/sample.git')
+  mockSshConfig({ 'gitlab-retry': null })
+  mockGlab({
+    sshHosts: { 'gitlab.com': '', [apiHost]: '' },
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+  const knownHosts = await getGlabKnownHosts()
+
+  expect(await getProjectRef(repoPath, knownHosts)).toBeNull()
+
+  mockSshConfig({ 'gitlab-retry': apiHost })
+  vi.setSystemTime(Date.now() + 5_001)
+  expect(await getProjectRef(repoPath, knownHosts)).toEqual({ host: apiHost, path: 'demo/sample' })
+
+  mockSshConfig({ 'gitlab-retry': null })
+  vi.setSystemTime(Date.now() + 5 * 60_001)
+  expect(await getIssueProjectRef(repoPath, knownHosts)).toBeNull()
 })

@@ -7105,6 +7105,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Sur votre ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-la d’abord sur cet ordinateur : {{command}}",
+      "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Sur votre ordinateur, ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "allAutomations": "Toutes les automatisations",
       "schedule": "Planification",
       "project": "Projet",
@@ -7302,8 +7304,6 @@
         "unsupported": "L’hôte sélectionné pour l’automatisation ne prend pas en charge ce projet."
       },
       "wslDistroStopped": "La distribution WSL {{distro}} est arrêtée, donc cette exécution planifiée ne l’a pas démarrée. Démarrez la distribution ou utilisez Exécuter maintenant ; les exécutions suivantes ont lieu tant qu’elle tourne.",
-      "wslBridgeOffline": "Les projets de {{distro}} ouverts depuis Windows sont hors ligne. Déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-la d’abord : {{command}}",
-      "wslBridgeOfflineDrive": "Les projets sur un lecteur Windows ouverts via {{distro}} sont hors ligne. Ouvrez-les à leur chemin de lecteur Windows, ou retirez-les d’Orca.",
       "botsOff": "Les bots sont désactivés dans les Réglages, donc Orca a ignoré cette exécution.",
       "botsOffByTeam": "Les bots sont désactivés par votre équipe ; Orca a donc ignoré cette exécution.",
       "botMissing": "Le bot sous lequel cette automatisation s’exécute n’existe plus.",
@@ -8690,6 +8690,7 @@
         "links": "Liens",
         "activity": "Activité",
         "showEarlier": "Afficher les précédents",
+        "earlierFailed": "Impossible d’afficher les précédents.",
         "showLess": "Afficher moins",
         "showMore": "Afficher plus",
         "placeOf": "{{index}} sur {{total}}",

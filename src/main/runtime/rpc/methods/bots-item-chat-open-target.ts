@@ -9,7 +9,7 @@ import { botHomeOfChat } from '../../../bots/access/bot-conversation-acts-for'
 import { botItemChatOpenTarget } from '../../../bots/chats/bot-mail-chat'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod } from '../core'
-import { botChatMailReach } from './bots-chats'
+import { botChatMailReach } from './bots-chat-reach'
 import { resolveItem } from './bots-items-write-support'
 
 /** Follow the answer route without creating a Home or guessing when a chat is unavailable. */

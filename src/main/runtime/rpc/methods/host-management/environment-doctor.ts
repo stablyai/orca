@@ -10,6 +10,7 @@ export const ENVIRONMENT_DOCTOR_METHODS = [
     name: ENVIRONMENT_DOCTOR_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: EnvironmentDoctorParams,
     handler: async ({ path }) =>
       runEnvironmentDoctor(

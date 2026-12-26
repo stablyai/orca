@@ -9400,6 +9400,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "そのフォルダーは {{value1}} ではなく {{value0}} にあります。",
           "outsideDistro": "{{value0}} 内のフォルダーを選択してください。",
+          "typedPath": "Linux のパス、または \\\\wsl.localhost\\{{value0}} 以下のパスを入力してください。",
           "underDistro": "このホストで追加できるのは \\\\wsl.localhost\\{{value0}} 以下のフォルダーのみです。"
         },
         "RemoteFileBrowserEntryList": {
@@ -33037,7 +33038,10 @@
         "previous": "前の項目",
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
-        "showEarlier": "以前のものを表示"
+        "showEarlier": "以前のものを表示",
+        "earlierFailed": "以前のものを表示できませんでした。",
+        "readFailed": "この項目を読み込めませんでした。",
+        "activityFailed": "読み込めませんでした。"
       },
       "activity": {
         "canceled": "がこれをキャンセルしました",
