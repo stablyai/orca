@@ -36,9 +36,11 @@ export type StructuredAgentSessionIdleSweepDeps = {
   hasOpenDispatch: (sessionId: string) => boolean
   /** Provider-retained, unanswered sends. */
   providerHoldsDispatch: (sessionId: string) => boolean
-  /** Provider-declared background work, asked fresh before a running child's idle stop. */
-  confirmIdle: (sessionId: string) => Promise<AgentSessionIdleConfirmation> | undefined
-  /** Settle stale provider child work past its bounded idle hold before checking childWorkOpen. */
+  /** Agent-declared work and jobs it left running, asked fresh before a running child's idle stop. */
+  confirmIdle: (sessionId: string, agentOnly?: boolean) => Promise<AgentSessionIdleConfirmation>
+  /** A provider schedule soon starts a turn, which stopping the child would lose. */
+  awaitsSchedule?: (sessionId: string, now: number) => boolean
+  /** Settle provider child work whose process exited or idle hold elapsed, before checking childWorkOpen. */
   reconcileStaleChildWork?: (sessionId: string) => boolean
   /** Bounded wait for provider writes already admitted; never rejects. */
   drainProviderEvidence: (sessionId: string) => Promise<unknown>
@@ -140,8 +142,9 @@ export class StructuredAgentSessionIdleSweep {
     }
   }
 
-  /** Stop now what a sweep past the window would, for a finished run nobody watches; Never keeps
-   *  it. `anyway` also stops a viewed or Never chat's idle agent, e.g. after an account switch. */
+  /** Stop now what a sweep past the window would, for a finished run nobody watches, even with a
+   *  schedule pending; Never keeps it. `anyway` also stops a viewed or Never chat's idle agent,
+   *  e.g. after an account switch. */
   async release(sessionId: string, anyway = false, onlyAccountKey?: string): Promise<void> {
     const window = (): 0 | null => (anyway ? 0 : this.releaseWindow(sessionId))
     if (!this.deps.isDisposed() && window() === 0) {
@@ -176,7 +179,8 @@ export class StructuredAgentSessionIdleSweep {
       idle() &&
       (signal || !history ? await journalFree(signal) : await history.initialCheck(journalFree)) &&
       idle()
-    const confirmed = (await free()) && ((await deps.confirmIdle(id)) ?? 'idle') === 'idle'
+    // An update's restart ends the whole tree, as any shutdown does, so left jobs don't hold it.
+    const confirmed = (await free()) && (await deps.confirmIdle(id, !history)) === 'idle'
     if (!confirmed || !idle() || (history && !(await history.revalidate()))) {
       return false
     }
@@ -226,7 +230,7 @@ export class StructuredAgentSessionIdleSweep {
     if (!unconfirmed || this.deps.isDisposed()) {
       return
     }
-    const answer = (await this.deps.confirmIdle(sessionId)) ?? 'idle'
+    const answer = await this.deps.confirmIdle(sessionId)
     if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }
@@ -272,6 +276,9 @@ export class StructuredAgentSessionIdleSweep {
       this.deps.reconcileStaleChildWork?.(sessionId)
     ) {
       await this.deps.drainProviderEvidence(sessionId)
+      // Work settled here was owed until now, so its wake-up gets the full window too.
+      this.deps.sessions.touch(sessionId)
+      return null
     }
     // Renew owed work every tick to allow a full window for the lead’s post-child wake-up.
     if (
@@ -300,6 +307,9 @@ export class StructuredAgentSessionIdleSweep {
           return null
         }
         await this.deps.stopStartingAgent(sessionId)
+        return null
+      }
+      if (!releasing && this.deps.awaitsSchedule?.(sessionId, this.deps.now())) {
         return null
       }
       if (session.child !== confirmed) {

@@ -12,7 +12,8 @@ import {
   releaseWslMoveRun,
   wslMoveClaimRefusal
 } from '../orchestration/wsl-move-running-moves'
-import { connectWslMoveHost, refusal, settleInterruptedWslMove } from './wsl-move-driver-plan'
+import { connectWslMoveHost, settleInterruptedWslMove } from './wsl-move-driver-plan'
+import { refusal } from './wsl-move-driver-plan-export'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 
 const COMMITTED = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')

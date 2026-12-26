@@ -2,7 +2,10 @@ import {
   withoutGitGraph,
   type LayoutClientVisibility
 } from '../../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
+import {
+  DESKTOP_TAB_KEPT_AT,
+  type BrowserTabClientHost
+} from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
 import {
   readsGitGraph,
   createGitGraphFrameProjection
@@ -37,6 +40,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: LayoutSubscribeParams,
     handler: async (params, context, emitFrame) => {
       const { runtime, connectionId, windowKey, signal, clientCapabilities, pairedDeviceId } =
@@ -193,6 +197,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: LayoutUnsubscribeParams,
     handler: async (params, { runtime, connectionId }) => {
       runtime.cleanupSubscription(layoutCleanupKey(connectionId, params.subscriptionId))
@@ -203,6 +208,7 @@ export const WORKSPACE_LAYOUT_METHODS = [
     name: 'layout.getRemoteSnapshots',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
       // Removed servers' saved snapshots must not seed views again.
@@ -231,7 +237,7 @@ function withCallerClientHost<T extends { type: string; clientHost?: BrowserTabC
           browserHostClientId: command.clientHost.browserHostClientId,
           pairedDeviceId,
           desktopOnly: true,
-          savedAt: Date.now()
+          savedAt: DESKTOP_TAB_KEPT_AT
         }
       : undefined
   }
@@ -243,6 +249,7 @@ export const LAYOUT_APPLY_METHODS = [
     name: 'layout.apply',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutApplyParams,
     handler: async (params, { runtime, clientCapabilities, pairedDeviceId, windowKey }) => {
       const hidesGraph = !readsGitGraph(clientCapabilities)
@@ -268,6 +275,7 @@ export const LAYOUT_APPLY_METHODS = [
     name: 'layout.reopenHeldPanes',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
     handler: async (params, { runtime }) => runtime.reopenHeldTerminalPanes(params.panes)
   }),
@@ -276,6 +284,7 @@ export const LAYOUT_APPLY_METHODS = [
     name: 'layout.startWslHeldPanes',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
     handler: async (params, { runtime }) => runtime.startWslHeldTerminalPanes(params.panes)
   })
@@ -287,6 +296,7 @@ export const LAYOUT_VIEW_REPORT_METHODS = [
     name: 'layout.reportView',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReportViewParams,
     handler: async (params, { runtime, connectionId, signal }) => {
       // Reports outlive calls and require connection-close cleanup, as sidebarInputs.reportView does.

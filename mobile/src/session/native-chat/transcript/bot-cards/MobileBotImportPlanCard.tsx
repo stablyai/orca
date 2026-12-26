@@ -7,7 +7,7 @@ import {
   botImportAnswer,
   type BotImportPlan,
   type BotImportPlanGroup
-} from '../../../../../../src/shared/bots/bot-import-cards'
+} from '../../../../../../src/shared/bots/create/bot-import-cards'
 import { formatList } from '../../../../i18n/list-format'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'

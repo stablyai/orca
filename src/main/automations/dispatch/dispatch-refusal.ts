@@ -1,4 +1,5 @@
 // Skip coalescing requires a fixed, byte-identical sentence for each refusal reason.
+import { wslSetVersion2Command } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
@@ -69,9 +70,13 @@ export async function describeStoppedWslDistroRefusal(
   const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
   if (blocked?.state === 'offline') {
     // An offline bridge project: no start lifts it, so the copy names Move or Remove.
-    return automationRunFailure(blocked.drive ? 'wslBridgeOfflineDrive' : 'wslBridgeOffline', {
-      distro: blocked.distro
-    })
+    const { distro, drive } = blocked
+    return drive
+      ? automationRunFailure('wslBridgeOfflineDrive', { distro })
+      : automationRunFailure('wslBridgeOffline', {
+          distro,
+          command: wslSetVersion2Command(distro)
+        })
   }
   return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
 }
@@ -114,17 +119,18 @@ export async function recordRefusedAutomationRun(input: {
 export async function recordUnevaluableAutomation(input: {
   runs: AutomationRunWriter
   automation: Automation
+  scheduledFor: number
   error: unknown
 }): Promise<void> {
-  const { automation } = input
+  const { automation, scheduledFor } = input
   const failure = automationRunFailure('unevaluableSchedule')
   try {
     // Keep nextRunAt for automatic retry after repair; fold repeated failures to avoid row churn.
-    if (await input.runs.repeatSkip(automation.id, failure.error, automation.nextRunAt)) {
+    if (await input.runs.repeatSkip(automation.id, failure.error, scheduledFor)) {
       return
     }
     console.error('[automations] failed to evaluate automation:', automation.id, input.error)
-    const run = await input.runs.createRun(automation, automation.nextRunAt)
+    const run = await input.runs.createRun(automation, scheduledFor)
     if (run.status !== 'pending') {
       return
     }

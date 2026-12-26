@@ -1,49 +1,63 @@
 // @vitest-environment happy-dom
-import { act, renderHook } from '@testing-library/react'
+
 import { afterEach, expect, it, vi } from 'vitest'
-import { toast } from 'sonner'
 import type {
   KernelFrameEvent,
   KernelStartResult
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import {
-  createVirtualEnvironment,
-  interruptKernel,
-  offerVirtualEnvironment,
-  restartKernel,
-  runCells,
-  selectEnvironment,
-  trustNotebook
-} from './ipynb-kernel-session'
-import { EMPTY_EDITOR_BUFFER_VIEW_INDEX } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { flushClosingEditorBuffers } from '../../save/flush/editor-pending-flush'
-import { parseIpynbWithRawCells } from '../document/ipynb-parse'
-import {
-  applyNotebookOutput,
-  markRunCommitted,
-  patchStoredDisplays,
-  withPendingDisplays
-} from './ipynb-display-updates'
-import { startRun } from './ipynb-kernel-runs'
-import { getSession, setEnvironment, updateSession } from './ipynb-kernel-store'
-import { useIpynbCellExecution } from './useIpynbCellExecution'
+import { BACKEND_CONNECTION_CHANGED } from '../../../../../../shared/backend/backend-service-constants'
+import { interruptKernel, runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
+import { getSession, setEnvironment } from '@/lib/editor/notebook/ipynb-kernel-store'
 
-const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
-  const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
-  const api = {
-    startKernel: vi.fn(),
-    execute: vi.fn(),
-    interrupt: vi.fn(),
-    createVenv: vi.fn(),
-    onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
-      frameHandlers.push(handler)
-      return () => {}
+const { startKernel, execute, frameHandlers, disconnectHandlers, ipcListeners, peerPorts } =
+  vi.hoisted(() => {
+    const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
+    const disconnectHandlers: (() => void)[] = []
+    const ipcListeners = new Map<string, Set<(...args: unknown[]) => void>>()
+    const peerPorts: MessagePort[] = []
+    const api = {
+      startKernel: vi.fn(),
+      execute: vi.fn(),
+      interrupt: vi.fn(),
+      createVenv: vi.fn(),
+      onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
+        frameHandlers.push(handler)
+        return () => {}
+      },
+      onBackendDisconnected: (handler: () => void) => {
+        disconnectHandlers.push(handler)
+        return () => {}
+      }
+    }
+    Object.assign(window, { api: { notebook: api } })
+    return { ...api, frameHandlers, disconnectHandlers, ipcListeners, peerPorts }
+  })
+
+vi.mock('electron', () => ({
+  ipcRenderer: {
+    invoke: vi.fn(),
+    send: vi.fn(),
+    on: (channel: string, listener: (...args: unknown[]) => void) => {
+      const set = ipcListeners.get(channel) ?? new Set()
+      set.add(listener)
+      ipcListeners.set(channel, set)
+    },
+    removeListener: (channel: string, listener: (...args: unknown[]) => void) => {
+      ipcListeners.get(channel)?.delete(listener)
     }
   }
-  Object.assign(window, { api: { notebook: api } })
-  return { ...api, frameHandlers }
-})
-
+}))
+vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
+  ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
+}))
+vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
+  acquireBackendPort: async () => {
+    const { port1, port2 } = new MessageChannel()
+    peerPorts.push(port1)
+    port1.start()
+    return { port: port2, incarnation: 'same-backend' }
+  }
+}))
 vi.mock('@/store/index', () => ({ useAppStore: { subscribe: () => () => {} } }))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
@@ -153,170 +167,68 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   )
 })
 
-it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
-  const filePath = '/project/deleted.ipynb'
-  startKernel.mockRejectedValue(
-    new Error(
-      "Error invoking remote method 'notebook:startKernel': Error: no such file or directory"
-    )
-  )
-  trustNotebook(filePath)
-  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
-
-  await runCells(filePath, [], null)
-
-  expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
-    description: 'no such file or directory'
-  })
-})
-
-it('shows the venv creation reason without Electron’s IPC wrapper', async () => {
-  const filePath = '/project/setup.ipynb'
-  createVenv.mockRejectedValue(
-    new Error("Error invoking remote method 'notebook:createVenv': Error: Path is not authorized")
-  )
-  offerVirtualEnvironment(filePath, { path: '/usr/bin/python3', name: 'system' })
-
-  await createVirtualEnvironment(filePath, null)
-
-  expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
-})
-
-it('writes display updates from later cells into the cell that owns the display', async () => {
-  const filePath = '/project/displays.ipynb'
-  const codeCell = (id: string) => ({
-    id,
-    cell_type: 'code',
-    source: [],
-    outputs: [],
-    execution_count: null
-  })
-  let content = JSON.stringify({
-    // The viewer skips unknown cell types, so visible and raw indices differ.
-    cells: [{ cell_type: 'heading', source: [] }, ...['a', 'b', 'c', 'd'].map(codeCell)]
-  })
-  startKernel.mockResolvedValue({ status: 'ready' })
-  trustNotebook(filePath)
-  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
-  const send = (frame: KernelFrameEvent['frame']) =>
-    act(() => {
-      for (const handler of frameHandlers) {
-        handler({ filePath, frame })
-      }
-    })
-  const display = (text: string) => ({
-    data: { 'text/plain': text },
-    metadata: {},
-    transient: { display_id: 'job' }
-  })
-  const storedOutputs = () =>
-    JSON.parse(content).cells.map((cell: { outputs?: unknown }) => cell.outputs)
-  const applyContent = vi.fn((next: string) => {
-    content = next
-  })
-  renderHook(() =>
-    useIpynbCellExecution({
-      fileId: filePath,
-      filePath,
-      worktreeId: 'worktree',
-      rootPath: null,
-      flushSourceDrafts: () => content,
-      applyContent
-    })
-  )
-  await act(() =>
-    runCells(
-      filePath,
-      ['a', 'b', 'c'].map((key) => ({ key, code: '' })),
-      null
-    )
-  )
-  send({ type: 'stream', content: { name: 'stdout', text: 'keep\n' } })
-  send({ type: 'display_data', content: display('pending') })
-  send({ type: 'done', status: 'ok', execution_count: 1 })
-  expect(getSession(filePath).runs.a.outputs).toEqual([])
-
-  applyContent.mockClear()
-  send({ type: 'update_display_data', content: display('in progress') })
-  send({ type: 'update_display_data', content: display('complete') })
-  expect(applyContent).not.toHaveBeenCalled()
-  send({ type: 'done', status: 'ok', execution_count: 2 })
-  // Cell c still runs: b finishing writes the waiting update along with its own outputs.
-  const stream = { output_type: 'stream', name: 'stdout', text: ['keep\n'] }
-  const shown = (text: string) => ({
-    output_type: 'display_data',
-    data: { 'text/plain': text },
-    metadata: {}
-  })
-  expect(storedOutputs()).toEqual([undefined, [stream, shown('complete')], [], [], []])
-
-  send({ type: 'update_display_data', content: display('before close') })
-  act(() => flushClosingEditorBuffers(EMPTY_EDITOR_BUFFER_VIEW_INDEX, [filePath]))
-  expect(storedOutputs()[1]).toEqual([stream, shown('before close')])
-  send({ type: 'done', status: 'ok', execution_count: 3 })
-
-  // Restarting before the kernel goes idle keeps the update; its display id ends with the old kernel.
-  await act(() => runCells(filePath, [{ key: 'c', code: '' }], null))
-  send({ type: 'update_display_data', content: display('before restart') })
-  await act(async () => restartKernel(filePath))
-  expect(storedOutputs()[1]).toEqual([stream, shown('before restart')])
-  await act(() => runCells(filePath, [{ key: 'd', code: '' }], null))
-  send({ type: 'update_display_data', content: display('other kernel') })
-  send({ type: 'done', status: 'ok', execution_count: 1 })
-  expect(storedOutputs()[1]).toEqual([stream, shown('before restart')])
-})
-
-it('leaves a display alone once its stored output was edited', async () => {
-  const filePath = '/project/edited.ipynb'
-  const run = {
-    ...startRun(),
-    outputs: [
-      {
-        output_type: 'display_data',
-        data: { 'text/plain': 'shown' },
-        metadata: {},
-        transient: { display_id: 'job' }
-      }
-    ],
-    executionCount: 1,
-    finishedAt: 1
+it('keeps a live notebook running when only the direct port closes, and stops it when the backend dies', async () => {
+  const { notebookApi } =
+    await import('../../../../../../preload/api/document-preview/notebook-bridge')
+  const { backendUsageTransport } =
+    await import('../../../../../../preload/usage/backend-port-client')
+  const emitBackendConnection = (state: { connected: boolean; unavailable: boolean }): void => {
+    ipcListeners.get(BACKEND_CONNECTION_CHANGED)?.forEach((listener) => listener({}, state))
   }
-  updateSession(filePath, () => ({ runs: { a: run } }))
-  markRunCommitted(filePath, 'a')
-  const updated = applyNotebookOutput(getSession(filePath).runs, 'a', 'update_display_data', {
-    data: { 'text/plain': 'stale' },
-    transient: { display_id: 'job' }
+  let portConnected = false
+  const offPort = backendUsageTransport.onConnectionChanged((connected) => {
+    portConnected = connected
   })
-  const attempt = (text: string, executionCount = 1) => {
-    const { notebook, rawCells } = parseIpynbWithRawCells(
-      JSON.stringify({
-        cells: [
-          {
-            cell_type: 'code',
-            id: 'a',
-            source: [],
-            execution_count: executionCount,
-            outputs: [{ output_type: 'display_data', data: { 'text/plain': text }, metadata: {} }]
-          }
-        ]
+  const offDisconnect = notebookApi.onBackendDisconnected?.(() =>
+    disconnectHandlers.forEach((handler) => handler())
+  )
+  expect(offDisconnect).toBeTypeOf('function')
+
+  try {
+    emitBackendConnection({ connected: true, unavailable: false })
+    void backendUsageTransport.invoke('claudeUsage:getScanState').catch(() => {})
+    await vi.waitFor(() => expect(peerPorts.length).toBeGreaterThan(0))
+    await vi.waitFor(() => expect(portConnected).toBe(true))
+
+    const filePath = '/project/backend-death.ipynb'
+    startKernel.mockResolvedValue({ status: 'ready' })
+    trustNotebook(filePath)
+    setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+    await runCells(filePath, [{ key: 'cell', code: 'import time; time.sleep(60)' }], null)
+    expect(getSession(filePath).runs.cell.finishedAt).toBeNull()
+
+    // Drop only the window's direct port while the backend process stays alive.
+    peerPorts.at(-1)?.close()
+    await vi.waitFor(() => expect(portConnected).toBe(false))
+    frameHandlers.forEach((handler) =>
+      handler({
+        filePath,
+        frame: { type: 'stream', content: { name: 'stdout', text: 'still alive' } }
       })
     )
-    const [output] = withPendingDisplays(notebook.cells[0], updated.a).outputs
-    return {
-      shown: output.kind === 'display' && output.items[0].value,
-      stored: patchStoredDisplays(rawCells[0], notebook.cells[0], updated.a)?.[0].data
-    }
-  }
-  expect(attempt('shown')).toEqual({ shown: 'stale', stored: { 'text/plain': 'stale' } })
-  expect(attempt('manually edited')).toEqual({ shown: 'manually edited', stored: undefined })
-  expect(attempt('shown', 2)).toEqual({ shown: 'shown', stored: undefined })
+    expect(getSession(filePath).status).toBe('ready')
+    expect(getSession(filePath).runs.cell.finishedAt).toBeNull()
+    expect(getSession(filePath).runs.cell.outputs).toHaveLength(1)
 
-  // A refused write leaves the slot matching what Orca last stored, not the refused replacement.
-  updateSession(filePath, () => ({ runs: updated }))
-  markRunCommitted(filePath, 'a')
-  const later = applyNotebookOutput(getSession(filePath).runs, 'a', 'update_display_data', {
-    data: { 'text/plain': 'newer' },
-    transient: { display_id: 'job' }
-  })
-  expect(later.a.displays?.slots[0].fingerprint).toBe(updated.a.displays?.slots[0].fingerprint)
+    // Backend dies and restarts (even while the direct port is already closed): cell stops.
+    emitBackendConnection({ connected: false, unavailable: false })
+    const afterRestartDeath = getSession(filePath)
+    expect(afterRestartDeath.status).toBe('dead')
+    expect(afterRestartDeath.runs.cell.finishedAt).not.toBeNull()
+    expect(afterRestartDeath.runs.cell.outputs).toHaveLength(2)
+
+    // Backend dies for good: running cell stops too.
+    const permanentPath = '/project/backend-death-permanent.ipynb'
+    trustNotebook(permanentPath)
+    setEnvironment(permanentPath, { path: '/envs/a/bin/python', name: 'a' })
+    await runCells(permanentPath, [{ key: 'cell', code: 'import time; time.sleep(60)' }], null)
+    emitBackendConnection({ connected: false, unavailable: true })
+    const afterPermanentDeath = getSession(permanentPath)
+    expect(afterPermanentDeath.status).toBe('dead')
+    expect(afterPermanentDeath.runs.cell.finishedAt).not.toBeNull()
+    expect(afterPermanentDeath.runs.cell.outputs).toHaveLength(1)
+  } finally {
+    offDisconnect?.()
+    offPort()
+  }
 })

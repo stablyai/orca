@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
+import { botHasSyncedConnector } from '../../../shared/bots/connectors/bot-synced-connector'
 import { readHasSyncedBot, publishBots, publishBotNeedsYou } from './bot-catalog-snapshot'
 
-vi.mock('../../../shared/bots/bot-synced-connector', { spy: true })
+vi.mock('../../../shared/bots/connectors/bot-synced-connector', { spy: true })
 
 // #71760 (STA-30093): count notifications rescanned the entire list in the background gate.
 it('skips connector checks on count changes and checks replacement lists', () => {

@@ -39,6 +39,7 @@ import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-s
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { stopClosedChat } from './structured-agent-session-closed-chat-stop'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { confirmStructuredAgentSessionIdle } from './structured-agent-session-detached-jobs'
 import {
   stopWorkspaceSleepChat,
   workspaceSleepStartAborts,
@@ -191,9 +192,9 @@ export function createStructuredAgentSessionConversationLifetime(
       )
     },
     providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
-    confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
-    reconcileStaleChildWork: (sessionId) =>
-      deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,
+    confirmIdle: (id, agentOnly) => confirmStructuredAgentSessionIdle(deps(), id, agentOnly),
+    awaitsSchedule: (id, now) => deps().adapter.awaitsSchedule?.(id, now) === true,
+    reconcileStaleChildWork: (id) => deps().adapter.reconcileStaleChildWork?.(id) ?? false,
     drainProviderEvidence: (sessionId) =>
       drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
     // Host eviction is reportable interruption, not personal cancellation.

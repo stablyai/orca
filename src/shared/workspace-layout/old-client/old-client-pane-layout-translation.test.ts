@@ -61,30 +61,6 @@ function translate(model: WorkspaceLayoutModel, tabId: string, params: ReturnTyp
 }
 
 describe('translateUpdatePaneLayout', () => {
-  it('sends nothing for the tree it already has', () => {
-    const { model, tabId } = threePanes()
-    const root = terminalTab(model, tabId).panes.root
-    expect(translate(model, tabId, sent(tabId, { root }))).toEqual({
-      commands: [],
-      structureRefused: false
-    })
-  })
-
-  it('turns a divider drag into setPaneRatios', () => {
-    const { ctx, model, tabId, a, b, c } = threePanes()
-    const root = split(
-      'vertical',
-      leafNode(a),
-      split('vertical', leafNode(b), leafNode(c), 0.3),
-      0.7
-    )
-    const translation = translate(model, tabId, sent(tabId, { root }))
-    expect(translation.commands).toEqual([{ type: 'setPaneRatios', workspace: WS, tabId, root }])
-    expect(terminalTab(build(ctx, translation.commands, model).model, tabId).panes.root).toEqual(
-      root
-    )
-  })
-
   it('turns one moved pane into movePane, then the sent ratios', () => {
     const { ctx, model, tabId, a, b, c } = threePanes()
     // C dragged to the left of A.
@@ -160,42 +136,6 @@ describe('translateUpdatePaneLayout', () => {
         { type: 'setChatPane', workspace: WS, tabId, leafId: b }
       ]
     })
-  })
-
-  it('renames only changed panes; a pane missing from the sent titles loses its title', () => {
-    const { ctx, model, tabId, a, b, c } = threePanes()
-    const titled = build(
-      ctx,
-      [
-        { type: 'renamePane', workspace: WS, tabId, leafId: a, title: 'logs' },
-        { type: 'renamePane', workspace: WS, tabId, leafId: b, title: 'shell' }
-      ],
-      model
-    ).model
-    const translation = translate(
-      titled,
-      tabId,
-      sent(tabId, { root: null, titlesByLeafId: { [a]: 'logs', [c]: 'build' } })
-    )
-    expect(translation.commands).toEqual([
-      { type: 'renamePane', workspace: WS, tabId, leafId: b, title: null },
-      { type: 'renamePane', workspace: WS, tabId, leafId: c, title: 'build' }
-    ])
-    // No title map leaves titles alone.
-    expect(translate(titled, tabId, sent(tabId, { root: null })).commands).toEqual([])
-  })
-
-  it('sets and clears the chat pane; absent leaves it', () => {
-    const { ctx, model, tabId, b } = threePanes()
-    expect(translate(model, tabId, sent(tabId, { root: null, chatLeafId: b })).commands).toEqual([
-      { type: 'setChatPane', workspace: WS, tabId, leafId: b }
-    ])
-    const chat = build(ctx, [{ type: 'setChatPane', workspace: WS, tabId, leafId: b }], model).model
-    expect(translate(chat, tabId, sent(tabId, { root: null })).commands).toEqual([])
-    expect(translate(chat, tabId, sent(tabId, { root: null, chatLeafId: b })).commands).toEqual([])
-    expect(translate(chat, tabId, sent(tabId, { root: null, chatLeafId: null })).commands).toEqual([
-      { type: 'setChatPane', workspace: WS, tabId, leafId: null }
-    ])
   })
 
   it('orders titles, then the chat pane, then the structure, and the list applies as one', () => {

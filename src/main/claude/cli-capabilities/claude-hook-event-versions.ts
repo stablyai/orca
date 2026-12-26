@@ -48,6 +48,9 @@ const CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION = '2.1.304'
 // shipped) holds it until that step's tools finish.
 const CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION = '2.1.339'
 
+// Earlier CLIs refuse `--resume` of a session that is still running in the background.
+const CLAUDE_RESUMES_BACKGROUND_SESSION_FIRST_VERSION = '2.1.285'
+
 // Unknown versions get the core lifecycle/statusLine floor until a probe resolves their actual version.
 export const UNRESOLVED_CLAUDE_VERSION = CLAUDE_STATUS_LINE_FIRST_VERSION
 
@@ -111,6 +114,11 @@ export function claudeChecksContextWithoutQueueing(version: string | null | unde
 // Unknown versions steer with `now`, which reaches the model before any further tool step.
 export function claudeNextJoinsCompactedRequest(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION)
+}
+
+// Unknown versions are assumed to refuse.
+export function claudeResumesBackgroundSession(version: string | null | undefined): boolean {
+  return claudeVersionReaches(version, CLAUDE_RESUMES_BACKGROUND_SESSION_FIRST_VERSION)
 }
 
 /** Probe with the launch cwd and env so version-manager shims select the same CLI. */
