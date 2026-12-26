@@ -5,7 +5,7 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../shared/file-access/cross-platform-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { BotControllerDependencies } from '../bot-controller'
+import type { BotControllerDependencies } from '../core/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
 
 /** Resolves `<bots root>/group-<slug>` only when it is a direct child under `botsRoot`. */

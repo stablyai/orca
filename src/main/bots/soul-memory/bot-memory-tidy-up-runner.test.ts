@@ -6,7 +6,7 @@ import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { tidyUpState } from './bot-memory-tidy-up'
-import type { BotTurnEnd } from '../bot-run-turn-watch'
+import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 import { EMPTY_BOT_LOOK, type BotLookState } from '../look-around/bot-look-around-state'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
 

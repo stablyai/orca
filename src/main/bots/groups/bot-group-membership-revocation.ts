@@ -1,4 +1,4 @@
-import type { BotGroupMember } from '../../../shared/bots/bot-group'
+import type { BotGroupMember } from '../../../shared/bots/groups/bot-group'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 /** Membership is already gone: readers of these sessions lose their exact commands now, whether

@@ -45,6 +45,10 @@ export type PureClientDesktopOverlayPatch = {
   /** Texts this window reopened as files of their own, by the file they were typed in. */
   readonly draftsRecovered?: Readonly<Record<string, readonly string[]>>
   readonly tabSelectionSet?: Readonly<Record<string, PureClientTabSelection>>
+  /** Workspaces this window no longer has at all: nobody closed their tabs, so main keeps what they held. */
+  readonly workspacesGone?: readonly string[]
+  /** Workspaces the user removed here: the only thing that deletes what they held. */
+  readonly workspacesRemoved?: readonly string[]
 }
 
 /** Stable per-tab key for an editor draft inside a pure-client desktop overlay patch. */

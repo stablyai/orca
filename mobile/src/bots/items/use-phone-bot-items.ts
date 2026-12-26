@@ -7,7 +7,7 @@ import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-qu
 import {
   BotItemsListReadSchema,
   type BotItemsListRead
-} from '../../../../src/shared/bots/bot-item-schema'
+} from '../../../../src/shared/bots/items/bot-item-schema'
 import { parseBotItemEventId, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -18,7 +18,7 @@ import type { PersistedHostFamily } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   botItemAskCardDraftsClock,
-  retireClosedBotItemAskCardDrafts
+  retireListedBotItemAskCardDrafts
 } from './bot-item-ask-card-drafts'
 import { readBotItems } from './bot-item-operations'
 
@@ -111,8 +111,7 @@ export function usePhoneBotItems({
   reads
 }: {
   client: RpcClient | null
-  /** The phone's key for the bot's host (`hostBotsKey`): a read's closed items drop their kept
-   *  answer cards. */
+  /** The phone's key for the bot's host (`hostBotsKey`). */
   hostKey: string
   botId: string
   /** These chats' items (the filter); null for all. */
@@ -154,8 +153,8 @@ export function usePhoneBotItems({
     const askedAt = botItemAskCardDraftsClock()
     void readBotItems(client, botId, { chatIds }).then((answer) => {
       if (answer.kind === 'read') {
-        // Whether shown or not, the host said these items closed.
-        retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
+        // Even after leaving, the host can confirm an item closed or its ask changed.
+        retireListedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
       }
       if (!current) {
         return
@@ -275,7 +274,7 @@ async function readClosedPages(
     if (answer.kind !== 'read') {
       return null
     }
-    retireClosedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
+    retireListedBotItemAskCardDrafts(hostKey, botId, answer.value.items, askedAt)
     items.push(
       ...answer.value.items.filter((item) => item.status === 'done' || item.status === 'canceled')
     )

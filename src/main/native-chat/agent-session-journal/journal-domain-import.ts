@@ -4,7 +4,6 @@ import {
   readImportedRetiredAcceptances,
   type JournalDomainImportAttempt
 } from './history-import/journal-domain-import-submissions'
-export type { JournalDomainImportAttempt } from './history-import/journal-domain-import-submissions'
 import type {
   AgentJournalAcceptanceReceipt,
   AgentJournalRenderItem,
@@ -41,7 +40,7 @@ import {
 } from './queued-messages/journal-queue-failure-policy'
 
 /** The chat head, written last: its row is the chat's ready mark. */
-export type JournalDomainImportHead = {
+type JournalDomainImportHead = {
   lastSequence: number
   highestFence: number
   contextBoundary: number
@@ -55,7 +54,7 @@ export type JournalDomainImportHead = {
   queueFailureBoundary: number
 }
 
-export type JournalDomainImportItem = {
+type JournalDomainImportItem = {
   ordinal: number
   ownerFence: number
   executionOwner: number | null

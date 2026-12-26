@@ -11,7 +11,7 @@ import {
   type BotRemoteOfferReceipt,
   type BotRemoteOfferReservation
 } from '../../../shared/rpc-contract/bot-remote-offer-params'
-import type { BotOfferStore } from '../bot-controller-store'
+import type { BotOfferStore } from '../core/bot-controller-store'
 
 export function botOfferCreateDigest(create: BotRemoteOfferCreateParams): string {
   return createHash('sha256').update(serializeOrcadMigrationValue(create)).digest('hex')

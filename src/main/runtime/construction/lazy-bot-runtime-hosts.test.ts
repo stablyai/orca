@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
-import { makeTestBot } from '../../bots/bot.test-fixture'
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 
@@ -27,7 +27,7 @@ async function coldRuntime() {
   const { OrcaRuntimeService } = await import('../orca-runtime')
   const slot = await import('./bot-subsystems-slot')
   const hosts = await import('./lazy-bot-runtime-hosts')
-  const quit = await import('../../startup/quit/host-shutdown-state')
+  const quit = await import('../../host/host-shutdown-state')
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')
   runtime.setOrchestrationDb(db)
@@ -44,7 +44,7 @@ async function coldRuntime() {
 
 afterEach(() => {
   vi.useRealTimers()
-  vi.doUnmock('../../bots/bot-subsystems')
+  vi.doUnmock('../../bots/core/bot-subsystems')
   vi.doUnmock('../../bots/hosts/bot-structured-host')
   vi.resetModules()
 })
@@ -146,9 +146,9 @@ it('preserves a reserved turn if recovery loses its database during native admis
     },
     new Map([[turn.operationId, 'context']])
   )
-  const { deliverTurn } = await import('../../bots/bot-group-delivery')
+  const { deliverTurn } = await import('../../bots/groups/bot-group-delivery')
   const host = Promise.withResolvers<void>()
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
   let current = true
   const recovering = deliverTurn(groups, post, turn, undefined, () => current)
   current = false
@@ -163,13 +163,13 @@ it('retains a saved room’s mail across a rejected import', async () => {
   db.botGroups.ensureBotGroupTables()
   db.botGroups.records.putBotGroup(room)
   const late = mail()
-  vi.doMock('../../bots/bot-subsystems', () => {
+  vi.doMock('../../bots/core/bot-subsystems', () => {
     throw new Error('transient import failure')
   })
   runtime.notifyMessageArrived(address)
   await expect(slot.loadBotSubsystems()).rejects.toThrow()
   expect(unread()).toEqual([late.id])
-  vi.doUnmock('../../bots/bot-subsystems')
+  vi.doUnmock('../../bots/core/bot-subsystems')
   await slot.loadBotSubsystems()
   expect(unread()).toEqual([])
 })
@@ -184,7 +184,7 @@ it('keeps accepted owner turns pending when shutdown interrupts host installatio
     members: bots.map(({ id }) => ({ botId: id, sessionId: `bot-group-member-${id}` }))
   })
   const host = Promise.withResolvers<void>()
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
   await groups.send({ groupId: room.id, messageId: 'owner', revision: 1, text: 'Check' })
   expect(groups.deliveries.size).toBe(2)
   quit.markHostQuitPending()

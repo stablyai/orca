@@ -120,13 +120,6 @@ export function invalidateTerminalGroupGridSizes(): void {
   cachedGridSizes = null
 }
 
-/** Reset module-level grid-size cache state between unit tests. */
-export function resetTerminalGroupGridSizesForTests(): void {
-  cachedGridSizes = null
-  singleGroupBodyInset = null
-  activeWorkbenchGridSizeObservers = 0
-}
-
 /** Track active workbench ResizeObservers so syncRuntimeGraph avoids forced layout reads when observed. */
 export function trackTerminalGroupGridSizeObserver(delta: 1 | -1, insideWorkbench = true): void {
   if (insideWorkbench) {

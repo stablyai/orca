@@ -36,17 +36,22 @@ export function ClientHostedBrowserUnavailableNotice({
     const capabilities = entry?.status?.capabilities
     return !capabilities || capabilities.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY)
   })
+  const statusListed = useRuntimeHostStatusSelector(runtimeEnvironmentId, Boolean)
   const ownHostClientId = readBrowserClientHostId()
   const onOtherDesktop = Boolean(
     placementHostClientId && ownHostClientId && placementHostClientId !== ownHostClientId
   )
-  // Reclaim hosting on mount too; a failed lease reconnect after contact returns has no later contact edge.
+  // Reclaim on mount (a failed lease reconnect has no later contact edge) and on the host's first status; the store reclaims on its later returns.
   useEffect(() => {
     const state = useAppStore.getState()
-    if (!onOtherDesktop && readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status) {
+    if (
+      statusListed &&
+      !onOtherDesktop &&
+      readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status
+    ) {
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
-  }, [onOtherDesktop, runtimeEnvironmentId])
+  }, [onOtherDesktop, runtimeEnvironmentId, statusListed])
   const teammateName = useViewedTeammateName(worktreeId)
   // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
   if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {

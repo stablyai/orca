@@ -51,15 +51,20 @@ export function useBotItemCommentDraftEmpty(key: string): boolean {
   return useSyncExternalStore(subscribe, () => !botItemCommentDrafts.get(key)?.trim())
 }
 
-/** Keyed by host too: two hosts can hold the same item ids. */
-export function botItemCommentDraftKey(hostId: string, uid: string): string {
-  return `${hostId}\0${uid}`
+/** Servers behind the same paired computer can reuse an item id. */
+export function botItemCommentDraftKey(hostKey: string, uid: string): string {
+  return `${hostKey}\0${uid}`
 }
 
 const COMMENT_SCOPE = 'bot-item-comment:'
 
 export function botItemCommentScope(key: string): string {
   return COMMENT_SCOPE + key
+}
+
+export function botItemUidFromCommentScope(hostKey: string, scope: string): string | undefined {
+  const prefix = botItemCommentScope(botItemCommentDraftKey(hostKey, ''))
+  return scope.startsWith(prefix) ? scope.slice(prefix.length) : undefined
 }
 
 // The floating recorder can finish after Back has unmounted the item's session.

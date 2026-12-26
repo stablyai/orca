@@ -2,7 +2,7 @@
 // call is one request, and each write is one transaction in the worker.
 import type { BotItemsStore } from './bot-items-store'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotNeedsYouCounts } from '../../../shared/bots/bot-change-scope'
+import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import { botItemStaleDays } from '../../../shared/bots/bot-item-groups'
 
 export const BOT_ITEMS_OPS = [
@@ -36,6 +36,7 @@ export const BOT_ITEMS_OPS = [
   'ownerStatusTargets',
   'viewRows',
   'showRows',
+  'ownerShowRows',
   'closes',
   'add',
   'set',
@@ -57,6 +58,7 @@ export const BOT_ITEMS_OPS = [
   'latestEventId',
   'owedMail',
   'owedCommentAttachmentUploads',
+  'commentAttachmentUploads',
   'markMailSent',
   'prWatchByPr',
   'prWatchArm',
@@ -74,6 +76,12 @@ export type BotItemsRemote = {
   [K in BotItemsOp]: BotItemsStore[K] extends (...args: infer A) => infer R
     ? (...args: A) => Promise<R>
     : never
+} & {
+  // One-argument adapters lack the projection. Callers must distinguish absent from null.
+  get(
+    uid: string,
+    answerForBot: string
+  ): Promise<{ chatId: string; sibling?: string | null } | null>
 }
 
 export type BotNeedsYouCountOptions = {

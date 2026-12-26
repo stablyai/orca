@@ -30,7 +30,7 @@ import {
 import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
-} from './workspace-cleanup-bot-holds'
+} from './scan/workspace-cleanup-bot-holds'
 
 /** The evaluator's verdict plus the checks only a live host can make; any doubt keeps the workspace. */
 async function decideWorkspaceCleanup(
@@ -171,6 +171,7 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
   now: () => number
   readAutomationIndex?: () => BotAutomationIndex
   expectedBranches?: Readonly<Record<string, string>>
+  unattended?: boolean
   signal?: AbortSignal
 }): Promise<
   { ref: TRef; reason: NonNullable<WorkspaceCleanupRunRow['reason']>; outcome: RemovalOutcome }[]
@@ -293,13 +294,10 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         continue
       }
       const outcome = await deleteCheckedWorkspace({
-        runtime,
-        store,
+        ...args,
         workspace: entry.workspace,
         recheck: entry.evaluation,
-        readAutomationIndex,
-        now: args.now,
-        signal
+        readAutomationIndex
       })
       if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {
         folderRechecks.delete(folderKey)

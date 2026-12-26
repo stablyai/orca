@@ -1,7 +1,7 @@
 // Starts each bot's looks: on its Look around hours, and on Look now (Settings, or a bot's onboarding).
 // A look is a new conversation in the bot's home whose session the store records before it starts,
 // which is how its launch, its tool calls and Orca's own commands know it may only read.
-import { botFailure, botFailureEnglishTable } from '../../../shared/bots/bot-failure-copy'
+import { botFailure, botFailureEnglishTable } from '../../../shared/bots/core/bot-failure-copy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { randomUUID } from 'node:crypto'
@@ -11,7 +11,7 @@ import {
   botLookAround,
   lookAroundSupported
 } from '../../../shared/bots/look-around/bot-look-around'
-import type { BotTurnEnd } from '../bot-run-turn-watch'
+import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 import type { LookUsageLimit } from '../automations/bot-background-run-history'
 import { botOrcaCliCommand } from '../turns/bot-orca-cli-command'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
@@ -44,7 +44,7 @@ import {
 import { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
 
 /** A look still going after this long awake is stopped on its host and recorded as stopped. */
-export const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
+const LOOK_RUN_LIMIT_MS = 10 * 60 * 1000
 export const LOOK_FAILURE_CODES = {
   unfinished: botFailure('lookUnfinished'),
   timedOut: botFailure('lookTimedOut', { minutes: LOOK_RUN_LIMIT_MS / 60_000 }),
@@ -53,10 +53,10 @@ export const LOOK_FAILURE_CODES = {
   asleep: botFailure('lookAsleep')
 }
 
-export const LOOK_FAILURES = botFailureEnglishTable(LOOK_FAILURE_CODES)
+const LOOK_FAILURES = botFailureEnglishTable(LOOK_FAILURE_CODES)
 
-export type LookNowRefusal = 'not_found' | 'unsupported' | 'off' | 'paused' | 'running'
-export type LookNowOutcome = { started: true } | { refused: LookNowRefusal }
+type LookNowRefusal = 'not_found' | 'unsupported' | 'off' | 'paused' | 'running'
+type LookNowOutcome = { started: true } | { refused: LookNowRefusal }
 
 function failureOf(ended: BotTurnEnd | 'timed_out'): string | undefined {
   if (ended === 'timed_out') {
@@ -331,5 +331,3 @@ export class BotLookAroundRunner {
     return failure !== undefined && !gate.deferred()
   }
 }
-
-export type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'

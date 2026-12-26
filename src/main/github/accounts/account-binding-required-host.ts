@@ -31,7 +31,7 @@ export async function resolveGhAccountRequiredHost(
   // Why: only SSH transport reads ~/.ssh/config; an HTTPS host is literal.
   const remoteUrl = repo.gitRemoteIdentity?.remoteUrl ?? ''
   if (!host || host === 'github.com' || !remoteUrlUsesSshTransport(remoteUrl)) {
-    return host
+    return host && foldComparableGitHubHost(host) === 'github.com' ? 'github.com' : host
   }
   // Expand SSH aliases in the runtime that runs gh; aliases are not gh login hosts.
   const context: SshConfigResolutionContext = {

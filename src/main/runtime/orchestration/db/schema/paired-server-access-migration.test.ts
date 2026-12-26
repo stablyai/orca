@@ -14,7 +14,7 @@ import {
 import { importPairedServerItem } from '../../federation/paired-server-asks/paired-server-ask-import'
 import { pairedServerPullParams } from '../../federation/paired-server-asks/paired-server-asks-loop'
 import type { PairedServerAsks } from '../../federation/paired-server-asks/paired-server-asks-pull'
-import { makeTestBot } from '../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../bots/core/bot.test-fixture'
 
 // A database from a build with per-agent allowances, opened by this one.
 describe('migrating per-agent allowances from an older build to per-computer switches', () => {
@@ -80,7 +80,7 @@ describe('migrating per-agent allowances from an older build to per-computer swi
 
   function makeRuntime(db: OrchestrationDb): OrcaRuntimeService {
     const runtime = new OrcaRuntimeService(null)
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue('Mac')
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue('Mac')
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime.bots, 'list').mockReturnValue([
       makeTestBot({ id: 'a', name: 'A' }),

@@ -19,7 +19,7 @@ import {
   type BotItemBotActor,
   type BotItemSetInput,
   type BotItemWriteOutcome
-} from '../bot-items-input'
+} from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemSteps } from './bot-item-steps'

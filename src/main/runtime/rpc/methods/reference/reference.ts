@@ -9,6 +9,7 @@ export const REFERENCE_METHODS = [
     name: 'reference.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ReferenceList,
     handler: (params, { runtime }) => runtime.listWorkspaceReferences(params.worktree, params.cwd)
   }),
@@ -16,6 +17,7 @@ export const REFERENCE_METHODS = [
     name: 'reference.find',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ReferenceFind,
     handler: (params, { runtime }) => runtime.findWorkspaceReferences(params)
   })

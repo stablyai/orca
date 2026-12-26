@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
-import { acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
+import { AGY_HOST_SELECTION } from '../../../../antigravity/accounts/agy-account-selection'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -112,7 +112,7 @@ describe('a queue held across a restart', () => {
       await dispatched(firstId)
 
       select('b')
-      await rig.host.settleLateDispatch({
+      await rig.host.mutations.settleLateDispatch({
         sessionId: SESSION,
         clientMessageId: firstId,
         state: 'rejected',

@@ -7,7 +7,10 @@ import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import type { AgentPickerRailVariant } from '@/components/agent/AgentPickerAgentRail'
-import { agentLaunchSetupState } from '@/components/agent/agent-launch-setup-state'
+import {
+  agentLaunchSetupState,
+  agentLaunchSetupSummaryParts
+} from '@/components/agent/agent-launch-setup-state'
 import { useAgentPickerDraftScope } from '@/components/agent/AgentLaunchSetupButton'
 import { useAgentLaunchPickerInventory } from '@/components/agent/use-agent-launch-picker-inventory'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
@@ -208,6 +211,8 @@ type BotAgentLaunchPickerProps = {
   choices: readonly BotAgent[]
   value: BotAgentSetup
   variant?: AgentPickerRailVariant
+  /** Another agent's tab only shows its models; picking one changes the agent. */
+  browseOnTab?: boolean
   /** The bot's folder workspace, where agents such as OMP list their models; none before the bot exists. */
   worktreeId?: string
   defaultModelHint?: { model?: { id: string; label: string }; observeModel: (id: string) => void }
@@ -222,8 +227,9 @@ type BotAgentLaunchPickerProps = {
   /** A bot from a link: the owner's permission, which another agent opens with in place of the one
    *  shown (the shown one may be this agent's fallback for it). */
   keptPermission?: BotPermissionIntent
-  /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one. */
-  onChange: (setup: BotAgentSetup, permissionPicked?: boolean) => void
+  /** `permissionPicked` when the owner chose its permission (or cleared it), not only kept the shown one.
+   *  `modelLabel` names the model picked with another agent. */
+  onChange: (setup: BotAgentSetup, permissionPicked?: boolean, modelLabel?: string) => void
 }
 
 const UNKNOWN_HOST_PERMISSION: BotHostPermissionState = { status: 'unknown' }
@@ -273,6 +279,7 @@ function BotAgentLaunchPickerInner({
   choices,
   value,
   variant,
+  browseOnTab,
   worktreeId,
   defaultModelHint,
   withPermission,
@@ -335,12 +342,17 @@ function BotAgentLaunchPickerInner({
   // A kept setup reseeds the panel's drafts from what the bot now has.
   const scope = useAgentPickerDraftScope(JSON.stringify(value))
   const onPick = useCallback<ComponentProps<typeof AgentLaunchPicker>['onPick']>(
-    (agent, draft, _entry, _surface, permissionPicked) => {
+    (agent, draft, entry, _surface, permissionPicked) => {
       if (!isBotAgent(agent)) {
         return
       }
       if (draft) {
-        onChange(botAgentSetupFromDraft(agent, draft), permissionPicked)
+        const setup = botAgentSetupFromDraft(agent, draft)
+        const modelLabel =
+          entry && agent !== value.agent && setup.launch?.model
+            ? agentLaunchSetupSummaryParts(entry, agentLaunchSetupState(entry, draft)).model
+            : undefined
+        onChange(setup, permissionPicked, modelLabel)
       } else if (agent !== value.agent) {
         // Another agent's row: its own defaults, and the bot's permission where it offers it.
         const permissionMode = permissionOn(agent, carried)
@@ -393,6 +405,7 @@ function BotAgentLaunchPickerInner({
         draftForEntry={draftForEntry}
         disabled={disabled}
         selectAgentOnTab
+        browseOnTab={browseOnTab}
         onOpenChange={setMenuOpen}
         onCatalogOpen={setCatalogAgent}
         onPick={onPick}

@@ -22,7 +22,7 @@ import {
   readBotToolOAuth,
   useBotToolCredentialsRoot
 } from './bot-tool-credentials'
-import type { BotToolsHome } from '../bot-tools-host'
+import type { BotToolsHome } from './bot-tools-host'
 import { removeBotTool } from './bot-tools-removal'
 import {
   botToolsPath,

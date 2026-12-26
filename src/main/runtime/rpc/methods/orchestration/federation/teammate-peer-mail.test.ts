@@ -29,7 +29,7 @@ import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
 import type * as SharedHostKeys from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
 import {
@@ -62,7 +62,7 @@ vi.mock(
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
@@ -185,11 +185,13 @@ describe("a teammate's bots and the agent shared with them", () => {
   ): Side {
     const db = new OrchestrationDb(join(dir, `${name}.db`))
     const runtime = new OrcaRuntimeService(null, undefined, transport)
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue(machine)
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
     vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
     vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+      undefined
+    )
     vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
     runtime.setOrchestrationDb(db)
     return { db, runtime }

@@ -13,12 +13,9 @@ import type { MobileNativeChatAskDraft } from '../../session/native-chat/input/p
 // the picks and typed words as they were. One per item, for the ask it answers: it goes when the
 // host's read names a newer ask or the item closes, and a newer ask's card takes its place.
 // An open item page reads the host for its own card; the bot's item list reads every item's state,
-// so a card whose item closed elsewhere after you left it goes with the next list read. No count
-// cap: a card can only drop on the host's word, so an open item's unsent words are never lost, and
-// what stays is one card per item still open when last read.
-// What the list can't retire, as it holds no waiting ask: a card whose ask was answered or replaced
-// elsewhere on an item that stays open (until that item's page opens again or it closes), and cards
-// of items closed past the Closed pages read since, deleted, or on a host removed.
+// so a card whose item closed or shows a newer structured ask goes with the next list read.
+// Lists omit waitingAsk. Other answers wait for the item page to confirm, and cards of deleted
+// items, items beyond the Closed pages read or on a removed host can stay until the app closes.
 // Each is one entry per item ever typed into (about 1 KiB), in memory for this app session only.
 // The clock counts what the phone saw in order, not the host's: a slow page read that still shows
 // the ask waiting re-stamps its card, so a list read asked before that can't drop it.
@@ -53,6 +50,67 @@ function findDraft(itemKey: string): Draft | undefined {
   return drafts.get(bot)?.get(uid)
 }
 
+const ASK_SCOPE = 'bot-item-ask:'
+// The phone can dictate into one card at a time, even one with no saved answers.
+let answering:
+  | {
+      itemKey: string
+      bot: string
+      uid: string
+      at: number
+      askId: string
+      card: string
+      token: symbol
+      insert: (text: string) => boolean
+    }
+  | undefined
+
+export function botItemAskScopePrefix(itemKey: string, askId: string): string {
+  return `${ASK_SCOPE}${itemKey}\0${askId}`
+}
+
+export function captureBotItemAnswer(scope: string, insert: (text: string) => boolean) {
+  answering = undefined
+  if (!scope.startsWith(ASK_SCOPE)) {
+    return undefined
+  }
+  // The item key contains NULs. Its suffix is the ask ID, the card ID and a numeric question key.
+  const cardAt = scope.lastIndexOf('\0')
+  const askAt = scope.lastIndexOf('\0', cardAt - 1)
+  const itemKey = scope.slice(ASK_SCOPE.length, askAt)
+  const askId = scope.slice(askAt + 1, cardAt)
+  const card = scope.slice(cardAt + 1, scope.lastIndexOf(':'))
+  const token = Symbol()
+  answering = { itemKey, askId, card, ...splitItemKey(itemKey), at: ++clock, token, insert }
+  return {
+    uid: answering.uid,
+    release: () => {
+      if (answering?.token === token) {
+        answering = undefined
+      }
+    },
+    insert: (text: string) => {
+      if (answering?.token !== token) {
+        return false
+      }
+      const apply = answering.insert
+      answering = undefined
+      return apply(text)
+    }
+  }
+}
+
+// Back alone keeps the writer. Another card for that item takes over even before its first edit.
+export function claimBotItemAskCard(itemKey: string, askId: string, card: string): void {
+  if (answering?.itemKey === itemKey) {
+    if (answering.askId !== askId || answering.card !== card) {
+      answering = undefined
+    } else {
+      answering.at = ++clock
+    }
+  }
+}
+
 function dropDraft(itemKey: string): void {
   const { bot, uid } = splitItemKey(itemKey)
   const cards = drafts.get(bot)
@@ -79,8 +137,10 @@ export function readBotItemAskCardDraft(
 export function saveBotItemAskCardDraft(
   itemKey: string,
   askId: string,
+  card: string,
   questions: Readonly<Record<string, MobileNativeChatAskDraft>>
 ): void {
+  claimBotItemAskCard(itemKey, askId, card)
   const kept = Object.fromEntries(
     Object.entries(questions).filter(([, { picks, other }]) => picks.length > 0 || other)
   )
@@ -97,6 +157,10 @@ export function saveBotItemAskCardDraft(
   cards.set(uid, { askId, questions: kept, at: ++clock })
 }
 
+function newerAsk(named: string, held: string): boolean {
+  return (parseBotItemEventId(named) ?? 0) > (parseBotItemEventId(held) ?? 0)
+}
+
 /** Drops the item's card once the host's read shows its ask over: the item closed, the read names
  *  a newer ask, or it names none and the loaded events hold the ask with no line still waiting.
  *  An ask whose event isn't loaded yet (older history still reading) keeps its card, and so does
@@ -107,48 +171,74 @@ export function retireBotItemAskCardDraft(
   events: readonly BotItemEvent[]
 ): void {
   const draft = findDraft(itemKey)
-  if (!draft) {
+  const writer = answering?.itemKey === itemKey ? answering : undefined
+  if (!draft && !writer) {
     return
   }
   const named = botItemHostWaitingAsk(item)
-  const over =
-    item.status === 'done' ||
-    item.status === 'canceled' ||
-    (named !== null
-      ? (parseBotItemEventId(named) ?? 0) > (parseBotItemEventId(draft.askId) ?? 0)
-      : botItemQuestionPairing(item, events).questions.get(draft.askId)?.waiting === false)
-  if (over) {
-    dropDraft(itemKey)
-  } else {
+  const closed = item.status === 'done' || item.status === 'canceled'
+  const questions =
+    !closed && named === null ? botItemQuestionPairing(item, events).questions : null
+  const stillWaiting = (entry: Pick<Draft, 'askId' | 'at'>) => {
+    if (
+      closed ||
+      (named !== null
+        ? newerAsk(named, entry.askId)
+        : questions?.get(entry.askId)?.waiting === false)
+    ) {
+      return false
+    }
     // Still waiting, on a page open now: a list read asked before this one can't drop it.
-    draft.at = ++clock
+    entry.at = ++clock
+    return true
+  }
+  if (writer && !stillWaiting(writer)) {
+    answering = undefined
+  }
+  if (draft && !stillWaiting(draft)) {
+    dropDraft(itemKey)
   }
 }
 
-/** Drops the cards of the bot's items a list read shows closed. The list holds no waiting ask, so
- *  an open item's card stays for its page's read to judge; a card saved or shown waiting after the
- *  read was asked (`askedAt`, from `botItemAskCardDraftsClock`) stays, as the item may have reopened. */
-export function retireClosedBotItemAskCardDrafts(
+function listEndsAsk(
+  item: Pick<BotItem, 'status' | 'question'>,
+  entry: Pick<Draft, 'askId' | 'at'>,
+  askedAt: number
+): boolean {
+  // A later structured ask supersedes this one even if the draft changed during the read.
+  if (item.status === 'needs_you' && item.question?.decisions?.length) {
+    return newerAsk(item.question.eventId, entry.askId)
+  }
+  return entry.at <= askedAt && (item.status === 'done' || item.status === 'canceled')
+}
+
+export function retireListedBotItemAskCardDrafts(
   hostKey: string,
   botId: string,
-  items: readonly Pick<BotItem, 'uid' | 'status'>[],
+  items: readonly Pick<BotItem, 'uid' | 'status' | 'question'>[],
   askedAt: number
 ): void {
   const bot = botCardsKey(hostKey, botId)
   const cards = drafts.get(bot)
-  if (!cards) {
+  if (!cards && answering?.bot !== bot) {
     return
   }
   for (const item of items) {
-    if (item.status !== 'done' && item.status !== 'canceled') {
-      continue
+    if (
+      answering?.bot === bot &&
+      answering.uid === item.uid &&
+      listEndsAsk(item, answering, askedAt)
+    ) {
+      answering = undefined
     }
-    const draft = cards.get(item.uid)
-    if (draft && draft.at <= askedAt) {
+    const draft = cards?.get(item.uid)
+    if (cards && draft && listEndsAsk(item, draft, askedAt)) {
       cards.delete(item.uid)
       if (cards.size === 0) {
         drafts.delete(bot)
-        return
+        if (answering?.bot !== bot) {
+          return
+        }
       }
     }
   }

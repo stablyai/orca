@@ -42,7 +42,7 @@ export function BotShareFlow({
   shareId,
   ...props
 }: BotShareFlowProps & { link?: BotShareLink | null; shareId?: string }): React.JSX.Element {
-  const signedOut = useOrcaCloudSignedOut()
+  const signedOut = useOrcaCloudSignedOut(props.bot.hostId)
   const linkState = useBotShareLink(props.bot, link, signedOut, shareId)
   return <BotSharePreview {...props} linkState={linkState} />
 }

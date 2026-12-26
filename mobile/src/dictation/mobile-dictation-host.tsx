@@ -1,3 +1,8 @@
+import { botItemPaneKey } from '../../../src/shared/bots/chats/bot-notification-pane-keys'
+import { hostBotsKey } from '../bots/core/host-bots-read'
+import { botItemUidFromCommentScope } from '../bots/items/bot-item-comment-drafts'
+import { hostStackRouteHref, ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
+import { placeSessionTarget } from '../navigation/restore/launch-place'
 import { translate } from '../i18n/mobile-i18n'
 import { recordTerminalInputHistory } from '../terminal/history/terminal-input-history'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
@@ -90,12 +95,27 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
   // Bring a dictation's target back: its screen if one is still mounted, otherwise open the session again.
   const openOwner = useCallback(
     (target: MobileDictationOwner) => {
-      const screen = screenFor(screensRef.current, target, false)
+      const session = placeSessionTarget(target.href)
+      const item =
+        session && target.target?.field === 'chat'
+          ? (target.target.answer?.uid ??
+            botItemUidFromCommentScope(
+              hostBotsKey(target.hostId, session.params.executionHost),
+              target.target.scope
+            ))
+          : undefined
+      // A different copy of the session can bring back the chat but not this item's editor.
+      const screen = screenFor(screensRef.current, target, Boolean(item))
       if (screen) {
         screen.bringToFront(target.paneKey)
-      } else {
-        router.push(target.href)
+        return
       }
+      if (!item || !session) {
+        router.push(target.href)
+        return
+      }
+      const params = { ...session.params, paneKey: botItemPaneKey(item), [ITEM_ONLY_PARAM]: 'chat' }
+      router.push(hostStackRouteHref({ ...session, params }))
     },
     [router]
   )
@@ -227,7 +247,12 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     [cancel, meter, retry, startDictation, stopDictation]
   )
   const idleRef = useRef(idle)
+  const answer = owner?.target?.field === 'chat' ? owner.target.answer : undefined
+  useLayoutEffect(() => answer?.release, [answer])
   useLayoutEffect(() => {
+    if (!isUnderway(published)) {
+      answer?.release()
+    }
     liveRef.current = published
     idleRef.current = idle
     for (const listener of listenersRef.current) {

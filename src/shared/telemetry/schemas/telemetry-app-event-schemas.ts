@@ -223,3 +223,10 @@ export const agentErrorSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+
+export const TERMINAL_AGENT_WAKE_RESULTS = ['resumed', 'shell_agent_ended', 'shell_other'] as const
+export type TerminalAgentWakeResult = (typeof TERMINAL_AGENT_WAKE_RESULTS)[number]
+
+export const terminalAgentWakeOutcomeSchema = lazyZodSchema(() =>
+  z.object({ result: z.enum(TERMINAL_AGENT_WAKE_RESULTS), agent_kind: agentKindSchema }).strict()
+)

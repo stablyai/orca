@@ -1,3 +1,4 @@
+import { captureBotItemAnswer } from '../bots/items/bot-item-ask-card-drafts'
 import { translate } from '../i18n/mobile-i18n'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
@@ -122,7 +123,9 @@ export function useMobileScreenDictation(
   // Chat dictation is inserted locally; a terminal's words are typed into it live, while it is the active one.
   const insertHere = (text: string): boolean => {
     if (destination.landsInChat(showNativeChatRef.current)) {
-      if (destination.insertInChat(text)) {
+      const target = host.owner?.target
+      const answer = target?.field === 'chat' ? target.answer : undefined
+      if ((answer?.insert ?? destination.insertInChat)(text)) {
         host.announce(dictationAnnounceCopy.inserted())
       } else {
         keepUndeliveredDictation(text)
@@ -244,7 +247,12 @@ export function useMobileScreenDictation(
         target?.field === 'chat'
           ? target.scope === null
             ? null
-            : { field: 'chat', scope: target.scope, question: target.question }
+            : {
+                field: 'chat',
+                scope: target.scope,
+                question: target.question,
+                answer: captureBotItemAnswer(target.scope, destination.insertInChat)
+              }
           : target,
       title: route.title,
       paneKey: route.paneKey,
@@ -263,6 +271,7 @@ export function useMobileScreenDictation(
     busyElsewhere,
     client,
     destination.captureDestination,
+    destination.insertInChat,
     dictationCanStart,
     dictationRouteContextRef,
     route.title,

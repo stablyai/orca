@@ -6,6 +6,7 @@ import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { IN_PLACE_RESTART_RESUME_WAIT_MS } from '../../orchestration/workers/restart-resume/terminal-worker-restart-resume'
 import {
   createRuntime,
+  LAUNCH_TOKEN,
   LEAF_ID,
   PANE_KEY,
   PTY_ID,
@@ -15,6 +16,8 @@ import {
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusStoreView } from '../../sidebar-inputs/workspace-facts/workspace-activity-facts-producer'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 
@@ -59,7 +62,7 @@ async function replacePaneWithNewProcess(
       }
     ]
   }
-  await runtime.syncWindowGraph(1, graph, { includeAgentSenders: false })
+  await runtime.parts.graph.syncWindowGraph(1, graph, { includeAgentSenders: false })
 }
 
 function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']): void {
@@ -71,7 +74,7 @@ function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['
 function stopForMainRestart(
   runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']
 ): ReturnType<typeof vi.fn> {
-  vi.mocked(runtime['ptyController']!.kill).mockReturnValue(true)
+  vi.mocked(runtime.parts.ptyHost.ptyController!.kill).mockReturnValue(true)
   const deps = runtime.restartResume['deps']
   vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
   const sendPrompt = vi.fn(async () => true)
@@ -81,7 +84,7 @@ function stopForMainRestart(
 }
 
 function mainRestartRun(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']) {
-  return runtime['layoutCommandRun']({
+  return runtime.parts.layout['commandWrites']['runs'].runFor({
     type: 'restartPane',
     workspace: WORKTREE_ID,
     tabId: TAB_ID,
@@ -115,6 +118,22 @@ async function expectContinuedInNewProcess(
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   expect(dispatch?.status).toBe('dispatched')
   expect(dispatch?.process_incarnation).toBe('pty-restarted:incarnation-restarted')
+}
+
+function claudeRow(state: 'done' | 'working'): AgentStatusIpcPayload {
+  const at = Date.now()
+  return {
+    paneKey: PANE_KEY,
+    worktreeId: WORKTREE_ID,
+    connectionId: null,
+    launchToken: LAUNCH_TOKEN,
+    agentType: 'claude',
+    providerSession: { key: 'session_id', id: SESSION_ID },
+    state,
+    prompt: '',
+    receivedAt: at,
+    stateStartedAt: at
+  }
 }
 
 describe('terminal worker Dispatch across in-place pane replacement', () => {
@@ -228,6 +247,46 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     }
   )
 
+  it.each(['done', 'working'] as const)('keeps the worker assigned while %s', async (state) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      let row = claudeRow(state)
+      const mutations: Parameters<AgentStatusStoreView['subscribeStatusRowMutations']>[0][] = []
+      const { runtime } = await createRuntime(db, {
+        launchAgent: 'claude',
+        getPublicAgentStatusSnapshotForPane: () => [row]
+      })
+      runtime.attachAgentStatusStore({
+        getStatusSnapshot: () => [row],
+        getStatusSnapshotForPane: () => [row],
+        subscribeStatusRowMutations: (listener) => {
+          mutations.push(listener)
+          return () => {}
+        },
+        subscribeStatusFreshness: () => () => {}
+      })
+      const dispatchId = seedReadyWorker(db, { alreadyOpen: true })
+      const before = row
+      row = claudeRow(state === 'working' ? 'done' : 'working')
+      mutations.forEach((mutated) => mutated({ before, after: row }))
+
+      const sendPrompt = stopForMainRestart(runtime)
+      await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await replacePaneWithNewProcess(runtime, 'pty-restarted', 'incarnation-restarted')
+      reportResumedAgent(runtime)
+      if (row.state === 'working') {
+        await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
+      }
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+        ownership_state: 'external',
+        process_incarnation: 'pty-restarted:incarnation-restarted'
+      })
+    } finally {
+      db.close()
+    }
+  })
+
   it.each([
     { exit: 'its incarnation', incarnationId: 'mailbox-incarnation', movedTo: null },
     // An older relay reports none.
@@ -250,8 +309,8 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
             .prepare('UPDATE dispatch_contexts SET process_incarnation = ? WHERE id = ?')
             .run(movedTo, dispatchId)
         }
-        runtime['terminalIdentity'].setPtyIncarnationId(
-          runtime['ptysById'].get(PTY_ID)!,
+        runtime.parts.records.terminalIdentity.setPtyIncarnationId(
+          runtime.parts.records.ptysById.get(PTY_ID)!,
           incarnationId
         )
         takeOverPaneHandle(runtime)
@@ -343,9 +402,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         stage: 'input_accepted',
         state: 'ready'
       })
-      const worker = runtime.capturePaneRestartWorker({
+      const worker = runtime.parts.recovery.capturePaneRestartWorker({
         agent: 'claude',
-        pty: runtime['ptysById'].get(PTY_ID)!,
+        pty: runtime.parts.records.ptysById.get(PTY_ID)!,
         paneKey: PANE_KEY,
         session: { key: 'session_id', id: SESSION_ID }
       })

@@ -3,18 +3,18 @@ import { getWorkspaceAttachments } from '../../../../../../shared/workspace-atta
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getActiveWorkspaceReviewKey } from '../metadata/worktree-attachment-editing'
+import { getActiveWorkspaceReviewKey } from '@/lib/workspace/references/worktree-attachment-editing'
 import type {
   WorktreeCardIssueDisplay,
   WorktreeCardLinearIssueDisplay,
   WorktreeCardJiraIssueDisplay
 } from '../metadata/worktree-card-meta-types'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   matchWorkspaceReferenceReview,
   type WorkspaceReferenceDetails,
   type WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 
 type LiveDetails = {
   issue?: WorktreeCardIssueDisplay | null

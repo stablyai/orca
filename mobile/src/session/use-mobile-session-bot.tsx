@@ -72,7 +72,7 @@ export function useMobileSessionBot(
   const { showToast } = scope.feedback
   const { getSendCompletionGeneration } = scope.nativeChat
   const { showCreateTabDrawer, botItemsPageSlot } = scope.sheets
-  const { canDockPanel, activePanel, setActivePanel } = scope.screenLayout
+  const { canDockItems, activePanel, setActivePanel } = scope.screenLayout
   const { handlePanelTap } = scope.panelRoutes
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
@@ -105,7 +105,7 @@ export function useMobileSessionBot(
     pageKey,
     botItemsPageSlot,
     refreshRouteBot: routeBot?.refresh,
-    canDockPanel,
+    canDockItems,
     setActivePanel,
     handlePanelTap,
     published
@@ -125,7 +125,7 @@ export function useMobileSessionBot(
     now.refreshRouteBot?.()
     // A direct Activity open needs its own Back destination at every width.
     const activity = 'only' in open && open.only && !('fromChat' in open)
-    if (now.canDockPanel && !activity) {
+    if (now.canDockItems && !activity) {
       setBotPanel(open)
       now.setActivePanel('items')
     } else if (now.published) {
@@ -205,11 +205,11 @@ export function useMobileSessionBot(
   )
   useEffect(() => {
     const pending = waiting.current
-    if (pending && pending.key === pageKey && (published || canDockPanel)) {
+    if (pending && pending.key === pageKey && (published || canDockItems)) {
       waiting.current = null
       openBotPanel(pending.open, { restored: pending.restored })
     }
-  }, [pageKey, published, canDockPanel, openBotPanel])
+  }, [pageKey, published, canDockItems, openBotPanel])
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   // Later notifications can reuse this session after an item opens its chat.
   const [initial] = useState(() =>

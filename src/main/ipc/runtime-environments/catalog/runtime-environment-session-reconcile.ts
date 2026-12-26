@@ -3,6 +3,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { forgetSavedPartitionLayout } from '../../../runtime/terminal/surface/saved-partition-layout-cache'
 
 type SessionHostStore = {
@@ -22,7 +23,11 @@ export function reconcileOrphanedRuntimeSessions(
   // Runtime sessions are written only after their server is registered.
   const dropped = store.getWorkspaceSessionHostIds().filter((hostId) => {
     const parsed = parseExecutionHostId(hostId)
-    return parsed?.kind === 'runtime' && !known.has(parsed.environmentId)
+    return (
+      parsed?.kind === 'runtime' &&
+      !known.has(parsed.environmentId) &&
+      !isRelayedThroughAny(parsed.environmentId, known)
+    )
   })
   for (const hostId of dropped) {
     store.parts.sessions.removeWorkspaceSessionHost(hostId)

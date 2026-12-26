@@ -1,9 +1,9 @@
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import {
   isBotGroupMemberSession,
   type BotGroupMessage,
   type BotGroupTurn
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { UnreadableBotGroupError } from '../../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from '../runs/bot-run-message-body'

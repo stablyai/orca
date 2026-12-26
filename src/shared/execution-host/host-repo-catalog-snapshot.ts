@@ -18,17 +18,20 @@ export type HostFolderWorkspaceCatalogSnapshotEntry = {
 /** Who answered a saved list and when: the answering runtime, its distro's GUID then, ISO time. */
 export type HostCatalogAnswerStamp = { runtimeId: string; distroId: string | null; at: string }
 
-/** A WSL host's last answered `repo.list`, kept on the desktop so a stopped distro still lists its projects. */
+/** A runtime host's last answered `repo.list`, kept on the desktop for a restart that can't reach the host. */
 export type HostRepoCatalogSnapshot = {
   repos: HostRepoCatalogSnapshotRepo[]
   reposAnswered?: HostCatalogAnswerStamp
-  /** Its last answered `folderWorkspace.list`, once it has answered `repo.list` too. */
+  /** A WSL host's last answered `folderWorkspace.list`, once it has answered `repo.list` too. */
   folderWorkspaces?: HostFolderWorkspaceCatalogSnapshotEntry[]
   folderWorkspacesAnswered?: HostCatalogAnswerStamp
 }
 
-/** What a window seeds a stopped host's rows from. */
-export type HostRepoCatalogSeed = Pick<HostRepoCatalogSnapshot, 'repos'>
+/** What a window knows of an unreached host's projects at startup. */
+export type HostRepoCatalogSeed = Pick<HostRepoCatalogSnapshot, 'repos'> & {
+  /** A paired server: the list only tells removed projects from open ones; it adds no rows. */
+  openWorkspacesOnly?: true
+}
 
 function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
   if (
@@ -53,7 +56,9 @@ function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
 }
 
 /** Null when the payload is not a whole catalog: a partial answer must not erase cached projects. */
-export function hostRepoCatalogSnapshotFromRepoList(result: unknown): HostRepoCatalogSeed | null {
+export function hostRepoCatalogSnapshotFromRepoList(
+  result: unknown
+): Pick<HostRepoCatalogSnapshot, 'repos'> | null {
   if (!isPlainRecord(result) || !Array.isArray(result.repos)) {
     return null
   }

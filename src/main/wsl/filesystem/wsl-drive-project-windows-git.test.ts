@@ -46,7 +46,10 @@ function setup(
     }
     return ''
   })
-  const deps: WslDriveProjectDeps = {
+  // The already-on-Windows-Git pair view reads records through this hook, defaulting to the real reader.
+  const deps: WslDriveProjectDeps & {
+    readWorktreeRecords: () => Promise<{ entry: string; link: string }[]>
+  } = {
     getProjects: () => [project],
     getRepos: () => [repo],
     resolveRuntime: (p) =>
@@ -60,6 +63,7 @@ function setup(
       }),
     runWindowsGit,
     readWorktreeLinks: async () => options.links ?? [],
+    readWorktreeRecords: async () => [],
     driveMapsIntoWsl: () => options.mappedIntoWsl === true
   }
   const writes = (): string[][] =>

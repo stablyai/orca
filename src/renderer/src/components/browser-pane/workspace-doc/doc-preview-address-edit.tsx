@@ -5,6 +5,7 @@ import { resolveBrowserAddressBarSubmission } from '@/components/browser-pane/na
 import { translate } from '@/i18n/i18n'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import { resolveWorkspaceDocAddressTarget } from '@/lib/browser/documents/workspace-doc-address-input'
+import { findWorkspaceShowingDoc } from '@/lib/browser/documents/workspace-doc-tab-lookup'
 import { useAppStore } from '@/store/index'
 import { isAbsoluteFilesystemPathInput } from '../../../../../shared/browser/navigation/browser-file-path-url'
 import { browserPageDocLocationsEqual } from '../../../../../shared/browser/workspaces/browser-page-doc-location'
@@ -21,6 +22,7 @@ function isExplicitRelativeDocPath(input: string): boolean {
 }
 
 // Keep POSIX byte-exact (including NFC vs NFD) and fold Windows/WSL path syntax only for Windows paths.
+// A tab open under the exact target path wins: Windows directories can be case-sensitive.
 function isSameWorkspaceDocTarget(
   target: BrowserPageDocLocation,
   worktreeId: string,
@@ -40,7 +42,8 @@ function isSameWorkspaceDocTarget(
     isWindowsAbsolutePathLike(target.filePath) &&
     isWindowsAbsolutePathLike(currentFilePath) &&
     normalizeRuntimePathForLocalPlatform(target.filePath, 'win32') ===
-      normalizeRuntimePathForLocalPlatform(currentFilePath, 'win32')
+      normalizeRuntimePathForLocalPlatform(currentFilePath, 'win32') &&
+    findWorkspaceShowingDoc(useAppStore.getState(), target) === null
   )
 }
 
