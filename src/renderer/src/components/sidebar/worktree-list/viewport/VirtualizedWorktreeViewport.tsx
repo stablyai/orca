@@ -36,6 +36,7 @@ import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './v
 import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
 import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
+import { createCollapsedGroupWorktreeLookup } from '../rows/collapsed-group-worktrees'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -90,6 +91,10 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     repoMap,
     projectGrouping: props.projectGrouping
   })
+  const getCollapsedGroupWorktrees = useMemo(
+    () => createCollapsedGroupWorktreeLookup(props.occurrencePlan),
+    [props.occurrencePlan]
+  )
   const cardStyle = useAppStore(selectDrawnWorktreeCardStyle)
   const newCardStyle = cardStyle !== 'classic'
   const newCardStyleV2 = cardStyle === 'v2'
@@ -326,6 +331,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     statusDrag,
     headerDrag,
     projectHeaderHostContexts,
+    getCollapsedGroupWorktrees,
     getCachedFolderWorkspacePathStatus,
     getLineageToggleHandler,
     toggleGroupWithScrollAnchor,

@@ -18,6 +18,7 @@ import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import type { WorktreeVirtualRowContext } from '../rows/virtual-row-dispatch'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
 
+import type { CollapsedGroupWorktreeLookup } from '../rows/collapsed-group-worktrees'
 import type { ProjectHeaderHostContext } from '../rows/project-header-host-context'
 
 type BuildArgs = {
@@ -42,6 +43,7 @@ type BuildArgs = {
   reveal: SidebarRevealHighlight
   statusDrag: ReturnType<typeof useWorkspaceStatusRowDrag>
   projectHeaderHostContexts: ReadonlyMap<string, ProjectHeaderHostContext>
+  getCollapsedGroupWorktrees: CollapsedGroupWorktreeLookup
   headerDrag: WorktreeSidebarHeaderDrag
   getCachedFolderWorkspacePathStatus: ReturnType<typeof useFolderWorkspacePathStatusRows>
   getLineageToggleHandler: (groupKey: string) => LineageToggleHandler
@@ -85,6 +87,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     header: {
       groupBy: props.groupBy,
       collapsedGroups: props.collapsedGroups,
+      getCollapsedGroupWorktrees: args.getCollapsedGroupWorktrees,
       workspaceStatuses: props.workspaceStatuses,
       projectGroups: args.projectGroups,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,

@@ -54,8 +54,6 @@ export type GroupHeaderRow = {
   hostWorktreeCounts?: ReadonlyMap<ExecutionHostId, number>
   hostWorktreeIds?: ReadonlyMap<ExecutionHostId, readonly string[]>
   worktreeIds?: readonly string[]
-  /** Every workspace a collapsed project group hides, nested groups included. */
-  collapsedWorktreeRefs?: readonly LineageChildRef[]
 }
 
 export type WorktreeRow = {

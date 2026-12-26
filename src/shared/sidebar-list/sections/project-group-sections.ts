@@ -1,10 +1,8 @@
 import type { OccurrenceSectionPath } from '../lineage/worktree-occurrence-plan'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
-import type { LineageChildRef } from '../row-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { getDistinctProjectGroups } from '../../project/groups/project-groups'
-import { createSidebarRowHostLookup } from '../hosts/sidebar-row-host'
 import { getProjectGroupHeaderKey } from './group-keys'
 import { appendOrderedGroups } from './group-sections'
 import type { SectionAppendContext } from './group-sections'
@@ -12,32 +10,6 @@ import type { OrderedGroupEntry } from './worktree-group-entry'
 import { appendWorktreeRows } from './row-builders'
 import { getFolderLaneSectionKey } from '../folders/folder-workspace-occurrences'
 import { walkProjectGroupTree } from './project-group-tree'
-
-/** Each collapsed group's hidden workspaces, read from the sections its expanded rows would come from. */
-function getCollapsedGroupWorktreeRefs(ctx: SectionAppendContext): Map<string, LineageChildRef[]> {
-  const hostIdOf = createSidebarRowHostLookup(
-    ctx.folderPairByIdentity ?? new Map(),
-    ctx.repoOf,
-    ctx.defaultHostId
-  )
-  const refsByGroupKey = new Map<string, LineageChildRef[]>()
-  for (const occurrences of ctx.occurrencePlan.bySection.values()) {
-    let refs: LineageChildRef[] | undefined
-    for (let group = occurrences[0]?.sectionPath.parent; group; group = group.parent) {
-      if (!ctx.collapsedGroups.has(group.key)) {
-        continue
-      }
-      refs ??= occurrences.map(({ row }) => ({ id: row.id, hostId: hostIdOf(row) }))
-      const groupRefs = refsByGroupKey.get(group.key)
-      if (groupRefs) {
-        groupRefs.push(...refs)
-      } else {
-        refsByGroupKey.set(group.key, [...refs])
-      }
-    }
-  }
-  return refsByGroupKey
-}
 
 export function appendProjectGroupSections(
   ctx: SectionAppendContext,
@@ -58,7 +30,6 @@ export function appendProjectGroupSections(
     const groupId = pair.folderWorkspace.projectGroupId
     folderCountByGroupId.set(groupId, (folderCountByGroupId.get(groupId) ?? 0) + 1)
   }
-  const collapsedRefsByGroupKey = getCollapsedGroupWorktreeRefs(ctx)
   walkProjectGroupTree(
     {
       entries: args.orderedGroups,
@@ -79,10 +50,7 @@ export function appendProjectGroupSections(
           count,
           icon: { kind: 'project' },
           projectGroup,
-          projectGroupDepth: depth,
-          ...(collapsedGroups.has(key)
-            ? { collapsedWorktreeRefs: collapsedRefsByGroupKey.get(key) ?? [] }
-            : {})
+          projectGroupDepth: depth
         })
         if (collapsedGroups.has(key)) {
           return false

@@ -232,8 +232,10 @@ export function renderWorktreeSectionHeaderRow(
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
-                  {isHeaderCollapsed && row.collapsedWorktreeRefs ? (
-                    <CollapsedGroupAgentStatus worktreeRefs={row.collapsedWorktreeRefs} />
+                  {isHeaderCollapsed && isProjectGroupHeader && ctx.getCollapsedGroupWorktrees ? (
+                    <CollapsedGroupAgentStatus
+                      worktreeRefs={ctx.getCollapsedGroupWorktrees(row.key, row.hostId)}
+                    />
                   ) : null}
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
