@@ -124,7 +124,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   // Desktop maintenance and worker recovery.
   '/src/main/agent-hooks/installation/managed-agent-hook-controls.ts',
   '/src/main/agent-cli-update/agent-cli-auto-update.ts',
-  '/src/main/acp/text-task/acp-text-task-homes-at-launch.ts',
+  '/src/main/agent-acp/acp-text-task-homes-at-launch.ts',
   '/src/main/memory/hydrate-local-pty-registry.ts',
   '/src/main/pty/history/history-gc-worktree-ids.ts',
   '/src/main/workspaces/catalog/repo-git-remote-identity-enrichment.ts',

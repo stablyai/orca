@@ -264,7 +264,7 @@ M 101 src/shared/runtime/desktop-bun-aot-runtime.ts
 F 101 0 b0 - 1:1
 M 102 src/shared/runtime/install-sibling-require.ts
 F 102 0 b0 - 1:1
-M 103 src/main/startup/quit/host-shutdown-state.ts
+M 103 src/main/host/host-shutdown-state.ts
 F 103 0 b0 - 1:1
 M 104 src/shared/agent-session/journal/agent-session-journal-resolution-schema.ts
 F 104 0 b0 - 1:1
@@ -5999,7 +5999,7 @@ M 2801 src/main/acp/acp-dialects/qoder-cn-dialect.ts
 F 2801 0 b0 - 1:1
 M 2802 src/main/qoder-cn/qoder-cn-acp-launch-spec.ts
 F 2802 0 b0 - 1:1
-M 2803 src/main/acp/launch/acp-launch-registry.ts
+M 2803 src/main/agent-acp/acp-launch-registry.ts
 F 2803 0 b0 - 1:1
 F 2803 3 b0 - 106:1
 F 249 2 b0 - 154:1

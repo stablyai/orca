@@ -2,7 +2,7 @@ import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/
 import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { markHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { markHostShuttingDown } from '../../host/host-shutdown-state'
 import {
   isManagedDesktopBrowserBridgeHostEnv,
   setDesktopBrowserBridgeHostEnabled

@@ -1,4 +1,4 @@
-import { runHostDaemonLaunch } from '../../startup/quit/host-shutdown-state'
+import { runHostDaemonLaunch } from '../../host/host-shutdown-state'
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import * as childSpawn from './daemon-launched-child-spawn'

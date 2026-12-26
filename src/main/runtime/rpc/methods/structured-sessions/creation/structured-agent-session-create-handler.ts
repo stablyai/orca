@@ -1,5 +1,5 @@
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
-import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../../../host/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   callerTabPerson,
