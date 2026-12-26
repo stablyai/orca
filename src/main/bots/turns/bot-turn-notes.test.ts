@@ -9,6 +9,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { BotItemsStore } from '../items/bot-items-store'
+import { botIdleItemsNote } from '../items/bot-idle-items-note'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
 import { botShareAsker } from '../team-share/bot-share-chats'
@@ -158,6 +159,36 @@ async function turnText(
   const plan = await context.plan(sessionId, hi, undefined)
   return plan?.text ?? ''
 }
+
+it('retains temporarily absent items across a restart until their next working period', () => {
+  const scan = (first: number, event: number) =>
+    Array.from({ length: 12 }, (_, i) => ({
+      chatId: OWNER_CHAT,
+      number: first + i,
+      key: `e${event + i}`,
+      statusEvent: `e${event - 100 + i}`
+    }))
+  const memo = new Map<string, Map<number, string>>()
+  const route = (chat: string) => chat
+  const working = scan(101, 4000)
+  botIdleItemsNote(memo, OWNER_CHAT, working, route)?.given()
+  const next = botIdleItemsNote(memo, OWNER_CHAT, scan(201, 5000), route)
+  next?.given()
+  const restarted = (statusEvent: number) =>
+    botIdleItemsNote(
+      new Map(),
+      OWNER_CHAT,
+      working.map((item, i) => ({
+        ...item,
+        key: `e${6000 + i}`,
+        statusEvent: `e${statusEvent + i}`
+      })),
+      route,
+      next?.idleKey
+    )
+  expect(restarted(3900)).toBeNull()
+  expect(restarted(5900)).not.toBeNull()
+})
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {
   const teammate = await turnText(TEAMMATE_CHAT)

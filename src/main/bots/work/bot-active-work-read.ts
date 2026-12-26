@@ -12,11 +12,11 @@ import type { BotAgent } from '../../../shared/bot-types'
 import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from '../chats/bot-active-work'
+import { type ActiveWorkScan, createActiveWorkCache } from './bot-active-work-cache'
+import type { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import type { BotItemRecord } from '../items/bot-items-schema'
 import { type BotItemAccess, botItemListScope } from '../items/bot-item-access'
 
-const FRESH_MS = 15_000
-const MAX_CACHE_ENTRIES = 128
 // Cursors are two numbers per scope; keep a wider bound so rotating scopes never starve Planned scans.
 const MAX_PLANNED_CURSORS = 2048
 /** Items in progress or waiting read, newest first; the block shows at most 12 rows anyway. */
@@ -44,74 +44,27 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
     limit: number,
     cursor?: { at: number; number: number },
     options?: BotActiveWorkItemOptions
-  ) => Promise<{ items: R[]; counts: Partial<Record<BotItem['status'], number>> }>
+  ) => Promise<{
+    items: R[]
+    counts: Partial<Record<BotItem['status'], number>>
+    statusEvents?: Record<number, string>
+  }>
   views: (items: readonly R[]) => Promise<Shown[]>
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
   turn?: BotActiveWorkTurn
+  itemWrites?: BotItemWriteRevisions
 }
 
 type PlannedCursor = { at: number; number: number }
-type Cached = {
-  wallAt: number
-  monoAt: number
-  section: Promise<BotActiveWorkSection>
-  explicitNow: boolean
-}
-
-const monotonicNow = (): number =>
-  typeof performance !== 'undefined' ? performance.now() : Date.now()
-const withinFresh = (now: number, at: number): boolean => now >= at && now - at < FRESH_MS
-const isFresh = (entry: Cached, wallNow: number, monoNow: number): boolean =>
-  withinFresh(wallNow, entry.wallAt) && (entry.explicitNow || withinFresh(monoNow, entry.monoAt))
 
 /** A reader of the section, which rejects on a failure so the turn keeps what it last had.
  *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
  *  turn-note timeout never stacks overlapping scans. */
 export function createBotActiveWorkReader() {
-  const cache = new Map<string, Cached>()
-  const inFlight = new Map<string, Promise<BotActiveWorkSection>>()
+  const cache = createActiveWorkCache()
+  const inFlight = new Map<string, ActiveWorkScan>()
   const plannedCursors = new BoundedMap<string, PlannedCursor>({ maxEntries: MAX_PLANNED_CURSORS })
-  let expiryTimer: ReturnType<typeof setTimeout> | null = null
-
-  const pruneAndCap = (wallNow: number, monoNow: number, explicitNow: boolean): void => {
-    for (const [entryKey, entry] of cache) {
-      if (entry.explicitNow === explicitNow && !isFresh(entry, wallNow, monoNow)) {
-        cache.delete(entryKey)
-      }
-    }
-    for (const entryKey of cache.keys()) {
-      if (cache.size <= MAX_CACHE_ENTRIES) {
-        break
-      }
-      cache.delete(entryKey)
-    }
-  }
-
-  const scheduleExpiry = (): void => {
-    if (expiryTimer !== null) {
-      clearTimeout(expiryTimer)
-      expiryTimer = null
-    }
-    let nextExpireAt = Number.POSITIVE_INFINITY
-    for (const entry of cache.values()) {
-      if (!entry.explicitNow) {
-        nextExpireAt = Math.min(nextExpireAt, entry.monoAt + FRESH_MS)
-      }
-    }
-    if (nextExpireAt === Number.POSITIVE_INFINITY) {
-      return
-    }
-    expiryTimer = setTimeout(
-      () => {
-        expiryTimer = null
-        pruneAndCap(Date.now(), monotonicNow(), false)
-        scheduleExpiry()
-      },
-      Math.max(1, Math.min(FRESH_MS, nextExpireAt - monotonicNow()))
-    )
-    expiryTimer.unref?.()
-  }
 
   return async <R extends Listed>(
     /** The bot and the scope its reads cover: one cache entry each. */
@@ -119,20 +72,28 @@ export function createBotActiveWorkReader() {
     reads: BotActiveWorkReads<R>,
     now?: number
   ): Promise<BotActiveWorkSection> => {
+    const current = async ({
+      section,
+      itemUnchanged
+    }: ActiveWorkScan): Promise<BotActiveWorkSection> => {
+      const result = await section
+      if (!result.idle?.length || !itemUnchanged) {
+        return result
+      }
+      // Each caller rechecks the items after hydration, including turns sharing a scan.
+      const idle = result.idle.filter((item) => itemUnchanged(item.uid))
+      return idle.length === result.idle.length ? result : { ...result, idle }
+    }
     const active = inFlight.get(key)
     if (active) {
-      return active
+      return current(active)
     }
-    const explicitNow = now !== undefined
     const startedAt = now ?? Date.now()
-    const monoNow = monotonicNow()
-    pruneAndCap(startedAt, monoNow, explicitNow)
-    const hit = cache.get(key)
-    if (hit && isFresh(hit, startedAt, monoNow)) {
-      cache.delete(key)
-      cache.set(key, hit)
-      return hit.section
+    const hit = cache.get(key, startedAt, now !== undefined)
+    if (hit) {
+      return current(hit)
     }
+    const itemUnchanged = reads.itemWrites?.watchItems()
     const resumePlannedCursor = plannedCursors.get(key)
     let nextPlannedCursor: PlannedCursor | undefined
     const section = (async () => {
@@ -254,15 +215,17 @@ export function createBotActiveWorkReader() {
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
         now: startedAt,
+        statusEvents: working.statusEvents,
         staleDays,
         ...reads.turn
       })
     })()
-    inFlight.set(key, section)
+    const scan = { section, itemUnchanged }
+    inFlight.set(key, scan)
     // Cache settled reads separately from in-flight deduplication; a failed read leaves no cache entry.
     void section.then(
       () => {
-        if (inFlight.get(key) === section) {
+        if (inFlight.get(key) === scan) {
           inFlight.delete(key)
         }
         if (nextPlannedCursor) {
@@ -270,22 +233,15 @@ export function createBotActiveWorkReader() {
         } else {
           plannedCursors.delete(key)
         }
-        const wallAt = explicitNow ? startedAt : Date.now()
-        const monoAt = monotonicNow()
-        cache.delete(key)
-        cache.set(key, { wallAt, monoAt, section, explicitNow })
-        pruneAndCap(wallAt, monoAt, explicitNow)
-        if (!explicitNow && expiryTimer === null) {
-          scheduleExpiry()
-        }
+        cache.set(key, scan, now)
       },
       () => {
-        if (inFlight.get(key) === section) {
+        if (inFlight.get(key) === scan) {
           inFlight.delete(key)
         }
       }
     )
-    return section
+    return current(scan)
   }
 }
 
@@ -311,10 +267,12 @@ export function readBotActiveWork(
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
+    itemWrites: runtime.botItems.itemWrites,
     items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,
         statuses: [status],
+        ...(status === 'working' ? { withStatusEvents: true } : {}),
         ...people,
         limit,
         ...(cursor ? { cursor } : {}),

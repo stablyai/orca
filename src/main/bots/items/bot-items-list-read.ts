@@ -1,5 +1,7 @@
 // Bot item list filters and shared account scoping.
-import type { BotItemStatus } from '../../../shared/bots/items/bot-items'
+import { botItemEventId, type BotItemStatus } from '#shared/bots/items/bot-items'
+import type { SqliteRow } from '../../sqlite/sqlite-statement'
+import { itemRecordOf, optionalInteger } from './bot-items-rows'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
@@ -22,9 +24,29 @@ export type BotItemListQuery = {
   activeAtMost?: number
   /** Skip the per-status count scan when the caller already has counts for the same scope. */
   skipCounts?: boolean
+  /** Include the latest status event per item for idle reminders. */
+  withStatusEvents?: boolean
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
+}
+
+export function botItemListProjection(columns: string, withStatusEvents = false) {
+  if (!withStatusEvents) {
+    return { columns, readItem: itemRecordOf, extra: {} }
+  }
+  const statusEvents: Record<number, string> = {}
+  return {
+    columns: `${columns}, (SELECT id FROM item_events WHERE item_uid = items.uid AND kind = 'status'
+           ORDER BY id DESC LIMIT 1) AS status_event_id`,
+    readItem(row: SqliteRow) {
+      const item = itemRecordOf(row)
+      // Items created In progress have no status event until they leave it.
+      statusEvents[item.number] = botItemEventId(optionalInteger(row, 'status_event_id') ?? 0)
+      return item
+    },
+    extra: { statusEvents }
+  }
 }
 
 /** The list's people part: the owner's own (null), any of these teammates', or everyone's (absent). */
