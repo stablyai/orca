@@ -93,15 +93,15 @@ function clickBotOpen(): ChatOpenIntent {
  * Opens one of the bot's chats as a focused tab, on the host that runs the bot. `intent` starts at the
  * user's click (a new chat's starts before the host made it); absent, the click is now. Retry is a
  * new click that repeats both steps for this same chat, so a home that failed to load gets another
- * try and nothing starts anew.
+ * try and nothing starts anew. A caller that does more than open the chat passes its own `retry`.
  */
 export async function openBotChatTab(
   bot: BotHome,
   sessionId: string,
   intent: ChatOpenIntent = clickBotOpen(),
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  retry: () => Promise<unknown> = () => openBotChatTab(bot, sessionId)
 ): Promise<boolean> {
-  const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
   if (signal?.aborted) {
     intent.stop()
     return false
@@ -173,9 +173,10 @@ export async function openBotChatTab(
 export async function openReviewedBotChat(
   bot: Bot,
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  retry?: () => Promise<unknown>
 ): Promise<boolean> {
-  const opened = await openBotChatTab(bot, sessionId, undefined, signal)
+  const opened = await openBotChatTab(bot, sessionId, undefined, signal, retry)
   if (opened && !signal?.aborted) {
     void markSeen(bot, [sessionId])
   }

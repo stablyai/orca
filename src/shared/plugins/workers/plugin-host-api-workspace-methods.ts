@@ -3,6 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../contributions/plugin-command-actions'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { PLUGIN_CHAT_MESSAGE_OUTCOMES } from '../view/plugin-view-protocol'
 import { spec, WORKER_ONLY } from './plugin-host-method-spec'
 
 /**
@@ -126,8 +127,16 @@ const projectListResult = lazyZodSchema(() =>
   })
 )
 
-const workspaceOpenParams = lazyZodSchema(() => z.strictObject({ workspaceId }))
-const workspaceOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
+const workspaceOpenParams = lazyZodSchema(() =>
+  z.strictObject({
+    workspaceId,
+    sessionId: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH).optional(),
+    messageId: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH).optional()
+  })
+)
+const workspaceOpenResult = lazyZodSchema(() =>
+  z.object({ opened: z.literal(true), message: z.enum(PLUGIN_CHAT_MESSAGE_OUTCOMES).optional() })
+)
 
 export const PLUGIN_WORKSPACE_NAME_MAX = 200
 // Characters that are invisible or reorder text: controls, bidi controls, zero-width and
@@ -281,8 +290,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app.',
+      "Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app. `sessionId` (an agent's Orca session ID) shows that chat's tab instead, opening it if it is closed, and `messageId` (the chat's own id for a message) jumps to it; both need the desktop app. `message` then says whether the message was `shown`, `not_found`, or `unknown` when Orca could not tell in time or another Orca window took the chat. The session picks the chat; the workspace only says which host has it.",
     since: 3,
+    paramsSince: { sessionId: 11, messageId: 11 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,

@@ -9,12 +9,38 @@ export type NativeChatRailJump = {
   messageId: string
   requestId: number
   offset?: number
+  /** Told once, when the message is drawn in view; a jump that doesn't get there never tells. */
+  onLanded?: () => void
   highlight?: true
   signal: AbortSignal
 }
 
 const MAX_LANDING_FRAMES = 12
 const FOLDED_RAIL_TOP_CLEARANCE_PX = 4
+
+// A virtualized jump re-measures its rows over a few frames; a slow window gets more time, not frames.
+const IN_VIEW_WAIT_MS = 2_000
+
+/** Tells once the landed row is drawn inside the transcript's viewport; never when it doesn't get there. */
+function tellOnceInView(
+  root: HTMLElement,
+  landed: HTMLElement,
+  find: () => HTMLElement | null,
+  tell: () => void
+): void {
+  const giveUpAt = performance.now() + IN_VIEW_WAIT_MS
+  const check = (): void => {
+    const row = landed.isConnected ? landed : find()
+    const view = root.getBoundingClientRect()
+    const drawn = row?.getBoundingClientRect()
+    if (drawn && drawn.height > 0 && drawn.bottom > view.top && drawn.top < view.bottom) {
+      tell()
+    } else if (performance.now() < giveUpAt && root.isConnected) {
+      requestAnimationFrame(check)
+    }
+  }
+  requestAnimationFrame(check)
+}
 
 // Releasing the virtualizer pin can remount a distant row before the first paint.
 function highlightRailMessage(root: HTMLElement, selector: string): () => void {
@@ -131,6 +157,7 @@ export function useNativeChatRailJumpLanding({
   const alignRow = useEffectEvent((target: HTMLElement, offset: number | undefined) =>
     scrollMessageToTop(target, 'start', offset)
   )
+  const slotIndexNow = useEffectEvent((id: string) => nativeChatSlotIndexOf(slots, id))
   const notifyScroll = useEffectEvent(() => onScroll?.())
   const complete = useEffectEvent((jump: NativeChatRailJump, landed: boolean) => {
     servicedRef.current = jump.requestId
@@ -161,7 +188,8 @@ export function useNativeChatRailJumpLanding({
       ? `[data-native-chat-bot-fold-member="${CSS.escape(memberId)}"]`
       : null
     const targetOf = (): HTMLElement | null => {
-      const row = nativeChatTranscriptSlotRow(root, index)
+      // Read now: rows can move between the landing and the check that it is in view.
+      const row = nativeChatTranscriptSlotRow(root, slotIndexNow(railJump.messageId))
       return memberSelector ? (row?.querySelector<HTMLElement>(memberSelector) ?? null) : row
     }
     const finish = (target: HTMLElement | null): void => {
@@ -176,6 +204,9 @@ export function useNativeChatRailJumpLanding({
         )
       }
       complete(railJump, target !== null)
+      if (target && railJump.onLanded) {
+        tellOnceInView(root, target, targetOf, railJump.onLanded)
+      }
     }
     let cancelFoldLanding: (() => void) | undefined
     const align = (target: HTMLElement): void =>

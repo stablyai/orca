@@ -12,7 +12,9 @@ import {
   livePluginFrameGuests,
   setPluginFrameGuestLogSink
 } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
+import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { setPluginHostRendererRequest } from './plugin-host-renderer-actions'
+import { PLUGIN_OPEN_CHAT_TIMEOUT_MS } from '../../../shared/plugins/view/plugin-view-protocol'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 
 const HOST_ACTION_TIMEOUT_MS = 10_000
@@ -49,6 +51,21 @@ export function bindPluginDesktopViews(
         key = ownership.ownerOf(
           runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
         )
+      } else if (body.kind === 'open-chat') {
+        // A listed id (`identity:...`) and a folder on a paired host name their window's workspace only
+        // through the catalog; one it doesn't list keeps its plain id.
+        const { workspaceId } = body
+        const listed = runtime.peekPublishedWorkspaceFileTarget({ workspaceId, relativePath: '' })
+        let [id, hostId] = [listed?.worktree.id, listed?.executionHostId]
+        if (listed === undefined && workspaceId.startsWith('identity:')) {
+          // No list is published right now, and this id names nothing without one.
+          const found = await runtime.showManagedWorktree(workspaceId).catch(() => null)
+          ;[id, hostId] = [found?.id, found?.hostId]
+        }
+        key = ownership.groups.ownerOfTab(
+          runtime.resolveWorkspaceIdentity(id ?? workspaceId, hostId),
+          structuredAgentSessionTabId(body.sessionId)
+        )
       } else if (body.kind === 'open-file') {
         const target = runtime.peekPublishedWorkspaceFileTarget({
           workspaceId: body.worktreeId,
@@ -65,9 +82,9 @@ export function bindPluginDesktopViews(
       }
     }
     return requestPluginViewFromRenderer(
-      contents(key, body.kind === 'open-folder-workspace'),
+      contents(key, body.kind === 'open-folder-workspace' || body.kind === 'open-chat'),
       body,
-      HOST_ACTION_TIMEOUT_MS
+      body.kind === 'open-chat' ? PLUGIN_OPEN_CHAT_TIMEOUT_MS : HOST_ACTION_TIMEOUT_MS
     )
   })
   setPluginViewForRpc(async () => {

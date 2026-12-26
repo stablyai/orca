@@ -114,6 +114,7 @@ export function useNativeChatNavigation({
           (pending?.kind === 'approval' || pending?.kind === 'question') &&
           pending.resolution.state === 'pending'
         ) {
+          // Its card, not a row: the chat tells once it draws it.
           return 'landed'
         }
         const index = nativeChatSlotIndexOf(slots, target.id)
@@ -124,6 +125,7 @@ export function useNativeChatNavigation({
         if (waiting) {
           readerLeavesEnd()
           scrollMessageToTop(waiting, 'start', target.offset)
+          target.onShown?.()
           return 'landed'
         }
         // A returning reader's row inside a collapsed turn is loaded but drawn by nothing; don't page for it.
@@ -153,7 +155,8 @@ export function useNativeChatNavigation({
           messageId: target.id,
           requestId: nextRequestId(),
           fromLink: true,
-          offset: target.offset
+          offset: target.offset,
+          onLanded: target.onShown
         })
         return 'landed'
       }

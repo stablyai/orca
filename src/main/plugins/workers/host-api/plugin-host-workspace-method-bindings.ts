@@ -65,7 +65,20 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
   ),
-  'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
+  'workspace.open': bind(api['workspace.open'], async (params, ctx) => {
+    const { workspaceId, sessionId, messageId } = params
+    if (messageId !== undefined && sessionId === undefined) {
+      throw new PluginHostCallError('invalid_params', 'messageId needs the sessionId of its chat')
+    }
+    if (sessionId !== undefined) {
+      ctx.scope.assertActive()
+      const message = await renderer(ctx.services).openChat({
+        workspaceId,
+        sessionId,
+        ...(messageId === undefined ? {} : { messageId })
+      })
+      return { opened: true as const, ...(message ? { message } : {}) }
+    }
     const scope = parseWorkspaceKey(workspaceId)
     if (scope?.type === 'folder') {
       // The runtime activates Git worktrees only; Orca's window shows a folder workspace.

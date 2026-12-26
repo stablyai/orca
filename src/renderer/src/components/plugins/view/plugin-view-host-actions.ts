@@ -21,7 +21,7 @@ import {
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
-const fail = (requestId: string, code: string, message: string): PluginViewReply => ({
+export const fail = (requestId: string, code: string, message: string): PluginViewReply => ({
   requestId,
   ok: false,
   code,
@@ -37,14 +37,18 @@ function workspaceFilePath(worktreePath: string, relativePath: string): string {
 
 /** A `workspace.list` id (a worktree id, its host-naming `identity:` key, or a folder key) as
  *  this window's workspace id and folder path. */
-function resolveWorkspace(workspaceId: string): { id: string; root: string } | null {
+export function resolveWorkspace(
+  workspaceId: string
+): { id: string; root: string; hostId?: string | null } | null {
   const state = useAppStore.getState()
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {
     const folder = selectFolderWorkspaces(state)?.find(
       (entry) => entry.id === scope.folderWorkspaceId
     )
-    return folder ? { id: workspaceId, root: folder.folderPath } : null
+    return folder
+      ? { id: workspaceId, root: folder.folderPath, hostId: folder.executionHostId }
+      : null
   }
   const worktrees = selectWorktreesByRepo(state)
   const identity = workspaceId.startsWith('identity:') ? workspaceId.slice(9) : null
@@ -53,7 +57,7 @@ function resolveWorkspace(workspaceId: string): { id: string; root: string } | n
         .flat()
         .find((entry) => entry.identity?.key === identity)
     : getIndexedWorktreeMap(worktrees).get(workspaceId)
-  return worktree ? { id: worktree.id, root: worktree.path } : null
+  return worktree ? { id: worktree.id, root: worktree.path, hostId: worktree.hostId } : null
 }
 
 export async function pluginEditorOpened(worktreeId: string, fileId: string): Promise<boolean> {

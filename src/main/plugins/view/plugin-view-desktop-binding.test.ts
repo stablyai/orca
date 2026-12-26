@@ -1,0 +1,72 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
+import { setPluginFrameGuestLogSink } from '../panels/guest-isolation/plugin-frame-guest-diagnostics'
+import type { PluginService } from '../plugin-service'
+import {
+  getPluginHostRendererActions,
+  setPluginHostRendererRequest
+} from './plugin-host-renderer-actions'
+import { bindPluginDesktopViews } from './plugin-view-desktop-binding'
+import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
+
+vi.mock('../../window/app-window-registry', () => ({
+  appWindowByKey: (key: string) => ({ trust: 'full', window: { webContents: { key } } }),
+  isAppWindowRendererCrashed: () => false
+}))
+vi.mock('../../window/activation/focus-existing-window', () => ({ safelyRevealWindow: vi.fn() }))
+vi.mock('./plugin-view-renderer-relay', () => ({
+  requestPluginViewFromRenderer: vi.fn(async () => ({ requestId: 'r', ok: true }))
+}))
+
+afterEach(() => {
+  setPluginHostRendererRequest(null)
+  setPluginViewForRpc(null)
+  setPluginFrameGuestLogSink(null)
+  vi.restoreAllMocks()
+})
+
+it('asks the window that holds the chat, for the workspace ids plugins are given', async () => {
+  const runtime = new OrcaRuntimeService(partialRuntimeStore())
+  const listed = { id: 'repo-1::/work/a', host: 'runtime:env-1' as const }
+  const held = runtime.resolveWorkspaceIdentity(listed.id, listed.host)
+  vi.spyOn(runtime.windowOwnership, 'hasNonMainOwners').mockReturnValue(true)
+  vi.spyOn(runtime.windowOwnership.groups, 'ownerOfTab').mockImplementation((workspace, tabId) =>
+    JSON.stringify(workspace) === JSON.stringify(held) &&
+    tabId === structuredAgentSessionTabId('chat-1')
+      ? 'second'
+      : 'main'
+  )
+  let published = true
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only these fields of a listed workspace.
+  vi.spyOn(runtime, 'peekPublishedWorkspaceFileTarget').mockImplementation(((request: {
+    workspaceId?: string
+  }) =>
+    !published
+      ? undefined
+      : request.workspaceId === 'identity:wt2:env-1:uuid-1'
+        ? { worktree: { id: listed.id }, executionHostId: listed.host, relativePath: '' }
+        : null) as never)
+  // A change while it looks can drop the list again, so its own answer is what counts.
+  const lookUp = vi
+    .spyOn(runtime, 'showManagedWorktree')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the binding reads only the id and host.
+    .mockResolvedValue({ id: listed.id, hostId: listed.host } as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opening a chat calls no plugin service method.
+  bindPluginDesktopViews(false, {} as PluginService, () => null, runtime)
+  const open = (workspaceId: string) =>
+    getPluginHostRendererActions()!.openChat({ workspaceId, sessionId: 'chat-1' })
+
+  await open('identity:wt2:env-1:uuid-1')
+  expect(vi.mocked(requestPluginViewFromRenderer).mock.lastCall![0]).toEqual({ key: 'second' })
+  expect(lookUp).not.toHaveBeenCalled()
+  await open('repo-9::/unlisted')
+  expect(vi.mocked(requestPluginViewFromRenderer).mock.lastCall![0]).toEqual({ key: 'main' })
+
+  // A rename drops the published list.
+  published = false
+  await open('identity:wt2:env-1:uuid-1')
+  expect(vi.mocked(requestPluginViewFromRenderer).mock.lastCall![0]).toEqual({ key: 'second' })
+})
