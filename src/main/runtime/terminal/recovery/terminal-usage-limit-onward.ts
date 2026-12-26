@@ -136,7 +136,8 @@ function rememberTerminalOnward(
   }
   map.set(key, pending)
   return (accepted: boolean) => {
-    pending.accepted = accepted && (provider !== 'claude' || args.canContinue?.() !== false)
+    pending.accepted = accepted
+    pending.superseded = provider === 'claude' && args.canContinue?.() === false
     const current = terminal?.paneForKey?.(paneKey)?.pty
     if (
       map.get(key) === pending &&

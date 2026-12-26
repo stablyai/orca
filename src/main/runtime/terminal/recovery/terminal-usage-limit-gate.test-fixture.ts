@@ -111,6 +111,7 @@ export async function createClaudeHookGate(
   const gates = new Map<string, PromiseWithResolvers<boolean>[]>()
   const deliveries = new Map<string, Promise<unknown>[]>()
   const moves: string[] = []
+  const refusedBefore: (string | null)[][] = []
   const switches: { paneKey: string; onward: boolean; hop: number }[] = []
   let host = 'acc-a'
   const makePane = (k: string, account: string): AccountPane => ({
@@ -139,6 +140,7 @@ export async function createClaudeHookGate(
     limit: detectClaudeTerminalUsageLimit,
     onSwitch: (cut) => {
       const hop = cut.onward ? 1 : 0
+      refusedBefore.push(cut.cut.refused?.map((refusal) => refusal.id) ?? [])
       switches.push({ paneKey: cut.subject?.paneKey ?? '', onward: Boolean(cut.onward), hop })
       host = host === 'acc-a' ? 'acc-b' : 'acc-c'
       return { ...cut, movedTo: host, ...(hop > 0 ? { hop } : {}) }
@@ -162,7 +164,9 @@ export async function createClaudeHookGate(
         gates.get(pane.paneKey)?.[previous.length]?.promise ?? Promise.resolve(false)
     }
   })
+  const inputs: ((ptyId: string, at: number, data: string) => void)[] = []
   const trigger = new TerminalUsageLimit({
+    runFacts: { onInput: (listener) => (inputs.push(listener), () => {}) },
     isSwitchingEnabled: () => true,
     adapters: () => new Map([['claude', adapter]]),
     paneMover: () => mover,
@@ -288,6 +292,8 @@ export async function createClaudeHookGate(
     rmSync(dir, { recursive: true, force: true })
   }
   return {
+    refusedBefore,
+    type: (k: string) => inputs.forEach((send) => send(panes.get(k)!.pty.ptyId, clock, 'x')),
     detector,
     trigger,
     panes,
