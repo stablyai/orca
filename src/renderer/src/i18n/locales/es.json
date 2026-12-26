@@ -8636,9 +8636,12 @@
           "34f03eb0de": "Ajustes del tablero",
           "26cbc92150": "Ajustes del tablero de espacios de trabajo",
           "87d24a0c2f": "Sincronizar tablero y estado de issue",
-          "4c2eaa78cc": "Al mover un espacio de trabajo vinculado, se actualiza el estado de su issue de Linear cuando existe un estado de workflow coincidente."
+          "4c2eaa78cc": "Al mover un espacio de trabajo vinculado, se actualiza el estado de su issue de Linear cuando existe un estado de workflow coincidente.",
+          "hostManagedStatuses": "Estados gestionados por el host",
+          "hostManagedStatusesReadOnly": "Solo lectura aquí. Edita estos estados en sus hosts emparejados."
         },
         "WorkspaceKanbanStatusLane": {
+          "hostManagedReadOnly": "Solo lectura aquí. Edita este estado en el host emparejado.",
           "8ad104642b": "Vacío",
           "3611d1ae7f": "Cambiar tamaño de columnas del tablero de espacios de trabajo",
           "2df01a03ff": "No hay coincidencias",
@@ -9202,6 +9205,8 @@
           "repair": "Volver a emparejar…"
         },
         "WorkspaceKanbanDrawer": {
+          "statusDropRefused": "Este estado pertenece a otro host.",
+          "statusDropPartiallyRefused": "Algunos espacios de trabajo no pueden usar un estado de otro host.",
           "1975a4e480": "Falló la sincronización del estado de la tarea",
           "e02b0d92ff": "Se omitió la sincronización del estado de la tarea",
           "c1d2e3f4a5": "No se pudo leer el issue {{value0}} de Linear.",
