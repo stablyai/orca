@@ -218,7 +218,7 @@ function isClaudePromptRecord(row: Record<string, unknown>): boolean {
       isClaudePrompt(attachment.prompt, attachment.origin)
     )
   }
-  // Claude never stamps these on command echoes or interrupts, so leading markup is the user's text.
+  // Claude names the sender here on rows that start a turn, so leading markup is no control record.
   const isStampedPrompt = row.turnOrigin === 'sdk' || row.turnOrigin === 'human'
   return (
     row.type === 'user' &&
