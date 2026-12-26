@@ -11,18 +11,29 @@ export const toolMetadataFields = () => ({
   readImagePaths: z.array(z.string()).optional()
 })
 
+const EditPatchCut = z.object({ added: z.number(), removed: z.number() })
+const EditPatchHunk = z.object({
+  oldStart: z.number(),
+  oldLines: z.number(),
+  newStart: z.number(),
+  newLines: z.number(),
+  lines: z.array(z.string())
+})
+
 export const EditPatch = lazyZodSchema(() =>
   z.object({
     filePath: z.string().optional(),
-    hunks: z.array(
-      z.object({
-        oldStart: z.number(),
-        oldLines: z.number(),
-        newStart: z.number(),
-        newLines: z.number(),
-        lines: z.array(z.string())
-      })
-    ),
-    cut: z.object({ added: z.number(), removed: z.number() }).optional()
+    hunks: z.array(EditPatchHunk),
+    files: z
+      .array(
+        z.object({
+          filePath: z.string(),
+          hunks: z.array(EditPatchHunk),
+          cut: EditPatchCut.optional()
+        })
+      )
+      .optional(),
+    moreFiles: z.number().int().nonnegative().optional(),
+    cut: EditPatchCut.optional()
   })
 )

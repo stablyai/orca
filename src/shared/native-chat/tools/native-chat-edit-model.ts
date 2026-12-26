@@ -24,6 +24,8 @@ export type NativeChatEditFile = {
   /** False for snippet-relative positions without resolved file hunk ranges. */
   lineNumbersKnown: boolean
   truncated: boolean
+  /** Files counted beyond the retained cards, from Claude or local byte caps. */
+  moreFiles?: number
 }
 
 export const MAX_EDIT_LINES = 2_000
@@ -110,4 +112,18 @@ export function finalizeEditFile(
     }
   }
   return { ...input, lines, added, removed, truncated }
+}
+
+export function omittedNativeChatEditFile(path: string, moreFiles: number): NativeChatEditFile {
+  return {
+    path,
+    oldPath: null,
+    changeKind: 'edited',
+    lines: [],
+    added: 0,
+    removed: 0,
+    lineNumbersKnown: true,
+    truncated: true,
+    moreFiles
+  }
 }

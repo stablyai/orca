@@ -250,7 +250,7 @@ export function MobileNativeChatDiffCard({
           file.removed > 0
             ? `${t('chat.diffCard.linesRemoved', 'Lines removed')} ${file.removed}`
             : null,
-          file.truncated ? copy.diffTruncated : null
+          file.truncated || file.moreFiles ? copy.diffTruncated : null
         ]
           .filter(Boolean)
           .join(', ')}
@@ -281,7 +281,7 @@ export function MobileNativeChatDiffCard({
           onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
           title={sentence}
           // Counts first: a long absolute folder truncates without hiding them.
-          subtitle={[counts, file.truncated ? copy.diffTruncated : null, folder]
+          subtitle={[counts, file.truncated || file.moreFiles ? copy.diffTruncated : null, folder]
             .filter(Boolean)
             .join(' · ')}
           status={null}

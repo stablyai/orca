@@ -66,7 +66,7 @@ export function buildEditCards(blocks: NativeChatBlock[]): EditCardModel {
   const consumedResults: EditCardModel['consumedResults'] = new Set()
   for (const [index, pair] of pairToolBlocks(blocks).entries()) {
     const call = pair.call
-    if (!call || !isEditToolName(call.name)) {
+    if (!call || !(isEditToolName(call.name) || (call.name === 'Bash' && pair.result?.editPatch))) {
       continue
     }
     const files = normalizedToolEditFiles(call, pair.result)
@@ -124,7 +124,7 @@ function deriveEditSummaries(blocks: NativeChatBlock[]): Map<
   >()
   for (const [index, pair] of pairToolBlocks(blocks).entries()) {
     const { call, result } = pair
-    if (!call || !isEditToolName(call.name)) {
+    if (!call || !(isEditToolName(call.name) || (call.name === 'Bash' && result?.editPatch))) {
       continue
     }
     const input = call.input
