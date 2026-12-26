@@ -1,7 +1,7 @@
 // Derived hover-card copy for Waiting rows with an active linked wait/automation.
 import type { Translate } from '@/i18n/use-translate'
 import type { AutomationLabelTrigger } from '../../../../../shared/automations/automation-wait-label'
-import type { BotItem, BotItemLinkView } from '../../../../../shared/bots/bot-items'
+import type { BotItem, BotItemLinkView } from '../../../../../shared/bots/items/bot-items'
 
 export type BotItemAutomationLink = Extract<BotItemLinkView, { kind: 'automation' }>
 

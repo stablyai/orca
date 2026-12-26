@@ -2,7 +2,9 @@
 import { endOrcadLaunchBlockStreaksOn } from '../activation/orcad-launch-blocked'
 import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { orcadBoundPort } from './orcad-managed-bound-port'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
@@ -153,6 +155,9 @@ async function wakeIfStopped(
         endOrcadLaunchBlockStreaksOn(input.connection)
         return { state: 'serving' }
       }
+      if (await leaveSilentBunServer(managedOrcadSlot(context, input.remotePort), label)) {
+        return await wakeIfStopped(input, onStarting)
+      }
       const detail = 'This host’s Orca server process is live but is not answering.'
       console.warn(`[ssh] The managed Orca server on ${label} is not answering: ${detail}`)
       return { state: 'unverifiable', detail }
@@ -162,7 +167,24 @@ async function wakeIfStopped(
     return { state: 'unverifiable', detail }
   } catch (error) {
     console.warn(`[ssh] Could not start the managed Orca server on ${label}:`, error)
-    return { state: 'unverifiable', detail: error instanceof Error ? error.message : String(error) }
+    return { state: 'unverifiable', detail: errorMessage(error) }
+  }
+}
+
+async function leaveSilentBunServer(slot: OrcadSlotOptions, label: string): Promise<boolean> {
+  try {
+    const { leaveFailedBunServer } = await import('./orcad-bun-departure')
+    const left = await leaveFailedBunServer(slot, {
+      reason: 'It was running but stopped answering.',
+      silent: true
+    })
+    if (left) {
+      console.warn(`[ssh] The Bun server on ${label} stopped answering; running the Node server.`)
+    }
+    return left
+  } catch (error) {
+    console.warn(`[ssh] Could not move ${label} to its Node server:`, error)
+    return false
   }
 }
 

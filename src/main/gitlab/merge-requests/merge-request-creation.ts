@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { hostedReviewCreateErrorText } from '../../source-control/hosted-review-create-error-text'
 import { hostedReviewSshConnectionId } from '../../source-control/hosted-review-execution-host'
 import {
   glabServerReason,
@@ -44,7 +45,7 @@ function classifyCreateMRFailure(error: unknown): CreateHostedReviewResult {
   if (message) {
     console.warn('createGitLabMergeRequest failed:', message)
   }
-  const lower = message.toLowerCase()
+  const lower = hostedReviewCreateErrorText(message)
   if (
     lower.includes('not logged') ||
     lower.includes('not authenticated') ||

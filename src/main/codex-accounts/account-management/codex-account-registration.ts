@@ -1,3 +1,4 @@
+import { codexLoginFields } from '../credentials/saved-codex-user'
 import { replaceCodexAuth } from '../../codex/structured/launch/codex-auth-epoch'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
@@ -128,24 +129,12 @@ export class CodexAccountRegistration {
     )
     await this.loginThroughStagingHome(managedHomePath, account.id, login)
     const identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
-    if (!identity.email) {
-      throw new Error('Codex login completed, but Orca could not resolve the account email.')
-    }
 
     const settings = this.dependencies.store.getSettings()
     const now = Date.now()
+    const loginFields = codexLoginFields(identity, now)
     const updatedAccounts = settings.codexManagedAccounts.map((entry) =>
-      entry.id === accountId
-        ? {
-            ...entry,
-            email: identity.email!,
-            providerAccountId: identity.providerAccountId,
-            workspaceLabel: identity.workspaceLabel,
-            workspaceAccountId: identity.workspaceAccountId,
-            updatedAt: now,
-            lastAuthenticatedAt: now
-          }
-        : entry
+      entry.id === accountId ? { ...entry, ...loginFields, updatedAt: now } : entry
     )
     const activeSelection = setSelectedCodexAccountIdForTarget(
       normalizeCodexRuntimeSelection(settings),
@@ -234,23 +223,16 @@ export class CodexAccountRegistration {
       managedHome.managedHomePath,
       accountId
     )
-    if (!identity.email) {
-      throw new Error('Codex login completed, but Orca could not resolve the account email.')
-    }
     const now = Date.now()
     const account: CodexManagedAccount = {
       id: accountId,
-      email: identity.email,
+      ...codexLoginFields(identity, now),
       managedHomePath: managedHome.managedHomePath,
       managedHomeRuntime: managedHome.managedHomeRuntime,
       wslDistro: managedHome.wslDistro,
       wslLinuxHomePath: managedHome.wslLinuxHomePath,
-      providerAccountId: identity.providerAccountId,
-      workspaceLabel: identity.workspaceLabel,
-      workspaceAccountId: identity.workspaceAccountId,
       createdAt: now,
-      updatedAt: now,
-      lastAuthenticatedAt: now
+      updatedAt: now
     }
 
     const settings = this.dependencies.store.getSettings()
@@ -270,9 +252,11 @@ export class CodexAccountRegistration {
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(account.id)
       this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
     } catch (error) {
-      // Restore settings before caller cleanup removes the failed account's home.
+      // Other rows may have learned their user while config sync was pending.
       this.dependencies.selection.saveSettings({
-        codexManagedAccounts: settings.codexManagedAccounts,
+        codexManagedAccounts: this.dependencies.store
+          .getSettings()
+          .codexManagedAccounts.filter((row) => row.id !== accountId),
         activeCodexManagedAccountId: settings.activeCodexManagedAccountId,
         activeCodexManagedAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime
       })

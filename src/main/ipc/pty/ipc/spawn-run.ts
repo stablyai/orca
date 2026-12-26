@@ -22,9 +22,9 @@ import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import {
   prepareWindowsCodexAccountRestart,
   rememberWindowsFallbackLockProvenPty
-} from '../host-env/codex-restart-runtime'
+} from '../../../pty/host-env/codex-restart-runtime'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { PreparedCodexResumeHome } from '../host-env/codex-resume'
+import type { PreparedCodexResumeHome } from '../../../pty/host-env/codex-resume'
 
 async function replacePty(
   ctx: ReturnType<typeof createPtyIpcSpawnState>,
@@ -167,7 +167,7 @@ export async function runPtyIpcSpawn(
     onError: (error) => endPaneAgentLaunch(ctx, { error }),
     releasePreparation: () => {
       if (ctx.agentTeamsLeaderHandle) {
-        deps.runtime?.releaseClaudeAgentTeamsLeaderForHandle?.(ctx.agentTeamsLeaderHandle)
+        deps.runtime?.claudeTeamLeads?.releaseLeader(ctx.agentTeamsLeaderHandle)
         ctx.agentTeamsLeaderHandle = null
       }
     },

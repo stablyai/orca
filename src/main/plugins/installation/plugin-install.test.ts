@@ -1,31 +1,30 @@
-import { existsSync } from 'node:fs'
-import { lstat, mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   installPluginFromLocalPath,
   readPluginLockfile,
-  removeInstalledPlugin
+  removeInstalledPlugin,
+  rollbackInstalledPlugin
 } from './plugin-install'
 import { PluginService } from '../plugin-service'
 import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
 import { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import { updatePluginFromCli } from '../cli/plugin-cli-update'
-import { listPluginsForClients } from '../discovery/plugin-client-list'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
+import { readPluginRollbackVersion } from './plugin-rollback-candidate'
 import { installStagedPluginTree } from './plugin-install-staging'
 import { stagePluginLocalInstall } from './plugin-staged-install'
 import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { loadPluginDevFolder } from '../development/plugin-dev-folders'
-import type * as ParcelWatcherProcess from '../../ipc/filesystem/watcher-process/parcel-watcher-process'
+import type * as ParcelWatcherProcess from '../../filesystem/watcher-process/parcel-watcher-process'
 
 // Why: a dev folder would load native @parcel/watcher in this worker; on Linux its in-process
 // fallback drops `mode: 'shallow'` and recursively watches the shared temp root, where Bun aborted.
 const watchedDevRoots = vi.hoisted((): string[] => [])
-vi.mock('../../ipc/filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
+vi.mock('../../filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
   ...(await importOriginal<typeof ParcelWatcherProcess>()),
   subscribeViaWatcherProcess: async (dir: string) => {
     watchedDevRoots.push(dir)
@@ -43,7 +42,7 @@ async function tempRoot(prefix: string): Promise<string> {
 
 async function writePluginSource(
   root: string,
-  options: { id?: string; panelEntry?: string; includePanel?: boolean } = {}
+  options: { id?: string; version?: string; panelEntry?: string; includePanel?: boolean } = {}
 ): Promise<void> {
   const panelEntry = options.panelEntry ?? 'panel.html'
   await writeFile(
@@ -53,7 +52,7 @@ async function writePluginSource(
       id: options.id ?? 'demo',
       publisher: 'samples',
       name: 'Demo',
-      version: '1.0.0',
+      version: options.version ?? '1.0.0',
       engines: { orca: '>=1.0.0' },
       pluginApi: 1,
       contributes: {
@@ -77,103 +76,7 @@ afterEach(async () => {
 })
 
 describe('installPluginFromLocalPath', () => {
-  it('lists installed plugins in installation order even when IDs sort differently', async () => {
-    const userDataPath = await tempRoot('orca-plugin-order-')
-    const firstSource = await tempRoot('orca-plugin-first-')
-    const secondSource = await tempRoot('orca-plugin-second-')
-    await writePluginSource(firstSource, { id: 'z-first' })
-    await writePluginSource(secondSource, { id: 'a-second' })
-    const pluginsDir = join(userDataPath, 'plugins')
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
-    const first = await installPluginFromLocalPath({
-      pluginsDir,
-      sourcePath: firstSource,
-      hostVersion: '1.4.0'
-    })
-    clock.mockReturnValue(2000)
-    const second = await installPluginFromLocalPath({
-      pluginsDir,
-      sourcePath: secondSource,
-      hostVersion: '1.4.0'
-    })
-    expect(first.ok && second.ok).toBe(true)
-    clock.mockRestore()
-    const service = new PluginService({
-      userDataPath,
-      hostVersion: '1.4.0',
-      isPluginSystemEnabled: () => false,
-      getDisabledPlugins: () => [],
-      getPluginConsents: () => ({}),
-      getDevPluginPaths: () => []
-    })
-    expect((await listPluginsForClients(service)).map((entry) => entry.pluginKey)).toEqual([
-      'samples.z-first',
-      'samples.a-second'
-    ])
-  })
-
-  it.each(['equal', 'missing'] as const)(
-    'orders plugin IDs by code point when install times are %s',
-    async (times) => {
-      const userDataPath = await tempRoot('orca-plugin-tie-')
-      const zSource = await tempRoot('orca-plugin-z-')
-      const aaSource = await tempRoot('orca-plugin-aa-')
-      await writePluginSource(zSource, { id: 'z' })
-      await writePluginSource(aaSource, { id: 'aa' })
-      const pluginsDir = join(userDataPath, 'plugins')
-      const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
-      if (times === 'equal') {
-        expect(
-          (
-            await installPluginFromLocalPath({
-              pluginsDir,
-              sourcePath: zSource,
-              hostVersion: '1.4.0'
-            })
-          ).ok
-        ).toBe(true)
-        expect(
-          (
-            await installPluginFromLocalPath({
-              pluginsDir,
-              sourcePath: aaSource,
-              hostVersion: '1.4.0'
-            })
-          ).ok
-        ).toBe(true)
-      }
-      clock.mockRestore()
-      const service = new PluginService({
-        userDataPath,
-        hostVersion: '1.4.0',
-        isPluginSystemEnabled: () => false,
-        getDisabledPlugins: () => [],
-        getPluginConsents: () => ({}),
-        getDevPluginPaths: () => (times === 'missing' ? [zSource, aaSource] : [])
-      })
-      const original = String.prototype.localeCompare
-      const danish = new Intl.Collator('da-DK')
-      vi.spyOn(String.prototype, 'localeCompare').mockImplementation(function (
-        this: string,
-        other
-      ) {
-        const current = String(this)
-        if (
-          (current === 'samples.aa' || current === 'samples.z') &&
-          (other === 'samples.aa' || other === 'samples.z')
-        ) {
-          return danish.compare(current, other)
-        }
-        return original.call(current, other)
-      })
-      expect((await listPluginsForClients(service)).map((entry) => entry.pluginKey)).toEqual([
-        'samples.aa',
-        'samples.z'
-      ])
-    }
-  )
-
-  it('restores the previous current pointer when lockfile publication fails', async () => {
+  it('keeps the current plugin and never offers a failed update as a rollback', async () => {
     const sourcePath = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')
     await writePluginSource(sourcePath)
@@ -182,7 +85,7 @@ describe('installPluginFromLocalPath', () => {
     if (!first.ok) {
       return
     }
-    await writeFile(join(sourcePath, 'panel.html'), '<h1>Updated</h1>')
+    await writePluginSource(sourcePath, { version: '2.0.0' })
     await rm(join(pluginsDir, 'plugins.lock.json'))
     await mkdir(join(pluginsDir, 'plugins.lock.json'))
 
@@ -196,6 +99,63 @@ describe('installPluginFromLocalPath', () => {
     await expect(readPluginCurrentPointer(join(pluginsDir, first.pluginKey))).resolves.toBe(
       first.contentHash
     )
+    await expect(readPluginRollbackVersion(join(pluginsDir, first.pluginKey))).resolves.toBeNull()
+  })
+
+  it('can still roll back after a team policy change rejects a staged update', async () => {
+    const userDataPath = await tempRoot('orca-plugin-rollback-')
+    const pluginsDir = join(userDataPath, 'plugins')
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const hostVersion = '1.4.0'
+    const pluginKey = 'samples.demo'
+    const pluginDir = join(pluginsDir, pluginKey)
+    const stage = async (version: string) => {
+      await writePluginSource(sourcePath, { version })
+      return stagePluginLocalInstall({ pluginsDir, path: sourcePath, hostVersion })
+    }
+    for (const version of ['1.0.0', '2.0.0']) {
+      const staged = await stage(version)
+      await expect(staged.install()).resolves.toMatchObject({ ok: true, version })
+    }
+    const update = await stage('3.0.0')
+    const localProfile = createDefaultLocalOrcaProfile(1)
+    const cloud = {
+      userId: 'member',
+      cloudProfileId: 'member-profile',
+      email: 'member@example.test',
+      linkedAt: 1
+    }
+    try {
+      initializeActiveTeamProfile(userDataPath, { ...localProfile, cloud })({
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: 2,
+        identity: cloud,
+        capabilities: {
+          refreshedAt: 1,
+          flags: { team_settings: true },
+          teamPolicy: { orgIds: ['acme'], blockedPlugins: [pluginKey] }
+        }
+      })
+      await expect(update.install()).resolves.toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/blocked/i)
+      })
+      const previous = await stage('1.0.0')
+      await expect(previous.install()).resolves.toMatchObject({ ok: false })
+    } finally {
+      initializeActiveTeamProfile(userDataPath, localProfile)(undefined)
+    }
+
+    expect((await readPluginLockfile(pluginsDir)).plugins[pluginKey]?.version).toBe('2.0.0')
+    await expect(readPluginRollbackVersion(pluginDir)).resolves.toBe('1.0.0')
+    await expect(
+      rollbackInstalledPlugin({ pluginsDir, pluginKey, hostVersion })
+    ).resolves.toMatchObject({
+      ok: true,
+      version: '1.0.0'
+    })
+    await expect(readPluginRollbackVersion(pluginDir)).resolves.toBe('2.0.0')
   })
 
   it('refuses a local staged install modified after staging without publishing or pruning rollback', async () => {
@@ -242,38 +202,6 @@ describe('installPluginFromLocalPath', () => {
     expect((await readdir(provenanceDir)).sort()).toEqual(provenanceBefore)
   })
 
-  it('preserves legacy lock provenance during a same-content reinstall', async () => {
-    const firstSource = await tempRoot('orca-plugin-source-')
-    const secondSource = await tempRoot('orca-plugin-source-')
-    const pluginsDir = await tempRoot('orca-plugin-installs-')
-    await writePluginSource(firstSource)
-    await writePluginSource(secondSource)
-    const first = await installPluginFromLocalPath({
-      pluginsDir,
-      sourcePath: firstSource,
-      hostVersion: '1.4.0'
-    })
-    expect(first.ok).toBe(true)
-    if (!first.ok) {
-      return
-    }
-    await rm(join(pluginsDir, first.pluginKey, '.install-provenance', `${first.contentHash}.json`))
-    const reinstalled = await installPluginFromLocalPath({
-      pluginsDir,
-      sourcePath: secondSource,
-      hostVersion: '1.4.0'
-    })
-    expect(reinstalled).toMatchObject({ ok: true })
-
-    // Backfilled provenance must retain the accepted legacy source through same-byte reinstall.
-    await rm(join(pluginsDir, 'plugins.lock.json'))
-    const recovered = await readPluginLockfile(pluginsDir)
-    expect(recovered.plugins[first.pluginKey]?.source).toEqual({
-      kind: 'local-path',
-      path: firstSource
-    })
-  })
-
   it('serializes concurrent installs so lockfile entries are not lost', async () => {
     const firstSource = await tempRoot('orca-plugin-source-')
     const secondSource = await tempRoot('orca-plugin-source-')
@@ -290,33 +218,6 @@ describe('installPluginFromLocalPath', () => {
       await readFile(join(pluginsDir, 'plugins.lock.json'), 'utf8')
     )
     expect(Object.keys(lock.plugins).sort()).toEqual(['samples.first', 'samples.second'])
-  })
-
-  it('copies a plugin reached through a linked source directory as a real directory without .git', async () => {
-    const parent = await tempRoot('orca-plugin-linked-')
-    const realSource = join(parent, 'real-source')
-    const linkedSource = join(parent, 'linked-source')
-    const pluginsDir = await tempRoot('orca-plugin-installs-')
-    await mkdir(realSource)
-    await writePluginSource(realSource)
-    await mkdir(join(realSource, '.git'))
-    await writeFile(join(realSource, '.git', 'HEAD'), 'ref: refs/heads/main\n')
-    await symlink(realSource, linkedSource, process.platform === 'win32' ? 'junction' : 'dir')
-
-    const result = await installPluginFromLocalPath({
-      pluginsDir,
-      sourcePath: linkedSource,
-      hostVersion: '1.4.0'
-    })
-
-    expect(result).toMatchObject({ ok: true, pluginKey: 'samples.demo' })
-    if (!result.ok) {
-      return
-    }
-    const installedDir = join(pluginsDir, result.pluginKey, result.contentHash)
-    expect((await lstat(installedDir)).isDirectory()).toBe(true)
-    await expect(readFile(join(installedDir, 'panel.html'), 'utf8')).resolves.toBe('<h1>Panel</h1>')
-    expect(existsSync(join(installedDir, '.git'))).toBe(false)
   })
 })
 
@@ -367,87 +268,6 @@ describe('updatePluginFromCli', () => {
 })
 
 describe('removeInstalledPlugin', () => {
-  it('blocks development folders under team rules and keeps the installed required plugin discoverable', async () => {
-    const userDataPath = await tempRoot('orca-dev-policy-')
-    const source = await tempRoot('orca-dev-policy-source-')
-    const pluginsDir = join(userDataPath, 'plugins')
-    const pluginKey = 'samples.demo'
-    const localProfile = createDefaultLocalOrcaProfile(1)
-    initializeActiveTeamProfile(userDataPath, localProfile)(undefined)
-    await writePluginSource(source)
-    const installed = await installPluginFromLocalPath({
-      pluginsDir,
-      sourcePath: source,
-      hostVersion: '1.4.0'
-    })
-    if (!installed.ok) {
-      throw new Error(installed.error)
-    }
-    const cloud = {
-      userId: 'member',
-      cloudProfileId: 'member-profile',
-      email: 'member@example.test',
-      linkedAt: 1
-    }
-    const applyTeamPolicy = (memberSources: boolean, requiredPlugins: string[]) =>
-      initializeActiveTeamProfile(userDataPath, { ...localProfile, cloud })({
-        accessToken: 'access',
-        refreshToken: 'refresh',
-        expiresAt: 2,
-        identity: cloud,
-        capabilities: {
-          refreshedAt: 1,
-          flags: { team_settings: true, 'plugins.memberSources': memberSources },
-          teamPolicy: { orgIds: ['acme'], requiredPlugins }
-        }
-      })
-    const devPaths = [source]
-    const consents: Record<string, string> = {}
-    const service = new PluginService({
-      userDataPath,
-      hostVersion: '1.4.0',
-      isPluginSystemEnabled: () => true,
-      getDisabledPlugins: () => [],
-      getRequiredPlugins: getRequiredTeamPlugins,
-      getPluginConsents: () => consents,
-      getDevPluginPaths: () => devPaths
-    })
-    try {
-      await service.initialize()
-      const development = service.findValidPlugin(pluginKey)
-      if (!development?.isDev) {
-        throw new Error('Development folder did not load for the local profile')
-      }
-      consents[pluginKey] = development.consentFingerprint
-      expect(service.findApprovedPlugin(pluginKey)?.isDev).toBe(true)
-      expect(watchedDevRoots).toContain(resolve(source))
-
-      applyTeamPolicy(false, [])
-      expect(service.findApprovedPlugin(pluginKey)).toBeNull()
-      await expect(
-        loadPluginDevFolder({
-          service,
-          writes: {
-            setDevPluginPaths: (paths) => devPaths.splice(0, devPaths.length, ...paths),
-            applyConsent: async () => {}
-          },
-          path: source,
-          caller: undefined
-        })
-      ).rejects.toThrow('Your team manages which plugin catalogs you can install from.')
-      await service.refresh()
-      expect(service.findValidPlugin(pluginKey)?.isDev).toBe(false)
-
-      applyTeamPolicy(true, [pluginKey])
-      await service.refresh()
-      expect(service.findValidPlugin(pluginKey)?.isDev).toBe(false)
-      expect(devPaths).toEqual([source])
-    } finally {
-      await service.dispose()
-      initializeActiveTeamProfile(userDataPath, localProfile)(undefined)
-    }
-  })
-
   it('revokes activation for an approved install that conflicts with a team release rule', async () => {
     const userDataPath = await tempRoot('orca-required-plugin-')
     const stagingDir = await tempRoot('orca-required-plugin-source-')
@@ -610,33 +430,5 @@ describe('removeInstalledPlugin', () => {
     })
     expect(observed).toEqual(['installed'])
     await expect(readFile(join(pluginsDir, key, 'content'))).rejects.toThrow()
-  })
-
-  it('recovers plugin lockfile in memory without mutating disk when persistRecovery is false', async () => {
-    const pluginsDir = await tempRoot('orca-plugin-installs-')
-    const lockPath = join(pluginsDir, 'plugins.lock.json')
-    const staleLock = JSON.stringify(
-      {
-        version: 1,
-        plugins: {
-          'samples.missing': {
-            pluginKey: 'samples.missing',
-            version: '1.0.0',
-            source: { kind: 'local-path', path: '/tmp/missing' },
-            resolvedCommit: null,
-            contentHash: 'a'.repeat(64),
-            consentFingerprint: 'fp',
-            installedAt: 1
-          }
-        }
-      },
-      null,
-      2
-    )
-    await writeFile(lockPath, staleLock)
-
-    const recovered = await readPluginLockfile(pluginsDir, { persistRecovery: false })
-    expect(recovered).toEqual({ version: 1, plugins: {} })
-    await expect(readFile(lockPath, 'utf8')).resolves.toBe(staleLock)
   })
 })

@@ -27,7 +27,7 @@ export type NativeChatReadSessionArgs = {
   limit?: number
   /** Hook-authoritative path when session IDs no longer identify transcript filenames. */
   transcriptPath?: string
-  /** The user opened or paged this chat: may start its stopped WSL distro (E9). Absent never does. */
+  /** The user opened or paged this chat: may start its stopped WSL distro. Absent never does. */
   wakeWslDistro?: boolean
   /** Provider row cursor for an older page; absent reads the newest window. */
   beforeOffset?: number
@@ -60,7 +60,7 @@ export type NativeChatSubscribeArgs = {
   /** Authoritative transcript path from the agent hook (providerSession). */
   transcriptPath?: string
   limit?: number
-  /** The user opened this chat: may start its stopped WSL distro (E9). Absent never does. */
+  /** The user opened this chat: may start its stopped WSL distro. Absent never does. */
   wakeWslDistro?: boolean
 }
 
@@ -267,19 +267,6 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
   }
 }
 
-/** Test-only: drop all live and pending transcript subscriptions between runs. */
-export function clearNativeChatSubscriptions(): void {
-  const senderIds = new Set([
-    ...senderLifetimes.keys(),
-    ...liveSubscriptions.keys(),
-    ...pendingSubscriptions.keys()
-  ])
-  for (const senderId of senderIds) {
-    teardownAllForSender(senderId)
-  }
-  pendingSubscriptions.clear()
-}
-
 export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle('nativeChat:readSession', (_event, args: NativeChatReadSessionArgs) =>
     readSession(args)
@@ -299,12 +286,4 @@ export function handleNativeChatSubscribeEvent(
   args: NativeChatSubscribeArgs
 ): void {
   void handleSubscribe(event, args)
-}
-
-export function registerNativeChatHandlers(): void {
-  registerNativeChatHandleChannels(ipcMain)
-  ipcMain.on('nativeChat:subscribe', handleNativeChatSubscribeEvent)
-  ipcMain.on('nativeChat:unsubscribe', (event, args: { subscriptionId: string }) => {
-    teardownSubscription(event.sender.id, args.subscriptionId)
-  })
 }

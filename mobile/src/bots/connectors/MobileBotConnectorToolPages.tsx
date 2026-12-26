@@ -2,7 +2,7 @@
 // opens the new app's page once added, on its sign-in when it has one.
 import { useEffect, type ReactNode } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotAddToolPage } from '../tools/MobileBotAddToolPage'
 import { MobileBotEditToolPage } from '../tools/MobileBotEditToolPage'
 import { MobileBotToolPage } from '../tools/MobileBotToolPage'
