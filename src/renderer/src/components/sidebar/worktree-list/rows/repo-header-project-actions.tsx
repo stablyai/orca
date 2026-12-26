@@ -178,7 +178,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
   actions
 }: {
   repo: Repo
-  /** The checkout the header's icon comes from; settings and the icon editor open on it. */
+  /** The checkout the header's icon comes from; only Change Project Icon opens on it. */
   iconRepo?: Repo
   /** A header spanning hosts: every copy it shows, which Hide hides together. */
   hostRepos?: ReadonlyMap<string, Repo>

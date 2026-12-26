@@ -100,7 +100,7 @@ export function RepoHeaderProjectActionsMenuContent({
       onClick={stopRepoHeaderMenuEvent}
       onKeyDown={stopRepoHeaderMenuEvent}
     >
-      <DropdownMenuItem onSelect={() => actions.onOpenRepoSettings(iconRepo)}>
+      <DropdownMenuItem onSelect={() => actions.onOpenRepoSettings(repo)}>
         <SlidersHorizontal className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.2cdffbc728', 'Project Settings')}
       </DropdownMenuItem>

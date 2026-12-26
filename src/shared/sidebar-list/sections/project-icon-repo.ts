@@ -3,8 +3,11 @@ import type { Repo } from '../../repository/repo-types'
 import { getProjectGroupingForRepo, type ProjectGroupingIndex } from './project-section-grouping'
 
 // Detection only ever sets images, and a picked favicon or repo file is stored like a detected one.
-function hasPickedIcon({ repoIcon }: Repo): boolean {
-  return !!repoIcon && (repoIcon.type !== 'image' || repoIcon.source === 'upload')
+function iconRank({ repoIcon }: Repo): number {
+  if (!repoIcon) {
+    return 0
+  }
+  return repoIcon.type !== 'image' || repoIcon.source === 'upload' ? 2 : 1
 }
 
 /** The checkout whose icon a merged project header draws, filtered out or not (#47096); built in one pass on first call. */
@@ -22,7 +25,7 @@ export function createProjectIconRepoLookup(
       }
       const { key } = getProjectGroupingForRepo(repo.id, repoMap, projectIndex)
       const current = built.get(key)
-      if (!current || (!hasPickedIcon(current) && hasPickedIcon(repo))) {
+      if (!current || iconRank(repo) > iconRank(current)) {
         built.set(key, repo)
       }
     }
