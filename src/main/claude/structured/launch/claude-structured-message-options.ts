@@ -16,10 +16,10 @@ import {
   setClaudeAllowedPermissionMode
 } from '../permissions/claude-permission-mode-ladder'
 import { grantClaudeAttachmentFolders } from '../permissions/claude-attachment-folder-grant'
-import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
 import { backgroundClaudeWorkForSteer } from '../turns/claude-steer-background-work'
 import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
-import { dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
+import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispatch-content'
+import { claudeInputTarget, dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
 import {
   syncClaudeTurnBackgroundCompaction,
   type ClaudeDispatchDeps
@@ -50,7 +50,7 @@ import {
 
 const defaultLogger = createStructuredAgentSessionLogger()
 
-export async function applyClaudeMessageOptions(
+async function applyModelOptions(
   session: ClaudeSession,
   options: AgentSessionExecutionOptions,
   timeoutMs: number | undefined,
@@ -98,6 +98,14 @@ export async function applyClaudeMessageOptions(
     )
   }
   throwIfSignalAborted(signal)
+}
+
+async function applyMode(
+  session: ClaudeSession,
+  options: AgentSessionExecutionOptions,
+  timeoutMs: number | undefined,
+  signal?: AbortSignal
+) {
   await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), signal)
   if (options.interactionMode !== undefined) {
     if (options.interactionMode === 'plan') {
@@ -228,7 +236,7 @@ export async function dispatchClaudeMessage(
   const timeoutMs = typeof timeoutOrDeps === 'number' ? timeoutOrDeps : deps?.requestTimeoutMs
   const logger = loggerArg ?? deps?.logger ?? defaultLogger
   let ranOptions: Record<string, string> = {}
-  const outcome = await dispatchClaudeTurn(session, input, async () => {
+  const outcome = await dispatchClaudeTurn(session, input, async (readSkill) => {
     try {
       input.signal?.throwIfAborted()
       input.onInputPreparation?.()
@@ -245,18 +253,26 @@ export async function dispatchClaudeMessage(
       }
       // Input joining a running turn runs on the choices Claude already has;
       // new choices apply at the next new turn.
-      const freshTurn =
-        !session.translator?.openTurnHasInputWork &&
-        !session.translator?.commandTurnId &&
-        !claudeStartedUnechoedSend(session)
+      const target = claudeInputTarget(session)
+      const freshTurn = target === null
       const messageOptions = freshTurn ? input.executionOptions : undefined
       // Claude's refusal mode is no choice of the chat's, so any input moves it to the fallback.
+      if (messageOptions && !readSkill) {
+        await applyModelOptions(session, messageOptions, timeoutMs, input.signal)
+      }
       await (messageOptions !== undefined
-        ? applyClaudeMessageOptions(session, messageOptions, timeoutMs, input.signal)
+        ? applyMode(session, messageOptions, timeoutMs, input.signal)
         : // A steer too: no input goes out in a looser mode than the one picked.
           waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), input.signal).then(
             () => applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
           ))
+      if (readSkill) {
+        await readSkill(target)
+        if (messageOptions) {
+          await applyModelOptions(session, messageOptions, timeoutMs, input.signal)
+          await applyClaudeFullAccessFallback(session, timeoutMs, input.signal)
+        }
+      }
       if (freshTurn) {
         await syncClaudeTurnBackgroundCompaction({
           session,
@@ -283,6 +299,9 @@ export async function dispatchClaudeMessage(
       }
       return { steers }
     } catch (error) {
+      if (error instanceof ClaudeDispatchContentError) {
+        throw error
+      }
       neverThrowingStructuredAgentSessionLogger(logger).warn(
         'applying Claude message choices failed',
         {

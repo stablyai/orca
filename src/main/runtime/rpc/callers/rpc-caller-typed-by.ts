@@ -3,7 +3,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import type { DeviceSelfRpcContext, RpcContext } from '../core'
 import { isAgentRpcCaller, type RpcCallerIdentity } from './rpc-caller-identity'
-import type { RpcCallerScope } from './rpc-caller-scope'
+import { denyRpcMethodForCaller, type RpcCallerScope } from './rpc-caller-scope'
 import { isOwnersView, viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 
 /** Where a message was typed, from the transport alone; unknown callers stamp nothing. A paired
@@ -29,7 +29,7 @@ export function typedByOf(context: {
     return { by: 'host' }
   }
   if (caller?.kind === 'local-cli') {
-    return { by: 'agent' }
+    return { by: 'agent', mcpTools: true }
   }
   if (caller?.kind !== 'paired-device') {
     return undefined
@@ -42,21 +42,29 @@ export function typedByOf(context: {
   const hostAccountId = claim
     ? (context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null)
     : null
-  const own =
-    claim && hostAccountId ? { own: claim.id === hostAccountId } : viewer ? { own: true } : {}
+  // A device's account claim is not authority to spend the host's MCP credentials.
+  const scope = context.callerScope
+  const access = {
+    ...(claim && hostAccountId ? { own: claim.id === hostAccountId } : viewer ? { own: true } : {}),
+    ...(scope &&
+    scope.kind !== 'bot-share' &&
+    !denyRpcMethodForCaller(scope, 'agentSession.mcpAppCallTool', 'workspace', 'not-shared')
+      ? { mcpTools: true as const }
+      : {})
+  }
   // An agent's CLI over a device's pairing is still that device's: whom it acts for reads it.
   if (isAgentRpcCaller(caller)) {
-    return { by: 'agent', deviceId, ...own }
+    return { by: 'agent', deviceId, ...access }
   }
   if (!claim) {
-    return { by: 'device', deviceId, ...own }
+    return { by: 'device', deviceId, ...access }
   }
   return {
     by: 'device',
     deviceId,
     ...(claim.name ? { account: claim.name } : {}),
     accountId: claim.id,
-    ...own,
+    ...access,
     ...(claim.computer ? { computer: claim.computer } : {}),
     ...(claim.phone ? { phone: claim.phone } : {})
   }

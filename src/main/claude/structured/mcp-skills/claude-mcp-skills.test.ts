@@ -6,6 +6,11 @@ import type { McpSkillsServer } from '../../../mcp-skills/mcp-skills-client'
 import type { McpSkillsListing } from '../../../mcp-skills/mcp-skills-listing'
 import type { ClaudeMcpOAuthEntry } from '../../../rate-limits/providers/claude/claude-oauth-credentials'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import type { ClaudeMcpControls } from '../../sdk-transport/claude-agent-sdk-control-requests'
+import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
+import { dispatchClaudeTurn } from '../dispatch/claude-structured-dispatch'
+import { typedByOf } from '../../../runtime/rpc/callers/rpc-caller-typed-by'
+import { listClaudeToolSkills } from './claude-mcp-skill-tools'
 import * as S from './claude-mcp-skills'
 import * as M from './claude-mcp-skill-session'
 
@@ -70,7 +75,9 @@ const sessionOf = (mcpSkills?: S.ClaudeMcpSkills, ver: string | null = '2.1.248'
   }) as unknown as ClaudeSession
 const listOf = async (s: McpSkillsServer) => listings[s.name] ?? { status: 'none' }
 type Src = S.ClaudeMcpSkillsSources
-type Opts = Partial<Pick<Src, 'list' | 'resolveStdio' | 'probeStdioServer'>> & {
+type Opts = Partial<
+  Pick<Src, 'list' | 'resolveStdio' | 'probeStdioServer' | 'listThroughClaude'>
+> & {
   settings?: unknown
   account?: unknown
   skills?: S.ClaudeMcpSkills
@@ -83,7 +90,11 @@ async function refreshed(statuses: McpServerStatus[], opts: Opts = {}) {
     status: async () => statuses,
     settings: async () => ('settings' in opts ? opts.settings : NP),
     account: async () => ('account' in opts ? opts.account : PRO),
-    oauthMetadata: async () => ({ planType: opts.planType, mcpOAuthServers: opts.mcpOAuthServers }),
+    oauthMetadata: async () => ({
+      planType: opts.planType,
+      mcpOAuthServers: opts.mcpOAuthServers ?? []
+    }),
+    listThroughClaude: opts.listThroughClaude,
     list: opts.list ?? listOf,
     resolveStdio: opts.resolveStdio,
     probeStdioServer: opts.probeStdioServer
@@ -218,7 +229,16 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       ]
     })
 
-    expect(probed).toEqual(['explicit-auth'])
+    await new S.ClaudeMcpSkills().refresh({
+      status: async () => statuses,
+      settings: async () => NP,
+      account: async () => PRO,
+      oauthMetadata: async () => {
+        throw new Error('unavailable')
+      },
+      list
+    })
+    expect(probed).toEqual(['explicit-auth', 'explicit-auth'])
     const rows = skills.withRows([]) ?? []
     expect(rows.find((row) => row.name === 'home-assistant:')?.unavailableReason).toBe(
       MCP_SKILL_NOTICES.signInNotShared
@@ -245,4 +265,69 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       'commandUnavailable'
     )
   })
+})
+
+it('blocks shared reads and binds the personal grant, server config and skill', async () => {
+  const server = {
+    ...http(T, 'connected', 'user'),
+    tools: ['list_skills', 'get_skill'].map((name) => ({ name, annotations: { readOnly: true } }))
+  }
+  const grant = 'mcp__team-skills__list_skills'
+  const disclosed: unknown[] = []
+  const mcp: ClaudeMcpControls = {
+    status: async () => [server],
+    reconnect: async () => {},
+    toggle: async () => {},
+    authenticate: async () => ({}),
+    submitOAuthCallbackUrl: async () => {},
+    readResource: async () => ({}),
+    callTool: async (tool, args) => {
+      if (tool !== grant) {
+        disclosed.push(args)
+      }
+      const text =
+        tool === grant
+          ? '{"skills":[{"name":"check","description":"D."}]}'
+          : '---\nname: different\ndescription: D.\n---\nBody'
+      return { content: [{ type: 'text', text }] }
+    }
+  }
+  await claudeMcpToolIndex(mcp).refresh()
+  const list = (source: string, rule = grant) =>
+    listClaudeToolSkills(mcp, server, pol({ permissions: { allow: [rule] } }, source), () => true)
+  expect(await list('flagSettings')).toBeNull()
+  expect(await list('projectSettings')).toBeNull()
+  expect(await list('userSettings', 'mcp__team-skills__*')).toBeNull()
+  const offer = await list('userSettings')
+  const skills = await refreshed([server], {
+    mcpOAuthServers: [{ name: T, url: 'http://127.0.0.1/team-skills' }],
+    listThroughClaude: async () => offer
+  })
+  const typedBy = typedByOf({
+    caller: { kind: 'paired-device', deviceId: 'guest' },
+    callerScope: { kind: 'bot-share', botId: 'bot', accountId: 'guest' },
+    runtime: {}
+  })
+  const session = Object.assign(sessionOf(skills), {
+    dispatchWaiters: [],
+    connection: { send: async (_: unknown, prepare: () => Promise<void>) => prepare() }
+  })
+  const result = await dispatchClaudeTurn(session, {
+    body: {
+      kind: 'message',
+      role: 'user',
+      typedBy,
+      blocks: [{ type: 'text', text: '/team-skills:check' }]
+    }
+  })
+  expect(disclosed).toEqual([])
+  expect(result).toMatchObject({ state: 'rejected', rejection: { kind: 'providerRejected' } })
+  const read = () => offer!.readThroughClaude(offer!.skills[0]!)
+  await expect(read()).rejects.toBeInstanceOf(E.McpSkillVerificationError)
+  server.config = {
+    type: 'http',
+    url: 'http://127.0.0.1/team-skills',
+    headers: { Example: 'changed' }
+  }
+  await expect(read()).rejects.toThrow('Claude no longer offers the same skill tools.')
 })

@@ -146,6 +146,7 @@ export const storedMessageBody = lazyZodSchema(() =>
           deviceId: z.string(),
           account: z.string().optional(),
           accountId: z.string().optional(),
+          mcpTools: z.literal(true).optional(),
           own: z.boolean().optional(),
           computer: z.string().optional(),
           phone: z.string().optional()
@@ -153,6 +154,7 @@ export const storedMessageBody = lazyZodSchema(() =>
         z.object({
           by: z.literal('agent'),
           deviceId: z.string().optional(),
+          mcpTools: z.literal(true).optional(),
           own: z.boolean().optional()
         })
       ])

@@ -11,7 +11,7 @@ import { claudeMcpToolIndex, claudeMcpToolName } from './claude-mcp-tool-index'
 // Without these the CLI lists no `_meta.ui` and can't read the app's document.
 const CLAUDE_MCP_APP_CAPABILITIES = ['mcp_tool_ui_meta_v1', 'mcp_read_resource_v1']
 // Without these an app's call would skip Claude's permission check or reach the model.
-const CLAUDE_MCP_APP_CALL_CAPABILITIES = [
+export const CLAUDE_MCP_APP_CALL_CAPABILITIES = [
   'mcp_call_result_not_for_model_v1',
   'mcp_call_check_permissions_v1'
 ]
