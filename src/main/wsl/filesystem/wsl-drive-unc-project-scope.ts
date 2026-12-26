@@ -3,6 +3,7 @@
  * the mover refuses: each is converted in place to the same folder's drive path (`C:\x`) on this
  * computer. This is the scope and the path map; nothing here writes.
  */
+import { posix } from 'node:path'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -12,7 +13,11 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+import {
+  toWindowsWslUncPath,
+  wslUncDrivePathToWindows,
+  wslUncPathToLinux
+} from '../../../shared/file-access/wsl-paths'
 
 import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
@@ -90,6 +95,19 @@ export function collectWslDriveUncScope(
   for (const repo of state.repos) {
     const target = wslUncDrivePathToWindows(repo.path, distro)
     if (!target) {
+      // Keep an unconvertible `/mnt/<drive>` repo (e.g. `..` climbing above the mount) in
+      // `refused` so overlap checks still protect any separate mappable roots it owns.
+      const linux = wslUncPathToLinux(repo.path, distro)
+      if (linux && /^\/mnt\/[a-zA-Z](\/.*)?$/.test(linux)) {
+        scope.refused.push({
+          kind: 'repo',
+          id: repo.id,
+          reason:
+            getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID
+              ? 'not-local'
+              : 'not-windows-drive-mount'
+        })
+      }
       continue
     }
     const key = normalizeRuntimePathForComparison(target)
@@ -296,10 +314,24 @@ export function wslDriveUncRefusedSplitBy(
 }
 
 function driveRoots(paths: readonly string[], distro: string): string[] {
-  return paths.flatMap((path) => {
-    const drive = wslUncDrivePathToWindows(path, distro)
-    return drive ? [normalizeRuntimePathForComparison(drive)] : []
-  })
+  const roots = new Set<string>()
+  for (const path of paths) {
+    // Keep both raw and dot-resolved forms so overlap checks catch the unnormalized spelling
+    // (`/mnt/d/a/../b` vs `/mnt/d/a`) and the resolved spelling (`/mnt/d/b`, `/mnt/c/../c/project`).
+    const raw = wslUncDrivePathToWindows(path, distro)
+    if (raw) {
+      roots.add(normalizeRuntimePathForComparison(raw))
+    }
+    const linux = wslUncPathToLinux(path, distro)
+    if (linux) {
+      const normalized = posix.normalize(linux)
+      const drive = wslUncDrivePathToWindows(toWindowsWslUncPath(normalized, distro), distro)
+      if (drive) {
+        roots.add(normalizeRuntimePathForComparison(drive))
+      }
+    }
+  }
+  return [...roots]
 }
 
 function nests(left: string, right: string): boolean {
