@@ -228,6 +228,7 @@ export function resolveWorkspaceTextAgent(
   disabledTuiAgents?: Iterable<unknown> | null
 ): TuiAgent | null {
   return isTuiAgent(agent) &&
+    agent !== 'polytoken' &&
     isTuiAgentEnabled(agent, disabledTuiAgents) &&
     getCommitMessageAgentSpec(agent) &&
     !isNamingOnlyTextAgent(agent)

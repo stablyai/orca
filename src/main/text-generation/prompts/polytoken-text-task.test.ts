@@ -8,14 +8,24 @@ import { stageLocalPromptFiles, prepareWslPrompt } from './source-control-prompt
 
 it('requires an explicit Polytoken text provider before forwarding staged changes', () => {
   const sourceControlAi = getDefaultSourceControlAiSettings()
-  const resolve = () =>
+  const resolve = (opts?: { defaultTuiAgent?: 'polytoken' | 'codex'; workspaceAgent?: string }) =>
     resolveSourceControlAiForOperation({
       operation: 'commitMessage',
-      settings: { defaultTuiAgent: 'polytoken', sourceControlAi }
+      workspaceAgent: opts?.workspaceAgent,
+      settings: { defaultTuiAgent: opts?.defaultTuiAgent ?? 'polytoken', sourceControlAi }
     })
   expect(resolve().ok).toBe(false)
+  expect(resolve({ workspaceAgent: 'polytoken' }).ok).toBe(false)
+  expect(resolve({ workspaceAgent: 'claude' }).ok).toBe(false)
+  expect(resolve({ defaultTuiAgent: 'codex', workspaceAgent: 'polytoken' })).toMatchObject({
+    ok: true,
+    value: { params: { agentId: 'codex' } }
+  })
   sourceControlAi.agentId = 'polytoken'
-  expect(resolve()).toMatchObject({ ok: true, value: { params: { agentId: 'polytoken' } } })
+  expect(resolve({ workspaceAgent: 'polytoken' })).toMatchObject({
+    ok: true,
+    value: { params: { agentId: 'polytoken' } }
+  })
 })
 
 it('pins a task-local Polytoken facet instead of letting a recipe grant tools', () => {
