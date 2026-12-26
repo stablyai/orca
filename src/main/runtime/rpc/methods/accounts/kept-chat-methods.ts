@@ -171,6 +171,7 @@ export const KEPT_CHAT_METHODS = [
   defineMethod({
     name: 'accounts.keptChat',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: KeptChatParams,
     handler: async ({ sessionId, messageId }, ctx): Promise<KeptChatAccount | null> => {
       requirePerson(ctx)
@@ -214,11 +215,14 @@ export const KEPT_CHAT_METHODS = [
   defineMethod({
     name: 'accounts.useAccount',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: UseAccountParams,
     handler: async (params, ctx) => {
       requirePerson(ctx)
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
-      const spent = ctx.runtime.getAutomaticSwitchRuntime().adapters.get('claude')?.targetHold
+      const spent = ctx.runtime.parts.usageLimits
+        .getAutomaticSwitchRuntime()
+        .adapters.get('claude')?.targetHold
       await sendKeptMessages(host, {
         ...params,
         caller: structuredSendCallerFor(ctx),

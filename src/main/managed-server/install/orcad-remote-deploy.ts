@@ -105,7 +105,7 @@ export async function deployOrcad(
   const target =
     input.target ??
     (input.localOrcadDir
-      ? readOrcadBundleTarget(input.localOrcadDir)
+      ? await readOrcadBundleTarget(input.localOrcadDir)
       : await resolveOrcadRuntimeTarget(input))
   const runtimeCacheRoot =
     input.runtimeCacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')

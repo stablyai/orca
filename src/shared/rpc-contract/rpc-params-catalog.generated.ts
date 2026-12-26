@@ -508,6 +508,7 @@ import {
   PermissionsParams,
   ReadCaptureParams,
   RotateParams,
+  ScreenshotParams,
   ShutdownParams,
   TapParams,
   TypeParams
@@ -1922,7 +1923,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.readCapture': ReadCaptureParams,
   'emulator.repairInput': EmulatorRepairInputParams,
   'emulator.rotate': RotateParams,
-  'emulator.screenshot': AxParams,
+  'emulator.screenshot': ScreenshotParams,
   'emulator.shutdown': ShutdownParams,
   'emulator.syncKeyboardLayout': ListParams,
   'emulator.tap': TapParams,
