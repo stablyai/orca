@@ -9,11 +9,8 @@ import {
   getUsageHeadlineSection,
   type UsageSection
 } from './usage-headline-sections'
-import {
-  formatLocalizedResetDuration,
-  formatResetsInCaption,
-  validResetAt
-} from './usage-reset-caption'
+import { formatResetsInCaption, formatShortReset, validResetAt } from './usage-reset-caption'
+import { useUsageResetDisplay } from './use-usage-reset-display'
 import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
@@ -61,6 +58,7 @@ export function UsageRosterRowSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const resetDisplay = useUsageResetDisplay()
   const headline = getUsageHeadlineSection(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
   if (!headline && (p.prepaidBalance || showSpend)) {
@@ -115,7 +113,7 @@ export function UsageRosterRowSummary({
   const resetLabel =
     resetsAt === null
       ? null
-      : (formatLocalizedResetDuration(resetsAt, now, intlLocale) ??
+      : (formatShortReset(resetsAt, now, intlLocale, resetDisplay) ??
         (period > 0 ? formatWindowLabel(period) : null))
   return (
     <span className="ml-auto flex shrink-0 items-center gap-2">
@@ -139,7 +137,9 @@ export function UsageRosterRowSummary({
       ) : resetLabel ? (
         <span
           data-usage-reset
-          aria-label={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
+          aria-label={
+            formatResetsInCaption(resetsAt, now, intlLocale, t, resetDisplay) ?? undefined
+          }
           className="text-2xs text-muted-foreground @max-[340px]:hidden"
         >
           {resetLabel}

@@ -25,6 +25,7 @@ import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
+import { useUsageResetDisplay } from './use-usage-reset-display'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
@@ -63,6 +64,7 @@ export function UsageRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const resetDisplay = useUsageResetDisplay()
   const sections = usedSections(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
   const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend
@@ -72,7 +74,9 @@ export function UsageRow({
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && !isCompact
   const blocked = showDetails ? getBlockedUsageWindows(p) : null
-  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t, blocked) : null
+  const soonestReset = showDetails
+    ? soonestResetLabel(sections, now, intlLocale, t, resetDisplay, blocked)
+    : null
   const poolContext = showDetails
     ? {
         poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),

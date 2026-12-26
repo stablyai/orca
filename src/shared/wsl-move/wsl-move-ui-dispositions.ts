@@ -147,6 +147,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'statusBarItems',
   'statusBarVisible',
   'usagePercentageDisplay',
+  'usageResetDisplay',
   'statusBarUsageMode',
   'usageMachine',
   'statusBarUsageFormat',
