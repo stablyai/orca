@@ -28825,6 +28825,7 @@
     },
     "codex": {
       "signInAgain": "Sign in again",
+      "signInFolder": "Sign-in folder",
       "usageSignInLabel": "Signed out",
       "usageSignInMessage": "Sign in to see usage.",
       "usageSignInSettingsMessage": "Open Settings → Accounts to sign in."

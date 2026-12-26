@@ -80,6 +80,11 @@ function model(
     activeCodexAccountId: 'work',
     codexAccountUsage: signInStale ? new Map() : seededUsage,
     codexAccounts: { accounts, activeAccountId: 'work' },
+    codexConfigSync: {
+      state: 'synced',
+      reason: null,
+      systemConfigPath: '/Users/alex/.codex/config.toml'
+    },
     codexAction: 'idle',
     codexRateLimits: signInStale
       ? {
