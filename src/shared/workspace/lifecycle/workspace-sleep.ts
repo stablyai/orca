@@ -29,6 +29,8 @@ export type WorkspaceSleepRequest = {
   projectMovePauseId?: string
   /** Only the user's Sleep hides its chats; a project move pauses through the same sleep. */
   markChatsAsleep?: boolean
+  /** For one recipe VM only: allow lost contact with its terminal host, including that host's chats. Other hosts and answered refusals still block recovery. */
+  hostGone?: boolean
 }
 
 export type WorkspaceChatStopReceipt = {

@@ -19,6 +19,7 @@ import type {
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
+  blocksHostGoneRecovery,
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
 } from './remote-workspace-terminal-sleep'
@@ -27,6 +28,8 @@ import { teardownStops } from '../removal/owned-session-teardown-policy'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 
 export type WorkspaceSleepDeps = {
+  noteRequested: (worktreeId: string) => void
+  readVm: (worktreeId: string) => { id: string } | undefined
   /** The window follows: it hides the workspace's browsers and panes before any terminal stops. */
   notify: (notice: WorkspaceSleepNotice) => void
   sleepOwnTerminals: (worktreeId: string) => Promise<RuntimeWorktreeTerminalSleepResult>
@@ -41,7 +44,9 @@ export type WorkspaceSleepDeps = {
    *  outcome): a sleep stops what the woken server runs. */
   vmWakeSettled: (worktreeId: string) => Promise<void>
   /** Suspends the VM once its turn comes, unless `wanted` no longer holds by then. */
-  suspendVm: ((worktreeId: string, wanted: () => boolean) => Promise<void>) | null
+  suspendVm:
+    | ((worktreeId: string, wanted: () => boolean, expectedVmId?: string) => Promise<void>)
+    | null
   /** The wake records main keeps for this host's workspace, read after its terminals stopped. */
   ownRecords: (worktreeId: string) => SleepingAgentSessionRecord[]
   /** Starts watching for the workspace being reopened; the returned check says whether it was. */
@@ -66,12 +71,10 @@ const CHAT_STOP_TIMEOUT_MS = 120_000
 // A paired server that answered: a refusal carries its code, the rest name what it observed.
 const ANSWERED_ENVIRONMENT_FAILURES = new Set([
   'terminal_worktree_sleep_still_live',
-  'terminal_worktree_sleep_invalid_response'
+  'terminal_worktree_sleep_invalid_response',
+  'terminal_worktree_sleep_unverified',
+  'terminal_liveness_unavailable'
 ])
-
-function hasCode(error: unknown): boolean {
-  return error instanceof Error && 'code' in error
-}
 
 function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
   return host.kind === 'self'
@@ -79,12 +82,12 @@ function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
     : toRuntimeExecutionHostId(host.environmentId)
 }
 
-/** Only lost contact is unconfirmed; an answer, even a refusal, is a plain failure. */
+/** Local admission failures and remote refusals both block suspension. */
 function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean {
   if (host.kind === 'self') {
     return errorMessage(error) === 'terminal_liveness_unavailable'
   }
-  return !hasCode(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
+  return !blocksHostGoneRecovery(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
 }
 
 /** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
@@ -139,6 +142,7 @@ type ChatStops = {
   receipts: WorkspaceChatStopReceipt[]
   failed: boolean
   lostContact: boolean
+  unconfirmed: boolean
   moveRefusals: AgentSessionMovePauseRefusal[]
 }
 
@@ -146,6 +150,7 @@ const noChatStops = (): ChatStops => ({
   receipts: [],
   failed: false,
   lostContact: false,
+  unconfirmed: false,
   moveRefusals: []
 })
 
@@ -155,7 +160,8 @@ async function stopChats(
   target: WorkspaceSleepTarget,
   markAsleep: boolean,
   admit: WorkspaceChatStopAdmission | undefined,
-  projectMove: boolean
+  projectMove: boolean,
+  hostGone = false
 ): Promise<ChatStops> {
   const stops = noChatStops()
   await Promise.all(
@@ -171,13 +177,23 @@ async function stopChats(
                 markAsleep
               )
       } catch (error) {
+        const chatLostContact = host.kind === 'environment' && !blocksHostGoneRecovery(error)
+        if (
+          hostGone &&
+          chatLostContact &&
+          target.terminalHost.kind === 'environment' &&
+          host.environmentId === target.terminalHost.environmentId
+        ) {
+          stops.unconfirmed = true
+          return
+        }
         console.error('[workspace-sleep] native chat stop failed', {
           worktreeId: target.worktreeId,
           error
         })
         stops.failed = true
         // A paired server that never answered leaves the chats unconfirmed.
-        stops.lostContact ||= host.kind === 'environment' && !hasCode(error)
+        stops.lostContact ||= chatLostContact
         return
       }
       if (!isChatStopResult(result)) {
@@ -206,8 +222,10 @@ export async function sleepWorkspace(
   batch: { chatsSettled: () => void; batchChatsSettled: Promise<unknown> },
   reopened: () => boolean,
   projectMovePauseId?: string,
-  admit?: WorkspaceChatStopAdmission
+  admit?: WorkspaceChatStopAdmission,
+  recoveryVmId?: string
 ): Promise<WorkspaceSleepAttempt> {
+  const hostGone = recoveryVmId !== undefined
   const { worktreeId } = target
   const move = projectMovePauseId ? { projectMovePauseId } : {}
   await deps.vmWakeSettled(worktreeId)
@@ -215,6 +233,7 @@ export async function sleepWorkspace(
   let failure: string | undefined
   let vmSuspendFailure: string | undefined
   let unverifiable = false
+  let unconfirmedTerminals = false
   let stoppedPtyIds: string[] | null = null
   let chats = noChatStops()
   // A refused chat stays awake, so the workspace is not asleep and the window keeps it open.
@@ -225,47 +244,77 @@ export async function sleepWorkspace(
     try {
       stoppedPtyIds = await sleepTerminals(deps, target)
     } catch (error) {
-      failure = errorMessage(error)
-      unverifiable = terminalLostContact(target.terminalHost, error)
+      const terminalFailure = errorMessage(error)
+      const terminalLostContactFailure = terminalLostContact(target.terminalHost, error)
       stoppedPtyIds =
         error instanceof Error && 'stoppedPtyIds' in error && Array.isArray(error.stoppedPtyIds)
           ? error.stoppedPtyIds.filter((id): id is string => typeof id === 'string')
           : null
+      if (hostGone && terminalLostContactFailure) {
+        unconfirmedTerminals = true
+      } else {
+        failure = terminalFailure
+        // An answered but unverified stop still needs a fresh owner observation.
+        // Seeing a live legacy PTY blocks VM recovery, not the queue hold.
+        unverifiable =
+          terminalLostContactFailure ||
+          (target.terminalHost.kind === 'environment' &&
+            error instanceof Error &&
+            !('code' in error) &&
+            (terminalFailure === 'terminal_worktree_sleep_legacy_unverified' ||
+              terminalFailure === 'terminal_worktree_sleep_unverified' ||
+              terminalFailure === 'terminal_liveness_unavailable'))
+      }
     }
     if (teardownStops('sleep', 'structured-chat')) {
-      chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
+      chats = await stopChats(
+        deps,
+        target,
+        markAsleep,
+        gate,
+        projectMovePauseId !== undefined,
+        hostGone
+      )
     }
   } finally {
     batch.chatsSettled()
   }
   // A VM may carry another workspace's host: the whole batch's chats settle before any suspends.
-  if (!failure && !refused && deps.suspendVm) {
+  const canSleep = failure === undefined && !refused && !(hostGone && chats.failed)
+  if (canSleep && deps.suspendVm) {
     await batch.batchChatsSettled
     try {
       // Reopened mid-sleep, even while the suspend waits its turn: it is the user's again, so
       // its VM keeps running.
-      await deps.suspendVm(worktreeId, () => !reopened())
+      await deps.suspendVm(worktreeId, () => !reopened(), recoveryVmId)
     } catch (error) {
       console.error('[workspace-sleep] host suspension failed', { worktreeId, error })
       vmSuspendFailure = errorMessage(error)
     }
   }
+  if (hostGone && reopened()) {
+    failure ??= 'workspace_reopened'
+  }
+  const slept = canSleep && !(hostGone && (vmSuspendFailure !== undefined || failure !== undefined))
   const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
   deps.notify({
     worktreeId,
     phase: 'ended',
-    slept: !failure && !refused,
+    slept,
     stoppedPtyIds,
     records,
     ...move
   })
   return {
     worktreeId,
-    ...(failure ? { failure } : {}),
-    ...(vmSuspendFailure ? { vmSuspendFailure } : {}),
+    ...(failure !== undefined ? { failure } : {}),
+    ...(vmSuspendFailure !== undefined ? { vmSuspendFailure } : {}),
     chatFailed: chats.failed,
     ...(chats.moveRefusals.length > 0 ? { chatMoveRefusals: chats.moveRefusals } : {}),
     receipts: chats.receipts,
-    unverifiable: unverifiable || chats.lostContact
+    unverifiable:
+      unverifiable ||
+      chats.lostContact ||
+      ((unconfirmedTerminals || chats.unconfirmed) && !(slept && deps.suspendVm !== null))
   }
 }

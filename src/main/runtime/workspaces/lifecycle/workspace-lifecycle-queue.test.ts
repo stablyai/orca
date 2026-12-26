@@ -273,6 +273,134 @@ describe('WorkspaceLifecycleQueue', () => {
     expect(queue.pausedKeys().includes(KEY)).toBe(false)
   })
 
+  it('runs a bypassPause command past a paused queue and clears only a recovered sleep', async () => {
+    const { queue } = manualRetryQueue()
+    const log: string[] = []
+    await queue.submit(KEY, {
+      kind: 'sleep',
+      sleepScope: KEY,
+      run: async () => false,
+      outcome: () => 'unverifiable',
+      observe: () => new Promise<void>(() => {})
+    })
+    const waking = queue.submit(KEY, {
+      kind: 'wake',
+      run: async () => {
+        log.push('wake')
+        return 'woken'
+      }
+    })
+    await flush()
+    expect(log).toEqual([])
+    expect(queue.pausedKeys()).toEqual([KEY])
+
+    const recovered = await queue.submit(KEY, {
+      kind: 'sleep',
+      sleepScope: KEY,
+      bypassPause: true,
+      outcome: () => 'recovered',
+      run: async () => {
+        log.push('host-gone-sleep')
+        return true
+      }
+    })
+    expect(recovered).toBe(true)
+    expect(await waking).toBe('woken')
+    expect(log).toEqual(['host-gone-sleep', 'wake'])
+    expect(queue.pausedKeys()).toEqual([])
+  })
+
+  it('keeps a late-resolving command behind a queued bypassPause recovery while paused', async () => {
+    const { queue } = manualRetryQueue()
+    const log: string[] = []
+    await queue.submit(KEY, {
+      kind: 'sleep',
+      sleepScope: KEY,
+      run: async () => false,
+      outcome: () => 'unverifiable',
+      observe: () => new Promise<void>(() => {})
+    })
+    const lookup = deferred<string>()
+    const resolvedWake = queue.submitResolving(() => lookup.promise, {
+      kind: 'wake',
+      run: async () => {
+        log.push('late-wake')
+        return 'woken'
+      }
+    })
+    const bypass = queue.submit(KEY, {
+      kind: 'sleep',
+      sleepScope: KEY,
+      bypassPause: true,
+      outcome: () => 'recovered',
+      run: async () => {
+        log.push('bypass')
+        return 'slept'
+      }
+    })
+    lookup.resolve(KEY)
+    expect(await bypass).toBe('slept')
+    expect(await resolvedWake).toBe('woken')
+    expect(log).toEqual(['bypass', 'late-wake'])
+  })
+
+  it('promotes a recovery queued before the pause without running the queued wake first', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const log: string[] = []
+    const gate = deferred()
+    const sleep = gated(log, 'sleep', 'sleep', false, {
+      sleepScope: KEY,
+      outcome: () => 'unverifiable',
+      observe: () => gate.promise
+    })
+    const running = queue.submit(KEY, sleep.command)
+    const wake = queue.submit(KEY, { kind: 'wake', run: async () => log.push('wake') })
+    const recovery = queue.submit(KEY, {
+      kind: 'sleep',
+      sleepScope: KEY,
+      bypassPause: true,
+      run: async () => log.push('recover'),
+      outcome: () => 'recovered'
+    })
+    sleep.release()
+    await running
+    // An immediate owner reply makes both paths settle, so wrong ordering fails without a timeout.
+    gate.resolve()
+    await Promise.all([wake, recovery])
+    expect(log).toEqual(['start sleep', 'end sleep', 'recover', 'wake'])
+  })
+
+  it('keeps the original hold through a failed recovery, including during membership refresh', async () => {
+    const queue = new WorkspaceLifecycleQueue()
+    const observed = deferred()
+    const fresh = deferred()
+    const log: string[] = []
+    queue.setMembership((done) => {
+      observed.resolve()
+      void fresh.promise.then(done)
+    })
+    await queue.submit(KEY, {
+      kind: 'sleep',
+      sleepScope: KEY,
+      run: async () => false,
+      outcome: () => 'unverifiable',
+      observe: async () => {}
+    })
+    const wake = queue.submit(KEY, { kind: 'wake', run: async () => log.push('wake') })
+    await observed.promise
+    const recovery = queue.submit(KEY, {
+      kind: 'sleep',
+      sleepScope: KEY,
+      bypassPause: true,
+      run: async () => log.push('refused')
+    })
+    await recovery
+    expect(queue.pausedKeys()).toEqual([KEY])
+    fresh.resolve()
+    await wake
+    expect(log).toEqual(['refused', 'wake'])
+  })
+
   it('keeps a wake behind a pinned delete whose Git lookup is pending', async () => {
     const queue = new WorkspaceLifecycleQueue()
     const lookup = deferred()

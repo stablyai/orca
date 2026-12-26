@@ -142,7 +142,8 @@ export const WorktreeRunApprovedSetup = lazyZodSchema(() =>
 // Why optional: an older host strips the unknown field and marks its chats asleep as before.
 export const WorktreeSleepParams = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    markChatsAsleep: z.boolean().optional()
+    markChatsAsleep: z.boolean().optional(),
+    hostGone: z.boolean().optional()
   })
 )
 

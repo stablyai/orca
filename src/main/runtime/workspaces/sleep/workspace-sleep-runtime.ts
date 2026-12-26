@@ -19,11 +19,14 @@ import type {
   WorkspaceSleepRequest
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 import { sleepWorkspaces } from './workspace-sleep-batch'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
-import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
+import {
+  environmentCall,
+  EnvironmentRefusal,
+  type WorkspaceSleepPlatform
+} from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
@@ -61,24 +64,6 @@ export type WorkspaceSleepRuntime = {
   wakeWindowHibernatedAgents: (worktreeId: string) => void
 }
 
-/** The paired server's answer, as a call that throws its refusal with the code kept. */
-function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId: string) {
-  const call: RemoteWorkspaceCall = async (method, params, timeoutMs) => {
-    if (!platform) {
-      throw Object.assign(new Error('This host has no paired servers.'), {
-        code: 'runtime_environment_unavailable'
-      })
-    }
-    const response = await platform.callEnvironment(environmentId, method, params, timeoutMs)
-    if (response.ok) {
-      return response.result
-    }
-    // The code survives, so an older server's method_not_found takes the legacy sleep.
-    throw Object.assign(new Error(response.error.message), { code: response.error.code })
-  }
-  return call
-}
-
 /** A sleep that kept the workspace open, left a chat unconfirmed, or left its VM running. */
 function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
   // A delete that cancelled the sleep removed the workspace; nothing was kept open.
@@ -102,9 +87,6 @@ export class WorkspaceSleepCoordinator {
   constructor(private readonly runtime: WorkspaceSleepRuntime) {}
 
   sleep(request: LocalSleepRequest, admit?: WorkspaceChatStopAdmission) {
-    for (const { worktreeId } of request.targets) {
-      this.sleepRequests.noteRequested(worktreeId)
-    }
     return sleepWorkspaces(this.deps(request.workerRelease), this.queue(), request, admit)
   }
 
@@ -114,12 +96,13 @@ export class WorkspaceSleepCoordinator {
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
     worktreeId: string,
-    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean }
+    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean; hostGone?: boolean }
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
     const self = { kind: 'self' } as const
     const sleeping = this.sleep({
       targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }],
-      markChatsAsleep: opts.markChatsAsleep !== false
+      markChatsAsleep: opts.markChatsAsleep !== false,
+      ...(opts.hostGone ? { hostGone: true } : {})
     }).then((outcomes) => {
       // The phone cannot report sleep failures, so notify the desktop.
       for (const outcome of outcomes.filter(needsWindowToast)) {
@@ -239,7 +222,8 @@ export class WorkspaceSleepCoordinator {
   private queueVmSuspend(
     platform: WorkspaceSleepPlatform,
     worktreeId: string,
-    wanted: () => boolean
+    wanted: () => boolean,
+    expectedVmId?: string
   ): Promise<void> {
     const operation: VmOperation = { kind: 'suspend', suspending: false }
     return this.trackVmOperation(
@@ -248,7 +232,15 @@ export class WorkspaceSleepCoordinator {
       this.afterVmOperations(worktreeId, async () => {
         if (wanted()) {
           operation.suspending = true
-          await platform.suspendVm(worktreeId)
+          if (expectedVmId !== undefined) {
+            await platform.suspendVm(worktreeId, expectedVmId)
+            const current = platform.readVm?.(worktreeId)
+            if (current?.id !== expectedVmId || current.status !== 'suspended') {
+              throw new Error('workspace_vm_suspend_unconfirmed')
+            }
+          } else {
+            await platform.suspendVm(worktreeId)
+          }
         }
       })
     )
@@ -286,6 +278,8 @@ export class WorkspaceSleepCoordinator {
     const { runtime } = this
     const platform = runtime.workspaceSleepPlatform
     return {
+      noteRequested: (id) => this.sleepRequests.noteRequested(id),
+      readVm: (id) => platform?.readVm?.(id),
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
       sleepOwnTerminals: (id) => runtime.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
@@ -298,7 +292,7 @@ export class WorkspaceSleepCoordinator {
         return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count, projectMove)
       },
       suspendVm: platform
-        ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)
+        ? (worktreeId, wanted, vmId) => this.queueVmSuspend(platform, worktreeId, wanted, vmId)
         : null,
       vmWakeSettled: (worktreeId) =>
         pendingVmWake(this.pendingVmOperations.get(worktreeId) ?? []).catch(() => {}),
@@ -336,7 +330,7 @@ export class WorkspaceSleepCoordinator {
               try {
                 await call('terminal.list', { worktree: selector, limit: 1 }, 15_000)
               } catch (error) {
-                if (!(error instanceof Error && 'code' in error)) {
+                if (!(error instanceof EnvironmentRefusal)) {
                   throw error
                 }
               }

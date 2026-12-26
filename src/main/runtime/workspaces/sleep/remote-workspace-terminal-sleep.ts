@@ -1,5 +1,35 @@
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { EnvironmentRefusal } from './workspace-sleep-platform'
+
+const UNREACHABLE_REMOTE_ERROR_CODES: ReadonlySet<string> = new Set([
+  'remote_runtime_unavailable',
+  'runtime_timeout',
+  'runtime_unavailable',
+  'reconnecting',
+  'timeout',
+  'runtime_environment_unavailable',
+  'runtime_manually_disconnected'
+])
+
+// A retryable error can be a local queue or request limit. Only transport codes
+// can use the same lost-contact recovery as an uncoded disconnect.
+export function blocksHostGoneRecovery(error: unknown): boolean {
+  if (
+    error instanceof EnvironmentRefusal ||
+    (error instanceof Error && 'recoveryBlocked' in error && error.recoveryBlocked === true)
+  ) {
+    return true
+  }
+  if (!((error instanceof Error || isPlainRecord(error)) && 'code' in error)) {
+    return false
+  }
+  return (
+    typeof error.code === 'string' &&
+    error.code.length > 0 &&
+    !UNREACHABLE_REMOTE_ERROR_CODES.has(error.code)
+  )
+}
 
 /** One RPC to the paired server; rejects with the server's error `code` on a refusal. */
 export type RemoteWorkspaceCall = (
@@ -94,6 +124,8 @@ async function waitForLegacySleepConvergence(
   deadline: number
 ): Promise<void> {
   let lastFailure: unknown = null
+  // A later disconnect cannot erase an admission failure, refusal or evidence of a running PTY.
+  let recoveryBlocked = false
   for (let attempt = 0; attempt < LEGACY_SLEEP_VERIFY_ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
       const delayMs = Math.min(LEGACY_SLEEP_VERIFY_INTERVAL_MS, deadline - Date.now())
@@ -115,6 +147,7 @@ async function waitForLegacySleepConvergence(
         },
         listTimeoutMs
       )
+      recoveryBlocked = true
       const hasLiveTerminal = hasLiveListedTerminal(result)
       if (hasLiveTerminal === false) {
         return
@@ -127,10 +160,13 @@ async function waitForLegacySleepConvergence(
         lastFailure = new Error('terminal_list_invalid_response')
       }
     } catch (error) {
+      recoveryBlocked ||= blocksHostGoneRecovery(error)
       lastFailure = error
     }
   }
-  const error = new Error('terminal_worktree_sleep_legacy_unverified')
+  const error = Object.assign(new Error('terminal_worktree_sleep_legacy_unverified'), {
+    recoveryBlocked
+  })
   throw lastFailure ? Object.assign(error, { cause: lastFailure }) : error
 }
 

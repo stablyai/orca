@@ -1,6 +1,8 @@
 import type {
   WorkspaceSleepOutcome,
-  WorkspaceSleepRequest
+  WorkspaceSleepRequest,
+  WorkspaceSleepHost,
+  WorkspaceSleepTarget
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
@@ -42,6 +44,13 @@ async function submitWithinTurnWait(
   }
 }
 
+// The queue key alone doesn't identify all the chat owners in a sleep request.
+function sleepScope(target: WorkspaceSleepTarget) {
+  const key = (host: WorkspaceSleepHost) =>
+    host.kind === 'self' ? 'self' : `environment:${host.environmentId}`
+  return JSON.stringify([key(target.terminalHost), ...new Set(target.chatHosts.map(key).sort())])
+}
+
 /** Queue each workspace separately; cancelled/refused/paused targets must release the batch VM wait.
  *  With a lifecycle queue, each target takes its place before this returns, so a later wake or
  *  reopen of it stays later; a key still being looked up holds its place for a bounded wait. */
@@ -59,17 +68,35 @@ export async function sleepWorkspaces(
   const settled = targets.map(() => new Promise<void>((resolve) => releases.push(resolve)))
   const batchChatsSettled = Promise.all(settled)
   const load: { failure?: { error: unknown } } = {}
+  const hostGone = request.hostGone === true
+  if (
+    hostGone &&
+    (request.targets.length !== 1 || request.projectMovePauseId !== undefined || admit)
+  ) {
+    throw new Error('host_gone_requires_one_workspace')
+  }
+  const vmId = hostGone ? deps.readVm(targets[0].worktreeId)?.id : undefined
+  if (hostGone && (!vmId || !deps.suspendVm)) {
+    throw new Error('host_gone_requires_recipe_vm')
+  }
+  // Reject an invalid waiver before signalling any in-flight opens to settle asleep.
+  for (const target of targets) {
+    deps.noteRequested(target.worktreeId)
+  }
   const outcomes = await Promise.all(
     targets.map(async (target, index) => {
       const chatsSettled = releases[index]
       // From the request, not the run: an open while this sleep waits its turn still keeps the VM up.
       const reopened = deps.watchReopen(target.worktreeId)
-      if (queue.paused(target)) {
+      if (queue.paused(target) && !hostGone) {
         chatsSettled()
       }
       try {
         const command: LifecycleCommand<WorkspaceSleepAttempt> = {
           kind: 'sleep',
+          sleepScope:
+            request.projectMovePauseId === undefined && !admit ? sleepScope(target) : undefined,
+          bypassPause: hostGone,
           run: async () => {
             // Loaded on its turn, off startup; the queue already holds this sleep's place.
             const { sleepWorkspace } = await import('./workspace-sleep-execution').catch(
@@ -78,6 +105,9 @@ export async function sleepWorkspaces(
                 throw error
               }
             )
+            if (vmId && deps.readVm(target.worktreeId)?.id !== vmId) {
+              throw new Error('workspace_vm_changed')
+            }
             return sleepWorkspace(
               deps,
               target,
@@ -88,10 +118,22 @@ export async function sleepWorkspaces(
               },
               reopened,
               request.projectMovePauseId,
-              admit
+              admit,
+              vmId
             )
           },
-          outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
+          outcome: (attempt) => {
+            if (attempt.unverifiable) {
+              return 'unverifiable'
+            }
+            return hostGone &&
+              attempt.failure === undefined &&
+              !attempt.chatFailed &&
+              attempt.vmSuspendFailure === undefined &&
+              !reopened()
+              ? 'recovered'
+              : 'settled'
+          }
         }
         const submit = (queued: typeof command): Promise<WorkspaceSleepAttempt> =>
           queue.submit(target, queued)
