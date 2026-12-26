@@ -16,7 +16,7 @@ import { useStructuredChatTabPresentation } from '@/runtime/native-chat/naming/s
 import { readStructuredChatSessionNamingOnTabHost } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { forkSourceTooltipText } from '../../native-chat/fork/fork-marked-name-text'
 import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import {
