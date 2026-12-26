@@ -19,9 +19,20 @@ async function one(i: number) {
     runs++
     if (runs === 1) {
       child.stdout?.on('data', (c) => { raw += c })
+      if (mode === 'pid') {
+        // from the moment the guest names its pid: the gap before the running marker
+        let armed = false
+        child.stdout?.on('data', () => {
+          if (armed || !/ORCA-GUEST-HELPERS \d+/.test(raw)) return
+          armed = true
+          const go = () => { if (child.exitCode === null) { killedAt = Date.now() - t0; try { process.kill(child.pid!) } catch { killedAt = -1 } } }
+          const at = min + Math.floor(Math.random() * (max - min))
+          if (at <= 0) go(); else setTimeout(go, at)
+        })
+      }
       if (mode === 'kill') {
         const at = min + Math.floor(Math.random() * (max - min))
-        setTimeout(() => { if (child.exitCode === null) { killedAt = Date.now() - t0; process.kill(child.pid!) } }, at)
+        setTimeout(() => { if (child.exitCode === null) { killedAt = Date.now() - t0; try { process.kill(child.pid!) } catch { killedAt = -1 } } }, at)
       }
     }
     return child
