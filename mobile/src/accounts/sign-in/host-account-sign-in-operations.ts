@@ -3,6 +3,7 @@ import * as z from 'zod'
 import {
   HOST_ACCOUNT_SIGN_IN_FAILURE_COPY as FAILURE_EN,
   type HostAccountSignInFailureCode,
+  type KeptChatSignIn,
   type HostAccountSignInProvider
 } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
 import type { HostAccountSignInTransport } from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
@@ -110,12 +111,13 @@ export const HOST_ACCOUNT_SIGN_IN_CANCELLED: Record<HostAccountSignInProvider, s
 
 export function phoneHostAccountSignInTransport(
   client: RpcClient,
-  provider: HostAccountSignInProvider
+  provider: HostAccountSignInProvider,
+  kept?: KeptChatSignIn
 ): HostAccountSignInTransport<PhoneHostAccountSignInStatus> {
   const options = { timeoutMs: CALL_TIMEOUT_MS }
   return {
     start: (params) =>
-      answered(signInStart.request(client, params, options), signInStart.interpret),
+      answered(signInStart.request(client, kept ?? params, options), signInStart.interpret),
     wait: (params, timeoutMs) =>
       answered(signInWait.request(client, params, { timeoutMs }), signInWait.interpret),
     submitCode: (params) =>

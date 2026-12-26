@@ -1,3 +1,5 @@
+import { requireInstalledStructuredHost } from '../structured-sessions/creation/structured-agent-session-gate'
+import { keptSignInAccount } from '../structured-sessions/history/structured-agent-session-item'
 import { desktopSelection } from '../../../../providers/accounts/host-account-mutation-queue'
 import { manualSwitch } from '../../../agent-session/installation/manual-switch-offer'
 import { usageLimitedAgents } from '../../../agent-session/installation/manual-switch-limited-agents'
@@ -255,8 +257,20 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     name: 'accounts.hostSignInStart',
     ...notShared('accounts-admin'),
     params: HostAccountSignInStartParams,
-    handler: async ({ provider, accountId }, ctx) =>
-      hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, accountId)
+    handler: async (params, ctx) => {
+      const owner = signInOwner(ctx)
+      const flows = hostSignInFlows(ctx.runtime)
+      if (params.provider !== 'claude-kept') {
+        return flows.start(owner, params.provider, params.accountId)
+      }
+      const host = await requireInstalledStructuredHost(ctx, params.sessionId, true)
+      const item = await host.historyItem(params.sessionId, params.itemId)
+      const accountId = await keptSignInAccount(host, params, item)
+      if (!accountId) {
+        throw new Error('This chat no longer has a saved account to sign in.')
+      }
+      return flows.start(owner, 'claude', accountId)
+    }
   }),
   defineMethod({
     name: 'accounts.hostSignInWait',

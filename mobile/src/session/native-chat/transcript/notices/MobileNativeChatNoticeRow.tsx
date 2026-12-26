@@ -135,12 +135,15 @@ export function MobileNativeChatNoticeRow({
   const failureDetail = agentSessionFailureDetailText(failure)
   // A setup failure a later successful turn resolved reads as history: muted, with no action.
   const resolved =
-    isAgentSessionSetupFailureKind(failure?.kind) &&
+    (failure?.keptAccount === 'signed_out' || isAgentSessionSetupFailureKind(failure?.kind)) &&
     cardId !== undefined &&
     names.unresolvedFailureRows !== undefined &&
     !names.unresolvedFailureRows.has(cardId)
   const { signIn, shownText, detail, signedIn } = nativeChatNoticeSignIn({
-    failure: failure?.kind === 'notSignedIn' && !resolved ? failure : null,
+    failure:
+      (failure?.kind === 'notSignedIn' || failure?.keptAccount === 'signed_out') && !resolved
+        ? failure
+        : null,
     rowId: cardId,
     names,
     lineText,

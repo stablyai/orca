@@ -67,8 +67,10 @@ export function mobileNativeChatNoticeDrawsLine(
     return true
   }
   // These have a fix to press: Sign in, Continue, Switch account, Verify.
+  const failure = readWholeAgentSessionFailureFact(notice.failure)
   const card =
-    readWholeAgentSessionFailureFact(notice.failure)?.kind === 'notSignedIn' ||
+    failure?.kind === 'notSignedIn' ||
+    failure?.keptAccount === 'signed_out' ||
     notice.usageLimitTurnItemId !== undefined ||
     notice.orcaStop !== undefined ||
     notice.text === ANTIGRAVITY_VERIFICATION_REQUIRED

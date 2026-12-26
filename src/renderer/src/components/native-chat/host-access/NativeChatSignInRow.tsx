@@ -1,3 +1,16 @@
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import { useStructuredAgentSessionHostPlace } from '../pane/ownership/use-structured-agent-session-host-label'
+import { useState, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { HostAccountSignInPrompt } from '@/components/settings/accounts/sign-in/HostAccountSignInPrompt'
+import {
+  subscribeHostAccountSignIns,
+  keptSignInRunning,
+  signInKeptChat
+} from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
 import { AlertCircle, CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -88,6 +101,7 @@ export function NativeChatTranscriptSignInNotice({
   account,
   rowId,
   sent = false,
+  kept = false,
   fallback,
   details,
   className
@@ -98,6 +112,7 @@ export function NativeChatTranscriptSignInNotice({
   rowId?: string
   /** The row reports a message that wasn't sent; a start failure never sent one. */
   sent?: boolean
+  kept?: boolean
   /** Today's row, kept where this chat has no Sign in, since its sentence says how. */
   fallback: (resolved: boolean) => React.ReactNode
   /** The provider's own words, under the line. */
@@ -115,6 +130,22 @@ export function NativeChatTranscriptSignInNotice({
     settled,
     sent
   })
+  if (kept && !settled) {
+    if (!chatSetup?.keptRow || chatSetup.keptRow.itemId !== rowId) {
+      return fallback(false)
+    }
+    if (chatSetup.host?.kind === 'environment') {
+      return (
+        <RemoteKeptSignIn
+          key={rowId}
+          owner={chatSetup.host}
+          row={chatSetup.keptRow}
+          fallback={fallback}
+          details={details}
+        />
+      )
+    }
+  }
   const plain = settled || setup === undefined
   const view = plain
     ? null
@@ -149,6 +180,53 @@ export function NativeChatTranscriptSignInNotice({
           </p>
         </div>
       )}
+      {details}
+    </div>
+  )
+}
+
+function RemoteKeptSignIn({
+  owner,
+  row,
+  fallback,
+  details
+}: {
+  owner: Parameters<typeof signInKeptChat>[0]
+  row: { sessionId: string; itemId: string }
+  fallback: (resolved: boolean) => React.ReactNode
+  details: React.ReactNode
+}) {
+  const t = useTranslate()
+  const [signedIn, setSignedIn] = useState(false)
+  const kept = { provider: 'claude-kept' as const, ...row }
+  const signingIn = useSyncExternalStore(subscribeHostAccountSignIns, () =>
+    keptSignInRunning(owner, kept)
+  )
+  const supported = useRuntimeHostStatusViewSelector(owner.environmentId, (entry) =>
+    lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(
+      MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+    )
+  )
+  const hostLabel = useStructuredAgentSessionHostPlace(owner)
+  if (!supported && !signingIn) {
+    return fallback(false)
+  }
+  const agent = 'Claude'
+  const signIn = () => {
+    void signInKeptChat(owner, kept).then(
+      () => setSignedIn(true),
+      (error: unknown) => toast.error(errorMessage(error))
+    )
+  }
+  const setup = { host: owner, hostLabel, install: null, signIn: { signingIn, signedIn, signIn } }
+  const view = nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, setup }, t)
+  const sentence = nativeChatNotSignedInSentence(agent, t, setup)
+  return (
+    <div className="min-w-0 space-y-2">
+      {view ? <NativeChatSignInRow view={view} sentence={sentence} surface="transcript" /> : null}
+      {signingIn ? (
+        <HostAccountSignInPrompt owner={owner} provider="claude" hostLabel={hostLabel} />
+      ) : null}
       {details}
     </div>
   )

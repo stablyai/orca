@@ -1,3 +1,4 @@
+import { SessionId } from '../structured-agent-session/structured-agent-session-identifiers'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
@@ -195,11 +196,19 @@ export const FinishClaudeSignInParams = lazyZodSchema(() =>
 )
 
 export const HostAccountSignInStartParams = lazyZodSchema(() =>
-  z.object({
-    provider: z.enum(['claude', 'codex']),
-    /** Re-authenticates this saved account instead of adding one; send only to hosts with the reauth capability. */
-    accountId: z.string().min(1).max(128).optional()
-  })
+  z.union([
+    // An older host must reject this provider before it can mistake the request for Add.
+    z.strictObject({
+      provider: z.literal('claude-kept'),
+      sessionId: SessionId,
+      itemId: z.string().min(1).max(4096)
+    }),
+    z.object({
+      provider: z.enum(['claude', 'codex']),
+      /** Re-authenticates this saved account instead of adding one; send only to hosts with the reauth capability. */
+      accountId: z.string().min(1).max(128).optional()
+    })
+  ])
 )
 
 export const HostAccountSignInWaitParams = lazyZodSchema(() =>

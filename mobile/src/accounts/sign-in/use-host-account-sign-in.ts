@@ -4,7 +4,10 @@
 // phone is away on that page.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HostAccountSignInRun } from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
-import type { HostAccountSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
+import type {
+  HostAccountSignInProvider,
+  KeptChatSignIn
+} from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -17,6 +20,7 @@ export type HostAccountSignInTarget = {
   provider: HostAccountSignInProvider
   /** The saved account to sign in again; absent adds one. */
   accountId?: string
+  kept?: KeptChatSignIn
   /** The accounts already saved, so the one an Add made can be named. */
   knownAccountIds?: readonly string[]
   /** What asked for it (a chat notice row), handed back with its outcome. */
@@ -36,6 +40,9 @@ function signedInAccount(
   target: HostAccountSignInTarget,
   status: PhoneHostAccountSignInStatus
 ): SignedInAccount | null {
+  if (target.kept) {
+    return null
+  }
   const accounts = status[target.provider]?.accounts ?? []
   const known = new Set(target.knownAccountIds ?? [])
   return (
@@ -71,14 +78,17 @@ export function useHostAccountSignIn(
       // Try again joins the same flow on the host; a different sign-in replaces the one before it.
       if (
         previous &&
-        (previous.provider !== next.provider || previous.accountId !== next.accountId)
+        (previous.provider !== next.provider ||
+          previous.accountId !== next.accountId ||
+          next.kept?.itemId !== target?.kept?.itemId ||
+          next.kept?.sessionId !== target?.kept?.sessionId)
       ) {
         void previous.cancel().catch(() => undefined)
       }
       const run: Run = new HostAccountSignInRun(
         next.provider,
         next.accountId,
-        phoneHostAccountSignInTransport(client, next.provider),
+        phoneHostAccountSignInTransport(client, next.provider, next.kept),
         () => {
           if (runRef.current === run) {
             setView({ kind: 'running', status: run.status })
@@ -106,7 +116,7 @@ export function useHostAccountSignIn(
         }
       )
     },
-    [client]
+    [client, target?.kept]
   )
 
   /** Stops the sign-in on the computer and closes the sheet; the computer settles it on its own. */

@@ -142,5 +142,5 @@ export function useKeptSignIn(input: NativeChatHostSetupInput) {
     input.sessionId,
     kept && input.target.kind === 'local' ? latest.itemId : undefined
   )
-  return { kept, saved }
+  return { kept, saved, itemId: kept ? latest.itemId : undefined }
 }
