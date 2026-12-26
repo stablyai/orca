@@ -53,6 +53,7 @@ function createAccountRemovalLock() {
     async remove(
       dataRoot: string,
       accountId: string,
+      keepHistory: boolean,
       pendingSetup: Promise<unknown> | undefined,
       homesCache: { invalidateAccountHomes: () => void }
     ): Promise<void> {
@@ -61,7 +62,7 @@ function createAccountRemovalLock() {
         await previous?.catch(() => {})
         await pendingSetup?.catch(() => {})
         try {
-          await removeClaudeAccountFolder(dataRoot, accountId)
+          await removeClaudeAccountFolder(dataRoot, accountId, keepHistory)
         } finally {
           homesCache.invalidateAccountHomes()
         }
@@ -103,6 +104,7 @@ export class ClaudeProfileSetup {
     return this.removalLock.remove(
       this.args.dataRoot,
       accountId,
+      Boolean(this.router.savedAccount(accountId)),
       Promise.allSettled([pending, check && withTimeout(check, 60_000, undefined)]),
       this.homesCache
     )

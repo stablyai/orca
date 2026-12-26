@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process'
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
@@ -14,6 +16,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { ClaudeManagedAccount } from '../../shared/agent-accounts/managed-account-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { noteLocalWslTerminalSpawn } from '../ipc/pty/spawn/spawn-wsl-distro-notes'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
@@ -22,6 +25,7 @@ import { noteWslDistroMayHaveStopped } from '../wsl/discovery/wsl-background-dis
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
 import type { WslSpec } from '../wsl/execution/wsl-runner'
 import { pushWslOrcadHostAccountEnv } from '../wsl/orcad/wsl-orcad-host-account-push'
+import { ClaudeAccountService } from './service'
 import { ClaudeRuntimeAuthService } from './runtime-auth-service'
 
 /** `running` null: `wsl --list --running` fails. */
@@ -115,9 +119,11 @@ const openTerminal = (spawnStartedAt = performance.now()) =>
 function runInGuest(spec: WslSpec, stdin?: Promise<void>) {
   const { promise, resolve } = Promise.withResolvers<object>()
   const child = spawn('sh', ['-c', spec.script ?? '', 'sh', ...(spec.args ?? [])])
+  let stdout = ''
+  child.stdout.on('data', (chunk) => (stdout += chunk))
   let stderr = ''
   child.stderr.on('data', (chunk) => (stderr += chunk))
-  child.on('close', (code) => resolve({ code, stdout: '', stderr, timedOut: false }))
+  child.on('close', (code) => resolve({ code, stdout, stderr, timedOut: false }))
   void Promise.resolve(stdin).then(() => child.stdin.end(spec.input ?? ''))
   return promise
 }
@@ -268,15 +274,89 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     wsl.running = []
     await select('b')
     expect(pointer()).toBe(homeOf('a'))
+    const login = join(homeOf('a'), '.credentials.json')
+    mkdirSync(homeOf('a'), { recursive: true })
+    writeFileSync(login, 'login')
     let followed: string | null = null
     wsl.run.mockImplementation((spec: WslSpec) => {
-      if (spec.script?.startsWith('rm -rf')) {
+      if (existsSync(login)) {
         followed = pointer()
       }
       return runInGuest(spec)
     })
     await service.removeAccountFolder('a', target())
+    expect(existsSync(login)).toBe(false)
     expect(followed).toBe(homeOf('b'))
+  })
+
+  function removalService() {
+    const settings = getDefaultSettings(wsl.home)
+    settings.claudeManagedAccounts = [account('a'), account('b')]
+    return new ClaudeAccountService(
+      { getSettings: () => settings, updateSettings: (patch) => Object.assign(settings, patch) },
+      {
+        evictInactiveClaudeCache: vi.fn(),
+        refreshForClaudeAccountChange: async () => createEmptyRateLimitState()
+      },
+      service
+    )
+  }
+
+  it('drops the account when a running Claude recreates private files after deletion', async () => {
+    await select('b')
+    const home = homeOf('a')
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(home, '.credentials.json'), 'login')
+    symlinkSync(homeOf('b'), join(home, 'projects'))
+    // Recreate the files after each deletion, without depending on process scheduling.
+    wsl.run.mockImplementation((spec: WslSpec) => {
+      if (!spec.script || spec.args?.[0] !== join(profilesDir(), 'a')) {
+        return runInGuest(spec)
+      }
+      return runInGuest({
+        ...spec,
+        script: `writer_home="$1/home"
+rm() { command rm "$@"; mkdir -p "$writer_home/debug"; echo '{}' > "$writer_home/.claude.json"; }
+${spec.script}`
+      })
+    })
+    const result = await removalService().removeAccount('a')
+    expect(result.accounts.map(({ id }) => id)).toEqual(['b'])
+    expect(readdirSync(home).sort()).toEqual(['.claude.json', 'debug', 'projects'])
+  })
+
+  it.skipIf(process.getuid?.() === 0).each(['home', '.reauth-pending'])(
+    'keeps the account for retry when the login in %s cannot be deleted',
+    async (name) => {
+      await select('b')
+      const dir = join(profilesDir(), 'a', name)
+      mkdirSync(dir, { recursive: true })
+      const login = join(dir, '.credentials.json')
+      writeFileSync(login, 'login')
+      const accounts = removalService()
+      chmodSync(dir, 0o500)
+      try {
+        await expect(accounts.removeAccount('a')).rejects.toThrow('delete')
+        expect(existsSync(login)).toBe(true)
+        expect(accounts.listAccounts().accounts.map(({ id }) => id)).toEqual(['a', 'b'])
+      } finally {
+        chmodSync(dir, 0o700)
+      }
+      await accounts.removeAccount('a')
+      expect(existsSync(login)).toBe(false)
+    }
+  )
+
+  it('drops the account when the distro no longer starts despite a cached home', async () => {
+    await select('b')
+    wsl.run.mockResolvedValue({
+      code: -1,
+      stdout: 'WSL_E_DISTRO_NOT_FOUND',
+      stderr: '',
+      timedOut: false
+    })
+    const result = await removalService().removeAccount('a')
+    expect(result.accounts.map(({ id }) => id)).toEqual(['b'])
   })
 
   it('reaches the distro although its host is given the account at the same moment', async () => {
