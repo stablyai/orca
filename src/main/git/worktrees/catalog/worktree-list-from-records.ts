@@ -100,13 +100,22 @@ export async function mayWorktreeWorkStartDistro(
   repoPath: string,
   wslDistro?: string
 ): Promise<boolean> {
+  return (await distroWorktreeWorkMayStart(repoPath, wslDistro)) !== null
+}
+
+/** The distro such work would start; true for one that can't be named. */
+export async function distroWorktreeWorkMayStart(
+  repoPath: string,
+  wslDistro?: string
+): Promise<string | true | null> {
   if (process.platform !== 'win32' || wslDistro || wslGitDistroForPath(repoPath)) {
-    return false
+    return null
   }
   try {
     const directories = await readRecordDirectories(repoPath, {})
     const linked = await readLinkedRecords(directories ?? [])
-    return linked.some((record) => record.blockedIn)
+    const blocked = linked.flatMap(({ blockedIn }) => blockedIn ?? [])
+    return blocked.find((distro) => distro !== true) ?? blocked[0] ?? null
   } catch {
     return true
   }
