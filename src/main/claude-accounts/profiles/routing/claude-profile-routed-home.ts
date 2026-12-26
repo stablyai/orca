@@ -13,7 +13,12 @@ import { pinnedClaudeHomeAsync } from './claude-profile-pinned-launch'
 export async function claudeRoutedHomeAsync(
   router: Pick<
     ClaudeProfileRouter,
-    'selectedProfile' | 'savedAccount' | 'accountHome' | 'userConfigDir' | 'userHome'
+    | 'selectedProfile'
+    | 'savedAccount'
+    | 'savedAccounts'
+    | 'accountHome'
+    | 'userConfigDir'
+    | 'userHome'
   >,
   availability: 'checked' | 'identity' = 'checked',
   pinnedAccountId?: string | null

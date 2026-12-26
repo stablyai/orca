@@ -169,6 +169,17 @@ it('refuses a pinned account marked signed out until Orca signs it in again', as
   )
 })
 
+it('refuses a pinned account whose folder is signed in as another account', async () => {
+  await setUp(['personal'], 'fails')
+  await writeFile(
+    claudeStateFile(router.accountHome('work'), root),
+    JSON.stringify({ oauthAccount: { emailAddress: 'personal@example.test' } })
+  )
+  const refused = { reason: 'claudeBotAccountUnavailable' }
+  await expect(preparePinnedClaudeLaunch(router, 'work', 1)).rejects.toMatchObject(refused)
+  await expect(claudeRoutedHomeAsync(router, 'checked', 'work')).rejects.toMatchObject(refused)
+})
+
 it('refuses a pinned launch whose login goes while its folder refreshes', async () => {
   await setUp(['work', 'personal'], 'signsOutWork')
   // The wait ends when the refresh settles, which is after it signed work out; it never runs
