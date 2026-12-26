@@ -61,22 +61,22 @@ export function useNativeChatHistoryRetention({
       release.current = retainHistory?.() ?? null
     }
   }, [retainHistory, cancelTrim, transition])
-  /** Following again without the reader's own movement: loaded rows stay until their next return. */
-  const resumeLive = useCallback((): boolean => {
-    transition('live')
-    const selected = protectSelection()
-    const held = release.current
-    release.current = null
-    held?.()
-    return selected
-  }, [protectSelection, transition])
+  /** A turn toggle brought back the end: stop auto-loading, but hold loaded rows until the reader's own return or send. */
+  const resumeLive = useCallback(() => transition('live'), [transition])
   const returnToEnd = useCallback(
     (reason?: 'send') => {
       const current = intent.current
-      if (reason === 'send' && (current.sourceKey !== sourceKey || current.mode !== 'browsing')) {
+      const browsed = current.mode === 'browsing' || release.current !== null
+      if (reason === 'send' && (current.sourceKey !== sourceKey || !browsed)) {
         return
       }
-      const selected = resumeLive()
+      transition('live')
+      const selected = protectSelection()
+      const held = release.current
+      release.current = null
+      if (held) {
+        held()
+      }
       if (retainHistory || !selected) {
         trimHistory?.()
       }
@@ -84,7 +84,7 @@ export function useNativeChatHistoryRetention({
         deferTrim()
       }
     },
-    [retainHistory, trimHistory, resumeLive, deferTrim, sourceKey]
+    [retainHistory, trimHistory, protectSelection, deferTrim, sourceKey, transition]
   )
   return {
     leaveEnd,

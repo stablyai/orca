@@ -150,9 +150,10 @@ export function createReadOwner(
       }
       return
     }
-    // While shown, only trimHistory cuts rows, as in the terminal lane.
     if (isUnused()) {
       trimUnusedHistory(NATIVE_CHAT_INITIAL_LIMIT)
+    } else if (!getWorkingSnapshot().initialHistoryAutoLoad) {
+      trimUnusedHistory()
     }
   }
   owner = {
