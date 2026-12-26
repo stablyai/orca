@@ -167,8 +167,8 @@ it('keeps a recovered text when the server stream is replaced while its file is 
       [WS]: [{ ...record('a.txt'), dirtyDraftContent: 'typed', runtimeEnvironmentId: SERVER }]
     }
   })
-  stop = installServerLayoutFrames(useAppStore)
   recoverStrandedEditorDrafts()
+  stop = installServerLayoutFrames(useAppStore)
   server.connect(streams.openTo(SERVER))
   await vi.waitFor(() => expect(made).toHaveLength(1))
 
