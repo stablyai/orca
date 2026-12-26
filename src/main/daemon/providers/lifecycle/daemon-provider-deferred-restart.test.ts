@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { listLocalProcessesForExitProofFromRuntimeController } from '../../../ipc/pty/runtime/inventory-operations'
 import { planLegacyWorkerTerminalRecovery } from '../../../runtime/orchestration/terminal-authority/release/orchestration-legacy-worker-terminal-recovery'
+import { WorkerTerminalProcessExitProof } from '../../../runtime/orchestration/terminal-authority/release/worker-terminal-process-exit-proof'
 import { RuntimeLegacyWorkerTerminalRecoveryController } from '../../../runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-controller'
-import { LeafPtyAbsence } from '../../../runtime/terminal/input/leaf-pty-absence'
 import * as systemBoot from '../../../system/system-boot'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
@@ -411,7 +412,16 @@ it('keeps a worker whose daemon still runs while only older daemons are adopted'
     await client.request('createOrAttach', { sessionId: 'worker-pty', cols: 80, rows: 24 })
     await initDaemonPtyProvider(undefined, { onOnlyOlderDaemonsAdopted: () => {} })
     const provider = getDaemonProvider()!
-    const absence = new LeafPtyAbsence(() => provider)
+    const exitProof = new WorkerTerminalProcessExitProof({
+      getOrchestrationDb: () => null,
+      getController: () => ({
+        listLocalProcessesForExitProof: () =>
+          listLocalProcessesForExitProofFromRuntimeController(
+            { getLocalPtyProviderStartupPromise: () => undefined },
+            () => provider
+          )
+      })
+    })
     const unexpected = (): never => {
       throw new Error('Unexpected adoption')
     }
@@ -457,7 +467,7 @@ it('keeps a worker whose daemon still runs while only older daemons are adopted'
       reconcileMissing: () => true,
       notifyResolution: () => {},
       canRecoverPersistentLocalPtys,
-      isTerminalProvenAbsent: (candidate) => absence.isProvenAbsent(candidate.ptyId),
+      listLocalForExitProof: async () => exitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
       hasRequestedReleases: () => false,
       reconcileRequestedReleases: async () => {},
       reconcile: unexpected,

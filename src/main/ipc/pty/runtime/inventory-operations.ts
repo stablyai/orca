@@ -9,7 +9,10 @@ import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import { PTY_CONTROLLER_LIST_TIMEOUT_MS } from '../../../runtime/terminal/lifecycle/pty-controller-inventory-budget'
-import { getDaemonProvider } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  chatOnlyDaemonProtocols,
+  getDaemonProvider
+} from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import {
   getAllDaemonAdapters,
   inventoriesCurrentDaemon
@@ -148,7 +151,10 @@ async function mayUnlistedLocalDaemonOwnPtys(): Promise<boolean> {
     return false
   }
   try {
-    const asked = new Set(getAllDaemonAdapters(daemon).map((adapter) => adapter.protocolVersion))
+    const asked = new Set([
+      ...getAllDaemonAdapters(daemon).map((adapter) => adapter.protocolVersion),
+      ...chatOnlyDaemonProtocols()
+    ])
     // The path only: the daemon created the directory, and an exit proof must not touch it.
     return await mayUnaskedDaemonRunSessions(
       daemonRuntimeDirFor(getAppEnvironment().getPath('userData')),
