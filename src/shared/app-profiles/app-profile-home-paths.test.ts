@@ -85,7 +85,7 @@ const ALLOWED: Allowed[] = [
     file: 'src/main/ai-vault/scanners/opencode/reader-transport/opencode-wsl-runtime-preparation.ts',
     reason: WSL
   },
-  { file: 'src/main/antigravity/native-wsl-credentials.ts', reason: WSL },
+  { file: 'src/main/antigravity/credentials/native-wsl-credentials.ts', reason: WSL },
   { file: 'src/main/claude-accounts/profiles/wsl/claude-profile-wsl-router.ts', reason: WSL },
   { file: 'src/main/claude-accounts/runtime-auth-service.ts', reason: WSL },
   { file: 'src/main/codex/hooks/installation/codex-wsl-hook-install-plan.ts', reason: WSL },
@@ -104,11 +104,11 @@ const ALLOWED: Allowed[] = [
   { file: 'src/wsl-guest/plugins/overlays/claude-agent-view-plugin.ts', reason: WSL },
   { file: 'src/main/grok/grok-hook-remote-install.ts', reason: WSL },
   { file: 'src/main/copilot/copilot-remote-hook-install.ts', reason: WSL },
-  { file: 'src/main/antigravity/remote-hook-install.ts', reason: WSL },
+  { file: 'src/main/antigravity/hooks/remote-hook-install.ts', reason: WSL },
   { file: 'src/main/codex/hooks/installation/codex-hook-remote-install.ts', reason: WSL },
   { file: 'src/main/droid/hook-service.ts', line: 'remoteScriptPath', reason: WSL },
   { file: 'src/main/command-code/hook-service.ts', line: 'remoteScriptPath', reason: WSL },
-  { file: 'src/main/antigravity/hook-service.ts', line: 'const remote', reason: WSL },
+  { file: 'src/main/antigravity/hooks/hook-service.ts', line: 'const remote', reason: WSL },
   {
     file: 'src/main/codex-accounts/managed-homes/codex-config-mirror.ts',
     line: 'wslHome',
@@ -164,7 +164,7 @@ const ALLOWED: Allowed[] = [
     reason: ANTIGRAVITY
   },
   {
-    file: 'src/main/antigravity/agy-credential-presence.ts',
+    file: 'src/main/antigravity/login/agy-credential-presence.ts',
     line: 'antigravity-cli',
     reason: "read only: a stat of agy's token file; agy has no folder variable"
   },
@@ -173,12 +173,15 @@ const ALLOWED: Allowed[] = [
     line: 'antigravity-cli',
     reason: 'the files of the run that Orca started; agy has no folder variable, so it writes there'
   },
-  { file: 'src/main/antigravity/antigravity-chat-user-skills.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-host-acp.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-transcript-import.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/hook-service.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/native-credential-backend.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/native-windows-credentials.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/chat/antigravity-chat-user-skills.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/acp/antigravity-host-acp.ts', reason: ANTIGRAVITY },
+  {
+    file: 'src/main/antigravity/transcripts/antigravity-transcript-import.ts',
+    reason: ANTIGRAVITY
+  },
+  { file: 'src/main/antigravity/hooks/hook-service.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/credentials/native-credential-backend.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/credentials/native-windows-credentials.ts', reason: ANTIGRAVITY },
   {
     file: 'src/main/codex-accounts/account-management/service-test-harness.ts',
     reason: 'a test harness with its own fake home'
@@ -211,7 +214,7 @@ const ALLOWED: Allowed[] = [
     reason: 'the grok binary folder on PATH, not its config'
   },
   {
-    file: 'src/main/bots/bot-import-sources.ts',
+    file: 'src/main/bots/create/bot-import-sources.ts',
     line: "join(input.home, '.hermes')",
     reason: 'the line before reads HERMES_HOME'
   },
@@ -235,21 +238,21 @@ const ALLOWED: Allowed[] = [
     reason: 'a child env without CODEX_HOME runs Codex in the real home'
   },
   {
-    file: 'src/main/bots/bot-home.ts',
+    file: 'src/main/bots/workspaces/bot-home.ts',
     reason: "the bots folder in ~/.orca or in Orca's userData, chosen per setup"
   },
   {
-    file: 'src/main/antigravity/tui-state-settings.ts',
+    file: 'src/main/antigravity/hooks/tui-state-settings.ts',
     line: 'antigravity-cli',
     reason: ANTIGRAVITY
   },
   {
-    file: 'src/main/antigravity/tui-state-settings.ts',
+    file: 'src/main/antigravity/hooks/tui-state-settings.ts',
     line: '${home}/.orca/agent-hooks',
     reason: "a remote host's home, read on that host"
   },
   {
-    file: 'src/main/bots/profile-state-root.ts',
+    file: 'src/main/bots/core/profile-state-root.ts',
     reason: 'the headless default userData; an app profile passes its own userData'
   },
   {
