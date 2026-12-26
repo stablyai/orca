@@ -1318,7 +1318,7 @@
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
-      "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットは次のメッセージで更新されます。",
+      "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットとグループは次のメッセージで更新されます。",
       "permissions": "権限",
       "permissionsDescription": "新しいチャットと既存のホームチャットに適用されます。",
       "active": "アクティブ",

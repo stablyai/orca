@@ -2431,7 +2431,7 @@
       "fileChangedOnDisk": "{{file}} wurde auf dem Datenträger geändert.",
       "pictureCurrent": "Aktuelles Bild",
       "agent": "Agent",
-      "agentModelDescription": "Gilt für Bot-Chats und Automatisierungen. Bestehende Home-Chats werden mit der nächsten Nachricht aktualisiert.",
+      "agentModelDescription": "Gilt für Bot-Chats und Automatisierungen. Bestehende Home-Chats und Gruppen werden mit der nächsten Nachricht aktualisiert.",
       "permissions": "Berechtigungen",
       "permissionsDescription": "Gilt für neue Chats und bestehende Home-Chats.",
       "active": "Aktiv",

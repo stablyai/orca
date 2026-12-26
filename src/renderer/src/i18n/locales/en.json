@@ -2209,7 +2209,7 @@
       "fileChangedOnDisk": "{{file}} changed on disk.",
       "pictureCurrent": "Current picture",
       "agent": "Agent",
-      "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats update on the next message.",
+      "agentModelDescription": "Applies to bot chats and automations. Existing Home Chats and groups update on the next message.",
       "permissions": "Permissions",
       "permissionsDescription": "Applies to new chats and existing Home Chats.",
       "active": "Active",

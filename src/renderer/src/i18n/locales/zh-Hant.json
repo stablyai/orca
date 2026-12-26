@@ -2083,7 +2083,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁碟上變更。",
       "pictureCurrent": "目前的圖片",
       "agent": "代理程式",
-      "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天會在下一則訊息時更新。",
+      "agentModelDescription": "適用於 bot 聊天與自動化。現有主聊天和群組會在下一則訊息時更新。",
       "permissions": "權限",
       "permissionsDescription": "適用於新聊天與現有的主聊天。",
       "active": "使用中",

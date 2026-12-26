@@ -1383,7 +1383,7 @@
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
       "agent": "智能体",
-      "agentModelDescription": "适用于 bot 聊天和自动化。现有主聊天将在下一条消息时更新。",
+      "agentModelDescription": "适用于 bot 聊天和自动化。现有主聊天和群组将在下一条消息时更新。",
       "permissions": "权限",
       "permissionsDescription": "适用于新聊天和现有主聊天。",
       "active": "已启用",
