@@ -1,5 +1,6 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { useAppStore } from '../../../../store/index'
+import { getWorkspaceSpaceWorktreeRecord } from './workspace-space-decision-inputs'
 import type { WorkspaceSpaceGitStatus } from './workspace-space-decision-details'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
@@ -45,17 +46,16 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
       const identity = getWorkspaceSpaceWorktreeIdentity(worktree)
       const scanGeneration = analysis?.scannedAt ?? null
       const requestKey = `${String(scanGeneration)}:${identity}`
+      const { repos, worktreesByRepo } = useAppStore.getState()
+      const prior = gitStatusRequests.current.get(requestKey)
+      const cached = gitStatusByWorktreeIdentityRef.current.get(identity)
       if (
-        gitStatusScanGenerationRef.current === scanGeneration &&
-        gitStatusByWorktreeIdentityRef.current.has(identity)
+        (cached?.scanGeneration === scanGeneration && cached.changedFileCount !== null) ||
+        prior?.phase === 'pending' ||
+        (prior?.phase === 'failed' && !retryFailed)
       ) {
         return Promise.resolve()
       }
-      const request = gitStatusRequests.current.get(requestKey)
-      if (request === 'pending' || (request === 'failed' && !retryFailed)) {
-        return Promise.resolve()
-      }
-      const { repos } = useAppStore.getState()
       const hostId =
         worktree.executionHostId ?? (worktree.isRemote ? undefined : LOCAL_EXECUTION_HOST_ID)
       const owner =
@@ -64,21 +64,39 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
           hostId,
           repoId: worktree.repoId
         })
-      if (owner ? isFolderRepo(owner) : request === 'missing-owner') {
+      if (owner ? isFolderRepo(owner) : prior?.phase === 'missing-owner') {
         return Promise.resolve()
       }
+      const record = worktree.isMainWorktree
+        ? getWorkspaceSpaceWorktreeRecord(worktreesByRepo, worktree)
+        : undefined
+      const checkout = worktree.isMainWorktree
+        ? { worktree, branch: record?.branch, head: record?.head, instanceId: record?.instanceId }
+        : undefined
+      const request = { phase: 'pending' as const, checkout }
+      gitStatusRequests.current.set(requestKey, request)
       function saveStatus(status: WorkspaceSpaceGitStatus | null, error: string | null) {
-        if (gitStatusScanGenerationRef.current !== scanGeneration) {
+        if (
+          gitStatusScanGenerationRef.current !== scanGeneration ||
+          gitStatusRequests.current.get(requestKey) !== request
+        ) {
           return
         }
         if (status) {
-          gitStatusRequests.current.delete(requestKey)
+          if (checkout) {
+            gitStatusRequests.current.set(requestKey, { phase: 'ready', checkout })
+          } else {
+            gitStatusRequests.current.delete(requestKey)
+          }
           const nextStatus = new Map(gitStatusByWorktreeIdentityRef.current)
           nextStatus.set(identity, status)
           gitStatusByWorktreeIdentityRef.current = nextStatus
           setGitStatusByWorktreeIdentity(nextStatus)
         } else {
-          gitStatusRequests.current.set(requestKey, owner ? 'failed' : 'missing-owner')
+          gitStatusRequests.current.set(requestKey, {
+            phase: owner ? 'failed' : 'missing-owner',
+            checkout
+          })
         }
         setGitRefreshStateByWorktreeId((current) => ({
           ...current,
@@ -103,7 +121,6 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
         )
         return Promise.resolve()
       }
-      gitStatusRequests.current.set(requestKey, 'pending')
 
       setGitRefreshStateByWorktreeId((current) => ({
         ...current,
@@ -142,7 +159,10 @@ export function useWorkspaceSpaceGitRefreshAction(bindings: WorkspaceSpaceManage
           }
           saveStatus(
             {
-              branch: status.branch,
+              scanGeneration,
+              checkout,
+              head: status.head,
+              branch: status.branch ?? (status.head ? '' : undefined),
               upstreamStatus: status.upstreamStatus,
               didHitLimit: status.didHitLimit,
               changedFileCount: countChangedFiles(status.entries),

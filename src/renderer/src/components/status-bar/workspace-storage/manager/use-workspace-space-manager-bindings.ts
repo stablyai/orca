@@ -52,7 +52,15 @@ export function useWorkspaceSpaceManagerBindings() {
   >(() => new Map())
   const gitStatusScanGenerationRef = useRef<number | null>(analysis?.scannedAt ?? null)
   const gitStatusByWorktreeIdentityRef = useRef(gitStatusByWorktreeIdentity)
-  const gitStatusRequests = useRef(new Map<string, 'pending' | 'failed' | 'missing-owner'>())
+  const gitStatusRequests = useRef(
+    new Map<
+      string,
+      {
+        phase: 'pending' | 'ready' | 'failed' | 'missing-owner'
+        checkout?: WorkspaceSpaceGitStatus['checkout']
+      }
+    >()
+  )
 
   return {
     analysis,

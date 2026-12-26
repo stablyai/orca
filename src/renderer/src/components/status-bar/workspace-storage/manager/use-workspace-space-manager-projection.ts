@@ -1,3 +1,8 @@
+import {
+  matchesWorkspaceCheckout,
+  workspaceBranchOnly
+} from '../decisions/workspace-space-decision-details'
+import { getWorkspaceSpaceWorktreeRecord } from '../decisions/workspace-space-decision-inputs'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   filterWorkspaceSpaceRows,
@@ -17,7 +22,10 @@ import {
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { getWorkspaceSpaceProgressLabel } from '../workspace-space-format'
+import {
+  getWorkspaceSpaceBranchLabel,
+  getWorkspaceSpaceProgressLabel
+} from '../workspace-space-format'
 import type { useWorkspaceSpaceManagerBindings } from './use-workspace-space-manager-bindings'
 import type { useWorkspaceSpaceDecisionProjection } from '../decisions/use-workspace-space-decision-projection'
 import type { useWorkspaceSpaceGitRefreshAction } from '../decisions/use-workspace-space-git-refresh-action'
@@ -51,7 +59,7 @@ export function useWorkspaceSpaceManagerProjection(args: ProjectionArgs) {
     sortKey,
     treemapZoomWorktreeId
   } = args.bindings
-  const { decisionDetailsByWorktreeId, isWorktreeDeleting, sourceRows } = args.decision
+  const { decisionDetailsByWorktreeId, isWorktreeDeleting, displayRows: sourceRows } = args.decision
 
   const isWorktreeUnavailableForDelete = useCallback(
     (worktree: WorkspaceSpaceWorktree): boolean => {
@@ -78,7 +86,13 @@ export function useWorkspaceSpaceManagerProjection(args: ProjectionArgs) {
         filterWorkspaceSpaceRows(
           withWorkspaceSpaceVisitActivity(sourceRows, lastVisitedAtByWorktreeId),
           query,
-          onlyDeletable
+          onlyDeletable,
+          (row) => {
+            const branch = decisionDetailsByWorktreeId.get(
+              getWorkspaceSpaceWorktreeIdentity(row)
+            )?.inspectedBranch
+            return (branch ?? row.branch) || getWorkspaceSpaceBranchLabel(row, t, branch)
+          }
         ).filter(
           (row) =>
             !onlyDeletable ||
@@ -95,7 +109,8 @@ export function useWorkspaceSpaceManagerProjection(args: ProjectionArgs) {
       query,
       sortDirection,
       sortKey,
-      sourceRows
+      sourceRows,
+      t
     ]
   )
 
@@ -258,6 +273,59 @@ function useWorkspaceSpaceGitQueue({
     scanGeneration,
     setGitRefreshStateByWorktreeId,
     setGitStatusByWorktreeIdentity
+  ])
+
+  // Invalidate inspected primaries even if the checkout switches back before the next hover.
+  const { worktreesByRepo } = bindings
+  useEffect(() => {
+    const stale: string[] = []
+    let current: WorkspaceSpaceWorktree | undefined
+    const workers = gitWorkers.current
+    for (const [key, { checkout }] of gitStatusRequests.current) {
+      if (
+        !checkout ||
+        matchesWorkspaceCheckout(
+          checkout,
+          getWorkspaceSpaceWorktreeRecord(worktreesByRepo, checkout.worktree)
+        )
+      ) {
+        continue
+      }
+      gitStatusRequests.current.delete(key)
+      const identity = getWorkspaceSpaceWorktreeIdentity(checkout.worktree)
+      stale.push(identity)
+      if (workers.inspected === identity) {
+        current = checkout.worktree
+      }
+    }
+    if (stale.length === 0) {
+      return
+    }
+    const next = new Map(gitStatusByWorktreeIdentityRef.current)
+    for (const id of stale) {
+      const status = next.get(id)
+      if (status) {
+        next.set(id, workspaceBranchOnly(status))
+      }
+    }
+    gitStatusByWorktreeIdentityRef.current = next
+    setGitStatusByWorktreeIdentity(next)
+    setGitRefreshStateByWorktreeId((previous) => {
+      const filtered = { ...previous }
+      for (const id of stale) {
+        delete filtered[id]
+      }
+      return filtered
+    })
+    if (current) {
+      workers.inspect?.(current)
+    }
+  }, [
+    worktreesByRepo,
+    gitStatusRequests,
+    gitStatusByWorktreeIdentityRef,
+    setGitStatusByWorktreeIdentity,
+    setGitRefreshStateByWorktreeId
   ])
 
   // Filtering must not restart the queue, so its workers re-rank it when the filter changes.

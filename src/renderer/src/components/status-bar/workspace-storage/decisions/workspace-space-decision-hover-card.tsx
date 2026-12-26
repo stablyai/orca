@@ -143,7 +143,10 @@ export function WorkspaceDecisionHoverCard({
         <DecisionLine
           icon={<GitBranch />}
           label={t('auto.components.status.bar.WorkspaceSpaceManagerPanel.b9b4a3a25d', 'Branch')}
-          value={details.branchStatus ?? getWorkspaceSpaceBranchLabel(worktree, t)}
+          value={
+            details.branchStatus ??
+            getWorkspaceSpaceBranchLabel(worktree, t, details.inspectedBranch)
+          }
         />
         <DecisionLine
           icon={<GitPullRequest />}

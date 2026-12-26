@@ -147,7 +147,7 @@ export function WorkspaceSpaceWorktreeRow({
         ) : null}
         <BranchIcon className="size-3 shrink-0 text-muted-foreground" />
         <span className="max-w-24 shrink-0 truncate text-muted-foreground">
-          {getWorkspaceSpaceBranchLabel(worktree, t)}
+          {getWorkspaceSpaceBranchLabel(worktree, t, decisionDetails.inspectedBranch)}
         </span>
         {deleteError ? (
           <div className="flex min-w-0 items-center gap-1 text-destructive">
