@@ -16,7 +16,10 @@ import {
 import { loadWslMoveFence } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { assertWorkspaceAcceptsNewPty } from '../../../pty/host-env/spawn-cwd'
+import {
+  assertWorkspaceAcceptsNewPty,
+  type PtyStartAdmission
+} from '../../../pty/host-env/spawn-cwd'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { runPtySpawn } from './spawn-operation'
@@ -124,7 +127,7 @@ it('reattaches a live session at once while the move runs', async () => {
   let looks = 0
   const started = startTerminal(
     () => moveReaches('source-fenced'),
-    async () => {
+    async (): Promise<PtyStartAdmission> => {
       looks += 1
       if (looks > 1) {
         throw new Error('asked again, which would loop for ever')
