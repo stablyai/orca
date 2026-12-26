@@ -84,9 +84,9 @@ export function RemoteRuntimeRecoveryCard({
               <div className="mt-0.5 text-xs leading-5 text-muted-foreground">{body}</div>
             ) : null}
             {tailscaleHost ? (
-              <div className="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="shrink-0">{remoteRuntimeTailscaleHintLabel(t)}</span>
-                <code className="min-w-0 truncate rounded-sm bg-muted px-1.5 py-0.5 font-mono select-text">
+              <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground @sm:flex-nowrap">
+                <span className="min-w-0 @sm:shrink-0">{remoteRuntimeTailscaleHintLabel(t)}</span>
+                <code className="min-w-0 rounded-sm bg-muted px-1.5 py-0.5 font-mono break-all select-text @sm:truncate">
                   {tailscalePingCommand(tailscaleHost)}
                 </code>
               </div>
@@ -94,7 +94,11 @@ export function RemoteRuntimeRecoveryCard({
           </div>
         </div>
         {action ? (
-          <Button size="sm" onClick={action.onClick}>
+          <Button
+            size="sm"
+            className="h-auto min-h-8 whitespace-normal @sm:whitespace-nowrap"
+            onClick={action.onClick}
+          >
             {action.label}
           </Button>
         ) : null}
