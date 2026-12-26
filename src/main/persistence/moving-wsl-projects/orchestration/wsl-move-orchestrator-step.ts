@@ -43,7 +43,7 @@ import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
 import { releaseOldMovesForNewHost } from './wsl-move-orchestrator-new-host'
-import { userPresent } from './wsl-move-orchestrator-away'
+import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
 export type WslMoveOrchestratorStepContext = {
@@ -92,12 +92,14 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
  */
 /**
  * Why Orca's own step stopped short, to check again soon: the user was at the computer (`away`
- * names how present), or its re-check could not tell whether the distro runs (`unverified`).
+ * names how present), its re-check could not tell whether the distro runs (`unverified`), or the
+ * distro is stopped (`notRunning`): nothing reports a start from outside Orca.
  * `held`: a timer step that learned nothing (no host up), which leaves any re-check as it was.
  */
 export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
+  | { notRunning: true }
   | { held: true }
   | undefined
 
@@ -284,9 +286,7 @@ export async function runWslMoveOrchestratorStep(
     if (readiness !== 'ready' || changedUnder(record)) {
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined
-      return (
-        back ?? (awayRecheck && readiness === 'unverifiable' ? { unverified: true } : undefined)
-      )
+      return back ?? hostNotReady(readiness, own, awayRecheck)
     }
   }
   // A wake resuming the user's deferred Retry still starts their move.
