@@ -3,6 +3,7 @@ const QUOTED_TEXT_OR_COMMENT_LINE_RE =
   /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
 // A `#` that starts a word: not `$#`, `16#ff` or an escaped space; `#>` closes a PowerShell comment.
 const HASH_COMMENT_START_RE = /(?<=^|(?<!\\)(?:\\\\)*[\s;&|])#(?!>)/y
+const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
@@ -101,6 +102,12 @@ function stripHashComments(lines: string[]): string[] {
   return lines.map((line, index) => line.slice(0, commentStarts[index]))
 }
 
+/** Trims a line but keeps a blank escaped at its end, or the backslash would escape the joining `;`. */
+function trimPosixLine(line: string): string {
+  const trimmed = line.trim()
+  return ENDS_WITH_ESCAPE_RE.test(trimmed) ? line.trimStart().slice(0, trimmed.length + 1) : trimmed
+}
+
 /** Whether each line is only a `case` pattern, such as `a|b)`. */
 function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] {
   let expectsPattern = false
@@ -123,7 +130,7 @@ export function joinShellLines(
     .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) => (comment ? '' : match))
   const lines = (isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script)
     .split('\n')
-    .map((line) => line.trim())
+    .map((line) => (isPosixHost ? trimPosixLine(line) : line.trim()))
     .filter((line) => line.length > 0)
   const unquotedScript = script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, '')
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.

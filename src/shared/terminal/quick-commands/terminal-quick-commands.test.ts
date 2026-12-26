@@ -59,6 +59,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ],
     "echo $# ${#x} $((16#ff)) a#b \\ #c; echo 'a # b' \"$(echo \"c # d\")\" $'e\\' # f'; x=`date # now`; ls"
   ],
+  [
+    'escaped space before a trailing comment',
+    'linux',
+    ["printf '[%s]' hello\\  # note", 'echo b'],
+    "printf '[%s]' hello\\ ; echo b"
+  ],
   ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
   [
     'heading inside quotes',
