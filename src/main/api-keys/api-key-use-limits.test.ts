@@ -14,9 +14,9 @@ import type {
   ApiKeyAddInput,
   ApiKeyAgentAccess,
   ApiKeyAuditRecord
-} from '../../shared/api-keys/api-keys-types'
-import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+} from '#shared/api-keys/api-keys-types'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import {
   untranslated,
   type AgentSecretDecision,
