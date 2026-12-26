@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isUnreadableError } from '#shared/secure-storage/secure-file'
+import { setImmediate } from 'node:timers/promises'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   durableWriteTempPath,
   writeFileDurableIfCurrent
@@ -19,7 +21,64 @@ const SYNC_STORAGE_DIRECTORY = 'sync-storage'
 
 const PERSIST_DELAY_MS = 250
 
+/** Chrome's sync limits Orca enforces; the preload exposes them (and the write rates) to extensions. */
+export const STORAGE_SYNC_QUOTAS = {
+  QUOTA_BYTES: 102_400,
+  QUOTA_BYTES_PER_ITEM: 8192,
+  MAX_ITEMS: 512
+}
+
+// The 100 KiB quota counts raw keys. JSON escaping can expand those bytes sixfold.
+const MAX_SYNC_DOCUMENT_BYTES =
+  6 * STORAGE_SYNC_QUOTAS.QUOTA_BYTES + 4 * STORAGE_SYNC_QUOTAS.MAX_ITEMS + 2
+
+const MAX_PENDING_BYTES = 8 * 1024 * 1024
+const MAX_REQUEST_BYTES = MAX_PENDING_BYTES / 4
+
+export class BrowserExtensionStorageError extends Error {}
+
+// Estimate retained arguments without re-serializing them. Leave room for other callers.
+function pendingBytes(args: unknown[], remaining: number): number {
+  const limit = Math.min(remaining, MAX_REQUEST_BYTES)
+  let bytes = 0
+  const charge = (amount: number): void => {
+    bytes += amount
+    if (Math.max(1024, bytes) > limit) {
+      throw new BrowserExtensionStorageError(
+        bytes > MAX_REQUEST_BYTES
+          ? 'Storage request is too large'
+          : 'Too many pending storage requests'
+      )
+    }
+  }
+  const count = (value: unknown): void => {
+    if (typeof value === 'string') {
+      charge(value.length * 2)
+    } else if (Array.isArray(value)) {
+      charge(24 + value.length * 16)
+      for (const item of value) {
+        count(item)
+      }
+    } else if (isItems(value)) {
+      charge(32)
+      for (const key in value) {
+        charge(32 + key.length * 2)
+        count(value[key])
+      }
+    }
+  }
+  count(args)
+  return Math.max(1024, bytes)
+}
+
 export type BrowserExtensionProfileDocumentItems = Record<string, unknown>
+
+type StorageDocument = {
+  items?: BrowserExtensionProfileDocumentItems
+  loading?: Promise<BrowserExtensionProfileDocumentItems>
+  readFailed?: boolean
+  queuedBytes?: number
+}
 
 function isItems(value: unknown): value is BrowserExtensionProfileDocumentItems {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -57,7 +116,7 @@ export function closeBrowserExtensionProfileDocumentStores(): Promise<void> {
  */
 export class BrowserExtensionProfileDocumentStore {
   /** Profile → extension → items. */
-  private readonly cache = new Map<string, Map<string, BrowserExtensionProfileDocumentItems>>()
+  private readonly cache = new Map<string, Map<string, StorageDocument>>()
   /** Profile → extensions whose items are not on disk yet. */
   private readonly dirty = new Map<string, Set<string>>()
   /** Forgets not on disk yet, oldest first; a running pass keeps its sweeps here until done. */
@@ -65,7 +124,9 @@ export class BrowserExtensionProfileDocumentStore {
   private timer: NodeJS.Timeout | null = null
   private running: Promise<boolean> | null = null
   private passRequested = false
+  private closing = false
   private closed = false
+  private queuedBytes = 0
 
   constructor(
     private readonly rootDirectory: string,
@@ -73,19 +134,93 @@ export class BrowserExtensionProfileDocumentStore {
     private readonly directoryName = SYNC_STORAGE_DIRECTORY
   ) {}
 
-  /** Throws when the saved items cannot be read; nothing is cached then, so a later call can succeed. */
-  read(profileId: string, extensionId: string): BrowserExtensionProfileDocumentItems {
+  private document(profileId: string, extensionId: string): StorageDocument {
     let byExtension = this.cache.get(profileId)
     if (!byExtension) {
       byExtension = new Map()
       this.cache.set(profileId, byExtension)
     }
-    let items = byExtension.get(extensionId)
-    if (!items) {
-      items = this.load(profileId, extensionId)
-      byExtension.set(extensionId, items)
+    let document = byExtension.get(extensionId)
+    if (!document) {
+      // Don't reload a file that a queued forget will delete.
+      const forgotten = this.sweeps.some((sweep) =>
+        sweepCovers(sweep.scope, profileId, extensionId)
+      )
+      document = forgotten ? { items: {} } : {}
+      byExtension.set(extensionId, document)
     }
-    return items
+    return document
+  }
+
+  /** Share the first read, then run each storage.sync operation against the latest items. */
+  async withSyncItems<T>(
+    profileId: string,
+    extensionId: string,
+    apply: (items: BrowserExtensionProfileDocumentItems) => T,
+    args: unknown[] = []
+  ): Promise<T> {
+    if (this.closing) {
+      throw new BrowserExtensionStorageError('Extension storage is closed for quit')
+    }
+    const document = this.document(profileId, extensionId)
+    if (!document.items || document.loading) {
+      // Reserve one full request for a different document's first read.
+      const budget = document.loading ? MAX_PENDING_BYTES - MAX_REQUEST_BYTES : MAX_PENDING_BYTES
+      const queued = document.queuedBytes ?? 0
+      const bytes = pendingBytes(
+        args,
+        Math.min(MAX_PENDING_BYTES / 2 - queued, budget - this.queuedBytes)
+      )
+      document.queuedBytes = queued + bytes
+      this.queuedBytes += bytes
+      // Writers fire onChanged from the reply, so send each reply before the next event.
+      const pending = document.loading
+      const loading =
+        pending?.finally(() => setImmediate()) ?? this.loadSyncItems(profileId, extensionId)
+      document.loading = loading
+      let items: BrowserExtensionProfileDocumentItems
+      try {
+        items = await loading
+      } catch (error) {
+        // Allow retries while the other callers are still receiving the original failure.
+        if (!pending) {
+          delete document.loading
+        }
+        if (!document.readFailed && error instanceof Error) {
+          document.readFailed = true
+          console.warn(
+            '[browser-extensions] Could not read extension storage',
+            'code' in error ? error.code : error.name
+          )
+        }
+        throw new BrowserExtensionStorageError('Could not read the saved items', { cause: error })
+      } finally {
+        document.queuedBytes -= bytes
+        this.queuedBytes -= bytes
+        if (document.loading === loading) {
+          delete document.loading
+        }
+      }
+      if (this.closed || this.cache.get(profileId)?.get(extensionId) !== document) {
+        throw new BrowserExtensionStorageError('Extension storage was reset')
+      }
+      document.items ??= items
+    } else {
+      // Apply the same request size limit to cached documents.
+      pendingBytes(args, MAX_PENDING_BYTES)
+    }
+    return apply(document.items)
+  }
+
+  read(profileId: string, extensionId: string): BrowserExtensionProfileDocumentItems {
+    const document = this.document(profileId, extensionId)
+    if (!document.items) {
+      if (this.directoryName === SYNC_STORAGE_DIRECTORY) {
+        throw new Error('Extension storage has not been loaded')
+      }
+      document.items = this.load(profileId, extensionId)
+    }
+    return document.items
   }
 
   write(profileId: string, extensionId: string, items: BrowserExtensionProfileDocumentItems): void {
@@ -93,15 +228,18 @@ export class BrowserExtensionProfileDocumentStore {
     if (this.closed) {
       return
     }
-    this.read(profileId, extensionId)
-    this.cache.get(profileId)?.set(extensionId, items)
+    const document = this.cache.get(profileId)?.get(extensionId)
+    if (!document?.items) {
+      throw new Error('Extension storage has not been loaded')
+    }
+    document.items = items
     this.markDirty(profileId, extensionId)
     this.schedulePersist()
   }
 
   /** Settles once the files are deleted; memory forgets at once. */
   forgetExtension(extensionId: string): Promise<void> {
-    if (this.closed) {
+    if (this.closing) {
       return closedError()
     }
     for (const byExtension of this.cache.values()) {
@@ -114,7 +252,7 @@ export class BrowserExtensionProfileDocumentStore {
   }
 
   forgetProfileExtension(profileId: string, extensionId: string): Promise<void> {
-    if (this.closed) {
+    if (this.closing) {
       return closedError()
     }
     this.cache.get(profileId)?.delete(extensionId)
@@ -124,7 +262,7 @@ export class BrowserExtensionProfileDocumentStore {
 
   /** Drops one profile's items of every extension not in `extensionIds`. */
   forgetExtensionsExcept(profileId: string, extensionIds: ReadonlySet<string>): Promise<void> {
-    if (this.closed) {
+    if (this.closing) {
       return closedError()
     }
     const cached = this.cache.get(profileId)
@@ -142,7 +280,7 @@ export class BrowserExtensionProfileDocumentStore {
   }
 
   forgetProfile(profileId: string): Promise<void> {
-    if (this.closed) {
+    if (this.closing) {
       return closedError()
     }
     this.cache.delete(profileId)
@@ -167,9 +305,22 @@ export class BrowserExtensionProfileDocumentStore {
   }
 
   /** Final save on quit; later writes are ignored and forgets refused, as after the old last quit save. */
-  close(): Promise<void> {
+  async close(): Promise<void> {
+    this.closing = true
+    // Let accepted calls finish before the last save. No new calls can join these queues.
+    const pending: Promise<BrowserExtensionProfileDocumentItems>[] = []
+    for (const profile of this.cache.values()) {
+      for (const document of profile.values()) {
+        if (document.loading) {
+          pending.push(document.loading)
+        }
+      }
+    }
+    if (pending.length > 0) {
+      await Promise.allSettled(pending)
+    }
     this.closed = true
-    return this.flush()
+    await this.flush()
   }
 
   private queueSweep(scope: SweepScope): Promise<void> {
@@ -235,7 +386,7 @@ export class BrowserExtensionProfileDocumentStore {
     }[] = []
     for (const [profileId, extensionIds] of this.dirty) {
       for (const extensionId of extensionIds) {
-        const items = this.cache.get(profileId)?.get(extensionId)
+        const items = this.cache.get(profileId)?.get(extensionId)?.items
         if (items) {
           jobs.push({ profileId, extensionId, items })
         }
@@ -257,7 +408,7 @@ export class BrowserExtensionProfileDocumentStore {
     this.sweeps = this.sweeps.filter((sweep) => !deleted.has(sweep))
     for (const { profileId, extensionId, items } of jobs) {
       // A newer write or a forget replaces the cached document; that write or delete owns the file.
-      const isCurrent = () => this.cache.get(profileId)?.get(extensionId) === items
+      const isCurrent = () => this.cache.get(profileId)?.get(extensionId)?.items === items
       if (!isCurrent()) {
         continue
       }
@@ -288,6 +439,30 @@ export class BrowserExtensionProfileDocumentStore {
       console.warn('[browser-extensions] Could not save extension storage:', failure)
     }
     return progressed || failure === null
+  }
+
+  private async loadSyncItems(
+    profileId: string,
+    extensionId: string
+  ): Promise<BrowserExtensionProfileDocumentItems> {
+    const path = join(this.profileDirectory(profileId), this.fileName(extensionId))
+    try {
+      const { buffer, stats } = await readNodeFileWithinLimit(path, MAX_SYNC_DOCUMENT_BYTES, {
+        regularFileOnly: true
+      })
+      if (buffer.length === stats.size) {
+        const raw: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer))
+        if (isItems(raw)) {
+          return raw
+        }
+      }
+      throw new Error('Invalid extension storage')
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return {}
+      }
+      throw error
+    }
   }
 
   private load(profileId: string, extensionId: string): BrowserExtensionProfileDocumentItems {
