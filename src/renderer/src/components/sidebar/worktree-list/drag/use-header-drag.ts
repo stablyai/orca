@@ -1,5 +1,5 @@
 import { enqueueRootProjectOrderForSidebarDrop } from './root-project-order-commit'
-import { ProjectOrderPreview } from './sidebar-project-order'
+import { previewAndSave, ProjectOrderPreview } from './sidebar-project-order'
 import { useCallback, useContext, useEffect, useMemo } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
@@ -33,46 +33,20 @@ import {
   getRootProjectHeaderCountByOccurrenceKey,
   getSidebarRootProjectHeaderKeys
 } from './root-project-header-drop'
+import { useProjectHeaderGroupMove } from './use-project-header-group-move'
+import { bucketById, indexById } from './header-drag-index-maps'
 
 const readLiveRepos = (): readonly Repo[] => useAppStore.getState().repos
 
 const EMPTY_BUCKET_MAP = new Map<string, string[]>()
 const EMPTY_INDEX_MAP = new Map<string, number>()
-const EMPTY_STRING_MAP = new Map<string, string>()
 const EMPTY_OWNER_HOST_MAP = new Map<string, ExecutionHostId | null>()
 
 export type WorktreeSidebarHeaderDrag = ReturnType<typeof useWorktreeSidebarHeaderDrag>
 
-function indexById(byBucket: ReadonlyMap<string, readonly string[]>): Map<string, number> {
-  if (byBucket.size === 0) {
-    return EMPTY_INDEX_MAP
-  }
-  const map = new Map<string, number>()
-  for (const ids of byBucket.values()) {
-    ids.forEach((id, index) => {
-      map.set(id, index)
-    })
-  }
-  return map
-}
-
-function bucketById(byBucket: ReadonlyMap<string, readonly string[]>): Map<string, string> {
-  if (byBucket.size === 0) {
-    return EMPTY_STRING_MAP
-  }
-  const map = new Map<string, string>()
-  for (const [bucketKey, ids] of byBucket) {
-    for (const id of ids) {
-      map.set(id, bucketKey)
-    }
-  }
-  return map
-}
-
 export function useWorktreeSidebarHeaderDrag(args: {
   rows: HostSectionRow[]
   renderRows: readonly RenderRow[]
-  firstHeaderIndex: number
   allRepoIds: string[]
   repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
@@ -86,7 +60,6 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const {
     rows,
     renderRows,
-    firstHeaderIndex,
     allRepoIds,
     repoMap,
     projectGroups,
@@ -196,12 +169,18 @@ export function useWorktreeSidebarHeaderDrag(args: {
     [sidebarProjectGroupHeaderIdsByBucket]
   )
   const commitProjectGroupOrder = useCallback(
-    (project: Repo, projectGroupId: string | null, order: number) => {
-      preview({ kind: 'repo', project, order }, () =>
-        appStoreActions.moveProjectToGroup(project, projectGroupId, order)
+    (
+      project: Repo,
+      projectGroupId: string | null,
+      order?: number,
+      options?: { errorFeedback: 'toast' | 'silent' }
+    ) => {
+      onScrollIntent()
+      return previewAndSave(preview, { kind: 'repo', project, projectGroupId, order }, () =>
+        appStoreActions.moveProjectToGroup(project, projectGroupId, order, options)
       )
     },
-    [preview]
+    [onScrollIntent, preview]
   )
   const commitProjectGroupHeaderOrder = useCallback(
     (orderedIds: readonly string[], draggedId: string) => {
@@ -226,18 +205,30 @@ export function useWorktreeSidebarHeaderDrag(args: {
     [groupById, projectGroupOwnerHostIdByGroupId, onScrollIntent, preview]
   )
   const commitRootProjectOrder = useCallback(
-    (visibleKeys: readonly string[], draggedKey: string, dropIndex: number) => {
+    (
+      visibleKeys: readonly string[],
+      draggedKey: string,
+      dropIndex: number,
+      onFailed?: () => Promise<void>
+    ) => {
       const drop = { visibleKeys, draggedKey, dropIndex }
-      preview({ kind: 'root', drop }, () =>
+      return previewAndSave(preview, { kind: 'root', drop }, () =>
         enqueueRootProjectOrderForSidebarDrop({
           getState: useAppStore.getState,
           ...drop,
-          onCommit: onScrollIntent
+          onCommit: onScrollIntent,
+          onFailed
         })
       )
     },
     [onScrollIntent, preview]
   )
+  const groupMove = useProjectHeaderGroupMove(canReorderProjectGroupHeaders, {
+    renderRows,
+    sidebarRepoHeaderIdsByBucket,
+    moveProject: commitProjectGroupOrder,
+    onCommitRootProjectOrder: commitRootProjectOrder
+  })
   const repoDrag = useRepoHeaderDrag({
     canReorder: canReorderRepoHeaders,
     orderedRepoIds: allRepoIds,
@@ -245,6 +236,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     repoById: repoMap,
     getLiveRepos: readLiveRepos,
     usesProjectGroupOrdering: hasProjectGroups,
+    groupMove,
     onCommitRepoOrder: commitRepoReorder,
     onCommitProjectGroupOrder: commitProjectGroupOrder,
     rootProjectHeaderKeys,
@@ -261,28 +253,16 @@ export function useWorktreeSidebarHeaderDrag(args: {
     getScrollContainer: () => scrollRef.current
   })
   const repoHeaderSectionEndByRepoId = useMemo(
-    () =>
-      getRepoHeaderSectionEndByRepoId({
-        rows: renderRows,
-        firstHeaderIndex
-      }),
-    [firstHeaderIndex, renderRows]
+    () => getRepoHeaderSectionEndByRepoId(renderRows),
+    [renderRows]
   )
   const projectGroupHeaderSectionEndByGroupId = useMemo(
-    () =>
-      getProjectGroupHeaderSectionEndByGroupId({
-        rows: renderRows,
-        firstHeaderIndex
-      }),
-    [firstHeaderIndex, renderRows]
+    () => getProjectGroupHeaderSectionEndByGroupId(renderRows),
+    [renderRows]
   )
-
   const rootProjectHeaderSectionEndByKey = useMemo(
-    () =>
-      hasProjectGroups
-        ? getRootProjectHeaderSectionEndByKey(renderRows, firstHeaderIndex)
-        : EMPTY_INDEX_MAP,
-    [hasProjectGroups, renderRows, firstHeaderIndex]
+    () => (hasProjectGroups ? getRootProjectHeaderSectionEndByKey(renderRows) : EMPTY_INDEX_MAP),
+    [hasProjectGroups, renderRows]
   )
 
   return {

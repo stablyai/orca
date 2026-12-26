@@ -7,8 +7,17 @@ export function renderWorktreeSidebarDropIndicators(args: {
   worktreeDragState: ReturnType<typeof useWorktreeDragRuntime>['worktreeDragState']
 }): React.ReactNode {
   const { headerDrag, worktreeDragState } = args
+  const { dropRegionTop, dropRegionBottom } = headerDrag.repoDrag.state
   return (
     <>
+      {/* Painted before the rows so they stay on top of the lit group. */}
+      {dropRegionTop !== null && dropRegionBottom !== null ? (
+        <div
+          role="presentation"
+          className="pointer-events-none absolute left-0 right-0 rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40"
+          style={{ top: `${dropRegionTop}px`, height: `${dropRegionBottom - dropRegionTop}px` }}
+        />
+      ) : null}
       {headerDrag.repoDrag.state.draggingRepoId !== null &&
       headerDrag.repoDrag.state.dropIndicatorY !== null ? (
         <WorktreeSidebarDropIndicator y={headerDrag.repoDrag.state.dropIndicatorY} />

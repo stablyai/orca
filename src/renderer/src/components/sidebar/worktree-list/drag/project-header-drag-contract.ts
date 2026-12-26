@@ -4,18 +4,27 @@ import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent } from 'react'
 
 import type { ProjectHeaderDragBucketKey, ProjectHeaderDragRect } from './project-header-drop'
+import type { ProjectHeaderGroupMove } from './project-header-group-move'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 
 export type RepoDragState = {
   draggingRepoId: string | null
   dropIndex: number | null
   dropIndicatorY: number | null
+  /** Render row of the header of the group occurrence the drop joins; only it shows the target. */
+  dropTargetHeaderRowIndex: number | null
+  /** Scroll-content span lit as the drop target. */
+  dropRegionTop: number | null
+  dropRegionBottom: number | null
 }
 
 export const INITIAL_REPO_DRAG_STATE: RepoDragState = {
   draggingRepoId: null,
   dropIndex: null,
-  dropIndicatorY: null
+  dropIndicatorY: null,
+  dropTargetHeaderRowIndex: null,
+  dropRegionTop: null,
+  dropRegionBottom: null
 }
 
 export type UseRepoHeaderDragArgs = RootProjectHeaderDrag & {
@@ -26,8 +35,10 @@ export type UseRepoHeaderDragArgs = RootProjectHeaderDrag & {
   repoById: ReadonlyMap<string, Repo>
   getLiveRepos: () => readonly Repo[]
   usesProjectGroupOrdering: boolean
+  /** Present when projects can move between project groups by drag. */
+  groupMove?: ProjectHeaderGroupMove
   onCommitRepoOrder: (orderedIds: string[]) => void
-  onCommitProjectGroupOrder: (project: Repo, projectGroupId: string | null, order: number) => void
+  onCommitProjectGroupOrder: (project: Repo, projectGroupId: string | null, order?: number) => void
   getScrollContainer: () => HTMLElement | null
 }
 
@@ -43,6 +54,10 @@ export type ProjectHeaderDragSession = DragPointerSession & {
   sidebarRepoHeaderIds: readonly string[]
   rootProjectHeaderKeys?: readonly string[]
   rootProjectHeaderHostId?: string
+  /** Innermost project group around the dragged header in the rendered list. */
+  sourceGroupId: string | null
+  /** Host section the dragged header sits in, when the list is split by host. */
+  sourceHostId?: string
   headerRects: ProjectHeaderDragRect[]
   handleEl: HTMLElement
   startX: number

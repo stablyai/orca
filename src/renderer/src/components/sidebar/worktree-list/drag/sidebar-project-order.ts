@@ -15,7 +15,7 @@ import { planRootProjectDrop, type RootProjectDrop } from './root-project-order-
 
 type Catalog = Pick<RepoSlice, 'repos' | 'projectGroups'>
 type Drop =
-  | { kind: 'repo'; project: Repo; order: number }
+  | { kind: 'repo'; project: Repo; projectGroupId: string | null; order?: number }
   | {
       kind: 'group'
       ranks: ReadonlyMap<string, { tabOrder: number; ownerHostId?: ExecutionHostId | null }>
@@ -25,6 +25,21 @@ type Preview = (drop: Drop, save: () => Promise<boolean>) => void
 
 export const ProjectOrderPreview = createContext<Preview>((_drop, save) => void save())
 
+/** Runs a previewed save and resolves with whether it saved, for callers that follow up on the result. */
+export function previewAndSave(
+  preview: Preview,
+  drop: Drop,
+  save: () => Promise<boolean>
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    preview(drop, () => {
+      const saved = save()
+      saved.then(resolve, () => resolve(false))
+      return saved
+    })
+  })
+}
+
 function previewOrder(catalog: Catalog, move: Drop): Catalog {
   const { repos, projectGroups } = catalog
   if (move.kind === 'repo') {
@@ -32,7 +47,7 @@ function previewOrder(catalog: Catalog, move: Drop): Catalog {
       projectGroups,
       repos: repos.map((repo) =>
         isSameRepoRow(repo, move.project) && repo.projectGroupId === move.project.projectGroupId
-          ? { ...repo, projectGroupOrder: move.order }
+          ? { ...repo, projectGroupId: move.projectGroupId, projectGroupOrder: move.order }
           : repo
       )
     }
