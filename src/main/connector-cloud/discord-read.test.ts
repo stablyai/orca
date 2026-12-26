@@ -2,8 +2,8 @@
 import { createServer } from 'node:http'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { z } from 'zod'
-import { CONNECTOR_ACTIONS_PATH } from '../../shared/connector-action-contract'
-import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '../../shared/connector-cloud-features'
+import { CONNECTOR_ACTIONS_PATH } from '#shared/connector-action-contract'
+import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '#shared/connector-cloud-features'
 import { CONNECTOR_ACT_METHOD } from '../runtime/rpc/methods/connectors/connector-act'
 import { requestConnector } from './connector-cloud-request'
 

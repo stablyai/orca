@@ -12,7 +12,7 @@ import {
 } from '../../shared/browser/downloads/browser-download-filename'
 import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
 import { slackHtmlUploadBytes } from '../../shared/connectors/slack-html-upload'
-import { insertBoundedFilenameSuffix } from '../../shared/file-names/bounded-filename-suffix'
+import { insertBoundedFilenameSuffix } from '#shared/file-names/bounded-filename-suffix'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { getWslCallerDistro, toWslCallerPath } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
