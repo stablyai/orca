@@ -5,6 +5,7 @@ import { dirname } from '@/lib/path'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { keepPaneFocusBackgroundPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { FileExplorerStartingWslDistro, FileExplorerTreeStatus } from './FileExplorerTreeStatus'
@@ -144,6 +145,8 @@ export function FileExplorerFilesTreePane({
         setDropTargetDir(null)
       }}
       viewportProps={{
+        // A read error's text stays selectable, so its presses are left alone.
+        ...(treeError === null ? keepPaneFocusBackgroundPressProps : {}),
         onContextMenuCapture: handleExplorerBackgroundContextMenuCapture,
         onDoubleClick: handleExplorerBackgroundDoubleClick
       }}
