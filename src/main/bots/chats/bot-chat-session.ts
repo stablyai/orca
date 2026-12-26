@@ -34,13 +34,7 @@ import { createBackgroundStructuredAgentSession } from '../../runtime/rpc/method
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionCloseOutcome } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { BotController } from '../core/bot-controller'
-import {
-  botWorkspaceSelector,
-  closeReplacedBotChat,
-  dropReplacedChatMail,
-  handOverReplacedBotChatRuns,
-  isBotSessionThreadLinked
-} from './bot-chat-replacement'
+import { botChatReplacementDeps, botWorkspaceSelector } from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
@@ -353,11 +347,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     holdTabPlace: (sessionId) => runtime.holdChatTabPlace(sessionId),
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
-    closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
-    handOverRuns: (bot, of, replaced, next) =>
-      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
-    isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
+    ...botChatReplacementDeps(runtime),
     homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)
   })
 }

@@ -19,9 +19,12 @@ import {
 } from './question-reconcile'
 import {
   dispatchParty,
+  messageMailboxes,
+  partyReadChanged,
   readQuestionPartyFacts,
   type QuestionPartyReads
 } from './question-party-facts'
+import { QuestionTakerHolds } from './question-taker-holds'
 
 export type QuestionReconcilerDeps = {
   reads: QuestionPartyReads
@@ -30,6 +33,8 @@ export type QuestionReconcilerDeps = {
   /** The taker key of a chat or terminal agent, from a live session id or a pty. */
   sessionParty(sessionId: string): string
   terminalParty(ptyId: string): string | null
+  /** Shared replacement hold tracker so holds taken before DB open survive into start(). */
+  holds?: QuestionTakerHolds
 }
 
 type TerminalTaker = { ptyId: string; paneKeys: readonly string[]; awaitingTurn: Set<string> }
@@ -49,18 +54,25 @@ export class QuestionReconciler {
   private readonly seenSinceUnverified = new Set<string>()
   /** What changed while each running decision read its facts (`party:`, `mailbox:`, `dispatch:`). */
   private readonly changing = new Set<Set<string>>()
+  private readonly holds: QuestionTakerHolds
   private readonly chains = new Map<string, Promise<void>>()
 
   constructor(
     private readonly db: OrchestrationDb,
     private readonly deps: QuestionReconcilerDeps
-  ) {}
+  ) {
+    this.holds = deps.holds ?? new QuestionTakerHolds()
+    this.holds.attach(this.awaiting, (taker) => this.request(taker))
+  }
 
   /** Listens for the database's edges; `decide` picks the takers held from before to decide now. */
   start(decide: (taker: string) => boolean = () => true): () => void {
     const stop = listenForQuestionEdges((edge) => this.onEdge(edge))
     this.decideAll(decide)
-    return stop
+    return () => {
+      stop()
+      this.holds.detach(this.awaiting)
+    }
   }
 
   /** Every taker still awaiting: at open, when a chat host installs, and on pause or delete. */
@@ -105,9 +117,14 @@ export class QuestionReconciler {
     this.revisitTerminalTakers((_, terminal) => ptyId === null || terminal.ptyId === ptyId)
   }
 
+  /** Holds decisions for `sessionId`'s taker while a Home Chat replacement is in flight. */
+  holdSession(sessionId: string): () => void {
+    return this.holds.hold(this.deps.sessionParty(sessionId))
+  }
+
   /** Decides this taker's questions, after any decision already running for it. */
   request(taker: string): void {
-    if (this.queued.has(taker)) {
+    if (this.holds.defer(taker) || this.queued.has(taker)) {
       return
     }
     this.queued.add(taker)
@@ -136,7 +153,8 @@ export class QuestionReconciler {
 
   /** Whether any question waits on an edge; false skips every lookup. */
   watching(): boolean {
-    return this.awaiting.size + this.terminalTakers.size + this.linked.size + this.changing.size > 0
+    const { awaiting, terminalTakers, linked, changing, holds } = this
+    return awaiting.size + terminalTakers.size + linked.size + changing.size + holds.size > 0
   }
 
   private changed(key: string): void {
@@ -199,7 +217,7 @@ export class QuestionReconciler {
         return this.requestAwaiting(() => remoteAskTakers(this.db, edge.environmentId))
       case 'mail':
         if (this.watched.size > 0 || this.changing.size > 0) {
-          this.mailboxesOf(edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
+          messageMailboxes(this.db, edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))
         }
     }
   }
@@ -227,15 +245,6 @@ export class QuestionReconciler {
     this.linked.get(party)?.forEach((taker) => this.request(taker))
   }
 
-  private mailboxesOf(ids: readonly string[]): string[] {
-    return this.db.db
-      .prepare(
-        `SELECT DISTINCT to_handle FROM messages WHERE id IN (${ids.map(() => '?').join(',')})`
-      )
-      .all(...ids)
-      .flatMap(({ to_handle }) => (typeof to_handle === 'string' ? [to_handle] : []))
-  }
-
   private forget(taker: string): void {
     this.awaiting.delete(taker)
     for (const map of [this.linked, this.watched]) {
@@ -249,6 +258,9 @@ export class QuestionReconciler {
   }
 
   private async decide(taker: string): Promise<void> {
+    if (this.holds.defer(taker)) {
+      return
+    }
     const awaiting = awaitingQuestions(this.db, taker)
     const questions = awaiting.map((question) => question.messageId)
     if (questions.length === 0) {
@@ -275,21 +287,15 @@ export class QuestionReconciler {
     } finally {
       this.changing.delete(changes)
     }
+    if (this.holds.defer(taker)) {
+      this.record(taker, parties, facts, questions)
+      return
+    }
     // A party, mailbox or Dispatch it read changed while it read: tell nothing on those facts. A
     // party that started running holds the questions until its stop; anything else decides again.
-    const changedWhileRead = (prefix: string) =>
-      [
-        ...parties.map((party) => `${prefix}:${party}`),
-        ...(prefix === 'party'
-          ? [
-              ...parties.flatMap((party) => facts.mailboxes(party).map((m) => `mailbox:${m}`)),
-              ...dispatches.map((id) => `dispatch:${id}`)
-            ]
-          : [])
-      ].some((key) => changes.has(key))
-    if (changedWhileRead('party')) {
+    if (partyReadChanged(parties, dispatches, facts, changes, 'party')) {
       this.request(taker)
-    } else if (!changedWhileRead('running')) {
+    } else if (!partyReadChanged(parties, dispatches, facts, changes, 'running')) {
       // A delivery pass hands a terminal no mail once it is gone or stops taking input.
       const turnCanStart = facts.mailboxes(taker).length > 0
       if (facts.running(taker) || !turnCanStart) {
@@ -349,8 +355,6 @@ export class QuestionReconciler {
   }
 
   private add(map: Map<string, Set<string>>, key: string, taker: string): void {
-    const takers = map.get(key) ?? new Set<string>()
-    takers.add(taker)
-    map.set(key, takers)
+    map.set(key, (map.get(key) ?? new Set<string>()).add(taker))
   }
 }

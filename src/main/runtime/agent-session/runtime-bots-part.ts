@@ -288,6 +288,10 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     return this.questions.current()
   }
 
+  holdQuestionSession(sessionId: string): () => void {
+    return this.questions.holdSession(sessionId)
+  }
+
   startQuestionReconciler(
     db: OrchestrationDb,
     notices: QuestionReconcilerInstall['notices']
