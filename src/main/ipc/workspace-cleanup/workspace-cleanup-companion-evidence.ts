@@ -6,6 +6,7 @@ import type { TaskFolderMemberCheckout } from '../../../shared/project/task-fold
 import type { PRCacheView } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { GitWorktreeInfo, Worktree } from '../../../shared/worktree/types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { distroKeptStopped } from '../../git/worktrees/catalog/worktree-stopped-distro'
 import { mergeWorktree } from '../../workspaces/catalog/worktree-metadata-merge'
 import {
   resolvePersistedWorkspaceCleanupActivityWorktree,
@@ -17,6 +18,7 @@ import { combineCompanionEvidence } from './workspace-cleanup-companion-evidence
 import { listCompanionCheckouts } from './workspace-cleanup-companion-checkouts'
 import { companionEvidenceId } from './workspace-cleanup-evidence-entry'
 import {
+  createEmptyWorkspaceCleanupGitEvidence,
   readWorkspaceCleanupGitEvidence,
   type WorkspaceCleanupGitEvidence
 } from './workspace-cleanup-git-evidence'
@@ -194,6 +196,9 @@ async function readCompanionEvidence(
   { repoReads, worktree, route, prCache, coordinatorBranch, signal }: CompanionEvidenceArgs
 ): Promise<WorkspaceCleanupGitEvidence> {
   const { member, repo, listed, lockedByGit } = companion
+  if (await distroKeptStopped(member.checkoutPath)) {
+    return { ...createEmptyWorkspaceCleanupGitEvidence(), blockers: ['wsl-stopped'] }
+  }
   const { repoRefs, reuse, readActivity } = repoReads.forRepo(repo)
   const checkout: Worktree = {
     ...mergeWorktree(
