@@ -40,8 +40,9 @@ import { readTerminalClipboardSelection } from '../clipboard/terminal-clipboard-
 import { installTerminalNativeCopyGutterTrim } from '../clipboard/terminal-native-copy-gutter'
 import { installMouseHideWhileTyping } from '../input/pointer/mouse-hide-while-typing'
 import {
+  deferPrimarySelectionCapture,
   isPrimarySelectionEnabled,
-  setPrimarySelectionText
+  releasePrimarySelectionSource
 } from '@/lib/clipboard/primary-selection/primary-selection'
 import { formatTerminalUrlTooltip } from './terminal-url-tooltip'
 import { terminalSelectionExceedsPrimaryLimit } from '../input/selection/terminal-primary-selection-limit'
@@ -151,50 +152,52 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
     pane.id,
     installTerminalNativeCopyGutterTrim(pane.terminal)
   )
-  refs.selectionDisposablesRef.current.set(
-    pane.id,
-    pane.terminal.onSelectionChange(() => {
-      const shouldWritePrimarySelection = isPrimarySelectionEnabled()
-      const shouldWriteClipboard = settingsRef.current?.terminalClipboardOnSelect === true
-      if (!shouldWritePrimarySelection && !shouldWriteClipboard) {
-        return
+  const selectionListener = pane.terminal.onSelectionChange(() => {
+    const shouldWritePrimarySelection = isPrimarySelectionEnabled()
+    const shouldWriteClipboard = settingsRef.current?.terminalClipboardOnSelect === true
+    if (!shouldWritePrimarySelection && !shouldWriteClipboard) {
+      return
+    }
+    if (!pane.terminal.hasSelection()) {
+      releasePrimarySelectionSource(pane.terminal, 'cleared')
+      return
+    }
+    if (shouldWritePrimarySelection) {
+      const timers = refs.selectionCaptureTimersRef.current
+      const existingTimer = timers.get(pane.id)
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer)
       }
-      if (!pane.terminal.hasSelection()) {
-        return
-      }
-      if (
-        shouldWritePrimarySelection &&
-        !shouldWriteClipboard &&
-        terminalSelectionExceedsPrimaryLimit(pane.terminal)
-      ) {
-        return
-      }
-      if (shouldWritePrimarySelection) {
-        const existingTimer = refs.selectionCaptureTimersRef.current.get(pane.id)
-        if (existingTimer !== undefined) {
-          window.clearTimeout(existingTimer)
-        }
-        const timer = window.setTimeout(() => {
-          refs.selectionCaptureTimersRef.current.delete(pane.id)
-          if (!isPrimarySelectionEnabled() || !pane.terminal.hasSelection()) {
-            return
+      const capture = deferPrimarySelectionCapture(pane.terminal, () => {
+        try {
+          if (timers.get(pane.id) !== timer || !pane.terminal.hasSelection()) {
+            return null
           }
           if (terminalSelectionExceedsPrimaryLimit(pane.terminal)) {
-            return
+            return ''
           }
-          const selection = readTerminalClipboardSelection(pane.terminal)
-          if (selection) {
-            setPrimarySelectionText(selection)
-          }
-        }, 100)
-        refs.selectionCaptureTimersRef.current.set(pane.id, timer)
-      }
-      if (!shouldWriteClipboard) {
-        return
-      }
-      void copyTerminalSelectionFromUserInput(pane.terminal, 'selection').catch(() => {})
-    })
-  )
+          return readTerminalClipboardSelection(pane.terminal)
+        } catch {
+          return ''
+        }
+      })
+      const timer = window.setTimeout(() => {
+        capture()
+        timers.delete(pane.id)
+      }, 100)
+      timers.set(pane.id, timer)
+    }
+    if (!shouldWriteClipboard) {
+      return
+    }
+    void copyTerminalSelectionFromUserInput(pane.terminal, 'selection').catch(() => {})
+  })
+  refs.selectionDisposablesRef.current.set(pane.id, {
+    dispose: () => {
+      releasePrimarySelectionSource(pane.terminal, 'disposed')
+      selectionListener.dispose()
+    }
+  })
   if (settingsRef.current?.terminalMouseHideWhileTyping) {
     refs.mouseHideDisposablesRef.current.set(
       pane.id,

@@ -283,6 +283,14 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'terminal.pasteSelection',
+    title: 'Paste selection',
+    group: 'Terminal Panes',
+    scope: 'terminal',
+    searchKeywords: ['shortcut', 'terminal', 'paste', 'primary selection', 'middle click'],
+    defaultBindings: platformBindings([])
+  },
+  {
     id: 'terminal.search',
     title: 'Search active pane',
     group: 'Terminal Panes',
@@ -298,13 +306,5 @@ export const KEYBINDING_DEFINITION_CORE_3: readonly KeybindingDefinition[] = [
     scope: 'terminal',
     searchKeywords: ['shortcut', 'pane', 'clear'],
     defaultBindings: platformBindings([])
-  },
-  {
-    id: 'terminal.focusNextPane',
-    title: 'Focus next pane',
-    group: 'Terminal Panes',
-    scope: 'terminal',
-    searchKeywords: ['shortcut', 'pane', 'focus', 'next'],
-    defaultBindings: platformBindings(['Mod+BracketRight'])
   }
 ]

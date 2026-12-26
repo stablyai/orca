@@ -1937,6 +1937,7 @@
         "readFailed": "Could not read keybindings file: {{reason}}"
       },
       "dashboardOff": "Dashboard is off",
+      "pasteSelectionRequirement": "Requires “{{setting}}” under {{section}}.",
       "groups": {
         "agents": "Agents",
         "browser": "Browser",
@@ -30309,6 +30310,7 @@
       "terminalCopySelection": "Copy terminal selection",
       "terminalSelectAll": "Select all terminal text",
       "terminalPaste": "Paste into terminal",
+      "terminalPasteSelection": "Paste selection",
       "terminalSearch": "Search active pane",
       "terminalClear": "Clear active pane",
       "terminalFocusNextPane": "Focus next pane",

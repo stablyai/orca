@@ -3,6 +3,14 @@ import { useAppStore } from '../../../../store/index'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import {
+  flushPrimarySelectionCapture,
+  isPrimarySelectionEnabled,
+  PRIMARY_SELECTION_MAX_LENGTH,
+  readPrimarySelectionForShortcut
+} from '@/lib/clipboard/primary-selection/primary-selection'
+import { readTerminalClipboardSelection } from '../../clipboard/terminal-clipboard-selection-text'
+import { terminalSelectionExceedsPrimaryLimit } from '../selection/terminal-primary-selection-limit'
 import type { TerminalPasteSource, TerminalPasteTextOptions } from './terminal-paste-model'
 import {
   resolveTerminalPasteRuntime,
@@ -67,7 +75,8 @@ export function createTerminalPanePasteExecution(
     source: TerminalPasteSource,
     activeElementAtDispatch: Element | null,
     text: string,
-    options?: TerminalPasteTextOptions
+    options?: TerminalPasteTextOptions,
+    stillOwnsPaste?: () => boolean
   ): Promise<boolean> => {
     const transport = paneTransportsRef.current.get(pane.id)
     const ptyId = transport?.getPtyId() ?? null
@@ -87,7 +96,7 @@ export function createTerminalPanePasteExecution(
       transport,
       inputKind: 'driving',
       isTargetCurrent: () => {
-        if (!isPanePasteTargetMounted(pane, transport, ptyId)) {
+        if (!isPanePasteTargetMounted(pane, transport, ptyId) || stillOwnsPaste?.() === false) {
           return false
         }
         return isTerminalPanePasteFocusCurrent({
@@ -132,6 +141,57 @@ export function createTerminalPanePasteExecution(
       cwd,
       pane
     })
+
+  const pasteSelection = async (pane: ManagedPane): Promise<void> => {
+    const activeElement = document.activeElement
+    const transport = paneTransportsRef.current.get(pane.id)
+    const ptyId = transport?.getPtyId()
+    const stillOwnsPaste = (): boolean =>
+      isPrimarySelectionEnabled() &&
+      tabSurface.isActiveRef.current &&
+      tabSurface.isVisibleRef.current &&
+      document.hasFocus() &&
+      document.activeElement === activeElement &&
+      managerRef.current?.getActivePane()?.terminal === pane.terminal
+    if (
+      !ptyId ||
+      !pane.terminal.element?.contains(activeElement) ||
+      !stillOwnsPaste() ||
+      !isPanePasteTargetMounted(pane, transport, ptyId)
+    ) {
+      return
+    }
+    // Flush before xterm clears the selection on input. An invalid capture must not fall back.
+    const hasSelection = pane.terminal.hasSelection()
+    const captured = flushPrimarySelectionCapture(hasSelection ? pane.terminal : undefined)
+    if (
+      captured === undefined &&
+      hasSelection &&
+      terminalSelectionExceedsPrimaryLimit(pane.terminal)
+    ) {
+      return
+    }
+    const text =
+      captured ??
+      (hasSelection
+        ? readTerminalClipboardSelection(pane.terminal)
+        : await readPrimarySelectionForShortcut())
+    if (!text || text.length > PRIMARY_SELECTION_MAX_LENGTH || !isPrimarySelectionEnabled()) {
+      return
+    }
+    if (!isPanePasteTargetMounted(pane, transport, ptyId)) {
+      setTerminalError(formatTerminalPasteExecutionError('stale-target'))
+      return
+    }
+    await executePanePasteText(
+      pane,
+      'keyboard',
+      activeElement,
+      text,
+      resolvePaneProtectedMultilinePasteOptions(pane),
+      stillOwnsPaste
+    )
+  }
 
   const pasteFromClipboard = (
     pane: ManagedPane,
@@ -197,6 +257,7 @@ export function createTerminalPanePasteExecution(
     createPaneClipboardCopiedFiles,
     executePanePasteText,
     pasteFromClipboard,
+    pasteSelection,
     resolvePaneProtectedMultilinePasteOptions
   }
 }
