@@ -31,6 +31,9 @@ const badgeVariants = cva(
         /** Project name badge on line 2 of Minimal and PR focused sidebar cards. */
         projectName:
           'h-4 min-w-[calc-size(max-content,min(size,34px))] shrink justify-start rounded border-transparent bg-foreground/8 px-1.5 py-0 text-3xs font-medium text-foreground/75',
+        /** Fits alongside a lead status dot in a narrow tab. */
+        runningCount:
+          'h-3 min-w-3 bg-agent-working/15 px-0 py-0 text-3xs leading-none tabular-nums text-agent-working-text',
         /** A task label inside a dense reference row's metadata line. */
         referenceLabel: 'h-3.5 border-border px-1 py-0 text-3xs font-normal text-muted-foreground',
         /** An uppercase kind label set before a banner title; takes its color from the parent. */

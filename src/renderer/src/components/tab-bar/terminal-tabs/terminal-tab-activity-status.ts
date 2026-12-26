@@ -11,6 +11,7 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 import type { AgentListStatus } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { resolveProgramStatusPresentation } from '../../../../../shared/program-status/presentation'
+import { chatWork } from '@/lib/agent-status/presentation/chat-background-activity'
 import { terminalActivityPanes, type ActivityPane } from './terminal-tab-activity-panes'
 import {
   type WorktreeStatus,
@@ -31,6 +32,7 @@ type ProgressRingStatus = Extract<TerminalTabActivityStatus, 'working' | 'permis
 type PaneProgramProgress = { progress: number; updatedAt: number }
 
 export type TerminalTabActivityFlags = AgentPaneActivityFlags & {
+  chatChildren?: ReturnType<typeof chatWork>
   paneIds: Set<string>
   /** Panes whose row went stale; suppress generated permission labels only. */
   stalePaneIds: Set<string>
@@ -120,6 +122,7 @@ function readFlags(
       flags.paneIds.add(paneId)
       applyAgentPaneActivityFlags(flags, entry)
       recordPaneProgramProgress(flags, entry)
+      flags.chatChildren ??= chatWork(entry)
     }
     if (panes.length === 1) {
       singlePaneFlags.set(entry, { paneId, fresh, flags })

@@ -54,6 +54,7 @@ export type AgentLaunchConfigRegistryEntry = {
 export type AgentStatusPayload = ParsedAgentStatusPayload & {
   paneSleep?: AgentStatusEntry['paneSleep']
   subagentObservation?: AgentStatusEntry['subagentObservation']
+  legacyBackgroundActivity?: AgentStatusEntry['legacyBackgroundActivity']
   /** The host's child views for a structured session; see `AgentStatusEntry.children`. */
   children?: AgentStatusEntry['children']
   orchestration?: AgentStatusOrchestrationContext

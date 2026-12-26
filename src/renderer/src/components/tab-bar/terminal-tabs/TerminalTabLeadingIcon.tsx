@@ -1,4 +1,10 @@
-import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
+import { Badge } from '@/components/ui/badge'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
+import {
+  AgentStateDot,
+  agentStateProgressLabel,
+  type AgentDotState
+} from '@/components/agent/status/AgentStateDot'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -7,9 +13,49 @@ import { FilledBellIcon } from '../../sidebar/workspace-card/identity/worktree-c
 import { ShellIcon } from '../../terminal/shells/ShellIcon'
 import {
   terminalTabActivityToAgentDotState,
+  type TerminalTabActivityFlags,
   type TerminalTabActivityStatus
 } from './terminal-tab-activity-status'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+
+function unreadLabel(t: Translate) {
+  return t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
+}
+
+export function tabBackgroundActivity(
+  children: TerminalTabActivityFlags['chatChildren'],
+  status: TerminalTabActivityStatus,
+  unread: boolean,
+  progress: number | undefined,
+  t: Translate
+) {
+  if (!children) {
+    return undefined
+  }
+  const { running, held, unavailable } = children
+  let dot: AgentDotState | null = terminalTabActivityToAgentDotState(status)
+  if (held && (dot === 'working' || dot === 'monitoring')) {
+    dot = running ? null : unavailable ? 'unverifiable' : 'monitoring'
+  }
+  const label = running
+    ? t(
+        'auto.components.NativeChatResumeOnRestartModal.activityMonitorCount',
+        'Monitoring {{count}} background tasks',
+        {
+          count: running,
+          defaultValue_one: 'Monitoring {{count}} background task'
+        }
+      )
+    : undefined
+  const state = unread
+    ? unreadLabel(t)
+    : dot
+      ? agentStateProgressLabel(dot, progress, agentStateLabel(dot, t))
+      : undefined
+  return { running, dot, label, description: [state, label].filter(Boolean).join(' · ') }
+}
+
+export type TabBackgroundActivity = ReturnType<typeof tabBackgroundActivity>
 
 type TerminalTabLeadingIconProps = {
   agent: TerminalAgent | null
@@ -21,6 +67,7 @@ type TerminalTabLeadingIconProps = {
   progress?: number
   /** Shown in place of the agent's icon: a bot's tabs show the bot's picture. */
   identity?: React.ReactNode
+  background?: TabBackgroundActivity
 }
 
 type TerminalTabAgentIdentityIconProps = {
@@ -52,7 +99,8 @@ export function TerminalTabLeadingIcon({
   showUnreadActivity,
   isActive,
   progress,
-  identity
+  identity,
+  background
 }: TerminalTabLeadingIconProps): React.JSX.Element {
   const t = useTranslate()
   const identityIcon = identity ? (
@@ -62,36 +110,43 @@ export function TerminalTabLeadingIcon({
   ) : agent ? (
     <TerminalTabAgentIdentityIcon agent={agent} isActive={isActive} />
   ) : null
-  if (showUnreadActivity) {
+  const count = background?.running ? (
+    <Badge
+      variant="runningCount"
+      role="img"
+      aria-label={background.label}
+      data-tab-running-children={background.running}
+    >
+      {background.running > 9 ? '9+' : background.running}
+    </Badge>
+  ) : null
+  const dotState = background ? background.dot : terminalTabActivityToAgentDotState(activityStatus)
+  if (showUnreadActivity || dotState || count) {
+    const mark = showUnreadActivity ? (
+      <FilledBellIcon className="size-3 shrink-0 text-unread-bell drop-shadow-sm" />
+    ) : dotState ? (
+      <AgentStateDot state={dotState} size="md" title={null} progress={progress} />
+    ) : null
     return (
       <span
-        data-testid="tab-activity-bell"
+        data-testid={showUnreadActivity ? 'tab-activity-bell' : 'tab-agent-activity-indicator'}
         data-tab-activity-mark=""
-        aria-label={t(
-          'auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea',
-          'Unread agent completion'
+        data-agent-activity-status={showUnreadActivity ? undefined : activityStatus}
+        aria-label={showUnreadActivity ? (background?.description ?? unreadLabel(t)) : undefined}
+        className={cn(
+          'mr-1 inline-flex shrink-0 items-center',
+          count ? 'gap-0.5 @max-[46px]/pinned-home:-ml-1.5' : 'gap-1'
         )}
-        className="mr-1 inline-flex shrink-0 items-center gap-1"
       >
-        <FilledBellIcon className="size-3 text-amber-500 drop-shadow-sm" />
-        {identityIcon}
-      </span>
-    )
-  }
-
-  // Live and error states show a dot beside identity; seen done and idle show only the identity icon.
-  const dotState = terminalTabActivityToAgentDotState(activityStatus)
-  if (dotState) {
-    return (
-      <span
-        data-testid="tab-agent-activity-indicator"
-        data-tab-activity-mark=""
-        data-agent-activity-status={activityStatus}
-        className="mr-1 inline-flex shrink-0 items-center gap-1"
-      >
-        {/* Why: the state glyph is self-describing and the tab title already has a tooltip; hover here stays quiet. */}
-        <AgentStateDot state={dotState} size="md" title={null} progress={progress} />
-        {/* Keep agent identity beside activity so parallel tabs remain distinguishable. */}
+        {/* Keep both marks within one status column at the tab strip’s minimum width. */}
+        {mark && count ? (
+          <span className="inline-flex min-w-max flex-col items-center">
+            {mark}
+            {count}
+          </span>
+        ) : (
+          (mark ?? count)
+        )}
         {identityIcon}
       </span>
     )
