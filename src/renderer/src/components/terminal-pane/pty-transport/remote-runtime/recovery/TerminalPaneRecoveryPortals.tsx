@@ -1,9 +1,10 @@
 import { Suspense, useCallback, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
-import { useManagedPairingRefusal } from './use-managed-pairing-refused'
+import { usePairingRefusal } from './use-pairing-refusal'
 import { CalmRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
 // Not lazy: Orca Web would load it from the server that just went down.
 import { RemoteServerOutageNotice } from '../../recovery/server-outage/RemoteServerOutageNotice'
@@ -44,6 +45,9 @@ const WslHostSetAsideCard = lazy(() =>
   import('../../recovery/wsl/WslHostSetAsideCard').then((module) => ({
     default: module.WslHostSetAsideCard
   }))
+)
+const PaneServerRepairDialog = lazy(() =>
+  import('./PaneServerRepairDialog').then((module) => ({ default: module.PaneServerRepairDialog }))
 )
 
 /** Reconnect connects first a server that refused pairing or a WSL host waiting on the user's
@@ -98,7 +102,8 @@ export function TerminalPaneRecoveryPortals({
     controller
   const wslHostUnavailable = useWslHostUnavailableReason(controller.worktreeId)
   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
-  const refusal = useManagedPairingRefusal(ownerEnvironmentId)
+  const refusal = usePairingRefusal(ownerEnvironmentId)
+  const [repairPane, setRepairPane] = useState<ManagedPane | null>(null)
   const pairingRefusedEnvironmentId = refusal ? ownerEnvironmentId : null
   const serverReplaced = refusal === 'server-replaced'
   // Why Settings, not Connect: SSH access alone can't pair with the host's new server key.
@@ -316,12 +321,22 @@ export function TerminalPaneRecoveryPortals({
             wslHostUnavailable={wslHostUnavailable}
             pairingRefused={pairingRefusedEnvironmentId !== null}
             onOpenReplacedServerSettings={serverReplaced ? openReplacedServerSettings : null}
+            onRepair={refusal === 'needs-link' ? () => setRepairPane(pane) : null}
             awaitingSignIn={awaitingSignIn}
           />,
           pane.container,
           `remote-runtime-reconnect-${pane.id}`
         )
       })}
+      {repairPane && ownerEnvironmentId ? (
+        <Suspense fallback={null}>
+          <PaneServerRepairDialog
+            environmentId={ownerEnvironmentId}
+            onClose={() => setRepairPane(null)}
+            onRestoreTerminalFocus={() => repairPane.terminal.focus()}
+          />
+        </Suspense>
+      ) : null}
     </>
   )
 }
