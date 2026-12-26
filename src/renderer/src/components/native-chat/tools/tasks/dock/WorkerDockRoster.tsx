@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { workerDockRowTitle, type WorkerDockRowView } from './WorkerDockRow'
+import { workerDockRowSpokenTitle, type WorkerDockRowView } from './WorkerDockRow'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -12,11 +12,7 @@ import {
   workerDockSummary,
   type SummaryIdentity
 } from './worker-dock-summary'
-import {
-  workerDockEmptyCopy,
-  workerDockRegionLabel,
-  workerDockSpokenTitle
-} from './worker-dock-labels'
+import { workerDockEmptyCopy, workerDockRegionLabel } from './worker-dock-labels'
 import {
   useWorkerDockGroupedOrder,
   workerDockClearNamesWorkers,
@@ -225,7 +221,7 @@ export function WorkerDockRoster(props: {
   if (!shown) {
     return null
   }
-  const latest = topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count
+  const latest = topRow ? workerDockRowSpokenTitle(topRow) : count
   const own = workerDockChip(t, {
     summary,
     top,

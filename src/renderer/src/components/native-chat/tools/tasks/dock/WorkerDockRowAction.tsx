@@ -101,13 +101,13 @@ export function WorkerDockRowAction({
                         'Stop {{name}} · {{title}} unavailable · {{reason}}',
                         {
                           name: row.name,
-                          title: workerDockSpokenTitle(row.kind, row.title),
+                          title: workerDockSpokenTitle(row.kind, row.title, row.model),
                           reason: workerDockStateLabel(t, 'stopping')
                         }
                       )
                     : t('components.native-chat.workerDock.stopName', 'Stop {{name}} · {{title}}', {
                         name: row.name,
-                        title: workerDockSpokenTitle(row.kind, row.title)
+                        title: workerDockSpokenTitle(row.kind, row.title, row.model)
                       })
               }
               aria-disabled={action === 'stop' ? unavailable : pending}
