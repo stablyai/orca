@@ -52,10 +52,7 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
         root: { type: 'leaf', leafId: leaf('01') },
         ptyIdsByLeafId: Object.fromEntries(specs.map((s) => [leaf(s.n), s.ptyId]))
       } as never
-    },
-    sleepingAgentSessionsByPaneKey: {
-      [makePaneKey('t1', leaf('01'))]: { agent: 'claude', providerSession: sess('s-saved', true) }
-    } as never
+    }
   })
   for (const s of specs) {
     setAgentStatus(
@@ -93,4 +90,11 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
     ['pty-unresolved', 'unknown-account']
   ])
   expect(stranded).toEqual(['pty-unresolved'])
+
+  useAppStore.setState({
+    sleepingAgentSessionsByPaneKey: {
+      [makePaneKey('t1', leaf('03'))]: { agent: 'claude', providerSession: sess('s-saved', true) }
+    } as never
+  })
+  expect(startup('claude', '03')).toBeNull()
 })

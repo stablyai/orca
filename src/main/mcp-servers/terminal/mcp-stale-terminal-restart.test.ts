@@ -548,5 +548,28 @@ describe('stale MCP terminal counting and restart safety', () => {
     } finally {
       mix.cleanup()
     }
+
+    const race = pane('pty-turns-shared', '06', 's-race')
+    const raceCtx = setupRuntime({ panes: [race] })
+    try {
+      vi.spyOn(terminalMcpLaunch, 'currentTerminalMcpFingerprints').mockImplementationOnce(
+        async (panes) => {
+          raceCtx.rowsByPaneKey.set(`${TAB}:${race.leafId}`, [
+            makeRow(`${TAB}:${race.leafId}`, {
+              executionHost: 'shared',
+              providerSession: race.providerSession
+            })
+          ])
+          return new Map(panes.map((p) => [p, 'new-fingerprint']))
+        }
+      )
+      expect(await raceCtx.runtime.mcpStaleTerminals.count()).toEqual({
+        count: 0,
+        restartable: 0,
+        busy: 0
+      })
+    } finally {
+      raceCtx.cleanup()
+    }
   })
 })

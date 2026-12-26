@@ -60,8 +60,7 @@ export class McpStaleTerminals {
         pty?.connected &&
         pty.connectionId === null &&
         !isRemoteRuntimePtyId(ptyId) &&
-        pane.fingerprint !== null &&
-        !this.isSharedClaude(pty)
+        pane.fingerprint !== null
       ) {
         live.push({ pty, pane })
       }
@@ -106,15 +105,17 @@ export class McpStaleTerminals {
         this.addSessionHolder(holders, sessionHolderKey(session), pty.ptyId)
       }
     }
-    return checked.map((entry) => ({
-      ...entry,
-      restartable:
-        !entry.busy &&
-        entry.session !== null &&
-        !this.panes.isAgentTeamsLead(entry.pty.ptyId) &&
-        (holders.get(sessionHolderKey(entry.session))?.size ?? 0) <= 1 &&
-        this.restarts.refusalBeforeStop(entry.pty) === null
-    }))
+    return checked
+      .filter(({ pty }) => !this.isSharedClaude(pty))
+      .map((entry) => ({
+        ...entry,
+        restartable:
+          !entry.busy &&
+          entry.session !== null &&
+          !this.panes.isAgentTeamsLead(entry.pty.ptyId) &&
+          (holders.get(sessionHolderKey(entry.session))?.size ?? 0) <= 1 &&
+          this.restarts.refusalBeforeStop(entry.pty) === null
+      }))
   }
 
   private addSessionHolder(holders: Map<string, Set<string>>, key: string, ptyId: string): void {
