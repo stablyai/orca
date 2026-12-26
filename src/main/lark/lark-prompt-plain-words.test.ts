@@ -101,4 +101,28 @@ describe('what an agent or a tool wrote on a Feishu/Lark prompt', () => {
       )
     }
   })
+
+  it('explains the options of a question, cut before the question or a button is', async () => {
+    const post = async (east: string, west: string) => {
+      const options = [
+        { id: '1', label: 'us_east', description: east },
+        { id: '2', label: 'us_west', description: west }
+      ]
+      const [card] = await sentFor({
+        kind: 'question',
+        promptId: 'p_4',
+        question: 'Where?',
+        options
+      })
+      expect(readString(card!.content, 'body', 'elements', 1, 'text', 'content')).toBe('us_east')
+      expect(readString(card!.content, 'body', 'elements', 2, 'text', 'content')).toBe('us_west')
+      return readString(card!.content, 'body', 'elements', 0, 'content')
+    }
+    expect(await post('Near *us*,\n<at id=all></at> ![c](https://a.test)', 'Far')).toBe(
+      'Where?\n\n• us\\_east: Near \\*us\\*, @all !\\[c\\]\\(https://a.test\\)\n• us\\_west: Far'
+    )
+    expect(await post('word '.repeat(9_000), '"'.repeat(9_000))).toMatch(
+      /^Where\?\n\n• us\\_east: (?:word )+word…\n• us\\_west: "+…$/
+    )
+  })
 })

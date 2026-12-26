@@ -7,6 +7,10 @@ import type {
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import {
+  describedOptions,
+  fitOptionDescriptions
+} from '../external-conversations/external-conversation-option-descriptions'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
 import type { TelegramInlineKeyboardMarkup } from './telegram-api-types'
@@ -67,6 +71,14 @@ export function promptWithStatus(promptText: string, status: string): string {
     : escapeTelegramHtml(clippedStatus)
 }
 
+function questionWithOptions(prompt: Extract<ConnectorPrompt, { kind: 'question' }>): string {
+  const asked = prompt.header ? `${prompt.header}\n\n${prompt.question}` : prompt.question
+  return fitOptionDescriptions(
+    (room) => [asked, describedOptions(prompt.options, room)].filter(Boolean).join('\n\n'),
+    (text) => text.length <= TELEGRAM_MAX_MESSAGE_CHARS
+  )
+}
+
 export async function postTelegramPrompt(
   client: TelegramBotApiClient,
   stateStore: TelegramStateStore,
@@ -89,9 +101,7 @@ export async function postTelegramPrompt(
         : `Approve ${prompt.tool}?`
       : prompt.kind === 'unsupported'
         ? (prompt.text ?? 'Needs attention in Orca.')
-        : prompt.header
-          ? `${prompt.header}\n\n${prompt.question}`
-          : prompt.question
+        : questionWithOptions(prompt)
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
   const orcaOnly = !masked && options.length === 0
   const msg = await client.sendMessage({

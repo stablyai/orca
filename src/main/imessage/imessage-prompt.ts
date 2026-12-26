@@ -1,6 +1,10 @@
 import { randomBytes } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-chat-prompts'
+import {
+  describedOptions,
+  fitOptionDescriptions
+} from '../external-conversations/external-conversation-option-descriptions'
 
 export function clipIMessage(text: string): string {
   if (Buffer.byteLength(text) <= 4096) {
@@ -23,8 +27,13 @@ export function imessageChoice(prompt: ConnectorPrompt) {
   const code = randomBytes(3).toString('hex').toUpperCase()
   const question =
     prompt.kind === 'approval' ? prompt.summary || `Approve ${prompt.tool}?` : prompt.question
-  const text = `${question}\nReply 1 ${code} for ${prompt.options[0].label} or 2 ${code} for ${prompt.options[1].label}.`
-  if (Buffer.byteLength(text) > 3500) {
+  const reply = `Reply 1 ${code} for ${prompt.options[0].label} or 2 ${code} for ${prompt.options[1].label}.`
+  const fits = (text: string): boolean => Buffer.byteLength(text) <= 3500
+  const text = fitOptionDescriptions((room) => {
+    const described = prompt.kind === 'question' && describedOptions(prompt.options, room)
+    return `${question}\n${described ? `${described}\n` : ''}${reply}`
+  }, fits)
+  if (!fits(text)) {
     return null
   }
   return { code, text, prompt, expires: 0 }

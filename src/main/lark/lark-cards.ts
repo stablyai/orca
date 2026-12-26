@@ -2,6 +2,10 @@
 import { larkCardMarkdown } from './lark-answer-markdown'
 import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import {
+  describedOptions,
+  fitOptionDescriptions
+} from '../external-conversations/external-conversation-option-descriptions'
+import {
   fillLarkWords,
   larkCardText,
   larkOptionText,
@@ -12,6 +16,7 @@ import {
 import {
   LARK_CARD_MAX_BYTES,
   escapeCardHtml,
+  escapeCardMarkdown,
   formatSettledStatusTitle,
   makeCard,
   markdownSummaryPreview,
@@ -31,6 +36,8 @@ export {
 export type LarkCardButtonOption = {
   id: string
   label: string
+  /** What a question's option means, listed under the question. */
+  description?: string
   own?: PendingPromptOption['own']
   style?: 'primary' | 'default' | 'danger'
 }
@@ -145,17 +152,23 @@ export function buildPromptCard(input: {
         truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
       )
     : rawClippedLabels
-  const written = hasClippedCollision
-    ? [
-        input.body.trim(),
+  const write = (room: number): string => {
+    const described = describedOptions(
+      input.options,
+      room,
+      escapeCardMarkdown,
+      hasClippedCollision ? (index) => `${index + 1}. ` : undefined
+    )
+    const listed =
+      described ||
+      (hasClippedCollision &&
         input.options
           .map((option, index) => `${index + 1}. ${escapeCardHtml(option.label)}`)
-          .join('\n')
-      ]
-        .filter(Boolean)
-        .join('\n\n')
-    : input.body
-  const fullBody = larkPlainWords(written)
+          .join('\n'))
+    return larkPlainWords(
+      listed ? [input.body.trim(), listed].filter(Boolean).join('\n\n') : input.body
+    )
+  }
 
   const make = (bodyText: string): LarkCard2 => {
     const elements: Record<string, unknown>[] = bodyText.trim()
@@ -192,6 +205,7 @@ export function buildPromptCard(input: {
       template: input.kind === 'approval' ? 'orange' : 'blue'
     })
   }
+  const fullBody = fitOptionDescriptions(write, (text) => cardFits(withoutTranslations(make(text))))
   return fitCardBodyToLimit(fullBody, make)
 }
 
