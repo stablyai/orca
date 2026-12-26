@@ -17,6 +17,8 @@ export type RuntimeAgentPromptWriteOptions = Omit<
   composerReady?: boolean
   /** See buildAgentPromptPasteBytes. */
   leadLine?: string
+  /** This prompt is a Dispatch's brief: a settled permission signal may release its Enter. */
+  workerBrief?: true
   /** Return an accepted receipt as soon as input lands, instead of waiting for the turn. */
   acceptQueued?: boolean
   observationTimeoutMs?: number
@@ -28,11 +30,14 @@ export type RuntimeAgentPromptWriteOptions = Omit<
   expectedBinding?: AgentPromptExpectedBinding
   /** Leave the paste unsent when a dialog shows after it, rather than answer the dialog with Enter. */
   withholdSubmitOnDialog?: boolean
-  manualContinuation?: () => void
+  /** Refuse before the paste when the agent's composer holds text, which the prompt would join. */
+  refuseComposerDraft?: boolean
+  assertContinuation?: () => void
+  skipSubmitRetry?: boolean
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void
-  /** Receives the held-prompt retry an OpenCode or OMP send leaves running after it resolves; keep
-   *  `beforeWrite` valid until the retry settles. */
+  /** Receives the held-prompt retry an OpenCode or OMP send, or a dsh brief, leaves running after it
+   *  resolves; keep `beforeWrite` valid until the retry settles. */
   onHeldPromptRetry?: (retry: Promise<void>) => void
 }
 

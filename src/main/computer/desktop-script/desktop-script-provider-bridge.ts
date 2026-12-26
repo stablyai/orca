@@ -10,6 +10,7 @@ import {
   isExecutionPolicyBlocked,
   windowsPowerShellRuntimeArgs
 } from './runtime-host/windows-powershell-execution-policy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const REQUEST_TIMEOUT_MS = 30_000
 const FORCE_KILL_GRACE_MS = 1_000
@@ -215,7 +216,7 @@ function runBridgeProcess(
       )
       child?.once('exit', clearForceKillTimer)
     } catch (error) {
-      finish(mapBridgeError(error instanceof Error ? error.message : String(error)))
+      finish(mapBridgeError(errorMessage(error)))
     }
   })
 }
@@ -267,7 +268,8 @@ export function mapBridgeError(message: string): RuntimeClientError {
         : 'Linux Computer Use requires python3-gi and AT-SPI packages. Install python3-gi gir1.2-atspi-2.0 at-spi2-core, then retry.'
     )
   }
-  if (/spawn python3 ENOENT/.test(text)) {
+  // Why: Node and Bun word a missing executable differently.
+  if (/spawn python3 ENOENT|Executable not found in \$PATH: "python3"/.test(text)) {
     return new RuntimeClientError(
       'unsupported_capability',
       "Computer use isn't available on this host: Linux Computer Use runs python3, and none is on PATH. Install python3 with python3-gi gir1.2-atspi-2.0 at-spi2-core, then retry."

@@ -1,6 +1,6 @@
 import { isProjectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { setPendingLaunchReadoptions } from '@/components/native-chat/drafts/native-chat-launch-draft-source'
-import { continueReadoptedLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-continuity'
+import { setPendingLaunchReadoptions } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { continueReadoptedLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { AppState } from '../types'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ProjectHostSetup } from '../../../../shared/project/project-types'
@@ -164,11 +164,15 @@ export function reconcileFetchedCatalogWorktreeState(
     | 'worktreesByRepo'
     | 'detectedWorktreesByRepo'
     | 'sortEpoch'
+    | 'contestedPrimaryHostBySessionKey'
   >,
   catalog: Pick<FetchedRepoCatalog, 'reposAtRequest'>,
   nextRepos: readonly Repo[],
   remainingReadoptions: readonly SshRepoReadoption[]
-): Pick<AppState, 'worktreesByRepo' | 'detectedWorktreesByRepo' | 'sortEpoch'> {
+): Pick<
+  AppState,
+  'worktreesByRepo' | 'detectedWorktreesByRepo' | 'sortEpoch' | 'contestedPrimaryHostBySessionKey'
+> {
   const readopted = reconcileReadoptedSshWorktreeState(
     state,
     state.pendingSshRepoReadoptions,
@@ -177,7 +181,12 @@ export function reconcileFetchedCatalogWorktreeState(
   // Why: a catalog requested before an add may omit it; that add's rows are not this answer's to drop.
   const requested = new Set(catalog.reposAtRequest.map(getRepoHostIdentity))
   const previous = state.repos.filter((repo) => requested.has(getRepoHostIdentity(repo)))
-  return dropWorktreeRowsOfDroppedRepos(readopted, previous, nextRepos)
+  const { contestedPrimaryHostBySessionKey } = state
+  return dropWorktreeRowsOfDroppedRepos(
+    { ...readopted, contestedPrimaryHostBySessionKey },
+    previous,
+    nextRepos
+  )
 }
 
 export function filterTrustedOrcaHooksToValidRepos(

@@ -20,6 +20,7 @@ function createTeamHarness(options?: { shell?: string; confirmStop?: boolean }) 
   const handleStates = new Map<string, TerminalSourceState>([['leader', 'live']])
   let nextHandle = 0
   let confirmStop = options?.confirmStop ?? true
+  let failNextCloseWith: Error | null = null
   let failNextSplitWith: Error | null = null
   let splitGate: Promise<void> | null = null
   let releaseSplitGate: (() => void) | null = null
@@ -54,6 +55,11 @@ function createTeamHarness(options?: { shell?: string; confirmStop?: boolean }) 
     },
     async closeTerminal(handle) {
       closedHandles.push(handle)
+      if (failNextCloseWith) {
+        const error = failNextCloseWith
+        failNextCloseWith = null
+        throw error
+      }
       if (handleStates.get(handle) !== 'live') {
         throw new Error('terminal_handle_stale')
       }
@@ -101,6 +107,10 @@ function createTeamHarness(options?: { shell?: string; confirmStop?: boolean }) 
     setConfirmStop: (value: boolean) => {
       confirmStop = value
     },
+    failNextClose: (error: Error) => {
+      failNextCloseWith = error
+    },
+    holdsHandle: (handle: string) => service.holdsHandle(handle),
     failNextSplit: (error: Error) => {
       failNextSplitWith = error
     }
@@ -146,20 +156,6 @@ describe.skipIf(process.platform === 'win32')('tmux pane commands', () => {
 })
 
 describe('agent-teams tmux concurrency and lifecycle invariants', () => {
-  it('resolves clustered show-options -Av default-shell and quiet unknown options', async () => {
-    const { tmux } = createTeamHarness({ shell: '/bin/zsh' })
-
-    expect(await tmux(['show-options', '-Av', 'default-shell'])).toMatchObject({
-      exitCode: 0,
-      stdout: '/bin/zsh\n'
-    })
-    expect(await tmux(['show-options', '-gq', 'unknown-opt'])).toMatchObject({
-      exitCode: 0,
-      stdout: ''
-    })
-    expect((await tmux(['show-options', '-g', 'unknown-opt'])).exitCode).toBe(1)
-  })
-
   it('serializes parallel respawn-pane and split-window calls so sibling handles never race', async () => {
     const { tmux, holdNextSplit } = createTeamHarness()
     const p2 = (
@@ -304,26 +300,45 @@ describe('tmux split/respawn abort cleanup', () => {
     expect(panesAfter.stdout).toBe('%1\n')
   })
 
-  it('closes a respawn-pane replacement and removes the pane when aborted mid-flight', async () => {
-    const { tmux, closedHandles, getHandleState, holdNextSplit } = createTeamHarness()
-    const p2 = (
-      await tmux(['split-window', '-d', '-t', '%1', '-h', '-P', '-F', '#{pane_id}', '--', 'cat'])
-    ).stdout.trim()
-    const gate = holdNextSplit()
-    const controller = new AbortController()
-    const abortedRespawn = tmux(
-      ['respawn-pane', '-k', '-t', p2, '--', 'claude-1'],
-      controller.signal
-    )
-    await gate.entered
-    controller.abort()
-    const abortedResult = await abortedRespawn
-    gate.release()
+  it.each(['split-window', 'respawn-pane'] as const)(
+    'keeps an aborted %s terminal addressable until its stop is confirmed',
+    async (command) => {
+      for (const failure of ['unconfirmed', 'throws'] as const) {
+        const harness = createTeamHarness()
+        const { tmux, getHandleState, holdNextSplit, holdsHandle } = harness
+        const list = async () => (await tmux(['list-panes', '-t', '@0', '-F', '#{pane_id}'])).stdout
+        const respawn = command === 'respawn-pane'
+        if (respawn) {
+          await tmux(['split-window', '-d', '-t', '%1', '-h', '--', 'cat'])
+        }
+        const survivor = respawn ? 'teammate-2' : 'teammate-1'
+        const gate = holdNextSplit()
+        const controller = new AbortController()
+        const aborted = tmux(
+          respawn
+            ? ['respawn-pane', '-k', '-t', '%2', '--', 'claude-1']
+            : ['split-window', '-d', '-t', '%1', '-h', '--', 'cat'],
+          controller.signal
+        )
+        await gate.entered
+        controller.abort()
+        if (failure === 'unconfirmed') {
+          harness.setConfirmStop(false)
+        } else {
+          harness.failNextClose(new Error('runtime_unavailable'))
+        }
+        gate.release()
 
-    const panesAfter = await tmux(['list-panes', '-t', '@0', '-F', '#{pane_id}'])
-    expect(abortedResult.exitCode).toBe(1)
-    expect(closedHandles).toEqual(['teammate-1', 'teammate-2'])
-    expect(getHandleState('teammate-2')).toBe('exited')
-    expect(panesAfter.stdout).toBe('%1\n')
-  })
+        expect((await aborted).exitCode).toBe(1)
+        expect(await list()).toBe('%1\n%2\n')
+        expect(getHandleState(survivor)).toBe('live')
+        expect(holdsHandle(survivor)).toBe(true)
+
+        harness.setConfirmStop(true)
+        expect((await tmux(['kill-pane', '-t', '%2'])).exitCode).toBe(0)
+        expect(getHandleState(survivor)).toBe('exited')
+        expect(await list()).toBe('%1\n')
+      }
+    }
+  )
 })

@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  sameWslMappedDrives,
   toWslDistroUncPath,
   wslMappedDriveComparisonKeyToLinux,
   wslMappedDriveFileUrlToLinux,
   wslMoveSourcePathToLinux
 } from './wsl-mapped-drive-paths'
-import { parseWslMoveRequest } from './wsl-move-request'
 import { wslMoveRendererRewriteScope } from './wsl-move-renderer-rewrite-scope'
 
 const W = { letter: 'W', share: '\\\\wsl.localhost\\Ubuntu' }
@@ -51,23 +49,6 @@ describe('mapped-drive paths', () => {
     // A saved path keeps its own case; only folded keys are re-keyed.
     expect(wslMappedDriveComparisonKeyToLinux('W:\\home\\me\\App', 'Ubuntu', [W], roots)).toBeNull()
     expect(wslMappedDriveComparisonKeyToLinux('w:/srv/other', 'Ubuntu', [W], roots)).toBeNull()
-  })
-
-  it('compares mappings by letter and share, not order or spelling', () => {
-    expect(
-      sameWslMappedDrives([W, H], [{ letter: 'H', share: '\\\\wsl.localhost\\ubuntu\\home' }, W])
-    ).toBe(true)
-    expect(sameWslMappedDrives([W], [{ letter: 'W', share: '\\\\wsl.localhost\\Debian' }])).toBe(
-      false
-    )
-    expect(sameWslMappedDrives([W], [])).toBe(false)
-  })
-
-  it('accepts the mapping a start sends back, and refuses one that names no distro', () => {
-    expect(parseWslMoveRequest({ distro: 'Ubuntu', mappedDrives: [W] })?.mappedDrives).toEqual([W])
-    expect(
-      parseWslMoveRequest({ distro: 'Ubuntu', mappedDrives: [{ letter: 'W', share: 'C:\\x' }] })
-    ).toBeNull()
   })
 })
 

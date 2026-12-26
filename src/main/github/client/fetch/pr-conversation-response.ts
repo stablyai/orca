@@ -4,10 +4,12 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { PRComment } from '../../../../shared/github/comments/comment-types'
 import { mapGraphQLReactionGroups } from '../../comments/comment-reactions'
+import { hiddenCommentFields } from '../../comments/hidden-comment-fields'
 import {
   tailDiffHunk,
   tailOriginalDiffHunk
 } from '../../../../shared/github/comments/pr-comment-diff-hunk'
+import { restReviewCommentLocation } from './rest-review-comment-location'
 import { viewerAuthorship } from '../../../source-control/comment-viewer-authorship'
 
 const commentSchema = lazyZodSchema(() =>
@@ -23,6 +25,8 @@ const commentSchema = lazyZodSchema(() =>
     submittedAt: z.string().nullish(),
     url: z.string(),
     viewerDidAuthor: z.boolean().nullish().catch(undefined),
+    isMinimized: z.boolean().nullish().catch(undefined),
+    minimizedReason: z.string().nullish().catch(undefined),
     reactionGroups: z
       .array(
         z.object({
@@ -44,6 +48,8 @@ const threadSchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
     isResolved: z.boolean(),
+    isOutdated: z.boolean().nullish().catch(undefined),
+    subjectType: z.string().nullish().catch(undefined),
     line: z.number().nullable(),
     startLine: z.number().nullable(),
     originalLine: z.number().nullable(),
@@ -67,6 +73,7 @@ export type PRConversationSources = {
   comments?: z.infer<typeof commentConnection>
   reviews?: z.infer<typeof commentConnection>
   reviewThreads?: z.infer<typeof threadConnection>
+  reviewThreadsRead: boolean
 }
 export type PRReviewThread = z.infer<typeof threadSchema>
 const envelopeSchema = lazyZodSchema(() =>
@@ -111,6 +118,7 @@ async function mapGraphQLComment(
     url: comment.url,
     isBot: comment.author?.__typename === 'Bot',
     ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {}),
+    ...hiddenCommentFields(comment),
     reactionSubjectId: comment.id,
     reactions: mapGraphQLReactionGroups(comment.reactionGroups)
   }
@@ -173,7 +181,9 @@ export function parsePRConversationSources(
   return {
     ...(comments.success && !failed('comments') ? { comments: comments.data } : {}),
     ...(reviews.success && !failed('reviews') ? { reviews: reviews.data } : {}),
-    ...(threads.success ? { reviewThreads: threads.data } : {})
+    // Threads that did arrive are kept, since REST does not say whether they are resolved.
+    ...(threads.success ? { reviewThreads: threads.data } : {}),
+    reviewThreadsRead: threads.success && !failed('reviewThreads')
   }
 }
 
@@ -188,20 +198,13 @@ export function parsePRReviewThreadResponse(stdout: string): PRReviewThread {
   return threadSchema.parse(envelope.data.node)
 }
 
-export async function parsePRConversationResponse(stdout: string): Promise<{
-  issueComments?: PRComment[]
-  reviewSummaries?: PRComment[]
-  reviewComments: PRComment[]
-}> {
-  return await mapPRConversationSources(parsePRConversationSources(stdout))
-}
-
 export async function mapPRConversationSources(sources: PRConversationSources): Promise<{
   issueComments?: PRComment[]
   reviewSummaries?: PRComment[]
   reviewComments: PRComment[]
+  threadsRead?: boolean
 }> {
-  const { comments, reviews, reviewThreads: threads } = sources
+  const { comments, reviews, reviewThreads: threads, reviewThreadsRead: threadsRead } = sources
   const issueComments = comments
     ? await Promise.all(comments.nodes.filter(hasDatabaseId).map(mapGraphQLComment))
     : undefined
@@ -216,10 +219,9 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
   }
   const reviewComments: PRComment[] = []
   if (threads) {
-    for (const thread of threads.nodes) {
-      if (!thread) {
-        continue
-      }
+    for (const thread of threads.nodes.filter((node) => node !== null)) {
+      // GitHub reports line 1 for a comment on the whole file.
+      const onWholeFile = thread.subjectType === 'FILE'
       for (const c of thread.comments.nodes.filter(hasDatabaseId)) {
         reviewComments.push(
           Object.assign(await mapGraphQLComment(c), {
@@ -227,16 +229,16 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
             path: c.path,
             threadId: thread.id,
             isResolved: thread.isResolved,
-            isOutdated: thread.line == null,
+            isOutdated: onWholeFile ? thread.isOutdated === true : thread.line == null,
             side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
-            line: thread.line ?? thread.originalLine ?? undefined,
+            line: onWholeFile ? undefined : (thread.line ?? thread.originalLine ?? undefined),
             startLine: thread.startLine ?? thread.originalStartLine ?? undefined
           })
         )
       }
     }
   }
-  return { issueComments, reviewSummaries, reviewComments }
+  return { issueComments, reviewSummaries, reviewComments, threadsRead }
 }
 
 function rootDiffHunk(thread: PRReviewThread): Pick<PRComment, 'diffHunk' | 'originalDiffHunk'> {
@@ -266,7 +268,7 @@ function rootDiffHunk(thread: PRReviewThread): Pick<PRComment, 'diffHunk' | 'ori
 }
 
 const restCommentSchema = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     id: z.number(),
     user: z
       .object({ login: z.string(), avatar_url: z.string(), type: z.string().optional() })
@@ -299,16 +301,9 @@ export async function parseRestPRCommentPage(
       createdAt: (reviews ? c.submitted_at : c.created_at) ?? '',
       url: c.html_url,
       isBot: c.user?.type === 'Bot',
+      ...restReviewCommentLocation(c),
       ...viewerAuthorship(c.user?.login, viewerLogin)
     })
   }
   return { comments, rawIds: rows.map((row) => row.id), hasMore: rows.length >= 100 }
-}
-
-export async function parseRestPRComments(
-  stdout: string,
-  reviews: boolean,
-  viewerLogin: string | null
-): Promise<PRComment[]> {
-  return (await parseRestPRCommentPage(stdout, reviews, viewerLogin)).comments
 }

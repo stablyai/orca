@@ -1,7 +1,7 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMemo } from 'react'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import {
   buildGithubWorkItemWorkspaceAttachmentIndex,
   findGithubWorkItemWorkspaceAttachment
@@ -25,10 +25,10 @@ import {
   EllipsisVertical
 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import {
   GITHUB_TASK_STICKY_ID_CELL_CLASS,
-  GITHUB_TASK_STICKY_TITLE_CELL_CLASS,
-  formatRelativeTime
+  GITHUB_TASK_STICKY_TITLE_CELL_CLASS
 } from '../../task-page-source-context'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -51,27 +51,35 @@ import {
 import { ButtonGroup } from '@/components/ui/button-group'
 import { Button } from '@/components/ui/button'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { TaskPageGitHubUpdatedLabel } from './task-page-github-updated-label'
+
 export function TaskPageGitHubRows({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoCatalog'
+    | 'repoScope'
+    | 'codeHostDetail'
+    | 'githubMutations'
+    | 'githubListing'
+    | 'workspaceActions'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  const { repos, allWorktrees } = groups.repoCatalog
+  const { selectedRepos } = groups.repoScope
+  const { openGitHubDetailPage } = groups.codeHostDetail
+  const { githubWorkItemMutation } = groups.githubMutations
   const {
-    repos,
-    allWorktrees,
-    selectedRepos,
-    openGitHubDetailPage,
-    githubWorkItemMutation,
     filteredWorkItems,
     showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
-    ensurePRChecksLoaded,
-    handleUseWorkItem,
-    handleOpenOrUseGitHubWorkItem
-  } = model
+    ensurePRChecksLoaded
+  } = groups.githubListing
+  const { handleUseWorkItem, handleOpenOrUseGitHubWorkItem } = groups.workspaceActions
   const indexAttachments = !showGitHubTaskSkeletons && filteredWorkItems.length > 1
   const attachmentIndex = useMemo(
     () => (indexAttachments ? buildGithubWorkItemWorkspaceAttachmentIndex(allWorktrees) : null),
@@ -142,7 +150,7 @@ export function TaskPageGitHubRows({
               tabIndex={0}
               onClick={() => openGitHubDetailPage(item)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') {
+                if (isRowActivationKey(event)) {
                   event.preventDefault()
                   openGitHubDetailPage(item)
                 }
@@ -247,7 +255,7 @@ export function TaskPageGitHubRows({
                     <PRChecksCell
                       item={item}
                       onOpen={() => openGitHubDetailPage(item, 'checks')}
-                      onLoadChecks={() => ensurePRChecksLoaded(item)}
+                      onLoadChecks={ensurePRChecksLoaded}
                     />
                   </div>
 
@@ -274,7 +282,7 @@ export function TaskPageGitHubRows({
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div className="flex items-center text-[11px] text-muted-foreground">
-                    {formatRelativeTime(item.updatedAt)}
+                    <TaskPageGitHubUpdatedLabel updatedAt={item.updatedAt} />
                   </div>
                 </TooltipTrigger>
                 <TooltipContent side="bottom" sideOffset={6}>

@@ -5,6 +5,7 @@ import {
 } from '../../shared/runtime/bun-aot-rollout-policy'
 import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
+  getInstalledBunAotRuntimePath,
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { Store } from '../persistence/loading-store/store'
@@ -13,6 +14,7 @@ import {
   releaseAssetPolicyChannelForAppVersion,
   type ReleaseAssetPolicyChannel
 } from '../remote-policies/release-asset-policy-live-update'
+import { holdBunAotHelpersForFirstRunScan } from './bun-aot-first-run-scan'
 import {
   initializeInstalledBunAotRuntime,
   writeBunAotDisabledAfterFailureMarker,
@@ -33,6 +35,12 @@ import {
 } from './bun-aot-runtime-download'
 import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
 import { bindBunAotCircuitBreakerObservers, BunAotCircuitBreaker } from './bun-aot-circuit-breaker'
+import {
+  prepareStagedBunAotHelpers,
+  startStagedBunAotHelperPolicyLiveUpdates
+} from './bun-aot-staged-rollout'
+import { startDaemonJitDelivery } from './daemon-jit-delivery'
+import { startLinuxServerSelection } from './linux-server-selection'
 
 export function evaluateStoreBunAotRollout(
   store: Store,
@@ -138,6 +146,8 @@ export function scheduleBunAotPolicyLiveUpdates(options: {
     void import('./bun-aot-rollout-policy-live-update')
       .then(({ startBunAotPolicyLiveUpdates }) => startBunAotPolicyLiveUpdates())
       .catch(() => {})
+    startStagedBunAotHelperPolicyLiveUpdates()
+    startDaemonJitDelivery()
   }
   if (shouldReadBunAotAtBoot(options)) {
     start()
@@ -171,6 +181,14 @@ export async function runBunAotBootPreparation(options: {
     ? await readCachedBunAotRolloutPolicy(userDataPath, appVersion).catch(() => null)
     : null
   const decision = evaluateStoreBunAotRollout(store, policy)
+  startLinuxServerSelection({
+    store,
+    userDataPath,
+    appVersion,
+    isAdmittedByRollout: () =>
+      evaluateStoreBunAotRollout(store, getActiveBunAotRolloutPolicy(userDataPath, appVersion))
+        .enabled
+  })
   const enrollment = decision.enrollment === 'off' ? undefined : decision.enrollment
   const boot = await initializeInstalledBunAotRuntime({
     enabled: decision.enabled,
@@ -190,9 +208,24 @@ export async function runBunAotBootPreparation(options: {
   if (boot.disabledAfterFailure) {
     state.breaker.trip()
   }
+  if (decision.enrollment !== 'off') {
+    await prepareStagedBunAotHelpers({
+      userDataPath,
+      appVersion,
+      resourcesPath,
+      isPackaged,
+      enrollment: decision.enrollment,
+      bucket: bunAotRolloutBucket(readInstallId(store)),
+      isOptedOut: () => store.getSettings().experimentalBunAotRuntimeOptOut === true
+    }).catch(() => {})
+  }
   if (policy?.killSwitch === true) {
     const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
     void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
+  }
+  const binaryPath = getInstalledBunAotRuntimePath()
+  if (binaryPath) {
+    await holdBunAotHelpersForFirstRunScan(userDataPath, binaryPath)
   }
   if (boot.active) {
     installEarlyBunAotSafetyHooks(state, userDataPath, appVersion)

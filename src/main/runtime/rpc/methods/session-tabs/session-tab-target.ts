@@ -39,7 +39,7 @@ export async function resolveSessionTabTarget(
     if (callerScope?.kind === 'bot-share' && !options?.allowTeammateWatched) {
       throw Object.assign(new Error('forbidden'), { code: 'forbidden' })
     }
-    const viewed = await runtime.listViewedSessionTabs(params.worktree, params.person, {
+    const viewed = await runtime.clientTabLists.readViewed(params.worktree, params.person, {
       includeAgentSenders: false
     })
     const person: TabPerson = viewed.list === 'host' ? 'owner' : viewed.list
@@ -60,7 +60,7 @@ export async function resolveSessionTabTarget(
     }
   }
   let own: Promise<RuntimeMobileSessionTabsResult> | undefined
-  const selector = await runtime.tabListSelectorOf(params.worktree, callerScope)
+  const selector = await runtime.callerTabLists.selectorOf(params.worktree, callerScope)
   return {
     person: callerTabPerson(callerScope),
     selector,
