@@ -1,6 +1,22 @@
 /** ssh: identifies a target this process cannot serve; managed servers route through runtime:. */
-export const SSH_HOST_NOT_SERVED_MESSAGE =
+const SSH_HOST_NOT_SERVED_MESSAGE =
   'Remote connection dropped. Click Reconnect on the SSH target before retrying.'
+
+/** Reconnecting cannot help before those projects are moved. */
+export const SSH_HOST_UNMOVED_PROJECTS_MESSAGE =
+  'This computer has projects or folders for this host that its Orca server doesn’t have yet, often added by an older version of Orca. Move them to this host’s Orca server in SSH Hosts settings to continue.'
+
+let holdsUnmovedProjects = (_connectionId: string): boolean => false
+
+/** Set by the target registry: importing it here would pull the SSH stack into the CLI. */
+export function setSshHostUnmovedProjectsCheck(check: (connectionId: string) => boolean): void {
+  holdsUnmovedProjects = check
+}
+
+export const sshHostNotServedMessage = (connectionId: string): string =>
+  holdsUnmovedProjects(connectionId)
+    ? SSH_HOST_UNMOVED_PROJECTS_MESSAGE
+    : SSH_HOST_NOT_SERVED_MESSAGE
 
 /** Reconnecting cannot help: only the host's Orca server could delete there, and it lacks this project. */
 export const SSH_WORKTREE_REMOVAL_NOT_SERVED_MESSAGE =
@@ -15,7 +31,7 @@ export class SshHostNotServedError extends Error {
 
   constructor(
     readonly connectionId: string,
-    message: string = SSH_HOST_NOT_SERVED_MESSAGE
+    message: string = sshHostNotServedMessage(connectionId)
   ) {
     super(message)
   }

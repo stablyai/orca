@@ -10,7 +10,7 @@ import {
   trackWindowActive
 } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 import { followOwningHostCadence } from '@/store/slices/hosted-review/refresh/owning-host-cadence-replan'
-import { createWorkspaceReferenceRefreshTargetsSelector } from '@/components/sidebar/workspace-card/review/workspace-reference-refresh-targets'
+import { createWorkspaceReferenceRefreshTargetsSelector } from '@/lib/workspace/references/workspace-reference-refresh-targets'
 import {
   getVisibleHostedReviewRefreshTargets,
   visibleHostedReviewRefreshInputsChanged
