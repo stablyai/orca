@@ -2,13 +2,13 @@ import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BACKEND_DESKTOP_CORE_CHANNEL } from '../../../shared/backend/backend-control-lane'
+import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
   MainOwnedUiUpdatesSchema,
   type MainOwnedUiUpdates
-} from '../../../shared/backend/backend-desktop-core-contract'
-import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
-import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
+} from '#shared/backend/backend-desktop-core-contract'
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { createBackendCoreIpcHost } from '../../backend/backend-core-ipc-host'
 import { registerBackendDesktopCoreCalls } from '../../backend/backend-desktop-core-ipc-registration'
 import { createDetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'

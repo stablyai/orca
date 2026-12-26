@@ -1,11 +1,11 @@
-import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '#shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import {
   MAIN_OWNED_UI_KEYS,
   type MainOwnedUiKey,
   type MainOwnedUiUpdates
-} from '../../../shared/backend/backend-desktop-core-contract'
-import { errorMessage } from '../../../shared/errors/error-message'
-import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
+} from '#shared/backend/backend-desktop-core-contract'
+import { errorMessage } from '#shared/errors/error-message'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import type { DetachedNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { settleWithinMs } from '../../startup/quit/quit-teardown-deadline'
