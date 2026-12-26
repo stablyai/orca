@@ -17,6 +17,9 @@ import {
 // One string keeps the selector's result comparable; no file name holds a NUL.
 const SEPARATOR = '\u0000'
 
+const removedNow = (targets: readonly WorktreePurgeTarget[]): RemovedTwinEntityIds =>
+  removedTwinEntityIds(useAppStore.getState(), targets)
+
 /** Tabs a project removal closes in workspaces another host keeps. */
 export function useRemovedTwinEntityIds(
   targets: readonly WorktreePurgeTarget[]
@@ -32,10 +35,7 @@ export function useRemovedTwinEntityIds(
         ])
       )
   )
-  return useMemo(
-    () => (tabs ? removedTwinEntityIds(useAppStore.getState(), targets) : {}),
-    [tabs, targets]
-  )
+  return useMemo(() => (tabs ? removedNow(targets) : {}), [tabs, targets])
 }
 
 /** What a removal dialog says goes besides unsaved open files; no lines when there is none. */
