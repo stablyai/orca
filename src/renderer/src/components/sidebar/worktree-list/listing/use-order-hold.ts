@@ -114,14 +114,25 @@ function isRowCardOpen(): boolean {
   return document.querySelector(OPEN_ROW_CARD_TRIGGER) !== null
 }
 
+/** Cards the pointer reached from a row; bots and other surfaces use the same card element. */
+const rowCards = new WeakSet<Element>()
+
 /** A row's details card is portaled too, so being on it is being on the row. */
+function isOnRowCard(target: Element): boolean {
+  const card = target.closest('[data-slot="hover-card-content"]')
+  if (card && pointerList === 'projects' && isRowCardOpen()) {
+    rowCards.add(card)
+  }
+  return card !== null && rowCards.has(card)
+}
+
 function pointerListAt(target: EventTarget | null): OrderHoldList | null {
   const onRow =
     target instanceof Element &&
     // While a menu unmounts, the pointer is briefly over the bare body.
     (target === document.body
       ? pointerList === 'projects' && isMenuPointerOverProjects()
-      : target.closest('[data-slot="hover-card-content"]') !== null && isRowCardOpen())
+      : isOnRowCard(target))
   return onRow ? 'projects' : orderHoldListOf(target)
 }
 
