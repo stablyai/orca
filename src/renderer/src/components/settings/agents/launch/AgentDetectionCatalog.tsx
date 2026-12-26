@@ -17,7 +17,7 @@ import {
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { orderInstalledAgents } from '@/lib/agent-catalog/installed-agent-order'
-import { mergeNewTabMenuOrder } from '../../../../../../shared/new-tab-menu/new-tab-menu-layout'
+import { mergeNewTabMenuOrder } from '#shared/new-tab-menu/new-tab-menu-layout'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
