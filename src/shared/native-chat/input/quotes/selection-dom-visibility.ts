@@ -9,6 +9,35 @@ const NON_TEXT_CONTAINERS = new Set([
   'IFRAME'
 ])
 
+// Chromium's copy starts and ends these on their own line, and adds a blank line after a paragraph.
+export const LINE_BLOCK_TAGS = new Set([
+  'P',
+  'H1',
+  'H2',
+  'H3',
+  'H4',
+  'H5',
+  'H6',
+  'DIV',
+  'BLOCKQUOTE',
+  'PRE',
+  'HR',
+  'SECTION',
+  'DETAILS',
+  'SUMMARY',
+  'DL',
+  'DT',
+  'DD',
+  'UL',
+  'OL',
+  'LI',
+  'TABLE',
+  'THEAD',
+  'TBODY',
+  'TFOOT',
+  'TR'
+])
+
 export type StyleCaches = {
   style: Map<Element, CSSStyleDeclaration | null>
   selectable: Map<Element, boolean>

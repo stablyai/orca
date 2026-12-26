@@ -1,4 +1,8 @@
-import { hasWorktreeConversationLinks } from '../worktree-metadata/worktree-host-meta-projection'
+import {
+  hasWorktreeConversationLinks,
+  getWorktreePushTargetAliases,
+  type WorktreePushTargetRow
+} from '../worktree-metadata/worktree-host-meta-projection'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
 
@@ -18,7 +22,7 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
+import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import type { SessionHostPartitionOperations } from '../workspace-sessions/session-host-partitions'
 import { migrateWorktreeIdentity as migrateWorktreeIdentityOperation } from '../../tracking-repos/worktree-identity-migration'
 import {
@@ -26,7 +30,7 @@ import {
   getWorktreeMetaForHost as getWorktreeMetaForHostOperation,
   listAllWorktreeMetaEntries as listAllWorktreeMetaEntriesOperation,
   migrateWorktreeMetadataLocator,
-  peekWorktreeMetaForHost,
+  peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation,
   setWorktreeMetaBatchForHost as setWorktreeMetaBatchForHostOperation,
   setWorktreeMetaForHost as setWorktreeMetaForHostOperation
 } from '../worktree-metadata/worktree-identity-metadata'
@@ -34,6 +38,7 @@ import type { WorktreeMetaUpdateInput } from '../worktree-metadata/worktree-meta
 import * as saved from '../../profile-save-domains'
 import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
 import { releaseMatchingLineage } from './workspace-lineage-release'
+import { keepsTextsOfMissingTargets } from '../../restoring-sessions/missing-workspace-unsaved-texts'
 import { removeWorktreeMetaRowsBatch } from './worktree-metadata-removal'
 import {
   pruneSessionlessMissingLocalWorktreeMetadataForRepo as pruneSessionlessMissingLocalWorktreeMetadataForRepoOperation,
@@ -51,76 +56,63 @@ import {
 
 type MetadataLineageOperationsRuntime = Pick<StoreRuntimeState, 'state'>
 
-const metadataLineageOperationsContext = Symbol('MetadataLineageOperations')
-type MetadataLineageOperationsContext = {
-  runtime: MetadataLineageOperationsRuntime
-  scheduling: WriteSchedulingOperations
-  sessions: SessionHostPartitionOperations
-}
-
-function saveDomains(owner: MetadataLineageOperations, domains: readonly string[]): void {
-  scheduleSave(owner[metadataLineageOperationsContext].scheduling, domains)
-}
-
 export class MetadataLineageOperations {
-  readonly [metadataLineageOperationsContext]: MetadataLineageOperationsContext
-
   constructor(
-    runtime: MetadataLineageOperationsRuntime,
-    scheduling: WriteSchedulingOperations,
-    sessions: SessionHostPartitionOperations
-  ) {
-    this[metadataLineageOperationsContext] = { runtime, scheduling, sessions }
-  }
+    private readonly runtime: MetadataLineageOperationsRuntime,
+    private readonly scheduling: WriteSchedulingOperations,
+    private readonly sessions: SessionHostPartitionOperations
+  ) {}
   getWorktreeMeta(worktreeId: string): WorktreeMeta | undefined {
-    return this[metadataLineageOperationsContext].runtime.state.worktreeMeta[worktreeId]
+    return this.runtime.state.worktreeMeta[worktreeId]
   }
 
   getWorktreeMetaForHost(
     worktreeId: string,
     executionHostId: ExecutionHostId
   ): WorktreeMeta | undefined {
-    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    const { runtime, scheduling } = this
     return getWorktreeMetaForHostOperation(runtime, scheduling, worktreeId, executionHostId)
   }
 
+  /** Read-only: never migrates a legacy row or schedules a save. */
+  peekWorktreeMetaForHost(
+    worktreeId: string,
+    executionHostId: ExecutionHostId
+  ): WorktreeMeta | undefined {
+    return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
+  }
+
   getAllWorktreeMeta(): Record<string, WorktreeMeta> {
-    return this[metadataLineageOperationsContext].runtime.state.worktreeMeta
+    return this.runtime.state.worktreeMeta
   }
 
   getAllWorktreeMetaForHost(
     hostId: ExecutionHostId,
     repoId?: string
   ): Record<string, WorktreeMeta> {
-    return getAllWorktreeMetaForHostOperation(
-      this[metadataLineageOperationsContext].runtime,
-      hostId,
-      repoId
-    )
+    return getAllWorktreeMetaForHostOperation(this.runtime, hostId, repoId)
+  }
+
+  getWorktreePushTargetAliases(hostId: ExecutionHostId, repoId: string): WorktreePushTargetRow[] {
+    return getWorktreePushTargetAliases(this.runtime.state, hostId, repoId)
   }
 
   hasWorktreeConversationLinks(getHosts: () => ReadonlySet<ExecutionHostId>): boolean {
-    return hasWorktreeConversationLinks(
-      this[metadataLineageOperationsContext].runtime.state,
-      getHosts
-    )
+    return hasWorktreeConversationLinks(this.runtime.state, getHosts)
   }
 
   listAllWorktreeMetaEntries() {
-    return listAllWorktreeMetaEntriesOperation(this[metadataLineageOperationsContext].runtime)
+    return listAllWorktreeMetaEntriesOperation(this.runtime)
   }
 
   captureNativeLocalWorktreeMetadataScanExpectation(
     repo: Repo
   ): NativeLocalWorktreeMetadataScanExpectation {
-    return captureNativeLocalWorktreeMetadataScanExpectationOperation(
-      this[metadataLineageOperationsContext].runtime.state,
-      repo
-    )
+    return captureNativeLocalWorktreeMetadataScanExpectationOperation(this.runtime.state, repo)
   }
 
   setWorktreeMeta(target: HostWorktreeTarget, meta: WorktreeMetaUpdateInput): WorktreeMeta {
-    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    const { runtime, scheduling } = this
     return setWorktreeMetaForHostOperation(runtime, scheduling, target.id, target.hostId, meta)
   }
 
@@ -131,8 +123,8 @@ export class MetadataLineageOperations {
     }[]
   ): WorktreeMeta[] {
     return setWorktreeMetaBatchForHostOperation(
-      this[metadataLineageOperationsContext].runtime,
-      this[metadataLineageOperationsContext].scheduling,
+      this.runtime,
+      this.scheduling,
       entries.map((entry) => ({
         worktreeId: entry.target.id,
         hostId: entry.target.hostId,
@@ -142,7 +134,7 @@ export class MetadataLineageOperations {
   }
 
   removeWorktreeMeta(target: HostWorktreeTarget): void {
-    const { runtime, scheduling, sessions } = this[metadataLineageOperationsContext]
+    const { runtime, scheduling, sessions } = this
     const alias = composeWorktreeHostIdentity(
       worktreeMetaHostFor(target.id, target.hostId),
       target.id
@@ -150,25 +142,24 @@ export class MetadataLineageOperations {
     const instanceId =
       (runtime.state.worktreeIdentityAliases?.[alias]?.length ?? 0) > 1
         ? undefined
-        : peekWorktreeMetaForHost(runtime, target.id, target.hostId)?.instanceId
+        : peekWorktreeMetaForHostOperation(runtime, target.id, target.hostId)?.instanceId
     removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, [
       { worktreeId: target.id, hostId: target.hostId }
     ])
     notifyWorkspaceOwnershipGone(target.hostId, target.id, instanceId)
   }
 
+  /** A scan left these out: their unsaved texts stay unless the user removed the workspace. */
   removeWorktreeMetaBatch(targets: readonly HostWorktreeTarget[]): void {
-    const { runtime, scheduling, sessions } = this[metadataLineageOperationsContext]
-    removeWorktreeMetaRowsBatch(
-      runtime,
-      scheduling,
-      sessions,
-      targets.map((target) => ({ worktreeId: target.id, hostId: target.hostId }))
-    )
+    const { runtime, scheduling, sessions } = this
+    const rows = targets.map(({ id, hostId }) => ({ worktreeId: id, hostId }))
+    removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, rows, {
+      keepsUnsavedTexts: keepsTextsOfMissingTargets(runtime.state.repos, targets)
+    })
   }
 
   removeUnhostedWorktreeMeta(worktreeId: string): boolean {
-    const { runtime, scheduling, sessions } = this[metadataLineageOperationsContext]
+    const { runtime, scheduling, sessions } = this
     if (runtime.state.worktreeMeta[worktreeId]?.hostId) {
       return false
     }
@@ -179,10 +170,7 @@ export class MetadataLineageOperations {
   selectProbeableLocalWorktreeMetadataCandidates(
     scan: NativeLocalWorktreeMetadataScanExpectation
   ): readonly LocalWorktreeMetadataPruneExpectation[] {
-    return selectProbeableLocalWorktreeMetadataCandidatesOperation(
-      this[metadataLineageOperationsContext].runtime.state,
-      scan
-    )
+    return selectProbeableLocalWorktreeMetadataCandidatesOperation(this.runtime.state, scan)
   }
 
   pruneSessionlessMissingLocalWorktreeMetadataForRepo(
@@ -190,30 +178,26 @@ export class MetadataLineageOperations {
     missingMetadata: readonly LocalWorktreeMetadataPruneExpectation[]
   ): string[] {
     const removed = pruneSessionlessMissingLocalWorktreeMetadataForRepoOperation(
-      this[metadataLineageOperationsContext].runtime.state,
+      this.runtime.state,
       scan,
       missingMetadata
     )
     if (removed.length > 0) {
-      scheduleSave(
-        this[metadataLineageOperationsContext].scheduling,
-        saved.WORKTREE_METADATA_PRUNE_DOMAINS,
-        undefined,
-        undefined,
-        { removedWorktreeMetaIds: new Set(removed) }
-      )
+      this.scheduling.scheduleSave(saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+        removedWorktreeMetaIds: new Set(removed)
+      })
     }
     return removed
   }
 
   /** Stats each idle row's folder and volume, so callers run it after profile load and startup. */
   async gcStaleWorktreeMeta(): Promise<number> {
-    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    const { runtime, scheduling } = this
     const now = Date.now()
     const deleted = await findDeletedStaleWorktreeMeta(runtime.state, now)
     const removed = removeStillStaleWorktreeMeta(runtime.state, deleted, now)
     if (removed.length > 0) {
-      scheduleSave(scheduling, saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+      scheduling.scheduleSave(saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
         removedWorktreeMetaIds: new Set(removed)
       })
     }
@@ -221,11 +205,11 @@ export class MetadataLineageOperations {
   }
 
   getWorktreeLineage(worktreeId: string): WorktreeLineage | undefined {
-    return this[metadataLineageOperationsContext].runtime.state.worktreeLineageById[worktreeId]
+    return this.runtime.state.worktreeLineageById[worktreeId]
   }
 
   getAllWorktreeLineage(): Record<string, WorktreeLineage> {
-    return this[metadataLineageOperationsContext].runtime.state.worktreeLineageById
+    return this.runtime.state.worktreeLineageById
   }
 
   /** Undefined when another host owns this raw-ID lineage bucket. */
@@ -233,7 +217,7 @@ export class MetadataLineageOperations {
     target: HostWorktreeTarget,
     lineage: WorktreeLineage
   ): WorktreeLineage | undefined {
-    const state = this[metadataLineageOperationsContext].runtime.state
+    const state = this.runtime.state
     if (!ownsRawIdBucket(state, target)) {
       return undefined
     }
@@ -242,23 +226,23 @@ export class MetadataLineageOperations {
     state.workspaceLineageByChildKey[worktreeWorkspaceKey(target.id)] =
       toWorkspaceLineageRow(lineage)
     delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(target.id)]
-    saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
+    this.saveDomains(saved.WORKSPACE_LINEAGE_DOMAINS)
     return lineage
   }
 
   removeWorktreeLineage(target: HostWorktreeTarget): void {
-    const state = this[metadataLineageOperationsContext].runtime.state
+    const state = this.runtime.state
     if (!ownsRawIdBucket(state, target)) {
       return
     }
     delete state.worktreeLineageById[target.id]
     delete state.workspaceLineageByChildKey[worktreeWorkspaceKey(target.id)]
     delete state.crossStoreLineageByChildKey?.[worktreeWorkspaceKey(target.id)]
-    saveDomains(this, saved.WORKSPACE_LINEAGE_DOMAINS)
+    this.saveDomains(saved.WORKSPACE_LINEAGE_DOMAINS)
   }
 
   migrateWorktreeIdentity(target: HostWorktreeTarget, newWorktreeId: string, merge = false): void {
-    const state = this[metadataLineageOperationsContext].runtime.state
+    const state = this.runtime.state
     const legacyChanged =
       ownsRawIdBucket(state, target) &&
       migrateWorktreeIdentityOperation(state, target.id, newWorktreeId, merge)
@@ -270,39 +254,49 @@ export class MetadataLineageOperations {
     )
     if (legacyChanged || canonicalChanged) {
       // Legacy identity moves also touch sessions, lineage, mobile selections and UI state.
-      saveDomains(
-        this,
+      this.saveDomains(
         legacyChanged ? saved.WORKTREE_IDENTITY_MIGRATION_DOMAINS : saved.WORKTREE_METADATA_DOMAINS
       )
     }
   }
 
   getWorkspaceLineage(childWorkspaceKey: WorkspaceKey): WorkspaceLineage | undefined {
-    const { state } = this[metadataLineageOperationsContext].runtime
+    const { state } = this.runtime
     return state.workspaceLineageByChildKey[childWorkspaceKey]
   }
 
   getAllWorkspaceLineage(): Record<WorkspaceKey, WorkspaceLineage> {
-    return this[metadataLineageOperationsContext].runtime.state.workspaceLineageByChildKey
+    return this.runtime.state.workspaceLineageByChildKey
   }
 
   /** For a worktree parent whose worktree link couldn't be recorded; folder parents use
    * setFolderParentLineage, which keeps the child to one parent. */
   setWorkspaceLineage(lineage: WorkspaceLineage): WorkspaceLineage {
-    const state = this[metadataLineageOperationsContext].runtime.state
+    const state = this.runtime.state
     state.workspaceLineageByChildKey[lineage.childWorkspaceKey] = lineage
     delete state.crossStoreLineageByChildKey?.[lineage.childWorkspaceKey]
-    saveDomains(this, ['workspaceLineageByChildKey', 'crossStoreLineageByChildKey'])
+    this.saveDomains(['workspaceLineageByChildKey', 'crossStoreLineageByChildKey'])
     return lineage
   }
 
   /** Drops the workspace links that match; returns the children it released. */
   removeWorkspaceLineage(matches: (lineage: WorkspaceLineage) => boolean): WorkspaceKey[] {
-    const { runtime, scheduling } = this[metadataLineageOperationsContext]
+    const { runtime, scheduling } = this
     const links = runtime.state.workspaceLineageByChildKey
     return releaseMatchingLineage(links, Object.values(links), matches, () =>
-      scheduleSave(scheduling, saved.WORKSPACE_LINEAGE_DOMAINS)
+      scheduling.scheduleSave(saved.WORKSPACE_LINEAGE_DOMAINS)
     )
+  }
+
+  private saveDomains(domains: readonly string[]): void {
+    this.scheduling.scheduleSave(domains)
+  }
+
+  removeWorkspaceLineageForRemovedFolder(folderWorkspaceId: string): void {
+    const folderKey = folderWorkspaceKey(folderWorkspaceId)
+    // A cross-store record moves or drops with its child only.
+    delete this.runtime.state.crossStoreLineageByChildKey?.[folderKey]
+    this.removeWorkspaceLineage((lineage) => lineage.parentWorkspaceKey === folderKey)
   }
 }
 
@@ -313,16 +307,4 @@ export function ownsRawIdBucket(
 ): boolean {
   const owner = state.worktreeMeta[target.id]?.hostId
   return !owner || owner === target.hostId
-}
-
-export function removeWorkspaceLineageForRemovedFolder(
-  owner: MetadataLineageOperations,
-  folderWorkspaceId: string
-): void {
-  const folderKey = folderWorkspaceKey(folderWorkspaceId)
-  // A cross-store record moves or drops with its child only.
-  delete owner[metadataLineageOperationsContext].runtime.state.crossStoreLineageByChildKey?.[
-    folderKey
-  ]
-  owner.removeWorkspaceLineage((lineage) => lineage.parentWorkspaceKey === folderKey)
 }

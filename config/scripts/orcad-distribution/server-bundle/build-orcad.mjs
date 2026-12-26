@@ -36,6 +36,7 @@ import {
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
+  ORCAD_PLUGIN_AUTHORING_ARTIFACTS,
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME,
   ORCAD_NODE_PTY_DIR,
@@ -47,6 +48,8 @@ import {
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_FILENAME,
   ORCAD_TERMINAL_HOST_SLOT_FILE,
+  ORCAD_WORKTREE_COW_CLONE_FILENAME,
+  ORCAD_WORKTREE_COW_CLONE_SLOT_FILE,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
   orcadNodePtySlotFiles,
@@ -60,7 +63,8 @@ import {
 import {
   findSlotProblems,
   readManifest,
-  slotNeedsTerminalHost
+  slotNeedsTerminalHost,
+  slotNeedsWorktreeCowClone
 } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import {
   agentBrowserDependencyBinaryPath,
@@ -151,7 +155,8 @@ function stagePrebuildSlot(target) {
   const expected = orcadNodePtySlotFiles(target).sort()
   const providerExec = targetIsWindows ? [] : [ORCAD_PROVIDER_EXEC_SLOT_FILE]
   const terminalHost = slotNeedsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []
-  const expectedAll = [...expected, ...providerExec, ...terminalHost].sort()
+  const cowClone = slotNeedsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] : []
+  const expectedAll = [...expected, ...providerExec, ...terminalHost, ...cowClone].sort()
   if (slotFiles.join('\0') !== expectedAll.join('\0')) {
     throw new Error(
       `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
@@ -180,6 +185,12 @@ function stagePrebuildSlot(target) {
   }
   for (const file of terminalHost) {
     const destination = join(OUT_DIR, ...ORCAD_TERMINAL_HOST_FILENAME.split('/'))
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
+    chmodSync(destination, 0o755)
+  }
+  for (const file of cowClone) {
+    const destination = join(OUT_DIR, ...ORCAD_WORKTREE_COW_CLONE_FILENAME.split('/'))
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)
@@ -235,6 +246,10 @@ cpSync(join(ROOT, 'resources', 'licenses', 'ripgrep'), join(OUT_DIR, 'ripgrep', 
 cpSync(join(ROOT, 'resources', 'native-chat-visuals'), join(OUT_DIR, 'native-chat-visuals'), {
   recursive: true
 })
+for (const artifact of ORCAD_PLUGIN_AUTHORING_ARTIFACTS) {
+  mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
+  copyFileSync(join(ROOT, artifact), join(OUT_DIR, artifact))
+}
 for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(OUT_DIR, ...artifact.split('/')))

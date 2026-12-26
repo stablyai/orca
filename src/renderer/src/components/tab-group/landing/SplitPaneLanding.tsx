@@ -365,7 +365,6 @@ export function SplitPaneLanding({
                       keys={shortcut.keys}
                       doubleTap={shortcut.doubleTap}
                       size="compact"
-                      onFill
                     />
                   </Fragment>
                 ))}

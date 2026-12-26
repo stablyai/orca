@@ -276,7 +276,10 @@ export function ListRow({
       accessibilityRole={accessibilityRole ?? (selected === undefined ? 'button' : 'radio')}
       accessibilityActions={accessibilityActions}
       onAccessibilityAction={onAccessibilityAction}
-      accessibilityLabel={accessibilityLabel ?? (value ? `${title}, ${value}` : title)}
+      accessibilityLabel={
+        accessibilityLabel ??
+        defaultAccessibilityLabel(title, subtitle, subtitleLead, subtitleNote, value)
+      }
       accessibilityState={
         selected === undefined
           ? {
@@ -286,12 +289,34 @@ export function ListRow({
             }
           : { ...inertState, checked: selected, selected }
       }
+      // The page reads only the aria form.
+      aria-checked={selected ?? checked}
       testID={testID}
       style={({ pressed }) => [...rowStyle, pressed && listRowStyles.pressed]}
     >
       {content}
     </Pressable>
   )
+}
+
+function defaultAccessibilityLabel(
+  title: string,
+  subtitle: string | undefined,
+  subtitleLead: { text: string } | undefined,
+  subtitleNote: { text: string } | undefined,
+  value: string | undefined
+): string {
+  let secondLine = typeof subtitle === 'string' ? subtitle.trim() : ''
+  if (typeof subtitle === 'string' && (subtitleLead || subtitleNote)) {
+    secondLine = [subtitleLead?.text, subtitle, subtitleNote?.text]
+      .map((part) => (typeof part === 'string' ? part.trim() : ''))
+      .filter(Boolean)
+      .join(', ')
+  }
+  if (!secondLine) {
+    return value ? `${title}, ${value}` : title
+  }
+  return [title, secondLine, value].filter(Boolean).join(', ')
 }
 
 function WithIcon({
