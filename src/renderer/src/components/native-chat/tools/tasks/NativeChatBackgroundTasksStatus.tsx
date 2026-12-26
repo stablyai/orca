@@ -29,6 +29,7 @@ import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
 import { compareWorkerDockCardRows } from './dock/worker-dock-card-order'
 import type { WorkerDockIdentity } from './dock/worker-dock-groups'
+import type { SummaryIdentity } from './dock/worker-dock-summary'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
 import type { WorkerDockExpandedDetail } from './dock/worker-dock-open'
@@ -222,43 +223,41 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     type Stop = { row: AgentChildRowModel; view: AgentChildWorkView; run: WorkflowRunView }
     let held: { best?: WorkerDockIdentity; stop?: Stop } | undefined =
       holdingStructure && !workers?.length ? {} : undefined
-    const countIdentities = [
-      ...(workers ?? []),
-      ...rows.map((row) => {
-        const found = standings.get(row.id)
-        const run = found?.run
-        const state = run ? workflowRowState(row, run) : providerRowState(row)
-        if (!found?.ended) {
-          held = undefined
-        } else if (held) {
-          const { view, finished } = found
-          const { invocationId, generation } = view.invocation
-          // Same session for every row, so only the last two parts of the card key break ties.
-          const candidate: WorkerDockIdentity = {
-            id: `${row.kind}:${JSON.stringify(`${row.id}:${invocationId}:${generation}`)}`,
-            state: finished?.seen && state === 'failed' ? 'idle' : state,
-            changedAt: view.settledAt ?? row.firstObservedAt
-          }
-          if (!held.best || compareWorkerDockCardRows(candidate, held.best) < 0) {
-            held.best = candidate
-            held.stop = run?.state === 'stopped' ? { row, view, run } : undefined
-          }
+    const countIdentities: SummaryIdentity[] = [...(workers ?? [])]
+    for (const row of rows) {
+      const found = standings.get(row.id)
+      const run = found?.run
+      const state = run ? workflowRowState(row, run) : providerRowState(row)
+      if (!found?.ended) {
+        held = undefined
+      } else if (held) {
+        const { view, finished } = found
+        const { invocationId, generation } = view.invocation
+        // Same session for every row, so only the last two parts of the card key break ties.
+        const candidate: WorkerDockIdentity = {
+          id: `${row.kind}:${JSON.stringify(`${row.id}:${invocationId}:${generation}`)}`,
+          state: finished?.seen && state === 'failed' ? 'idle' : state,
+          changedAt: view.settledAt ?? row.firstObservedAt
         }
-        return {
-          id: `${row.kind}:${row.id}`,
-          kind: row.kind,
-          state,
-          ended: found?.ended,
-          doneAgents: found?.finished?.done,
-          ...(run
-            ? {
-                runFailures: found.finished?.failed ?? workflowRunFailureCount(run),
-                runAgents: { done: run.done, total: run.total }
-              }
-            : {})
+        if (!held.best || compareWorkerDockCardRows(candidate, held.best) < 0) {
+          held.best = candidate
+          held.stop = run?.state === 'stopped' ? { row, view, run } : undefined
         }
+      }
+      countIdentities.push({
+        id: `${row.kind}:${row.id}`,
+        kind: row.kind,
+        state,
+        ended: found?.ended,
+        doneAgents: found?.finished?.done,
+        ...(run
+          ? {
+              runFailures: found.finished?.failed ?? workflowRunFailureCount(run),
+              runAgents: { done: run.done, total: run.total }
+            }
+          : {})
       })
-    ]
+    }
     return { countIdentities, heldStop: held?.stop }
   }, [workers, liveProps.childViews, liveProps.lastSendAt, countGroups, holdingStructure])
   const providerRows = useMemo(() => {
