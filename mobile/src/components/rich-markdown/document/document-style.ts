@@ -77,13 +77,15 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
       padding-left: 0;
       list-style: none;
     }
+    /* Chromium's Enter leaves a list only from a real list item, never from a flex box. */
     ul[data-type="taskList"] > li {
-      display: flex;
-      align-items: flex-start;
-      gap: 6px;
+      position: relative;
+      min-height: ${px(type.chatBody.lineHeight)};
+      padding-left: 22px;
     }
     ul[data-type="taskList"] > li > label {
-      flex-shrink: 0;
+      position: absolute;
+      left: 0;
       display: flex;
       align-items: center;
       height: ${px(type.chatBody.lineHeight)};
@@ -117,11 +119,10 @@ export function richMarkdownEditorStyle(scheme: MobileColorScheme): string {
     ul[data-type="taskList"] input[type="checkbox"]:disabled {
       opacity: 0.65;
     }
-    ul[data-type="taskList"] > li > div {
-      flex: 1;
-      min-width: 0;
+    ul[data-type="taskList"] > li > :not(label) {
+      display: flow-root;
     }
-    ul[data-type="taskList"] > li[data-checked="true"] > div {
+    ul[data-type="taskList"] > li[data-checked="true"] > :not(label) {
       text-decoration: line-through;
       color: var(--muted-foreground);
     }

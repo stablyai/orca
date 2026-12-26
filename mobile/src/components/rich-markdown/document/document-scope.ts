@@ -36,7 +36,7 @@ export type RichMarkdownEditorState = {
   savedSelectionRange: Range | null
   /** `editor-selection`: whether the last blur was the document's own keyboard dismissal. */
   selectionDroppedOnBlur: boolean
-  /** `editor-listeners`: takes the four surface listeners off again, or null before them. */
+  /** `editor-listeners`: takes the surface listeners off again, or null before them. */
   removeEditorListeners: (() => void) | null
   /** `editor-format-state`: the focus and caret styles last posted, to suppress repeats. */
   lastFormatKey: string

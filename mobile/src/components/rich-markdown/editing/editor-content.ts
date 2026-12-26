@@ -1,6 +1,7 @@
 import { createBlockMarkdownCache } from '../serialization/block-markdown-cache'
 import { blocksMarkdown } from '../serialization/html-block-markdown'
 import { bareUrlLink, isBareUrl } from '../serialization/html-emphasis-delimiter'
+import { listItemNumbers } from '../serialization/html-list-markdown'
 import { escapeLiteralHtml } from '../serialization/markdown-escaping'
 import { markdownToHtml } from '../serialization/markdown-to-html'
 import {
@@ -25,6 +26,7 @@ import {
   withByteOrderMarkOf
 } from '../../../../../src/shared/text/byte-order-mark'
 
+export const TASK_CHECKBOX_HTML = '<label contenteditable="false"><input type="checkbox" /></label>'
 const FRONT_MATTER_ATTRIBUTE = 'data-front-matter'
 const LEADING_BLANK_LINES = /^(?:[ \t]*\r?\n)*/
 
@@ -58,8 +60,17 @@ function ownTaskText(node: Node): string {
   return node.matches('p, div') ? ` ${text} ` : text
 }
 
-/** Keep task controls named from their own live text and unavailable in read-only documents. */
+/** Keep a control on every task, named from its live text and disabled in a read-only document. */
 export function syncTaskCheckboxes(scope: RichMarkdownEditorScope) {
+  editorElement(scope)
+    .querySelectorAll('ul[data-type="taskList"] > li')
+    .forEach((item) => {
+      // Enter copies an item's tick but not its checkbox.
+      if (!item.querySelector(':scope > label')) {
+        item.setAttribute('data-checked', 'false')
+        item.insertAdjacentHTML('afterbegin', TASK_CHECKBOX_HTML)
+      }
+    })
   editorElement(scope)
     .querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
     .forEach((input) => {
@@ -69,6 +80,20 @@ export function syncTaskCheckboxes(scope: RichMarkdownEditorScope) {
       if (input.getAttribute('aria-label') !== label) {
         input.setAttribute('aria-label', label)
       }
+    })
+}
+
+/** Show the number each item saves with; its source number stays, so undo can return to it. */
+function syncListNumbers(scope: RichMarkdownEditorScope) {
+  editorElement(scope)
+    .querySelectorAll('ol')
+    .forEach((list) => {
+      listItemNumbers(list).forEach((number, index) => {
+        const item = list.children.item(index)
+        if (item?.hasAttribute('data-list-number')) {
+          item.setAttribute('value', String(number))
+        }
+      })
     })
 }
 
@@ -96,6 +121,7 @@ export function emitChange(scope: RichMarkdownEditorScope) {
   scope.clearTimer(scope.inputTimer)
   syncBareUrlLinks(scope)
   syncTaskCheckboxes(scope)
+  syncListNumbers(scope)
   showWorkspaceImages(scope)
   const pendingGeneration = scope.documentGeneration
   const body = currentMarkdown(scope)

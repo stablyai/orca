@@ -252,6 +252,25 @@ function escapeRuleText(marker: string, text: string, indent: string): string {
   return !indent && marker === '- ' ? escapeBulletRuleText(text) : text
 }
 
+/** Each item's number, or null for a bullet; Enter copies the number above, so a copy counts on. */
+export function listItemNumbers(list: Element): (number | null)[] {
+  const isTask = list.getAttribute('data-type') === 'taskList'
+  const start = Number.parseInt(list.getAttribute('start') ?? '1', 10)
+  let above: number | null = null
+  return Array.from(list.children, (item) => {
+    const source = item.getAttribute('data-list-number')
+    // `||` rather than `??`: an empty attribute is no number, and the next source answers.
+    const written = Number.parseInt(source || item.getAttribute('value') || '', 10)
+    if (!item.matches('li') || !(isTask ? Number.isFinite(written) : list.matches('ol'))) {
+      return null
+    }
+    const next: number = above === null ? (Number.isFinite(start) ? start : 1) : above + 1
+    const copied = source && above !== null && written < next
+    above = copied || !Number.isFinite(written) ? next : written
+    return above
+  })
+}
+
 // Children start at the parent's content column; prefer markup item number over position to keep pasted/split renumbering.
 // legacyChildIndent writes older builds' two-space children under numbered items without code, for comparing saved sources.
 export function listMarkdown(
@@ -263,8 +282,7 @@ export function listMarkdown(
   const indent = parentIndent + extraIndent(element)
   const tag = element.tagName.toLowerCase()
   const isTask = element.getAttribute('data-type') === 'taskList'
-  const parsedStart = tag === 'ol' ? Number.parseInt(element.getAttribute('start') ?? '1', 10) : 1
-  const orderedStart = Number.isFinite(parsedStart) ? parsedStart : 1
+  const numbers = listItemNumbers(element)
   return Array.from(element.children)
     .map((item, index) => {
       if (item.tagName.toLowerCase() !== 'li') {
@@ -272,14 +290,8 @@ export function listMarkdown(
           ? listMarkdown(item, writeBlock, indent, legacyChildIndent)
           : ''
       }
-      // `||` rather than `??`: an empty attribute is no number, and the next source answers.
-      const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
-      const itemNumber = isTask
-        ? listNumber
-        : tag === 'ol'
-          ? listNumber || String(orderedStart + index)
-          : null
-      const itemMarker = itemNumber ? `${itemNumber}. ` : '- '
+      const number = numbers[index] ?? null
+      const itemMarker = number === null ? '- ' : `${number}. `
       const marker = isTask
         ? `${itemMarker}[${item.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked ? 'x' : ' '}] `
         : itemMarker
