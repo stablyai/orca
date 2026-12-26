@@ -8,5 +8,7 @@ export const wslApi = {
   confirmUnregisteredDistro: (distro: string): Promise<boolean> =>
     ipcRenderer.invoke(WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL, distro),
   resolveMappedDrivePath: (path: string): Promise<string | null> =>
-    ipcRenderer.invoke('wsl:resolveMappedDrivePath', path)
+    ipcRenderer.invoke('wsl:resolveMappedDrivePath', path),
+  resolveDriveMountPaths: (distro, paths): Promise<Record<string, string>> =>
+    ipcRenderer.invoke('wsl:resolveDriveMountPaths', distro, paths)
 } satisfies PreloadApi['wsl']

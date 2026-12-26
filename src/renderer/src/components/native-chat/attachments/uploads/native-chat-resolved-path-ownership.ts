@@ -17,6 +17,8 @@ export type NativeChatResolvedPathOperation = {
 
 export type NativeChatResolvedPathOptions = NativeChatAttachmentFocusOptions & {
   operation?: NativeChatResolvedPathOperation
+  /** A sibling upload may fail while this insertion waits for IME composition. */
+  preserveUploadNotice?: () => boolean
   /** Revalidates the destination without granting workspace-file provenance. */
   destinationIsCurrent?: () => boolean
   /** Revalidates internal path ownership when an IME-delayed attachment is applied. */

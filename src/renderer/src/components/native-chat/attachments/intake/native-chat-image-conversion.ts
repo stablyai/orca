@@ -2,6 +2,7 @@ import { basename } from '@/lib/path'
 import { translate } from '../../../../i18n/i18n'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
+import type { WindowsPathAccess } from '#shared/file-access/windows-path-access'
 import { readRuntimeFileBytes } from '@/runtime/files/reads/runtime-paged-file-read'
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import {
@@ -77,6 +78,8 @@ export async function attachConvertingImages(
   picked: NativeChatReservedAttachment[],
   args: {
     destination: ConvertedImageDestination
+    wsl?: WindowsPathAccess
+    claimedPaths: ReadonlySet<string>
     isAbandoned: () => boolean
     attach: (
       reserved: NativeChatReservedAttachment[],
@@ -98,19 +101,26 @@ export async function attachConvertingImages(
       converted.push(entry)
       continue
     }
+    const drive = entry.drive && (await entry.drive)
+    if (entry.drive && !drive) {
+      converted.push(entry)
+      continue
+    }
+    const hostPath = args.wsl?.fromWindows(entry.path)
+    const localPath = drive || (hostPath && args.wsl?.toWindows(hostPath)) || entry.path
     // Checked again once the queue reaches it: a closed draft must not decode or write anything.
     const run: Promise<string | null> = conversions.then(() =>
-      args.isAbandoned() ? null : convertOne(entry.path, args.destination)
+      args.isAbandoned() ? null : convertOne(localPath, args.destination)
     )
     conversions = run.catch(() => {})
     try {
       const path = await run
-      converted.push(path ? { ...entry, path } : entry)
+      converted.push(path ? { chipId: entry.chipId, path } : entry)
       if (path && args.destination === 'temp') {
         temporary.push(path)
       }
     } catch (error) {
-      refused[error instanceof PagesRefused ? 'pages' : 'failed'].push(basename(entry.path))
+      refused[error instanceof PagesRefused ? 'pages' : 'failed'].push(drive ?? entry.path)
       converted.push(entry)
     }
   }
@@ -125,7 +135,12 @@ export async function attachConvertingImages(
       void window.api.fs.discardConvertedImages(temporary)
     }
   }
-  const { pages, failed } = refused
+  const attachedNames = (paths: string[]) =>
+    paths
+      .filter((path) => !args.wsl?.fromWindows(path) || args.claimedPaths.has(path))
+      .map((path) => basename(path))
+  const pages = attachedNames(refused.pages)
+  const failed = attachedNames(refused.failed)
   const notice = [
     pages.length
       ? translate(
