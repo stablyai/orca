@@ -1,18 +1,23 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import {
+  runtimeStatusSubscriptionsFor,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { runtimeEnvironmentContinuityStamp } from '../../rpc/environment-revisions/runtime-environment-revision'
+
+/** This client's contact with an environment's runtime at one moment; compare with `runtimeHostContactRegainedSince`. */
+export type RuntimeHostContact = { readonly marks: string; readonly wslReady: boolean }
 
 type ContactWatch = {
   environmentId: string
   listener: () => void
-  lastMarks: string
-  lastWslReady: boolean
+  contact: RuntimeHostContact
   active: boolean
 }
 
-function contactMarks(state: AppState, environmentId: string): string {
-  const entry = state.runtimeStatusByEnvironmentId.get(environmentId)
+function contactMarks(statuses: RuntimeStatuses, environmentId: string): string {
+  const entry = statuses.get(environmentId)
   return entry
     ? JSON.stringify([
         entry.hostContactEpoch ?? 0,
@@ -30,24 +35,51 @@ function wslHostReady(state: AppState, environmentId: string): boolean {
 const watchesByEnvironment = new Map<string, Set<ContactWatch>>()
 let stopSources: (() => void) | null = null
 
-function regained(watch: ContactWatch, state: AppState): boolean {
-  const wslReady = wslHostReady(state, watch.environmentId)
-  const becameReady = wslReady && !watch.lastWslReady
-  watch.lastWslReady = wslReady
-  const marks = contactMarks(state, watch.environmentId)
-  if (marks === watch.lastMarks && !becameReady) {
-    return false
+function currentContact(
+  state: AppState,
+  statuses: RuntimeStatuses,
+  environmentId: string
+): RuntimeHostContact {
+  return {
+    marks: contactMarks(statuses, environmentId),
+    wslReady: wslHostReady(state, environmentId)
   }
-  watch.lastMarks = marks
-  return true
+}
+
+function contactRegainedBetween(before: RuntimeHostContact, after: RuntimeHostContact): boolean {
+  return after.marks !== before.marks || (after.wslReady && !before.wslReady)
+}
+
+export function readRuntimeHostContact(environmentId: string): RuntimeHostContact {
+  return currentContact(
+    useAppStore.getState(),
+    runtimeStatusSubscriptionsFor(useAppStore).readStatuses(),
+    environmentId
+  )
+}
+
+/** Whether contact with the environment's runtime was regained after `contact` was read. */
+export function runtimeHostContactRegainedSince(
+  contact: RuntimeHostContact,
+  environmentId: string
+): boolean {
+  return contactRegainedBetween(contact, readRuntimeHostContact(environmentId))
+}
+
+function regained(watch: ContactWatch, state: AppState, statuses: RuntimeStatuses): boolean {
+  const contact = currentContact(state, statuses, watch.environmentId)
+  const regainedContact = contactRegainedBetween(watch.contact, contact)
+  watch.contact = contact
+  return regainedContact
 }
 
 function evaluate(environmentIds: Iterable<string>): void {
   const state = useAppStore.getState()
+  const statuses = runtimeStatusSubscriptionsFor(useAppStore).readStatuses()
   const due: ContactWatch[] = []
   for (const environmentId of environmentIds) {
     for (const watch of watchesByEnvironment.get(environmentId) ?? []) {
-      if (regained(watch, state)) {
+      if (regained(watch, state, statuses)) {
         due.push(watch)
       }
     }
@@ -98,12 +130,10 @@ export function subscribeRuntimeHostContactRegained(
   environmentId: string,
   listener: () => void
 ): () => void {
-  const state = useAppStore.getState()
   const watch: ContactWatch = {
     environmentId,
     listener,
-    lastMarks: contactMarks(state, environmentId),
-    lastWslReady: wslHostReady(state, environmentId),
+    contact: readRuntimeHostContact(environmentId),
     active: true
   }
   ensureSources()

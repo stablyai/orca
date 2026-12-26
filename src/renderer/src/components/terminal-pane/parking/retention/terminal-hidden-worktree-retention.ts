@@ -1,13 +1,16 @@
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import {
+  isPtySessionIdOwnedByWorktree,
+  PTY_SESSION_ID_SEPARATOR
+} from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { terminalProviderHasAuthoritativeSnapshot } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import {
   TERMINAL_WORKTREE_COLD_PARK_DELAY_MS,
   selectIdsBeyondHotRetain,
   type ColdParkRetainCandidate,
   type TerminalColdParkPolicyOverrides
-} from './terminal-hidden-view-parking'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 
@@ -64,7 +67,7 @@ export function classifyEvictionExemptTerminalPty(
   if (separatorIdx === -1) {
     return 'fail-open'
   }
-  if (ptyId.slice(0, separatorIdx) !== worktreeId) {
+  if (!isPtySessionIdOwnedByWorktree(ptyId, worktreeId)) {
     return 'foreign-worktree'
   }
   return terminalProviderHasAuthoritativeSnapshot(ptyId) ? null : 'capability-unknown'

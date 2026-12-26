@@ -26,7 +26,7 @@ export function SkillInstallTargetFields(props: {
   executionTarget: { kind: 'wsl'; distro: string } | null
   onExecutionTargetChange(value: { kind: 'wsl'; distro: string } | null): void
   runtimeEnvironments: readonly { id: string; name: string }[]
-  runtimeStatus: Map<string, { status: { capabilities?: string[] } | null }>
+  runtimeStatus: ReadonlyMap<string, { status: { capabilities?: string[] } | null }>
   workspaceChoices: readonly SkillInstallWorkspaceChoice[]
   requiredCapability?: string
   providers: ReadonlySet<SkillInstallProviderId>
@@ -35,27 +35,34 @@ export function SkillInstallTargetFields(props: {
   busy?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const [wslDistros, setWslDistros] = useState<string[]>([])
+  const [loadedWslDistros, setLoadedWslDistros] = useState<{
+    environmentId: string
+    distros: string[]
+  } | null>(null)
   const fieldId = useId()
 
   useEffect(() => {
     let active = true
+    const environmentId = props.environmentId
     void window.api.skills
-      .listWslDistros(props.environmentId === 'local' ? undefined : props.environmentId)
+      .listWslDistros(environmentId === 'local' ? undefined : environmentId)
       .then((distros) => {
         if (active) {
-          setWslDistros(distros)
+          setLoadedWslDistros({ environmentId, distros })
         }
       })
       .catch(() => {
         if (active) {
-          setWslDistros([])
+          setLoadedWslDistros({ environmentId, distros: [] })
         }
       })
     return () => {
       active = false
     }
   }, [props.environmentId])
+
+  const wslDistros =
+    loadedWslDistros?.environmentId === props.environmentId ? loadedWslDistros.distros : []
 
   return (
     <>
@@ -174,7 +181,7 @@ export function SkillInstallTargetFields(props: {
 function skillInstallMachineOptions(
   props: {
     runtimeEnvironments: readonly { id: string; name: string }[]
-    runtimeStatus: Map<string, { status: { capabilities?: string[] } | null }>
+    runtimeStatus: ReadonlyMap<string, { status: { capabilities?: string[] } | null }>
     requiredCapability?: string
   },
   t: Translate = translate

@@ -1,15 +1,26 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type {
   AsyncProfileStateAuthority,
-  ProfileStateDomainReplacement,
+  ProfileStateAuthority,
   ProfileStateMaintenance
 } from '../loading-store/profile-writing/profile-state-authority'
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
 import { runProfileStateBackupWorker } from './backup/profile-state-backup-worker'
 import { quarantineProfileStateDatabase } from './recovery/profile-state-database-quarantine'
-import { ProfileStateWriteWorkerClient } from './writer/profile-state-writer-worker-client'
-import { ProfileStateWriterError } from './writer/profile-state-writer-errors'
+import type { ProfileStateWriteWorkerClient } from './writer/profile-state-writer-worker-client'
+import {
+  closedProfileStateWriterError,
+  ProfileStateWriterError
+} from './writer/profile-state-writer-errors'
 import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
+import {
+  closeIndeterminateProfileStateWriter,
+  createProfileStateWriter,
+  createWorkerMaintenanceHandle,
+  finishWorkerAuthorityClose,
+  reopenProfileStateWorker,
+  retireWorkerAuthorityToSync
+} from './writer/profile-state-writer-failure-recovery'
+import { ProfileStateIdleWriterStop } from './writer/profile-state-idle-writer-stop'
 import {
   ProfileStateWriterReopenPolicy,
   reportTerminalReopenFailure
@@ -22,19 +33,20 @@ export type ProfileStateWorkerAuthorityOptions = {
   onSaveDelayChanged?: (delayed: boolean) => void
   /** Close the writer thread after this long without a command; the next one reopens it (~22 ms). */
   writerIdleStopMs?: number
+  /** Upper bound when repeated short reopens adaptively extend the idle stop delay. */
+  writerIdleStopMaxMs?: number
 }
 
 /** Main owns backup scheduling; the worker owns every live SQL command while it runs. */
 export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   readonly asynchronous = true
-  /** Null while idle-stopped: nothing is pending and `stoppedRevision` is what it acknowledged last. */
-  private writer: ProfileStateWriteWorkerClient | null
+  private writer: ProfileStateWriteWorkerClient | null = null
+  private reopening: Promise<ProfileStateWriteWorkerClient> | undefined
   private stoppedRevision: number | undefined
   private stopping: Promise<void> | undefined
-  private idleTimer: ReturnType<typeof setTimeout> | undefined
-  private inFlight = 0
-  private readonly reopenPolicy = new ProfileStateWriterReopenPolicy()
-  /** Abort while idle-stopped has no writer to fault, so it is remembered here instead. */
+  private readonly idleStop: ProfileStateIdleWriterStop
+  private readonly inFlight = new Set<Promise<unknown>>()
+  private readonly reopenPolicy: ProfileStateWriterReopenPolicy
   private stoppedFailure: Error | undefined
   private backups: ProfileStateBackupRotation
   private closing: Promise<void> | undefined
@@ -43,9 +55,15 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     private readonly initialization: ProfileStateWriterInitialization,
     private readonly options: ProfileStateWorkerAuthorityOptions = {}
   ) {
-    this.writer = new ProfileStateWriteWorkerClient(initialization, options)
+    this.reopenPolicy = new ProfileStateWriterReopenPolicy(Date.now, options.onSaveDelayChanged)
+    this.idleStop = new ProfileStateIdleWriterStop({
+      delay: () => this.options.writerIdleStopMs,
+      maxDelay: () => this.options.writerIdleStopMaxMs,
+      getWriter: () => this.writer,
+      shouldSchedule: () => Boolean(this.closing || this.inFlight.size > 0),
+      stop: (writer) => this.stopIdleWriter(writer)
+    })
     this.backups = this.createBackups()
-    this.scheduleIdleStopAfterReady()
   }
 
   get ready(): Promise<void> {
@@ -57,65 +75,59 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   }
 
   assertWritable(): void {
-    if (this.writer) {
-      this.writer.assertWritable()
-    } else if (this.stoppedFailure) {
+    if (this.stoppedFailure) {
       throw this.stoppedFailure
     } else if (this.closing) {
-      throw closedWriterError()
+      throw closedProfileStateWriterError()
+    } else if (!this.stopping && !this.reopening) {
+      this.writer?.assertWritable()
     }
   }
 
   async abort(): Promise<void> {
-    this.cancelIdleStop()
-    if (this.stopping) {
-      await this.stopping
-    }
-    if (this.writer) {
-      return this.writer.abort()
-    }
+    this.idleStop.cancel()
+    // Set before waiting so neither this abort's fault nor a retirement under way is recovered by a reopen.
     this.stoppedFailure ??= new ProfileStateWriterError(
       'profile-state-writer-aborted',
       'Profile state writer was aborted',
       'known-failure'
     )
+    if (this.stopping) {
+      await this.stopping
+    }
+    return this.writer?.abort()
   }
 
   assertCurrentRevision(): Promise<void> {
-    return this.run((writer) => writer.assertCurrentRevision()).then(() => {})
+    return this.runVoid((writer) => writer.assertCurrentRevision())
   }
 
   writeSerializedDomains(
     ...args: Parameters<AsyncProfileStateAuthority['writeSerializedDomains']>
   ): Promise<void> {
-    return this.run((writer) => writer.writeSerializedDomains(...args)).then(() => {})
+    return this.runVoid((writer) => writer.writeSerializedDomains(...args))
   }
 
   writeSerializedAutomationRuns(
-    replacements: readonly ProfileStateDomainReplacement[],
-    runs: readonly AutomationRun[]
+    ...args: Parameters<AsyncProfileStateAuthority['writeSerializedAutomationRuns']>
   ): Promise<void> {
-    return this.run((writer) => writer.writeSerializedAutomationRuns(replacements, runs)).then(
-      () => {}
-    )
+    return this.runVoid((writer) => writer.writeSerializedAutomationRuns(...args))
+  }
+
+  writeAutomationRunsPatch(
+    ...args: Parameters<AsyncProfileStateAuthority['writeAutomationRunsPatch']>
+  ): Promise<void> {
+    return this.runVoid((writer) => writer.writeAutomationRunsPatch(...args))
   }
 
   writeCompleteSerializedDomains(
     ...args: Parameters<AsyncProfileStateAuthority['writeCompleteSerializedDomains']>
   ): Promise<void> {
-    return this.run((writer) => writer.writeCompleteSerializedDomains(...args)).then(() => {})
+    return this.runVoid((writer) => writer.writeCompleteSerializedDomains(...args))
   }
 
   writeSerializedState(payload: Buffer): Promise<void> {
-    return this.run((writer) => writer.writeSerializedState(payload)).then(() => {})
-  }
-
-  writeJsonExport(targetPath: string): Promise<number> {
-    return this.run((writer) => writer.writeJsonExport(targetPath))
-  }
-
-  writeLatestJsonExport(dataFile: string): Promise<number | undefined> {
-    return this.run((writer) => writer.writeLatestJsonExport(dataFile))
+    return this.runVoid((writer) => writer.writeSerializedState(payload))
   }
 
   scheduleBackup(): void {
@@ -127,219 +139,197 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
   drainBackups(cancel = false): Promise<void> {
     if (cancel) {
       // Only final and maintenance flushes cancel backups; their write must not wait out a backoff.
+      this.idleStop.cancel()
       this.reopenPolicy.bypassBackoffOnce()
       this.backups.stop()
     }
     return this.backups.drain()
   }
 
-  /** By default a graceful shutdown, which also brings the downgrade copy current. */
-  close(options: { refreshLegacyDocuments?: boolean } = {}): Promise<void> {
-    this.cancelIdleStop()
-    this.writer?.stopAdmission()
-    this.closing ??= this.finishClose(options.refreshLegacyDocuments !== false)
+  close(options: { compactOnClose?: boolean } = {}): Promise<void> {
+    this.idleStop.cancel()
+    this.closing ??= this.finishClose(options.compactOnClose !== false)
     return this.closing
   }
 
   async pauseForMaintenance(): Promise<ProfileStateMaintenance> {
     this.assertWritable()
-    await this.close({ refreshLegacyDocuments: false })
+    await this.close({ compactOnClose: false })
     const writer = this.writer
-    const revision = writer ? writer.acknowledgedRevision : this.requireStoppedRevision()
-    let consumed = false
-    return {
-      resume: async () => {
-        if (consumed || this.writer !== writer) {
-          throw new Error('Profile maintenance resume has already been consumed')
-        }
-        consumed = true
-        this.writer = new ProfileStateWriteWorkerClient(
-          { ...this.initialization, revision },
-          { ...this.options, reportInitializationFailure: true }
-        )
+    const revision = writer?.acknowledgedRevision ?? this.lastRevision
+    return createWorkerMaintenanceHandle({
+      expectedWriter: writer,
+      getWriter: () => this.writer,
+      getStoppedFailure: () => this.stoppedFailure,
+      resumeWriter: async () => {
+        this.writer = this.createWriter({ ...this.initialization, revision }, true)
         this.backups = this.createBackups()
         this.closing = undefined
-        this.scheduleIdleStopAfterReady()
-        try {
-          await this.writer.ready
-          this.assertWritable()
-        } catch (error) {
-          await this.close({ refreshLegacyDocuments: false })
-          throw error
-        }
-      }
-    }
-  }
-
-  async quarantineDatabase(quarantineRoot?: string, reason?: string) {
-    await this.close({ refreshLegacyDocuments: false })
-    return quarantineProfileStateDatabase(
-      this.initialization.databasePath,
-      this.initialization.profileId,
-      quarantineRoot,
-      reason
-    )
-  }
-
-  private async finishClose(refreshLegacyDocuments: boolean): Promise<void> {
-    this.backups.stop()
-    // A stop already under way owns the writer; let it finish before deciding what is left to close.
-    const writerClosed = this.stopping
-      ? this.stopping.then(() => this.writer?.close({ refreshLegacyDocuments }))
-      : this.writer?.close({ refreshLegacyDocuments })
-    const settled = await Promise.allSettled([this.backups.drain(), writerClosed])
-    for (const result of settled) {
-      if (result.status === 'rejected') {
-        throw result.reason
-      }
-    }
-  }
-
-  private createBackups(): ProfileStateBackupRotation {
-    return new ProfileStateBackupRotation(
-      this.initialization.databasePath,
-      this.initialization.profileId,
-      Date.now,
-      (job, signal) =>
-        runProfileStateBackupWorker(job, { workerPath: this.options.backupWorkerPath, signal })
-    )
-  }
-
-  /** A running writer dispatches synchronously, as before; only a stopped one is reopened first. */
-  private run<T>(command: (writer: ProfileStateWriteWorkerClient) => Promise<T>): Promise<T> {
-    this.cancelIdleStop()
-    this.inFlight += 1
-    const writer = this.writer
-    const result = writer && !this.stopping ? command(writer) : this.reopen().then(command)
-    return result.finally(() => {
-      this.inFlight -= 1
-      this.scheduleIdleStop()
+        this.idleStop.scheduleAfterReady()
+        await this.writer.ready
+        this.assertWritable()
+        this.reopenPolicy.recordSuccess()
+      },
+      closeOnFailure: () => this.close({ compactOnClose: false })
     })
   }
 
-  private async reopen(): Promise<ProfileStateWriteWorkerClient> {
-    await this.stopping
-    if (this.writer) {
-      // A concurrent caller already reopened it; dispatch only once it initialized.
-      await this.writer.ready
-      return this.writer
-    }
-    if (this.stoppedFailure) {
-      throw this.stoppedFailure
-    }
-    if (this.closing) {
-      throw closedWriterError()
-    }
-    this.reopenPolicy.admit()
-    const writer = new ProfileStateWriteWorkerClient(
-      { ...this.initialization, revision: this.requireStoppedRevision() },
-      // A retriable failure is not "saving has stopped"; forgetFailedReopen reports only terminal ones.
-      { ...this.options, reportInitializationFailure: false }
-    )
-    this.writer = writer
-    this.reopenPolicy.recordAttempt()
-    try {
-      await writer.ready
-    } catch (error) {
-      this.forgetFailedReopen(writer, error)
-      throw error
-    }
-    this.reopenPolicy.recordSuccess()
-    return writer
+  async quarantineDatabase(quarantineRoot?: string, reason?: string) {
+    await this.close({ compactOnClose: false })
+    const { databasePath, profileId } = this.initialization
+    return quarantineProfileStateDatabase(databasePath, profileId, quarantineRoot, reason)
   }
 
-  /** A spawn or open failure must not wedge saving: go back to stopped so a later command retries. */
-  private forgetFailedReopen(writer: ProfileStateWriteWorkerClient, error: unknown): void {
-    if (this.writer !== writer) {
-      return
-    }
-    const retry = this.reopenPolicy.recordFailure(error)
-    if (!retry) {
-      reportTerminalReopenFailure(this.options.onFailure, error)
-      return
-    }
-    this.writer = null
-    void writer.abort().catch(() => {})
+  private get lastRevision(): number {
+    return this.stoppedRevision ?? this.initialization.revision
   }
 
-  get writerIdleStopPending(): boolean {
-    return this.idleTimer !== undefined
+  private recoveryOptions() {
+    return {
+      getInitialization: () => ({ ...this.initialization, revision: this.lastRevision }),
+      reopenPolicy: this.reopenPolicy,
+      onFailure: this.options.onFailure,
+      getState: () => ({
+        writer: this.writer,
+        stoppedFailure: this.stoppedFailure,
+        closing: this.closing
+      }),
+      setTerminalFailure: (error: Error) => {
+        this.stoppedFailure ??= error
+      }
+    }
   }
 
-  private scheduleIdleStopAfterReady(): void {
-    void this.writer?.ready.then(
-      () => this.scheduleIdleStop(),
-      () => {}
+  retireToSyncAuthority(): Promise<ProfileStateAuthority> {
+    this.idleStop.cancel()
+    this.backups.stop()
+    return retireWorkerAuthorityToSync({
+      ...this.recoveryOptions(),
+      stopAndDrain: async () => {
+        await Promise.allSettled([this.reopening, this.stopping, this.backups.drain()])
+      },
+      markRetired: () => {
+        this.closing = Promise.resolve()
+      }
+    })
+  }
+
+  private async finishClose(compactOnClose: boolean): Promise<void> {
+    this.backups.stop()
+    // Include commands admitted while the writer was starting or retiring.
+    await Promise.allSettled(this.inFlight)
+    const closeWriter = () => this.writer?.close({ compactOnClose })
+    // A stop already under way owns the writer; let it finish before deciding what is left to close.
+    return finishWorkerAuthorityClose(
+      () => this.backups.drain(),
+      () => (this.stopping ? this.stopping.then(closeWriter) : closeWriter())
     )
   }
 
-  private scheduleIdleStop(): void {
-    const delay = this.options.writerIdleStopMs
-    if (
-      delay === undefined ||
-      this.idleTimer ||
-      this.closing ||
-      this.inFlight > 0 ||
-      !this.writer
-    ) {
-      return
+  private createBackups(): ProfileStateBackupRotation {
+    const { databasePath, profileId } = this.initialization
+    return new ProfileStateBackupRotation(databasePath, profileId, Date.now, (job, signal) =>
+      runProfileStateBackupWorker(job, { workerPath: this.options.backupWorkerPath, signal })
+    )
+  }
+
+  private runVoid(
+    command: (writer: ProfileStateWriteWorkerClient) => Promise<unknown>
+  ): Promise<void> {
+    if (this.stoppedFailure || this.closing) {
+      return Promise.reject(this.stoppedFailure ?? closedProfileStateWriterError())
     }
-    this.idleTimer = setTimeout(() => {
-      this.idleTimer = undefined
-      this.stopIdleWriter()
-    }, delay)
-    this.idleTimer.unref?.()
-  }
-
-  private cancelIdleStop(): void {
-    clearTimeout(this.idleTimer)
-    this.idleTimer = undefined
-  }
-
-  private stopIdleWriter(): void {
+    this.idleStop.cancel()
     const writer = this.writer
-    if (!writer || this.closing || this.inFlight > 0 || this.stopping) {
+    const result =
+      writer && !this.stopping && !this.reopening ? command(writer) : this.reopen().then(command)
+    this.inFlight.add(result)
+    return result
+      .then(() => {})
+      .finally(() => {
+        this.inFlight.delete(result)
+        this.idleStop.schedule()
+      })
+  }
+
+  private reopen(): Promise<ProfileStateWriteWorkerClient> {
+    return (this.reopening ??= this.doReopen().finally(() => {
+      this.reopening = undefined
+    }))
+  }
+
+  private async doReopen(): Promise<ProfileStateWriteWorkerClient> {
+    await this.stopping
+    return reopenProfileStateWorker({
+      ...this.recoveryOptions(),
+      firstStart: this.stoppedRevision === undefined,
+      createWorker: (init) => this.createWriter(init, false),
+      setWriter: (next) => {
+        this.writer = next
+      },
+      recordIdleReopen: () => this.idleStop.recordReopen()
+    })
+  }
+
+  private createWriter(
+    initialization: ProfileStateWriterInitialization,
+    reportInitializationFailure = false
+  ): ProfileStateWriteWorkerClient {
+    return createProfileStateWriter(
+      initialization,
+      reportInitializationFailure
+        ? this.options
+        : { ...this.options, onSlowInitialization: () => this.reopenPolicy.recordSlowStart() },
+      reportInitializationFailure,
+      (writer, error) => this.handleIndeterminateWriterFailure(writer, error)
+    )
+  }
+
+  private trackStop(stopping: Promise<void> | undefined): void {
+    if (stopping) {
+      this.stopping = stopping.finally(() => (this.stopping = undefined))
+    }
+  }
+
+  private handleIndeterminateWriterFailure(
+    writer: ProfileStateWriteWorkerClient,
+    error: Error
+  ): void {
+    // An idle close has no write in flight; closeIdleProfileStateWriter will clear writer for reopen.
+    if (this.stopping) {
       return
     }
-    let revision: number
-    try {
-      // A faulted writer stays in place so assertWritable keeps reporting its failure.
-      writer.assertWritable()
-      revision = writer.acknowledgedRevision
-    } catch {
-      return
-    }
-    this.stopping = writer
-      .close({ refreshLegacyDocuments: true })
-      .then(() => {
-        if (this.writer === writer) {
+    this.trackStop(
+      closeIndeterminateProfileStateWriter(
+        writer,
+        () => this.writer === writer && !this.stopping && !this.closing && !this.stoppedFailure,
+        (revision) => {
+          if (this.writer !== writer || this.closing || this.stoppedFailure) {
+            return false
+          }
           this.writer = null
           this.stoppedRevision = revision
+          this.reopenPolicy.recoverFrom(error)
+          return true
+        },
+        () => reportTerminalReopenFailure(this.options.onFailure, error)
+      )
+    )
+  }
+
+  private stopIdleWriter(writer: ProfileStateWriteWorkerClient): void {
+    this.trackStop(
+      this.idleStop.close(
+        writer,
+        () => this.writer === writer && !this.closing && this.inFlight.size === 0 && !this.stopping,
+        (revision) => {
+          if (this.writer === writer) {
+            this.writer = null
+            this.stoppedRevision = revision
+            this.idleStop.recordIdleStop()
+          }
         }
-      })
-      // The writer's own fault handling reports a failed close; it stays as the faulted writer.
-      .catch(() => {})
-      .finally(() => {
-        this.stopping = undefined
-      })
+      )
+    )
   }
-
-  get writerReopenCount(): number {
-    return this.reopenPolicy.count
-  }
-
-  private requireStoppedRevision(): number {
-    if (this.stoppedRevision === undefined) {
-      throw new Error('Profile state writer stopped without an acknowledged revision')
-    }
-    return this.stoppedRevision
-  }
-}
-
-function closedWriterError(): ProfileStateWriterError {
-  return new ProfileStateWriterError(
-    'profile-state-writer-closed',
-    'Profile state writer is closing',
-    'known-failure'
-  )
 }

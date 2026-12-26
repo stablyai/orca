@@ -1,5 +1,6 @@
 import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 
 type DirectoryTab = {
   id: string
@@ -24,9 +25,9 @@ function indexTabs(tabs: readonly DirectoryTab[] | undefined): StructuredTabInde
     const bySessionId = new Map<string, DirectoryTab>()
     const firstRegisteredById = new Map<string, DirectoryTab>()
     tabs.forEach((tab) => {
+      byId.set(tab.id, tab)
       if (tab.contentType === 'agent-session') {
         const id = tab.id
-        byId.set(id, tab)
         if (tab.entityId !== undefined) {
           bySessionId.set(tab.entityId, tab)
         }
@@ -59,6 +60,14 @@ export function structuredChatTabById(
   id: string
 ): Tab | undefined {
   const tabs = workspaceTabs(tabsByWorkspace, workspaceId)
+  const tab = indexedTab(tabs, 'byId', id)
+  return tab?.contentType === 'agent-session' ? tab : undefined
+}
+
+export function workspaceTabById<T extends DirectoryTab>(
+  tabs: readonly T[] | undefined,
+  id: string
+): T | undefined {
   return indexedTab(tabs, 'byId', id)
 }
 
@@ -73,13 +82,27 @@ export function structuredChatTabBySessionId(
 
 type WorkspaceTab = Pick<Tab, 'id'> & Partial<Pick<Tab, 'contentType' | 'entityId'>>
 type WorkspaceTabMap = Readonly<Record<string, readonly WorkspaceTab[] | undefined>>
-const workspaceIndexes = new WeakMap<
-  WorkspaceTabMap,
-  {
-    byTabId: Map<string, string>
-    bySessionId: Map<string, string[]>
+type WorkspaceIndex = {
+  byTabId: Map<string, string>
+  bySessionId: Map<string, string[]>
+}
+const workspaceIndexes = new WeakMap<WorkspaceTabMap, WorkspaceIndex>()
+let lastIndexedMapRef: WeakRef<WorkspaceTabMap> | null = null
+
+function collectWorkspaceChatSignature(tabs: readonly WorkspaceTab[] | undefined): string {
+  if (!tabs || tabs.length === 0) {
+    return ''
   }
->()
+  let sig = ''
+  for (let i = 0; i < tabs.length; i += 1) {
+    const { id, contentType, entityId } = tabs[i]
+    if (contentType && contentType !== 'agent-session') {
+      continue
+    }
+    sig += `${id}\0${entityId === undefined ? '\x01' : entityId}\n`
+  }
+  return sig
+}
 
 function indexWorkspaces(tabsByWorkspace: WorkspaceTabMap | undefined) {
   if (!tabsByWorkspace) {
@@ -87,6 +110,26 @@ function indexWorkspaces(tabsByWorkspace: WorkspaceTabMap | undefined) {
   }
   let index = workspaceIndexes.get(tabsByWorkspace)
   if (!index) {
+    const prevMap = lastIndexedMapRef?.deref()
+    const prevIndex = prevMap ? workspaceIndexes.get(prevMap) : undefined
+    const changes = prevMap && prevIndex ? readRecordChanges(tabsByWorkspace, prevMap) : null
+    if (changes?.kind === 'addressed' && prevMap && prevIndex) {
+      let chatMembershipChanged = false
+      for (const workspaceId of changes.keys) {
+        if (
+          collectWorkspaceChatSignature(prevMap[workspaceId]) !==
+          collectWorkspaceChatSignature(tabsByWorkspace[workspaceId])
+        ) {
+          chatMembershipChanged = true
+          break
+        }
+      }
+      if (!chatMembershipChanged) {
+        workspaceIndexes.set(tabsByWorkspace, prevIndex)
+        lastIndexedMapRef = new WeakRef(tabsByWorkspace)
+        return prevIndex
+      }
+    }
     const byTabId = new Map<string, string>()
     const bySessionId = new Map<string, string[]>()
     for (const [workspaceId, tabs] of Object.entries(tabsByWorkspace)) {
@@ -109,6 +152,7 @@ function indexWorkspaces(tabsByWorkspace: WorkspaceTabMap | undefined) {
     }
     index = { byTabId, bySessionId }
     workspaceIndexes.set(tabsByWorkspace, index)
+    lastIndexedMapRef = new WeakRef(tabsByWorkspace)
   }
   return index
 }

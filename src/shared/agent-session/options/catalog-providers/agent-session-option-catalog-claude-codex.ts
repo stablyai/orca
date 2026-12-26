@@ -3,6 +3,7 @@ import type {
   CatalogModel,
   CatalogOption
 } from './agent-session-option-catalog-types'
+import { englishTranslate, type CopyTranslate } from '../../../i18n/english-translate'
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import {
   CLAUDE_MODEL_LIST_ARGS,
@@ -26,7 +27,10 @@ function claudeEffort(extended: boolean): CatalogOption {
   return claudeEffortWithChoices(extended ? EXTENDED_EFFORT_CHOICES : STANDARD_EFFORT_CHOICES)
 }
 
-function claudeEffortWithChoices(choices: typeof EXTENDED_EFFORT_CHOICES): CatalogOption {
+function claudeEffortWithChoices(
+  choices: typeof EXTENDED_EFFORT_CHOICES,
+  defaultValue = 'high'
+): CatalogOption {
   return {
     id: 'effort',
     label: 'Effort',
@@ -34,9 +38,9 @@ function claudeEffortWithChoices(choices: typeof EXTENDED_EFFORT_CHOICES): Catal
     kind: {
       type: 'select',
       choices,
-      defaultValue: choices.some((choice) => choice.value === 'high')
-        ? 'high'
-        : (choices[0]?.value ?? 'high')
+      defaultValue: choices.some((choice) => choice.value === defaultValue)
+        ? defaultValue
+        : (choices[0]?.value ?? defaultValue)
     },
     apply: {
       ...agentChoiceCliApply(
@@ -75,6 +79,7 @@ function parseClaudeCatalogModels(stdout: string): CatalogModel[] {
       label: model.label,
       ...(model.description ? { description: model.description } : {}),
       ...(model.resolvedModel ? { resolvedModel: model.resolvedModel } : {}),
+      ...(model.isDefault ? { isDefault: true } : {}),
       options: createClaudeCatalogOptions({
         effortLevelIds: model.effortLevels,
         supportsFastMode: model.supportsFastMode
@@ -98,6 +103,13 @@ const CLAUDE_FAST_MODE: CatalogOption = {
   }
 }
 
+const CLAUDE_BUILTIN_MODEL_DESCRIPTIONS = {
+  fable: 'Most capable for the hardest, longest-running tasks',
+  opus: 'Best for everyday, complex tasks',
+  sonnet: 'Efficient for routine tasks',
+  haiku: 'Fastest for quick answers'
+} as const
+
 export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   supportsWorkerLaunchPreferences: true,
   // Use CLI family aliases/labels across versions; pinned names mislabel older hosts and break header/model-echo matching. listModels supplies exact host names.
@@ -105,27 +117,28 @@ export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     {
       id: 'fable',
       label: 'Fable',
-      description: 'Most capable for the hardest, longest-running tasks',
+      description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.fable,
       options: [claudeEffort(true)]
     },
     {
       id: 'opus',
       label: 'Opus',
-      description: 'Best for everyday, complex tasks',
+      description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.opus,
       options: [claudeEffort(true), CLAUDE_FAST_MODE]
     },
     {
       id: 'sonnet',
       label: 'Sonnet',
-      description: 'Efficient for routine tasks',
+      description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.sonnet,
       isDefault: true,
       options: [claudeEffort(true)]
     },
     {
       id: 'haiku',
       label: 'Haiku',
-      description: 'Fastest for quick answers',
-      options: []
+      description: CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.haiku,
+      // Haiku's own default: older hosts are sent it when no effort is picked.
+      options: [claudeEffortWithChoices(EXTENDED_EFFORT_CHOICES, 'medium')]
     }
   ],
   modelApply: {
@@ -162,11 +175,12 @@ const CODEX_EFFORT_CHOICES = [
   { value: 'high', label: 'High' },
   { value: 'xhigh', label: 'Extra high' },
   { value: 'max', label: 'Max' },
-  { value: 'ultra', label: 'Ultra' }
+  { value: 'ultra', label: 'Ultra' },
+  { value: 'persistent', label: 'Persistent' }
 ]
 
 // Why: Codex can clamp higher values, so expose only each model's advertised levels.
-function codexEffort(ceiling: 'xhigh' | 'max' | 'ultra'): CatalogOption {
+function codexEffort(ceiling: 'xhigh' | 'max' | 'ultra' | 'persistent'): CatalogOption {
   const ceilingIndex = CODEX_EFFORT_CHOICES.findIndex((choice) => choice.value === ceiling)
   return {
     id: 'effort',
@@ -251,6 +265,39 @@ export const CODEX_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     // Codex treats multi-character writes as paste; type the command and let its picker select an account-supported model.
     midSession: { kind: 'agent-picker', command: '/model', delivery: 'type' }
   },
-  // New models may support max/ultra; unsupported efforts fall back to the model default instead of failing.
-  unknownModelOptions: [codexEffort('ultra'), CODEX_SERVICE_TIER]
+  // New models may support efforts up to persistent; unsupported efforts fall back to the model default instead of failing.
+  unknownModelOptions: [codexEffort('persistent'), CODEX_SERVICE_TIER]
+}
+
+export function translateClaudeBuiltinModelDescription(
+  modelId: string,
+  description: string | undefined,
+  t: CopyTranslate = englishTranslate
+): string | undefined {
+  if (!description) {
+    return description
+  }
+  switch (modelId) {
+    case 'fable':
+      return description === CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.fable
+        ? t(
+            'agentOptions.modelDescription.claudeFable',
+            'Most capable for the hardest, longest-running tasks'
+          )
+        : description
+    case 'opus':
+      return description === CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.opus
+        ? t('agentOptions.modelDescription.claudeOpus', 'Best for everyday, complex tasks')
+        : description
+    case 'sonnet':
+      return description === CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.sonnet
+        ? t('agentOptions.modelDescription.claudeSonnet', 'Efficient for routine tasks')
+        : description
+    case 'haiku':
+      return description === CLAUDE_BUILTIN_MODEL_DESCRIPTIONS.haiku
+        ? t('agentOptions.modelDescription.claudeHaiku', 'Fastest for quick answers')
+        : description
+    default:
+      return description
+  }
 }

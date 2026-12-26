@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { ManagedRuntimeStartError } from './managed-runtime-release'
+import { errorMessage } from '../../shared/errors/error-message'
 
 const VALIDATE_TIMEOUT_MS = 60_000
 
@@ -9,18 +10,21 @@ export async function requireRuntimeAnswersVersion(
   label: string,
   expected: string,
   answers: (stdout: string) => boolean,
-  signal: AbortSignal
+  signal: AbortSignal,
+  /** Added to the inherited environment, e.g. to keep a self-updating CLI from updating. */
+  env?: Readonly<Record<string, string>>
 ): Promise<void> {
   let result: Awaited<ReturnType<typeof runProcess>>
   try {
     result = await runProcess({
       program,
       args: ['--version'],
+      ...(env && { env: { ...process.env, ...env } }),
       timeoutMs: VALIDATE_TIMEOUT_MS,
       signal
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new ManagedRuntimeStartError(
       message,
       { kind: 'exit', exit: { code: null, signal: null, processless: true }, stderr: '' },

@@ -1,6 +1,9 @@
 // What a bot host says of itself: its computer name and the capabilities its Orca has.
-import { useAppStore } from '@/store'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  readRuntimeStatuses,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
 import {
   parseRoutableExecutionHostId,
@@ -13,29 +16,35 @@ import {
 } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import { normalizeMachineName } from '../../../shared/remote-runtime/host-metadata/machine-name'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { relayedWslHostOf } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import {
+  botHostHasCapability,
+  pairedBotHostStatus,
+  pinRuleOfCapabilities,
+  type BotPinRule
+} from './bot-host-capability'
 
-/** A paired server's last verified status; null for this app's own runtime, or before it is known. */
 function pairedStatus(
   hostId: ExecutionHostId,
-  state: Pick<AppState, 'runtimeStatusByEnvironmentId'> = useAppStore.getState()
+  statuses: RuntimeStatuses = readRuntimeStatuses()
 ): RuntimeStatus | null {
-  const parsed = parseRoutableExecutionHostId(hostId)
-  if (parsed?.kind !== 'runtime') {
-    return null
-  }
-  const entry = state.runtimeStatusByEnvironmentId?.get(parsed.environmentId)
-  return lastVerifiedRuntimeStatus(entry) ?? null
+  return pairedBotHostStatus(hostId, statuses)
 }
 
 export function botHostMachineName(
   hostId: ExecutionHostId,
-  state: Pick<AppState, 'runtimeStatusByEnvironmentId' | 'runtimeEnvironments'>
+  state: Pick<AppState, 'runtimeEnvironments'>,
+  statuses: RuntimeStatuses
 ): string | null {
   const parsed = parseRoutableExecutionHostId(hostId)
   if (parsed?.kind !== 'runtime') {
     return null
   }
-  const entry = state.runtimeStatusByEnvironmentId?.get(parsed.environmentId)
+  const entry = statuses.get(parsed.environmentId)
+  // A paired machine's own WSL host is in no paired-server row; its status is read through its machine.
+  if (relayedWslHostOf(hostId)) {
+    return normalizeMachineName(entry?.status?.machineName) || null
+  }
   const environment = state.runtimeEnvironments?.find((item) => item.id === parsed.environmentId)
   if (
     !environment ||
@@ -62,12 +71,12 @@ export async function readBotHostStatus(
 export function botHostHas(
   hostId: ExecutionHostId,
   capability: string,
-  state?: Pick<AppState, 'runtimeStatusByEnvironmentId'>
+  statuses?: RuntimeStatuses
 ): boolean {
   if (parseRoutableExecutionHostId(hostId)?.kind === 'local') {
     return true
   }
-  return pairedStatus(hostId, state)?.capabilities?.includes(capability) === true
+  return botHostHasCapability(hostId, capability, statuses ?? readRuntimeStatuses())
 }
 
 function runtimeEnvironmentId(hostId: ExecutionHostId): string | null {
@@ -76,7 +85,7 @@ function runtimeEnvironmentId(hostId: ExecutionHostId): string | null {
 }
 
 const selectVerified = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
-  lastVerifiedRuntimeStatus(entry) != null
+  !isRuntimeHostContactRevoked(entry) && lastVerifiedRuntimeStatus(entry) != null
 
 /** Whether the host's status is known: always for this app's runtime, once verified for a server. */
 export function useBotHostVerified(hostId: ExecutionHostId): boolean {
@@ -88,7 +97,31 @@ export function useBotHostVerified(hostId: ExecutionHostId): boolean {
 export function useBotHostHas(hostId: ExecutionHostId, capability: string): boolean {
   const has = useRuntimeHostStatusSelector(
     runtimeEnvironmentId(hostId),
-    (entry) => lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(capability) === true
+    (entry) =>
+      !isRuntimeHostContactRevoked(entry) &&
+      lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(capability) === true
   )
   return parseRoutableExecutionHostId(hostId)?.kind === 'local' || has
+}
+
+const selectPinRule = (entry: RuntimeEnvironmentStatus | undefined): BotPinRule =>
+  isRuntimeHostContactRevoked(entry)
+    ? null
+    : pinRuleOfCapabilities(lastVerifiedRuntimeStatus(entry)?.capabilities)
+
+/** `botPinRule`, kept current as the server's status changes. */
+export function useBotPinRule(bot: { hostId: ExecutionHostId } | null): BotPinRule {
+  const rule = useRuntimeHostStatusSelector(
+    bot ? runtimeEnvironmentId(bot.hostId) : null,
+    selectPinRule
+  )
+  if (bot === null) {
+    return null
+  }
+  return parseRoutableExecutionHostId(bot.hostId)?.kind === 'local' ? 'home' : rule
+}
+
+/** Whether `bot`'s host keeps its Home pinned first, kept current as the server's status changes. */
+export function useBotHomeRuleApplies(bot: { hostId: ExecutionHostId } | null): boolean {
+  return useBotPinRule(bot) !== null
 }

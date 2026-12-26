@@ -1,6 +1,7 @@
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { normalizeForgeWebHost } from '../../../../../../shared/git/remotes/git-remote-host-alias'
 import { isAzureDevOpsOrganizationName } from '../../../../../../shared/git/remotes/azure-devops-organization-name'
+import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
 
 export type ManualReviewProvider = Exclude<HostedReviewProvider, 'unsupported'>
 
@@ -8,28 +9,6 @@ export type RemoteRepoRef = {
   provider: ManualReviewProvider | null
   webBaseUrl: string
   path: string
-}
-
-export type ParsedUpstream = { remoteName: string; branchName: string }
-
-export function parseUpstream(name: string | null | undefined): ParsedUpstream | null {
-  const trimmed = name?.trim()
-  if (!trimmed) {
-    return null
-  }
-  const slash = trimmed.indexOf('/')
-  if (slash <= 0 || slash === trimmed.length - 1) {
-    return null
-  }
-  return { remoteName: trimmed.slice(0, slash), branchName: trimmed.slice(slash + 1) }
-}
-
-function decodeSegment(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
 }
 
 function encodePath(path: string): string {
@@ -44,7 +23,7 @@ function cleanPath(path: string): string | null {
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
-    .map(decodeSegment)
+    .map(decodeURIComponentOrOriginal)
   return parts.length >= 2 ? parts.join('/') : null
 }
 
@@ -68,7 +47,7 @@ function providerForHost(host: string): ManualReviewProvider | null {
   return null
 }
 
-export function normalizeProvider(
+function normalizeProvider(
   provider: HostedReviewProvider | null | undefined
 ): ManualReviewProvider | null {
   return provider && provider !== 'unsupported' ? provider : null
@@ -213,36 +192,4 @@ export function parseRemoteRepo(
   } catch {
     return null
   }
-}
-
-export function branchFromRef(
-  ref: string | null | undefined,
-  remoteName?: string | null
-): string | null {
-  const trimmed = ref?.trim()
-  if (!trimmed) {
-    return null
-  }
-  const prefixes = remoteName
-    ? [`refs/remotes/${remoteName}/`, `remotes/${remoteName}/`, `${remoteName}/`]
-    : ['refs/heads/']
-  for (const prefix of prefixes) {
-    if (trimmed.startsWith(prefix)) {
-      return trimmed.slice(prefix.length) || null
-    }
-  }
-  if (trimmed.startsWith('refs/remotes/')) {
-    const remoteAndBranch = trimmed.slice('refs/remotes/'.length)
-    const slashIndex = remoteAndBranch.indexOf('/')
-    return slashIndex > 0 ? remoteAndBranch.slice(slashIndex + 1) : null
-  }
-  if (trimmed.startsWith('remotes/')) {
-    const remoteAndBranch = trimmed.slice('remotes/'.length)
-    const slashIndex = remoteAndBranch.indexOf('/')
-    return slashIndex > 0 ? remoteAndBranch.slice(slashIndex + 1) : null
-  }
-  if (trimmed.startsWith('refs/heads/')) {
-    return trimmed.slice('refs/heads/'.length) || null
-  }
-  return trimmed
 }

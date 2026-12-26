@@ -17,7 +17,8 @@ import {
   prepareMediaResolver,
   type MediaRequest
 } from './jira-issue-media'
-import type { JiraRecord } from './jira-record-pages'
+import { asRecord, type JiraRecord } from './jira-record-pages'
+import { jiraBodyDocument } from './rendered-html-adf'
 import {
   getErrorStatus,
   requireStrictJiraSite,
@@ -53,11 +54,18 @@ export async function getIssue(
         entry,
         `${apiBasePath(entry.site)}/issue/${encodeURIComponent(key)}?${params.toString()}`
       )
+      const fields = asRecord(issue.fields)
+      const rendered = asRecord(issue.renderedFields).description
+      const description = await jiraBodyDocument(fields.description, rendered, {
+        siteUrl: entry.site.siteUrl,
+        mediaFormat
+      })
+      issue = { ...issue, fields: { ...fields, description } }
       // Release the API pool before downloading binary media.
       mediaRequest = collectIssueMediaRequest(issue, mediaFormat)
     } catch (error) {
       if (isAuthError(error)) {
-        await clearToken(entry.site.id)
+        await clearToken(entry)
         if (shouldSurfaceSiteFailure(siteId, entries.length)) {
           throw error
         }

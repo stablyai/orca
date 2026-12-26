@@ -1,10 +1,14 @@
-import type { AgentListStatus as ActivityThreadStatusId } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import {
+  agentListStatusNeedsYou,
+  type AgentListStatus as ActivityThreadStatusId
+} from '../../../../../shared/agent-status/presentation/agent-list-status'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
 import { showsAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import {
   agentMainAgentVerdict,
-  agentVerdictDisplayMark
+  agentVerdictDisplayMark,
+  type AgentMainAgentVerdictSource
 } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import {
   getActivityThreadTaskTitle,
@@ -14,6 +18,9 @@ import {
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../../shared/worktree/types'
+import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type {
   AgentStatusEntry,
   AgentStatusState
@@ -161,35 +168,39 @@ export function activityThreadStatusId(thread: AgentPaneThread): ActivityThreadS
   if (thread.currentAgentEntry && agentVerdictDisplayMark(thread.currentAgentEntry) === 'failed') {
     return 'failed'
   }
-  const state = threadCurrentState(thread) ?? 'done'
-  const verdictEntry = threadVerdictEntry(thread)
-  const verdictDot = verdictEntry ? agentVerdictDisplayMark(verdictEntry) : null
-  if (!thread.currentAgentState && state === 'done' && verdictDot) {
-    return verdictDot
+  if (thread.currentAgentState) {
+    return thread.currentAgentState
   }
-  return state
+  const row = settledThreadRow(thread)
+  if (!row) {
+    return 'done'
+  }
+  return row.state === 'done' ? (agentVerdictDisplayMark(row) ?? 'done') : row.state
 }
 
-function threadVerdictEntry(thread: AgentPaneThread): AgentStatusEntry | undefined {
-  return paneActivityEntry(thread) ?? thread.latestEvent?.entry
-}
-
-// Why the pane's row: an answered ask's done predates the blocked event, and a clear can hide it.
-function paneActivityEntry(thread: AgentPaneThread): AgentStatusEntry | null {
-  return thread.paneEntry && isHistoricalActivityState(thread.paneEntry.state)
-    ? thread.paneEntry
-    : null
+/** What a thread without a live turn shows: its pane's row, else its newest event. */
+function settledThreadRow({
+  paneEntry,
+  latestEvent
+}: AgentPaneThread): AgentMainAgentVerdictSource | { state: 'idle' } | undefined {
+  // Why the pane's row: an answered ask's done predates the blocked event, and a clear can hide it.
+  if (paneEntry && isHistoricalActivityState(paneEntry.state)) {
+    return paneEntry
+  }
+  // An ask in history is over once its pane works again; the main agent's own state then speaks.
+  if (paneEntry && latestEvent && agentListStatusNeedsYou(latestEvent.state)) {
+    const { mainAgent } = paneEntry
+    return mainAgent && isHistoricalActivityState(mainAgent.state)
+      ? { state: mainAgent.state, mainAgent }
+      : { state: 'idle' }
+  }
+  return latestEvent?.entry
 }
 
 function threadCurrentState(
   thread: AgentPaneThread
-): ActivityLiveAgentState | AgentStatusState | null {
-  return (
-    thread.currentAgentState ??
-    paneActivityEntry(thread)?.state ??
-    thread.latestEvent?.state ??
-    null
-  )
+): ActivityLiveAgentState | AgentStatusState | 'idle' | null {
+  return thread.currentAgentState ?? settledThreadRow(thread)?.state ?? null
 }
 
 export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = translate): string {
@@ -243,12 +254,12 @@ function normalizeScanLabel(value: string): string {
   return value.trim().toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ')
 }
 
-function previewDuplicatesIdentity(preview: string, title: string, workspace: string): boolean {
+function previewDuplicatesIdentity(preview: string, labels: readonly string[]): boolean {
   const normalized = normalizeScanLabel(preview)
   if (!normalized) {
     return true
   }
-  return normalized === normalizeScanLabel(title) || normalized === normalizeScanLabel(workspace)
+  return labels.some((label) => normalized === normalizeScanLabel(label))
 }
 
 export function activityThreadRowCopy(
@@ -263,11 +274,15 @@ export function activityThreadRowCopy(
   const liveState = threadCurrentState(thread)
   const toolPreviewState = liveState === 'monitoring' ? null : liveState
   const state = activityThreadStatusId(thread)
-  const needsAttention = state === 'waiting' || state === 'blocked' || state === 'permission'
+  const needsAttention = agentListStatusNeedsYou(state)
   if (
     state !== 'unverifiable' &&
     renderedPreview &&
-    !previewDuplicatesIdentity(renderedPreview, taskTitle, workspaceLabel)
+    !previewDuplicatesIdentity(renderedPreview, [
+      taskTitle,
+      workspaceLabel,
+      thread.repo?.displayName ?? ''
+    ])
   ) {
     return {
       taskTitle,
@@ -288,4 +303,27 @@ export function activityThreadRowCopy(
     }
   }
   return { taskTitle, statusLine: '', statusKind: 'none', needsAttention, workspaceLabel }
+}
+
+/** The row names what its group header doesn't: the project chip, the workspace, or both. */
+export function activityThreadRowIdentity(
+  thread: {
+    repo: Pick<Repo, 'displayName'> | null
+    worktree: Pick<Worktree, 'displayName' | 'branch'>
+  },
+  groupBy: ActivityGroupBy
+): { showProject: boolean; showWorkspace: boolean } {
+  const showProject = thread.repo !== null && groupBy !== 'project'
+  // Why: the worktree group header shows the raw display name, which can be empty.
+  const headerNamesWorkspace =
+    groupBy === 'worktree' && Boolean(thread.worktree.displayName?.trim())
+  // Why: a folder workspace without a custom name falls back to the project name; the chip lowercases it.
+  const repeatsProject =
+    showProject &&
+    getActivityThreadWorkspaceTitle(thread.worktree).toLowerCase() ===
+      thread.repo?.displayName.trim().toLowerCase()
+  return {
+    showProject,
+    showWorkspace: !showProject || !(headerNamesWorkspace || repeatsProject)
+  }
 }

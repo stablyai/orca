@@ -4,12 +4,13 @@ import {
 } from '../tab-projection/browser-initialization-presentation'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useAppStore } from '../../../store/index'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { recoverMirroredTerminalOrphansBeforeApply } from '../terminal-handles/mirror-terminal-orphan-recovery'
 import {
   isSessionTabsListAllResult,
-  recordReceivedWebSessionTabsSnapshot,
+  recordReceivedWebSessionTabsSnapshots,
   shouldApplyRecoveredWebSessionTabsSnapshot
 } from '../tracking/tracking'
 import { decideWebSessionTabsSnapshot } from '../tracking/tracking-decisions'
@@ -85,14 +86,10 @@ export function loadInitialWebSessionTabs({
       for (const snapshot of result.snapshots) {
         recordBrowserInitializationReceipt(environmentId, snapshot, requestReceivedFrame, delivery)
       }
-      const receivedFrames = result.snapshots.map((snapshot) =>
-        recordReceivedWebSessionTabsSnapshot(
-          environmentId,
-          snapshot,
-          requestReceivedFrame,
-          runtimeId,
-          'bootstrap'
-        )
+      const receivedFrames = recordReceivedWebSessionTabsSnapshots(
+        environmentId,
+        result.snapshots,
+        { receivedFrame: requestReceivedFrame, runtimeId, source: 'bootstrap' }
       )
       applyReceivedAgentSenderPublications(environmentId, result.snapshots, runtimeId)
       const recovered = await Promise.all(
@@ -144,7 +141,8 @@ export function loadInitialWebSessionTabs({
             freshSnapshots,
             environmentId,
             undefined,
-            changedAgentPaneKeys
+            changedAgentPaneKeys,
+            { requestReceivedFrame }
           ),
         {
           frames: applicable.map((snapshot, index) => ({
@@ -179,7 +177,7 @@ export function loadInitialWebSessionTabs({
       if (isCurrent()) {
         console.warn(
           '[web-session-tabs-sync] failed to load initial session tabs:',
-          error instanceof Error ? error.message : String(error)
+          errorMessage(error)
         )
       }
     })

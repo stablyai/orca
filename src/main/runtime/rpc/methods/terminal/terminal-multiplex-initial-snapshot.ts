@@ -1,3 +1,4 @@
+import { isTerminalPreviewClient } from '../../../../../shared/terminal/replay/terminal-preview'
 import {
   isTerminalSnapshotForcedUnavailable,
   sendSnapshotFrames,
@@ -15,10 +16,11 @@ import {
   type MultiplexSubscribeRequest,
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
+import { armSnapshotLead } from './terminal-multiplex-snapshot-lead'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
   discardPendingMultiplexOutput,
-  replaySnapshotCoveredStatelessQueries
+  replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 
 export type MultiplexPublishedInitialState = {
@@ -78,6 +80,7 @@ export async function publishMultiplexInitialSnapshot(
   } catch (error) {
     console.warn('Terminal launch result unavailable', error)
   }
+  const previewPhoneFit = !isMobile && request.client && isTerminalPreviewClient(request.client.id)
   emit({
     ...(incarnationId && launchResult
       ? { launchResult: { ...launchResult, ptyId, incarnationId } }
@@ -91,8 +94,10 @@ export async function publishMultiplexInitialSnapshot(
     seq: layoutSeq,
     ...((stream.supportsOutputPause ||
       stream.inputSessionId !== null ||
-      stream.supportsOutputCadence) && {
+      stream.supportsOutputCadence ||
+      previewPhoneFit) && {
       capabilities: {
+        ...(previewPhoneFit ? { previewPhoneFit: 1 as const } : {}),
         ...(stream.supportsOutputPause ? { outputPause: 1 as const } : {}),
         ...(stream.supportsOutputPauseDropNotice ? { outputPauseDropNotice: 1 as const } : {}),
         ...(stream.inputSessionId !== null ? { inputAck: 1 as const } : {}),
@@ -120,6 +125,7 @@ export async function publishMultiplexInitialSnapshot(
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
     lastTitle: serialized?.lastTitle,
+    mode2031Subscribed: !isMobile && runtime.isMode2031Subscribed(ptyId),
     oscLinks: serialized?.oscLinks,
     pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
     // E2E: a forced-unavailable host retains nothing, so it has no tail to fall back on either.
@@ -133,7 +139,7 @@ export async function publishMultiplexInitialSnapshot(
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
-  replaySnapshotCoveredStatelessQueries(
+  replaySnapshotCoveredQueries(
     state,
     stream,
     pendingOutput,
@@ -151,5 +157,6 @@ export async function publishMultiplexInitialSnapshot(
   stream.pendingOutputBytes = 0
   stream.pendingOutputOverflowed = false
   stream.outputBatcher.flush()
+  armSnapshotLead(state, stream, snapshotOutputSeq, serialized?.pendingEscapeTailAnsi)
   return { isMobile, size, displayMode }
 }

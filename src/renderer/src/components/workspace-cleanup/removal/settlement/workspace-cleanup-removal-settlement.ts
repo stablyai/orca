@@ -5,6 +5,21 @@ import type {
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
+
+export type RemovedRows = Pick<
+  WorkspaceCleanupRemoveResult,
+  'removedIds' | 'removedIdentities' | 'removalGuards'
+>
+
+export function appendRemovedRows(batch: RemovedRows, rows: RemovedRows): void {
+  batch.removedIds.push(...rows.removedIds)
+  batch.removedIdentities.push(...(rows.removedIdentities ?? []))
+  rows.removalGuards?.forEach((current, identity) => {
+    batch.removalGuards ??= new Map()
+    batch.removalGuards.set(identity, current)
+  })
+}
 
 export type WorkspaceCleanupRemovalSettlement =
   | { status: 'fulfilled'; result: WorkspaceCleanupRemoveResult }
@@ -53,6 +68,7 @@ export function getWorkspaceCleanupTimeoutFailure(
     worktreeId: candidate.worktreeId,
     executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
     displayName: candidate.displayName,
+    provisional: true,
     message: translate(
       'auto.components.workspace.cleanup.backgroundRemoval.timedOut',
       'Removing {{value0}} is taking longer than expected. It will keep running in the background.',
@@ -120,6 +136,21 @@ function toWorkspaceCleanupRemovalSettlement(
   )
 }
 
+export function createWorkspaceCleanupErrorFailure(
+  candidate: WorkspaceCleanupLateSettlementCandidate & { branch?: string },
+  error: unknown
+): WorkspaceCleanupFailure {
+  const errorText = errorMessage(error)
+  return {
+    worktreeId: candidate.worktreeId,
+    executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
+    displayName: candidate.displayName,
+    ...(candidate.branch ? { branch: candidate.branch } : {}),
+    rawError: errorText,
+    message: errorText
+  }
+}
+
 function toWorkspaceCleanupRemoveResult(
   candidate: WorkspaceCleanupLateSettlementCandidate,
   settlement: WorkspaceCleanupRemovalSettlement
@@ -130,15 +161,7 @@ function toWorkspaceCleanupRemoveResult(
   return {
     removedIds: [],
     removedIdentities: [],
-    failures: [
-      {
-        worktreeId: candidate.worktreeId,
-        executionHostId: getWorkspaceCleanupCandidateHostId(candidate),
-        displayName: candidate.displayName,
-        message:
-          settlement.error instanceof Error ? settlement.error.message : String(settlement.error)
-      }
-    ]
+    failures: [createWorkspaceCleanupErrorFailure(candidate, settlement.error)]
   }
 }
 

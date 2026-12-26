@@ -1,9 +1,11 @@
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 // Hand to bot…: pick a bot (or make one) for a workspace and, optionally, say what it should do. The
 // workspace moves under the bot's home and its agents keep running as the bot's workers.
 import { botRefKey, isSameBot } from '@/lib/bot-hosts'
 import React, { useMemo, useRef, useState } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   Dialog,
   DialogContent,
@@ -25,30 +27,41 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { sortBotsBySidebarOrder } from '../../../../../shared/bots/bot-homes'
-import { BOT_TAKE_OVER_GOAL_MAX, type BotTakeOver } from '../../../../../shared/bots/bot-take-over'
+import { sortBotsBySidebarOrder } from '../../../../../shared/bots/workspaces/bot-homes'
+import {
+  BOT_TAKE_OVER_GOAL_MAX,
+  type BotTakeOver
+} from '../../../../../shared/bots/work/bot-take-over'
 import type { Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { BotAvatar } from '../BotAvatar'
-import { BotCreateButton } from '../BotCreateButton'
-import { BotPickFilter, BotPickRow, BotPickRows, FILTER_FROM, filterByName } from '../BotPickList'
-import { NewBotDialog } from '../NewBotDialog'
-import { openBotSession } from '../bot-session-open'
-import { botErrorMessage } from '../bot-presentation'
-import { botOfFolders, selectFolderAncestors } from '../use-worktree-bot'
-import { useBotPurposes } from '../use-bot-purposes'
+import { BotAvatar } from '../avatars/BotAvatar'
+import { BotCreateButton } from '../create/BotCreateButton'
+import {
+  BotPickFilter,
+  BotPickRow,
+  BotPickRows,
+  FILTER_FROM,
+  filterByName
+} from '../groups/BotPickList'
+import { NewBotDialog } from '../create/NewBotDialog'
+import { openBotSession } from '../chats/bot-session-open'
+import { botErrorMessage } from '../core/bot-presentation'
+import { botOfFolders, selectFolderAncestors } from '../workspaces/use-worktree-bot'
+import { useBotPurposes } from '../create/use-bot-purposes'
 import { closeHandToBot, type HandToBotRequest } from './hand-to-bot-open'
 import {
   botHomeParentFor,
-  handOverWorkspace,
   moveUnderParent,
   placementOf,
-  restorePlacement,
+  restorePlacement
+} from './hand-to-bot-workspace'
+import {
+  handOverWorkspace,
   suggestedBotAgent,
   suggestedBotName,
   suggestedBotPurpose
-} from './hand-to-bot-workspace'
+} from '../../../../../shared/bots/work/hand-over-workspace'
 
 const NEW_BOT_TILE =
   'flex size-7 items-center justify-center rounded-lg border border-dashed border-input text-muted-foreground'
@@ -90,7 +103,9 @@ export function HandToBotFlow({
     [workspaceHostId]
   )
   const purposes = useBotPurposes()
-  const folders = useAppStore((s) => selectFolderAncestors(s, worktree))
+  const folders = useAppStoreWithHostStatuses((s, statuses) =>
+    selectFolderAncestors(s, statuses, worktree)
+  )
   const owner = botOfFolders(folders, bots)
   const agents = useWorktreeAgentRows(worktree.id).filter((row) => row.rowSource !== 'subagent')
   const takeOver = useTakeOver(
@@ -169,6 +184,7 @@ export function HandToBotFlow({
   }
 
   if (step === 'new') {
+    const agent = suggestedBotAgent(agents.map((row) => row.agentType))
     return (
       <NewBotDialog
         open
@@ -180,7 +196,7 @@ export function HandToBotFlow({
         }}
         initialName={suggestedBotName(name)}
         initialPurpose={suggestedBotPurpose(worktree)}
-        initialAgent={suggestedBotAgent(agents.map((row) => row.agentType))}
+        initialSetup={agent ? { agent } : undefined}
         takingOver
         hosts={newBotHosts}
         origin={t(
@@ -348,14 +364,15 @@ export function HandToBotFlow({
 
 /** What Orca tells the bot about the workspace: where it is and who works there. */
 function useTakeOver(worktree: Worktree, agentTypes: readonly string[]): BotTakeOver {
-  const project = useAppStore(
-    (s) => s.repos.find((repo) => repo.id === worktree.repoId)?.displayName
+  const project = useAppStoreKey(
+    'repos',
+    (repos) => repos.find((repo) => repo.id === worktree.repoId)?.displayName
   )
   const parsed = parseExecutionHostId(worktree.hostId)
   const environment = parsed?.kind === 'runtime' ? parsed.environmentId : undefined
   // A paired computer, by the name the owner gave it.
-  const computer = useAppStore((s) =>
-    environment ? s.runtimeEnvironments.find((entry) => entry.id === environment)?.name : undefined
+  const computer = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    environment ? runtimeEnvironments.find((entry) => entry.id === environment)?.name : undefined
   )
   const agents = agentTypes.join('\n')
   return useMemo(

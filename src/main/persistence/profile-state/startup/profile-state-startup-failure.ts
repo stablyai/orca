@@ -1,5 +1,6 @@
 import { profileStateSectionLabels } from '../recovery/profile-state-section-labels'
 import type { ProfileStateDialogTranslate } from './profile-state-startup-recovery-dialog'
+import { isRecord } from '#shared/validation/record'
 
 // Logs keep English; dialogs pass translateMain.
 const english: ProfileStateDialogTranslate = (_key, fallback, options) =>
@@ -30,6 +31,7 @@ export type ProfileStateStartupFailureClass =
   | 'writer-unavailable'
   | 'newer-schema'
   | 'publication-unavailable'
+  | 'wal-shm-unsupported'
 
 export function profileStateStartupFailureClass(
   error: unknown
@@ -43,6 +45,9 @@ export function profileStateStartupFailureClass(
   if (isRecord(error) && typeof error.code === 'string') {
     if (error.code === 'profile-state-publication-unavailable') {
       return 'publication-unavailable'
+    }
+    if (error.code === 'wal-shm-unsupported') {
+      return 'wal-shm-unsupported'
     }
     if (error.code === 'newer-schema') {
       return 'newer-schema'
@@ -173,9 +178,14 @@ export function formatProfileStateStartupFailure(
   }
 
   const failureClass = profileStateStartupFailureClass(error)
-  if (failureClass === 'publication-unavailable' && isRecord(error)) {
+  if (
+    (failureClass === 'publication-unavailable' || failureClass === 'wal-shm-unsupported') &&
+    isRecord(error)
+  ) {
     if (typeof error.directory === 'string') {
-      return profileStatePublicationFailureText(error.directory, translate)
+      return failureClass === 'wal-shm-unsupported'
+        ? profileStateWalFailureText(error.directory, translate)
+        : profileStatePublicationFailureText(error.directory, translate)
     }
     if (typeof error.message === 'string') {
       return error.message
@@ -229,6 +239,32 @@ export function profileStatePublicationFailureText(
   ].join('\n')
 }
 
+export function profileStateWalFailureText(
+  directory: string,
+  translate: ProfileStateDialogTranslate = english
+): string {
+  return [
+    translate(
+      'profileState.startupFailure.walSharedMemoryUnavailable',
+      'Orca could not use SQLite WAL shared memory in {{directory}}.',
+      { directory }
+    ),
+    translate(
+      'profileState.startupFailure.walUnsupportedMounts',
+      'This can happen on NFS, SMB, SSHFS or other FUSE mounts and does not imply database corruption.'
+    ),
+    translate(
+      'profileState.startupFailure.walLocalDirectory',
+      'Use a private, writable directory on a persistent local disk. An empty directory starts a new profile.'
+    ),
+    translate(
+      'profileState.startupFailure.walDirectorySettings',
+      'Set {{cliSetting}} for the Orca CLI or {{serverSetting}} when starting orcad directly.',
+      { cliSetting: 'ORCA_USER_DATA_PATH', serverSetting: 'ORCA_USER_DATA' }
+    )
+  ].join('\n')
+}
+
 function isProfileStateRecoveryFailure(error: unknown): error is ProfileStateRecoveryFailure {
   return (
     isRecord(error) &&
@@ -258,8 +294,4 @@ function isProfileStateAuthorityFailure(error: unknown): error is ProfileStateAu
   return (
     isRecord(error) && error.code === 'ambiguous-profile-state' && typeof error.message === 'string'
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

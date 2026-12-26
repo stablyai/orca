@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { HOST_MODEL_CATALOG_ACCOUNT_SETTINGS } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import {
@@ -17,13 +18,13 @@ import {
   subscribeHostStructuredAgents
 } from '../agent-catalogs/host-structured-agents'
 import { runtimeEnvironmentContinuityStamp } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { structuredAgentSessionHostKey } from '../host-capabilities/structured-agent-session-host-capability'
+import { subscribeHostModelCatalogForgotten } from './host-model-catalog-snapshots'
 
 export function modelMenuRequestContext(target: RuntimeClientTarget): string {
   const state = useAppStore.getState()
   const status =
-    target.kind === 'environment'
-      ? state.runtimeStatusByEnvironmentId.get(target.environmentId)
-      : undefined
+    target.kind === 'environment' ? readRuntimeHostStatusEntry(target.environmentId) : undefined
   return JSON.stringify(
     target.kind === 'local'
       ? HOST_MODEL_CATALOG_ACCOUNT_SETTINGS.map((key) => state.settings?.[key])
@@ -48,9 +49,7 @@ export function subscribeModelMenuInvalidation(
         : toRuntimeExecutionHostId(target.environmentId),
       target.kind === 'local'
         ? null
-        : lastVerifiedRuntimeStatus(
-            useAppStore.getState().runtimeStatusByEnvironmentId.get(target.environmentId)
-          )?.runtimeId
+        : lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(target.environmentId))?.runtimeId
     )
   let agents = registered()
   const stopAgents = subscribeHostStructuredAgents(() => {
@@ -83,9 +82,16 @@ export function subscribeModelMenuInvalidation(
       invalidate()
     }
   })
+  const hostKey = structuredAgentSessionHostKey(target)
+  const stopForgotten = subscribeHostModelCatalogForgotten((forgottenHostKey, _agents, options) => {
+    if (forgottenHostKey === hostKey && options?.invalidateMenus === true) {
+      invalidate()
+    }
+  })
   return () => {
     stopAgents()
     stopHost()
     stopStore()
+    stopForgotten()
   }
 }

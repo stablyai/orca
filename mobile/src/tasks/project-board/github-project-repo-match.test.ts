@@ -1,84 +1,84 @@
 import { describe, expect, it } from 'vitest'
-import { findRepoForGitHubProjectRepository } from './github-project-repo-match'
+import {
+  filterGitHubProjectRowsForRepos,
+  findRepoForGitHubProjectRepository
+} from './github-project-repo-match'
 
-const repos = [
-  { id: 'repo-1', path: '/Users/me/orca', displayName: 'orca' },
-  { id: 'repo-2', path: '/Users/me/other', displayName: 'other' }
-]
+const upstream = { owner: 'stablyai', repo: 'orca' }
+const local = { id: 'local', path: '/code/orca', displayName: 'orca', addedAt: 2 }
+const ssh = {
+  id: 'ssh',
+  path: '/home/me/orca',
+  displayName: 'orca',
+  connectionId: 'server',
+  addedAt: 1
+}
+const upstreamRow = { itemType: 'ISSUE', content: { repository: 'stablyai/orca' } }
+const forkRow = { itemType: 'ISSUE', content: { repository: 'me/orca' } }
 
-describe('GitHub project repo matching', () => {
-  it('does not path-match a repo whose resolved slug points somewhere else', () => {
-    expect(
-      findRepoForGitHubProjectRepository(
-        'stablyai/orca',
-        [{ id: 'repo-1', path: '/Users/me/stablyai/orca', displayName: 'orca' }],
-        {
-          'repo-1': {
-            path: '/Users/me/stablyai/orca',
-            repository: { owner: 'fork', repo: 'orca' }
-          }
-        }
-      )
-    ).toBeNull()
-  })
+// Start work opens in the matched repo, so a wrong pick puts the work in the wrong checkout.
+describe('project row repo match', () => {
+  const twinSlugs = {
+    local: { path: local.path, repository: upstream },
+    ssh: { path: ssh.path, repository: upstream }
+  }
 
-  it('matches same-named repositories only on the active Project host', () => {
-    expect(
+  it('keeps a row its local and SSH clones both claim, on the selected clone or else the local one', () => {
+    const repos = [ssh, local]
+    const pick = (selected: string[]) =>
       findRepoForGitHubProjectRepository(
         'stablyai/orca',
         repos,
-        {
-          'repo-1': {
-            path: '/Users/me/orca',
-            repository: { owner: 'stablyai', repo: 'orca', host: 'github.com' }
-          },
-          'repo-2': {
-            path: '/Users/me/other',
-            repository: {
-              owner: 'stablyai',
-              repo: 'orca',
-              host: 'github.acme-corp.com'
-            }
-          }
-        },
-        'github.acme-corp.com'
+        twinSlugs,
+        undefined,
+        new Set(selected)
       )
-    ).toBe(repos[1])
+
+    expect(filterGitHubProjectRowsForRepos([upstreamRow], repos, twinSlugs)).toEqual([upstreamRow])
+    expect(pick([])).toBe(local)
+    expect(pick(['ssh'])).toBe(ssh)
   })
 
-  it('scopes a host-less fork parent to the host the fork itself was cloned from', () => {
-    const enterpriseFork = {
-      id: 'repo-1',
-      path: '/Users/me/widgets-mirror',
-      displayName: 'widgets-mirror',
-      upstream: { owner: 'acme', repo: 'widgets' }
+  it.each([
+    { older: 'fork', forkAddedAt: 1, cloneAddedAt: 2 },
+    { older: 'upstream clone', forkAddedAt: 2, cloneAddedAt: 1 }
+  ])('keeps fork and upstream rows on their own repos when the $older is older', (ages) => {
+    const fork = {
+      id: 'fork',
+      path: '/code/fork',
+      displayName: 'fork',
+      upstream,
+      addedAt: ages.forkAddedAt
     }
+    const clone = { ...ssh, id: 'clone', upstream, addedAt: ages.cloneAddedAt }
+    const repos = [fork, clone]
     const slugs = {
-      'repo-1': {
-        path: '/Users/me/widgets-mirror',
-        repository: { owner: 'me', repo: 'widgets', host: 'github.acme-corp.com' }
-      }
+      fork: { path: fork.path, repository: { owner: 'me', repo: 'orca' } },
+      clone: { path: clone.path, repository: upstream }
     }
 
-    expect(
-      findRepoForGitHubProjectRepository(
-        'acme/widgets',
-        [enterpriseFork],
-        slugs,
-        'github.acme-corp.com'
-      )
-    ).toBe(enterpriseFork)
-    expect(findRepoForGitHubProjectRepository('acme/widgets', [enterpriseFork], slugs)).toBeNull()
+    expect(filterGitHubProjectRowsForRepos([upstreamRow, forkRow], repos, slugs)).toEqual([
+      upstreamRow,
+      forkRow
+    ])
+    expect(findRepoForGitHubProjectRepository('stablyai/orca', repos, slugs)).toBe(clone)
+    expect(findRepoForGitHubProjectRepository('me/orca', repos, slugs)).toBe(fork)
   })
 
-  it('does not use hostless path heuristics for Enterprise Project rows', () => {
+  it('uses the local clone while the lookup of the selected SSH clone failed', () => {
+    const slugs = {
+      local: twinSlugs.local,
+      ssh: { path: ssh.path, repository: null, failed: true }
+    }
+
     expect(
       findRepoForGitHubProjectRepository(
         'stablyai/orca',
-        [{ id: 'repo-1', path: '/Users/me/stablyai/orca', displayName: 'orca' }],
-        {},
-        'github.acme-corp.com'
+        [ssh, local],
+        slugs,
+        undefined,
+        new Set(['ssh'])
       )
-    ).toBeNull()
+    ).toBe(local)
   })
 })

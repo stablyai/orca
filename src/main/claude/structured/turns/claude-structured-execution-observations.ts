@@ -1,5 +1,11 @@
-import { claudeObservedEffort } from '../launch/claude-structured-session-options'
+import {
+  claudeObservedEffort,
+  claudeShownFallbackModel,
+  observeClaudeFastModeFacts
+} from '../launch/claude-structured-session-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
+import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
+import { isRootClaudeFrame } from './claude-turn-opening'
 
 /** Fast routing reports precede this input and cannot vouch for its execution. */
 export function claudeExecutionObservations(session: ClaudeSession): Record<string, string> {
@@ -36,7 +42,7 @@ export function beginClaudeOptionMutation(session: ClaudeSession, key: string): 
 }
 
 /** An init names execution; a control answer only acknowledges its input. */
-export function observeClaudeExecutionModel(
+function observeClaudeExecutionModel(
   session: ClaudeSession | null,
   model: string | null | undefined
 ): { model: string } | null {
@@ -50,4 +56,61 @@ export function observeClaudeExecutionModel(
   session.reportedOptions.model = model
   session.reportedModelMutation = session.optionMutationSequence
   return previous !== model ? { model } : null
+}
+
+/** A session-scope refusal fallback swaps Claude's session model; a local one (subagent, /btw) does not. */
+function observeClaudeModelFallback(
+  session: ClaudeSession | null,
+  frame: Record<string, unknown>
+): boolean {
+  const swap =
+    frame.type === 'system' && frame.subtype === 'model_refusal_fallback' && frame.scope !== 'local'
+      ? { model: frame.fallback_model, replaced: frame.original_model }
+      : null
+  if (
+    !session ||
+    typeof swap?.model !== 'string' ||
+    typeof swap.replaced !== 'string' ||
+    session.modelFallback?.model === swap.model
+  ) {
+    return false
+  }
+  // The input Orca sends, which may be an alias of the resolved id Claude names.
+  const replaced = session.appliedInputOptions.get('model') ?? swap.replaced
+  session.modelFallback = { model: swap.model, replaced }
+  return true
+}
+
+/** Each model report restates the fallback, so a model write's clear reaches the status too. */
+export function observeClaudeFrameModels(
+  session: ClaudeSession | null,
+  frame: Record<string, unknown>,
+  initModel: string | null | undefined
+): { model?: string; fallbackModel: string | undefined } | null {
+  const execution = observeClaudeExecutionModel(session, initModel)
+  const fallbackChanged = observeClaudeModelFallback(session, frame)
+  return session && (execution || fallbackChanged)
+    ? { ...execution, fallbackModel: claudeShownFallbackModel(session) }
+    : null
+}
+
+/** Session facts Claude restates on its frames: Fast mode state and compaction. */
+export function observeClaudeSessionFrameFacts(
+  session: ClaudeSession,
+  frame: Record<string, unknown>
+): void {
+  observeClaudeFastModeFacts(session, frame)
+  observeClaudeCompaction(session, frame)
+}
+
+/** Claude reports a compaction's start and end on root status frames; a turn's end ends it too. */
+export function observeClaudeCompaction(
+  session: Pick<ClaudeSession, 'compacting'>,
+  frame: Record<string, unknown>
+): void {
+  if (frame.type === 'system' && frame.subtype === 'status' && isRootClaudeFrame(frame)) {
+    session.compacting = frame.status === 'compacting'
+  } else if (frame.type === 'result' || claudeSessionStateEndsTurn(frame)) {
+    session.compacting = false
+  }
 }

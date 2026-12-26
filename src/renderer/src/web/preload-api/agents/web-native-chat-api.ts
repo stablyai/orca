@@ -3,6 +3,7 @@ import type {
   NativeChatAppendedMessages
 } from '../../../../../preload/api/native-chat/native-chat-api'
 import { buildNativeChatUnsubscribe } from '../../../../../shared/native-chat/transcript/streaming/native-chat-stream-unsubscribe'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   parseRuntimeNativeChatReadSessionResult,
   parseRuntimeNativeChatTurnLifecycle
@@ -18,13 +19,14 @@ export function createWebNativeChatApi(): NativeChatApi {
   return {
     // The full output stays on the host that ran the agent; the web client shows the message.
     getConversationNameFailureOutput: async () => null,
-    readSession: async (agent, sessionId, limit, transcriptPath) =>
+    readSession: async (agent, sessionId, limit, transcriptPath, options) =>
       parseRuntimeNativeChatReadSessionResult(
         await callRuntimeResult<unknown>('nativeChat.readSession', {
           agent,
           sessionId,
           limit,
           transcriptPath,
+          beforeOffset: options?.beforeOffset,
           capabilities: { transcriptSourceOrder: 1 }
         })
       ),
@@ -160,7 +162,7 @@ export function createWebNativeChatApi(): NativeChatApi {
               type: 'snapshot',
               messages: [],
               hasMore: false,
-              error: err instanceof Error ? err.message : String(err)
+              error: errorMessage(err)
             })
           }
         })

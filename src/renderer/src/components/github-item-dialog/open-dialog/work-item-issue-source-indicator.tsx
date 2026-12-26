@@ -15,7 +15,7 @@ export function WorkItemIssueSourceIndicator({
   repoId: string | null
   repoPath?: string | null
 }): React.JSX.Element | null {
-  // Sources are repo-level; query-keyed sibling entries are safe when the primary cache slot is absent.
+  // Sources are repo-level, so any read of this repo row under the same binding (e.g. the Tasks page's list) can supply them.
   const sources = useAppStore((s) =>
     s.getWorkItemsAnySourcesForRepo(repoId ?? '', PER_REPO_FETCH_LIMIT, repoPath ?? undefined)
   )

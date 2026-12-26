@@ -1,10 +1,11 @@
-import type { BrowserWindow } from 'electron'
 import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 import type {
   DetectedPort,
   EnrichedDetectedPort,
-  SshConnectionState
+  SshConnectionState,
+  SshManagedServerStatus
 } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { isOwnedSshTargetId } from '../../../shared/execution-host/execution-host'
 import {
   enrichSshDetectedPorts,
@@ -17,22 +18,19 @@ import {
   clearSshHostServerStatus,
   getSshHostServerStatus
 } from '../../ssh/host-server/ssh-host-server-status'
+import { isOrcadDeltaMoveRunning } from '../../managed-server/migration/cutover/orcad-delta-moves-running'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
   connectionManager,
   currentRuntime,
-  getCurrentMainWindow,
   persistedStore,
   portForwardManager
 } from './ssh-ipc-context'
+import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 import { requestDesktopBrowserBridgeReconcile } from '../browser/desktop-browser-bridge-reconcile'
 import { listUnrestoredPortForwards } from './ssh-port-forward-unrestored'
 
-export function broadcastSshState(
-  getMainWindow: () => BrowserWindow | null,
-  targetId: string,
-  state: SshConnectionState
-): void {
+export function broadcastSshState(targetId: string, state: SshConnectionState): void {
   // The bridge serves claimed hosts, including owned ones whose state stays internal below.
   requestDesktopBrowserBridgeReconcile()
   const target = getSshTargetRegistryStore()?.getTarget(targetId)
@@ -42,10 +40,7 @@ export function broadcastSshState(
     return
   }
   const enrichedState = withSshRemotePlatform(targetId, state)
-  const win = getMainWindow()
-  if (win && !win.isDestroyed()) {
-    win.webContents.send('ssh:state-changed', { targetId, state: enrichedState })
-  }
+  sshDesktopHost().publish('ssh:state-changed', { targetId, state: enrichedState })
   // Paired clients lack local SSH IPC; publish runtime events to clear stale reconnect overlays.
   currentRuntime?.notifySshStateChanged?.(targetId, enrichedState)
 }
@@ -53,13 +48,28 @@ export function broadcastSshState(
 function withSshRemotePlatform(targetId: string, state: SshConnectionState): SshConnectionState {
   const authority = getSshProviderAuthority(targetId)
   const managedServer = state.managedServer ?? getSshHostServerStatus(targetId)
+  const fence = getSshTargetRegistryStore()?.getTarget(targetId)?.orcadFence
   return {
     ...state,
     targetId,
     providerEpoch: authority.providerEpoch,
     connectionGeneration: authority.connectionGeneration,
-    ...(managedServer ? { managedServer } : {})
+    ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {}),
+    ...(fence && (fence.sourceChangedAt || isOrcadDeltaMoveRunning(targetId))
+      ? { unmovedProjectsServerId: fence.environmentId }
+      : {})
   }
+}
+
+/** Read when published: a reload of the window shows the edits too. */
+function withUnshownMovedEdits(status: SshManagedServerStatus): SshManagedServerStatus {
+  return status.kind === 'managed' &&
+    currentRuntime?.remoteServerLayouts?.partitions.overlay.moved.isUnreadBy(
+      status.environmentId,
+      MAIN_WINDOW_KEY
+    )
+    ? { ...status, unsavedEditsAfterRestart: true }
+    : status
 }
 
 /** Unlinking clears managed status and republishes to invalidate cached worktree scans without reconnecting. */
@@ -67,7 +77,7 @@ export function clearPublishedManagedServer(targetId: string): void {
   clearSshHostServerStatus(targetId)
   const state = connectionManager?.getState(targetId)
   if (state) {
-    broadcastSshState(getCurrentMainWindow, targetId, state)
+    broadcastSshState(targetId, state)
   }
 }
 
@@ -77,25 +87,16 @@ export function getPublicSshState(targetId: string): SshConnectionState | undefi
 }
 
 /** Settings, CLI and paired-client removals all publish this so the renderer drops the target's live state once. */
-export function broadcastSshTargetRemoved(
-  getMainWindow: () => BrowserWindow | null,
-  targetId: string
-): void {
-  const win = getMainWindow()
-  if (win && !win.isDestroyed()) {
-    win.webContents.send('ssh:target-removed', { targetId })
-  }
+export function broadcastSshTargetRemoved(targetId: string): void {
+  sshDesktopHost().publish('ssh:target-removed', { targetId })
 }
 
-export function broadcastPortForwards(
-  getMainWindow: () => BrowserWindow | null,
-  targetId: string
-): void {
-  const win = getMainWindow()
-  if (!win || win.isDestroyed()) {
+export function broadcastPortForwards(targetId: string): void {
+  // Enrichment walks every worktree; skip it when no window would receive it.
+  if (!portForwardManager || !sshDesktopHost().hasDocument()) {
     return
   }
-  win.webContents.send('ssh:port-forwards-changed', {
+  sshDesktopHost().publish('ssh:port-forwards-changed', {
     targetId,
     forwards: listForwardsEnriched(targetId),
     unrestored: listUnrestoredPortForwards(targetId)
@@ -103,7 +104,7 @@ export function broadcastPortForwards(
 }
 
 function listForwardsEnriched(targetId: string): ReturnType<SshPortForwardManager['listForwards']> {
-  const raw = portForwardManager!.listForwards(targetId)
+  const raw = portForwardManager?.listForwards(targetId) ?? []
   if (!persistedStore) {
     return raw
   }

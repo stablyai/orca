@@ -21,11 +21,13 @@ import {
 } from './fleet-gate-run-dirs.mjs'
 import { startVirtualDisplay } from './fleet-gate-display.mjs'
 import { waitForAppWindow } from './fleet-gate-app-ready.mjs'
-import { parseArgs } from './fleet-gate-args.mjs'
+import { NEW_ONLY_SCENARIOS, parseArgs } from './fleet-gate-args.mjs'
 import { hotPathChanges, isHotPath } from './fleet-gate-hot-paths.mjs'
 import { installMainProbeIn, resetMainProbe, snapshotMainProbe } from './fleet-gate-main-probe.mjs'
 import { installRendererProbe } from './fleet-gate-renderer-probe.mjs'
-import { burstRows, compareRuns, formatTable, windowMetrics } from './fleet-gate-report.mjs'
+import { burstRows, compareRuns, formatTable } from './fleet-gate-report.mjs'
+import { appMemorySoakIfAsked, appMemorySoakRows } from './fleet-gate-app-memory-soak.mjs'
+import { chatMemoryOnce, chatMemoryRows } from './fleet-gate-chat-memory.mjs'
 import {
   BURST_CHATS,
   continueAfterRestart,
@@ -39,8 +41,8 @@ import {
 } from './fleet-gate-launch-burst.mjs'
 import {
   closeStartupDialogs,
+  measureScenarioWindow,
   pinClassicWorktreeCards,
-  SCENARIO_SETUP,
   SCENARIOS,
   seedAgentStatuses
 } from './fleet-gate-scenarios.mjs'
@@ -341,22 +343,40 @@ async function seedUnderLock({ seedsDir, seedDir, oldSha, oldBuild, outDir }) {
   }
 }
 
-async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDir }) {
+async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDir, repoRoot }) {
   const userDataDir = path.join(runDir, 'user-data')
   copyProfile(seedDir, userDataDir)
+  const stub = options.scenarios.includes('combined-load')
+    ? writeClaudeStub(path.join(runDir, 'stub'), repoRoot)
+    : null
+  const extraEnv = stub
+    ? { PATH: [path.dirname(stub.command), process.env.PATH ?? ''].join(path.delimiter) }
+    : {}
   const result = { arm, sha, windows: {}, census: null, notes: [], incomplete: [] }
   const label = `${arm}-${sha.slice(0, 11)}`
-  const { app, page, close } = await launchCopy({ buildDir, runDir, userDataDir, label, outDir })
+  const { app, page, close } = await launchCopy({
+    buildDir,
+    runDir,
+    userDataDir,
+    label,
+    outDir,
+    extraEnv
+  })
   try {
     const probeState = await installMainProbeIn(app)
     if (probeState === 'installed-without-invoke') {
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
     const renderer = await installRendererProbe(page)
-    if (renderer.breakpoints === 0) {
-      result.incomplete.push('store notify loop not found: store pubs/wakeups not measured')
+    result.storeBreakpoints = renderer.breakpoints
+    result.storeMeasured = renderer.storeMeasured
+    if (!result.storeMeasured) {
+      result.notes.push(`${arm} store pubs/wakeups: not measured (probe could not attach)`)
     }
-    console.log(`[fleet-gate] ${label} up; settling ${options.settleMs / 1000}s`)
+    const storeStatus = result.storeMeasured
+      ? `${renderer.breakpoints} store breakpoint(s)`
+      : 'store probe unavailable'
+    console.log(`[fleet-gate] ${label} up; ${storeStatus}; settling ${options.settleMs / 1000}s`)
     // Pinned twice: UI state may still be loading the first time, so only the post-settle result counts.
     await pinClassicWorktreeCards(page)
     const agents = await seedAgentStatuses({ page, userDataDir, count: AGENT_PANES })
@@ -384,45 +404,25 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
     await page.screenshot({ path: path.join(outDir, `${label}-${Date.now()}.png`) }).catch(() => {})
     for (const name of options.scenarios) {
       const windowMs = name === 'idle' ? options.idleWindowMs : options.windowMs
-      await SCENARIO_SETUP[name]?.(page)
-      await resetMainProbe(app)
-      await renderer.reset()
-      const started = Date.now()
-      const driven = await SCENARIOS[name]({ page, userDataDir, windowMs })
-      const elapsed = Date.now() - started
-      const main = await snapshotMainProbe(app)
-      const rendererSnapshot = await renderer.snapshot()
-      // After the snapshot, so a scenario's cleanup (e.g. typing's backspaces) is never measured or counted.
-      await driven.cleanup?.()
-      const ptyWrites = main.inByChannel['pty:write']?.n ?? 0
-      const undriven =
-        driven.undriven ??
-        (ptyWrites < (driven.ptyWritesNeeded ?? 0)
-          ? `${String(ptyWrites)} of ${String(driven.ptyWritesNeeded)} needed keys reached the terminal`
-          : null)
-      if (undriven) {
-        result.incomplete.push(`${name}: ${undriven}`)
+      const record = await measureScenarioWindow({
+        name,
+        app,
+        page,
+        userDataDir,
+        windowMs,
+        runDir,
+        stub,
+        renderer,
+        storeMeasured: result.storeMeasured,
+        resetMainProbe,
+        snapshotMainProbe
+      })
+      if (record.undriven) {
+        result.incomplete.push(`${name}: ${record.undriven}`)
       }
-      result.windows[name] = {
-        driven: { ...driven, cleanup: undefined },
-        undriven,
-        elapsedMs: elapsed,
-        metrics: windowMetrics(
-          main,
-          renderer.breakpoints > 0
-            ? rendererSnapshot
-            : { ...rendererSnapshot, pubs: Number.NaN, noop: Number.NaN, wakeups: Number.NaN },
-          elapsed
-        ),
-        topOut: Object.entries(main.outByChannel)
-          .slice(0, 3)
-          .map(([channel, row]) => `${channel} ${row.n} (${row.noop} no-op)`),
-        topIn: Object.entries(main.inByChannel)
-          .slice(0, 3)
-          .map(([channel, row]) => `${channel} ${row.n}`)
-      }
+      result.windows[name] = record
       console.log(
-        `[fleet-gate] ${label} ${name}: ${JSON.stringify(result.windows[name].metrics)} ${driven.note ?? ''} top M→R ${result.windows[name].topOut.join('; ')}`
+        `[fleet-gate] ${label} ${name}: ${JSON.stringify(record.metrics)} ${record.driven.note ?? ''} top M→R ${record.topOut.join('; ')}`
       )
     }
   } finally {
@@ -463,10 +463,12 @@ async function main() {
   }
   installStopHandlers()
   virtualDisplay = await startVirtualDisplay(recordHelperLaunch(gateRunDir))
+  // Its bound is calibrated on Linux only; elsewhere ask for it with --scenarios and read the number.
+  const chatMemoryDefault = process.platform === 'linux' ? ['chat-memory'] : []
   // Without a private display copies stay hidden and unpainted, so clicks and focus can't be driven.
   options.scenarios ??= virtualDisplay
-    ? [...Object.keys(SCENARIOS), 'burst']
-    : ['idle', 'streaming', 'burst']
+    ? [...Object.keys(SCENARIOS), 'burst', ...chatMemoryDefault]
+    : ['idle', 'streaming', 'burst', ...chatMemoryDefault]
   const seed = options.seed
     ? { seedDir: options.seed, receipt: null }
     : await ensureSeed({ oldSha, oldBuild: builds.old, outDir })
@@ -474,7 +476,7 @@ async function main() {
   const runs = []
   const schedule = buildCounterbalancedSchedule(options.runs, 'old', 'new')
   const runsRoot = gateRunDir
-  const windowScenarios = options.scenarios.filter((name) => name !== 'burst')
+  const windowScenarios = options.scenarios.filter((name) => !NEW_ONLY_SCENARIOS.includes(name))
   const bursts = []
   // Each run removes its own copy; the gate's folder (runsRoot) goes when the gate exits.
   for (const pair of windowScenarios.length > 0 ? schedule : []) {
@@ -497,6 +499,7 @@ async function main() {
               : null
           },
           outDir,
+          repoRoot,
           runDir: path.join(runsRoot, `${arm}-${runs.length}`)
         })
       )
@@ -517,12 +520,48 @@ async function main() {
       })
     )
   }
+  // Absolute like the burst, so it runs on NEW only.
+  const chatMemory = []
+  if (options.scenarios.includes('chat-memory')) {
+    // A failed step reports INCOMPLETE instead of losing the windows and burst measured before it.
+    chatMemory.push(
+      await chatMemoryOnce({
+        launchCopy,
+        arm: 'new',
+        sha: shas.new,
+        buildDir: builds.new,
+        seedDir: seed.seedDir,
+        outDir,
+        repoRoot,
+        options,
+        runDir: path.join(runsRoot, 'chat-memory-new')
+      }).catch((error) => ({
+        arm: 'new',
+        incomplete: [`chat-mem: ${String(error?.message ?? error)}`]
+      }))
+    )
+  }
+  const soak = await appMemorySoakIfAsked({
+    launchCopy,
+    shas,
+    builds,
+    seed,
+    outDir,
+    repoRoot,
+    options,
+    runsRoot
+  })
   const census = runs.find((entry) => entry.census)?.census
-  const rows = [...compareRuns(runs, windowScenarios), ...burstRows(bursts)]
+  const rows = [
+    ...compareRuns(runs, windowScenarios),
+    ...burstRows(bursts),
+    ...chatMemoryRows(chatMemory),
+    ...appMemorySoakRows(soak)
+  ]
   const notes = [...new Set(runs.flatMap((entry) => entry.notes))]
   const incomplete = [
     ...new Set(
-      [...runs, ...bursts].flatMap((entry) =>
+      [...runs, ...bursts, ...chatMemory, ...soak].flatMap((entry) =>
         entry.incomplete.map((reason) => `${String(entry.arm)} ${String(reason)}`)
       )
     )
@@ -534,7 +573,7 @@ async function main() {
     notes.push(`${name}: ${drivenNotes.join(' / ')}`)
   }
   const header = [
-    `FLEET GATE  OLD ${oldSha.slice(0, 11)}  NEW ${newSha.slice(0, 11)}  ${windowScenarios.length > 0 ? `${String(options.runs)} runs each (alternating)` : 'launch burst only'}  ${os.hostname()} ${process.platform} ${virtualDisplay ? 'Xvfb' : 'hidden window, no paint'}`,
+    `FLEET GATE  OLD ${oldSha.slice(0, 11)}  NEW ${newSha.slice(0, 11)}  ${windowScenarios.length > 0 ? `${String(options.runs)} runs each (alternating)` : 'NEW-only checks'}  ${os.hostname()} ${process.platform} ${virtualDisplay ? 'Xvfb' : 'hidden window, no paint'}`,
     `census (read back after settle): ${census ? `${String(census.workspaces)} workspaces, ${String(census.chatTabs)} chat tabs, ${String(census.terminalTabs)} terminal tabs, ${String(census.agentPanes)} agent panes` : 'n/a'}; seed ${seed.receipt ? `synthetic, built by ${String(seed.receipt.builtBy).slice(0, 11)}` : String(options.seed)}`,
     `hot-path files: ${hot.length}${options.force && hot.length === 0 ? ' (forced)' : ''}`
   ].join('\n')
@@ -545,7 +584,7 @@ async function main() {
   )
   fs.writeFileSync(
     `${stem}.json`,
-    `${JSON.stringify({ oldSha, newSha, result, hot, census, incomplete, runs, bursts, rows }, null, 2)}\n`
+    `${JSON.stringify({ oldSha, newSha, result, hot, census, incomplete, runs, bursts, chatMemory, soak, rows }, null, 2)}\n`
   )
   fs.writeFileSync(`${stem}.txt`, `${text}\n`)
   console.log('=== FLEET GATE TABLE ===')

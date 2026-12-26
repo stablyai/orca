@@ -8,10 +8,8 @@ import type { SshManagedServerLinkedProject } from '../../../../shared/remote-ru
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { Store } from '../../../persistence/loading-store/store'
-import {
-  abortOrcadMigrationCutover,
-  type OrcadMigrationDestinationCatalog
-} from '../cutover/orcad-migration-cutover-coordinator'
+import { abortOrcadMigrationCutover } from '../cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../catalog/orcad-migration-destination-catalog'
 
 import { writeOrcadMigrationSourceCutover } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import {

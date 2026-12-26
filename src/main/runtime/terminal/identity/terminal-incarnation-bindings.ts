@@ -8,12 +8,12 @@ type MutableIncarnation = {
 export class TerminalIncarnationBindings {
   readonly records = new Map<string, MutableIncarnation>()
   private readonly candidates = new OrderedTerminalCandidates()
-  private readonly ownedIncarnations = new WeakMap<PtyIncarnationHandleRecord, MutableIncarnation>()
-  constructor(private readonly changed: () => void) {}
+  private readonly ownedIncarnations = new WeakMap<PtyIncarnationHandleRecord, string>()
+  constructor(private readonly changed: (id?: string | null) => void) {}
   setIncarnation(id: string, input: PtyIncarnationHandleRecord): void {
     const previous = this.records.get(id)
     const owned = { ...input }
-    this.ownedIncarnations.set(owned, owned)
+    this.ownedIncarnations.set(owned, id)
     this.records.set(id, owned)
     this.candidates.set(id, owned.handle)
     if (
@@ -22,19 +22,20 @@ export class TerminalIncarnationBindings {
       previous.incarnationId !== owned.incarnationId ||
       previous.leafKey !== owned.leafKey
     ) {
-      this.changed()
+      this.changed(id)
     }
   }
   setIncarnationLeaf(record: PtyIncarnationHandleRecord, leafKey: string): void {
-    const owned = this.ownedIncarnations.get(record)
-    if (owned && owned.leafKey !== leafKey) {
+    const id = this.ownedIncarnations.get(record)
+    if (id !== undefined && record.leafKey !== leafKey) {
+      const owned: MutableIncarnation = record
       owned.leafKey = leafKey
-      this.changed()
+      this.changed(id)
     }
   }
   setIncarnationProcess(record: PtyIncarnationHandleRecord, incarnationId: string | null): void {
-    const owned = this.ownedIncarnations.get(record)
-    if (owned && owned.incarnationId !== incarnationId) {
+    if (this.ownedIncarnations.has(record) && record.incarnationId !== incarnationId) {
+      const owned: MutableIncarnation = record
       owned.incarnationId = incarnationId
       this.changed()
     }
@@ -43,7 +44,7 @@ export class TerminalIncarnationBindings {
     this.candidates.delete(id)
     const removed = this.records.delete(id)
     if (removed) {
-      this.changed()
+      this.changed(id)
     }
     return removed
   }
@@ -51,7 +52,7 @@ export class TerminalIncarnationBindings {
     this.candidates.clear()
     if (this.records.size > 0) {
       this.records.clear()
-      this.changed()
+      this.changed(null)
     }
   }
   firstIncarnationPtyId(handle: string): string | undefined {
