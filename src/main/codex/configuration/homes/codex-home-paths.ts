@@ -142,7 +142,10 @@ function linkSystemCodexResource(
   }
   // Unreadable targets must not enter the copier's removal path.
   const targetObservation = observe(() => lstatSync(targetPath))
-  if (targetObservation.kind === 'indeterminate') {
+  if (
+    targetObservation.kind === 'indeterminate' ||
+    (targetObservation.kind === 'absent' && !isUsable)
+  ) {
     return
   }
   if (targetPointsTo(targetPath, mirrored.sourcePath)) {
