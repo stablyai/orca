@@ -9,7 +9,7 @@ import {
   BotConnectorPageSections,
   BotConnectorRowKey,
   openBotConnectorPage
-} from './bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import {
   BotConnectorMenu,
   RowFixOrStatus,
