@@ -1,8 +1,8 @@
 import type { ClientReadableSettings } from '../client/settings/client-readable-settings'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
-import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 import type { RuntimeNativeChatSettings } from './runtime-store-native-chat-settings'
 
@@ -141,7 +141,6 @@ export type RuntimeStore = {
     telemetry?: GlobalSettings['telemetry']
     browserClientHostedRemoteEnabled?: GlobalSettings['browserClientHostedRemoteEnabled']
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
-    antigravityChatNaming?: GlobalSettings['antigravityChatNaming']
     notifications?: GlobalSettings['notifications']
     claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']
     claudeOAuthUsageEnabled?: GlobalSettings['claudeOAuthUsageEnabled']
@@ -153,20 +152,10 @@ export type RuntimeStore = {
     activeCodexManagedAccountIdsByRuntime?: GlobalSettings['activeCodexManagedAccountIdsByRuntime']
     agentWorkspaceTrustEnabled?: GlobalSettings['agentWorkspaceTrustEnabled']
     codexManagedAccounts?: GlobalSettings['codexManagedAccounts']
-    codexShareHistoryAcrossAccounts?: GlobalSettings['codexShareHistoryAcrossAccounts']
-    providerAccountOrder?: GlobalSettings['providerAccountOrder']
-    automaticAccountSwitching?: GlobalSettings['automaticAccountSwitching']
-    pausedAccounts?: GlobalSettings['pausedAccounts']
     automaticAccountSwitchHistory?: GlobalSettings['automaticAccountSwitchHistory']
     automaticAccountSwitchFloors?: GlobalSettings['automaticAccountSwitchFloors']
     managedAccountDisplayNames?: GlobalSettings['managedAccountDisplayNames']
     codexSessionSourceHome?: GlobalSettings['codexSessionSourceHome']
-    deleteChatHistoryWithWorkspace?: GlobalSettings['deleteChatHistoryWithWorkspace']
-    deleteOrcaChatsWithWorkspace?: GlobalSettings['deleteOrcaChatsWithWorkspace']
-    deleteAgentTranscriptsWithWorkspace?: GlobalSettings['deleteAgentTranscriptsWithWorkspace']
-    nestedWorkerMaxDepth?: GlobalSettings['nestedWorkerMaxDepth']
-    orchestrationWorkerAutoReleaseEnabled?: GlobalSettings['orchestrationWorkerAutoReleaseEnabled']
-    orchestrationCoordinatorApprovalsEnabled?: GlobalSettings['orchestrationCoordinatorApprovalsEnabled']
     workspaceDir: string
     nestWorkspaces: boolean
     workspaceDirHistory?: GlobalSettings['workspaceDirHistory']
@@ -176,8 +165,7 @@ export type RuntimeStore = {
     // WSL-host-only explanations and routing need the setting on (the default).
     experimentalWslHosts?: GlobalSettings['experimentalWslHosts']
     refreshLocalBaseRefOnWorktreeCreate: boolean
-    localBaseRefSuggestionDismissed?: boolean
-    branchPrefix: string
+    branchPrefix: GlobalSettings['branchPrefix']
     branchPrefixCustom: string
     defaultTuiAgent?: GlobalSettings['defaultTuiAgent']
     defaultWorktreeHostId?: GlobalSettings['defaultWorktreeHostId']
@@ -198,18 +186,10 @@ export type RuntimeStore = {
     agentHookAdmission?: GlobalSettings['agentHookAdmission']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
-    terminalScopeHistoryByWorktree?: GlobalSettings['terminalScopeHistoryByWorktree']
     theme?: GlobalSettings['theme']
-    terminalThemeDark?: GlobalSettings['terminalThemeDark']
-    terminalThemeLight?: GlobalSettings['terminalThemeLight']
-    terminalUseSeparateLightTheme?: GlobalSettings['terminalUseSeparateLightTheme']
-    agentDefaultSurface?: GlobalSettings['agentDefaultSurface']
     agentDefaultSurfaceChosen?: GlobalSettings['agentDefaultSurfaceChosen']
     antigravityChatAuth?: GlobalSettings['antigravityChatAuth']
-    antigravityServerAutoUpdateEnabled?: GlobalSettings['antigravityServerAutoUpdateEnabled']
-    antigravityGoogleSignIn?: GlobalSettings['antigravityGoogleSignIn']
     botsEnabled?: GlobalSettings['botsEnabled']
-    artifactSharingEnabled?: GlobalSettings['artifactSharingEnabled']
     terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
     gitlabProjects?: GlobalSettings['gitlabProjects']
     mobileAutoRestoreFitMs?: number | null
@@ -229,18 +209,15 @@ export type RuntimeStore = {
     workspaceCleanupPolicy?: GlobalSettings['workspaceCleanupPolicy']
     hostSettingOverrides?: GlobalSettings['hostSettingOverrides']
     activeRuntimeEnvironmentId?: GlobalSettings['activeRuntimeEnvironmentId']
-    agentSkillSharingEnabled?: GlobalSettings['agentSkillSharingEnabled']
     botFollowUps?: GlobalSettings['botFollowUps']
     experimentalSharedCodexServers?: GlobalSettings['experimentalSharedCodexServers']
     experimentalSharedCodexServersUserSet?: GlobalSettings['experimentalSharedCodexServersUserSet']
-    experimentalSlackQuestionCards?: GlobalSettings['experimentalSlackQuestionCards']
-    experimentalShallowCloneRepack?: GlobalSettings['experimentalShallowCloneRepack']
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & NativeChatPromptSuggestionSettingsSlice &
+  } & Partial<HostOwnedSettings> &
     Partial<ClientReadableSettings> &
-    Pick<GlobalSettings, 'nativeChatCiResultLines'>
+    Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatPromptSuggestions'>
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }

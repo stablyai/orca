@@ -90,22 +90,3 @@ export type PaneRestartsDeps = {
     'capturePaneRestartWorker' | 'holdWorkerAcrossRestart' | 'terminalWorkerRestartResume'
   >
 }
-
-/** What the runtime service offers its callers from here. */
-export const PANE_RESTARTS_API = [
-  'cancelChatAgentAutoRestart',
-  'chatAgentResumeRecord',
-  'chatAgentSavedHistory',
-  'chatAgentStateForHandle',
-  'chatAgentStateForPaneKey',
-  'chatSendRefusal',
-  'isPaneReplacing',
-  'manualPaneRestartRefusal',
-  'movePaneLaunchFacts',
-  'pendingPaneMove',
-  'pendingPaneReplacement',
-  'restartAgentPaneInPlace',
-  'restartPaneAgentOnHost',
-  'startChatAgentWatchdog',
-  'startWslHeldTerminalPanes'
-] as const

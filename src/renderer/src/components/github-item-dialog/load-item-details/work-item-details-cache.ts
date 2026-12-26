@@ -11,6 +11,7 @@ import type {
   GitHubWorkItemDetails
 } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
@@ -218,7 +219,7 @@ export function markUserActionWorkItemDetailsRead(
 export function patchCachedWorkItemBody(
   cacheKey: string,
   body: string,
-  representation?: { bodyImageUrls?: Record<string, string> }
+  representation?: GitHubDescriptionSaved
 ): void {
   const prev = workItemDetailsCache.get(cacheKey)
   if (!prev?.details) {

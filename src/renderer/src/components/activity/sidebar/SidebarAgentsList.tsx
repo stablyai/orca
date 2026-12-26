@@ -138,6 +138,7 @@ function SidebarAgentsListBody({
     storeData,
     effectiveSelectedPaneKey,
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     visibleThreadGroups
   } = threads
@@ -152,9 +153,12 @@ function SidebarAgentsListBody({
     markAllThreadsRead,
     hasUnreadThreads,
     hasCompletedThreads,
+    clearThread,
+    clearThreads,
     handleClearCompleted
   } = useActivityThreadActionBindings({
     visibleThreads,
+    hiddenChildClearScope,
     markAllReadThreads,
     acknowledgeAgents: storeData.acknowledgeAgents,
     unacknowledgeAgents: storeData.unacknowledgeAgents
@@ -231,6 +235,8 @@ function SidebarAgentsListBody({
         onMarkThreadUnread={markThreadUnread}
         onMarkThreadsRead={markThreadsRead}
         onMarkThreadsUnread={markThreadsUnread}
+        onClearThread={clearThread}
+        onClearThreads={clearThreads}
         canJumpToWorkspace={canJumpToWorkspace}
         allowMarkUnreadWhenSelected
         showJumpAction={false}
