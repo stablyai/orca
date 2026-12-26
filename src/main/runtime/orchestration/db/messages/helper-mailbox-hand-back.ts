@@ -55,7 +55,7 @@ export function handHelperMailToRun(db: OrchestrationDb, dispatchId: string): vo
        WHERE id IN (SELECT value FROM json_each(?))`
     )
     .run(handBack.mailbox, JSON.stringify(handBack.messageIds))
-  db.fenceUnacknowledgedMailboxDeliveries(mailbox)
+  db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailbox)
   noteRoutedMessagesToRunMailbox(db, handBack.mailbox, handBack.messageIds)
   dropReaderlessRunQuestions(db, runId)
   db.pendingMailHandBacks.push(handBack)

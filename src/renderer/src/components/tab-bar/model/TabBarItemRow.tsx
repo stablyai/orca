@@ -23,21 +23,24 @@ import {
 } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
 import type { Bot } from '../../../../../shared/bot-types'
-import { isBotHomeTab, isPinRefusedSideChatTab } from '../../../../../shared/bots/bot-home-tab'
+import {
+  isBotHomeTab,
+  isPinRefusedSideChatTab
+} from '../../../../../shared/bots/chats/bot-home-tab'
 import {
   botHomeOfSession,
   botSharePersonName,
   isOwnBotHome
-} from '../../../../../shared/bots/bot-home-of'
+} from '../../../../../shared/bots/chats/bot-home-of'
 import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotPinRule } from '@/lib/bot-host-status'
 import { sideChatPinRefusedByRule } from '@/store/slices/tabs/bot-side-chat-pin-rule'
 import { BotAvatar } from '../../bots/avatars/BotAvatar'
-import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/BotGroupTabIcon'
+import { BotGroupTabIcon, useBotGroupTabInfo } from '../../bots/groups/BotGroupTabIcon'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { renameBotGroupRoom } from '@/lib/bot-group-room-rename'
-import { botGroupRenameErrorMessage } from '../../bots/bot-presentation'
+import { botGroupRenameErrorMessage } from '../../bots/core/bot-presentation'
 import { toast } from 'sonner'
 import { terminalTabHasUnreadActivity } from '../terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'

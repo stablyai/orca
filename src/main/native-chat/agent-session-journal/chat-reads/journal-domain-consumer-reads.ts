@@ -13,8 +13,8 @@ import {
   journalDomainInputForItem
 } from '../status/journal-domain-status-inputs'
 import { journalDomainQueueRow } from '../journal-domain-queue-rows'
-import { automationResultNoteOf } from '../../../../shared/bots/bot-automation-result-note'
-import type { BotMemorySources } from '../../../../shared/bots/bot-memory-source'
+import { automationResultNoteOf } from '../../../../shared/bots/automations/bot-automation-result-note'
+import type { BotMemorySources, BotMemoryAfter } from '#shared/bots/turns/bot-memory-source'
 import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from './journal-sql-scope'
@@ -46,7 +46,7 @@ export type JournalConsumerRead =
   | { kind: 'naming-prompt'; hostStartedAt?: number }
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
   /** Where a bot chat's person messages after `after` came from; all of them when null. */
-  | { kind: 'bot-memory-sources'; after: number | null }
+  | { kind: 'bot-memory-sources'; after: BotMemoryAfter }
   /** Automation-result notes since the last clear, with the sends that read them. */
   | { kind: 'automation-result-notes' }
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
@@ -287,8 +287,10 @@ function namingPrompt(scope: JournalSqlScope, floor: number, hostStartedAt?: num
 
 /** Status rows since the clear that are automation-result notes, and each reading send. */
 function readAutomationResultNotes(scope: JournalSqlScope, floor: number): AgentJournalSnapshot {
+  // Unnamed, SQLite walks every row since the clear to find the few status rows.
   const items = scope.db
-    .prepare(`SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND hidden=0
+    .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_kind
+    WHERE session_id=? AND epoch=? AND hidden=0
     AND kind='status' AND sequence>? ORDER BY sequence,sequence_index,ordinal`)
     .all(...scope.prefix, floor)
     .map((row) => scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json))

@@ -11,17 +11,27 @@ import {
   useState
 } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  isRuntimeScopeForbiddenError,
+  RuntimeRpcCallError
+} from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { BotRef } from '@/lib/bot-hosts'
-import type { BotItem, BotItemEvent } from '../../../../../shared/bots/bot-items'
-import { mergeBotItemEvents } from '../../../../../shared/bots/bot-item-merge'
+import type { BotItem, BotItemEvent } from '../../../../../shared/bots/items/bot-items'
+import { mergeBotItemEvents } from '../../../../../shared/bots/items/bot-item-merge'
 import {
   addBotItemViewReread,
   rereadBotItemViews
-} from '../../../../../shared/bots/bot-item-view-rereads'
+} from '../../../../../shared/bots/items/bot-item-view-rereads'
 import { showBotItem, type BotItemShow } from './use-bot-items'
 
-export type OwnerCheckResult = 'present' | 'deleted' | 'failed'
+export type OwnerCheckResult = 'present' | 'deleted' | 'forbidden' | 'failed'
+
+export function botItemOwnerCheckError(error: unknown): OwnerCheckResult {
+  if (isItemGone(error)) {
+    return 'deleted'
+  }
+  return isRuntimeScopeForbiddenError(error) ? 'forbidden' : 'failed'
+}
 // A bot-scoped not_found can mean the item moved to another group member.
 export const BotItemOwnerCheck = createContext<(() => Promise<OwnerCheckResult>) | null>(null)
 
@@ -37,6 +47,8 @@ export type BotItemViewRead = {
   failed: boolean
   /** The host has no such item any more; the last read, if any, stays up. */
   deleted: boolean
+  /** The host refused access to the item. */
+  forbidden?: boolean
   loadEarlier: () => void
   retry: () => void
 }
@@ -98,6 +110,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const [failed, setFailed] = useState(false)
   const [earlierFailed, setEarlierFailed] = useState(false)
   const [deleted, setDeleted] = useState(false)
+  const [forbidden, setForbidden] = useState(false)
   const [refreshed, setRefreshed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   // The activity and its cursors belong to the UID. Only the owner-specific read starts over.
@@ -107,6 +120,7 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     setFailed(false)
     setEarlierFailed(false)
     setDeleted(false)
+    setForbidden(false)
     setRefreshed(false)
     if (loaded) {
       const { description, doneMeans, closeNote } = loaded.item
@@ -119,11 +133,11 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
   const current = useRef({ hostId, id, uid, loaded })
   useLayoutEffect(() => {
     current.current = { hostId, id, uid, loaded }
-    keepShown(key, deleted ? null : loaded)
+    keepShown(key, deleted || forbidden ? null : loaded)
     return () => {
       current.current.loaded = null
     }
-  }, [hostId, id, uid, key, loaded, deleted])
+  }, [hostId, id, uid, key, loaded, deleted, forbidden])
 
   useEffect(() => {
     let live = true
@@ -164,16 +178,22 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
         }
         if (live) {
           setFailed(false)
+          setForbidden(false)
           // Why: a change during this read is read next; until then this read may be stale.
           if (!again) {
             setRefreshed(true)
           }
         }
       } catch (error) {
-        if (live && isItemGone(error)) {
+        if (live && isRuntimeScopeForbiddenError(error)) {
+          setForbidden(true)
+          setDeleted(false)
+          setFailed(false)
+        } else if (live && isItemGone(error)) {
           const result = checkOwner ? await checkOwner() : 'deleted'
           if (live) {
             setDeleted(result === 'deleted')
+            setForbidden(result === 'forbidden')
             setFailed(result === 'failed')
           }
         } else {
@@ -267,8 +287,9 @@ export function useBotItemView(bot: BotRef, uid: string, listed?: BotItem): BotI
     eventsRead: loaded?.eventsRead ?? false,
     refreshed,
     hasEarlier: Boolean(loaded?.earlierCursor),
-    failed: (failed || earlierFailed) && !deleted,
+    failed: (failed || earlierFailed || forbidden) && !deleted,
     deleted,
+    forbidden,
     loadEarlier,
     retry: earlierFailed ? loadEarlier : () => setAttempt((value) => value + 1)
   }

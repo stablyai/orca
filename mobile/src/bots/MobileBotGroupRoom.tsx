@@ -1,9 +1,10 @@
-import { botGroupRoom } from '../../../src/shared/bots/bot-group'
+import { botGroupRoom } from '../../../src/shared/bots/groups/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import { hostBotsKey } from './core/host-bots-read'
 import { botFailureMessage } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { Translate } from '../i18n/mobile-i18n'
 import { MobileBotGroupReader, useMobileBotGroupSessions } from './MobileBotGroupReader'
 import { useMemo, useState } from 'react'
 import { Keyboard, View } from 'react-native'
@@ -24,7 +25,7 @@ import {
 import { MobileBotGroupItems } from './MobileBotGroupItems'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
-import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
+import { botGroupReplyDraft } from '../../../src/shared/bots/groups/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
@@ -57,6 +58,14 @@ import { useThemedStyles } from '../theme/themed-styles'
 
 /** The group's picture before its name, a chat avatar's 24pt slot. */
 const NAV_FACES = 24
+
+// Outside the room: a `?.` or `??` inside its try block makes React Compiler skip the whole room.
+function stopRefusalText(refused: { refusal?: { message: string } }, t: Translate): string {
+  return (
+    refused.refusal?.message ??
+    t('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
+  )
+}
 
 export function MobileBotGroupRoom({
   client,
@@ -161,10 +170,7 @@ export function MobileBotGroupRoom({
       )
       const refused = result.results.find((result) => !result.ok)
       if (refused) {
-        setError(
-          refused.refusal?.message ??
-            t('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
-        )
+        setError(stopRefusalText(refused, t))
       }
     } catch (error) {
       setError(botFailureMessage(error) ?? String(error))

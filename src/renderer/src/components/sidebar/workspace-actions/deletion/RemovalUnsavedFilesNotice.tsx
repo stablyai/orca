@@ -2,6 +2,7 @@ import type { JSX } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import { useRemovalUnsavedFiles } from './use-removal-unsaved-files'
+import type { RemovalUnsavedFile } from './other-window-unsaved-files'
 import { discardedUnsavedFilesLabel, moreUnsavedFilesLabel } from './removal-unsaved-files'
 import { useTranslate } from '@/i18n/use-translate'
 import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
@@ -16,9 +17,18 @@ export function RemovalUnsavedFilesNotice({
   targets: readonly WorktreePurgeTarget[]
   enabled: boolean
 }): JSX.Element | null {
-  const t = useTranslate()
-  const files = useRemovalUnsavedFiles(targets, enabled)
+  return <RemovalUnsavedFilesWarning files={useRemovalUnsavedFiles(targets, enabled)} />
+}
 
+export function RemovalUnsavedFilesWarning({
+  files,
+  warningId
+}: {
+  files: readonly RemovalUnsavedFile[]
+  /** Names the warning without its file list, for a dialog's description. */
+  warningId?: string
+}): JSX.Element | null {
+  const t = useTranslate()
   if (files.length === 0) {
     return null
   }
@@ -28,7 +38,7 @@ export function RemovalUnsavedFilesNotice({
       <div className="flex items-start gap-2">
         <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
         <div className="min-w-0 flex-1">
-          {discardedUnsavedFilesLabel(files.length, t)}
+          <p id={warningId}>{discardedUnsavedFilesLabel(files.length, t)}</p>
           <ul className="mt-1 min-w-0 space-y-0.5">
             {visible.map((file) => (
               <li key={file.id} className="truncate text-foreground" title={file.filePath}>
