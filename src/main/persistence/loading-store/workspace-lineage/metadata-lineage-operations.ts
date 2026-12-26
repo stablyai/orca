@@ -38,6 +38,7 @@ import type { WorktreeMetaUpdateInput } from '../worktree-metadata/worktree-meta
 import * as saved from '../../profile-save-domains'
 import { notifyWorkspaceOwnershipGone } from '../../window-ownership-item-gone'
 import { releaseMatchingLineage } from './workspace-lineage-release'
+import { keepsTextsOfMissingTargets } from '../../restoring-sessions/missing-workspace-unsaved-texts'
 import { removeWorktreeMetaRowsBatch } from './worktree-metadata-removal'
 import {
   pruneSessionlessMissingLocalWorktreeMetadataForRepo as pruneSessionlessMissingLocalWorktreeMetadataForRepoOperation,
@@ -148,14 +149,13 @@ export class MetadataLineageOperations {
     notifyWorkspaceOwnershipGone(target.hostId, target.id, instanceId)
   }
 
+  /** A scan left these out: their unsaved texts stay unless the user removed the workspace. */
   removeWorktreeMetaBatch(targets: readonly HostWorktreeTarget[]): void {
     const { runtime, scheduling, sessions } = this
-    removeWorktreeMetaRowsBatch(
-      runtime,
-      scheduling,
-      sessions,
-      targets.map((target) => ({ worktreeId: target.id, hostId: target.hostId }))
-    )
+    const rows = targets.map(({ id, hostId }) => ({ worktreeId: id, hostId }))
+    removeWorktreeMetaRowsBatch(runtime, scheduling, sessions, rows, {
+      keepsUnsavedTexts: keepsTextsOfMissingTargets(runtime.state.repos, targets)
+    })
   }
 
   removeUnhostedWorktreeMeta(worktreeId: string): boolean {

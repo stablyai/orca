@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import type { BotGroupMessage } from '../../../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
 import {
   nativeChatAnswerGivenBack,
   nativeChatAnswerQueued,

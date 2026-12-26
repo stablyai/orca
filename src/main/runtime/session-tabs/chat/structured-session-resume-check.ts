@@ -1,5 +1,5 @@
 import type { StructuredSessionLocations } from './structured-session-locations'
-import type { RuntimeStructuredAgentHost } from '../../agent-session/installation/runtime-structured-agent-host'
+import type { StructuredChatHost } from './structured-chat-host-contract'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -23,7 +23,7 @@ export type StructuredSessionResumeCheckHost = {
   requireStore(): RuntimeStore
   prepareHostAgentLaunch(agent: StructuredAgentId): Promise<unknown>
   resolveWorkspacePath(selector: string): Promise<string>
-  getLaunchEnv: RuntimeStructuredAgentHost['structuredAgentLaunchEnv']
+  getLaunchEnv: StructuredChatHost['structuredAgentLaunchEnv']
   resolveLocation: StructuredSessionLocations['resolve']
   getAccountHomeResolver: StructuredAgentAccountHomes['resolverFor']
 }

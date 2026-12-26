@@ -6,8 +6,8 @@ import { dirname } from '@/lib/path'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
 import { runBatchDeletion, selectDeletionRoots } from './file-explorer-batch-deletion'
-import type { TreeNode } from '../tree/file-explorer-types'
-import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
   settleDeletionEditors,
@@ -25,7 +25,7 @@ import {
   commitFileExplorerOp,
   dropFileExplorerHistoryThrough,
   getFileExplorerHistoryMark
-} from './fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
   writeRuntimeFile

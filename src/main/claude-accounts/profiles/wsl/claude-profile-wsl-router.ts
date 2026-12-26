@@ -59,22 +59,27 @@ export class ClaudeWslProfileRouter {
       )
   }
 
-  /** Startup must not boot stopped distros, nor one a list still names while it stops. */
-  async runningDistros(): Promise<string[]> {
+  /** Distros with an account; one a list still names while it stops counts as stopped. */
+  async accountDistros(): Promise<{ distro: string; running: boolean }[]> {
+    const distros = new Map<string, string>()
+    for (const { managedAuthRuntime, wslDistro } of this.args.getSettings().claudeManagedAccounts) {
+      const distro = managedAuthRuntime === 'wsl' && wslDistro?.trim()
+      if (distro) {
+        distros.set(getClaudeWslSelectionKey(distro), distro)
+      }
+    }
     // No WSL account means nothing to publish: skip the `wsl.exe` list (#28000).
-    if (
-      !this.args.getSettings().claudeManagedAccounts.some((a) => a.managedAuthRuntime === 'wsl')
-    ) {
+    if (distros.size === 0) {
       return []
     }
-    const running = await listRunningWslDistrosAsync({ requireConfirmed: true })
-    const withAccounts = running.filter((distro) => this.accountIn(distro))
-    const settled = await Promise.all(
-      withAccounts.map(async (distro) =>
-        (await blockedWslDistroForPath('', distro)) ? null : distro
-      )
+    const listed = await listRunningWslDistrosAsync({ requireConfirmed: true }).catch(() => [])
+    const running = new Set(listed.map(getClaudeWslSelectionKey))
+    return Promise.all(
+      [...distros].map(async ([key, distro]) => ({
+        distro,
+        running: running.has(key) && !(await blockedWslDistroForPath('', distro))
+      }))
     )
-    return settled.filter((distro): distro is string => distro !== null)
   }
 
   private async resolve(distro: string, action: 'use' | 'publish' | 'remove' = 'use') {
@@ -287,7 +292,9 @@ async function writePointer(distro: string, pointer: string, home: string): Prom
   }
   // wsl.exe --exec rejects an empty argument (E_INVALIDARG), and System default writes ''; pass content on stdin.
   await runGuest(distro, {
-    script: 'umask 077; mkdir -p -- "${1%/*}" && cat > "$1.tmp" && mv -f -- "$1.tmp" "$1"',
+    // A selection and the push to the distro's host write at once: a shared temp name fails one.
+    script:
+      'umask 077; mkdir -p -- "${1%/*}" && cat > "$1.$$.tmp" && mv -f -- "$1.$$.tmp" "$1" || { rm -f -- "$1.$$.tmp"; exit 1; }',
     args: [pointer],
     input: home,
     loginPath: 'none'

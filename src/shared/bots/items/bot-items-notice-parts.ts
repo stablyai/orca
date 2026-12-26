@@ -4,7 +4,7 @@ import {
   botChangeConcerns,
   type BotChangeKind,
   type BotChangeScope
-} from '../bot-change-scope'
+} from '../core/bot-change-scope'
 
 /** A part standing for every loaded item that links a worker, named when the read starts (a page
  *  landed since the notice included). */
