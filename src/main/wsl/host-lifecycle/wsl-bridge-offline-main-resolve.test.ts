@@ -42,6 +42,18 @@ const phone = (lastSeenAt: number) => ({
   lastSeenAt
 })
 
+async function launch(): Promise<void> {
+  noteWslMoveAutoMoveAtLaunch(100, true)
+  noteWslBridgeOfflineAtLaunch({ percent: 100 })
+  await resolveMainWslBridgeOffline(
+    { getSettings: () => ({ experimentalWslHosts: true }) },
+    {
+      serveMode: false,
+      phoneHoldsMoves: () => phoneHoldsWslMoves(userData)
+    }
+  )
+}
+
 // Such a phone holds Orca's own moves, so offline projects would stay offline.
 it.each([
   ['no paired device', () => null, true],
@@ -54,15 +66,19 @@ it.each([
   if (saved) {
     writeFileSync(join(userData, 'orca-devices.json'), JSON.stringify(saved))
   }
-  noteWslMoveAutoMoveAtLaunch(100, true)
-  noteWslBridgeOfflineAtLaunch({ percent: 100 })
-  await resolveMainWslBridgeOffline(
-    { getSettings: () => ({ experimentalWslHosts: true }) },
-    {
-      serveMode: false,
-      phoneHoldsMoves: () => phoneHoldsWslMoves(userData)
-    }
-  )
+  await launch()
   expect(wslBridgeOffline()).toBe(offline)
   expect(wslBridgeOfflineState()).toBe(offline ? 'on' : 'phone_hold')
+})
+
+// The pairing server then loads no device list, which holds the moves for up to a month.
+it.skipIf(platform.value === 'win32' || process.getuid?.() === 0).each([
+  ['today', NOW, false],
+  ['31 days ago', NOW - 31 * DAY, true]
+])('with a pairing key unreadable since %s', async (_name, since, offline) => {
+  writeFileSync(join(userData, 'orca-devices.json'), '[]')
+  writeFileSync(join(userData, 'orca-e2ee-keypair.json'), '{}', { mode: 0o000 })
+  writeFileSync(join(userData, 'wsl-move-phone-hold.json'), JSON.stringify({ unreadable: since }))
+  await launch()
+  expect(wslBridgeOffline()).toBe(offline)
 })
