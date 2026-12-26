@@ -47,8 +47,10 @@ export class DesktopManagedAccountUsage implements Pick<
     private readonly networkProxySettings: () => NetworkProxySettings
   ) {}
 
+  /** Null until a reading exists, so a chat first seen long after its reset still waits for one. */
   usageReadingAccount(provider: Provider): UsageReadingSource | null {
-    return this.slot(provider)?.source ?? null
+    const slot = this.slot(provider)
+    return slot?.limits ? slot.source : null
   }
 
   usageReading(provider: Provider): ProviderRateLimits | null {

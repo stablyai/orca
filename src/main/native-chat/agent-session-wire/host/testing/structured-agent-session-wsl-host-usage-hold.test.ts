@@ -42,7 +42,7 @@ function weekly(usedPercent: number, updatedAt: number, resetsAt: number): Provi
   }
 }
 
-async function limitedChatOnWslHost(readsClaudeUsage: boolean) {
+async function limitedChatOnWslHost(readsClaudeUsage?: boolean) {
   let clock = NOW
   const store = partialRuntimeStore()
   // One settings object until a write, as the real store returns: its identity is its version.
@@ -53,7 +53,9 @@ async function limitedChatOnWslHost(readsClaudeUsage: boolean) {
     claude: { CLAUDE_CONFIG_DIR: HOME },
     terminal: {}
   })
-  runtime.setHostClaudeUsageReads(readsClaudeUsage)
+  if (readsClaudeUsage !== undefined) {
+    runtime.setHostClaudeUsageReads(readsClaudeUsage)
+  }
   const accountHome = () => ({ variable: 'CLAUDE_CONFIG_DIR' as const, path: HOME })
   const current = await createQueuedMessageTestRig({
     agent: 'claude',
@@ -106,9 +108,28 @@ it('holds a WSL host chat past its reset while the account it runs on is still o
   await eventually(async () => expect(await pass(WEEKLY_RESET + 40_000)).toHaveLength(1))
 })
 
-it('never reads Claude usage from a WSL host when its desktop turned that off', async () => {
+it('holds a WSL host chat it first looks at long after the reset, once usage says it is still out', async () => {
+  const pass = await limitedChatOnWslHost(true)
+  vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValue(
+    weekly(100, RESET + 600_000, WEEKLY_RESET)
+  )
+  expect(await pass(RESET + 600_000)).toEqual([])
+  expect(await pass(RESET + 900_000)).toEqual([])
+})
+
+it('continues a WSL host chat first looked at long after the reset when usage cannot be read', async () => {
+  const pass = await limitedChatOnWslHost(true)
+  vi.mocked(fetchActiveClaudeRateLimits).mockRejectedValue(new Error('offline'))
+  expect(await pass(RESET + 600_000)).toEqual([])
+  await eventually(async () => expect(await pass(RESET + 900_000)).toHaveLength(1))
+})
+
+it.each([
+  ['its desktop turned that off', false],
+  ['its desktop has not sent that setting yet', undefined]
+])('never reads Claude usage from a WSL host when %s', async (_case, readsClaudeUsage) => {
   vi.mocked(fetchActiveClaudeRateLimits).mockClear()
-  const pass = await limitedChatOnWslHost(false)
+  const pass = await limitedChatOnWslHost(readsClaudeUsage)
   await pass(NOW + 1_000)
   await pass(RESET + 20_000)
   await eventually(async () => expect(await pass(RESET + 200_000)).toHaveLength(1))
