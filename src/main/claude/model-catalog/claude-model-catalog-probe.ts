@@ -17,8 +17,8 @@ import { readClaudeCatalogObservation } from './claude-model-catalog-observation
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import { claudeStructuredLaunchArgs } from '../structured/launch/claude-structured-launch-args'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
-import { AgentModelCatalogListingDeferredError } from '../../native-chat/agent-model-catalog/agent-model-catalog-failures'
-import { claudeLoginRenewalDue } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
+import type { ClaudeLoginCheck } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
+import { skipWhileLoginRenewalDue } from './claude-listing-login-check'
 import { claudeConfigDirEnvPatch } from '../structured/launch/claude-config-dir-pin'
 import {
   envWithPathRelativeTo,
@@ -54,16 +54,6 @@ export type ClaudeModelCatalogProbeDeps = ClaudeEnvDeps &
     runListing?: typeof runAgentModelCatalogListing
   }
 
-// Keep the saved list instead: a listing renewing the login can exit before saving it.
-async function skipWhileLoginRenewalDue(
-  env: NodeJS.ProcessEnv,
-  signal?: AbortSignal
-): Promise<void> {
-  if (await claudeLoginRenewalDue(env, undefined, signal)) {
-    throw new AgentModelCatalogListingDeferredError('Claude login renewal is due')
-  }
-}
-
 function listingFailure(error: unknown) {
   if (error instanceof AgentModelCatalogProbeError) {
     return error
@@ -83,7 +73,11 @@ export async function runClaudeListing(
     accountHomePath: string
     stdin: string
     partialOutput?: { ready: (stdout: string) => boolean; timeoutMs: number }
-    strictMcpInput?: (env: NodeJS.ProcessEnv, args: readonly string[]) => Promise<string>
+    strictMcpInput?: (
+      env: NodeJS.ProcessEnv,
+      args: readonly string[],
+      login?: ClaudeLoginCheck
+    ) => Promise<string>
     site: string
     cwd?: string
     signal?: AbortSignal
@@ -103,10 +97,12 @@ export async function runClaudeListing(
   const launch = { command, prefixArgs, cwd: request.cwd ?? process.cwd(), env }
   const discover = request.discovery?.(launch)
   const discoveryArgs = discover ? await waitForPromiseWithSignal(discover, request.signal) : []
-  await skipWhileLoginRenewalDue(env, request.signal)
+  const login = await skipWhileLoginRenewalDue(env, request.signal)
   const run = async (strictMcp: boolean) => {
     const extra =
-      strictMcp && request.strictMcpInput ? await request.strictMcpInput(env, discoveryArgs) : ''
+      strictMcp && request.strictMcpInput
+        ? await request.strictMcpInput(env, discoveryArgs, login)
+        : ''
     const args = buildClaudeModelListArgs(strictMcp, discoveryArgs)
     request.signal?.throwIfAborted()
     if (request.isCurrent && !request.isCurrent()) {

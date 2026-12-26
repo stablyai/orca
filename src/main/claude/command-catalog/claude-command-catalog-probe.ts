@@ -60,7 +60,7 @@ export function createClaudeCommandCatalogProbe(
         },
         timeoutMs: 3000
       },
-      strictMcpInput: async (env, args) => {
+      strictMcpInput: async (env, args, login) => {
         if (
           !mayContactMcpServers?.() ||
           args.some((arg) => /^--(?:strict-mcp-config|mcp-config)(?:=|$)/.test(arg))
@@ -69,7 +69,7 @@ export function createClaudeCommandCatalogProbe(
         }
         const deadline = AbortSignal.timeout(1000)
         const servers = await waitForPromiseWithSignal(
-          claudeUserPromptServers(cwd, env),
+          claudeUserPromptServers(cwd, env, login),
           signal ? AbortSignal.any([signal, deadline]) : deadline
         ).catch(() => ({}))
         const names = Object.keys(servers)

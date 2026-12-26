@@ -17,7 +17,10 @@ export const claudeMcpPromptName = (text: string): string | undefined =>
 async function settledStatus(mcp: ClaudeMcpControls, prompt: string) {
   const index = claudeMcpToolIndex(mcp)
   // Plugin server names contain colons, so only the listing tells where the server name ends.
-  const read = async () => (await index.refresh()).find(({ name }) => prompt.startsWith(`${name}:`))
+  const read = async () =>
+    (await index.refresh())
+      .filter(({ name }) => prompt.startsWith(`${name}:`))
+      .sort((a, b) => b.name.length - a.name.length)[0]
   const current = await read()
   if (current?.status !== 'pending') {
     return current?.status

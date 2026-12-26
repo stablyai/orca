@@ -9,10 +9,17 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
-import { record } from '../../mcp-skills/mcp-skill-entries'
+import {
+  checkClaudeLogin,
+  claudeMcpLoginRenewalDue,
+  type ClaudeLoginCheck
+} from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
+import { hasClaudeSecureStorageOverride } from '../../claude-accounts/runtime-auth/environment'
+import { record, stringRecord } from '../../mcp-skills/mcp-skill-entries'
 import { toClaudeTrustKey } from '../configuration/claude-folder-trust-file'
 import { resolveClaudeGitTrustRoot } from '../configuration/claude-git-trust-root'
 import { resolveClaudeGlobalConfigFileAsync } from '../configuration/claude-folder-trust-file-async'
+import { hasExplicitAuthHeader } from '../structured/mcp-skills/claude-mcp-skills'
 
 // Parsing blocks the main process, and a workspace controls its own file.
 const MAX_PROJECT_CONFIG_BYTES = 256 * 1024
@@ -80,7 +87,11 @@ function promptTarget(value: unknown) {
 }
 
 // Only Claude's user scope. Folder entries can shadow a name, never supply a probe target.
-export async function claudeUserPromptServers(cwd: string, env: NodeJS.ProcessEnv) {
+export async function claudeUserPromptServers(
+  cwd: string,
+  env: NodeJS.ProcessEnv,
+  login?: ClaudeLoginCheck
+) {
   const style = process.platform === 'win32' ? 'win32' : 'posix'
   const homeDir =
     readEnvironmentVariable(env, style === 'win32' ? 'USERPROFILE' : 'HOME', process.platform) ||
@@ -104,13 +115,28 @@ export async function claudeUserPromptServers(cwd: string, env: NodeJS.ProcessEn
     ...Object.keys(record(folder?.mcpServers) ?? {}),
     ...(Array.isArray(folder?.disabledMcpServers) ? folder.disabledMcpServers : [])
   ])
+  const targets = Object.entries(servers).flatMap(([name, value]) => {
+    if (excluded.has(name) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(name)) {
+      return []
+    }
+    const target = promptTarget(value)
+    return target ? [{ name, target }] : []
+  })
+  if (!targets.length) {
+    return {}
+  }
+  // Such an override keeps the logins where the credential read does not look.
+  const mcpLogins = hasClaudeSecureStorageOverride(env)
+    ? undefined
+    : (login ?? (await checkClaudeLogin(env))).mcpLogins
+  // This run can end while Claude renews a server's login, losing its rotated single-use refresh token.
   return Object.fromEntries(
-    Object.entries(servers).flatMap(([name, value]) => {
-      if (excluded.has(name) || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(name)) {
-        return []
-      }
-      const target = promptTarget(value)
-      return target ? [[name, target]] : []
-    })
+    targets
+      .filter(({ name, target }) =>
+        mcpLogins
+          ? !claudeMcpLoginRenewalDue(mcpLogins, { name, url: target.url })
+          : hasExplicitAuthHeader(stringRecord(target.headers))
+      )
+      .map(({ name, target }) => [name, target])
   )
 }

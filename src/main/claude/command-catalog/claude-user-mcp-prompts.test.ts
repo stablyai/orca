@@ -24,11 +24,24 @@ it('only admits enabled user HTTP targets and never carries executable config in
         local: { command: 'ignored' },
         helper: { ...target, headersHelper: 'ignored' },
         disabled: target,
-        shadowed: target
+        shadowed: target,
+        expired: target,
+        signedIn: target
       },
       projects: { [key]: { disabledMcpServers: ['disabled'] } }
     }
     await writeFile(join(cwd, '.claude.json'), JSON.stringify(config))
+    // Claude may be stopped while it swaps a single-use refresh token, which loses that login.
+    const login = { serverUrl: target.url, accessToken: 'a', refreshToken: 'r' }
+    await writeFile(
+      join(cwd, '.credentials.json'),
+      JSON.stringify({
+        mcpOAuth: {
+          expired: { ...login, serverName: 'expired', expiresAt: 1 },
+          signedIn: { ...login, serverName: 'signedIn', expiresAt: Number.MAX_SAFE_INTEGER }
+        }
+      })
+    )
     await writeFile(
       join(cwd, '.mcp.json'),
       JSON.stringify({ mcpServers: { shadowed: target, project: target } })
@@ -39,7 +52,8 @@ it('only admits enabled user HTTP targets and never carries executable config in
         url: 'https://example.org/mcp',
         headers: { example: 'fixed' },
         oauth: { clientId: 'fixture', callbackPort: 10001 }
-      }
+      },
+      signedIn: target
     })
   } finally {
     await rm(root, { recursive: true, force: true })
