@@ -30671,6 +30671,7 @@
   "wslMove": {
     "entry": {
       "hostRow": "Mover projetos desta distro…",
+      "seeWhyNot": "Ver por que não pode ser movido…",
       "projectMenu": "Mover para o host {{distro}}…",
       "hostRowOfferMove": "Mover projetos…",
       "hostRowOffer_one": "{{count}} projeto abre arquivos desta distro pelo Windows.",

@@ -23582,6 +23582,8 @@
         "showTerminal": "Afficher le terminal"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Déplace la conversation vers un nouveau chat.",
+        "tooltipClose": "Si l’agent est encore en cours d’exécution, ce terminal se ferme.",
         "hostUpdateRequired": "Mettez à jour Orca sur cet hôte pour continuer dans l'interface de chat.",
         "exitUnconfirmedFromTerminal": "{{agent}} exécute encore cette conversation dans ce terminal. Quittez {{agent}} ici, puis ouvrez cette conversation depuis l’historique des sessions.",
         "notSavedYet": "{{agent}} n'a pas encore enregistré cette conversation. Réessayez après sa réponse.",
@@ -24121,6 +24123,10 @@
         "imageCount_many": "{{count}} images",
         "queued": "En file d'attente",
         "clearAll": "Tout effacer",
+        "autoResumes": "reprise automatique",
+        "waitsForLimit": "attend la réinitialisation de la limite",
+        "pausedStopped": "arrêté",
+        "pausedFailed": "échec",
         "editReturned": "Votre modification se trouve dans le champ de discussion.",
         "commandsUnsupported": "Les commandes ne peuvent pas être enregistrées dans un message en file d’attente.",
         "moveChanged": "La file d'attente a changé avant ce déplacement. Essayez de faire glisser le message à nouveau.",
@@ -24684,7 +24690,9 @@
       "cardKindHidden": {
         "description": "Vous pouvez modifier cela à tout moment dans",
         "settingsLink": "Paramètres > Interface de chat > Activité des tours",
-        "failed": "Impossible d’enregistrer. Vous pouvez désactiver cela dans Paramètres > Interface de chat > Activité des tours."
+        "failed": "Impossible d’enregistrer. Vous pouvez désactiver cela dans Paramètres > Interface de chat > Activité des tours.",
+        "behaviorSettingsLink": "Paramètres > Interface de chat > Comportement",
+        "behaviorFailed": "Impossible d’enregistrer. Vous pouvez désactiver cela dans Paramètres > Interface de chat > Comportement."
       },
       "ciResultLine": {
         "failingLead": "CI en échec sur",
@@ -25685,6 +25693,7 @@
           "line_other": "Les modifications non enregistrées dans {{count}} fichiers seront abandonnées : {{files}}",
           "line_many": "Les modifications non enregistrées dans {{count}} fichiers seront abandonnées : {{files}}"
         },
+        "archiveHookOnlyInCheckout": "Le script d’archivage ne s’exécutera pas : il se trouve dans le fichier orca.yaml du checkout, mais la racine du projet n’a pas de fichier orca.yaml. Pour l’exécuter, enregistrez d’abord la même commande dans Paramètres du projet › Hooks.",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ fichiers locaux",
           "count_one": "{{count}} fichier local",
@@ -27211,8 +27220,8 @@
         "days": "{{count}} j"
       },
       "review": {
-        "open": "Ouvrir la review",
-        "draft": "Revue de brouillon",
+        "open": "Review ouverte",
+        "draft": "Review en brouillon",
         "merged": "Review fusionnée",
         "closed": "Review fermée"
       },
@@ -27895,6 +27904,10 @@
       "madeWithCli": "Créé avec la CLI Orca",
       "stopPort": "Arrêter",
       "stopNamedPort": "Arrêter {{name}}"
+    },
+    "workspaceDelete": {
+      "startFailed": "Impossible de lancer la suppression",
+      "startFailedDetail": "Rien n'a été supprimé. Réessayez."
     }
   },
   "editor": {
@@ -29118,7 +29131,11 @@
       "turnOffAndStop": "Désactiver et arrêter le serveur"
     },
     "paneMove": {
-      "failed": "Impossible de déplacer le volet vers un nouvel onglet."
+      "failed": "Impossible de déplacer le volet vers un nouvel onglet.",
+      "pending": "Déplacement du volet… La saisie est suspendue.",
+      "toTabFailed": "Impossible de déplacer le volet dans cet onglet.",
+      "unconfirmed": "Orca n'a pas pu confirmer le déplacement du volet. Vérifiez vos onglets avant de réessayer.",
+      "draftsUnavailable": "Ce volet ne peut être déplacé qu'une fois qu'Orca a chargé les brouillons de chat enregistrés."
     },
     "paneTopBanner": {
       "openNewTerminal": "Ouvrir un nouveau terminal",
@@ -29537,6 +29554,8 @@
       "failedHowToRun": "La suppression s’est tout de même poursuivie. Exécutez le script d’archivage manuellement depuis le dépôt, ou vérifiez Paramètres du projet › Hooks.",
       "failedToStart": "Le script d’archivage ne s’est pas exécuté : il n’a pas pu démarrer ou se terminer avant la suppression.",
       "manualHowToRun": "Exécutez le script d’archivage manuellement depuis le dépôt, ou vérifiez Paramètres du projet › Hooks.",
+      "checkoutOnly": "Le script d’archivage ne s’est pas exécuté : seul le fichier orca.yaml du checkout supprimé le contenait.",
+      "checkoutOnlyHowToRun": "Enregistrez la même commande dans Paramètres du projet › Hooks pour l’exécuter avant la prochaine suppression.",
       "checkoutMissing": "Le script d’archivage ne s’est pas exécuté : le checkout du worktree était déjà introuvable.",
       "checkoutMissingHowToRun": "Exécutez le script d’archivage manuellement depuis le dépôt si un nettoyage est encore nécessaire.",
       "hostUnsupported": "Le script d’archivage ne s’est pas exécuté : l’hôte de l’espace de travail doit être mis à jour pour exécuter les scripts d’archivage.",
@@ -30892,6 +30911,7 @@
       "hostRow": "Déplacer des projets depuis cette distro…",
       "projectMenu": "Déplacer vers l'hôte {{distro}}…",
       "hostRowOfferMove": "Déplacer des projets…",
+      "seeWhyNot": "Voir pourquoi il ne peut pas être déplacé…",
       "hostRowOffer_one": "{{count}} projet ouvre les fichiers de cette distro depuis Windows.",
       "hostRowOffer_many": "{{count}} projets ouvrent les fichiers de cette distro depuis Windows.",
       "hostRowOffer_other": "{{count}} projets ouvrent les fichiers de cette distro depuis Windows."
@@ -31074,7 +31094,12 @@
       "gitUnreadable": "Orca n'a pas pu lire ses détails Git à temps pour les vérifier, il reste donc sur cet ordinateur. Vérifiez à nouveau dans un instant.",
       "mappedDriveUnverifiable": "Orca n’a pas pu vérifier vers quel emplacement pointe la lettre de lecteur du projet. Ouvrez le lecteur dans File Explorer pour que Windows le reconnecte, puis sélectionnez « Revérifier ».",
       "hostPathConflict": "Son dossier correspond déjà à un autre projet sur l’hôte WSL, il reste donc sur cet ordinateur. Supprimez l’un des deux, puis cliquez sur Revérifier.",
-      "movePathDuplicate": "Un autre projet de ce déplacement utilise le même dossier, il reste donc sur cet ordinateur. Supprimez l’un des deux, puis cliquez sur Revérifier."
+      "movePathDuplicate": "Un autre projet de ce déplacement utilise le même dossier, il reste donc sur cet ordinateur. Supprimez l’un des deux, puis cliquez sur Revérifier.",
+      "savedStateBlocked": "Orca ne peut pas encore déplacer certaines de ses données enregistrées : il reste donc sur cet ordinateur.",
+      "sharedAutomationBlocked": "Il partage une automatisation avec un autre projet, et Orca ne peut pas encore déplacer certaines de leurs données enregistrées : les deux restent donc sur cet ordinateur.",
+      "savedStateClash": "Ses données enregistrées entrent en conflit avec un autre projet de ce déplacement : il reste donc sur cet ordinateur.",
+      "outsideWorkspaceTabsMore": "Il a des onglets ouverts dans des dossiers que cette distro ne peut pas atteindre ({{paths}} et {{more}} de plus). Montez leurs lecteurs dans WSL, ou fermez les terminaux, fichiers et onglets de navigateur de ces espaces de travail, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
+      "outsideWorkspaceTabs": "Il a des onglets ouverts dans un dossier que cette distro ne peut pas atteindre ({{paths}}). Montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur, puis cliquez sur Revérifier. Les chats peuvent rester ouverts."
     },
     "reloadToast": {
       "title": "Rechargez pour terminer le déplacement"
@@ -31129,6 +31154,12 @@
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "Orca a cessé de déplacer vos projets {{distro}} de lui-même.",
       "autoStoppedNoticeDetail": "Vérifiez l'hôte {{distro}} dans les réglages, puis sélectionnez Revérifier.",
+      "pausedStep": {
+        "exportIncomplete": "Pour voir ce qui les retient ici, ouvrez les Paramètres et choisissez Déplacer des projets depuis cette distro dans le menu de l'hôte {{distro}}.",
+        "manifestTooLarge": "Fermez les onglets dont vous n'avez pas besoin, ou déplacez moins de projets à la fois : ouvrez les Paramètres et choisissez Déplacer des projets depuis cette distro dans le menu de l'hôte {{distro}}."
+      },
+      "earlierMoveWaitsForText": "Un déplacement précédent vers l'hôte {{distro}} attend des modifications non enregistrées. Enregistrez ou annulez vos modifications non enregistrées. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications.",
+      "unsavedTextNotKept": "Rien n'a été déplacé, car le déplacement ne pouvait pas conserver certaines modifications non enregistrées. Enregistrez ou annulez vos modifications non enregistrées. Si un fichier n'est pas ouvert, rouvrez la vue des modifications où vous l'avez modifié, par exemple Toutes les modifications.",
       "autoLeftBehindNotice": "Certains projets {{distro}} restent sur cet ordinateur.",
       "autoMovedNoticeSkipped_one": "{{count}} projet est resté sur cet ordinateur car son dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
       "autoMovedNoticeSkipped_many": "{{count}} projets sont restés sur cet ordinateur car leur dossier existe déjà en tant que projet sur l’hôte WSL. Supprimez la copie inutile. Pour conserver celle de cet ordinateur, supprimez d’abord le projet sur l’hôte {{distro}}, puis utilisez Déplacer des projets pour cet hôte dans les Paramètres.",
@@ -31229,8 +31260,16 @@
       "removeFailed": "Impossible de retirer {{name}} d’Orca",
       "removeLeavesHistory": "Rien ne change sur l’hôte {{distro}}. Les onglets et l’historique de terminal de cette copie sont retirés d’Orca, et ses chats n’apparaissent plus sous un projet. Ses automatisations restent listées mais ne s’exécutent plus. Rien de tout cela ne va sur l’hôte.",
       "nowInHostProject": "Sur l’hôte {{distro}}, son dossier s’ouvre dans le projet situé à {{path}}.",
+      "outsideFoldersStay": "Ses dossiers hors de {{distro}} ne suivent pas non plus. Orca les laisse intacts sur le disque.",
       "openTerminals_many": "{{count}} terminaux ouverts dans ce projet seront fermés.",
       "openChats_many": "{{count}} chats ouverts dans ce projet seront fermés."
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}} (son paramètre « Emplacement des worktrees »)",
+      "more": "et {{count}} de plus",
+      "changeSettingToo": "Modifier « Emplacement des worktrees » ne suffit pas à lui seul : ses autres dossiers ci-dessus sont aussi hors de {{distro}}.",
+      "changeSetting": "Dans les paramètres du projet, définissez « Emplacement des worktrees » sur un dossier dans {{distro}}, ou videz-le. Puis revérifiez.",
+      "openSettings": "Ouvrir les paramètres du projet"
     }
   },
   "automations": {
