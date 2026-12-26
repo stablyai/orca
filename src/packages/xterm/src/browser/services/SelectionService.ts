@@ -275,7 +275,7 @@ export class SelectionService extends Disposable implements ISelectionService {
     this._model.clearSelection();
     this._removeMouseDownListeners();
     this.refresh();
-    this._onSelectionChange.fire();
+    this._fireOnSelectionChange(undefined, undefined, false); // Orca: Allow the same range to be selected again.
   }
 
   /**

@@ -2,15 +2,22 @@ import {
   isClipboardTextTooLargeError,
   type ReadClipboardTextOptions
 } from '../../../../../shared/clipboard/clipboard-text'
+import { fingerprintString } from '#shared/text/string-fingerprint'
 
 export const PRIMARY_SELECTION_MAX_LENGTH = 65_536
 const PRIMARY_SELECTION_MAX_BYTES = PRIMARY_SELECTION_MAX_LENGTH * 4
 
 const PRIMARY_SELECTION_NATIVE_PASTE_SUPPRESSION_MS = 750
 
+type RejectedCapture = { source: WeakRef<object>; systemFingerprint?: string }
+
 let enabled = false
 let primarySelectionText = ''
 let nativePasteSuppressionUntil = 0
+let pendingCapture: WeakRef<{ source: object; read: () => string | null }> | undefined
+let rejectedCapture: RejectedCapture | undefined
+let shortcutListeners = 0
+let pendingWrite: Promise<void> | undefined
 
 type SelectionClipboardApi = {
   readSelectionClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
@@ -50,6 +57,9 @@ function canStorePrimarySelectionText(text: string): boolean {
 export function setPrimarySelectionEnabled(nextEnabled: boolean): void {
   enabled = nextEnabled
   if (!enabled) {
+    pendingCapture = undefined
+    rejectedCapture = undefined
+    pendingWrite = undefined
     primarySelectionText = ''
     nativePasteSuppressionUntil = 0
   }
@@ -76,17 +86,108 @@ export function isPrimarySelectionEnabled(): boolean {
   return enabled
 }
 
+export function registerPrimarySelectionShortcut(): () => void {
+  shortcutListeners++
+  return () => {
+    shortcutListeners--
+  }
+}
+
+function rejectPrimarySelectionCapture(source: object): void {
+  const rejected: RejectedCapture = { source: new WeakRef(source) }
+  rejectedCapture = rejected
+  if (shortcutListeners > 0 && shouldUseSystemPrimarySelectionClipboard()) {
+    // Linux PRIMARY may already differ from Orca's last write. Remember only its fingerprint.
+    void getSelectionClipboardApi()
+      ?.readSelectionClipboardText({ maxBytes: PRIMARY_SELECTION_MAX_BYTES })
+      .then((text) => {
+        rejected.systemFingerprint = fingerprintString(text)
+      })
+      .catch(() => {})
+  }
+}
+
+// A cancelled selection returns null. A live selection can still be empty or too large.
+export function deferPrimarySelectionCapture(
+  source: object,
+  read: () => string | null
+): () => void {
+  const capture = { source, read }
+  pendingCapture = new WeakRef(capture)
+  return () => {
+    if (pendingCapture?.deref() === capture) {
+      pendingCapture = undefined
+      const text = read()
+      if (text !== null && !setPrimarySelectionText(text)) {
+        rejectPrimarySelectionCapture(source)
+      }
+    }
+  }
+}
+
+export function releasePrimarySelectionSource(
+  source: object,
+  reason: 'cleared' | 'disposed'
+): void {
+  if (rejectedCapture?.source.deref() === source) {
+    rejectedCapture = undefined
+  }
+  if (reason === 'disposed' && pendingCapture?.deref()?.source === source) {
+    pendingCapture = undefined
+  }
+}
+
+export function flushPrimarySelectionCapture(source?: object): string | undefined {
+  const capture = pendingCapture?.deref()
+  if (!capture || (source && capture.source !== source)) {
+    return undefined
+  }
+  const text = capture.read()
+  return text !== null && setPrimarySelectionText(text) ? text : ''
+}
+
+export async function readPrimarySelectionForShortcut(): Promise<string> {
+  const rejected = rejectedCapture
+  const blocked = Boolean(rejected?.source.deref())
+  // A second shortcut can arrive before Linux has published the first capture.
+  if (pendingWrite) {
+    return blocked ? '' : primarySelectionText
+  }
+  if (blocked && !rejected?.systemFingerprint) {
+    return ''
+  }
+  const text = await readPrimarySelectionText()
+  if (rejectedCapture !== rejected || pendingCapture?.deref()) {
+    return ''
+  }
+  if (
+    blocked &&
+    (text === primarySelectionText || fingerprintString(text) === rejected?.systemFingerprint)
+  ) {
+    return ''
+  }
+  return text
+}
+
 export function setPrimarySelectionText(text: string): boolean {
   if (!canStorePrimarySelectionText(text)) {
     return false
   }
+  pendingCapture = undefined
+  rejectedCapture = undefined
   primarySelectionText = text
   const selectionClipboardApi = shouldUseSystemPrimarySelectionClipboard()
     ? getSelectionClipboardApi()
     : null
   if (selectionClipboardApi) {
-    void selectionClipboardApi.writeSelectionClipboardText(text).catch(() => {})
-    return true
+    const write = selectionClipboardApi.writeSelectionClipboardText(text)
+    pendingWrite = write
+    const settled = (): void => {
+      if (pendingWrite === write) {
+        pendingWrite = undefined
+      }
+    }
+    void write.then(settled, settled)
   }
 
   return true
