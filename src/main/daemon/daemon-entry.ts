@@ -2,7 +2,7 @@ import {
   claimHostMallocTunables,
   dropInheritedOrcaIdentityEnv,
   withHostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+} from '../pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'

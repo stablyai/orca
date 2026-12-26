@@ -15,6 +15,9 @@ export class SelectionModel {
    */
   public isSelectAllActive: boolean = false;
 
+  /** Orca: whether right-click picked the selected word, rather than the user selecting it. */
+  public isRightClickWord: boolean = false;
+
   /**
    * The minimal length of the selection from the start position. When double
    * clicking on a word, the word will be selected which makes the selection
@@ -44,6 +47,7 @@ export class SelectionModel {
     this.selectionStart = undefined;
     this.selectionEnd = undefined;
     this.isSelectAllActive = false;
+    this.isRightClickWord = false;
     this.selectionStartLength = 0;
   }
 

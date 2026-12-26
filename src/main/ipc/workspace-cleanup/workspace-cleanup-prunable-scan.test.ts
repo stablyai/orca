@@ -18,7 +18,7 @@ import { partialRuntimeStore } from '../../runtime/construction/test-context/run
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import { executeWorktreeRemoval } from '../worktrees/removal/execute-worktree-removal'
+import { executeWorktreeRemoval } from '../../workspaces/removal/execution/execute-worktree-removal'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { scanWorkspaceCleanup } from './workspace-cleanup-scan'
 

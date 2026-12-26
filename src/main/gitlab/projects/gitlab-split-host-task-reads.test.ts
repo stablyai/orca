@@ -1,0 +1,379 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { addIssueComment, createIssue, listIssues } from '../issues/gitlab-issue-queries'
+import { updateIssue } from '../issues/issue-update'
+import { resolveReviewSourceProject } from '../merge-requests/branch-review-source'
+import { listMergeRequests } from '../merge-requests/merge-request-list'
+import { addMRComment } from '../merge-requests/merge-request-review-mutations'
+import { updateMR } from '../merge-requests/merge-request-update'
+import { fetchMRFiles } from '../merge-requests/mr-file-diffs'
+import {
+  fetchMRApprovalState,
+  fetchMRReviewers
+} from '../merge-requests/mr-reviewers-and-approvals'
+import { retryJob } from '../pipelines/pipeline-job-mutations'
+import { getWorkItemDetails } from '../work-items/work-item-details'
+import { _resetKnownHostsCache, getGlabKnownHosts } from './gitlab-known-host-probe'
+import { getProjectRef } from './gitlab-project-ref-resolution'
+
+vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
+  glabExecFileAsync: vi.fn()
+}))
+
+const apiHost = 'gitlab.example.test'
+const otherApiHost = 'other.example.test'
+const sshHost = 'ssh.gitlab.example.test'
+const remote = (path: string): string => `git@${sshHost}:${path}.git`
+
+type GlabFixture = {
+  /** ssh_host per logged-in API host; '' leaves it unset. */
+  sshHosts: Record<string, string>
+  /** Configured hosts whose login expired, which makes a plain `auth status` exit 1. */
+  expiredHosts?: string[]
+  /** glab's default host when it is not gitlab.com; a plain `auth status` then prints only this one. */
+  defaultHost?: string
+  /** Projects each API host serves, by path. */
+  projects: Record<string, string[]>
+  unreachableHosts?: string[]
+  /** Served projects whose reads fail with a 502. */
+  failingProjects?: string[]
+}
+
+let repoPath: string
+let calls: string[]
+
+beforeEach(async () => {
+  _resetKnownHostsCache()
+  calls = []
+  repoPath = await mkdtemp(join(tmpdir(), 'gitlab-split-host-'))
+  execFileSync('git', ['init', '--quiet', repoPath])
+})
+
+afterEach(async () => {
+  vi.useRealTimers()
+  await rm(repoPath, { recursive: true, force: true })
+})
+
+function addRemote(name: string, url: string): void {
+  execFileSync('git', ['-C', repoPath, 'remote', 'add', name, url])
+}
+
+function mockGlab(fixture: GlabFixture): void {
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args, options) => {
+    const reply = (stdout: string) => ({ stdout, stderr: '' })
+    const hosts = Object.keys(fixture.sshHosts)
+    // glab's HostnameValidator rejects a port in --hostname; GITLAB_HOST accepts one.
+    if (args.includes('--hostname') && /:\d+$/.test(args[args.indexOf('--hostname') + 1])) {
+      throw new Error('Error parsing --hostname: invalid hostname')
+    }
+    if (args[0] === 'auth') {
+      if (args[3] && !hosts.includes(args[3])) {
+        throw new Error(`${args[3]} has not been authenticated with glab`)
+      }
+      const shownHost = args[3] ?? fixture.defaultHost
+      const shown = shownHost ? [shownHost] : hosts
+      const isExpired = (host: string) => fixture.expiredHosts?.includes(host) ?? false
+      const output = shown
+        .flatMap((host) => [
+          host,
+          isExpired(host)
+            ? `  x ${host}: API call failed: 401 Unauthorized`
+            : `  \u2713 Logged in to ${host} as demo-user (config)`,
+          ...(fixture.sshHosts[host] ? [`  \u2713 SSH Host: ${fixture.sshHosts[host]}`] : [])
+        ])
+        .join('\n')
+      if (shown.some(isExpired)) {
+        throw Object.assign(new Error('Command failed: glab auth status'), {
+          code: 1,
+          killed: false,
+          signal: null,
+          outputTruncated: false,
+          stdout: '',
+          stderr: output
+        })
+      }
+      return reply(output)
+    }
+    // glab ignores gitlab.com as an override and infers the host from the checkout's remote.
+    const pinnedHost = options?.env?.GITLAB_HOST
+    const target = !pinnedHost || pinnedHost === 'gitlab.com' ? 'cwd' : pinnedHost
+    const endpoint = args.find((arg) => arg.startsWith('projects/')) ?? args.at(-1) ?? ''
+    const method = args.includes('-X') ? `${args[args.indexOf('-X') + 1]} ` : ''
+    const projectPath = endpoint.match(/^projects\/([^/?:]+)$/)?.[1]
+    calls.push(
+      projectPath ? `project @${target}` : `api ${method}${endpoint.split('?')[0]} @${target}`
+    )
+    if (target !== 'cwd' && !hosts.includes(target)) {
+      throw new Error('glab: 401 Unauthorized (HTTP 401)')
+    }
+    if (fixture.unreachableHosts?.includes(target)) {
+      throw new Error(`dial tcp ${target}: i/o timeout`)
+    }
+    if (projectPath) {
+      const path = decodeURIComponent(projectPath)
+      const servingHost = target === 'cwd' ? apiHost : target
+      if (!fixture.projects[servingHost]?.includes(path)) {
+        throw new Error('glab: 404 Project Not Found (HTTP 404)')
+      }
+      if (fixture.failingProjects?.includes(path)) {
+        throw new Error('glab: 502 Bad Gateway (HTTP 502)')
+      }
+      return reply(
+        JSON.stringify({ id: 5, path_with_namespace: path, ssh_url_to_repo: remote(path) })
+      )
+    }
+    if (method === 'POST ' && endpoint.endsWith('/issues')) {
+      return reply(JSON.stringify({ iid: 44, web_url: 'https://gitlab.example.test/issues/44' }))
+    }
+    if (/\/issues(\?|\/42$)/.test(endpoint)) {
+      const issue = { iid: 42, title: 'Sample issue', state: 'opened' }
+      return reply(JSON.stringify(endpoint.endsWith('/42') ? issue : [issue]))
+    }
+    if (endpoint.includes('/merge_requests?')) {
+      return reply(JSON.stringify([{ iid: 43, title: 'Sample merge request', state: 'opened' }]))
+    }
+    return reply('[]')
+  })
+}
+
+it.each([
+  ['glab ssh_host config', { [apiHost]: sshHost, [otherApiHost]: '' }],
+  [
+    'GITLAB_SSH_HOST applied to every host',
+    { 'gitlab.com': sshHost, [apiHost]: sshHost, [otherApiHost]: sshHost }
+  ]
+])('lists and opens tasks from the verified API host (%s)', async (_, sshHosts) => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({ sshHosts, projects: { [apiHost]: ['demo/sample'] } })
+
+  const [issues, mergeRequests] = await Promise.all([
+    listIssues(repoPath),
+    listMergeRequests(repoPath)
+  ])
+  const details = await getWorkItemDetails(repoPath, 42, 'issue')
+
+  expect(issues.items.map(({ number }) => number)).toEqual([42])
+  expect(mergeRequests.items).toMatchObject([
+    { number: 43, projectRef: { host: apiHost, path: 'demo/sample' } }
+  ])
+  expect(details?.item).toMatchObject({ number: 42 })
+  expect(calls).toContain(`api projects/demo%2Fsample/issues @${apiHost}`)
+  expect(calls).toContain(`api projects/demo%2Fsample/merge_requests @${apiHost}`)
+  expect(calls).toContain(`api projects/demo%2Fsample/issues/42 @${apiHost}`)
+  expect(calls).toContain(`api projects/demo%2Fsample/issues/42/discussions @${apiHost}`)
+})
+
+it('writes issues to the verified API host when every host shares the SSH host', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+
+  const results = [
+    await createIssue(repoPath, 'Sample issue', 'Body'),
+    await addIssueComment(repoPath, 42, 'Comment'),
+    await updateIssue(repoPath, 42, { body: 'Edited' })
+  ]
+
+  expect(results.map(({ ok }) => ok)).toEqual([true, true, true])
+  expect(calls.filter((call) => !call.startsWith('project '))).toEqual([
+    `api POST projects/demo%2Fsample/issues @${apiHost}`,
+    `api POST projects/demo%2Fsample/issues/42/notes @${apiHost}`,
+    `api PUT projects/demo%2Fsample/issues/42 @${apiHost}`
+  ])
+})
+
+it('sends merge request review reads and writes to the verified API host', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+  const projectRef = { host: apiHost, path: 'demo/sample' }
+
+  const results = [
+    await addMRComment(repoPath, 43, 'Comment'),
+    await updateMR(repoPath, 43, { body: 'Edited' }),
+    await retryJob(repoPath, 7)
+  ]
+  await fetchMRReviewers(repoPath, projectRef, 43)
+  await fetchMRApprovalState(repoPath, projectRef, 43)
+  await fetchMRFiles(repoPath, projectRef, 43)
+  const source = await resolveReviewSourceProject({
+    repoPath,
+    target: projectRef,
+    urls: [remote('demo/sample')],
+    localGitOptions: {}
+  })
+
+  expect(results.map(({ ok }) => ok)).toEqual([true, true, true])
+  expect(source).toEqual({ project: projectRef, id: 5 })
+  expect(calls.filter((call) => !call.startsWith('project '))).toEqual([
+    `api POST projects/demo%2Fsample/merge_requests/43/notes @${apiHost}`,
+    `api PUT projects/demo%2Fsample/merge_requests/43 @${apiHost}`,
+    `api POST projects/demo%2Fsample/jobs/7/retry @${apiHost}`,
+    `api projects/demo%2Fsample/merge_requests/43/reviewers @${apiHost}`,
+    `api projects/demo%2Fsample/merge_requests/43/approvals @${apiHost}`,
+    `api projects/demo%2Fsample/merge_requests/43/approval_state @${apiHost}`,
+    `api projects/demo%2Fsample/merge_requests/43/diffs @${apiHost}`
+  ])
+})
+
+it('leaves a host without an ssh_host to cwd inference, which knows its port', async () => {
+  addRemote('origin', `http://${apiHost}:8080/demo/sample.git`)
+  mockGlab({ sshHosts: { [apiHost]: '' }, projects: {} })
+
+  const issues = await listIssues(repoPath)
+  const details = await getWorkItemDetails(repoPath, 42, 'issue')
+
+  expect(issues.error).toBeUndefined()
+  expect(issues.items.map(({ number }) => number)).toEqual([42])
+  expect(details?.item).toMatchObject({ number: 42 })
+  expect(calls).toContain('api projects/demo%2Fsample/issues @cwd')
+})
+
+it('confirms a mapped API host with a port once', async () => {
+  const portHost = `${apiHost}:8443`
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({ sshHosts: { [portHost]: sshHost }, projects: { [portHost]: ['demo/sample'] } })
+
+  const reads = [await listIssues(repoPath), await listIssues(repoPath)]
+
+  expect(reads.map(({ items }) => items.map(({ number }) => number))).toEqual([[42], [42]])
+  expect(calls).toEqual([
+    `project @${portHost}`,
+    `api projects/demo%2Fsample/issues @${portHost}`,
+    `api projects/demo%2Fsample/issues @${portHost}`
+  ])
+})
+
+it('confirms a WSL project once, although its repo has no git config signature', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({ sshHosts: { [apiHost]: sshHost }, projects: { [apiHost]: ['demo/sample'] } })
+  const knownHosts = await getGlabKnownHosts(null, { wslDistro: 'Ubuntu' })
+  const resolve = () => getProjectRef(repoPath, knownHosts, null, { wslDistro: 'Ubuntu' })
+
+  const refs = [await resolve(), await resolve(), await resolve()]
+
+  const projectRef = { host: apiHost, path: 'demo/sample' }
+  expect(refs).toEqual([projectRef, projectRef, projectRef])
+  expect(calls).toEqual([`project @${apiHost}`])
+})
+
+it.each([
+  ['every host', undefined],
+  ['only the default host', otherApiHost]
+])(
+  'uses a remote on a configured host directly, although another host has it as ssh_host (auth status prints %s)',
+  async (_, defaultHost) => {
+    addRemote('origin', `git@${apiHost}:demo/sample.git`)
+    mockGlab({
+      sshHosts: { [apiHost]: apiHost, [otherApiHost]: apiHost },
+      expiredHosts: [otherApiHost],
+      defaultHost,
+      projects: { [apiHost]: ['demo/sample'] },
+      unreachableHosts: [apiHost, otherApiHost]
+    })
+    const resolve = async () => getProjectRef(repoPath, await getGlabKnownHosts())
+
+    const refs = [await resolve(), await resolve(), await resolve()]
+
+    const projectRef = { host: apiHost, path: 'demo/sample' }
+    expect(refs).toEqual([projectRef, projectRef, projectRef])
+    expect(calls).toEqual([])
+  }
+)
+
+it('does not write to a verified host until every other mapped host has answered', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  addRemote('upstream', remote('demo/sample'))
+  addRemote('origin', remote('fork/sample'))
+  const fixture: GlabFixture = {
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+    projects: { [apiHost]: ['demo/sample', 'fork/sample'] },
+    unreachableHosts: [otherApiHost]
+  }
+  mockGlab(fixture)
+
+  expect((await createIssue(repoPath, 'Sample issue', 'Body')).ok).toBe(false)
+  expect(calls.filter((call) => call.includes('POST'))).toEqual([])
+
+  fixture.unreachableHosts = []
+  vi.setSystemTime(Date.now() + 15_000)
+  expect((await createIssue(repoPath, 'Sample issue', 'Body')).ok).toBe(true)
+  expect(calls.filter((call) => call.includes('POST'))).toEqual([
+    `api POST projects/demo%2Fsample/issues @${apiHost}`
+  ])
+})
+
+it('treats a mapping that two hosts verify as no match, keeping the cwd merge request fallback', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+    projects: { [apiHost]: ['demo/sample'], [otherApiHost]: ['demo/sample'] }
+  })
+
+  const [issues, mergeRequests] = await Promise.all([
+    listIssues(repoPath),
+    listMergeRequests(repoPath)
+  ])
+
+  expect(issues.error?.type).toBe('not_found')
+  expect(mergeRequests.error).toBeUndefined()
+  expect(calls.filter((call) => !call.startsWith('project '))).toEqual([
+    'api projects/:fullpath/merge_requests @cwd'
+  ])
+})
+
+it('falls back to origin when the upstream SSH project is not verified', async () => {
+  addRemote('upstream', remote('missing/sample'))
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({ sshHosts: { [apiHost]: sshHost }, projects: { [apiHost]: ['demo/sample'] } })
+
+  const issues = await listIssues(repoPath)
+
+  expect(issues.items.map(({ number }) => number)).toEqual([42])
+})
+
+it.each([undefined, 'upstream'] as const)(
+  'never writes to origin while the upstream SSH project cannot be confirmed (preference %s)',
+  async (preference) => {
+    addRemote('upstream', remote('team/sample'))
+    addRemote('origin', remote('fork/sample'))
+    mockGlab({
+      sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+      projects: { [apiHost]: ['team/sample', 'fork/sample'] },
+      failingProjects: ['team/sample']
+    })
+
+    const result = await createIssue(repoPath, 'Sample issue', 'Body', preference)
+
+    expect(result.ok).toBe(false)
+    expect(calls.filter((call) => call.includes('POST'))).toEqual([])
+  }
+)
+
+it('reports an unreachable mapped API host as a retryable read error', async () => {
+  addRemote('origin', remote('demo/sample'))
+  const fixture: GlabFixture = {
+    sshHosts: { [apiHost]: sshHost },
+    projects: { [apiHost]: ['demo/sample'] },
+    unreachableHosts: [apiHost]
+  }
+  mockGlab(fixture)
+
+  const [issues, mergeRequests] = await Promise.all([
+    listIssues(repoPath),
+    listMergeRequests(repoPath)
+  ])
+  expect(issues.error?.type).toBe('network_error')
+  expect(mergeRequests.error?.type).toBe('network_error')
+
+  fixture.unreachableHosts = []
+  expect((await listIssues(repoPath)).items.map(({ number }) => number)).toEqual([42])
+})
