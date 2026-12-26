@@ -12,7 +12,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { changePullRequestState, mergePullRequest, setPullRequestAutoMerge } from './merge-actions'
-import { markPullRequestReadyForReview } from './ready-for-review'
+import { changePullRequestDraftState } from './draft-state'
 import { submitPullRequestReview } from './submit-review'
 import type { GitHubPRReviewEvent } from '../../../../../shared/github/pull-requests/pr-review-submission'
 import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
@@ -21,11 +21,13 @@ import { appStoreActions } from '@/store/actions'
 export type PullRequestStateActions = {
   /** Close/reopen is possible here (not merged, and a repo or project routes the write). */
   canMutateState: boolean
-  /** Merge and ready-for-review need a registered repo or a runtime environment. */
+  /** Merge and draft/ready changes need a registered repo or a runtime environment. */
   canMergeWithRepoContext: boolean
   statePending: boolean
   mergePending: boolean
-  readyPending: boolean
+  draftStatePending: boolean
+  /** Draft and ready changes wait for any other state write, whose late reply would overwrite theirs. */
+  canChangeDraftState: boolean
   reviewPending: boolean
   verdictReady: boolean
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
@@ -33,6 +35,7 @@ export type PullRequestStateActions = {
   merge: (method: GitHubPRMergeMethod, mergeDisabled: boolean) => void
   setAutoMerge: (mergePresentation: GitHubPRMergeStatePresentation) => void
   markReady: () => void
+  convertToDraft: () => void
   /** Resolves true when GitHub accepted the review. */
   submitReview: (event: GitHubPRReviewEvent, body: string) => Promise<boolean>
 }
@@ -65,7 +68,7 @@ export function usePullRequestStateActions({
 }): PullRequestStateActions {
   const [statePending, setStatePending] = useState(false)
   const [mergePending, setMergePending] = useState(false)
-  const [readyPending, setReadyPending] = useState(false)
+  const [draftStatePending, setDraftStatePending] = useState(false)
   const [reviewPending, setReviewPending] = useState(false)
   const patchWorkItem = appStoreActions.patchWorkItem
   const patchProjectRowContent = appStoreActions.patchProjectRowContent
@@ -109,19 +112,41 @@ export function usePullRequestStateActions({
     ]
   )
 
+  const canChangeDraftState =
+    canMergeWithRepoContext && !draftStatePending && !statePending && !mergePending
+  const changeDraftState = (nextState: 'open' | 'draft'): void => {
+    if (!canChangeDraftState) {
+      return
+    }
+    void changePullRequestDraftState({
+      nextState,
+      item,
+      repoPath,
+      repoId,
+      sourceContext,
+      prRepo,
+      mergeTarget,
+      setDraftStatePending,
+      applyStatePatch,
+      announce,
+      onMutated
+    })
+  }
+
   return {
     canMutateState,
     canMergeWithRepoContext,
     statePending,
     mergePending,
-    readyPending,
+    draftStatePending,
+    canChangeDraftState,
     reviewPending,
     verdictReady,
     mergeMethods,
     changeState: (nextState) =>
       void changePullRequestState({
         canMutateState,
-        statePending,
+        statePending: statePending || draftStatePending,
         nextState,
         localState,
         item,
@@ -167,23 +192,8 @@ export function usePullRequestStateActions({
         setMergePending,
         onMutated
       }),
-    markReady: () => {
-      if (!canMergeWithRepoContext || readyPending) {
-        return
-      }
-      void markPullRequestReadyForReview({
-        item,
-        repoPath,
-        repoId,
-        sourceContext,
-        prRepo,
-        mergeTarget,
-        setReadyPending,
-        applyStatePatch,
-        announce,
-        onMutated
-      })
-    },
+    markReady: () => changeDraftState('open'),
+    convertToDraft: () => changeDraftState('draft'),
     submitReview: async (event, body) => {
       if (!canMergeWithRepoContext || reviewPending || (event !== 'COMMENT' && !verdictReady)) {
         return false
