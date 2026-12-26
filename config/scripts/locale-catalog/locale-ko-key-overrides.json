@@ -2136,7 +2136,7 @@
     "ko": "활성"
   },
   "auto.components.settings.accounts.search.b7c2cee442": {
-    "ko": "실험적"
+    "ko": "실험 기능"
   },
   "auto.components.settings.accounts.search.bdbd1e668e": {
     "ko": "Windows"
@@ -2721,7 +2721,7 @@
     "ko": "TUI"
   },
   "auto.components.settings.shortcuts.search.afda131738": {
-    "ko": "Orca 먼저"
+    "ko": "Orca 우선"
   },
   "auto.components.settings.shortcuts.search.ca6a0c2df7": {
     "ko": "단축키"
