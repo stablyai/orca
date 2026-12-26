@@ -53,8 +53,11 @@ async function refuseAgentStartedLater(
       isRemote: repoIsRemote(repo)
     })
   } catch (error) {
-    // A chat can still run Orca's own copy.
-    if (!(await readInstalledManagedAgents()).some((installed) => installed === agent)) {
+    // A failed lookup is the later start's to report; and a chat can still run Orca's own copy.
+    if (
+      error instanceof WslHostWindowsOnlyAgentError &&
+      !(await readInstalledManagedAgents()).some((installed) => installed === agent)
+    ) {
       rethrowWorktreeCreateAgentRefusal(error)
     }
   }
