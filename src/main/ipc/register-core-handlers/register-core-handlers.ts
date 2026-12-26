@@ -222,7 +222,7 @@ export async function registerCoreHandlers(
           }
         })
     )
-    registerLazyWorkspacePortHandlers(store)
+    registerLazyWorkspacePortHandlers(store, ipcMain)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
       runtime.beforeEditorSave(path)
     )

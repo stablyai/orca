@@ -13,6 +13,7 @@ import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-r
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
 import { installBackendWslReask } from './backend-wsl-reask'
@@ -99,6 +100,7 @@ export async function registerBackendIpcRows(
     }
   })
   registerBackendSkillsIpcHandlers(ipcOptions)
+  registerCleanup(registerBackendTerminalServiceIpcHandlers(ipcOptions))
   registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
