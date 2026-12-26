@@ -215,6 +215,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       throw new Error('Cannot verify chat limits')
     }
   }
+  batch.stayed = (id) => tabs.isUsageLimitChatOpen(store, id) && !!keyFor(id)
   batch.running = (keys) =>
     host.startingSessionIds().some((id) => keys.has(id)) ||
     [...keys.keys()].some(host.reads.agentRunning)

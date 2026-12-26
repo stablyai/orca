@@ -117,6 +117,8 @@ type Inspect = (starting?: boolean) => Promise<Row | undefined>
 export type Batch = {
   rows: Map<string, Inspect>
   running?: (keys: Map<string, string>) => boolean
+  /** Whether a session that did not move is still open on another account. */
+  stayed?: (id: string) => boolean
   prepare?: (id: string) => Promise<unknown> | undefined
   counts?: (keys: Map<string, string>) => Record<string, number>
   release?: () => void

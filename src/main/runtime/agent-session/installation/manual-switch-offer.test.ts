@@ -47,6 +47,32 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
   }
 })
 
+it('does not report a chat closed since the question as left behind', async () => {
+  const { select, list, answer, runtime, home } = await fixture()
+  try {
+    await select('other')
+    const offer = await list((await select(null)).manualSwitchId!)
+    assert(offer.action === 'offer')
+    await rig.store.setSessionTabVisibility(id, false)
+    expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
+    const status = {
+      provider: 'codex',
+      version: 1,
+      accountId: null,
+      statusId: offer.offerId
+    } as const
+    await vi.waitFor(async () =>
+      expect(await manualSwitch(runtime, 'desktop', status)).toEqual({
+        action: 'progress',
+        done: true,
+        skipped: {}
+      })
+    )
+  } finally {
+    rmSync(home, { force: true, recursive: true })
+  }
+})
+
 vi.mock('../../../macos-keychain/generic-password', async (original) => ({
   ...(await original<object>()),
   readKeychainPassword: async () => null

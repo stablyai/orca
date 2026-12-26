@@ -7,6 +7,7 @@ import * as accounts from '../../../providers/accounts/host-account-mutation-que
 import { manualAccountMovesEnabled } from '../launch/structured-agent-account-route'
 import { capturePick, type Batch, type Pick, type Provider } from './manual-switch-selection'
 import type { discoverChats } from './manual-switch-chats'
+import type { SessionMoveReply as Answer } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
 
 type Request = { provider: Provider; accountId: string | null; version: 1 } & (
@@ -14,10 +15,6 @@ type Request = { provider: Provider; accountId: string | null; version: 1 } & (
   | { offerId: string }
   | { statusId: string }
 )
-type Answer =
-  | Awaited<ReturnType<typeof inspect>>
-  | { action: 'admitted' }
-  | ReturnType<typeof progress>
 type Offer = { id: string; keys: Map<string, string>; running?: Batch['running'] }
 const lane = (p: Provider) =>
   p === 'claude'
@@ -97,6 +94,8 @@ async function execute(
   const { pick, slots, queue } = receipt
   await Promise.all(
     Array.from(batch.rows, async ([id, check]) => {
+      const checked = (reason?: Parameters<Tracking['checked']>[0]) =>
+        tracking.checked(batch.stayed?.(id) === false ? undefined : reason)
       try {
         await batch.prepare?.(id)
         let idleDeadline: number | undefined
@@ -111,7 +110,7 @@ async function execute(
               release()
               idleDeadline ??= Date.now() + 30_000
               if (!(await queue.waitForIdle(idleDeadline))) {
-                return tracking.checked('account-busy')
+                return checked('account-busy')
               }
               continue
             }
@@ -122,29 +121,29 @@ async function execute(
               retried = true
               release()
               if (row?.wait && !(await withTimeoutResult(row.wait(), 155_000)).ok) {
-                return tracking.checked('busy')
+                return checked('busy')
               }
               continue
             }
             if (!read.ok) {
-              return tracking.checked('read-failed')
+              return checked('read-failed')
             }
             if (!row || row.key !== keys.get(id)) {
               break
             }
             if (!row.run) {
-              return tracking.checked('busy')
+              return checked('busy')
             }
             const result = await row.run()
-            tracking.checked(moveFailure(result))
+            checked(moveFailure(result))
             return
           } finally {
             release()
           }
         }
-        tracking.checked('changed')
+        checked('changed')
       } catch {
-        tracking.checked(pick.signal.aborted ? 'changed' : 'failed')
+        checked(pick.signal.aborted ? 'changed' : 'failed')
       }
     })
   )

@@ -61,6 +61,8 @@ export const SelectClaudeAccountParams = lazyZodSchema(() =>
   SelectAccountParams.extend({
     // The web client moves running sessions in its own window; older hosts strip this.
     movesRunningSessions: z.literal(true).optional(),
+    // The client asks about running sessions itself; older hosts strip this and follow runningSessions.
+    asksToMove: z.literal(true).optional(),
     // The switching client's own choice for the host's running terminals; older hosts strip this.
     runningSessions: z.enum(['ask', 'restart', 'keep']).optional(),
     // Answers the Ask an earlier switch to this account left open; never switches accounts itself.

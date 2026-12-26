@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AgentSessionResumeClaims } from '../../session-lifecycle/projection/agent-session-resume-claims'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   PANE_KEY,
@@ -309,4 +310,21 @@ it.each([
   } finally {
     db.close()
   }
+})
+
+it('lets a terminal replace its own finished resume, never one another terminal may still write', () => {
+  const session = {
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 'conversation' }
+  } as const
+  const claims = new AgentSessionResumeClaims({ reported: () => false, watchExit: () => () => {} })
+  claims.claim(session, 'pane-a')!.bind('pty-a')
+  expect(claims.isHeld(session)).toBe(true)
+  expect(claims.claim(session, 'pane-b', undefined, true, 'pty-b')).toBeNull()
+  expect(claims.isHeld(session, 'pty-a')).toBe(false)
+  // A second start into the pane may still be running.
+  const overlapping = claims.claim(session, 'pane-a')!
+  expect(claims.claim(session, 'pane-a', undefined, true, 'pty-a')).toBeNull()
+  overlapping.bind('pty-a')
+  expect(claims.claim(session, 'pane-a', undefined, true, 'pty-a')).not.toBeNull()
 })

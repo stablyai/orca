@@ -89,7 +89,8 @@ export class PaneRestartAttempt {
       resumed,
       this.paneKey,
       undefined,
-      !!this.session.manualMove
+      !!this.session.manualMove,
+      this.session.manualMove ? this.pane.pty.ptyId : undefined
     )
     return this.claim !== null
   }

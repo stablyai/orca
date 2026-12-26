@@ -135,7 +135,7 @@ export class PaneRestartAdmission {
         ? 'saved_layout_differs'
         : this.restarting.has(paneStartKey(ref))
           ? 'restart_in_progress'
-          : this.host.resumeClaims.isHeld(resumed)
+          : this.host.resumeClaims.isHeld(resumed, pty.ptyId)
             ? 'resume_in_progress'
             : null
     }
