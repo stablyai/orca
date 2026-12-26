@@ -8,6 +8,7 @@ import {
 } from '../../../shared/settings/host-owned-settings'
 import {
   agyCooldownKey,
+  agyReadingShowsGroupRoom,
   agyReadingVetoesGroup,
   isAgyAccountCoolingDown,
   parseEligibleAgySwitchCut,
@@ -211,8 +212,13 @@ export function resolveAgySwitchCandidate(
       stored?.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
         ? stored
         : null
+    const coolingDown = isAgyAccountCoolingDown(cooldowns, account.id, group, now)
+    // Allow a fresh trusted reading with room across all matching windows to lift a stale
+    // persisted cooldown (e.g. an early quota reset whose scheduled reset timestamp did not move).
+    const recovered =
+      coolingDown && agyReadingShowsGroupRoom(freshReading, group, now, staleMs)
     if (
-      isAgyAccountCoolingDown(cooldowns, account.id, group, now) ||
+      (coolingDown && !recovered) ||
       agyReadingVetoesGroup(freshReading, group, now, staleMs)
     ) {
       flags.coolingDown = true

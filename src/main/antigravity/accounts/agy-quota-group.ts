@@ -66,6 +66,20 @@ export const agyCooldownKey = (accountId: string, group: AgyQuotaGroup): string 
   codec.encodeAccountCooldownKey('antigravity', { kind: 'managed', id: accountId }, `a.${group}`) ??
   `${accountId}:${group}`
 
+function matchesAgyBucketGroup(
+  bucket: NonNullable<ProviderRateLimits['buckets']>[number],
+  group: AgyQuotaGroup
+): boolean {
+  return (
+    group === 'all' ||
+    (bucket.id
+      ? bucket.id.startsWith(`${group}-`)
+      : group === 'gemini'
+        ? /^gemini\b/i.test(bucket.group ?? '')
+        : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
+  )
+}
+
 export function agyGroupSpentUntil(
   reading: ProviderRateLimits | null | undefined,
   group: AgyQuotaGroup,
@@ -84,14 +98,7 @@ export function agyGroupSpentUntil(
   }
   let until: number | undefined
   for (const bucket of reading.buckets) {
-    const matches =
-      group === 'all' ||
-      (bucket.id
-        ? bucket.id.startsWith(`${group}-`)
-        : group === 'gemini'
-          ? /^gemini\b/i.test(bucket.group ?? '')
-          : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
-    if (matches && bucket.usedPercent >= 100) {
+    if (matchesAgyBucketGroup(bucket, group) && bucket.usedPercent >= 100) {
       if (bucket.resetsAt === null) {
         return null
       }
@@ -101,6 +108,38 @@ export function agyGroupSpentUntil(
     }
   }
   return until
+}
+
+/** True only when a fresh, trusted reading covers `group` and every matching bucket has room. */
+export function agyReadingShowsGroupRoom(
+  reading: ProviderRateLimits | null | undefined,
+  group: AgyQuotaGroup,
+  now: number,
+  staleMs: number
+): boolean {
+  if (
+    !reading ||
+    reading.status !== 'ok' ||
+    reading.error !== null ||
+    reading.extraUsage?.enabled ||
+    !Number.isFinite(reading.updatedAt) ||
+    reading.updatedAt > now ||
+    now - reading.updatedAt > staleMs ||
+    !reading.buckets?.length
+  ) {
+    return false
+  }
+  let matched = false
+  for (const bucket of reading.buckets) {
+    if (!matchesAgyBucketGroup(bucket, group)) {
+      continue
+    }
+    matched = true
+    if (!Number.isFinite(bucket.usedPercent) || bucket.usedPercent >= 100) {
+      return false
+    }
+  }
+  return matched
 }
 
 export function agyCooldownUntil(
