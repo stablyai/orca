@@ -2,13 +2,13 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { RuntimeHostStatusOwner } from '../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import { runtimeHostConnectionStateForEntry } from '../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 
 const environments: KnownRuntimeEnvironment[] = []
-const getRuntimeEnvironmentStatusOwner = vi.fn(async (_userDataPath: string, selector: string) => {
+const makeStatusOwner = async (_userDataPath: string, selector: string) => {
   const environment = environments.find((candidate) => candidate.id === selector)!
   const owner = new RuntimeHostStatusOwner({
     environmentId: environment.id,
@@ -19,7 +19,8 @@ const getRuntimeEnvironmentStatusOwner = vi.fn(async (_userDataPath: string, sel
   })
   owner.dispose()
   return owner
-})
+}
+const getRuntimeEnvironmentStatusOwner = vi.fn(makeStatusOwner)
 
 vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
   listEnvironments: vi.fn(async () => environments)
@@ -38,8 +39,16 @@ vi.mock('../../ssh/connection/ssh-user-disconnect', () => ({
 }))
 
 describe('holdLaunchReconnectOptOuts', () => {
+  beforeEach(() => {
+    environments.length = 0
+    getRuntimeEnvironmentStatusOwner.mockReset()
+    getRuntimeEnvironmentStatusOwner.mockImplementation(makeStatusOwner)
+    vi.resetModules()
+  })
+
   afterEach(async () => {
     vi.clearAllMocks()
+    vi.restoreAllMocks()
   })
 
   it('publishes a disconnected status owner for an opted-out managed server', async () => {
@@ -72,6 +81,66 @@ describe('holdLaunchReconnectOptOuts', () => {
       expect(runtimeHostConnectionStateForEntry({ status: snapshot.status, snapshot })).toBe(
         'disconnected'
       )
+    } finally {
+      await removeTempDirs([userDataPath])
+    }
+  })
+
+  it('continues holding other opt-outs when one status lookup fails', async () => {
+    const userDataPath = mkdtempSync(join(tmpdir(), 'orca-launch-reconnect-'))
+    try {
+      environments.push(
+        {
+          id: 'broken-host',
+          name: 'Broken Host',
+          createdAt: 1,
+          updatedAt: 1,
+          endpoints: [],
+          preferredEndpointId: 'unused',
+          sshAccess: {
+            sshTargetId: 'target-1',
+            sshTargetGeneration: 1,
+            localPort: 41000,
+            remotePort: 6768
+          }
+        } as KnownRuntimeEnvironment,
+        {
+          id: 'healthy-host',
+          name: 'Healthy Host',
+          createdAt: 1,
+          updatedAt: 1,
+          endpoints: [],
+          preferredEndpointId: 'unused',
+          sshAccess: {
+            sshTargetId: 'target-2',
+            sshTargetGeneration: 1,
+            localPort: 41001,
+            remotePort: 6768
+          }
+        } as KnownRuntimeEnvironment
+      )
+      getRuntimeEnvironmentStatusOwner.mockRejectedValueOnce(new Error('lookup failed'))
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { holdLaunchReconnectOptOuts } = await import('./ssh-host-user-disconnect')
+
+      await expect(
+        holdLaunchReconnectOptOuts(
+          [
+            { id: 'target-1', label: 'Broken Host', reconnectOnLaunch: false },
+            { id: 'target-2', label: 'Healthy Host', reconnectOnLaunch: false }
+          ],
+          userDataPath
+        )
+      ).resolves.toBeUndefined()
+
+      expect(getRuntimeEnvironmentStatusOwner).toHaveBeenCalledWith(userDataPath, 'broken-host')
+      expect(getRuntimeEnvironmentStatusOwner).toHaveBeenCalledWith(userDataPath, 'healthy-host')
+      const owner = await getRuntimeEnvironmentStatusOwner.mock.results[1].value
+      const snapshot = owner.read()
+      expect(runtimeHostConnectionStateForEntry({ status: snapshot.status, snapshot })).toBe(
+        'disconnected'
+      )
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('broken-host'), expect.any(Error))
     } finally {
       await removeTempDirs([userDataPath])
     }

@@ -147,7 +147,14 @@ export async function holdLaunchReconnectOptOuts(
           `Reconnect on launch is off for ${target.label}. Connect to resume.`
         )
         // Keep a retired snapshot so renderers show Disconnected and its Connect action after launch.
-        await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
+        try {
+          await getRuntimeEnvironmentStatusOwner(userDataPath, environment.id)
+        } catch (error) {
+          console.warn(
+            `[runtime-environments] Could not retain launch opt-out status for ${environment.id}:`,
+            error
+          )
+        }
       }
     }
   })())
