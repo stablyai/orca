@@ -32,7 +32,13 @@ export type DeferredObservation = {
 // This client's renames still echoing back, by tab: only to hold back stale names in passes.
 export const localNameWriteByTabId = new Map<
   string,
-  { at: number; name: string; replacedNames: readonly string[] }
+  {
+    at: number
+    name: string
+    replacedNames: readonly string[]
+    /** The session running when it was renamed, if known. */
+    setFor?: string
+  }
 >()
 // A person's rename of a tab whose session was known but whose host was not: applied once, to that
 // session, when its host resolves; never moved to another session.
@@ -47,7 +53,13 @@ export const deferredByTabId = new Map<string, DeferredObservation>()
 // starting). Kept until the tab's session is known or the tab closes, however long that takes.
 export const renamedFromByTabId = new Map<string, string>()
 // What the last pass saw on each bound tab, so a pass can tell a rename made while bound.
-export const lastSeenByTabId = new Map<string, { key: string; name: string }>()
+export type SeenTabName = {
+  key: string
+  name: string
+  /** The session this name, or lack of one, was set for; it says nothing about any other. */
+  setFor: string
+}
+export const lastSeenByTabId = new Map<string, SeenTabName>()
 
 export function bindingOf(
   state: AppState,
@@ -74,15 +86,18 @@ export function tabIsOpen(state: AppState, tabId: string): boolean {
   return getTerminalTabOwnerWorktreeId(state.tabsByWorktree, tabId) !== null
 }
 
-/** Names a clear of `tabId` forgets: what it owns, plus its session's name left by a closed tab
- *  when the tab was showing that name (a resumed tab cleared before a pass adopted it). */
+/** Names a clear of `tabId` forgets: its session's, or all it owns while that is unknown. Also its
+ *  session's name left by a closed tab when the tab was showing that name (a resumed tab cleared
+ *  before a pass adopted it). */
 export function namesClearedBy(
   state: AppState,
   tabId: string,
   binding: Binding | null,
   shownNames: readonly string[]
 ): TerminalSessionNameForget[] {
-  const names = terminalSessionNamesOwnedBy(tabId)
+  const names = terminalSessionNamesOwnedBy(tabId).filter(
+    ({ key }) => !binding || key === binding.key
+  )
   if (binding) {
     const entry = getTerminalSessionNameEntry(binding.executionHostId, binding.providerSession.id)
     if (
@@ -98,7 +113,7 @@ export function namesClearedBy(
 }
 
 /** Replaces what the last pass saw; a map shared by reference, so it is refilled in place. */
-export function replaceLastSeen(next: ReadonlyMap<string, { key: string; name: string }>): void {
+export function replaceLastSeen(next: ReadonlyMap<string, SeenTabName>): void {
   lastSeenByTabId.clear()
   for (const [tabId, seen] of next) {
     lastSeenByTabId.set(tabId, seen)

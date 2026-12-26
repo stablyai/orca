@@ -17,6 +17,8 @@ import {
   hasTerminalSessionNames,
   normalizeTerminalSessionName,
   saveTerminalSessionName,
+  terminalSessionNameEntries,
+  terminalSessionNameKey,
   terminalSessionNamesOwnedBy
 } from './terminal-session-names'
 import {
@@ -29,7 +31,9 @@ import {
   pendingHostRenameByTabId,
   renamedFromByTabId,
   replaceLastSeen,
-  tabIsOpen
+  tabIsOpen,
+  type Binding,
+  type SeenTabName
 } from './terminal-session-name-state'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
@@ -83,7 +87,8 @@ function settleDeferredOfClosedTabs(
         title: deferred.name
       })
     } else {
-      forgetTerminalSessionNames(terminalSessionNamesOwnedBy(tabId))
+      const key = terminalSessionNameKey(deferred.executionHostId, deferred.sessionId)
+      forgetTerminalSessionNames([{ key, ownerTabId: tabId }])
     }
   }
 }
@@ -102,6 +107,40 @@ export function reconcileTerminalSessionNames(
 type TerminalSessionNamePassOptions = {
   onlyTabIds?: ReadonlySet<string>
   index?: AgentPaneConversationIndex<AiVaultAgent>
+}
+
+/** The session the tab's name, or lack of one, was set for. */
+function nameSetFor(tabId: string, binding: Binding, name: string): string {
+  const write = localNameWriteByTabId.get(tabId)
+  // Renamed here while no session was running: it is for the next one.
+  const forNextSession = renamedFromByTabId.has(tabId)
+  if (write?.name === name && (write.setFor || forNextSession)) {
+    return write.setFor ?? binding.key
+  }
+  const previous = lastSeenByTabId.get(tabId)
+  if (previous?.name === name) {
+    return previous.setFor
+  }
+  if (forNextSession) {
+    return binding.key
+  }
+  if (previous) {
+    // A new name seen together with a new session may belong to either, so it is not saved for this one.
+    return previous.key
+  }
+  // First look at this tab with a session (a restart, or an agent started in it again).
+  const entries = terminalSessionNameEntries()
+  const entry = entries.get(binding.key)
+  if (name && entry?.title === name) {
+    return binding.key
+  }
+  if (!name) {
+    return entry?.tabId === tabId ? '' : binding.key
+  }
+  const other = terminalSessionNamesOwnedBy(tabId).find(
+    ({ key }) => entries.get(key)?.title === name
+  )
+  return other?.key ?? binding.key
 }
 
 function reconcileNames(
@@ -159,7 +198,7 @@ function reconcileNames(
   } else {
     conversations = collectAgentPaneConversations(state, isAiVaultAgent)
   }
-  const seen = new Map<string, { key: string; name: string }>()
+  const seen = new Map<string, SeenTabName>()
   for (const conversation of conversations) {
     const tab = findLastTabWithId(state.tabsByWorktree, conversation.worktreeId, conversation.tabId)
     const binding = bindingOf(state, conversation)
@@ -173,13 +212,22 @@ function reconcileNames(
     const entry = getTerminalSessionNameEntry(binding.executionHostId, binding.providerSession.id)
     const name = normalizeTerminalSessionName(tab.customTitle)
     const previous = lastSeenByTabId.get(tab.id)
-    seen.set(tab.id, { key: binding.key, name })
+    const setFor = nameSetFor(tab.id, binding, name)
+    seen.set(tab.id, { key: binding.key, name, setFor })
     const owned = entry?.tabId === tab.id
     const write = localNameWriteByTabId.get(tab.id)
     if (write && write.name !== name) {
       // This client's rename has not echoed back yet, so the name showing may be stale or a change
       // made elsewhere; decide once the window ends, even if the tab closes first.
       const due = write.at + LOCAL_TAB_NAME_WRITE_GRACE_MS
+      result.recheckAt = Math.min(result.recheckAt ?? due, due)
+      if (previous && write.replacedNames.includes(name)) {
+        // Still the old name: keep the session it was seen with, so a switch meanwhile is not missed.
+        seen.set(tab.id, previous)
+      }
+      if (setFor !== binding.key) {
+        continue
+      }
       deferredByTabId.set(tab.id, {
         executionHostId: binding.executionHostId,
         sessionId: binding.providerSession.id,
@@ -188,7 +236,6 @@ function reconcileNames(
         replacedNames: write.replacedNames,
         due
       })
-      result.recheckAt = Math.min(result.recheckAt ?? due, due)
       continue
     }
     deferredByTabId.delete(tab.id)
@@ -213,6 +260,10 @@ function reconcileNames(
         tabId: tab.id,
         title: name
       })
+      seen.set(tab.id, { key: binding.key, name, setFor: binding.key })
+      continue
+    }
+    if (setFor !== binding.key) {
       continue
     }
     const renamedWhileBound =
