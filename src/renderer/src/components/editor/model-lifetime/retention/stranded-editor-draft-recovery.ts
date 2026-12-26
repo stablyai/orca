@@ -128,8 +128,8 @@ function draftWorkspaces(state: AppState, found?: RecoverableDrafts): string {
       if (!found || draft.dirtyDraftContent === undefined || isReopened(draft)) {
         continue
       }
-      // The tab of a missing workspace is about to close.
-      const ownTab = draft.workspaceMissing ? undefined : ownTabOfText(state, worktreeId, draft)
+      // Only a server keeps the text itself: a local tab can close before main lets go of the waiting copy.
+      const ownTab = draft.runtimeEnvironmentId && ownTabOfText(state, worktreeId, draft)
       if (ownTab) {
         found.openedIn.set(draft, ownTab.id)
         continue

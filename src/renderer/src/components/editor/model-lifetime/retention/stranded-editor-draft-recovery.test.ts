@@ -443,22 +443,6 @@ it.each([
   expect(openFiles.slice(1).map((file) => editorDrafts[file.id])).toEqual(['server'])
 })
 
-it('lets go of a local text that the tab of its file shows only once main holds that tab', async () => {
-  const text = { ...draft('typed'), worktreeId: 'here::/other' }
-  const nowInTab = { worktreeId: 'here::/other', filePath: '/old/a.ts', content: 'typed' }
-  const forgetRecoveredTexts = vi.fn(async () => [true])
-  Object.assign(window.api.session, { forgetRecoveredTexts })
-  useAppStore.setState({
-    openFiles: [{ ...text, id: 'tab', mode: 'edit', isDirty: true }],
-    editorDrafts: { tab: 'typed' },
-    strandedEditorDrafts: { 'here::/other': [text] }
-  })
-  recoverStrandedEditorDrafts()
-  await vi.waitFor(() => expect(useAppStore.getState().strandedEditorDrafts).toEqual({}))
-  expect(forgetRecoveredTexts).toHaveBeenCalledExactlyOnceWith([{ ...nowInTab, nowIn: nowInTab }])
-  expect(created).toEqual([])
-})
-
 it('opens a text once when its list is read again while it opens', async () => {
   const text = draft('typed')
   useAppStore.setState({ strandedEditorDrafts: { 'here::/other': [text] } })
