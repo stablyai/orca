@@ -25701,7 +25701,7 @@
         "cloud": "雲端",
         "localDescription": "處理這個工作區的檔案",
         "cloudDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 儲存庫的副本。回覆會分批送達。",
-        "cloudReadOnlyDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 存放庫的副本。可以讀取和回答，但不能修改檔案。",
+        "cloudTextOnlyDescription": "在 {{agent}} 的雲端執行，使用你 GitHub 存放庫的副本。可以修改該副本，但改動不會傳回來。",
         "moveFailed": "無法更改這個對話的執行位置，請再試一次。"
       }
     },

@@ -26874,7 +26874,7 @@
         "cloud": "Nuvem",
         "localDescription": "Trabalha com os arquivos deste workspace",
         "cloudDescription": "Executa na nuvem de {{agent}} em uma cópia do seu repositório do GitHub. As respostas chegam em blocos.",
-        "cloudReadOnlyDescription": "É executado na nuvem do {{agent}} com uma cópia do seu repositório do GitHub. Ele lê e responde, mas não pode alterar arquivos.",
+        "cloudTextOnlyDescription": "É executado na nuvem do {{agent}} com uma cópia do seu repositório do GitHub. Ele pode editar essa cópia, mas as alterações não voltam.",
         "moveFailed": "Não foi possível mudar onde este chat é executado. Tente novamente."
       }
     },

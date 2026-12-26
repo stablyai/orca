@@ -1,4 +1,5 @@
 import type { AgentType } from '../contracts/agent-status-types'
+import { CLOUD_CHAT_AGENTS, cloudChatProvider } from '../../agent-launch/cloud/cloud-chat-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-display-names'
 
 // Share agent names across desktop and mobile; the extra keys are status-only aliases outside the launch catalog.
@@ -7,8 +8,7 @@ const WELL_KNOWN_LABELS: Record<string, string> = {
   qodercli: 'Qoder CLI',
   qoderclicn: 'Qoder CLI China',
   dsb: 'DeepSeek Build',
-  'claude-cloud': 'Claude Cloud',
-  'codex-cloud': 'Codex Cloud'
+  ...Object.fromEntries(CLOUD_CHAT_AGENTS.map((agent) => [agent, cloudChatProvider(agent).label]))
 }
 
 export function formatAgentTypeLabel(

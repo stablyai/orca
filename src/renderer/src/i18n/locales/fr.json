@@ -25516,7 +25516,7 @@
         "cloud": "Cloud",
         "localDescription": "Travaille sur les fichiers de cet espace de travail",
         "cloudDescription": "S'exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Les réponses arrivent par blocs.",
-        "cloudReadOnlyDescription": "S’exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Il lit et répond, mais ne peut pas modifier de fichiers.",
+        "cloudTextOnlyDescription": "S’exécute dans le cloud de {{agent}} sur une copie de votre dépôt GitHub. Il peut modifier cette copie, mais ses modifications ne reviennent pas.",
         "moveFailed": "Impossible de changer l’endroit où s’exécute ce chat. Réessayez."
       }
     },

@@ -14,6 +14,7 @@ import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agen
 import { useHostStructuredAgent } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent'
 import {
   cloudChatAgentFor,
+  cloudChatProvider,
   isCloudChatAgent,
   launchSettingsAgent
 } from '../../../../../../../shared/agent-launch/cloud/cloud-chat-agent'
@@ -60,18 +61,17 @@ export function NativeChatRunLocationPicker({
       agent: cloudAgent,
       icon: Cloud,
       label: cloud,
-      description:
-        cloudAgent === 'claude-cloud'
-          ? t(
-              'components.native-chat.runLocation.cloudDescription',
-              "Runs in {{agent}}'s cloud on a copy of your GitHub repo. Replies arrive in batches.",
-              { agent: structuredAgentLabel(localAgent) }
-            )
-          : t(
-              'components.native-chat.runLocation.cloudReadOnlyDescription',
-              "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It reads and answers, but can't change files.",
-              { agent: structuredAgentLabel(localAgent) }
-            )
+      description: cloudChatProvider(cloudAgent).returnsChanges
+        ? t(
+            'components.native-chat.runLocation.cloudDescription',
+            "Runs in {{agent}}'s cloud on a copy of your GitHub repo. Replies arrive in batches.",
+            { agent: structuredAgentLabel(localAgent) }
+          )
+        : t(
+            'components.native-chat.runLocation.cloudTextOnlyDescription',
+            "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It can edit that copy, but its changes don't come back.",
+            { agent: structuredAgentLabel(localAgent) }
+          )
     }
   ]
   return (

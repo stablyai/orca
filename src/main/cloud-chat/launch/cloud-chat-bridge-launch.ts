@@ -30,6 +30,13 @@ function bridgeEntryPath(): string {
   ).replace(/app\.asar(?=[\\/])/, 'app.asar.unpacked')
 }
 
+/** What the host readies before the bridge starts. */
+const READY_HOST: Record<CloudChatAgent, (() => Promise<void>) | null> = {
+  // The bridge starts Claude's cloud sessions in a terminal of its own.
+  'claude-cloud': ensureNodePtySpawnHelperExecutableAsync,
+  'codex-cloud': null
+}
+
 /** Starts Orca's bridge in place of the vendor's CLI, which has no chat server for its cloud. */
 export function withCloudChatBridge(
   part: StructuredAgentLaunchPartResolver<AcpStructuredLaunch>,
@@ -39,10 +46,7 @@ export function withCloudChatBridge(
   return async (basis, identity) => {
     const resolved = await part(basis, identity)
     const { command, prefixArgs } = resolved.launch
-    if (agent === 'claude-cloud') {
-      // The bridge starts Claude's cloud sessions in a terminal of its own.
-      await ensureNodePtySpawnHelperExecutableAsync()
-    }
+    await READY_HOST[agent]?.()
     return {
       ...resolved,
       launch: {

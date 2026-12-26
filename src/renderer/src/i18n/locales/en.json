@@ -25766,7 +25766,7 @@
         "cloud": "Cloud",
         "localDescription": "Works on the files in this workspace",
         "cloudDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. Replies arrive in batches.",
-        "cloudReadOnlyDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It reads and answers, but can't change files.",
+        "cloudTextOnlyDescription": "Runs in {{agent}}'s cloud on a copy of your GitHub repo. It can edit that copy, but its changes don't come back.",
         "moveFailed": "Couldn't change where this chat runs. Try again."
       }
     },

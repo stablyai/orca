@@ -24566,7 +24566,7 @@
         "cloud": "クラウド",
         "localDescription": "このワークスペースのファイルで作業します",
         "cloudDescription": "GitHub リポジトリのコピーを使い、{{agent}} のクラウドで実行します。返信はまとめて届きます。",
-        "cloudReadOnlyDescription": "{{agent}} のクラウドで、GitHub リポジトリのコピーを使って実行します。読み取りと回答はできますが、ファイルは変更できません。",
+        "cloudTextOnlyDescription": "{{agent}} のクラウドで、GitHub リポジトリのコピーを使って実行します。そのコピーは編集できますが、変更内容は戻ってきません。",
         "moveFailed": "チャットの実行場所を変更できませんでした。もう一度お試しください。"
       }
     },
