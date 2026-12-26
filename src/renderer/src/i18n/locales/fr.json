@@ -27233,6 +27233,8 @@
     "title": "Agents",
     "total": "{{count}} au total",
     "close": "Fermer le tableau de bord",
+    "overWorkspace": "Par-dessus votre espace de travail",
+    "escClose": "Fermer",
     "settings": {
       "showIdle": "Afficher les agents inactifs",
       "showIdleCopy": "Inclure les agents restés silencieux pendant 30 minutes sans signaler leur achèvement. Masqués par défaut."

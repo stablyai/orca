@@ -26600,6 +26600,8 @@
       "previewUnavailable": "No hay vista previa disponible: abre el espacio de trabajo para ver este agente."
     },
     "close": "Cerrar panel",
+    "overWorkspace": "Sobre tu espacio de trabajo",
+    "escClose": "Cerrar",
     "settingsTooltip": "Configuración del tablero",
     "filters": {
       "remove": "Eliminar filtro {{label}}",
