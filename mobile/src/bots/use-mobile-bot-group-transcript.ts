@@ -82,7 +82,7 @@ const DEPARTURE_POLLS = 3
 function trackDepartures(
   previous: BotGroupTranscript,
   page: BotGroupTranscript,
-  loadedBotIds: ReadonlySet<string>,
+  listed: ReadonlySet<string> | undefined,
   departures: Map<string, number>
 ): boolean {
   const remaining = new Set(page.group.members.map((member) => member.botId))
@@ -91,7 +91,7 @@ function trackDepartures(
   }
   let found = false
   for (const { botId } of previous.group.members) {
-    if (loadedBotIds.has(botId) && !remaining.has(botId)) {
+    if (!remaining.has(botId) && (!listed || listed.has(botId))) {
       departures.set(botId, DEPARTURE_POLLS)
       found = true
     }
@@ -182,9 +182,19 @@ export function useMobileBotGroupTranscript(
         return
       }
       reading = true
-      const checkDepartures = !includeRoster && departures.size > 0
-      const fetchRoster = includeRoster || !rosterLoaded || checkDepartures
-      if (fetchRoster) {
+      const needRoster = includeRoster || !rosterLoaded
+      const checkDepartures = !needRoster && departures.size > 0
+      const fetchRoster = needRoster || checkDepartures
+      if (checkDepartures) {
+        // Charge failed polls too. A mandatory roster read still retries until it succeeds.
+        for (const [id, polls] of departures) {
+          if (polls === 1) {
+            departures.delete(id)
+          } else {
+            departures.set(id, polls - 1)
+          }
+        }
+      } else if (needRoster) {
         // Until this read lands, so one that fails is tried again by the next refresh.
         rosterLoaded = false
       }
@@ -199,18 +209,16 @@ export function useMobileBotGroupTranscript(
           }
           const pageJson = relayed ? JSON.stringify(page) : ''
           const changed = !relayed || pageJson !== lastPageJson
-          if (!relayed || fetchRoster || changed) {
+          if (!relayed || needRoster || changed) {
             apply({ kind: 'recent', page })
           }
           lastPageJson = pageJson
           if (botsRead?.kind === 'bots') {
             rosterLoaded = true
             loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
-            for (const [id, polls] of departures) {
-              if (!loadedBotIds.has(id) || (checkDepartures && polls === 1)) {
+            for (const id of departures.keys()) {
+              if (!loadedBotIds.has(id)) {
                 departures.delete(id)
-              } else if (checkDepartures) {
-                departures.set(id, polls - 1)
               }
             }
             setBots(botsRead.bots)
@@ -219,11 +227,12 @@ export function useMobileBotGroupTranscript(
             return
           }
           // A parallel roster read can finish before a deletion the transcript already reflects.
+          const listed = needRoster ? loadedBotIds : undefined
           const departed =
-            changed && previous && trackDepartures(previous, page, loadedBotIds, departures)
+            changed && previous && trackDepartures(previous, page, listed, departures)
           if (
             departed ||
-            (!fetchRoster && page.group.members.some((member) => !loadedBotIds.has(member.botId)))
+            (!needRoster && page.group.members.some((member) => !loadedBotIds.has(member.botId)))
           ) {
             pendingRead = true
             pendingRoster = true

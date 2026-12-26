@@ -46,7 +46,16 @@ export async function getSetupUpdatePathHostId(
   setupId: string,
   hostId: ExecutionHostId | undefined
 ): Promise<ExecutionHostId | undefined> {
-  if (hostId !== undefined || client.isRemote) {
+  return client.isRemote ? hostId : await readSetupHostId(client, setupId, hostId)
+}
+
+/** The host a setup belongs to: `hostId` when the caller named one, else the server's record. */
+export async function readSetupHostId(
+  client: HandlerContext['client'],
+  setupId: string,
+  hostId: ExecutionHostId | undefined
+): Promise<ExecutionHostId | undefined> {
+  if (hostId !== undefined) {
     return hostId
   }
   const { result } = await callProjectHostSetup<{ setups: ProjectHostSetup[] }>(
