@@ -14,7 +14,6 @@ import {
   assertActiveOrcadLive,
   OrcadActiveReadinessError
 } from '../../managed-server/activation/orcad-active-readiness'
-import { computeLocalOrcadBuildHash } from '../../managed-server/install/orcad-local-build-hash'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
@@ -111,7 +110,7 @@ export function wslOrcadActiveProbeCommand(context: WslContext, fullVersion: str
 
 export async function probeWslActiveOrcad(
   context: WslContext,
-  localOrcadDir: string,
+  buildHash: string,
   fullVersion: string,
   signal?: AbortSignal
 ): Promise<{ readiness: ServeReadiness; pid: number | null; launch: WslOrcadLaunchFacts }> {
@@ -127,7 +126,7 @@ export async function probeWslActiveOrcad(
     )
   }
   const [liveness = '', readiness = '', pid = ''] = sections
-  const expectation = { buildHash: computeLocalOrcadBuildHash(localOrcadDir), fullVersion }
+  const expectation = { buildHash, fullVersion }
   assertActiveOrcadLive(liveness, expectation)
   return {
     readiness: activeOrcadReadinessFromOutput(context.host, readiness, expectation),

@@ -130,7 +130,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     ).resolves.toMatchObject({ ok: true })
 
     // PaneStarter rejects stale start (or sees no matching live winner); the newer incarnation must NOT be killed.
-    await runtime
+    await runtime.parts.restoredPanes
       .ensureRestoredPaneStarted(
         { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: SPLIT_LEAF },
         { byLayoutCommand: true }
@@ -208,7 +208,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     })
 
     await expect(
-      runtime.ensureRestoredPaneStarted(
+      runtime.parts.restoredPanes.ensureRestoredPaneStarted(
         { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: SPLIT_LEAF },
         { byLayoutCommand: true }
       )

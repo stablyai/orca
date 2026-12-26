@@ -12,6 +12,7 @@ export const CODEX_VOICE_METHOD = defineStreamingMethod({
   name: 'agentSession.codexVoice',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: CodexVoiceParams,
   handler: async ({ sessionId, fence, sdp }, ctx, emit) => {
     const host = requireStructuredSessionHost(ctx, sessionId)

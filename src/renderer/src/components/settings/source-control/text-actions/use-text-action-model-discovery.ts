@@ -30,7 +30,8 @@ import type {
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 
 // One listing per host and agent at a time, however many cards open their picker.
-const pending = new Map<string, Promise<void>>()
+const pending = new Map<string, Promise<ReadonlySet<string>>>()
+const NO_HIDDEN_MODELS: ReadonlySet<string> = new Set()
 
 /** This machine is asked directly; a repository's or remote server's host is asked through one of its worktrees. */
 function discoveryContext(
@@ -92,13 +93,14 @@ function listTextModels(
   context: RuntimeGitContext,
   writeSourceControlAiSettings: (patch: SourceControlAiSettingsPatch) => Promise<void>,
   sourceOverride?: SourceControlAiSettings
-): Promise<void> {
+): Promise<ReadonlySet<string>> {
   return discoverRuntimeCommitMessageModels(context, agent)
-    .then((result) => {
+    .then(async (result) => {
       const settings = useAppStore.getState().settings
       if (!result.success || !result.models.length || (!sourceOverride && !settings)) {
-        return
+        return NO_HIDDEN_MODELS
       }
+      const hidden = new Set(result.models.filter((model) => model.hidden).map((model) => model.id))
       const source =
         sourceOverride ??
         normalizeSourceControlAiSettings(settings?.sourceControlAi, settings?.commitMessageAi)
@@ -114,13 +116,14 @@ function listTextModels(
         JSON.stringify(saved) === JSON.stringify(savedDiscoveredModels(result.models)) &&
         Date.now() - listedAt < LISTING_RENEW_MS
       ) {
-        return
+        return hidden
       }
-      return writeSourceControlAiSettings((current) =>
+      await writeSourceControlAiSettings((current) =>
         withDiscoveredModels(current, agent, result.models, hostKey)
       )
+      return hidden
     })
-    .catch(() => undefined)
+    .catch(() => NO_HIDDEN_MODELS)
 }
 
 /** Ask the card's host CLI for its text models when a picker opens; the saved list feeds the menu. */
@@ -130,8 +133,16 @@ export function useTextActionModelDiscovery(
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>,
   remoteEnvironmentId?: string,
   sourceOverride?: SourceControlAiSettings
-): { listing: TuiAgent | null; discover: (agent: TuiAgent) => void } {
+): {
+  listing: TuiAgent | null
+  hiddenOmpModelIds: ReadonlySet<string>
+  discover: (agent: TuiAgent) => void
+} {
   const [listing, setListing] = useState<TuiAgent | null>(null)
+  const [hiddenOmpModelIds, setHiddenOmpModelIds] = useState(NO_HIDDEN_MODELS)
+  // The listing reads this user's own OMP scope; a repository or another host can have a different one.
+  const usesOwnOmpScope =
+    hostKey === LOCAL_COMMIT_MESSAGE_HOST_KEY && !repoId && !remoteEnvironmentId
   const mounted = useRef(true)
   const sourceOverrideRef = useRef(sourceOverride)
   useLayoutEffect(() => {
@@ -172,13 +183,20 @@ export function useTextActionModelDiscovery(
         pending.set(key, run)
       }
       setListing(agent)
-      void run.then(() => {
+      void run.then((hidden) => {
         if (mounted.current) {
           setListing((current) => (current === agent ? null : current))
+          if (agent === 'omp' && usesOwnOmpScope) {
+            setHiddenOmpModelIds(hidden)
+          }
         }
       })
     },
-    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId]
+    [hostKey, repoId, writeSourceControlAiSettings, remoteEnvironmentId, usesOwnOmpScope]
   )
-  return { listing, discover }
+  return {
+    listing,
+    hiddenOmpModelIds: usesOwnOmpScope ? hiddenOmpModelIds : NO_HIDDEN_MODELS,
+    discover
+  }
 }

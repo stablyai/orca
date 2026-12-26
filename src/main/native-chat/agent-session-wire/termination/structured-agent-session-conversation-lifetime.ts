@@ -185,15 +185,21 @@ export function createStructuredAgentSessionConversationLifetime(
       getConversation: (sessionId) => deps().store.getConversation(sessionId),
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
     },
-    hasOpenDispatch: (id) => {
+    hasOpenDispatch: (id, pastDecidedRests) => {
       const record = deps().store.getConversation(id)
       return (
-        !!record && !!deps().hasOpenDispatch?.(record, sessions.get(id)?.lastProviderTurnCommit)
+        !!record &&
+        !!deps().hasOpenDispatch?.(
+          record,
+          sessions.get(id)?.lastProviderTurnCommit,
+          pastDecidedRests
+        )
       )
     },
     providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
     confirmIdle: (id, agentOnly) => confirmStructuredAgentSessionIdle(deps(), id, agentOnly),
-    awaitsSchedule: (id, now) => deps().adapter.awaitsSchedule?.(id, now) === true,
+    awaitsSchedule: (id, now, anyTime) =>
+      deps().adapter.awaitsSchedule?.(id, now, anyTime) === true,
     reconcileStaleChildWork: (id) => deps().adapter.reconcileStaleChildWork?.(id) ?? false,
     drainProviderEvidence: (sessionId) =>
       drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
