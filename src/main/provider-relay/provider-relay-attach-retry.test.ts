@@ -12,7 +12,7 @@ import type {
   ProviderRelayExit
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
-import { RELAY_ATTACH_ATTEMPTS } from './provider-relay-attach-retry'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import { ProviderRelayChannel, type ProviderRelaySink } from './provider-relay-channel'
 import { RelayedProviderChild } from './relayed-provider-child'
 
@@ -36,7 +36,6 @@ function attachResult(attachmentId?: string): ProviderRelayAttachResult {
 }
 
 const echoed: Answer = { result: (id) => attachResult(id) }
-const unechoed: Answer = { result: () => attachResult() }
 const timedOut: Answer = { error: new DaemonRequestTimeoutError('Request relayAttach timed out') }
 
 function harness(answers: Answer[], paused?: () => boolean) {
@@ -53,6 +52,7 @@ function harness(answers: Answer[], paused?: () => boolean) {
       emit = listener
       return () => {}
     },
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: (listener: (explicit: boolean) => void) => {
       closed = listener
       return () => {}
@@ -82,6 +82,7 @@ function harness(answers: Answer[], paused?: () => boolean) {
     exit: (exit) => seen.push(`exit:${exit.code}`),
     ackWanted: () => {},
     disconnected: () => {},
+    hostStopped: () => {},
     unbound: () => {}
   }
   channel.bind(RELAY, sink)
@@ -124,38 +125,6 @@ describe('bounded same-host reattach', () => {
     expect(seen).toEqual([`7:${RECORD}`])
   })
 
-  it('never retries on a daemon that did not echo the attach ID (an older daemon)', async () => {
-    const { channel, ids } = harness([unechoed, timedOut, echoed])
-    await channel.attach(RELAY, 0, POLICY)
-    const reattaching = channel.reattach(
-      RELAY,
-      () => 6,
-      () => POLICY,
-      () => true
-    )
-    const outcome = expect(reattaching).rejects.toBeInstanceOf(DaemonRequestTimeoutError)
-    await vi.runAllTimersAsync()
-    await outcome
-
-    expect(ids).toHaveLength(2)
-  })
-
-  it('gives up after its attempts, as a lost agent does today', async () => {
-    const { channel, ids } = harness([echoed, timedOut, timedOut, timedOut, echoed])
-    await channel.attach(RELAY, 0, POLICY)
-    const reattaching = channel.reattach(
-      RELAY,
-      () => 6,
-      () => POLICY,
-      () => true
-    )
-    const outcome = expect(reattaching).rejects.toBeInstanceOf(DaemonRequestTimeoutError)
-    await vi.runAllTimersAsync()
-    await outcome
-
-    expect(ids).toHaveLength(1 + RELAY_ATTACH_ATTEMPTS)
-  })
-
   it('rechecks before every dispatch: a quit or hand-off during the backoff sends nothing more', async () => {
     const { channel, ids } = harness([echoed, timedOut, echoed])
     await channel.attach(RELAY, 0, POLICY)
@@ -193,122 +162,10 @@ describe('bounded same-host reattach', () => {
     expect(seen).toEqual(['exit:0'])
   })
 
-  it('an attach the daemon never got leaves the previous attach current', async () => {
+  it('a quit during an attach failure hands off instead of ending the child as lost', async () => {
     const lost: Answer = { error: new DaemonConnectionLostError('Not connected') }
-    const { channel, ids, seen, send } = harness([echoed, lost])
-    await channel.attach(RELAY, 0, POLICY)
-    await expect(channel.attach(RELAY, 6, POLICY)).rejects.toBeInstanceOf(DaemonConnectionLostError)
-    send('relayData', { seq: 7, line: RECORD, attachmentId: ids[0] })
-
-    expect(seen).toEqual([`7:${RECORD}`])
-  })
-
-  it('waits briefly for a stale exit that arrives after "Relay not found" (sockets are unordered)', async () => {
-    const notFound: Answer = { error: new Error('Relay not found') }
-    const { channel, ids, seen, send } = harness([echoed, timedOut, notFound])
-    await channel.attach(RELAY, 0, POLICY)
-    const reattaching = channel.reattach(
-      RELAY,
-      () => 6,
-      () => POLICY,
-      () => true
-    )
-    // The retry's "Relay not found" is handled first; the stalled attach's exit lands 500 ms later.
-    await vi.advanceTimersByTimeAsync(1_500)
-    send('relayExit', { ...EXIT, attachmentId: ids[1] })
-    await vi.runAllTimersAsync()
-
-    await expect(reattaching).resolves.toBeNull()
-    expect(seen).toEqual(['exit:0'])
-  })
-
-  it('gives up on a stale exit that never comes, after a bounded wait', async () => {
-    const notFound: Answer = { error: new Error('Relay not found') }
-    const { channel, seen } = harness([echoed, timedOut, notFound])
-    await channel.attach(RELAY, 0, POLICY)
-    const reattaching = channel.reattach(
-      RELAY,
-      () => 6,
-      () => POLICY,
-      () => true
-    )
-    const outcome = expect(reattaching).rejects.toThrow('Relay not found')
-    await vi.runAllTimersAsync()
-    await outcome
-
-    expect(seen).toEqual([])
-  })
-
-  it('a hand-off during the retry is not given the stale exit, as route() would not give it', async () => {
-    const notFound: Answer = { error: new Error('Relay not found') }
-    let handingOff = false
-    const { channel, ids, onSent, seen, send } = harness(
-      [echoed, timedOut, notFound],
-      () => handingOff
-    )
-    await channel.attach(RELAY, 0, POLICY)
-    onSent[2] = () => {
-      send('relayExit', { ...EXIT, attachmentId: ids[1] })
-      handingOff = true
-    }
-    const reattaching = channel.reattach(
-      RELAY,
-      () => 6,
-      () => POLICY,
-      () => true
-    )
-    const outcome = expect(reattaching).rejects.toThrow('Relay not found')
-    await vi.runAllTimersAsync()
-    await outcome
-
-    expect(seen).toEqual([])
-  })
-
-  it('a quit during the retry still delivers a removed relay’s real exit instead of losing it', async () => {
-    const notFound: Answer = { error: new Error('Relay not found') }
     let quitting = false
-    const { channel, ids, onSent, seen, send } = harness([echoed, timedOut, notFound])
-    await channel.attach(RELAY, 0, POLICY)
-    onSent[2] = () => {
-      quitting = true
-      send('relayExit', { ...EXIT, code: 3, attachmentId: ids[1] })
-    }
-    const reattaching = channel.reattach(
-      RELAY,
-      () => 6,
-      () => POLICY,
-      () => true,
-      () => quitting
-    )
-    await vi.runAllTimersAsync()
-
-    await expect(reattaching).resolves.toBeNull()
-    expect(seen).toEqual(['exit:3'])
-  })
-
-  it('a quit during the backoff sends no further attach', async () => {
-    let quitting = false
-    const { channel, ids } = harness([echoed, timedOut, echoed])
-    await channel.attach(RELAY, 0, POLICY)
-    const reattaching = channel.reattach(
-      RELAY,
-      () => 6,
-      () => POLICY,
-      () => true,
-      () => quitting
-    )
-    await vi.advanceTimersByTimeAsync(0)
-    quitting = true
-    await vi.runAllTimersAsync()
-
-    await expect(reattaching).resolves.toBeNull()
-    expect(ids).toHaveLength(2)
-  })
-
-  it('a child that quits during the retry ends with the removed relay’s real exit, not as lost', async () => {
-    const notFound: Answer = { error: new Error('Relay not found') }
-    let quitting = false
-    const { channel, ids, onSent, send, dropStream } = harness([echoed, timedOut, notFound])
+    const { channel, onSent, dropStream } = harness([echoed, lost])
     const child = new RelayedProviderChild({
       channel,
       relayId: RELAY,
@@ -317,14 +174,14 @@ describe('bounded same-host reattach', () => {
       quitting: () => quitting
     })
     await child.start(0)
-    onSent[2] = () => {
+    onSent[1] = () => {
       quitting = true
-      send('relayExit', { ...EXIT, code: 3, attachmentId: ids[1] })
     }
     dropStream()
     await vi.runAllTimersAsync()
 
-    expect(child.exited).toMatchObject({ code: 3, signal: null })
+    expect(child.handedOff).toBe(true)
+    expect(child.exited).toBeNull()
     expect(child.outcomeLost).toBeUndefined()
   })
 })

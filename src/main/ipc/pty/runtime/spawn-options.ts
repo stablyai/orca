@@ -8,10 +8,11 @@ import {
   beginPtySpawnForWorktree
 } from '../host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
-import { assemblePtySpawnLaunchOptions, seedPtySpawnSize } from '../spawn/spawn-options-assembly'
+import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
+import { seedPtySpawnSize } from '../spawn/spawn-size-seed'
 import { assemblePtySpawnEnvDeletions } from '../spawn/spawn-env-deletions'
 import { isRuntimeWslBackgroundStart, type RuntimePtySpawnState } from './spawn-state'
-import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/native-account-launch'
+import { prepareAntigravityAccountForSpawnOptions } from '../../../antigravity/accounts/native-account-launch'
 
 export async function buildRuntimePtySpawnOptions(
   ctx: RuntimePtySpawnState
@@ -81,9 +82,10 @@ export async function buildRuntimePtySpawnOptions(
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  ctx.applyTeamRules = launch.applyTeamRules
   ctx.env = launch.env
   if (launch.env) {
-    ctx.deps.runtime?.shareClaudeAgentTeamsLeadMcpEnv(launch.env)
+    ctx.deps.runtime?.claudeTeamLeads.shareLeadMcpEnv(launch.env)
   }
   ctx.launchCommand = launch.launchCommand
   ctx.terminalMcp = launch.terminalMcp
@@ -137,6 +139,9 @@ export async function buildRuntimePtySpawnOptions(
   }
   if (!ctx.preAdoptedStablePane && args.agentSessionCreateOperationId) {
     ctx.spawnOptions.agentSessionCreateOperationId = args.agentSessionCreateOperationId
+  }
+  if (!ctx.preAdoptedStablePane && args.historySeed) {
+    ctx.spawnOptions.historySeed = args.historySeed
   }
   if (args.signal) {
     ctx.spawnOptions.signal = args.signal

@@ -10,11 +10,11 @@ import {
   getRuntimeTargetForFileOwner,
   requireRuntimeTargetForFileOwner
 } from '@/lib/files/access/file-owner-runtime-target'
-import { canAutoSaveOpenFile } from '../autosave/editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
-import { getRecentSelfWrite } from './editor-self-write-registry'
+import { getRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 
 type AppStoreApi = Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
@@ -127,7 +127,8 @@ export function attachRestoredTabConflictScan(store: AppStoreApi): () => void {
         worktreeId: file.worktreeId,
         connectionId: getFileConnectionId(file),
         expectedExternalSshTargetId: file.externalSshTargetId,
-        access: editorTabFileAccess(state, file)
+        access: editorTabFileAccess(state, file),
+        notebookLimit: true
       })
       attemptsByFileId.delete(file.id)
       const liveFile = disposed ? null : unchangedSinceRead(file)

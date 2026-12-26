@@ -7,7 +7,10 @@ import {
   dedupeCodexRolloutFileAliases,
   groupCodexRolloutCopyAliases
 } from '../scanners/codex/codex-session-root-dedup'
-import { antigravityHistoryPathForBrainDir } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  antigravityHistoryPathForBrainDir,
+  antigravityHistoryPathFromTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
 import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { codexHomeForSessionsDir } from '../scanners/codex/session-scanner-codex-paths'
 import { DEFAULT_CODEX_HOME_DIR } from './session-scanner-agent-sources'
@@ -31,7 +34,7 @@ export function discoveryFileCandidates(
           options.defaultCodexHomeDir ?? DEFAULT_CODEX_HOME_DIR
         )
       : null
-  const antigravityHistoryPath =
+  const fallbackAntigravityHistoryPath =
     discovery.agent === 'antigravity' && !discovery.orcaJournal
       ? antigravityHistoryPathForBrainDir(discovery.rootDir)
       : undefined
@@ -39,9 +42,15 @@ export function discoveryFileCandidates(
     agent: discovery.agent,
     file,
     codexHome,
-    antigravityHistoryPath,
+    antigravityHistoryPath:
+      discovery.agent === 'antigravity' && !discovery.orcaJournal
+        ? (antigravityHistoryPathFromTranscriptPath(file.path) ?? fallbackAntigravityHistoryPath)
+        : undefined,
     ...(discovery.orcaJournal && options.folderWorkspacePathsById
       ? { folderWorkspacePathsById: options.folderWorkspacePathsById }
+      : {}),
+    ...(discovery.orcaJournal && options.taskFolderRootsByWorkspaceId
+      ? { taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId }
       : {})
   }))
 }

@@ -1,5 +1,5 @@
 /** The state of one Claude terminal worker's waiting permission prompt, and what the holds need. */
-import type { ClaudePermissionHookChannel } from '../../../../agent-hooks/server/claude-permission-hook-hold'
+import type { ClaudePermissionHookChannel } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { claudeTookHookAnswer, type ClaudeToolRecord } from './claude-tool-result-close'
@@ -11,6 +11,7 @@ import {
 } from '../turn-stops/worker-turn-stop-report'
 import {
   closedApproval,
+  type WorkerApprovalAnswerDecision,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
@@ -133,6 +134,23 @@ export type TerminalWorkerApprovalAnswer =
         | 'approval_requires_person'
       message: string
     }
+
+export function terminalOptionMissing(
+  approvalId: string,
+  decision: WorkerApprovalAnswerDecision
+): TerminalWorkerApprovalAnswer {
+  const what =
+    decision === 'deny'
+      ? 'refuse just this request'
+      : decision === 'allowForSession'
+        ? 'allow it for this session'
+        : 'allow just this request'
+  return {
+    ok: false,
+    code: 'approval_option_missing',
+    message: `Approval ${approvalId} offers no way to ${what}. A person must answer it in the worker's terminal.`
+  }
+}
 
 /** The approval as its escalation and closing message carry it. */
 export function holdPayload(

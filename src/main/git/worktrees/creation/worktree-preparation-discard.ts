@@ -31,6 +31,7 @@ import {
 } from './worktree-preparation-lock'
 import { restoreMissingGitlink } from './worktree-preparation-gitlink'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
+import { unlinkPreparationOwnershipMarker } from './worktree-preparation-ownership-marker'
 import { gitCleanupOptions } from './worktree-preparation-cleanup-options'
 import { preparationPathAbsent } from './worktree-preparation-path-state'
 import { runUnderWorktreeDeleteLimit } from '../removal/worktree-delete-limit'
@@ -192,10 +193,8 @@ export async function performDiscardPreparedWorktree(
     }
   }
   try {
-    // Deleting a full checkout can take minutes: queue it with worktree deletes, outside general
-    // admission, under the budget the checkout was written with. Ownership is verified inside the
-    // slot, right before the removal, because the checkout can change hands while it is queued.
-    const removal = await runUnderWorktreeDeleteLimit(async () => {
+    return await runUnderWorktreeDeleteLimit(async () => {
+      // Verified inside the slot: the checkout can change hands while its removal is queued.
       let gitDir: string | null = null
       if (expectedLockReason !== undefined) {
         gitDir = await verifyDiscardPreparationOwner(
@@ -206,11 +205,12 @@ export async function performDiscardPreparedWorktree(
           originalLockPath
         )
         if (gitDir === null) {
-          return { outcome: 'removed' as const }
+          await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
+          return 'removed'
         }
       }
       if (cleanupGitOptions.canStart?.() === false) {
-        return { outcome: 'skipped' as const }
+        return 'skipped'
       }
       await gitExecFileAsync(
         [
@@ -226,19 +226,16 @@ export async function performDiscardPreparedWorktree(
           admissionExempt: true
         }
       )
-      return { gitDir }
+      await Promise.allSettled(writers)
+      if (
+        !(await preparationPathAbsent(worktreePath, options)) ||
+        (gitDir && !(await preparationPathAbsent(gitDir)))
+      ) {
+        throw new Error('The prepared checkout or its registration remains after removal.')
+      }
+      await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
+      return 'removed'
     })
-    if (removal.outcome) {
-      return removal.outcome
-    }
-    await Promise.allSettled(writers)
-    if (
-      !(await preparationPathAbsent(worktreePath, options)) ||
-      (removal.gitDir && !(await preparationPathAbsent(removal.gitDir)))
-    ) {
-      throw new Error('The prepared checkout or its registration remains after removal.')
-    }
-    return 'removed'
   } finally {
     invalidateWslLinkedWorktreeGitRouting(worktreePath)
   }

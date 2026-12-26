@@ -8,12 +8,12 @@ import {
   RuntimeAgentOrchestrationProjection,
   type RuntimeAgentOrchestrationDependencies
 } from '../orchestration/crew/runtime-agent-orchestration-projection'
-import type { RuntimeConstructionServices } from './runtime-construction-services'
+import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { AgentSenderPrincipal } from '../agent-senders/agent-sender-principals'
 
 type SenderHost = Pick<
-  RuntimeConstructionServices,
+  RuntimeOrchestration,
   'getExistingOrchestrationDb' | 'resolveOrchestrationWorkerServer'
 >
 
@@ -27,6 +27,16 @@ export function createRuntimeAgentProjections(
   // Pairings change only by registry writes; resolving reads several files, so not per Dispatch change.
   const principals = new Map<string, AgentSenderPrincipal | undefined>()
   let pairing = environmentStoreWriteCount()
+  const readPeerFingerprint = (): string | undefined => {
+    const key = peerKey()
+    if (!key) {
+      return undefined
+    }
+    if (fingerprint?.key !== key) {
+      fingerprint = { key, value: fingerprintOrchestrationPeer(key) }
+    }
+    return fingerprint.value
+  }
   const senders = new RuntimeAgentSenderAssociations({
     ...dependencies,
     getDb: () => {
@@ -44,16 +54,7 @@ export function createRuntimeAgentProjections(
       }
     },
     // Every sender refresh reads it; hash only when the key changes.
-    peerFingerprint: () => {
-      const key = peerKey()
-      if (!key) {
-        return undefined
-      }
-      if (fingerprint?.key !== key) {
-        fingerprint = { key, value: fingerprintOrchestrationPeer(key) }
-      }
-      return fingerprint.value
-    },
+    peerFingerprint: readPeerFingerprint,
     pairingGeneration: environmentStoreWriteCount,
     principal: async (environmentId) => {
       if (pairing !== environmentStoreWriteCount()) {
@@ -79,6 +80,7 @@ export function createRuntimeAgentProjections(
       readInputs: createOrchestrationReplyInputs(dependencies)
     }),
     senders,
+    readPeerFingerprint,
     /** The RPC server owns the pairing key clients authenticate this host by. */
     setPeerKey: (read: () => string | null) => {
       peerKey = read

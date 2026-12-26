@@ -36,6 +36,7 @@ export abstract class WorktreePreparationDisposal {
     disposed: () => void
   }
 
+  abstract readonly isClaimed: boolean
   abstract physicalSettlement(): Promise<void>
 
   async waitForPhysicalSettlement(onAbandon?: () => void): Promise<boolean> {
@@ -172,6 +173,18 @@ export abstract class WorktreePreparationDisposal {
           void this.discard()
         }
       })
+    } else if (
+      result.status === 'failed' &&
+      this.disposalOwner &&
+      !this.isClaimed &&
+      this.attempts === 1
+    ) {
+      // A transient lock may clear without another create. Keep the last retry for the next host scan.
+      setTimeout(() => {
+        if (this.current() && this.needsDiscardRetry && this.attempts === 1) {
+          void this.discard()
+        }
+      }, 1_000).unref()
     }
   }
 

@@ -1,6 +1,6 @@
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { applyStructuredCodexWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
+import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import type { AgentCliMinimumVersionPolicy } from '../../../agent-launch/preflight/agent-cli-minimum-version'
 import type { StructuredAgentCliConversations } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import type {
@@ -52,6 +52,7 @@ export type StructuredAgentAccountHomeRequest = {
    *  `identity` is a read that names the selected account before its folder exists. `catalog`
    *  is a read of the account a new chat would launch on, so its models match that chat's. */
   purpose: 'launch' | 'read' | 'identity' | 'catalog'
+  accountFence?: AgentSessionAccountHome
   /** The launch's workspace directory on this host; a read has none. */
   workspacePath: (() => Promise<string>) | null
   /** The permission mode a new chat starts in, when it names one. */
@@ -64,11 +65,6 @@ export type StructuredAgentAccountHomeServices = {
   /** Codex's home for a launch, prepared for it; and the same answer with no side effects. */
   prepareCodexLaunchHome: StructuredCodexAccountHomeDeps['resolveLaunchHome']
   readCodexLaunchHome: StructuredCodexAccountHomeDeps['resolveLaunchHome']
-  workspaceTrustSettings: () => Parameters<typeof applyStructuredCodexWorkspaceTrust>[0]['settings']
-  /** The launching repo's pre-trust decision; undefined outside a repo or before one is made. */
-  workspaceTrustRepoDecision: (
-    location: AgentSessionExecutionLocation | null
-  ) => Parameters<typeof applyStructuredCodexWorkspaceTrust>[0]['repoDecision']
   /** Orca's data folder on this host, where an agent's chats may keep an account of their own. */
   stateDirectory: string
   /** The environment a chat start of `agent` on this host would launch from. */
@@ -77,7 +73,7 @@ export type StructuredAgentAccountHomeServices = {
   launchArgs: (agent: string) => readonly string[]
   /** This host's saved settings, read per launch. */
   hostSettings: () => AcpHostBackendSettings
-}
+} & StructuredChatWorkspaceTrust
 
 /** What a catalog probe is built from: the same runtime resolvers its sessions launch through. */
 export type StructuredAgentModelCatalogDeps = Pick<
@@ -155,7 +151,7 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
   ) => Promise<AgentSessionAccountHome>
   /** Whether a start of an existing chat launches under the account `resolveAccountHome` picks now
    *  rather than the one its record pins; absent keeps the record's. */
-  launchFollowsSelection?: () => boolean
+  launchFollowsSelection?: (launchEnv: Record<string, string>) => boolean | Promise<boolean>
   /** A chat with no conversation yet follows the selection: its launch, model list and sign-in
    *  verdict use the account `resolveAccountHome` picks now. */
   followsSelectionBeforeFirstTurn?: true

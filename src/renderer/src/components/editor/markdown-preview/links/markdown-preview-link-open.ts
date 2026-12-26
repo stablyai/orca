@@ -8,8 +8,9 @@ import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-rou
 import {
   resolveRemoteMarkdownFileLink,
   showRemoteMarkdownFileResolutionError
-} from '../../markdown/link-routing/markdown-remote-file-link'
+} from '@/lib/editor/markdown/link-routing/markdown-remote-file-link'
 import { findMarkdownPreviewOpenedEditFileId } from './markdown-preview-source-routing'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import type { MarkdownPreviewLinkContext } from './markdown-preview-link-actions'
 
 export type PreviewResolvedFileTarget = {
@@ -48,37 +49,52 @@ export function openResolvedMarkdownPreviewTarget(
   }
 
   if (lineTarget) {
-    openFile({
-      filePath: target.targetAbsolutePath,
-      relativePath: target.targetRelativePath,
-      worktreeId: target.targetWorktreeId,
-      runtimeEnvironmentId: target.targetRuntimeEnvironmentId,
-      language,
-      mode: 'edit',
-      ...authorityFields
-    })
-    const openedState = useAppStore.getState()
-    const targetFileId = findMarkdownPreviewOpenedEditFileId(
-      openedState.openFiles,
-      openedState.activeFileIdByWorktree,
-      { filePath: target.targetAbsolutePath, worktreeId: target.targetWorktreeId }
+    const opened = openFile(
+      {
+        filePath: target.targetAbsolutePath,
+        relativePath: target.targetRelativePath,
+        worktreeId: target.targetWorktreeId,
+        runtimeEnvironmentId: target.targetRuntimeEnvironmentId,
+        language,
+        mode: 'edit',
+        ...authorityFields
+      },
+      { requireSelectionForResult: true }
     )
-    if (language === 'markdown') {
-      setMarkdownViewMode(targetFileId, 'source')
-    }
-    // Why: wait for the tab, then keep its reveal alive after Preview teardown unless a newer click took over.
-    afterPendingEntityTabs(target.targetWorktreeId, targetFileId, () => {
-      if (isCurrent && !isCurrent()) {
+    const finishReveal = (targetFileId: string | undefined): void => {
+      if (!targetFileId || (isCurrent && !isCurrent())) {
         return
       }
-      scheduleEditorLineReveal(
-        useAppStore.getState,
-        target.targetAbsolutePath,
-        lineTarget.line,
-        lineTarget.column,
-        targetFileId
+      if (lineRevealNeedsSourceView(target.targetAbsolutePath, language)) {
+        setMarkdownViewMode(targetFileId, 'source')
+      }
+      // Why: wait for the tab, then keep its reveal alive after Preview teardown unless a newer click took over.
+      afterPendingEntityTabs(target.targetWorktreeId, targetFileId, () => {
+        if (isCurrent && !isCurrent()) {
+          return
+        }
+        scheduleEditorLineReveal(
+          useAppStore.getState,
+          target.targetAbsolutePath,
+          lineTarget.line,
+          lineTarget.column,
+          targetFileId
+        )
+      })
+    }
+    if (typeof opened === 'string') {
+      const openedState = useAppStore.getState()
+      finishReveal(
+        opened ||
+          findMarkdownPreviewOpenedEditFileId(
+            openedState.openFiles,
+            openedState.activeFileIdByWorktree,
+            { filePath: target.targetAbsolutePath, worktreeId: target.targetWorktreeId }
+          )
       )
-    })
+    } else {
+      void opened.then(finishReveal)
+    }
     return
   }
 

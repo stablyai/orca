@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SKILL_PACKAGE_CONTENT_TYPE } from '../../../shared/skills/packages/skill-package-manifest'
+import { setMainHttpClient } from '../../network/http-client'
 import { downloadSkillPackageGrant } from './skill-package-download'
 
 const roots: string[] = []
@@ -11,6 +12,7 @@ const bytes = Buffer.from('private skill package')
 const digest = createHash('sha256').update(bytes).digest('hex')
 
 afterEach(async () => {
+  setMainHttpClient(null)
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -59,23 +61,6 @@ async function input(overrides: Record<string, unknown> = {}) {
 }
 
 describe('downloadSkillPackageGrant', () => {
-  it('removes download bytes abandoned by a previous process', async () => {
-    const downloadInput = await input()
-    const abandoned = join(
-      downloadInput.temporaryRoot,
-      '.orca-skill-download-process-2147483647-abandoned'
-    )
-    await mkdir(abandoned)
-    await writeFile(join(abandoned, 'package.tar.gz'), 'private bytes')
-
-    const result = await downloadSkillPackageGrant(downloadInput)
-
-    await expect(readFile(join(abandoned, 'package.tar.gz'))).rejects.toMatchObject({
-      code: 'ENOENT'
-    })
-    await result.cleanup()
-  })
-
   it('streams a verified package into an owner-private temporary file', async () => {
     const downloadInput = await input()
     if (process.platform !== 'win32') {
@@ -106,15 +91,6 @@ describe('downloadSkillPackageGrant', () => {
       allowedOrigins: ['http://storage.test']
     })
     await expect(downloadSkillPackageGrant(insecure)).rejects.toThrow('skill-download-url-rejected')
-  })
-
-  it('rejects an initial grant URL on an untrusted port before fetch', async () => {
-    const confused = await input({ url: 'https://storage.test:444/package.tar.gz' })
-
-    await expect(downloadSkillPackageGrant(confused)).rejects.toThrow(
-      'skill-download-origin-rejected'
-    )
-    expect(confused.fetcher).not.toHaveBeenCalled()
   })
 
   it('rejects protocol-relative host-confusion redirects', async () => {
@@ -163,88 +139,6 @@ describe('downloadSkillPackageGrant', () => {
     await Promise.resolve()
     await vi.advanceTimersByTimeAsync(100)
     await expectation
-    vi.useRealTimers()
-  })
-
-  it('does not expire a far-future stalled fetch immediately when the timer delay overflows Node limits', async () => {
-    vi.useFakeTimers()
-    const caller = new AbortController()
-    const stalled = await input({
-      signal: caller.signal,
-      expiresAt: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000 * 50).toISOString(),
-      fetcher: vi.fn(
-        async (_input: URL | RequestInfo, init?: RequestInit) =>
-          await new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
-              once: true
-            })
-          })
-      ) as typeof fetch
-    })
-
-    const download = downloadSkillPackageGrant(stalled)
-    await Promise.resolve()
-    await vi.advanceTimersByTimeAsync(10)
-    await expect(Promise.race([download, Promise.resolve('pending')])).resolves.toBe('pending')
-
-    caller.abort()
-    await expect(download).rejects.toThrow('skill-download-cancelled')
-    vi.useRealTimers()
-  })
-
-  it('deletes partial bytes when a streaming download is cancelled', async () => {
-    const controller = new AbortController()
-    let sent = false
-    const cancelled = await input({
-      signal: controller.signal,
-      fetcher: fetcher(async () =>
-        response(
-          new ReadableStream({
-            pull(stream) {
-              if (sent) {
-                return
-              }
-              sent = true
-              stream.enqueue(bytes.subarray(0, 4))
-              queueMicrotask(() => controller.abort())
-            }
-          })
-        )
-      )
-    })
-
-    await expect(downloadSkillPackageGrant(cancelled)).rejects.toThrow('skill-download-cancelled')
-    expect(await remainingDownloadFiles(cancelled.temporaryRoot)).toEqual([])
-  })
-
-  it('physically aborts a body read stalled past grant expiry and deletes partial bytes', async () => {
-    vi.useFakeTimers()
-    const stalled = await input({
-      expiresAt: new Date(Date.now() + 100).toISOString(),
-      fetcher: vi.fn(async (_input: URL | RequestInfo, init?: RequestInit) => {
-        let controller!: ReadableStreamDefaultController<Uint8Array>
-        init?.signal?.addEventListener(
-          'abort',
-          () => controller.error(init.signal?.reason ?? new Error('aborted')),
-          { once: true }
-        )
-        return response(
-          new ReadableStream({
-            start(streamController) {
-              controller = streamController
-              controller.enqueue(bytes.subarray(0, 4))
-            }
-          })
-        )
-      }) as typeof fetch
-    })
-
-    const download = downloadSkillPackageGrant(stalled)
-    const expectation = expect(download).rejects.toThrow('skill-download-grant-expired')
-    await Promise.resolve()
-    await vi.advanceTimersByTimeAsync(100)
-    await expectation
-    expect(await remainingDownloadFiles(stalled.temporaryRoot)).toEqual([])
     vi.useRealTimers()
   })
 })

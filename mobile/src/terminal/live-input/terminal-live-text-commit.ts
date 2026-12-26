@@ -18,6 +18,7 @@ export type TerminalLiveSpecialKeyDecisionInput = {
   readonly heldText: string
   readonly sentText: string
   readonly caretAtFieldEnd?: boolean
+  readonly forwardCaretKeys?: boolean
 }
 
 export type TerminalLiveAccessoryLocalEdit = 'backspace' | 'delete'
@@ -32,11 +33,13 @@ export type TerminalLiveAccessoryBytesDecision =
 export type TerminalLiveAccessoryBytesDecisionInput = {
   readonly bytes: string
   readonly localEdit?: TerminalLiveAccessoryLocalEdit
+  readonly forwardDelete?: boolean
   readonly heldText: string
   readonly sentText: string
 }
 
-const FIELD_LOCAL_KEYS = new Set(['Backspace', 'Delete', 'ArrowLeft', 'Home'])
+const FIELD_LOCAL_EDIT_KEYS = new Set(['Backspace', 'Delete'])
+const FIELD_LOCAL_CARET_KEYS = new Set(['ArrowLeft', 'Home'])
 // At the field end these still reach the PTY, where shells accept an autosuggestion.
 const FIELD_FORWARD_KEYS = new Set(['ArrowRight', 'End'])
 
@@ -44,23 +47,35 @@ export function getTerminalLiveSpecialKeyDecision({
   key,
   heldText,
   sentText,
-  caretAtFieldEnd = true
+  caretAtFieldEnd = true,
+  forwardCaretKeys = false
 }: TerminalLiveSpecialKeyDecisionInput): TerminalLiveSpecialKeyDecision {
   const bytes = getTerminalLiveSpecialKeyBytes(key)
   if (bytes === null) {
     return { kind: 'ignore' }
   }
 
+  const hasFieldText = heldText.length > 0 || sentText.length > 0
+  // At the field end, only the terminal can hold text for Delete to remove.
+  const forwardDelete = key === 'Delete' && forwardCaretKeys && caretAtFieldEnd
   // The field edits and moves its own caret and the mirror diff keeps the PTY cursor at its end;
   // raw bytes here would erase twice or move the PTY cursor away from the mirror.
   if (
-    (heldText.length > 0 || sentText.length > 0) &&
-    (FIELD_LOCAL_KEYS.has(key) || (FIELD_FORWARD_KEYS.has(key) && !caretAtFieldEnd))
+    hasFieldText &&
+    ((FIELD_LOCAL_EDIT_KEYS.has(key) && !forwardDelete) ||
+      (!forwardCaretKeys &&
+        (FIELD_LOCAL_CARET_KEYS.has(key) || (FIELD_FORWARD_KEYS.has(key) && !caretAtFieldEnd))))
   ) {
     return { kind: 'local-edit' }
   }
 
-  if (heldText.length > 0) {
+  // The PTY cursor leaves the mirrored text here, so end the field session.
+  if (
+    heldText.length > 0 ||
+    (forwardCaretKeys &&
+      hasFieldText &&
+      (FIELD_LOCAL_CARET_KEYS.has(key) || FIELD_FORWARD_KEYS.has(key)))
+  ) {
     return { kind: 'commit-held-then-send', bytes }
   }
 
@@ -83,10 +98,15 @@ export function terminalLiveAccessoryInputEndsLine(bytes: string): boolean {
 export function getTerminalLiveAccessoryBytesDecision({
   bytes,
   localEdit,
+  forwardDelete = false,
   heldText,
   sentText
 }: TerminalLiveAccessoryBytesDecisionInput): TerminalLiveAccessoryBytesDecision {
-  if (localEdit && (heldText.length > 0 || sentText.length > 0)) {
+  if (
+    localEdit &&
+    !(localEdit === 'delete' && forwardDelete) &&
+    (heldText.length > 0 || sentText.length > 0)
+  ) {
     return { kind: 'local-edit', localEdit }
   }
 

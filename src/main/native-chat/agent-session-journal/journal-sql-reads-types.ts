@@ -1,23 +1,43 @@
+import type {
+  CodexRepliesRead,
+  readCodexReplies
+} from './provider-history/journal-domain-codex-replies'
+import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
+import type { CodexHistoryRead } from './provider-history/journal-domain-codex-history'
+import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
+import type { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
 import type { NativeChatTaskList } from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
-import type { JournalTurnAttribution } from './journal-domain-turn-attribution'
-import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
-import type { JournalMailAttempt, JournalMailObservation } from './journal-mail-observation'
-import type { JournalRewindCut, JournalRewindSelection } from './journal-domain-rewind-cut'
-import type { JournalForkBoundary, JournalSavedContent } from './journal-domain-fork-reads'
+import type { JournalTurnAttribution } from './chat-reads/journal-domain-turn-attribution'
+import type {
+  JournalRequestFailureRead,
+  JournalRequestMark
+} from './request-failures/journal-request-failure'
+import type {
+  JournalMailAttempt,
+  JournalMailObservation
+} from './submissions/journal-mail-observation'
+import type { JournalRewindCut, JournalRewindSelection } from './rewind/journal-domain-rewind-cut'
+import type { JournalForkBoundary, JournalSavedContent } from './forks/journal-domain-fork-reads'
 import type { AgentSessionConversationOutline } from '../../../shared/agent-session/view/messages/agent-session-conversation-outline'
-import type { JournalStopSettleFact } from './journal-writer-host-facts'
-import type { JournalGenerationRead, JournalGenerationResult } from './journal-generation-read'
-import type { JournalRewindTarget } from './journal-domain-rewind-target'
-import type { JournalObserverRead, JournalObserverResult } from './journal-observer-read'
-import type { JournalSqlWorkRead, JournalSqlWorkResult } from './journal-work-read'
+import type { JournalStopSettleFact } from './writing/journal-writer-host-facts'
+import type {
+  JournalGenerationRead,
+  JournalGenerationResult
+} from './item-lifecycle/journal-generation-read'
+import type { JournalRewindTarget } from './rewind/journal-domain-rewind-target'
+import type { JournalObserverRead, JournalObserverResult } from './status/journal-observer-read'
+import type { JournalSqlWorkRead, JournalSqlWorkResult } from './current-work/journal-work-read'
 import type { AgentSessionJournalReads } from './journal-reads'
 import type {
   JournalAcpHistory,
   JournalAcpHistoryItems,
   JournalAcpHistoryRead,
   JournalAcpHistoryRow
-} from './journal-domain-acp-history'
-import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
+} from './provider-history/journal-domain-acp-history'
+import type { JournalAcpBackgroundTasksRead } from './provider-history/journal-domain-acp-background-tasks'
+import type { BotMemorySources, BotMemoryAfter } from '../../../shared/bots/turns/bot-memory-source'
+import type { JournalBotAsk } from '../../../shared/bots/needs-you/bot-ask-row'
 import type { AgentSessionForkedFrom } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentJournalSnapshot,
@@ -25,16 +45,21 @@ import type {
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
-import type { JournalSqlQueueRead, JournalSqlQueueReadResult } from './journal-sql-queued-messages'
+import type {
+  JournalSqlQueueRead,
+  JournalSqlQueueReadResult
+} from './store/journal-sql-queued-messages'
 import type {
   JournalOperationWindow,
   JournalOperationWindowAnchors
-} from './journal-domain-operation-window'
-import type { JournalSqlFindReads } from './journal-find-reads'
+} from './operation-window/journal-domain-operation-window'
+import type { JournalSqlFindReads } from './find/journal-find-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
   itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
+  /** The account the item's turn launched under; undefined when the item has no turn or it was not recorded. */
+  itemLaunchAccount(itemId: string): Promise<AgentSessionLaunchedAccount | undefined>
   forkBoundary(
     itemId: string,
     inheritedAnchor: string | undefined,
@@ -52,7 +77,9 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   namingPrompt(hostStartedAt?: number): Promise<string>
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
-  botMemorySources(after: number | null): Promise<BotMemorySources>
+  botMemorySources(after: BotMemoryAfter): Promise<BotMemorySources>
+  /** The chat's newest `limit` asks, newest first. */
+  botAsks(limit: number): Promise<JournalBotAsk[]>
   /** Automation-result notes since the last clear, with the sends that read them. */
   automationResultNotes(): Promise<AgentJournalSnapshot>
   /** The rows and sends that place these anchors' turns, never the whole conversation. */
@@ -84,12 +111,26 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   /** The newest accepted send whose provider id or opener row is this row. */
   acceptedSendOfRow(itemId: string | null): Promise<AgentJournalSubmission | null>
   historySourceItems(clientMessageIds: readonly string[]): Promise<AgentJournalRenderItem[]>
+  codexReplies(
+    input: CodexRepliesRead,
+    signal?: AbortSignal
+  ): Promise<ReturnType<typeof readCodexReplies>>
+  codexHistory(read: CodexHistoryRead, signal: AbortSignal): Promise<CodexHistoryJournalView>
+  piHistory(
+    lineage: ReadonlySet<string>,
+    signal?: AbortSignal
+  ): Promise<ReturnType<typeof readJournalDomainPiHistory>>
+  claudeHistoryHead(sessionId: string, signal: AbortSignal): Promise<ClaudeHistoryHead>
   /** One page of ACP catch-up's turn facts, never saved bodies. */
   acpHistory(read: Omit<JournalAcpHistoryRead, 'kind'>): Promise<JournalAcpHistory>
   /** Position and placement of the named visible rows. */
   acpHistoryRows(itemIds: readonly string[]): Promise<JournalAcpHistoryRow[]>
   /** One byte-budgeted page of saved rows by key, as an item visit shortens them. */
   acpHistoryItems(itemIds: readonly string[]): Promise<JournalAcpHistoryItems>
+  /** Expired background-task rows for one ACP provider thread, without scanning chat history. */
+  acpBackgroundTasks(
+    read: Omit<JournalAcpBackgroundTasksRead, 'kind'>
+  ): Promise<AgentJournalRenderItem[]>
   hasProviderTurn(nativeId: string, sinceFence?: number): Promise<boolean>
   savedItemIds(itemIds: readonly string[]): Promise<string[]>
   forkMarkerGroup(

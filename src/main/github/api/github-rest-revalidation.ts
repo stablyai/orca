@@ -5,6 +5,7 @@ import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../so
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../repositories/github-api-repository'
+import { parseGitHubRestResponse } from './github-rest-response'
 import { noteRepositoryRateLimitSpend } from './rate-limit'
 
 type Representation = { etag: string; body: string }
@@ -17,22 +18,8 @@ const representations = new BoundedMap<string, Representation>({
 })
 const latestReads = new Map<string, object>()
 
-function parseResponse(stdout: string): { status: number; etag?: string; body: string } | null {
-  const separator = /\r?\n\r?\n/.exec(stdout)
-  const status = /^HTTP\/\d+(?:\.\d+)? (\d{3})(?:[^\r\n]*)\r?\n/.exec(stdout)
-  if (!separator || !status) {
-    return null
-  }
-  const headers = stdout.slice(0, separator.index)
-  const etag = /^etag:[ \t]*([^\r\n]+)/im.exec(headers)?.[1].trim()
-  return {
-    status: Number(status[1]),
-    etag,
-    body: stdout.slice(separator.index + separator[0].length)
-  }
-}
-
-/** Always revalidate: authenticated 304 responses preserve freshness without spending primary quota. */
+/** Always revalidate: authenticated 304 responses preserve freshness without spending primary quota.
+ *  Not for bodies with signed links (rendered HTML, file contents): GitHub's ETag ignores their expiry. */
 export async function revalidateGitHubRestJson(
   repository: GitHubApiRepository,
   endpoint: string,
@@ -57,12 +44,12 @@ export async function revalidateGitHubRestJson(
       stdout = (await ghExecFileAsync(args, execution)).stdout
     } catch (error) {
       const failed = extractExecError(error).stdout
-      if (!failed || parseResponse(failed)?.status !== 304) {
+      if (!failed || parseGitHubRestResponse(failed)?.status !== 304) {
         throw error
       }
       stdout = failed
     }
-    const response = parseResponse(stdout)
+    const response = parseGitHubRestResponse(stdout)
     if (!response) {
       throw new Error('GitHub REST response is missing HTTP headers')
     }

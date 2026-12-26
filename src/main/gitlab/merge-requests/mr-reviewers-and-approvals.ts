@@ -6,6 +6,7 @@ import { mapGitLabUser, type GitLabRawUser } from '../projects/gitlab-assignable
 import { encodedProject } from '../projects/project-path-encoding'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import { fetchAllGitLabPages } from '../requests/gitlab-paginated-list'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
 
@@ -16,15 +17,14 @@ export async function fetchMRReviewers(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabAssignableUser[]> {
-  const { stdout } = await glabExecFileAsync(
-    [
-      'api',
-      ...glabHostnameArgs(projectRef, connectionId),
-      `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/reviewers`
-    ],
-    glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+  // Paginate all reviewer pages so full-replacement reviewer updates never truncate MRs with >20 reviewers.
+  const data = await fetchAllGitLabPages<{ user?: GitLabRawUser | null }>(
+    repoPath,
+    projectRef,
+    `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/reviewers`,
+    connectionId,
+    localGitOptions
   )
-  const data = JSON.parse(stdout) as { user?: GitLabRawUser | null }[]
   return data
     .map((entry) => mapGitLabUser(entry.user))
     .filter((u): u is GitLabAssignableUser => !!u)
@@ -66,17 +66,15 @@ export async function fetchMRApprovalState(
           approved_by?: { user?: GitLabRawUser | null }[]
         })
       : null
-  const state =
-    stateRes.status === 'fulfilled'
-      ? (JSON.parse(stateRes.value.stdout) as {
-          rules?: {
-            id?: number
-            name?: string
-            approvals_required?: number
-            approved?: boolean
-          }[]
-        })
-      : null
+  const state: {
+    rules?: {
+      id?: number
+      name?: string
+      approvals_required?: number
+      approved?: boolean
+      approved_by?: unknown[]
+    }[]
+  } | null = stateRes.status === 'fulfilled' ? JSON.parse(stateRes.value.stdout) : null
   return {
     approvalsRequired:
       typeof approvals?.approvals_required === 'number' ? approvals.approvals_required : null,
@@ -88,7 +86,8 @@ export async function fetchMRApprovalState(
       id: rule.id ?? 0,
       name: rule.name ?? 'Approval rule',
       approvalsRequired: rule.approvals_required ?? 0,
-      approved: Boolean(rule.approved)
+      // GitLab marks a rule that needs nobody as approved before anyone approves.
+      approved: Boolean(rule.approved && (rule.approvals_required || rule.approved_by?.length))
     }))
   }
 }

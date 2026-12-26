@@ -1,21 +1,24 @@
+import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { ProviderDiagnostic } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentJournalTurnOutcome } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { writeClaudeTerminalFailure } from './claude-terminal-failure'
 import { endClaudeStreams } from './claude-open-stream-endings'
 import { claudeResultEndedStepEarly, claudeResultOutcome } from '../turns/claude-result-outcome'
-import { writeClaudeStopReadings } from '../../claude-stop-readings'
+import { writeClaudeStopReadings, type ClaudeStopCheck } from '../../claude-stop-readings'
 import { journalClaudeGoal } from '../../claude-goal-journaling'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
 import type { ClaudeContextFacts } from '../../context-usage/claude-context-facts'
-import { claudeCommandEnd } from '../turns/claude-command-turn'
+import { claudeCommandEnd, type ClaudeCommandTurn } from '../turns/claude-command-turn'
 import { writeClaudeAutoCompactionFailure } from './claude-journal-compactions'
 import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
-import {
-  claudeProviderFrameKind,
-  claudeResultFailure,
-  isSettledClaudeResultKind
-} from '../launch/claude-structured-provider-fallback'
-import { claudeTurnEndForResult } from '../turns/claude-turn-lifecycle-item'
-import { claudeFrameParentRef, isRootClaudeFrame } from '../turns/claude-turn-opening'
+import { claudeResultFailure } from '../launch/claude-structured-provider-fallback'
+import { claudeTurnEndForResult, type ClaudeTurnEnd } from '../turns/claude-turn-lifecycle-item'
+import { discloseClaudeResult, type ClaudeEndingTurn } from './claude-result-disclosure'
+import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-contract'
 
@@ -39,200 +42,217 @@ export type ClaudeResultJournalContext = Pick<
   steerAwaitingEcho: () => boolean
 }
 
-const namesClaudeInput = (value: unknown): boolean => typeof value === 'string' && value !== ''
+/** A Stop changes only an unaborted error's reading; the writer decides it at its position. */
+function claudeResultStopCheck(
+  turnId: string | null,
+  message: Record<string, unknown>,
+  endedAt: number
+): ClaudeStopCheck | null {
+  return turnId !== null && claudeResultOutcome(message) !== claudeResultOutcome(message, true)
+    ? { turnId, endedAt, failure: true }
+    : null
+}
 
-/** Input it answered (receipts, a resumed turn) or model round-trips mean the result is a turn's own. */
-function claudeResultShowsTurnWork(message: Record<string, unknown>): boolean {
-  return (
-    namesClaudeInput(message.user_message_uuid) ||
-    (Array.isArray(message.user_message_uuids) &&
-      message.user_message_uuids.some(namesClaudeInput)) ||
-    namesClaudeInput(message.resume_reason) ||
-    (typeof message.num_turns === 'number' && message.num_turns > 0)
+/** The steer continues this open turn, so only the cut-off step's streamed output ends here. */
+function holdClaudeTurnForSteer(
+  ctx: ClaudeResultJournalContext,
+  message: Record<string, unknown>,
+  turnId: string | null,
+  observedAt: number
+): void {
+  ctx.assistantFailures.clearRootAuthFailure(turnId)
+  ctx.corrections.abandon()
+  endClaudeStreams(
+    ctx.streamedThinking,
+    ctx.streamedText,
+    ctx.streamedBlocks,
+    String(message.session_id),
+    observedAt
+  )
+  ctx.turn.holdForSteer(claudeTurnEndForResult(message, observedAt))
+}
+
+/** A command's quota cause needs its own failed verdict, not only a failed envelope. */
+function claudeCompactionFailure(
+  command: ClaudeCommandTurn | null,
+  outcome: AgentJournalTurnOutcome | undefined,
+  resultFailed: boolean
+): { detail?: ProviderDiagnostic } | undefined {
+  return command && outcome === 'failure' && (command.failed !== null || resultFailed)
+    ? { ...command.failed }
+    : undefined
+}
+
+/** Stopped, the command's own result row stands in for the failure. */
+function writeStoppedClaudeCommandRow(
+  sink: ClaudeResultJournalContext['sink'],
+  stopCheck: ClaudeStopCheck,
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalItemBody,
+  turnScope: AgentJournalTurnScope
+): void {
+  writeClaudeStopReadings(
+    sink,
+    stopCheck,
+    {
+      ran: null,
+      stopped: { kind: 'literal', identity, body },
+      reservedBytes: estimateStructuredAgentSessionItemBytes(identity, body)
+    },
+    { turnScope },
+    { publish: false }
   )
 }
 
+function settleClaudeRootTurn(
+  { turn, corrections, streamedText, streamedBlocks, context }: ClaudeResultJournalContext,
+  message: Record<string, unknown>,
+  observedAt: number,
+  commandEnd: ClaudeTurnEnd | undefined,
+  authFailed: boolean,
+  stopCheck: ClaudeStopCheck | null
+): void {
+  turn.suppressReopenOnFailure(message.is_error === true || authFailed)
+  corrections.abandon()
+  streamedText.finish({ completedAt: observedAt })
+  const replyEnd = claudeTurnEndForResult(message, observedAt)
+  context.settle(
+    message,
+    commandEnd ?? (authFailed ? { ...replyEnd, state: 'completed', outcome: 'failure' } : replyEnd),
+    stopCheck && !commandEnd
+      ? { check: stopCheck, end: claudeTurnEndForResult(message, observedAt, true) }
+      : undefined
+  )
+  streamedBlocks.clear()
+  streamedText.settle()
+}
+
 export function journalClaudeResult(
-  {
-    sink,
-    streamedBlocks,
-    streamedText,
-    streamedThinking,
-    providerFallback,
-    corrections,
-    turn,
-    prompts,
-    context,
-    assistantFailures,
-    usageLimits,
-    threadGoal,
-    goalBackgroundWork,
-    acceptStartupFailure,
-    steerAwaitingEcho
-  }: ClaudeResultJournalContext,
+  ctx: ClaudeResultJournalContext,
   message: Record<string, unknown>,
   observedAt: number
 ): void {
+  const { sink, turn, assistantFailures } = ctx
   // Child results can report failures but must never settle the root turn.
   const settlesTurn = isRootClaudeFrame(message)
-  const endedTurnScope = turn.turnScope
-  const endedTurnIdentity = turn.identity
-  const usageEvidence = turn.usageLimitEvidence
-  const endedTurnStartedAt = turn.startedAt
-  const turnId = settlesTurn ? turn.id : null
-  // A Stop changes only an unaborted error's reading; the writer decides it at its position.
-  const stopCheck =
-    turnId !== null && claudeResultOutcome(message) !== claudeResultOutcome(message, true)
-      ? { turnId, endedAt: observedAt, failure: true as const }
-      : null
+  const ending: ClaudeEndingTurn = {
+    id: settlesTurn ? turn.id : null,
+    scope: turn.turnScope,
+    identity: turn.identity,
+    startedAt: turn.startedAt,
+    usageLimitEvidence: turn.usageLimitEvidence
+  }
+  const stopCheck = claudeResultStopCheck(ending.id, message, observedAt)
   // Retry owed prompt cancellations before a command result can return.
   if (settlesTurn) {
-    prompts.retryPendingCancellations()
+    ctx.prompts.retryPendingCancellations()
   }
   const command = settlesTurn ? turn.command : null
   const commandResult = command ? claudeCommandEnd(command, message, observedAt) : null
   if (command && !commandResult) {
     return
   }
+  const endsReply = settlesTurn && !command
   // Orca interrupted the retries of a rejected credential, so the cut-short result is that failure.
-  const authRetry = settlesTurn && !command ? assistantFailures.takeAuthFailure(turnId) : null
-  if (
-    settlesTurn &&
-    !command &&
-    !authRetry &&
-    claudeResultEndedStepEarly(message) &&
-    steerAwaitingEcho()
-  ) {
-    // The steer continues this open turn, so only the cut-off step's streamed output ends here.
-    corrections.abandon()
-    endClaudeStreams(
-      streamedThinking,
-      streamedText,
-      streamedBlocks,
-      String(message.session_id),
-      observedAt
-    )
-    turn.holdForSteer(claudeTurnEndForResult(message, observedAt))
+  const authRetry = endsReply ? assistantFailures.takeAuthFailure(ending.id, message) : null
+  if (endsReply && !authRetry && claudeResultEndedStepEarly(message) && ctx.steerAwaitingEcho()) {
+    holdClaudeTurnForSteer(ctx, message, ending.id, observedAt)
     return
   }
-  if (settlesTurn && !command) {
+  if (endsReply) {
+    const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, ending.id)
+    if (reclassifiedAuth) {
+      sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {
+        turnScope: ending.scope,
+        lifecycle: true
+      })
+    }
     writeClaudeAutoCompactionFailure(sink, turn, message)
   }
   const failure = claudeResultFailure(message)
-  // A command's quota cause needs its own failed verdict, not only a failed envelope.
-  const compactionFailure =
-    command &&
-    commandResult?.end.outcome === 'failure' &&
-    (command.failed !== null || failure !== null)
-      ? { ...command.failed, rejections: command.rejections }
-      : undefined
+  const compactionFailure = claudeCompactionFailure(
+    command,
+    commandResult?.end.outcome,
+    failure !== null
+  )
   const usageLimit = settlesTurn
-    ? usageLimits.result(
+    ? ctx.usageLimits.result(
         message,
         observedAt,
-        !command && failure !== null,
-        usageEvidence,
-        compactionFailure
+        endsReply && failure !== null,
+        ending.usageLimitEvidence,
+        compactionFailure,
+        turn.usageLimitAttempt
       )
     : null
-  // A sign-in notice from the hidden reply outranks quota, as on an ordinary send. Claude also
-  // labels a 403 access denial authentication_failed; its result, not sign-in guidance, says why.
-  const notice = compactionFailure && message.api_error_status !== 403 ? command?.notice : null
+  // A sign-in or model notice from the hidden reply outranks quota, as on an ordinary send.
+  // Non-401 denials, external-auth errors, and upstream api_errors leave the failure to the result.
+  const notice = compactionFailure
+    ? assistantFailures.commandNotice(command?.notice ?? null, message)
+    : null
   // A retry that got through before the interrupt landed is no failure.
   const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
   const terminalFailure =
     notice || usageLimit || (authFailure && !authFailure.shown ? authFailure.row : null)
-  if (command && commandResult?.row && !terminalFailure) {
-    const identity =
-      commandResult.end.outcome === 'success' && command.compacted
-        ? command.compacted
-        : command.resultIdentity
-    sink.appendItem(identity, commandResult.row, {
-      turnScope: endedTurnScope
-    })
-  } else if (command && commandResult?.row && stopCheck) {
-    // Stopped, the command's own result row stands in for the failure.
-    const { resultIdentity: identity } = command
-    const body = commandResult.row
-    writeClaudeStopReadings(
-      sink,
-      stopCheck,
-      {
-        ran: null,
-        stopped: { kind: 'literal', identity, body },
-        reservedBytes: estimateStructuredAgentSessionItemBytes(identity, body)
-      },
-      { turnScope: endedTurnScope },
-      { publish: false }
-    )
+
+  if (command && commandResult?.row) {
+    const { end, row } = commandResult
+    if (!terminalFailure) {
+      const compacted = end.outcome === 'success' ? command.compacted : null
+      sink.appendItem(compacted ?? command.resultIdentity, row, { turnScope: ending.scope })
+    } else if (stopCheck) {
+      writeStoppedClaudeCommandRow(sink, stopCheck, command.resultIdentity, row, ending.scope)
+    }
   }
-  if (terminalFailure && endedTurnIdentity) {
-    writeClaudeTerminalFailure(sink, endedTurnIdentity, terminalFailure, stopCheck)
+  const terminalShown = terminalFailure !== null && ending.identity !== null
+  if (terminalShown) {
+    writeClaudeTerminalFailure(sink, ending.identity, terminalFailure, stopCheck)
   }
   if (settlesTurn) {
-    turn.suppressReopenOnFailure(message.is_error === true || authFailure !== null)
-    corrections.abandon()
-    streamedText.finish({ completedAt: observedAt })
-    const end = claudeTurnEndForResult(message, observedAt)
-    context.settle(
+    settleClaudeRootTurn(
+      ctx,
       message,
-      commandResult?.end ??
-        (authFailure ? { ...end, state: 'completed', outcome: 'failure' } : end),
-      stopCheck && !commandResult
-        ? { check: stopCheck, end: claudeTurnEndForResult(message, observedAt, true) }
-        : undefined
+      observedAt,
+      commandResult?.end,
+      authFailure !== null,
+      stopCheck
     )
-    streamedBlocks.clear()
-    streamedText.settle()
   }
-  const goal = threadGoal.settle(
+  const goal = ctx.threadGoal.settle(
     message,
     {
-      backgroundWork: goalBackgroundWork(),
-      stoppable: turnId !== null,
-      turnStartedAt: endedTurnStartedAt
+      backgroundWork: ctx.goalBackgroundWork(),
+      stoppable: ending.id !== null,
+      turnStartedAt: ending.startedAt
     },
     observedAt
   )
   if (goal) {
-    journalClaudeGoal(sink, goal, turnId, observedAt, endedTurnScope)
+    journalClaudeGoal(sink, goal, ending.id, observedAt, ending.scope)
   }
-  const kind = claudeProviderFrameKind(message)
-  const terminalShown = terminalFailure !== null && endedTurnIdentity !== null
-  if (terminalShown && (!stopCheck || isSettledClaudeResultKind(kind))) {
-    return
-  }
-  const alreadyShown = assistantFailures.resultAlreadyShown(message)
-  // Only a still-starting acquisition that fails its open with this failure may take over its row.
+  discloseClaudeResult(ctx, message, {
+    ending,
+    settlesTurn,
+    failure,
+    usageLimit,
+    terminalShown,
+    stopCheck
+  })
+}
+
+export function settleClaudeIdle(
+  { turn, sink }: Pick<ClaudeResultJournalContext, 'turn' | 'sink'>,
+  at: number
+): void {
+  const { admitted, refusal } = turn.usageLimitEvidence ?? {}
+  const identity = turn.identity
   if (
-    failure &&
-    settlesTurn &&
-    endedTurnIdentity === null &&
-    !usageLimit &&
-    !alreadyShown &&
-    !claudeResultShowsTurnWork(message) &&
-    acceptStartupFailure?.(message) === true
+    !turn.command &&
+    identity &&
+    refusal &&
+    !structuralValuesEqualIgnoringUndefined(admitted, refusal.failure.usageLimit ?? {})
   ) {
-    return
+    writeClaudeTerminalFailure(sink, identity, refusal)
   }
-  if ((failure || !isSettledClaudeResultKind(kind)) && !alreadyShown) {
-    providerFallback.append(
-      kind,
-      message,
-      usageLimit ?? failure?.display,
-      undefined,
-      { reportsFailure: failure !== null },
-      settlesTurn
-        ? () => ({ turnScope: endedTurnScope })
-        : corrections.stampFor(claudeFrameParentRef(message)),
-      // Stopped, a known result kind needs no row; an unknown one keeps its plain disclosure.
-      stopCheck && failure
-        ? {
-            check: stopCheck,
-            ...(terminalShown ? { ran: null } : {}),
-            stopped: isSettledClaudeResultKind(kind) ? null : { options: { reportsFailure: false } }
-          }
-        : undefined
-    )
-  }
+  turn.settle({ state: 'completed', completedAt: at })
 }

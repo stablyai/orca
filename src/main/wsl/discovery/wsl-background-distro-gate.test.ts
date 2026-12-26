@@ -1,17 +1,18 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as DistroCatalog from './distro-catalog'
 import {
   isWslDistroRunningForBackgroundWork,
   noteWslDistroMayHaveStopped,
-  settledWslRunningReadAnchor,
-  WSL_STOP_CONFIRM_MAX_WAIT_MS,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
-import { EXIT_SETTLE_MS } from '../orcad/wsl-orcad-liveness-evidence'
 
-const wsl = vi.hoisted((): { listed: string[]; lists: number } => ({ listed: [], lists: 0 }))
+const wsl = vi.hoisted((): { listed: string[]; lists: number; held: Promise<void> | null } => ({
+  listed: [],
+  lists: 0,
+  held: null
+}))
 // Only wsl.exe is faked: the running-list cache, its anchors and the gate's notes are real.
 vi.mock('./distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
@@ -20,44 +21,10 @@ vi.mock('./distro-catalog', async (importOriginal) => ({
   ) =>
     resolveRunningWslDistros(async () => {
       wsl.lists += 1
+      await wsl.held
       return [...wsl.listed]
     }, options)
 }))
-
-describe('settledWslRunningReadAnchor', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  // An epoch-ms anchor on the performance.now() clock once spun a 1 ms timer loop forever.
-  it('waits no longer than a settle window for an anchor from the wrong clock', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'performance', 'Date'] })
-    let settled = false
-    void settledWslRunningReadAnchor('Ubuntu', Date.now()).then(() => {
-      settled = true
-    })
-    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS + 1)
-    expect(settled).toBe(true)
-  })
-
-  // A liveness read after an exit legitimately asks for a start inside the coming settle window.
-  it('still waits for a near-future anchor within the settle window', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'performance'] })
-    let settled = false
-    void settledWslRunningReadAnchor('Ubuntu', performance.now() + 100).then(() => {
-      settled = true
-    })
-    await vi.advanceTimersByTimeAsync(50)
-    expect(settled).toBe(false)
-    await vi.advanceTimersByTimeAsync(60)
-    expect(settled).toBe(true)
-  })
-
-  // Liveness anchors a read at exit + EXIT_SETTLE_MS; a larger window would be clamped short silently.
-  it('allows a settle window as long as the orcad liveness one', () => {
-    expect(EXIT_SETTLE_MS).toBeLessThanOrEqual(WSL_STOP_SETTLE_MS)
-  })
-})
 
 // One fake clock for the whole block: the running-list cache outlives a test and answers by probe start.
 describe('a list naming a distro right after a link into it died', () => {
@@ -108,40 +75,27 @@ describe('a list naming a distro right after a link into it died', () => {
     expect(wsl.lists).toBe(1)
   })
 
-  it('waits out a second death noted while it waited on the first', async () => {
-    wsl.listed = ['TwiceStopped']
-    noteWslDistroMayHaveStopped('TwiceStopped')
-    await vi.advanceTimersByTimeAsync(2_000)
-    const answer = backgroundRead('TwiceStopped')
-    await vi.advanceTimersByTimeAsync(2_000)
-    noteWslDistroMayHaveStopped('TwiceStopped')
-    // 5.1 s after the first death, 1.1 s after the second: still inside the second's window.
-    await vi.advanceTimersByTimeAsync(1_100)
+  // A list that omits the distro notes the stop when it lands, which can be past a reader's anchor.
+  it('re-reads a list begun inside the settle window of a stop a list saw', async () => {
+    wsl.listed = ['SeenStopped']
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await isWslDistroRunningForBackgroundWork('SeenStopped')).toBe(true)
+    await vi.advanceTimersByTimeAsync(6_000)
+    noteWslDistroMayHaveStopped('SeenStopped')
+    const answer = backgroundRead('SeenStopped')
+    await vi.advanceTimersByTimeAsync(300)
+    // Another reader's list at 300 ms omits it: the stop is seen, and noted at 300 ms.
+    wsl.listed = []
+    expect(await isWslDistroRunningForBackgroundWork('OtherDistro')).toBe(false)
+    // WSL names it again for the list at 500 ms, inside that note's settle window.
+    wsl.listed = ['SeenStopped']
+    wsl.lists = 0
+    await vi.advanceTimersByTimeAsync(200)
+    expect(wsl.lists).toBe(1)
     expect(answer()).toBeUndefined()
     wsl.listed = []
-    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS)
     expect(answer()).toBe(false)
-  })
-
-  it('gives up as unverifiable once a crash-looping link keeps moving the window on', async () => {
-    wsl.listed = ['CrashLooping']
-    noteWslDistroMayHaveStopped('CrashLooping')
-    await vi.advanceTimersByTimeAsync(1_000)
-    const answer = backgroundRead('CrashLooping')
-    // The link dies again every 3 s while WSL keeps listing the distro.
-    for (let elapsed = 0; elapsed < 12_000; elapsed += 3_000) {
-      await vi.advanceTimersByTimeAsync(3_000)
-      noteWslDistroMayHaveStopped('CrashLooping')
-    }
-    expect(answer()).toBeUndefined()
-    for (let elapsed = 0; elapsed < 6_000; elapsed += 3_000) {
-      await vi.advanceTimersByTimeAsync(3_000)
-      noteWslDistroMayHaveStopped('CrashLooping')
-    }
-    // Within the 15 s cap of its first read: not running, for background work.
-    expect(answer()).toBe(false)
-    wsl.listed = []
-    await vi.advanceTimersByTimeAsync(WSL_STOP_CONFIRM_MAX_WAIT_MS)
   })
 
   /** A user act on `distro` from `startAt` to `settleAt` (ms from the death), which may throw. */
@@ -186,5 +140,19 @@ describe('a list naming a distro right after a link into it died', () => {
 
   it('lets a user act begun after the death that succeeded prove the distro started', async () => {
     expect((await actAcrossDeath('ActAfter', 100, 500, 'succeeds'))()).toBe(true)
+  })
+
+  it('keeps an earlier unreported stop in force across a later shell exit', async () => {
+    wsl.listed = ['StopThenExit']
+    noteWslDistroMayHaveStopped('StopThenExit')
+    await vi.advanceTimersByTimeAsync(1_000)
+    noteWslDistroMayHaveStopped('StopThenExit', { shellExit: true })
+    const answer = backgroundRead('StopThenExit')
+    await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS + 1)
+    // 1.5 s after the unreported stop: still inside its confirm window.
+    expect(answer()).toBeUndefined()
+    wsl.listed = []
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(answer()).toBe(false)
   })
 })

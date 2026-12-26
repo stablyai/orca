@@ -1,9 +1,21 @@
 import type { IBufferCell, Terminal } from '@xterm/xterm'
 import type { PredictiveEchoOverlayState } from '../../../../../../shared/terminal/predictive-echo/contracts'
 import {
+  applyOverlayCursorStyle,
+  createBlankOverlayCursorCell,
+  readCellDecorations,
+  readCellDecorationStyle,
+  readOverlayCursorCell,
+  resolveOverlayBarCursorWidth,
+  resolveOverlayCursorStyle,
+  subscribeOverlayFocusChanges
+} from './predictive-echo-overlay-cursor'
+import {
   applyOverlayCellStyle,
   createOverlayCellElement,
-  resolveOpaqueOverlayBackground
+  createOverlayLayerDom,
+  resolveOverlayThemeColors,
+  type OverlayThemeColors
 } from './predictive-echo-overlay-style'
 
 type CellMetrics = {
@@ -16,7 +28,6 @@ type CellMetrics = {
 
 export type TerminalPredictiveEchoOverlay = {
   render: (state: PredictiveEchoOverlayState) => void
-  invalidateMetrics: () => void
   hide: () => void
   dispose: () => void
 }
@@ -29,20 +40,16 @@ export function createTerminalPredictiveEchoOverlay(
   terminal: Terminal
 ): TerminalPredictiveEchoOverlay {
   let layer: HTMLDivElement | null = null
-  let cursorEl: HTMLDivElement | null = null
+  let cursorEl: HTMLSpanElement | null = null
   let cursorMaskEl: HTMLSpanElement | null = null
   let reusableCell: IBufferCell | null = null
   const cellPool: HTMLSpanElement[] = []
   let activeCount = 0
-  let metrics: CellMetrics | null = null
   let lastRevision = -1
-  let lastLiveCursorRow = -1
-  let lastLiveCursorCol = -1
-  let lastLiveBaseY = -1
+  let lastRenderKey = ''
   let lastTypographyKey = ''
-  let lastForeground = '#ffffff'
-  let lastBackground = '#000000'
-  let lastCursorColor = ''
+  let lastState: PredictiveEchoOverlayState | null = null
+  let unsubscribeFocus: (() => void) | null = null
   let visible = false
   let disposed = false
 
@@ -58,69 +65,33 @@ export function createTerminalPredictiveEchoOverlay(
       return null
     }
     if (!layer) {
-      const root = document.createElement('div')
-      root.className = 'orca-predictive-echo-layer'
-      root.setAttribute('aria-hidden', 'true')
-      // Sit above WebGL/DOM terminal rows but below xterm's `.xterm-helpers` (z-index: 5) for IME preedit.
-      Object.assign(root.style, {
-        position: 'absolute',
-        inset: '0',
-        pointerEvents: 'none',
-        overflow: 'hidden',
-        zIndex: '4',
-        contain: 'layout style',
-        display: 'none'
-      })
-      const cursor = document.createElement('div')
-      cursor.className = 'orca-predictive-echo-cursor'
-      Object.assign(cursor.style, {
-        position: 'absolute',
-        pointerEvents: 'none',
-        top: '0',
-        left: '0',
-        width: '2px',
-        opacity: '0.85',
-        zIndex: '1'
-      })
-      const mask = createOverlayCellElement('orca-predictive-echo-cursor-mask')
-      mask.style.display = 'none'
-      root.appendChild(mask)
-      root.appendChild(cursor)
-      layer = root
-      cursorEl = cursor
-      cursorMaskEl = mask
+      const dom = createOverlayLayerDom()
+      layer = dom.root
+      cursorEl = dom.cursor
+      cursorMaskEl = dom.mask
     }
     screen.appendChild(layer)
-    metrics = null
+    lastRenderKey = ''
     return layer
   }
 
-  const readMetrics = (root: HTMLDivElement): CellMetrics | null => {
-    const cols = terminal.cols
-    const rows = terminal.rows
-    if (cols <= 0 || rows <= 0) {
+  const readMetrics = (): CellMetrics | null => {
+    const { cols, rows, options } = terminal
+    // The renderer sizes `.xterm-screen` from css.canvas, so this matches its box without a layout read.
+    const canvas = terminal.dimensions?.css.canvas
+    if (!canvas || cols <= 0 || rows <= 0) {
       return null
     }
-    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
-    const key = `${cols}|${rows}|${terminal.options.fontFamily ?? ''}|${terminal.options.fontSize ?? 14}|${String(terminal.options.fontWeight ?? 'normal')}|${terminal.options.lineHeight ?? 1}|${terminal.options.letterSpacing ?? 0}|${dpr}`
-    if (metrics && metrics.key === key) {
-      return metrics
-    }
-    const screen = root.parentElement
-    if (!screen) {
-      return null
-    }
-    const rect = screen.getBoundingClientRect()
-    const cellWidth = rect.width / cols
-    const cellHeight = rect.height / rows
+    const cellWidth = canvas.width / cols
+    const cellHeight = canvas.height / rows
     if (!(cellWidth > 0) || !(cellHeight > 0)) {
       return null
     }
-    metrics = { key, cols, rows, cellWidth, cellHeight }
-    return metrics
+    const key = `${cols}|${rows}|${cellWidth}|${cellHeight}|${options.fontFamily}|${options.fontSize}|${options.fontWeight}|${options.fontWeightBold}|${options.letterSpacing}`
+    return { key, cols, rows, cellWidth, cellHeight }
   }
 
-  const syncTypographyAndTheme = (root: HTMLDivElement, cellHeight: number): void => {
+  const syncTypography = (root: HTMLDivElement, cellHeight: number): void => {
     const fontFamily = terminal.options.fontFamily ?? 'monospace'
     const fontSize = terminal.options.fontSize ?? 14
     const fontWeight = String(terminal.options.fontWeight ?? 'normal')
@@ -133,15 +104,6 @@ export function createTerminalPredictiveEchoOverlay(
       root.style.fontWeight = fontWeight
       root.style.letterSpacing = letterSpacing ? `${letterSpacing}px` : '0px'
       root.style.lineHeight = `${cellHeight}px`
-    }
-    const fg = terminal.options.theme?.foreground ?? '#ffffff'
-    const bg = resolveOpaqueOverlayBackground(terminal.options.theme?.background)
-    const cursorColor = terminal.options.theme?.cursor ?? fg
-    lastForeground = fg
-    lastBackground = bg
-    if (cursorEl && cursorColor !== lastCursorColor) {
-      lastCursorColor = cursorColor
-      cursorEl.style.backgroundColor = cursorColor
     }
   }
 
@@ -157,9 +119,10 @@ export function createTerminalPredictiveEchoOverlay(
   }
 
   const hide = (): void => {
-    lastLiveCursorRow = -1
-    lastLiveCursorCol = -1
-    lastLiveBaseY = -1
+    lastRenderKey = ''
+    lastState = null
+    unsubscribeFocus?.()
+    unsubscribeFocus = null
     if (cursorMaskEl) {
       cursorMaskEl.style.display = 'none'
     }
@@ -173,6 +136,7 @@ export function createTerminalPredictiveEchoOverlay(
   const renderAuthoritativeCursorMask = (
     state: PredictiveEchoOverlayState,
     m: CellMetrics,
+    colors: OverlayThemeColors,
     predRow: number,
     predCol: number
   ): void => {
@@ -202,19 +166,24 @@ export function createTerminalPredictiveEchoOverlay(
       cell = line?.getCell(maskCol, reusableCell)
     }
     const width = Math.max(1, cell?.getWidth() ?? 1)
-    cursorMaskEl.textContent = cell?.getChars() || ' '
+    cursorMaskEl.textContent = cell?.isInvisible() ? ' ' : cell?.getChars() || ' '
     Object.assign(cursorMaskEl.style, {
       display: 'block',
       width: `${m.cellWidth * width + 0.75}px`,
       height: `${m.cellHeight}px`,
       transform: `translate3d(${maskCol * m.cellWidth}px, ${liveRow * m.cellHeight}px, 0)`,
-      backgroundColor: lastBackground,
-      boxShadow: `-0.75px 0 0 0 ${lastBackground}`,
-      color: lastForeground
+      backgroundColor: colors.bg,
+      boxShadow: `-0.75px 0 0 0 ${colors.bg}`,
+      // 50% is xterm's own dim opacity.
+      color: cell?.isDim() ? `color-mix(in srgb, ${colors.fg} 50%, transparent)` : colors.fg,
+      fontWeight: cell?.isBold() ? String(terminal.options.fontWeightBold ?? 'bold') : '',
+      fontStyle: cell?.isItalic() ? 'italic' : '',
+      textDecoration: readCellDecorations(cell) || 'none',
+      textDecorationStyle: readCellDecorationStyle(cell)
     })
   }
 
-  return {
+  const overlay: TerminalPredictiveEchoOverlay = {
     render(state) {
       if (disposed) {
         return
@@ -228,29 +197,45 @@ export function createTerminalPredictiveEchoOverlay(
         return
       }
       const buf = terminal.buffer.active
-      if (
-        state.revision === lastRevision &&
-        visible &&
-        buf.cursorY === lastLiveCursorRow &&
-        buf.cursorX === lastLiveCursorCol &&
-        buf.baseY === lastLiveBaseY
-      ) {
-        return
-      }
-      lastRevision = state.revision
-      lastLiveCursorRow = buf.cursorY
-      lastLiveCursorCol = buf.cursorX
-      lastLiveBaseY = buf.baseY
+      const colors = resolveOverlayThemeColors(terminal)
+      const cursorStyle = resolveOverlayCursorStyle(terminal)
+      const barWidth = cursorStyle === 'bar' ? resolveOverlayBarCursorWidth(terminal) : 0
+      const clampedCol = Math.min(Math.max(0, state.cursorCol), Math.max(0, terminal.cols - 1))
+      const clampedRow = Math.min(Math.max(0, state.cursorRow), Math.max(0, terminal.rows - 1))
+      const needsCursorCell =
+        cursorStyle === 'block' || cursorStyle === 'underline' || cursorStyle === 'outline'
+      const isBlock = cursorStyle === 'block'
+      const cursorCell = needsCursorCell
+        ? readOverlayCursorCell(
+            terminal,
+            state,
+            clampedRow,
+            clampedCol,
+            (reusableCell ??= buf.getNullCell()),
+            isBlock
+          )
+        : createBlankOverlayCursorCell(clampedCol)
+      const blockGlyphKey = isBlock
+        ? `${cursorCell.char}|${cursorCell.bold ? 1 : 0}|${cursorCell.italic ? 1 : 0}|${cursorCell.decoration}|${cursorCell.decorationStyle}|${cursorCell.underlineOffset ? 1 : 0}`
+        : ''
       const root = ensureLayer()
       if (!root) {
+        hide()
         return
       }
-      const m = readMetrics(root)
+      const m = readMetrics()
       if (!m) {
         hide()
         return
       }
-      syncTypographyAndTheme(root, m.cellHeight)
+      const renderKey = `${state.revision}|${buf.cursorY}|${buf.cursorX}|${buf.baseY}|${colors.fg}|${colors.bg}|${colors.cursorColor}|${colors.cursorAccent}|${cursorStyle}|${barWidth}|${cursorCell.drawCol}|${cursorCell.width}|${blockGlyphKey}|${m.key}`
+      if (visible && renderKey === lastRenderKey) {
+        return
+      }
+      lastRevision = state.revision
+      lastRenderKey = renderKey
+      lastState = state
+      syncTypography(root, m.cellHeight)
       const count = state.cells.length
       for (let i = 0; i < count; i += 1) {
         const cell = state.cells[i]!
@@ -260,35 +245,47 @@ export function createTerminalPredictiveEchoOverlay(
         el.style.width = `${m.cellWidth + 0.75}px`
         el.style.height = `${m.cellHeight}px`
         el.style.transform = `translate3d(${cell.col * m.cellWidth}px, ${cell.row * m.cellHeight}px, 0)`
-        el.style.backgroundColor = lastBackground
+        el.style.backgroundColor = colors.bg
         // Cover fractional-pixel left seams when painting over a bright inverse-video TUI caret.
-        el.style.boxShadow = `-0.75px 0 0 0 ${lastBackground}`
-        applyOverlayCellStyle(el, cell.kind, state.style, lastForeground)
+        el.style.boxShadow = `-0.75px 0 0 0 ${colors.bg}`
+        applyOverlayCellStyle(el, cell.kind, state.style, colors.fg)
       }
       for (let i = count; i < activeCount; i += 1) {
         cellPool[i]!.style.display = 'none'
       }
       activeCount = count
-      const clampedCol = Math.min(Math.max(0, state.cursorCol), m.cols - 1)
-      const clampedRow = Math.min(Math.max(0, state.cursorRow), m.rows - 1)
-      renderAuthoritativeCursorMask(state, m, clampedRow, clampedCol)
+      renderAuthoritativeCursorMask(state, m, colors, clampedRow, clampedCol)
       if (cursorEl) {
-        cursorEl.style.height = `${m.cellHeight}px`
-        cursorEl.style.transform = `translate3d(${clampedCol * m.cellWidth}px, ${clampedRow * m.cellHeight}px, 0)`
+        applyOverlayCursorStyle(cursorEl, {
+          style: cursorStyle,
+          barWidth,
+          cellWidth: m.cellWidth,
+          cellHeight: m.cellHeight,
+          row: clampedRow,
+          cell: cursorCell,
+          fontWeightBold: String(terminal.options.fontWeightBold ?? 'bold'),
+          cursorColor: colors.cursorColor,
+          cursorAccent: colors.cursorAccent
+        })
       }
       if (!visible) {
         root.style.display = 'block'
         visible = true
+        unsubscribeFocus ??= subscribeOverlayFocusChanges(terminal, () => {
+          if (!disposed && visible && lastState) {
+            overlay.render(lastState)
+          }
+        })
       }
-    },
-    invalidateMetrics() {
-      metrics = null
     },
     hide,
     dispose() {
       disposed = true
       visible = false
-      metrics = null
+      lastRenderKey = ''
+      lastState = null
+      unsubscribeFocus?.()
+      unsubscribeFocus = null
       activeCount = 0
       cellPool.length = 0
       cursorEl = null
@@ -298,4 +295,6 @@ export function createTerminalPredictiveEchoOverlay(
       layer = null
     }
   }
+
+  return overlay
 }

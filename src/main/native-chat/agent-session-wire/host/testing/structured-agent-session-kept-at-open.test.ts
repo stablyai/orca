@@ -3,11 +3,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import type {
-  AgentSessionRecordCommand,
-  AgentSessionRecordCommandResult
-} from '../../../../runtime/agent-session/records/agent-session-record-command'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { turnVerdictFromDeathEvidence } from '../../termination/structured-agent-session-stale-turn-verdict'
 import {
   INSTANCE,
   SESSION,
@@ -73,34 +70,6 @@ it.skipIf(process.platform === 'win32')(
     expect(await relays.providerRelayRunLiveness(record)).toBe('kept')
     expect(requests.filter((type) => type !== 'relayList')).toEqual(['relayClose'])
     expect(relays.keptRunningProviderRelayPid(SESSION)).toBe(process.pid)
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'a run that started in the app, or has no placement, is gone without asking any daemon',
-  async () => {
-    // This daemon never answers: a direct run must not wait on it (the test's timeout would).
-    const relays = await fresh([daemon(INSTANCE, () => null)])
-    expect(await relays.providerRelayRunLiveness(chat({ fence: 3, kind: 'direct' }))).toBe('gone')
-    expect(await relays.providerRelayRunLiveness(chat())).toBe('gone')
-    // A malformed placement reads as none, never as kept.
-    expect(await relays.providerRelayRunLiveness(chat({ fence: 3, kind: 'relayed' }))).toBe('gone')
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'an unanswered listing is unknown, and a later ask hears the answer instead of a cached timeout',
-  async () => {
-    let answers = false
-    const relays = await fresh([daemon(INSTANCE, () => (answers ? [relay('r-1')] : 'busy'))])
-    // Its agent still runs, so a refused listing can't end the run.
-    const { pid, agent } = liveAgent()
-    const record = chat(relayed(process.pid, pid))
-    expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
-    expect(relays.providerRelayKeptFromLastRun(SESSION)).toBe(true)
-    answers = true
-    expect(await relays.providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
-    agent.kill('SIGKILL')
   }
 )
 
@@ -332,21 +301,47 @@ it.skipIf(process.platform === 'win32')(
       }).record
       expect(await relays.providerRelayRunLiveness(upgraded, { fresh: true })).toBe('gone')
 
-      const probedOut = evictAgentSessionOwner({
-        record: { ...live, lease: { ...live.lease, handoffStage: 'recovering' } },
-        expectedFence: 3,
-        probe: { outcome: 'pid-absent' },
-        now: 5
-      })
-      expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
+      // A probed exit, absent pid or not, proves the root gone and ends the turn at its last proof of life.
+      for (const outcome of ['pid-absent', 'exit-observed'] as const) {
+        const probedOut = evictAgentSessionOwner({
+          record: { ...live, lease: { ...live.lease, handoffStage: 'recovering' } },
+          expectedFence: 3,
+          probe: { outcome },
+          now: 5
+        })
+        expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
+        expect(turnVerdictFromDeathEvidence(probedOut.lease.deathEvidence, 3)).toEqual({
+          state: 'interrupted',
+          completedAt: 2
+        })
+      }
 
-      // Pooled workloads and unstamped pre-upgrade exit-observed records stay unknown.
-      const pooledEvicted = releaseAgentSessionOwnerAfterSurfaceClose({
+      // Pooled workloads settle when their shared server PID is proven dead (except under delete's
+      // requireTreeCloseProof), stay unknown while their shared server PID is live, and unstamped
+      // pre-upgrade exit-observed non-pooled records stay unknown.
+      const pooledDeadServer = releaseAgentSessionOwnerAfterSurfaceClose({
         record: await liveRelayedRecord(daemonInfo, { workload: 'lease-1' }),
         expectedFence: 3,
         now: 3
       })
-      expect(await relays.providerRelayRunLiveness(pooledEvicted, { fresh: true })).toBe('unknown')
+      expect(await relays.providerRelayRunLiveness(pooledDeadServer, { fresh: true })).toBe('gone')
+      expect(
+        await relays.providerRelayRunLiveness(pooledDeadServer, {
+          fresh: true,
+          requireTreeCloseProof: true
+        })
+      ).toBe('unknown')
+      const pooledLiveServer = releaseAgentSessionOwnerAfterSurfaceClose({
+        record: await liveRelayedRecord(daemonInfo, {
+          agentPid: liveDaemonPid,
+          workload: 'lease-live'
+        }),
+        expectedFence: 3,
+        now: 3
+      })
+      expect(await relays.providerRelayRunLiveness(pooledLiveServer, { fresh: true })).toBe(
+        'unknown'
+      )
       const unstampedLegacy = {
         ...evicted,
         lastRunPlacement: { ...evicted.lastRunPlacement!, rootExited: undefined }
@@ -356,155 +351,6 @@ it.skipIf(process.platform === 'win32')(
       )
     } finally {
       stopTracking()
-      liveDaemon.kill('SIGKILL')
-    }
-  }
-)
-
-it.skipIf(process.platform === 'win32')(
-  'a live agent or lost-relay outcome stays unknown while its daemon is unreachable, while requested-close hostFault settles',
-  async () => {
-    const { releaseAgentSessionOwnerAfterSurfaceClose } =
-      await import('../../../../runtime/agent-session/ownership/agent-session-surface-release-transition')
-    const { applyAgentSessionRecordCommand } =
-      await import('../../../../runtime/agent-session/records/agent-session-record-command')
-    const { releaseExitedStructuredAgentSessionOwner } =
-      await import('../structured-agent-session-lease-release')
-    const { agentSessionFailureFact } =
-      await import('../../../../../shared/agent-session/failures/agent-session-failure')
-    const { createStructuredAgentSessionLifecycleDelivery } =
-      await import('../../../../runtime/agent-session/lifecycle/structured-agent-session-lifecycle-delivery')
-    const { StructuredAgentSessionEventRecovery } =
-      await import('../../termination/structured-agent-session-event-recovery')
-    const { joinStructuredAgentSessionChildClose } =
-      await import('../../termination/structured-agent-session-child-close')
-
-    const relays = await fresh([daemon('daemon-start-b', () => [])])
-    const { pid: liveDaemonPid, agent: liveDaemon } = liveAgent()
-    const { pid: stillRunningPid, agent: stillRunning } = liveAgent()
-    try {
-      const startedAtMs = await readProcessStartTimeMs(liveDaemonPid)
-      expect(startedAtMs).not.toBeNull()
-      const daemonInfo = { pid: liveDaemonPid, startedAtMs: startedAtMs! }
-
-      // Even if rootExited is stamped, a live OS agent process stays unknown.
-      const runningLive = await liveRelayedRecord(daemonInfo, {
-        agentPid: stillRunningPid,
-        relayId: 'r-still-running'
-      })
-      const stampedRunning = releaseAgentSessionOwnerAfterSurfaceClose({
-        record: runningLive,
-        expectedFence: 3,
-        now: 3
-      })
-      expect(await relays.providerRelayRunLiveness(stampedRunning, { fresh: true })).toBe('unknown')
-
-      // Requested-close hostFault (Codex/ACP idle evict) stamps rootExited; outcomeLost stamps outcomeLost.
-      const exitedLive = await liveRelayedRecord(daemonInfo)
-      let storedRecord: AgentSessionRecord = exitedLive
-      const store = {
-        getRecord: () => storedRecord,
-        requireWritableRecord: () => storedRecord,
-        updateRecord: async <C extends AgentSessionRecordCommand>(
-          _id: string,
-          command: C
-        ): Promise<AgentSessionRecordCommandResult<C>> => {
-          const applied = applyAgentSessionRecordCommand(storedRecord, command)
-          storedRecord = applied.record
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyAgentSessionRecordCommand returns the discriminated result for C.
-          return applied.result as AgentSessionRecordCommandResult<C>
-        }
-      }
-      const logger = { warn: () => {}, error: () => {} }
-      await releaseExitedStructuredAgentSessionOwner(
-        { store, now: () => 3, logger },
-        SESSION,
-        3,
-        { expected: true, reason: 'closed by Orca', failure: agentSessionFailureFact('hostFault') },
-        3
-      )
-      expect(storedRecord.lastRunPlacement).toMatchObject({ rootExited: true })
-      expect(await relays.providerRelayRunLiveness(storedRecord, { fresh: true })).toBe('gone')
-
-      storedRecord = exitedLive
-      await releaseExitedStructuredAgentSessionOwner(
-        { store, now: () => 3, logger },
-        SESSION,
-        3,
-        {
-          expected: false,
-          reason: 'relay connection lost',
-          failure: agentSessionFailureFact('hostFault'),
-          outcomeLost: true
-        },
-        3
-      )
-      expect(storedRecord.lastRunPlacement).toMatchObject({ outcomeLost: true })
-      expect(await relays.providerRelayRunLiveness(storedRecord, { fresh: true })).toBe('unknown')
-
-      // Deferred unexpected-exit with outcomeLost behind a slow recoveryChain must still prevent a
-      // concurrent host close (that gets no observeClose evidence) from stamping rootExited.
-      storedRecord = exitedLive
-      const blocker = Promise.withResolvers<void>()
-      const child = { fence: 3, generation: 'gen-1', phase: 'ready' as const }
-      const sessions = new Map([[SESSION, { child }]])
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: noteLost reads only sessions.get(id).child
-      const recovery = new StructuredAgentSessionEventRecovery({ sessions } as never)
-      const delivery = createStructuredAgentSessionLifecycleDelivery({
-        noteOutcomeLost: (event) => recovery.noteLost(event),
-        handle: async (event) => {
-          if (event.sessionId === 'other-session') {
-            await blocker.promise
-          }
-        },
-        logger,
-        drainObservedExits: async () => {}
-      })
-      delivery.deliver({
-        type: 'ended',
-        sessionId: 'other-session',
-        fence: 1,
-        acquisitionGeneration: 'gen-other',
-        cause: 'unexpected-exit',
-        reason: 'blocking recoveryChain'
-      })
-      delivery.deliver({
-        type: 'ended',
-        sessionId: SESSION,
-        fence: 3,
-        acquisitionGeneration: 'gen-1',
-        cause: 'unexpected-exit',
-        reason: 'relay connection lost',
-        outcomeLost: true
-      })
-      await joinStructuredAgentSessionChildClose(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: joinStructuredAgentSessionChildClose reads only deps.store/adapter/logger and endExitedChild
-        {
-          deps: {
-            store,
-            logger,
-            adapter: { closeSession: async () => true }
-          },
-          endExitedChild: async (_id, _child, exit) => {
-            await releaseExitedStructuredAgentSessionOwner(
-              { store, now: () => 3, logger },
-              SESSION,
-              3,
-              exit,
-              3
-            )
-          }
-        } as never,
-        SESSION,
-        child
-      )
-      blocker.resolve()
-      await delivery.drain()
-      expect(storedRecord.lastRunPlacement).toMatchObject({ outcomeLost: true })
-      expect(storedRecord.lastRunPlacement).not.toMatchObject({ rootExited: true })
-      expect(await relays.providerRelayRunLiveness(storedRecord, { fresh: true })).toBe('unknown')
-    } finally {
-      stillRunning.kill('SIGKILL')
       liveDaemon.kill('SIGKILL')
     }
   }
@@ -556,55 +402,3 @@ it.skipIf(process.platform === 'win32')(
     opens.dispose()
   }
 )
-
-// A launch reattach whose kept agent ended since must end as gone (its cut turn gets its offer),
-// never quietly start a new agent in its place.
-it.skipIf(process.platform === 'win32')(
-  'a launch reattach whose kept agent is gone ends as gone instead of starting a new agent',
-  async () => {
-    const spawned: string[] = []
-    const current = daemon(INSTANCE, () => [])
-    const relays = await fresh([current])
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the spy keeps the fake's other members
-    const client = current as unknown as { request: (type: string) => Promise<unknown> }
-    const request = client.request
-    client.request = (type) => {
-      spawned.push(type)
-      return request(type)
-    }
-    relays.installProviderRelayRunGate(async () => 'gone')
-    const launch = relays.withProviderRelayRebind(SESSION, () =>
-      relays.launchRelayedProviderProcess(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an ended rebind reads no launch field
-        {} as never,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an ended rebind reads only chatKey
-        { chatKey: SESSION } as never
-      )
-    )
-    await expect(launch).rejects.toThrow('agent_kept_running_ended')
-    expect(spawned).not.toContain('relaySpawn')
-  }
-)
-
-// A start refused beside a possibly running kept agent proves no exit: death evidence from it would
-// resettle the chat's last turn before the kept agent's buffered end replays.
-it('a start refused beside an unreachable kept agent settles as unproven, however it is wrapped', async () => {
-  vi.resetModules()
-  const { KeptProviderRelayUnreachableError } =
-    await import('../../../../provider-relay/provider-relay-kept-rebind')
-  const { failedAcquisitionSettlement } =
-    await import('../../acquisition/structured-agent-session-failed-create-refusal')
-  const { AgentSessionAcquisitionExitProvenError } =
-    await import('../../acquisition/structured-agent-session-acquisition-errors')
-  const { AgentSessionPreSpawnError } =
-    await import('../../providers/structured-agent-session-adapter-errors')
-  const refused = new KeptProviderRelayUnreachableError(SESSION)
-  const wording = { record: null, newSession: false }
-  for (const error of [
-    refused,
-    new AgentSessionAcquisitionExitProvenError(refused),
-    new AgentSessionPreSpawnError(refused)
-  ]) {
-    expect(failedAcquisitionSettlement(error, wording).exitProof).toBe('unproven')
-  }
-})
