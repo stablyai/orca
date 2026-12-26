@@ -14,9 +14,18 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { managedServerOutcomeLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import type { RuntimeHostConnectionState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 
 /** Update anyway's consent plus the counted terminals its strip names. */
 type HeldUpdate = OrcadManagedPastLiveTerminals & { liveTerminals?: number }
+
+// The shared host verdict the row's dot reads; a change to connected or runtime-unavailable re-asks the managed status.
+const selectHostConnectionState = (
+  entry: RuntimeEnvironmentStatus | undefined
+): RuntimeHostConnectionState => runtimeHostConnectionStateForEntry(entry)
 
 export type ManagedServerAction =
   | 'update'
@@ -42,7 +51,7 @@ export type ManagedServerLifecycle = {
   setConfirmingStop: (value: boolean) => void
   setConfirmingForget: (value: boolean) => void
   setConfirmingRestore: (value: boolean) => void
-  loadStatus: () => Promise<void>
+  loadStatus: () => Promise<{ joined: boolean }>
   run: (action: ManagedServerAction) => Promise<void>
 }
 
@@ -67,6 +76,9 @@ export function useManagedServerLifecycle({
   const [status, setStatus] = useState<OrcadManagedRuntimeStatus | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
   const [busy, setBusy] = useState<ManagedServerAction | 'status' | null>(null)
+  const statusReadId = useRef(0)
+  const latestStatusRead = useRef<Promise<void>>(Promise.resolve())
+  const foregroundLoad = useRef<Promise<void> | null>(null)
   const [confirmingStop, setStopConfirmation] = useState(false)
   const [confirmingForget, setForgetConfirmation] = useState(false)
   const [confirmingRestore, setRestoreConfirmation] = useState(false)
@@ -96,24 +108,80 @@ export function useManagedServerLifecycle({
       ? forceUpdateRequest
       : null
 
-  const loadStatus = useCallback(async () => {
-    setBusy('status')
+  const readStatus = useCallback(
+    async (options?: { terminalCensus?: false }): Promise<boolean> => {
+      // Only the latest read may publish: an older reconnect read must not clear a newer Refresh's error.
+      const readId = ++statusReadId.current
+      const read = (async (): Promise<boolean> => {
+        try {
+          const next = await api.getStatus({ selector: environment.id, ...options })
+          if (!mountedRef.current || readId !== statusReadId.current) {
+            return false
+          }
+          // A passive read skips the census; keep the last answered count only for the same activation, else show unknown.
+          setStatus((previous) =>
+            options?.terminalCensus === false &&
+            previous &&
+            previous.activeVersion === next.activeVersion
+              ? { ...next, terminals: previous.terminals }
+              : next
+          )
+          setStatusError(null)
+          return true
+        } catch (error) {
+          if (!mountedRef.current || readId !== statusReadId.current) {
+            return false
+          }
+          setStatusError(readIpcErrorDetail(error) ?? String(error))
+          return true
+        }
+      })()
+      latestStatusRead.current = read.then(() => {})
+      return read
+    },
+    [api, environment.id, mountedRef]
+  )
+
+  const loadStatus = useCallback(async (): Promise<{ joined: boolean }> => {
+    // Coalesce overlapping foreground loads: one owner holds busy until every required full read settles,
+    // so a superseding load's cleanup cannot enable the menu while a repeated read is still pending.
+    // Claim before joining so a joined caller holds busy until the owner settles; never replace an active action's busy.
+    setBusy((current) => current ?? 'status')
+    if (foregroundLoad.current) {
+      await foregroundLoad.current
+      return { joined: true }
+    }
+    const load = (async () => {
+      let published = await readStatus()
+      // A superseding read discarded this result; wait for the newest read, then repeat the full read so a
+      // passive reconnect cannot leave the foreground census stale.
+      while (!published && mountedRef.current) {
+        let latest = latestStatusRead.current
+        await latest
+        while (mountedRef.current && latestStatusRead.current !== latest) {
+          latest = latestStatusRead.current
+          await latest
+        }
+        if (!mountedRef.current) {
+          break
+        }
+        published = await readStatus()
+      }
+    })()
+    foregroundLoad.current = load
     try {
-      const next = await api.getStatus({ selector: environment.id })
-      if (mountedRef.current) {
-        setStatus(next)
-        setStatusError(null)
-      }
-    } catch (error) {
-      if (mountedRef.current) {
-        setStatusError(readIpcErrorDetail(error) ?? String(error))
-      }
+      await load
     } finally {
+      // Clear the owner before busy so a later caller starts its own load instead of joining a settled one.
+      if (foregroundLoad.current === load) {
+        foregroundLoad.current = null
+      }
       if (mountedRef.current) {
-        setBusy(null)
+        setBusy((current) => (current === 'status' ? null : current))
       }
     }
-  }, [api, environment.id, mountedRef])
+    return { joined: false }
+  }, [readStatus, mountedRef])
 
   // A dialog update attempt lands in the store; reload once it settles, whether updated, already current or held.
   const dialogAttemptRunning = useAppStoreKey(
@@ -126,10 +194,32 @@ export function useManagedServerLifecycle({
   }, [loadStatus])
   useEffect(() => {
     if (!dialogAttemptRunning && wasDialogAttemptRunning.current) {
-      void loadStatus()
+      // Only a joined read may predate the update; request current status once it settles so completion never reuses a pre-update snapshot.
+      void (async () => {
+        const { joined } = await loadStatus()
+        if (joined && mountedRef.current) {
+          await loadStatus()
+        }
+      })()
     }
     wasDialogAttemptRunning.current = dialogAttemptRunning
-  }, [loadStatus, dialogAttemptRunning])
+  }, [loadStatus, dialogAttemptRunning, mountedRef])
+
+  // A reconnect publishes to the shared host status, not to this row; re-ask so an old sign-in error cannot outlive the recovery.
+  const hostConnectionState = useRuntimeHostStatusSelector(
+    environment.id,
+    selectHostConnectionState
+  )
+  const wasHostConnectionState = useRef(hostConnectionState)
+  useEffect(() => {
+    const reachable =
+      hostConnectionState === 'connected' || hostConnectionState === 'runtime-unavailable'
+    if (reachable && hostConnectionState !== wasHostConnectionState.current) {
+      // A passive background refresh: no terminal census, so it cannot wake a stopped server, and busy stays with any in-flight action.
+      void readStatus({ terminalCensus: false })
+    }
+    wasHostConnectionState.current = hostConnectionState
+  }, [hostConnectionState, readStatus])
 
   const run = async (action: ManagedServerAction): Promise<void> => {
     const pastLiveTerminals = action === 'forceUpdate' ? confirmingForceUpdate : null
@@ -196,7 +286,13 @@ export function useManagedServerLifecycle({
       if (mountedRef.current) {
         setBusy(null)
       }
-      void loadStatus()
+      // A joined load may predate the action; request a fresh snapshot once it settles so cleanup never keeps pre-action state.
+      void (async () => {
+        const { joined } = await loadStatus()
+        if (joined && mountedRef.current) {
+          await loadStatus()
+        }
+      })()
     }
   }
 
