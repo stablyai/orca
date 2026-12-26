@@ -49,18 +49,19 @@ export class InactiveCodexUsage {
     if (!gate.isEnabled('codex')) {
       return
     }
-    if (!force && Date.now() - this.lastFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    const active = this.inFlight
+    if (!force && !active && Date.now() - this.lastFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.prune()
-    const active = this.inFlight
     if (active) {
-      if (!force) {
-        return
-      }
       const requestedGeneration = this.generation
+      // Mobile refresh keeps its retry window open for the current pass, even during cooldown.
       if (active.generation === requestedGeneration) {
         return active.done
+      }
+      if (!force) {
+        return
       }
       // An account switch discards the old pass, so it cannot satisfy a later manual refresh.
       await active.done

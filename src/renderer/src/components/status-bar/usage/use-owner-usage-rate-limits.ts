@@ -54,14 +54,16 @@ const EXPANDED_REMOTE_PROVIDERS = new Set<ExplicitUsageRefreshProvider>([
 async function requestRemoteAccountsRefresh(
   ownerId: string,
   displayedAccounts?: readonly RuntimeTargetUsageProvider[],
-  explicitProvider?: ExplicitUsageRefreshProvider
+  explicitProvider?: ExplicitUsageRefreshProvider,
+  fallbackToBroad = true
 ): Promise<ProviderAccountsSnapshot> {
   const send = (provider?: ExplicitUsageRefreshProvider) =>
     callRuntimeRpc<RpcResultByMethod['accounts.list']>(
       { kind: 'environment', environmentId: ownerId },
       'accounts.list',
       {
-        refreshUsage: true,
+        // Hosts that strip an unsupported provider must not run a second broad refresh.
+        refreshUsage: !provider || fallbackToBroad,
         ...(provider ? { refreshProvider: provider } : {}),
         ...(displayedAccounts?.length ? { displayedAccounts } : {})
       },
@@ -72,6 +74,7 @@ async function requestRemoteAccountsRefresh(
   } catch (error) {
     // Older remote hosts only accept the prior 6 refreshProvider enum values; fall back on invalid_argument.
     if (
+      fallbackToBroad &&
       explicitProvider &&
       EXPANDED_REMOTE_PROVIDERS.has(explicitProvider) &&
       hasRuntimeRpcErrorCode(error, 'invalid_argument')
@@ -114,12 +117,14 @@ export type OwnerUsageRateLimits = {
   remoteOwner: RemoteUsageOwner | null
   /** True when the remote owner cannot currently be reached. */
   remoteUnreachable?: boolean
+  accountsManagedByDesktop?: boolean
   /** Forces the owning host to re-read usage; null when this device owns it. */
   refreshRemote:
     | ((
         displayedAccounts?: readonly RuntimeTargetUsageProvider[],
-        refreshProvider?: ProviderRateLimits['provider']
-      ) => Promise<void>)
+        refreshProvider?: ProviderRateLimits['provider'],
+        options?: { fallbackToBroad?: boolean }
+      ) => Promise<ProviderAccountsSnapshot | null> | Promise<void>)
     | null
 }
 
@@ -194,10 +199,11 @@ export function useAccountOwnerUsage(
   const refreshRemote = useCallback(
     async (
       displayedAccounts?: readonly RuntimeTargetUsageProvider[],
-      refreshProvider?: ProviderRateLimits['provider']
+      refreshProvider?: ProviderRateLimits['provider'],
+      options?: { fallbackToBroad?: boolean }
     ) => {
       if (!ownerId) {
-        return
+        return null
       }
       const startedOn = currentOwnerAccountsStream(ownerId)
       const explicitProvider =
@@ -206,12 +212,15 @@ export function useAccountOwnerUsage(
         const snapshot = await requestRemoteAccountsRefresh(
           ownerId,
           displayedAccounts,
-          explicitProvider
+          explicitProvider,
+          options?.fallbackToBroad
         )
         // Keyed by host and stream, so a refresh that outlives an owner switch never becomes current.
         applyOwnerAccountsSnapshot(ownerId, snapshot, startedOn)
+        return snapshot
       } catch {
         // Why: a slow forced refresh is not loss of contact; the stream owns reachability.
+        return null
       }
     },
     [ownerId]
@@ -305,6 +314,7 @@ export function useAccountOwnerUsage(
     pausedAccounts: ownerId ? owned?.pausedAccounts : localPausedLookup,
     remoteOwner,
     remoteUnreachable: unavailable || (ownerId !== null && ownedFailure === 'unreachable'),
+    accountsManagedByDesktop: ownedFailure === 'accounts-managed-by-desktop',
     refreshRemote: wslDistro ? wsl.refresh : ownerId || unavailable ? refreshRemote : null
   }
 }

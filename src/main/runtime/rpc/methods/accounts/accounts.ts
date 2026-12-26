@@ -84,7 +84,7 @@ async function refreshExplicitProviderUsage(
     const state = await rateLimits.getState()
     await Promise.all([
       rateLimits.refreshCodexForUser(state.codexTarget),
-      rateLimits.fetchInactiveCodexAccountsOnOpen()
+      withTimeout(rateLimits.fetchInactiveCodexAccountsOnOpen(), STALE_USAGE_WAIT_MS, undefined)
     ])
     return
   }

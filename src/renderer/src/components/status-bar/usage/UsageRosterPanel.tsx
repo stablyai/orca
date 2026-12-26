@@ -1,7 +1,5 @@
 import React from 'react'
-import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -26,9 +24,9 @@ import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
-import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
+import { UsagePopoverHeader, type UsageHostView } from './UsagePopoverHeader'
+import { UsagePopoverFooter } from './UsagePopoverFooter'
 import type { UsageMachineView } from './use-usage-host-options'
-import { UsageMachineSwitcher } from './UsageMachineSwitcher'
 import { DetailMetric } from './usage-roster-metrics'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
@@ -46,6 +44,7 @@ export function UsageRow({
   now,
   mode = 'verbose',
   noteId,
+  caption,
   onRefresh,
   isRefreshing = false,
   action
@@ -53,6 +52,8 @@ export function UsageRow({
   p: ProviderRateLimits
   display: UsagePercentageDisplay
   noteId?: string
+  /** Which account and host the row reads, when one provider has several rows. */
+  caption?: string | null
   state: UsageRosterRowState
   showSignInAction: boolean
   now: number
@@ -187,6 +188,9 @@ export function UsageRow({
           </span>
         )}
       </div>
+      {caption ? (
+        <span className="break-words pl-[30px] text-2xs text-muted-foreground">{caption}</span>
+      ) : null}
       {state.detail ? (
         <span className="pl-[30px] text-[11px] break-words text-muted-foreground">
           {state.detail}
@@ -236,7 +240,9 @@ export function UsageRosterPanel({
   onUsageDetails,
   actionsAvailable = true,
   machine,
-  renderRow
+  renderRow,
+  hostView,
+  onHostViewChange
 }: {
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
@@ -258,6 +264,8 @@ export function UsageRosterPanel({
     row: React.ReactNode,
     renderRowWithAction: (action: React.ReactNode) => React.ReactNode
   ) => React.ReactNode
+  hostView?: UsageHostView
+  onHostViewChange?: (view: UsageHostView) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const panelId = React.useId()
@@ -289,33 +297,16 @@ export function UsageRosterPanel({
     [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
 
-  const showMachineSwitcher =
-    machine !== undefined && (machine.hasOtherMachines || machine.pickedHostId !== null)
-
   return (
     <div className="@container w-full text-xs">
-      <div className="flex items-center justify-between gap-2 px-3.5 pb-2 pt-3">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 text-muted-foreground">
-          <span className="shrink-0 text-[13px] font-semibold text-foreground">
-            {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-          </span>
-          {showMachineSwitcher && machine ? (
-            <UsageMachineSwitcher machine={machine} />
-          ) : (
-            <span className="truncate text-[11px]">
-              · {t('auto.components.status.bar.UsageRosterPanel.allAgents', 'all agents')}
-            </span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <UsageHeaderRefreshButton
-            disabled={!actionsAvailable}
-            isRefreshing={isRefreshing}
-            onRefresh={onRefresh}
-          />
-          <UsageOptionsMenu />
-        </div>
-      </div>
+      <UsagePopoverHeader
+        hostView={hostView}
+        onHostViewChange={onHostViewChange}
+        machine={machine}
+        isRefreshing={isRefreshing}
+        onRefresh={onRefresh}
+        actionsAvailable={actionsAvailable}
+      />
       <div className="border-t border-border/70" />
       {sorted.map((p) => {
         // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
@@ -377,24 +368,11 @@ export function UsageRosterPanel({
           </DropdownMenuItem>
         )
       })}
-      <div className="border-t border-border/70" />
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onUsageDetails}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
-        {t('auto.components.status.bar.UsageRosterPanel.usageDetails', 'Usage details & history')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        disabled={!actionsAvailable}
-        onSelect={onManageAccounts}
-        className="w-full cursor-pointer justify-between rounded-none px-3.5 py-2.5 text-[13px] text-foreground"
-      >
-        {t('auto.components.status.bar.StatusBar.75ded02687', 'Manage Accounts…')}
-        <ChevronRight size={14} className="text-muted-foreground" />
-      </DropdownMenuItem>
-      <DropdownMenuLateItemsFocus />
+      <UsagePopoverFooter
+        actionsAvailable={actionsAvailable}
+        onUsageDetails={onUsageDetails}
+        onManageAccounts={onManageAccounts}
+      />
     </div>
   )
 }
