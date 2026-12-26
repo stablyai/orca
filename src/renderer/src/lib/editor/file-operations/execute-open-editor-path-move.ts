@@ -78,10 +78,9 @@ export async function executeOpenEditorPathMove(args: {
     })
   }
 
-  // Wait for autosaves so a trailing write cannot recreate the old path after rename.
-  await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
-
   try {
+    // Wait for autosaves so a trailing write cannot recreate the old path after rename.
+    await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
     await renameRuntimePath(
       context,
       fromPath,
