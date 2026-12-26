@@ -5944,12 +5944,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "고정된 탭을 닫으시겠습니까?",
-            "0d1963f4a6": "이 탭은 고정되어 있습니다. 정말 닫으시겠습니까?",
-            "dont_ask_again": "고정된 탭에 대해 다시 묻지 않기",
             "0b38ee2f86": "취소",
             "c337c9d75c": "닫기",
             "unsent_notes_title": "보내지 않은 메모를 버릴까요?",
-            "unsent_notes_description": "이 탭에 보내지 않은 메모가 있습니다. 탭을 닫으면 메모가 삭제됩니다."
+            "unsent_notes_discard": "버리기"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} 인증에 실패했습니다. 이 터미널 세션을 계속하려면 다시 연결하세요.",
@@ -7745,7 +7743,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "공유 링크 로드 중…",
-          "noMatches": "이 검색과 일치하는 링크가 없습니다."
+          "noMatches": "이 검색과 일치하는 링크가 없습니다.",
+          "refreshFailed": "링크를 새로고침할 수 없습니다"
         },
         "managedInstall": {
           "versionLabel": "버전",
@@ -24761,6 +24760,8 @@
           "closedToast_other": "{{workspace}}에서 저장되지 않은 편집 내용이 있는 파일 {{count}}개를 닫았습니다",
           "reopen": "다시 열기",
           "reopenFailed": "일부 파일을 다시 열지 못했습니다. 워크스페이스를 열고 다시 열기를 다시 시도하세요.",
+          "tooLargeToKeep_one": "파일 {{count}}개는 너무 커서 이 메시지를 닫으면 보관되지 않습니다. 지금 다시 여세요.",
+          "tooLargeToKeep_other": "파일 {{count}}개는 너무 커서 이 메시지를 닫으면 보관되지 않습니다. 지금 다시 여세요.",
           "line_one": "파일 {{count}}개의 저장하지 않은 편집 내용이 삭제됩니다: {{files}}",
           "line_other": "파일 {{count}}개의 저장하지 않은 편집 내용이 삭제됩니다: {{files}}"
         },
@@ -36608,6 +36609,8 @@
       "runsOnTargetHost": "복제는 저장소가 저장될 컴퓨터에서 비대화형 모드(BatchMode=yes)로 실행되며, 이 컴퓨터가 아닌 해당 컴퓨터의 SSH 키와 에이전트를 사용합니다.",
       "sshPassphrase": "암호로 보호된 키는 해당 컴퓨터에서 암호 입력을 요청할 수 없으므로, 해당 컴퓨터의 에이전트에 키를 추가한 뒤(ssh-add) 다시 시도하세요.",
       "untrustedHostKey": "해당 컴퓨터는 아직 이 호스트 키를 신뢰하지 않습니다. 해당 컴퓨터의 셸에서 한 번 연결하여 known_hosts에 기록하세요.",
+      "destinationNotEmpty": "대상 폴더가 이미 있으며 비어 있지 않습니다. 다른 폴더 이름으로 복제하거나, 기존 폴더를 삭제하거나, 대신 기존 저장소를 추가하세요.",
+      "destinationNotEmptyAtPath": "대상 폴더가 이미 있으며 비어 있지 않습니다: {{path}}. 다른 폴더 이름으로 복제하거나, 기존 폴더를 삭제하거나, 대신 기존 저장소를 추가하세요.",
       "httpsSignIn": "이 복제 작업은 로그인을 요청할 수 없으므로, Git에는 복제를 실행하는 컴퓨터에 저장된 이 호스트의 자격 증명이 필요합니다(GitHub의 경우 gh auth login으로 로그인한 다음 gh auth setup-git을 실행하세요). 저장된 계정이 여러 개라면 URL에 사용할 계정을 지정하세요: https://<username>@<host>/<owner>/<repo>.git"
     }
   },

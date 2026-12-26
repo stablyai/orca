@@ -109,7 +109,8 @@ async function createTaskFolder(
         state: 'working',
         prompt: 'add a test file',
         assistantMessage: undefined,
-        isReplay: false
+        isReplay: false,
+        agentType: undefined
       },
       deps
     )

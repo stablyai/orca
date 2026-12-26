@@ -46,7 +46,7 @@ const SECOND = 'second'
 const mocks = vi.hoisted(() => ({
   subscribe: (
     _onFrame: (frame: WorkspaceLayoutChangeFrame) => void
-  ): { close: () => void; resync: () => void } => ({ close() {}, resync() {} })
+  ): { close: () => void; redraw: () => void } => ({ close() {}, redraw() {} })
 }))
 vi.mock('@/runtime/workspace-layout/frames/runtime-layout-client', () => ({
   subscribeRuntimeLayout: (
@@ -66,6 +66,7 @@ let cache: RemoteServerLayoutCache
 let fanout: RemoteServerWindowFanout
 let uninstall = (): void => {}
 let seq = 0
+let redraws = 0
 let shares: Record<string, WorkspaceShare> = {}
 let saved: WorkspaceSessionState
 const patches: PureClientDesktopOverlayPatch[] = []
@@ -268,13 +269,15 @@ beforeEach(async () => {
     let stream = open()
     return {
       close: () => stream.unsubscribe(),
-      resync: () => {
+      redraw: () => {
+        redraws++
         stream.unsubscribe()
         stream = open()
       }
     }
   }
   patches.length = 0
+  redraws = 0
   vi.stubGlobal('window', {
     api: {
       worktrees: {},
@@ -404,6 +407,40 @@ it('keeps the text of a missing folder that still shows a chat of this computer'
   hostPublishes(here, { key: FOLDER, withFile: true })
   await settle()
   expect(shownTexts()).toEqual({ tabs: [[FILE, 'typed']], waiting: [] })
+})
+
+it('draws workspaces that are listed again one after the other from one snapshot', async () => {
+  hostLists()
+  hostLists(HERE)
+  hostLists(HERE, AWAY)
+  await vi.waitFor(() => expect(shownTexts().tabs).toEqual([[FILE, 'typed']]))
+  expect(Object.keys(useAppStore.getState().groupsByWorktree).sort()).toEqual([AWAY, HERE])
+  expect(redraws).toBe(1)
+})
+
+it.each([
+  ['a first text', undefined],
+  ['a newer text', 'typed']
+])('keeps %s typed just before the host left the workspace out', async (_name, saved) => {
+  const { openFiles, setEditorDraft, clearEditorDraft, markFileDirty } = useAppStore.getState()
+  const { id } = openFiles.find(({ worktreeId }) => worktreeId === AWAY)!
+  if (saved === undefined) {
+    markFileDirty(id, false)
+    clearEditorDraft(id)
+    await vi.waitFor(() => expect(keptTexts(AWAY)).toBeUndefined())
+  }
+  setEditorDraft(id, 'typed later')
+  markFileDirty(id, true)
+  patches.length = 0
+
+  hostPublishes({ key: HERE, withFile: false })
+  await vi.waitFor(() => expect(patches).toHaveLength(2))
+  expect(shownTexts()).toEqual({ tabs: [], waiting: [] })
+  expect(keptTexts(AWAY)).toEqual(['typed later'])
+
+  hostPublishes({ key: HERE, withFile: false }, { key: AWAY, withFile: true })
+  await vi.waitFor(() => expect(shownTexts().tabs).toEqual([[FILE, 'typed later']]))
+  expect(keptTexts(AWAY)).toEqual(['typed later'])
 })
 
 const setHostStatus = (isDisconnected: boolean): void =>

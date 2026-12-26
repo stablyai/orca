@@ -17,7 +17,7 @@ import { isReplacedIntentionalStop } from '../stop/terminal-intentional-stops'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { isOwnerPty } from '../records/pty-audience'
-import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
+import { forgetAgyTerminalAuthority } from '../../../antigravity/credentials/agy-terminal-authority'
 
 export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
   protected abstract pruneDisconnectedPtyRecords(): void

@@ -4,8 +4,21 @@
 // refused 409 even while the first call is still in flight. `replay` is null for tokens
 // without a jti (transitional) and undefined from a Worker deployed before this field.
 import { RELAY_CLOSE_CODE } from '../../../../packages/relay-contract/src/close-codes'
-import type { AssignBody, DeviceRow, InspectBody, InspectResult, VerifyBody, VerifyResult } from '../admin'
-import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from '../admin-jti'
+import type {
+  AssignBody,
+  DeviceRow,
+  InspectBody,
+  InspectResult,
+  VerifyBody,
+  VerifyResult
+} from '../admin'
+import {
+  ADMIN_JTI_KEY,
+  admitJti,
+  type AdminReplayGuard,
+  type ReplayRefusal,
+  type SeenJtis
+} from '../admin-jti'
 import { directorConfig } from '../director-config'
 import { edgeConfig, type Env } from '../env'
 import { inspectHost } from '../inspect'
@@ -24,7 +37,10 @@ import type { ObjectAlarm } from './object-alarm'
 
 type DirectorOwned = { outcome: 'director_owned' }
 type Refused = ReplayRefusal | DirectorOwned
-export type ExportAnswer = Refused | { outcome: 'busy' } | { outcome: 'exported'; assignment: StoredAssignment | null; devices: DeviceRow[] }
+export type ExportAnswer =
+  | Refused
+  | { outcome: 'busy' }
+  | { outcome: 'exported'; assignment: StoredAssignment | null; devices: DeviceRow[] }
 export type EraseAnswer = { outcome: 'erased' | 'busy' | 'mismatch' | ReplayRefusal['outcome'] }
 export type DrainAnswer = Refused | { outcome: 'idle' } | { outcome: 'drained'; controls: number }
 
@@ -47,11 +63,18 @@ export class HostAdmin {
     private readonly needs: AdminNeeds
   ) {}
 
-  async assign(body: AssignBody, replay?: AdminReplayGuard | null): Promise<AssignResult | Refused> {
+  async assign(
+    body: AssignBody,
+    replay?: AdminReplayGuard | null
+  ): Promise<AssignResult | Refused> {
     const { sockets, database, connections, placement, frontDoor, alarm } = this.needs
-    if (this.directorOwned('assign')) { return { outcome: 'director_owned' } }
+    if (this.directorOwned('assign')) {
+      return { outcome: 'director_owned' }
+    }
     const refused = await this.claimJti(replay)
-    if (refused) { return refused }
+    if (refused) {
+      return refused
+    }
     // Read before the write, with nothing but storage awaited in between: the object's input gate
     // keeps any other call (a native assign) from running between the read and the write.
     const native = (await placement.handedUrl()) !== undefined
@@ -59,11 +82,17 @@ export class HostAdmin {
     const result = await database.store.applyAssignment(body, undefined, { native })
     database.assignmentWritten()
     const placed = result.outcome === 'applied' || result.outcome === 'unchanged'
-    if (kept && placed) { metric(this.env, 'director', 1, 'legacy_assign:devices_kept') }
-    if (placed) { await frontDoor.release() }
+    if (kept && placed) {
+      metric(this.env, 'director', 1, 'legacy_assign:devices_kept')
+    }
+    if (placed) {
+      await frontDoor.release()
+    }
     if (result.outcome === 'applied' && body.cellId !== edgeConfig(this.env).cellId) {
       // Moved away: like an old cell, send the desktop and its phones back to the director.
-      for (const ws of sockets.controls()) { sockets.close(ws, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved') }
+      for (const ws of sockets.controls()) {
+        sockets.close(ws, RELAY_CLOSE_CODE.WRONG_CELL, 'host moved')
+      }
       await connections.closeAllSplices(RELAY_CLOSE_CODE.WRONG_CELL, 'host moved')
     }
     // Arms the daily sweep for objects that have not been woken since it existed.
@@ -75,11 +104,17 @@ export class HostAdmin {
   // devices); otherwise the host is frozen (hello and phones get WRONG_CELL) and snapshotted.
   async export(replay?: AdminReplayGuard | null): Promise<ExportAnswer> {
     const { sockets, liveness, database, connections, frontDoor, alarm } = this.needs
-    if (this.directorOwned('export')) { return { outcome: 'director_owned' } }
+    if (this.directorOwned('export')) {
+      return { outcome: 'director_owned' }
+    }
     const refused = await this.claimJti(replay)
-    if (refused) { return refused }
+    if (refused) {
+      return refused
+    }
     await liveness.closeSilent()
-    if (sockets.live().length > 0) { return { outcome: 'busy' } }
+    if (sockets.live().length > 0) {
+      return { outcome: 'busy' }
+    }
     const devices = database.store.freezeForExport()
     await frontDoor.hold()
     await connections.closeAllSplices(RELAY_CLOSE_CODE.WRONG_CELL, 'host moving')
@@ -95,13 +130,23 @@ export class HostAdmin {
   async erase(userId: string, replay?: AdminReplayGuard | null): Promise<EraseAnswer> {
     const { sockets, liveness, database, erasure } = this.needs
     const refused = await this.claimJti(replay)
-    if (refused) { return refused }
+    if (refused) {
+      return refused
+    }
     const assignment = database.store.assignment()
     // Another account now holds this machine's object; its move on wiped the earlier account's data.
-    if (assignment && assignment.userId !== userId) { return { outcome: 'mismatch' } }
+    if (assignment && assignment.userId !== userId) {
+      return { outcome: 'mismatch' }
+    }
     await liveness.closeSilent()
-    if (sockets.live().length > 0 || database.store.activeBases() > 0) { return { outcome: 'busy' } }
-    await erasure.wipe(assignment ? assignment.cellId === edgeConfig(this.env).cellId && !database.store.frozen() : await erasure.marked())
+    if (sockets.live().length > 0 || database.store.activeBases() > 0) {
+      return { outcome: 'busy' }
+    }
+    await erasure.wipe(
+      assignment
+        ? assignment.cellId === edgeConfig(this.env).cellId && !database.store.frozen()
+        : await erasure.marked()
+    )
     return { outcome: 'erased' }
   }
 
@@ -110,16 +155,22 @@ export class HostAdmin {
   // devices and splices are left as they are.
   async drain(replay?: AdminReplayGuard | null): Promise<DrainAnswer> {
     const { sockets, departures, liveness, database, frontDoor } = this.needs
-    if (this.directorOwned('drain')) { return { outcome: 'director_owned' } }
+    if (this.directorOwned('drain')) {
+      return { outcome: 'director_owned' }
+    }
     await liveness.closeSilent()
     const controls = sockets.live()
     // An idle drain of a host nobody pushed changes nothing and must not give the object storage,
     // so its jti is not recorded; a copy of that token can at most drain a control that arrived
     // since, which sends the desktop back to the director once.
     const refused = controls.length > 0 || database.pushed() ? await this.claimJti(replay) : null
-    if (refused) { return refused }
+    if (refused) {
+      return refused
+    }
     await frontDoor.hold()
-    if (controls.length === 0) { return { outcome: 'idle' } }
+    if (controls.length === 0) {
+      return { outcome: 'idle' }
+    }
     for (const ws of controls) {
       sockets.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
       sockets.close(ws, RELAY_CLOSE_CODE.DRAINING, 'host leaving edge')
@@ -132,12 +183,19 @@ export class HostAdmin {
   // object that never held a host (pushed() reads sqlite_master, so no schema is created) or does
   // not hold this one answers before the jti is recorded and writes nothing; otherwise the jti is
   // its only write.
-  async verify(body: VerifyBody, replay?: AdminReplayGuard | null): Promise<VerifyResult | ReplayRefusal> {
+  async verify(
+    body: VerifyBody,
+    replay?: AdminReplayGuard | null
+  ): Promise<VerifyResult | ReplayRefusal> {
     const { database } = this.needs
     const { cellId } = edgeConfig(this.env)
-    if (!database.pushed() || !verifiesHere(database.store, cellId, body.relayHostId)) { return { outcome: 'not_here' } }
+    if (!database.pushed() || !verifiesHere(database.store, cellId, body.relayHostId)) {
+      return { outcome: 'not_here' }
+    }
     const refused = await this.claimJti(replay)
-    if (refused) { return refused }
+    if (refused) {
+      return refused
+    }
     return await verifyCredential(database.store, cellId, body)
   }
 
@@ -146,11 +204,18 @@ export class HostAdmin {
   // recorded and writes nothing. Otherwise it records the jti, and the first store access in a
   // fresh isolate may stamp the schema version (openSchema, idempotent, as for verify); neither
   // changes the host's state. Never refused under DIRECTOR_TAKE_BACK: it changes no placement.
-  async inspect(body: InspectBody, replay?: AdminReplayGuard | null): Promise<InspectResult | ReplayRefusal> {
+  async inspect(
+    body: InspectBody,
+    replay?: AdminReplayGuard | null
+  ): Promise<InspectResult | ReplayRefusal> {
     const { database } = this.needs
-    if (!database.pushed()) { return { outcome: 'none' } }
+    if (!database.pushed()) {
+      return { outcome: 'none' }
+    }
     const refused = await this.claimJti(replay)
-    if (refused) { return refused }
+    if (refused) {
+      return refused
+    }
     return inspectHost(database.store, edgeConfig(this.env).cellId, body)
   }
 
@@ -159,16 +224,28 @@ export class HostAdmin {
   // they touch anything. Its evacuation and fence workers can then never overwrite or undo a
   // take-back, nor keep sending the host's desktop back to a director that would only re-place it here.
   private directorOwned(op: 'assign' | 'export' | 'drain'): boolean {
-    if (!directorConfig(this.env)?.takeBack) { return false }
+    if (!directorConfig(this.env)?.takeBack) {
+      return false
+    }
     metric(this.env, 'director', 1, `legacy_${op}:refused`)
     return true
   }
 
-  private async claimJti(replay: AdminReplayGuard | null | undefined): Promise<ReplayRefusal | null> {
-    if (!replay) { return null }
+  private async claimJti(
+    replay: AdminReplayGuard | null | undefined
+  ): Promise<ReplayRefusal | null> {
+    if (!replay) {
+      return null
+    }
     // Only storage calls between the read and the write: no other event runs in between.
-    const { outcome, seen } = admitJti(await this.storage.get<SeenJtis>(ADMIN_JTI_KEY), replay, Date.now())
-    if (outcome !== 'fresh') { return { outcome } }
+    const { outcome, seen } = admitJti(
+      await this.storage.get<SeenJtis>(ADMIN_JTI_KEY),
+      replay,
+      Date.now()
+    )
+    if (outcome !== 'fresh') {
+      return { outcome }
+    }
     await this.storage.put(ADMIN_JTI_KEY, seen)
     return null
   }
