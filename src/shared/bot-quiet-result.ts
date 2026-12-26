@@ -224,7 +224,11 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
           canBeTitle &&
           depth === quoteDepth &&
           SETEXT_UNDERLINE.test(rest)
-        if (!continuation) {
+        // Plain text with fewer quote markers can continue the deeper paragraph.
+        // Only an underline at the original depth can turn it into a heading.
+        const lazyQuote =
+          canBeTitle && indentOrigin === null && depth < quoteDepth && !interruptsParagraph(rest)
+        if (!continuation && !lazyQuote) {
           quoteDepth = depth
           canBeTitle = !PARAGRAPH_OR_TABLE_BREAK.test(rest)
         } else if (itemPrefix) {
