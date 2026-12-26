@@ -1,27 +1,27 @@
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import {
-  isRecoverableRemoteRuntimeConnectionError,
-  toRemoteRuntimeClientErrorLike
-} from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const UNREACHABLE_REMOTE_ERROR_CODES: ReadonlySet<string> = new Set([
+  'remote_runtime_unavailable',
+  'runtime_timeout',
+  'runtime_unavailable',
+  'reconnecting',
+  'timeout',
   'runtime_environment_unavailable',
   'runtime_manually_disconnected'
 ])
 
-/** True when `error` carries an application/RPC error code from the paired server rather than a transport or disconnect failure. */
-export function isAnsweredRemoteError(error: unknown): boolean {
+// A retryable error can be a local queue or request limit. Only transport codes
+// can use the same lost-contact recovery as an uncoded disconnect.
+export function blocksHostGoneRecovery(error: unknown): boolean {
   if (!((error instanceof Error || isPlainRecord(error)) && 'code' in error)) {
     return false
   }
-  if (typeof error.code !== 'string' || error.code.length === 0) {
-    return false
-  }
-  if (UNREACHABLE_REMOTE_ERROR_CODES.has(error.code)) {
-    return false
-  }
-  return !isRecoverableRemoteRuntimeConnectionError(toRemoteRuntimeClientErrorLike(error))
+  return (
+    typeof error.code === 'string' &&
+    error.code.length > 0 &&
+    !UNREACHABLE_REMOTE_ERROR_CODES.has(error.code)
+  )
 }
 
 /** One RPC to the paired server; rejects with the server's error `code` on a refusal. */
@@ -117,8 +117,8 @@ async function waitForLegacySleepConvergence(
   deadline: number
 ): Promise<void> {
   let lastFailure: unknown = null
-  // A later disconnect cannot erase an answered refusal or evidence of a running PTY.
-  let answered = false
+  // A later disconnect cannot erase an admission failure, refusal or evidence of a running PTY.
+  let recoveryBlocked = false
   for (let attempt = 0; attempt < LEGACY_SLEEP_VERIFY_ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
       const delayMs = Math.min(LEGACY_SLEEP_VERIFY_INTERVAL_MS, deadline - Date.now())
@@ -140,7 +140,7 @@ async function waitForLegacySleepConvergence(
         },
         listTimeoutMs
       )
-      answered = true
+      recoveryBlocked = true
       const hasLiveTerminal = hasLiveListedTerminal(result)
       if (hasLiveTerminal === false) {
         return
@@ -153,11 +153,13 @@ async function waitForLegacySleepConvergence(
         lastFailure = new Error('terminal_list_invalid_response')
       }
     } catch (error) {
-      answered ||= isAnsweredRemoteError(error)
+      recoveryBlocked ||= blocksHostGoneRecovery(error)
       lastFailure = error
     }
   }
-  const error = Object.assign(new Error('terminal_worktree_sleep_legacy_unverified'), { answered })
+  const error = Object.assign(new Error('terminal_worktree_sleep_legacy_unverified'), {
+    recoveryBlocked
+  })
   throw lastFailure ? Object.assign(error, { cause: lastFailure }) : error
 }
 

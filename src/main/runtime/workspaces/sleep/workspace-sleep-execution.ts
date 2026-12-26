@@ -19,7 +19,7 @@ import type {
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
-  isAnsweredRemoteError,
+  blocksHostGoneRecovery,
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
 } from './remote-workspace-terminal-sleep'
@@ -81,15 +81,15 @@ function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
     : toRuntimeExecutionHostId(host.environmentId)
 }
 
-/** Only lost contact is unconfirmed; an answer, even a refusal, is a plain failure. */
+/** Local admission failures and remote refusals both block suspension. */
 function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean {
   if (host.kind === 'self') {
     return errorMessage(error) === 'terminal_liveness_unavailable'
   }
-  if (error instanceof Error && 'answered' in error && error.answered === true) {
+  if (error instanceof Error && 'recoveryBlocked' in error && error.recoveryBlocked === true) {
     return false
   }
-  return !isAnsweredRemoteError(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
+  return !blocksHostGoneRecovery(error) && !ANSWERED_ENVIRONMENT_FAILURES.has(errorMessage(error))
 }
 
 /** The terminal PTY ids the window binds, proven stopped; throws when the host cannot prove it. */
@@ -177,7 +177,7 @@ async function stopChats(
                 markAsleep
               )
       } catch (error) {
-        const chatLostContact = host.kind === 'environment' && !isAnsweredRemoteError(error)
+        const chatLostContact = host.kind === 'environment' && !blocksHostGoneRecovery(error)
         if (
           hostGone &&
           chatLostContact &&

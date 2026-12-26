@@ -3,6 +3,7 @@ import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
 import type { WorkspaceSleepTarget } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+import { RuntimeRpcCallQueueOverloadError } from '../../../../shared/remote-runtime/rpc/runtime-rpc-call-queue'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { WorkspaceSleepRuntime } from './workspace-sleep-runtime'
 
@@ -222,7 +223,7 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     terminalError: Error | null
     chatError?: Error | null
     localTerminalError?: Error | null
-    legacy?: 'live' | 'silent' | 'timeout'
+    legacy?: 'live' | 'silent' | 'timeout' | 'overloaded'
     suspendError?: Error
     skipSuspend?: boolean
     listed?: () => void
@@ -249,6 +250,9 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
           opts.listed?.()
           if (opts.legacy === 'silent') {
             throw new Error('disconnect')
+          }
+          if (opts.legacy === 'overloaded') {
+            throw new RuntimeRpcCallQueueOverloadError('global')
           }
           if (opts.legacy === 'timeout') {
             throw new RemoteRuntimeClientError('runtime_timeout', 'timed out')
@@ -370,7 +374,7 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
   })
 
   it('distinguishes legacy live work from lost contact when only the transport failure is waived', async () => {
-    for (const legacy of ['silent', 'live'] as const) {
+    for (const legacy of ['silent', 'live', 'overloaded'] as const) {
       const firstList = deferred()
       const { sleeps, events, notices } = await envSleepCoordinator({
         terminalError: null,
@@ -384,7 +388,7 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
         await firstList.promise
         await vi.advanceTimersByTimeAsync(16000)
         const [outcome] = await result
-        if (legacy === 'live') {
+        if (legacy !== 'silent') {
           expect(outcome?.failure).toBe('terminal_worktree_sleep_legacy_unverified')
           expect(events).not.toContain(`suspend:${ENV}`)
         } else {
@@ -484,6 +488,22 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
     const [refusedOutcome] = await refused.sleeps.sleep({ targets: [target(A)], hostGone: true })
     expect(refusedOutcome?.failure).toBe('terminal_stop_refused')
     expect(refused.events).not.toContain(`suspend:${A}`)
+  })
+
+  it('does not suspend a running VM when local admission rejects both stops', async () => {
+    const terminalError = new RuntimeRpcCallQueueOverloadError('selector')
+    const { sleeps, envTarget, events, notices } = await envSleepCoordinator({
+      terminalError,
+      chatError: new RemoteRuntimeClientError(
+        'remote_runtime_busy',
+        'Remote runtime request limit reached'
+      )
+    })
+    const [result] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+    expect(result?.failure).toBe(terminalError.message)
+    expect(result?.chatFailed).toBe(true)
+    expect(events).not.toContain(`suspend:${ENV}`)
+    expect(notices.at(-1)).toEqual({ phase: 'ended', slept: false })
   })
 
   it('treats coded RemoteRuntimeClientError transport failures as lost contact for terminal.sleep, legacy polling, and chats', async () => {
