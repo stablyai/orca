@@ -66,6 +66,12 @@ it('keeps thread spend separate from context, replay and incomplete turn counts'
   start('h')
   usage('h', 30, 180)
   finish('h')
+  start('i')
+  usage('i', 10, 190)
+  start('j')
+  usage('j', 20, 210)
+  finish('i')
+  finish('j')
   expect(settled.map((body) => (body.kind === 'turn' ? body.tokenUsage : undefined))).toEqual([
     { turn: 137, session: 137 },
     { turn: 35, session: 172 },
@@ -74,7 +80,9 @@ it('keeps thread spend separate from context, replay and incomplete turn counts'
     { session: 15 },
     { session: 120 },
     { session: 150 },
-    { turn: 30, session: 180 }
+    { turn: 30, session: 180 },
+    { session: 190 },
+    { session: 210 }
   ])
   translator.dispose()
 })

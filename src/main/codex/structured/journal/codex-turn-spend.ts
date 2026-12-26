@@ -5,12 +5,12 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 export class CodexTurnSpend {
   private previous: number | undefined = 0
   private active?: { id: string; total?: number; incomplete: boolean }
-  private readonly interrupted = new Set<string>()
+  private readonly interrupted = new Map<string, number | undefined>()
 
   observe(id: string, params: unknown): void {
     if (this.active?.id !== id) {
       if (this.active) {
-        this.interrupted.add(this.active.id)
+        this.interrupted.set(this.active.id, this.active.total)
         this.previous = undefined
       }
       this.active = {
@@ -45,7 +45,13 @@ export class CodexTurnSpend {
 
   read(id: string): AgentJournalTurnLifecycle['tokenUsage'] {
     const current = this.active
-    if (current?.id !== id || current.total === undefined) {
+    if (current?.id !== id) {
+      // A later report on another turn cannot establish this turn's delta, but its
+      // arrival does not invalidate the last session total observed for this turn.
+      const session = this.interrupted.get(id)
+      return session === undefined ? undefined : { session }
+    }
+    if (current.total === undefined) {
       return undefined
     }
     const session = current.total
