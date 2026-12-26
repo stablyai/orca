@@ -80,12 +80,19 @@ describe('renderer pty spawn preflight: project Claude account', () => {
   })
 
   it("keeps a pinned leader's teammates in-process when its launch recorded native panes", async () => {
+    const deadTeamEnv = {
+      KEEP: 'yes',
+      TMUX: '/tmp/orca-claude-agent-teams/team-0,0,1',
+      ORCA_AGENT_TEAMS_TEAM_ID: 'team-0',
+      ORCA_AGENT_TEAMS_TOKEN: 'dead'
+    }
     const recorded = 'claude --teammate-mode auto --resume s-1'
     const ctx = buildPreflightCtx({
       args: {
         command: recorded,
         launchAgent: 'claude',
-        launchConfig: { agentCommand: recorded, agentArgs: '', agentEnv: {} }
+        env: deadTeamEnv,
+        launchConfig: { agentCommand: recorded, agentArgs: '', agentEnv: deadTeamEnv }
       },
       prepareClaudeAuth: vi.fn(async () => PINNED_PREPARATION)
     })
@@ -95,6 +102,8 @@ describe('renderer pty spawn preflight: project Claude account', () => {
     const kept = 'claude --teammate-mode in-process --resume s-1'
     expect(ctx.args.command).toBe(kept)
     expect(ctx.args.launchConfig?.agentCommand).toBe(kept)
+    expect(ctx.args.env).toEqual({ KEEP: 'yes' })
+    expect(ctx.args.launchConfig?.agentEnv).toEqual({ KEEP: 'yes' })
   })
 
   it('leaves a non-Claude spawn unpinned', async () => {

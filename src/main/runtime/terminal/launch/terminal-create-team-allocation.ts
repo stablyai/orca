@@ -44,7 +44,7 @@ export function terminalCreateTeamAllocation(teams: ClaudeAgentTeamsService) {
         createTeamEnv: (shimDir, shimBin) => {
           const allocation = teams.createLaunchEnv({
             leaderHandle,
-            baseEnv: args.baseEnv,
+            baseEnv: { ...process.env, ...args.launchEnv },
             shimDir,
             shimBin
           })

@@ -106,13 +106,12 @@ export class TerminalCreation {
       let result!: Awaited<ReturnType<NonNullable<typeof ptyController.spawn>>>
       const spawnFresh = async (operation: PaneSpawnOperation) => {
         await this.parts.launches.checkFreshStart(workspace, cwd, tabId, launchOpts, opts)
-        const baseEnv = withAgentLaunchToken(launchOpts.env, launchToken)
         const agentTeams = await teamAllocation
           .prepare(
             {
               launch: launchOpts,
               scope: { store: this.host.getStore(), worktreeId: list, workspace },
-              baseEnv: { ...process.env, ...baseEnv },
+              launchEnv: withAgentLaunchToken(launchOpts.env, launchToken),
               adoptedBeforeLaunch: null
             },
             preAllocatedHandle
@@ -121,13 +120,13 @@ export class TerminalCreation {
             releaseStablePaneCreate()
             throw error
           })
-        const { plan: agentTeamsPlan, sequencedStartupCommand } = agentTeams
+        const { plan: agentTeamsPlan, sequencedStartupCommand, launchEnv } = agentTeams
         effectiveLaunchConfig = agentTeams.effectiveLaunchConfig
         const env = this.parts.inputs.workspaceEnv(
           workspace,
           sequencedStartupCommand
-            ? { ...baseEnv, [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: sequencedStartupCommand }
-            : baseEnv,
+            ? { ...launchEnv, [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: sequencedStartupCommand }
+            : launchEnv,
           agentTeamsPlan?.env
         )
         assertCallerConnected(launchOpts.signal)

@@ -1,6 +1,7 @@
 import {
   keepClaudeTeammatesInProcess,
-  withClaudeTeammatesInProcess
+  withClaudeTeammatesInProcess,
+  withoutClaudeTeamEnv
 } from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
@@ -149,6 +150,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
     : null
   if (pinnedClaudeAccountId && ctx.isClaudeLaunch) {
     // Why: a native-pane teammate is its own terminal, which nothing ties to its leader's account.
+    args.env = withoutClaudeTeamEnv(args.env)
     args.command = args.command && keepClaudeTeammatesInProcess(args.command)
     args.launchConfig = args.launchConfig && withClaudeTeammatesInProcess(args.launchConfig)
   }

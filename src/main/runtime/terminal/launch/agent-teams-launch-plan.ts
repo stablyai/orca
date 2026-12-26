@@ -4,6 +4,7 @@ import {
   addClaudeTeammateModeInProcess,
   keepClaudeTeammatesInProcess,
   withClaudeTeammatesInProcess,
+  withoutClaudeTeamEnv,
   type ClaudeAgentTeamsMode
 } from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
 import type { TerminalCreateOptions } from './terminal-create-options'
@@ -26,7 +27,7 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
   claudeAgentTeamsMode?: ClaudeAgentTeamsMode
   /** The account this launch is pinned to, whichever setting pinned it. */
   pinnedClaudeAccountId: string | undefined
-  baseEnv: Record<string, string | undefined>
+  launchEnv: Record<string, string>
   adoptedBeforeLaunch:
     | boolean
     | Awaited<ReturnType<NonNullable<RuntimePtyController['adoptStablePane']>>>
@@ -35,6 +36,7 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
 }): Promise<{
   plan: Awaited<ReturnType<typeof buildClaudeAgentTeamsLaunchPlan>> | undefined
   sequencedStartupCommand?: string
+  launchEnv: Record<string, string>
   effectiveLaunchConfig: TerminalCreateOptions['launchConfig']
 }> {
   const { launch } = input
@@ -59,6 +61,7 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
     keepsInProcess && args.launchConfig
       ? withClaudeTeammatesInProcess(args.launchConfig)
       : args.launchConfig
+  const launchEnv = keepsInProcess ? withoutClaudeTeamEnv(args.launchEnv) : args.launchEnv
   const plan = args.adoptedBeforeLaunch
     ? undefined
     : await buildClaudeAgentTeamsLaunchPlan({
@@ -67,7 +70,7 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
             ? keepClaudeTeammatesInProcess(sourceCommand)
             : sourceCommand,
         mode,
-        baseEnv: args.baseEnv,
+        baseEnv: { ...process.env, ...launchEnv },
         createTeamEnv: args.createTeamEnv
       })
   const sequencedStartupCommand =
@@ -89,6 +92,7 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
   return {
     plan,
     sequencedStartupCommand,
+    launchEnv,
     effectiveLaunchConfig: withRecordedClaudeAccount(effectiveLaunchConfig, launch)
   }
 }
