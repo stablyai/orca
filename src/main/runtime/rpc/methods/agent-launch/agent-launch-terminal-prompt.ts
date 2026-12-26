@@ -155,6 +155,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       })
     }
   }
+  let ready = false
   // Once Enter left, a later throw (an abort during verification) cannot unsend the text.
   let submitted = false
   // An OpenCode or OMP held-prompt retry outlives the send and still writes through the guard.
@@ -177,6 +178,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       )
       return false
     }
+    ready = true
     const created = args.terminalCreation
     if (assertContinuation && (!created?.ptyId || !created.incarnationId)) {
       args.onHold?.('launch_binding')
@@ -225,6 +227,9 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
     if (isAgentPromptStalledError(error) || submitted) {
       args.manualContinuation?.unconfirmed()
       return !args.manualContinuation
+    }
+    if (!ready) {
+      args.onHold?.('launch_unready')
     }
     console.warn(
       '[agent-launch] the terminal agent started, its launch prompt was not delivered',
