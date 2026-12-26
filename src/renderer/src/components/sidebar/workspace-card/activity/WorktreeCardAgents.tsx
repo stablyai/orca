@@ -35,13 +35,16 @@ type Props = {
   /** Fold compact agents behind the mark stack in the details row. */
   newCardStyle?: boolean
   className?: string
+  /** List every root agent instead of folding several into the compact summary. */
+  expandAll?: boolean
 }
 
 export default React.memo(function WorktreeCardAgents({
   worktreeId,
   executionHostId,
   newCardStyle = false,
-  className
+  className,
+  expandAll
 }: Props) {
   const allRoots = useAgentPresentation(
     `roots\0${worktreeId}`,
@@ -56,6 +59,7 @@ export default React.memo(function WorktreeCardAgents({
       roots={roots}
       hostFiltered={roots !== allRoots}
       className={className}
+      expandAll={expandAll}
     />
   ) : null
 })
@@ -66,7 +70,8 @@ function WorktreeCardAgentsGate({
   newCardStyle = false,
   roots,
   hostFiltered,
-  className
+  className,
+  expandAll
 }: Props & { roots: readonly string[]; hostFiltered: boolean }) {
   const display = useWorktreeAgentDisplay()
   const compact = display.agentActivityDisplayMode === 'compact'
@@ -100,6 +105,7 @@ function WorktreeCardAgentsGate({
       roots={roots}
       hostFiltered={hostFiltered}
       className={className}
+      expandAll={expandAll}
     />
   )
 }
@@ -113,7 +119,8 @@ function WorktreeCardAgentsBody({
   rootRef,
   roots,
   hostFiltered,
-  className
+  className,
+  expandAll
 }: Props & {
   display: ReturnType<typeof useWorktreeAgentDisplay>
   expansion: ReturnType<typeof useWorktreeAgentExpansionState>
@@ -165,7 +172,7 @@ function WorktreeCardAgentsBody({
       now
     ]
   )
-  const summary = !newCardStyle && compact && roots.length > 1 && !targets
+  const summary = !newCardStyle && compact && roots.length > 1 && !targets && !expandAll
   return (
     <div
       ref={rootRef}

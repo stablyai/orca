@@ -67,6 +67,7 @@ import type { WslMoveKeptEditsSetting } from '../wsl-move/wsl-move-kept-edit'
 import type { WslDriveRuntimeAskSetting } from '../wsl-move/wsl-drive-runtime-ask'
 import type { DefaultWorktreeHostSettings } from '../execution-host/default-worktree-host'
 import type { PairingInterfaceSettings } from '../remote-runtime/pairing/pairing-interface-settings'
+import type { ProjectTreeSettings } from '../sidebar-list/project-tree-settings'
 
 type DesktopWindowSettings = {
   /** Windows/Linux: close (X) hides to tray instead of quitting; Linux falls back to minimizing if no tray host is confirmed. */
@@ -138,6 +139,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   MobilePairingRelaySettings &
   FloatingWorkspaceRolloutSettings &
   WorkspaceBoardRolloutSettings &
+  ProjectTreeSettings &
   WslDriveLegacyGitSetting & {
     /** Frozen on first load. Only existing profiles retain the Skills page and sharing UI. */
     skillsPageAvailable?: boolean

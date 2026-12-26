@@ -44,6 +44,18 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['auto.components.settings.experimental.search.9af7a518db', 'character']
         ])
       },
+      projectTree: {
+        title: translate('components.settings.projectTree.title', 'Project tree'),
+        description: translate(
+          'components.settings.projectTree.description',
+          'Show each project in the sidebar as a card with its chats above its worktrees. Applies when grouped by project.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['components.settings.projectTree.keywordSidebar', 'sidebar'],
+          ['components.settings.projectTree.keywordChats', 'chats']
+        ])
+      },
       agentDashboard: {
         title: translate(
           'auto.components.settings.experimental.search.agentDashboard.eaf17a7214',

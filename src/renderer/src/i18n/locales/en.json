@@ -26083,6 +26083,12 @@
       "copyPreviousDraft": "Copy Previous Chat Draft"
     },
     "settings": {
+      "projectTree": {
+        "title": "Project tree",
+        "description": "Show each project in the sidebar as a card with its chats above its worktrees. Applies when grouped by project.",
+        "keywordSidebar": "sidebar",
+        "keywordChats": "chats"
+      },
       "TerminalRendering": {
         "boldBrightTitle": "Bold text in bright colors",
         "boldBrightDescription": "Use brighter versions of the eight base ANSI colors for bold text."
@@ -27269,6 +27275,14 @@
       "agentRowMenu": {
         "open": "Open",
         "copyId": "Copy ID"
+      },
+      "projectChats": {
+        "title": "Chats",
+        "worktrees": "Worktrees",
+        "addChat": "+ chat",
+        "addWorktree": "+ worktree",
+        "groupTitle": "Group chats",
+        "newChatIn": "New chat in {{name}}"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Remove {{name}} from Orca?",

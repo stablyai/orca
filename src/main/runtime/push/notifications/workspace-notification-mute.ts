@@ -7,6 +7,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
+  isDefaultBranchWorkspace,
   isHiddenByWorkspaceKindSwitch,
   type WorkspaceKindSwitches
 } from '../../../../shared/worktree/visibility/workspace-kinds'
@@ -15,6 +16,10 @@ import {
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
+import {
+  showsProjectChats,
+  type ProjectTreeSettings
+} from '#shared/sidebar-list/project-tree-settings'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 export type WorkspaceNotificationMuteDeps = {
@@ -26,7 +31,7 @@ export type WorkspaceNotificationMuteDeps = {
     | 'getWorktreeMeta'
     | 'getAllWorktreeLineage'
     | 'getFolderWorkspaces'
-  > & { getSettings: () => { notifications?: NotificationSettings } }
+  > & { getSettings: () => { notifications?: NotificationSettings } & ProjectTreeSettings }
   resolvedWorktrees: readonly Worktree[] | null
   cachedGitRows: (repo: Repo) => readonly GitWorktreeInfo[] | undefined
 }
@@ -93,6 +98,7 @@ export function isWorkspaceHiddenBySidebarFilters(
       isWorkspaceOwnedBySomeoneElse(folder, EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT)
     )
   }
+  const projectChats = showsProjectChats(deps.store.getSettings(), ui.groupBy)
   const lineage = Object.values(deps.store.getAllWorktreeLineage?.() ?? {})
   const isRowHidden = (id: string): boolean => {
     const listed = deps.resolvedWorktrees?.find((worktree) => worktree.id === id)
@@ -126,7 +132,15 @@ export function isWorkspaceHiddenBySidebarFilters(
       automationProvenance: meta?.automationProvenance,
       cliProvenance: meta?.cliProvenance
     }
-    return isHiddenByWorkspaceKindSwitch(kind, repo, switches)
+    // The project tree lists a main checkout's agents as the project's Chats on any branch, so they stay audible.
+    const listedAsChats = projectChats && isDefaultBranchWorkspace(kind, repo)
+    return isHiddenByWorkspaceKindSwitch(
+      kind,
+      repo,
+      listedAsChats
+        ? { ...switches, hideDefaultBranchWorkspace: false, hideDetachedHeadWorkspaces: false }
+        : switches
+    )
   }
   const seen = new Set<string>()
   const isShown = (id: string): boolean => {

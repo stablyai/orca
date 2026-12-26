@@ -3,6 +3,7 @@ import type { AppState } from '@/store/types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WindowOwnershipLookup } from '../../../../../../shared/window-ownership/window-ownership-lookup'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
 import type { LineageRowProjection } from '../listing/lineage-row-projection'
 import type { RenderRow } from '../listing/render-row'
 import type { LineageToggleHandler } from '../../workspace-card/identity/worktree-lineage-toggle-handler-cache'
@@ -22,6 +23,7 @@ import type { ProjectHeaderHostContext } from '../rows/project-header-host-conte
 
 type BuildArgs = {
   props: VirtualizedWorktreeViewportProps
+  projectFrames?: WorktreeVirtualRowContext['projectFrames']
   projectGroups: readonly ProjectGroup[]
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
   hiddenDragRanges: readonly { start: number; end: number }[]
@@ -63,6 +65,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     newCardStyleV2: args.newCardStyleV2,
     activeFamilyRoots: args.activeFamilyRoots,
     renderRows: args.renderRows,
+    projectFrames: args.projectFrames,
     firstHeaderIndex: args.firstHeaderIndex,
     activeStickyRef: args.virtualization.activeStickyRef,
     measureVirtualRowElement: args.measureVirtualRowElement,
@@ -84,7 +87,9 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
     onWorkspaceStatusDrop: statusDrag.handleWorkspaceStatusDrop,
     header: {
       groupBy: props.groupBy,
+      projectTree: showsProjectChats(args.settings, props.groupBy),
       collapsedGroups: props.collapsedGroups,
+      visibleWorktrees: props.worktrees,
       workspaceStatuses: props.workspaceStatuses,
       projectGroups: args.projectGroups,
       highlightedRevealRowKey: reveal.highlightedRevealRowKey,

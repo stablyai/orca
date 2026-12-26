@@ -86,6 +86,9 @@ export type SidebarRowPlanInputs = {
   lineageParentIdentities?: SidebarLineageParentIdentities
   worktreeMap: Map<string, Worktree>
   nestLineage: boolean
+  /** False keeps a child in its own project rather than under a parent from another (Tree style).
+   * A hidden project's row still nests: it shows only in a folder's lane, through its parent (#43083). */
+  nestAcrossProjects?: boolean
   projectGroups: readonly ProjectGroup[]
   placeholderRepoIds: ReadonlySet<string>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
@@ -107,6 +110,7 @@ export type SidebarRowPlanInputs = {
 }
 
 const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
+const NO_LINEAGE_CHILDREN = { nested: EMPTY_LINEAGE_CHILDREN, all: EMPTY_LINEAGE_CHILDREN }
 
 /** Plans the sidebar's sections once; `render` emits rows for a collapse state. */
 export function planSidebarRows(inputs: SidebarRowPlanInputs) {
@@ -117,10 +121,6 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     repoMap,
     repos,
     repoOfWorktree,
-    prGroupOf,
-    repoOrder,
-    workspaceStatuses,
-    projectOrderBy,
     worktreeMap,
     projectGroups,
     placeholderRepoIds,
@@ -147,6 +147,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const projectGroupPaths = getProjectGroupOccurrencePaths(projectGroups)
   // Folder rows are occurrences too, so a folder parent nests its children like any other row.
   const folders = getSidebarFolderOccurrences(renderableFolderWorkspaces, inputs.hiddenProjects)
+  const sectionKeyOf = (worktree: Worktree): string =>
+    getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex).key
   const lineageChildren = inputs.nestLineage
     ? getSidebarLineageChildren(
         worktrees,
@@ -154,18 +156,22 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         worktreeMap,
         filterRepoIds,
         inputs.lineageParentIdentities,
-        folders.rows
+        folders.rows,
+        inputs.nestAcrossProjects === false
+          ? (child, parent) =>
+              folders.isHiddenRow(child) || sectionKeyOf(child) === sectionKeyOf(parent)
+          : undefined
       )
-    : EMPTY_LINEAGE_CHILDREN
+    : NO_LINEAGE_CHILDREN
   let naturalFolders = folders
   const occurrencePlan = buildWorktreeOccurrencePlan({
-    rows: folders.withPlacedRows(worktrees, lineageChildren),
+    // A hidden row shows by its full ancestry, though Tree cuts the links between shown projects.
+    rows: folders.withPlacedRows(worktrees, lineageChildren.all),
     identityOf: getWorktreeHostIdentity,
-    childrenByParentIdentity: lineageChildren,
+    childrenByParentIdentity: lineageChildren.nested,
     isPinned: (worktree) => worktree.isPinned === true,
     duplicatePinned: pinnedDisplayPolicy === 'duplicate-in-groups',
-    owningSectionKeyOf: (worktree) =>
-      getProjectGroupingForRepo(worktree.repoId, repoMap, projectIndex).key,
+    owningSectionKeyOf: sectionKeyOf,
     projectIdOf: (worktree) => worktree.repoId,
     sectionsOf: ({ pinned, natural, displayRootByIdentity }) => {
       if (pinnedDisplayPolicy === 'single-location') {
@@ -179,17 +185,17 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         natural,
         displayRootByIdentity,
         folders: naturalFolders,
-        lineageChildren,
+        lineageChildren: lineageChildren.nested,
         repoMap,
-        prGroupOf,
-        workspaceStatuses,
+        prGroupOf: inputs.prGroupOf,
+        workspaceStatuses: inputs.workspaceStatuses,
         projectIndex,
         placeholderRepoIds,
         importedWorktreesByRepo,
         newExternalWorktreesInboxByRepo,
         pendingByRepo,
-        repoOrder,
-        projectOrderBy,
+        repoOrder: inputs.repoOrder,
+        projectOrderBy: inputs.projectOrderBy,
         renderableFolderWorkspaces: naturalFolders.renderable,
         projectGroupPaths,
         activityOnlyWorktrees: inputs.activityOnlyWorktrees
@@ -287,7 +293,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       result,
       groupBy,
       collapsedGroups,
-      workspaceStatuses,
+      workspaceStatuses: inputs.workspaceStatuses,
       repoMap,
       repoOf,
       defaultHostId,
@@ -316,8 +322,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       folderWorkspaces: naturalFolders.renderable,
       hideEmptyGroups,
       hiddenGroupIds,
-      projectOrderBy,
-      repoOrder
+      projectOrderBy: inputs.projectOrderBy,
+      repoOrder: inputs.repoOrder
     })
 
     return result

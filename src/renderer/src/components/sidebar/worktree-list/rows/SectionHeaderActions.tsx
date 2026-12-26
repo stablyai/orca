@@ -11,6 +11,7 @@ import {
   ProjectGroupCreateWorkspaceButton,
   ProjectGroupHeaderMenu
 } from './project-group-header-actions'
+import { ProjectChatHeaderButton } from './project-header-parts'
 import { ProjectHeaderActions } from './ProjectHeaderActions'
 import { RepoHeaderRepoButtons } from './repo-header-project-actions'
 import type { SectionHeaderRowContext } from './section-header-row-context'
@@ -60,6 +61,10 @@ export function SectionHeaderActions({
           disabled={isFolderWorkspaceCreateDisabled(folderPathStatus)}
           onCreate={ctx.onCreateFolderWorkspace}
         />
+      ) : null}
+
+      {ctx.projectTree && row.repo && ctx.groupBy === 'repo' ? (
+        <ProjectChatHeaderButton repo={row.repo} label={label} hostId={row.hostId} />
       ) : null}
 
       {row.repo && ctx.groupBy === 'repo' ? (
