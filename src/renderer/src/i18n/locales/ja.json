@@ -29110,6 +29110,9 @@
     "copyCommitId": "コミット ID をコピー"
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "{{value0}} を検索できませんでした。"
+    },
     "branchChoice": {
       "title": "このワークツリーのブランチ",
       "existing": "既存のブランチ",
@@ -36636,6 +36639,9 @@
     "noticeSettingsLink": "設定 › Agent",
     "turnOff": "オフにする",
     "gotIt": "了解"
+  },
+  "links": {
+    "openRequestFailed": "Orca で開けませんでした。もう一度お試しください。"
   },
   "repoClone": {
     "guidance": {

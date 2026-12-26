@@ -193,14 +193,6 @@ store-identity-churn-probe.ts readStoreIdentityChurnReport
 structured-agent-launch-composition.test-support.ts createAcpStructuredLaunchResolver
 structured-agent-launch-composition.test-support.ts createCodexStructuredLaunchResolver
 structured-agent-launch-composition.test-support.ts createPiRpcLaunchResolver
-structured-agent-session-account-move-queue.ts checkMoveWork
-structured-agent-session-account-move-queue.ts withdrawMoveCard
-structured-agent-session-account-move-transition.ts RestartSelection
-structured-agent-session-account-move-transition.ts admitMove
-structured-agent-session-account-move-transition.ts bindTarget
-structured-agent-session-account-move-transition.ts recordSuccessor
-structured-agent-session-account-move-transition.ts stopWriter
-structured-agent-session-account-move-transition.ts verifiedSuccessor
 structured-agent-session-rpc-client.test-fixture.ts attachParams
 structured-agent-session-rpc-client.test-fixture.ts sendParams
 structured-agent-session-usage-limit-account-scope.ts attributionBinding
