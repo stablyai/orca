@@ -242,6 +242,7 @@ export const BOT_METHODS = [
         throw new Error('bot_not_found')
       }
       const onAgent = botOnAgent(bot, params.agent)
+      const { newChatId, alwaysNew } = params
       const share = botShareScopeOf(context)
       if (share) {
         // A teammate picks from the agents the owner's + menu offers, and no other.
@@ -251,21 +252,26 @@ export const BOT_METHODS = [
         ) {
           throw new Error('agent_not_offered')
         }
-        return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
+        return {
+          sessionId: await startBotShareSession(runtime, onAgent, share, newChatId, alwaysNew)
+        }
       }
       // Like a blank page: an empty chat already open is the new chat, not one more.
-      const empty = await openEmptyBotChat(
-        runtimeBotChatTreeHost(runtime),
-        onAgent,
-        emptyChatReusableBy(runtime, null)
-      ).catch((error: unknown) => {
-        console.error('[bots] failed to look for an empty chat to reuse:', error)
-        return null
-      })
+      const empty =
+        alwaysNew === true
+          ? null
+          : await openEmptyBotChat(
+              runtimeBotChatTreeHost(runtime),
+              onAgent,
+              emptyChatReusableBy(runtime, null)
+            ).catch((error: unknown) => {
+              console.error('[bots] failed to look for an empty chat to reuse:', error)
+              return null
+            })
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
       if (empty === null) {
-        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
+        return { sessionId: await startBotSession(runtime, onAgent, { actsFor, alwaysNew }) }
       }
       await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
         console.error('[bots] reused chat tab was not opened:', error)
