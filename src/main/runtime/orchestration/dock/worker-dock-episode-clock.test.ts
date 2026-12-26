@@ -166,4 +166,48 @@ describe('worker dock episode clock', () => {
     refreshWorkerDockActivity(db, party, runtime)
     expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: followUpAt })
   })
+
+  it('keeps a continuously working row dated from its working-state start when a turn marker repeats', () => {
+    const base = 1794657600000
+    vi.useFakeTimers({ now: base, toFake: ['Date'] })
+    const id = readyWorker('term_agy', 'pane_agy', 'incarnation_agy')
+    let status: AgentStatusIpcPayload = {
+      paneKey: 'pane_agy',
+      state: 'working',
+      prompt: 'Investigate main bug',
+      connectionId: null,
+      receivedAt: base,
+      stateStartedAt: base,
+      turnStartedAt: base
+    }
+    const runtime: Parameters<typeof refreshWorkerDockActivity>[2] = {
+      readAgentStatusOfPanes: () => [status],
+      readObservedAgentStatusPaneIdentityFn: () => ({
+        kind: 'observed',
+        dispatchId: id,
+        terminalHandle: 'term_agy',
+        processIncarnation: 'incarnation_agy'
+      }),
+      getAgentStatusTerminalHandleForPaneKey: () => 'term_agy',
+      getTerminalProcessIncarnation: () => 'incarnation_agy'
+    }
+    refreshWorkerDockActivity(db, party, runtime)
+    expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: base })
+
+    for (const minute of [1, 2]) {
+      const at = base + minute * 60_000
+      vi.setSystemTime(at)
+      status = { ...status, receivedAt: at }
+      refreshWorkerDockActivity(db, party, runtime)
+      expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: base })
+    }
+
+    // A repeated turn boundary inside the same working state (e.g. Antigravity PreInvocation) advances
+    // turnStartedAt while stateStartedAt stays put; the dock must not restart its episode clock.
+    const repeatedAt = base + 3 * 60_000
+    vi.setSystemTime(repeatedAt)
+    status = { ...status, receivedAt: repeatedAt, turnStartedAt: repeatedAt }
+    refreshWorkerDockActivity(db, party, runtime)
+    expect(read().rows[0]).toMatchObject({ state: 'running', changedAt: base })
+  })
 })

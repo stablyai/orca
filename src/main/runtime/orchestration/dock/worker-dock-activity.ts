@@ -15,13 +15,15 @@ import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/f
 import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
+import { statusEpisodeChangedAt, statusEpisodeStart } from './worker-dock-episode-start'
 
 export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
+  /** The status timestamp that dated this episode, when the row carried one. */
+  episodeStart?: number | null
   /** The pane a fresh status was read from. */
   paneKey?: string
   /** Clean idle eviction; still ages out of the dock like an unverified row. */
@@ -87,50 +89,16 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
   return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
-const finiteTimestamp = (value: number | undefined): number | null =>
-  typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
-
-type BackgroundWait = ReturnType<typeof agentBackgroundWait>
-
-/** Dates the episode from its evidence start; only structured rows date a monitoring mode change. */
-function statusEpisodeStart(status: AgentStatusIpcPayload, wait: BackgroundWait): number | null {
-  if (status.state === 'working') {
-    if (!wait) {
-      return finiteTimestamp(status.turnStartedAt) ?? finiteTimestamp(status.stateStartedAt)
-    }
-    return status.structuredHost ? finiteTimestamp(status.stateStartedAt) : null
-  }
-  return finiteTimestamp(status.stateStartedAt)
-}
-
-/** Another host's relay clock cannot date this one's age or order; keep the read time then. */
-function statusEpisodeChangedAt(
-  status: AgentStatusIpcPayload | undefined,
-  start: number | null,
-  now: number,
-  previous: WorkerDockActivity | undefined
-): number {
-  if (!status || start === null || !isLocalHookConnectionId(status.connectionId)) {
-    return now
-  }
-  const resolved = Math.min(start, now)
-  // An unchanged raw start on a visible transition cannot date the new episode before the row it replaces.
-  return previous && resolved < previous.changedAt ? now : resolved
-}
-
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
 export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
-    rows.map((row) => {
-      const backgroundWait = agentBackgroundWait(row)
-      return [
-        row.state,
-        statusEpisodeStart(row, backgroundWait),
-        row.structuredHost,
-        statusFresh(row, now),
-        Boolean(backgroundWait)
-      ]
-    })
+    rows.map((row) => [
+      row.state,
+      row.stateStartedAt,
+      row.structuredHost,
+      statusFresh(row, now),
+      Boolean(agentBackgroundWait(row))
+    ])
   )
 }
 
@@ -271,9 +239,9 @@ export function deriveActivity(
         : (badge ??
           // Clients label both alike; only `waiting` means it asked its coordinator something.
           (db.questions.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'))
-    const episodeStart = fresh && status ? statusEpisodeStart(status, backgroundWait) : null
-    const episode = fresh ? JSON.stringify([row.process_incarnation, episodeStart, state]) : state
     const kept = previous?.get(id)
+    const episodeStart = fresh && status ? statusEpisodeStart(status, backgroundWait, kept) : null
+    const episode = fresh ? JSON.stringify([row.process_incarnation, episodeStart, state]) : state
     const paneKey = fresh && pane ? pane : undefined
     if (kept?.episode === episode && kept.paneKey === paneKey) {
       next.set(id, kept)
@@ -285,6 +253,7 @@ export function deriveActivity(
           kept?.episode === episode
             ? kept.changedAt
             : statusEpisodeChangedAt(status, episodeStart, now, kept),
+        episodeStart,
         ...(paneKey ? { paneKey } : {}),
         ...(evictedIdle ? { exited: true } : {})
       })
