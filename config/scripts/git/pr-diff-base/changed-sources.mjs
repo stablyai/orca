@@ -1,9 +1,8 @@
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import process from 'node:process'
 import { runProcessSync } from '@orca/process-host'
-import { resolvePullRequestDiffBase } from './git-pull-request-diff-base.mjs'
+import { findBaseRef, resolvePullRequestDiffBase } from './git-pull-request-diff-base.mjs'
 
 export function runGit(root, args, options = {}) {
   return execFileSync('git', args, {
@@ -15,28 +14,6 @@ export function runGit(root, args, options = {}) {
 
 function splitNullDelimited(output) {
   return output.split('\0').filter(Boolean)
-}
-
-/** The base ref a change is compared with; null in a clone that never fetched main. */
-export function findBaseRef(root, requestedBase) {
-  for (const candidate of [
-    requestedBase,
-    process.env.ORCA_CODE_QUALITY_BASE,
-    'origin/main',
-    'main'
-  ]) {
-    if (!candidate) {
-      continue
-    }
-    const result = spawnSync('git', ['rev-parse', '--verify', `${candidate}^{commit}`], {
-      cwd: root,
-      stdio: 'ignore'
-    })
-    if (result.status === 0) {
-      return candidate
-    }
-  }
-  return null
 }
 
 function resolveBase(root, requestedBase) {
