@@ -86,7 +86,19 @@ export async function copyWorktreeIncludedFiles(
     }
 
     const dstParent = path.dirname(dstCandidate)
-    await fs.mkdir(dstParent, { recursive: true })
+    try {
+      await fs.mkdir(dstParent, { recursive: true })
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'EEXIST' || error.code === 'ENOTDIR')
+      ) {
+        // A file in the selected base can occupy one of this include's parent directories.
+        continue
+      }
+      throw error
+    }
     const realDstParent = await fs.realpath(dstParent)
     if (
       realDstParent !== resolvedCheckoutRoot &&
