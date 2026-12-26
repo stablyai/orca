@@ -97,6 +97,9 @@ export function resolveAgentLaunchCommand(
     agentHostPlatform?: NodeJS.Platform | null
   }
 ): ResolvedAgentLaunchCommand {
+  if (args.agent === 'gemini-app') {
+    return { ok: false, error: 'Gemini App requires a local macOS chat.' }
+  }
   const override = args.cmdOverrides[args.agent]
   const command =
     override ||

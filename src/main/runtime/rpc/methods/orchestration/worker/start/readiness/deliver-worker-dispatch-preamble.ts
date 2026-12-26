@@ -120,7 +120,10 @@ export async function deliverWorkerDispatchPreamble(args: {
       host: structuredSession.host,
       sessionId: structuredSession.identity.sessionId,
       dispatchId: args.dispatchId,
-      preamble,
+      preamble:
+        structuredSession.identity.agent === 'gemini-app'
+          ? `[Gemini App task ${args.dispatchId}]\n${args.db.tasks.getTask(args.taskId)?.spec ?? ''}`
+          : preamble,
       from: workerTaskSource(args),
       ...(args.readinessTimeoutMs === undefined ? {} : { budgetMs: args.readinessTimeoutMs })
     })

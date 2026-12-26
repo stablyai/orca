@@ -27,6 +27,7 @@ import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
 } from '../../pty/environment/windows-app-path'
+import { geminiAppCommand } from './gemini-app-launch'
 import { resolvePastNamesakes } from './acp-launch-namesakes'
 import type {
   AcpHostBackendInput,
@@ -63,6 +64,9 @@ export async function resolveAcpLaunchCommand(
     operation?: { signal?: AbortSignal }
   }
 ): Promise<StructuredAgentCommand & { version?: string }> {
+  if (spec.agent === 'gemini-app') {
+    return { command: geminiAppCommand(), prefixArgs: [] }
+  }
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})

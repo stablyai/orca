@@ -91,12 +91,6 @@ describe('Windows PTY startup-command control-byte handling', () => {
           platform: 'win32',
           shell
         })
-        expect(plan, `expected startup plan for ${agent} (${shell})`).not.toBeNull()
-        expect(
-          hasControlByte(plan!.launchCommand),
-          `${agent} (${shell}) launchCommand must not contain raw C0/DEL bytes`
-        ).toBe(false)
-
         const draftPlan = buildAgentDraftLaunchPlan({
           agent,
           draft: prompt,
@@ -104,6 +98,17 @@ describe('Windows PTY startup-command control-byte handling', () => {
           platform: 'win32',
           shell
         })
+        if (agent === 'gemini-app') {
+          expect(plan).toBeNull()
+          expect(draftPlan).toBeNull()
+          continue
+        }
+        expect(plan, `expected startup plan for ${agent} (${shell})`).not.toBeNull()
+        expect(
+          hasControlByte(plan!.launchCommand),
+          `${agent} (${shell}) launchCommand must not contain raw C0/DEL bytes`
+        ).toBe(false)
+
         if (draftPlan) {
           expect(
             hasControlByte(draftPlan.launchCommand),

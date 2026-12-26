@@ -200,7 +200,7 @@ export function agentPickerEntriesFromRows(
       rows: own,
       surfaces: [
         ...(chat ? ['chat' as const] : []),
-        ...(detected.includes(agent) ? ['terminal' as const] : [])
+        ...(agent !== 'gemini-app' && detected.includes(agent) ? ['terminal' as const] : [])
       ],
       defaultSurface: chatDefault ? 'chat' : 'terminal',
       ...seed(agent),
