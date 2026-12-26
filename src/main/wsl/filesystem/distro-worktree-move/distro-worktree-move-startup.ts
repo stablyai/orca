@@ -20,7 +20,11 @@ import {
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
 import { unlockTarget } from './distro-worktree-move-git'
-import { rekeyDistroWorktrees, type DistroWorktreesRekey } from './distro-worktree-move-rekey'
+import {
+  movedFoldersOf,
+  rekeyDistroWorktrees,
+  type DistroWorktreesRekey
+} from './distro-worktree-move-rekey'
 import { settleDistroWorktreeMoves } from './distro-worktree-move-run'
 import { foldersLeftBehind } from './distro-worktree-saved-state'
 import { isDistroWorktreeMoveComplete } from './distro-worktree-move-window-stores'
@@ -108,7 +112,11 @@ async function followBranch(
     )
     update({ phase: 'profile-rewritten' })
   }
-  const failed = await runRekeyStores(deps, move, (rewrittenStores) => update({ rewrittenStores }))
+  const failed = await runRekeyStores(
+    deps,
+    { ...move, movedFolders: movedFoldersOf(move, move.stayed) },
+    (rewrittenStores) => update({ rewrittenStores })
+  )
   if (failed) {
     throw new Error(`${failed.store}: ${failed.detail}`)
   }

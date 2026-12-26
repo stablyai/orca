@@ -1,5 +1,5 @@
 // The profile is held in memory; the re-key, the journal and their order are real.
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -25,6 +25,15 @@ import {
   writeDistroWorktreeMove,
   type DistroWorktreeMove
 } from './distro-worktree-move-journal'
+import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
+import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
+import { HistoryManager } from '../../../daemon/history/storage/history-manager'
+import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
+import {
+  encodeLogBatch,
+  encodeLogHeader
+} from '../../../daemon/history/storage/terminal-history-log'
+import { wslDriveUncConversionStores } from '../wsl-drive-unc-conversion-stores'
 import { finishDistroWorktreeMoves } from './distro-worktree-move-startup'
 import { foldersLeftBehind } from './distro-worktree-saved-state'
 import {
@@ -167,7 +176,7 @@ it('lets saved state follow the branch, hides the old folder and frees the proje
   expect(workspaceSession.openFilesByWorktree?.[innerId]?.[0]?.filePath).toBe(
     `${OLD_SHARE}\\inner\\a.ts`
   )
-  expect(repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE])
+  expect(repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE, '/home/dev/feat'])
   expect(gitOfProject()).toBe('windows-host')
   expect(isFenced()).toBe(false)
 
@@ -243,7 +252,7 @@ it('shows the new folder also after a crash right behind the commit', async () =
   const ran: (string | undefined)[] = []
   await nextStart((_id, ids) => ran.push(ids.get(oldId)))
   expect(ran).toEqual([newId, newId, newId, newId])
-  expect(saved().repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE])
+  expect(saved().repos[0]?.forgottenWorktreePaths).toEqual([OLD_SHARE, '/home/dev/feat'])
 })
 
 it('goes on with the store that failed at the next start', async () => {
@@ -345,4 +354,91 @@ it('takes a folder project along only when Git made its folder again', () => {
       { distro: 'Ubuntu', worktrees: [{ ...move.worktrees[0]!, targetPath: userDataPath }] }
     )
   ).toEqual(['/home/dev/feat/build'])
+})
+
+it("doesn't list the old folder as Git for Windows spells it, until the user adds it", async () => {
+  writeDistroWorktreeMove(userDataPath, move)
+  await nextStart()
+  const isListed = (importedExternalWorktreePaths?: string[]) =>
+    shouldShowWorktree({
+      worktree: { path: '/home/dev/feat' },
+      ownership: 'external',
+      repo: { ...saved().repos[0]!, externalWorktreeVisibility: 'show' },
+      isLegacyRepoForVisibility: false,
+      isSelectedCheckout: false,
+      importedExternalWorktreePaths
+    })
+  expect(isListed()).toBe(false)
+  expect(isListed(['/home/dev/feat'])).toBe(true)
+})
+
+it('starts the terminals of a moved worktree in its new folder', async () => {
+  const daemonHistoryDir = join(userDataPath, 'terminal-history')
+  const snapshot = {
+    snapshotAnsi: 'text',
+    scrollbackAnsi: 'text',
+    rehydrateSequences: '',
+    cols: 80,
+    rows: 24,
+    scrollbackLines: 0,
+    modes: {
+      bracketedPaste: false,
+      mouseTracking: false,
+      applicationCursor: false,
+      alternateScreen: false
+    }
+  }
+  const session = (pane: string, cwd: string, loggedCwd?: string): void => {
+    const dir = join(daemonHistoryDir, getHistorySessionDirName(`${oldId}@@${pane}`))
+    mkdirSync(dir, { recursive: true })
+    const meta = {
+      cwd: OLD_SHARE,
+      cols: 80,
+      rows: 24,
+      startedAt: '',
+      endedAt: null,
+      exitCode: null
+    }
+    writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta))
+    writeFileSync(
+      join(dir, 'checkpoint.json'),
+      JSON.stringify({ ...snapshot, cwd, generation: 1, checkpointedAt: '' })
+    )
+    if (loggedCwd) {
+      const data = `\x1b]7;file://${loggedCwd}\x07`
+      const log = [encodeLogHeader(1), encodeLogBatch(1, [{ kind: 'output', data }])]
+      writeFileSync(join(dir, 'output.log'), Buffer.concat(log))
+    }
+  }
+  session('slept', `${OLD_SHARE}\\src`)
+  session('crashed', OLD_SHARE, '/home/dev/feat/lib')
+  session('inside', `${OLD_SHARE}\\inner`)
+  session('elsewhere', '\\\\wsl.localhost\\Ubuntu\\home\\dev')
+  writeDistroWorktreeMove(userDataPath, move)
+  await finishDistroWorktreeMoves({
+    userDataPath,
+    profileUserDataPath: userDataPath,
+    profileId: 'p1',
+    git: vi.fn(),
+    stores: wslDriveUncConversionStores({
+      daemonHistoryDir,
+      shellHistoryRoots: [],
+      orchestrationDatabasePath: '',
+      chatJournalDatabasePath: ''
+    }).slice(0, 1)
+  })
+  const reader = new HistoryReader(daemonHistoryDir)
+  const folderOf = async (pane: string) =>
+    (await reader.detectColdRestore(`${newId}@@${pane}`, { wslDistro: 'Ubuntu' }))?.cwd
+  expect(await Promise.all(['slept', 'crashed', 'inside', 'elsewhere'].map(folderOf))).toEqual([
+    `${TARGET}\\src`,
+    `${TARGET}\\lib`,
+    `${OLD_SHARE}\\inner`,
+    '\\\\wsl.localhost\\Ubuntu\\home\\dev'
+  ])
+  // Gone back to the old folder since: that is where the user is.
+  const manager = new HistoryManager(daemonHistoryDir)
+  manager.registerWriter(`${newId}@@slept`)
+  await manager.checkpoint(`${newId}@@slept`, { ...snapshot, cwd: OLD_SHARE })
+  expect(await folderOf('slept')).toBe(OLD_SHARE)
 })
