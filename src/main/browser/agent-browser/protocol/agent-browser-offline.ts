@@ -1,6 +1,7 @@
 import { setImmediate } from 'node:timers/promises'
 import { BrowserError } from '../../browser-error'
 import { UnreadableAgentBrowserReply } from './agent-browser-batch-command'
+import { assertAgentBrowserOperands } from './agent-browser-operands'
 import {
   BATCH_OPTIONS,
   parseBatchStepTokens
@@ -19,6 +20,7 @@ export function agentBrowserOfflineCommand(
       'Offline mode is unknown. Run orca set offline --state on or --state off.'
     )
   }
+  assertAgentBrowserOperands('Offline state', [state])
   return ['set', 'offline', String(state ?? (offline ? 'off' : 'on'))]
 }
 
