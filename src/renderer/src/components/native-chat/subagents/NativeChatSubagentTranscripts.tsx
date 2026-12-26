@@ -14,7 +14,7 @@ import { NativeChatMessageList } from '../NativeChatMessageList'
 import { NativeChatConversationLinkContext } from '../markdown/native-chat-markdown-conversation-links'
 import { NativeChatSideChatForkPointContext } from '../messages/actions/native-chat-fork-context'
 import { NativeChatSlackPeopleContext } from '../native-chat-markdown-mentions'
-import { focusNativeChatPromptCard } from '../prompts/use-native-chat-prompt-card-focus'
+import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { NativeChatToolRunWindowProvider } from '../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatGalleryCoveredFocusContext } from '../media/images/gallery/native-chat-image-gallery-context'
 import type { NativeChatFind } from '../viewport/find/use-native-chat-find'
@@ -27,7 +27,7 @@ import {
   takeNativeChatSubagentOpener,
   useNativeChatOpenSubagent,
   type NativeChatSubagentView
-} from './native-chat-open-subagent'
+} from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { NativeChatSubagentSheet } from './NativeChatSubagentSheet'
 import {
   NativeChatWorkflowAgentTranscript,
@@ -173,7 +173,7 @@ export function NativeChatSubagentTranscripts({
     const frame = requestAnimationFrame(() => {
       const main = mainRef.current
       const active = document.activeElement
-      // A scrim click leaves focus on the pane root, which owns no control either.
+      // Focus on the pane root, which owns no control, counts as dropped too.
       if (
         !main ||
         (active !== null && active !== document.body && !active.matches('[data-native-chat-root]'))
@@ -206,12 +206,7 @@ export function NativeChatSubagentTranscripts({
         </NativeChatSlackPeopleContext>
       </div>
       {shown && openId !== null ? (
-        <NativeChatSubagentSheet
-          paneKey={paneKey}
-          agentId={openId}
-          titleId={titleId}
-          onClose={() => open(null)}
-        >
+        <NativeChatSubagentSheet paneKey={paneKey} agentId={openId} titleId={titleId}>
           {/* `/btw` forks from the conversation, never from a subagent's rows. */}
           <NativeChatSideChatForkPointContext value={undefined}>
             <NativeChatInSubagentSheet value>

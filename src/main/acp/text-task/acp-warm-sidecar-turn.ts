@@ -36,7 +36,7 @@ import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'
 import { isAcpToolWork } from '../session/acp-tool-free-run'
-import { acpTextTaskCompletion } from './acp-text-task-policy'
+import { acpTextTaskCompletion, acpTextTaskReply } from './acp-text-task-policy'
 
 const MAX_OUTPUT_CHARS = 16_000
 
@@ -87,6 +87,7 @@ export async function executeWarmSidecarTurn(input: {
   const promptId = randomUUID()
   let sessionId = ''
   let output = ''
+  let failureNoticed = false
   let completed = false
   let startPromise: ReturnType<AcpStructuredConnection['start']> | null = null
   const terminal = Promise.withResolvers<{ stopReason: string }>()
@@ -110,16 +111,12 @@ export async function executeWarmSidecarTurn(input: {
       failed.abort(new Error('Prompt suggestion sidecar attempted tool work'))
       return
     }
-    if (
-      event.kind === 'known' &&
-      event.notification.update.sessionUpdate === 'agent_message_chunk' &&
-      event.notification.update.content.type === 'text'
-    ) {
-      if (output.length + event.notification.update.content.text.length > MAX_OUTPUT_CHARS) {
-        failed.abort(new Error('Prompt suggestion output exceeded limit'))
-      } else {
-        output += event.notification.update.content.text
-      }
+    const { text, failureNotice } = acpTextTaskReply(spec.dialect, event)
+    failureNoticed ||= failureNotice
+    if (output.length + text.length > MAX_OUTPUT_CHARS) {
+      failed.abort(new Error('Prompt suggestion output exceeded limit'))
+    } else {
+      output += text
     }
   })
 
@@ -159,6 +156,9 @@ export async function executeWarmSidecarTurn(input: {
     turnSignal.throwIfAborted()
     if (['cancelled', 'error', 'rate_limit'].includes(response.stopReason)) {
       throw new Error(`Prompt suggestion stopped with ${response.stopReason}`)
+    }
+    if (failureNoticed && !output.trim()) {
+      throw new Error('Prompt suggestion received only a failure notice')
     }
     completed = true
     return output
