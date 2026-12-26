@@ -52,6 +52,18 @@ function fileUrlToAbsolutePath(url: URL): string | null {
   return fileUriToFilesystemPath(url)
 }
 
+export function isSameMarkdownLinkDocument(linkPath: string, filePath: string): boolean {
+  const url = URL.parse(toFileUrl(filePath))
+  const sourcePath = url && fileUrlToAbsolutePath(url)
+  return (
+    sourcePath !== null && foldWindowsDriveLetter(linkPath) === foldWindowsDriveLetter(sourcePath)
+  )
+}
+
+function foldWindowsDriveLetter(path: string): string {
+  return path.replace(/^[a-z](?=:\/)/i, (letter) => letter.toUpperCase())
+}
+
 function normalizePathForCompare(p: string): string {
   let np = p.replaceAll('\\', '/')
   while (np.endsWith('/') && np.length > 1) {

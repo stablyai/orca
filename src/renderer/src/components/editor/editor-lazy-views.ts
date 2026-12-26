@@ -1,4 +1,4 @@
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload, lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 
 // Share lazy component identities across surfaces; a second lazy wrapper over the same module causes separate boundaries and remounts.
@@ -17,7 +17,9 @@ export const RichMarkdownEditor = lazy(
     reloadKey: 'rich-markdown-editor'
   }
 )
-export const MarkdownPreview = lazy(() => import('./markdown-preview/surface/MarkdownPreview'))
+export const MarkdownPreview = lazyWithPreload(
+  () => import('./markdown-preview/surface/MarkdownPreview')
+)
 export const ImageViewer = lazy(() => import('./document-images/ImageViewer'))
 export const MediaViewer = lazy(() => import('./document-media/MediaViewer'))
 export const ImageDiffViewer = lazy(() => import('./diff/large-files/ImageDiffViewer'))

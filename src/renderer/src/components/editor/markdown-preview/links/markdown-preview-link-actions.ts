@@ -25,6 +25,7 @@ import { findLocalLinkOwnerWorktree } from '@/store/slices/editor/markdown/markd
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import {
   absolutePathToFileUri,
+  isSameMarkdownLinkDocument,
   resolveMarkdownLinkTarget
 } from '@/lib/editor/markdown/markdown-internal-links'
 import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
@@ -125,6 +126,7 @@ export async function handleMarkdownPreviewLinkClick({
   } = context
 
   if (rawHref.startsWith('#')) {
+    beginLinkOpenRequest()
     void scrollToAnchor(rawHref.slice(1))
     return
   }
@@ -140,11 +142,7 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   const target = resolveMarkdownPreviewHref(href, filePath)
-  if (!target) {
-    return
-  }
-
-  if (target.protocol === 'http:' || target.protocol === 'https:') {
+  if (target?.protocol === 'http:' || target?.protocol === 'https:') {
     openMarkdownExternalUrl(target.toString(), {
       state: useAppStore.getState(),
       worktreeId: sourceRoutingWorktreeId,
@@ -154,26 +152,23 @@ export async function handleMarkdownPreviewLinkClick({
   }
 
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
-  if (!classified || (classified.kind !== 'markdown' && classified.kind !== 'file')) {
+  if (!target || !classified || (classified.kind !== 'markdown' && classified.kind !== 'file')) {
     return
   }
-  const absolutePath = classified.absolutePath
-  const lineTarget =
-    classified.line !== undefined ? { line: classified.line, column: classified.column } : null
-  const anchor = target.hash ? target.hash.slice(1) : null
-
-  // Why: same-file anchors need no ownership resolution.
-  if (absolutePath === filePath && target.hash && !lineTarget) {
-    void scrollToAnchor(target.hash.slice(1))
-    return
-  }
-
-  if (sourceOwner.kind === 'unknown') {
+  const { absolutePath, line, column } = classified
+  const lineTarget = line === undefined ? null : { line, column }
+  const anchor = target.hash.slice(1) || null
+  const sameDocument = anchor && isSameMarkdownLinkDocument(absolutePath, filePath)
+  if (!sameDocument && sourceOwner.kind === 'unknown') {
     return
   }
 
   const isCurrent = beginLinkOpenRequest(clickOrder)
   if (!isCurrent()) {
+    return
+  }
+  // Why: a heading such as "L1" takes precedence over the source line.
+  if ((sameDocument && (scrollToAnchor(anchor) || !lineTarget)) || sourceOwner.kind === 'unknown') {
     return
   }
   const targetWorktree =

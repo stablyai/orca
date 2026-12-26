@@ -16,6 +16,7 @@ export type MarkdownPreviewProps = {
   initialAnchor?: string | null
   /** Called once the initial anchor was revealed or its retries ran out. */
   onInitialAnchorSettled?: () => void
+  onRenderFailure?: () => void
   showTableOfContents?: boolean
   onCloseTableOfContents?: () => void
   markdownDocuments?: MarkdownDocument[]

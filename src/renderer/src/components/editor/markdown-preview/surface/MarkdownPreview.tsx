@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
@@ -36,6 +36,7 @@ export default function MarkdownPreview({
   focusPane = null,
   initialAnchor = null,
   onInitialAnchorSettled,
+  onRenderFailure,
   showTableOfContents = false,
   onCloseTableOfContents,
   markdownDocuments = EMPTY_MARKDOWN_DOCUMENTS,
@@ -66,6 +67,12 @@ export default function MarkdownPreview({
     largePreview,
     recordBeforeSwap
   )
+  const renderFailed = documentState.status === 'error' || documentState.refreshError !== null
+  useEffect(() => {
+    if (renderFailed) {
+      onRenderFailure?.()
+    }
+  }, [renderFailed, onRenderFailure])
   const annotationsEnabled = markdownAnnotationsEnabled && !documentState.refreshing
   const largeDocument = documentState.status === 'ready' ? documentState.document : null
   const largeClient = documentState.status === 'ready' ? documentState.client : null
