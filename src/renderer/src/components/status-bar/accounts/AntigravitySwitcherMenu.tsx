@@ -22,6 +22,7 @@ import type {
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
@@ -331,7 +332,12 @@ function AntigravitySwitcherForOwner({
     state?.currentAccount?.email ??
     undefined
 
+  // Why: a switch empties the live reading for a moment; the last numbers keep the list from moving.
+  const liveIsEmpty = antigravity.status === 'fetching' && !hasUsageData(antigravity)
   const renderRowUsage = (row: AntigravitySwitcherRow): React.ReactNode => {
+    if (row === liveRow && liveIsEmpty && row.cachedUsage) {
+      return <AccountUsageGauge limits={row.cachedUsage} isFetching />
+    }
     if (row === liveRow) {
       return liveSignedOut ? (
         <AntigravityLiveSignedOut limits={antigravity} />
@@ -382,7 +388,10 @@ function AntigravitySwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       <AccountSwitchSection
-        readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
+        readings={[
+          antigravity,
+          ...rows.map((row) => (row === liveRow && !liveIsEmpty ? null : row.cachedUsage))
+        ]}
         unlisted={
           liveRow ? null : (
             <UnlistedAccountUsage
