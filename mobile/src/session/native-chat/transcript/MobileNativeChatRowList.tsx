@@ -10,6 +10,7 @@ import { FlatList, Platform } from 'react-native'
 import type { LegacyComposedGesture } from 'react-native-gesture-handler'
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
+import { MobileNativeChatRepliesSelectContext } from './message-actions/mobile-native-chat-row-overlays'
 import { MobileNativeChatPageList } from './viewport/MobileNativeChatPageList'
 import {
   createMobileNativeChatRowVisibilityStore,
@@ -58,12 +59,16 @@ type Props = Pick<
   pinchGesture: LegacyComposedGesture
   /** The answer card's state, for the rows that would repeat its question. */
   promptCardState: MobileNativeChatPromptCardState | null
+  /** The composer can take a quote, so the page's replies select in place. */
+  repliesSelect: boolean
 }
 
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileNativeChatRows {...props} />
+      <MobileNativeChatRepliesSelectContext value={props.repliesSelect && Platform.OS === 'web'}>
+        <MobileNativeChatRows {...props} />
+      </MobileNativeChatRepliesSelectContext>
     </MobileNativeChatPromptCardStateContext>
   )
 }

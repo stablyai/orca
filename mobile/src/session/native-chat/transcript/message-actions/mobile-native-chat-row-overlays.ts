@@ -30,6 +30,10 @@ export type MobileNativeChatRowOverlays = {
     via?: 'longPress' | 'press',
     options?: MobileNativeChatRowActionsOptions
   ) => void
+  /** A drawn reply whose words select in place offers its sheet under its id. Returns its removal. */
+  registerReply?: (id: string, open: () => void) => () => void
+  /** Opens a registered reply's sheet, for the passage selected in it. */
+  openReplyActions?: (id: string) => void
   /** Confirms, then rewinds the chat to this user message; explains instead when it can't now. */
   openRewind: (itemId: string) => void
   /** Reads host image paths the phone cannot load itself. */
@@ -39,6 +43,9 @@ export type MobileNativeChatRowOverlays = {
   /** Absent where the host can't open a browser tab for this chat. */
   openLinkInOrca?: (url: string) => void
 }
+
+/** Whether the composer's Quote tab can take a passage now, so a long press on a reply selects its text. */
+export const MobileNativeChatRepliesSelectContext = createContext(false)
 
 export const MobileNativeChatRowOverlaysContext = createContext<MobileNativeChatRowOverlays>({
   openActions: () => {},

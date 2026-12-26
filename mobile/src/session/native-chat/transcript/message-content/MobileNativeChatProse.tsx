@@ -45,6 +45,7 @@ export function Prose({
   userMessage,
   fontScale,
   onLongPress,
+  selectsText = false,
   renderVisual,
   growing = false,
   revealing = false
@@ -64,6 +65,8 @@ export function Prose({
   revealing?: boolean
   /** Android only: routes a long press on a link span to the row's actions sheet. */
   onLongPress?: () => void
+  /** A long press on the words selects them; `onLongPress` stays for the images among them. */
+  selectsText?: boolean
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -148,7 +151,7 @@ export function Prose({
           renderVisual={renderVisual}
           tone="reply"
           // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
-          rangeSelectable={!(INLINE_TEXT_SELECTION && onLongPress)}
+          rangeSelectable={selectsText || !(INLINE_TEXT_SELECTION && onLongPress)}
           {...prose}
           onLongPress={onLongPress}
           renderImage={renderImage}

@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useContext, useMemo } from 'react'
 import { MobileNativeChatUnsentNoticeUpdate } from './MobileNativeChatUnsentNoticeUpdate'
 import { Text, View } from 'react-native'
 import { MobileNativeChatLongPressContent as Content } from '../message-content/MobileNativeChatLongPressContent'
@@ -19,6 +19,7 @@ import { useMobileFoldedIntoBotRequest } from '../bot-cards/mobile-bot-request-f
 import { MobileNativeChatTookOverRow } from '../MobileNativeChatBotRowNotes'
 import { mobileNativeChatBotItemRow } from './MobileNativeChatBotItemNoteRow'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
+import { useMobileNativeChatMessagePress } from '../message-actions/use-mobile-native-chat-message-press'
 import { MobileNativeChatUserMessageFold } from '../message-content/MobileNativeChatUserMessageFold'
 import { TextAttachmentActions } from '../message-actions/MobileNativeChatTextAttachmentActions'
 import { MobileNativeChatMessageMeta } from './MobileNativeChatMessageMeta'
@@ -145,17 +146,11 @@ function MobileNativeChatMessageImpl({
         disclosureKey={`ask:${rowKey ?? message.id}`}
       />
     ) : null
-  // A ref keeps the memoized Markdown context stable as the message streams.
-  const pressedMessage = useRef(message)
-  useLayoutEffect(() => {
-    pressedMessage.current = message
-  }, [message])
-  const openActions = useCallback(
-    () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
-    [openSheet, rewindable]
+  const { onLongPress, selectsText } = useMobileNativeChatMessagePress(
+    message,
+    rewindable,
+    message.role === 'assistant' && !agentFrom ? drawnProse : null
   )
-  // Long-press opens the message's actions everywhere; Select text is one of them.
-  const onLongPress = openActions
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
   const around = isUser ? slackMirrorPostMarked(message) : undefined
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
@@ -281,7 +276,7 @@ function MobileNativeChatMessageImpl({
           block={block}
           userMessage={isUser}
           fontScale={fontScale}
-          onLongPress={onLongPress}
+          {...{ onLongPress, selectsText }}
           renderVisual={message.role === 'assistant' ? renderVisual : undefined}
           text={text}
           growing={block === growingBlock}
@@ -300,7 +295,10 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
-        <Content {...{ onLongPress, around }} style={bubbleStyle}>
+        <Content
+          {...{ around, style: bubbleStyle }}
+          onLongPress={selectsText ? undefined : onLongPress}
+        >
           <View style={parts.lead ? (isUser ? styles.leadUser : styles.lead) : undefined}>
             {agentFrom ? (
               <MobileNativeChatAgentMessageCard
