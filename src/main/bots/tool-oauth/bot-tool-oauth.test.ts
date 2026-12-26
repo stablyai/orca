@@ -399,6 +399,61 @@ describe('what an app’s address needs', () => {
   })
 })
 
+describe('the session an address check opens', () => {
+  const answers = [
+    [
+      'an app without a sign-in',
+      { protocolVersion: '2025-11-25', capabilities: {}, serverInfo: { name: 'a', version: '1' } },
+      'none'
+    ],
+    ['an answer Orca cannot use', {}, 'unavailable']
+  ] as const
+
+  it.each(answers)('is ended on the server: %s', async (_name, result, kind) => {
+    const open = new Set<string>()
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response('{}', { status: 404 })
+      }
+      if (init?.method === 'DELETE') {
+        open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
+        return new Response(null, { status: 204 })
+      }
+      const session = `session-${open.size + 1}`
+      open.add(session)
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result },
+        { headers: { 'mcp-session-id': session } }
+      )
+    }
+    for (let check = 0; check < 3; check += 1) {
+      expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind })
+    }
+    await vi.waitFor(() => expect([...open]).toEqual([]))
+  })
+
+  it('does not change the answer when ending it fails at once', async () => {
+    const result = {
+      protocolVersion: '2025-11-25',
+      capabilities: {},
+      serverInfo: { name: 'a', version: '1' }
+    }
+    const fetch = (url: string | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        throw new Error('offline')
+      }
+      const found = new URL(url).pathname === '/mcp'
+      return Promise.resolve(
+        Response.json(found ? { jsonrpc: '2.0', id: 1, result } : {}, {
+          status: found ? 200 : 404,
+          headers: { 'mcp-session-id': 'session-1' }
+        })
+      )
+    }
+    expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'none' })
+  })
+})
+
 describe('the fetch every sign-in request goes through', () => {
   const lookup = async (host: string) =>
     host === 'internal.example' ? ['10.0.0.5'] : ['93.184.216.34']
