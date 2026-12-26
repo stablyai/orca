@@ -79,6 +79,24 @@ describe('renderer pty spawn preflight: project Claude account', () => {
     expect(prepareClaudeAuth).toHaveBeenCalledWith(expect.anything(), { accountId: 'acct-1' })
   })
 
+  it("keeps a pinned leader's teammates in-process when its launch recorded native panes", async () => {
+    const recorded = 'claude --teammate-mode auto --resume s-1'
+    const ctx = buildPreflightCtx({
+      args: {
+        command: recorded,
+        launchAgent: 'claude',
+        launchConfig: { agentCommand: recorded, agentArgs: '', agentEnv: {} }
+      },
+      prepareClaudeAuth: vi.fn(async () => PINNED_PREPARATION)
+    })
+
+    await preparePtyIpcSpawnPreflight(ctx)
+
+    const kept = 'claude --teammate-mode in-process --resume s-1'
+    expect(ctx.args.command).toBe(kept)
+    expect(ctx.args.launchConfig?.agentCommand).toBe(kept)
+  })
+
   it('leaves a non-Claude spawn unpinned', async () => {
     const prepareClaudeAuth = vi.fn(async () => PINNED_PREPARATION)
     const ctx = buildPreflightCtx({ args: { command: 'zsh' }, prepareClaudeAuth })

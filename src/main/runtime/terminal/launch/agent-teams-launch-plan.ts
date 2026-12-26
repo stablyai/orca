@@ -2,6 +2,8 @@ import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-c
 import {
   addClaudeTeammateModeAuto,
   addClaudeTeammateModeInProcess,
+  keepClaudeTeammatesInProcess,
+  withClaudeTeammatesInProcess,
   type ClaudeAgentTeamsMode
 } from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
 import type { TerminalCreateOptions } from './terminal-create-options'
@@ -22,6 +24,8 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
     | 'launchAgent'
   >
   claudeAgentTeamsMode?: ClaudeAgentTeamsMode
+  /** The account this launch is pinned to, whichever setting pinned it. */
+  pinnedClaudeAccountId: string | undefined
   baseEnv: Record<string, string | undefined>
   adoptedBeforeLaunch:
     | boolean
@@ -39,8 +43,7 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
     ...input,
     launchConfig: launch.launchConfig,
     command: launch.command,
-    claudeAgentTeamsSourceCommand: launch.claudeAgentTeamsSourceCommand,
-    claudeAccountId: launch.claudeAccountId
+    claudeAgentTeamsSourceCommand: launch.claudeAgentTeamsSourceCommand
   }
   const sourceCommand =
     args.claudeAgentTeamsSourceCommand?.trim() || args.command?.trim() || undefined
@@ -49,14 +52,20 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
     sourceCommand,
     args.claudeAgentTeamsMode
   )
-  // Why: native-pane teammates are separate terminals launched on the host's active account; an
-  // `--account` leader keeps its teammates in-process, on its own pinned credentials.
-  const mode =
-    args.claudeAccountId && capturedMode === 'native-panes-shim' ? 'in-process' : capturedMode
+  // Why: a native-pane teammate is its own terminal, which nothing ties to its leader's account.
+  const keepsInProcess = Boolean(args.pinnedClaudeAccountId) && capturedMode === 'native-panes-shim'
+  const mode = keepsInProcess ? 'in-process' : capturedMode
+  const launchConfig =
+    keepsInProcess && args.launchConfig
+      ? withClaudeTeammatesInProcess(args.launchConfig)
+      : args.launchConfig
   const plan = args.adoptedBeforeLaunch
     ? undefined
     : await buildClaudeAgentTeamsLaunchPlan({
-        command: sourceCommand,
+        command:
+          keepsInProcess && sourceCommand
+            ? keepClaudeTeammatesInProcess(sourceCommand)
+            : sourceCommand,
         mode,
         baseEnv: args.baseEnv,
         createTeamEnv: args.createTeamEnv
@@ -66,17 +75,17 @@ export async function buildRuntimeAgentTeamsLaunchPlan(input: {
       ? plan.command
       : undefined
   const effectiveLaunchConfig =
-    args.launchConfig && plan
+    launchConfig && plan
       ? {
-          ...args.launchConfig,
-          agentCommand: args.launchConfig.agentCommand
+          ...launchConfig,
+          agentCommand: launchConfig.agentCommand
             ? mode === 'in-process' || process.platform === 'win32'
-              ? addClaudeTeammateModeInProcess(args.launchConfig.agentCommand)
-              : addClaudeTeammateModeAuto(args.launchConfig.agentCommand)
+              ? addClaudeTeammateModeInProcess(launchConfig.agentCommand)
+              : addClaudeTeammateModeAuto(launchConfig.agentCommand)
             : plan.command,
-          agentEnv: { ...args.launchConfig.agentEnv, ...plan.env }
+          agentEnv: { ...launchConfig.agentEnv, ...plan.env }
         }
-      : args.launchConfig
+      : launchConfig
   return {
     plan,
     sequencedStartupCommand,

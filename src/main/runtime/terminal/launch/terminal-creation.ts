@@ -111,7 +111,7 @@ export class TerminalCreation {
           .prepare(
             {
               launch: launchOpts,
-              claudeAgentTeamsMode: this.host.getStore()?.getSettings?.().claudeAgentTeamsMode,
+              scope: { store: this.host.getStore(), worktreeId: list, workspace },
               baseEnv: { ...process.env, ...baseEnv },
               adoptedBeforeLaunch: null
             },

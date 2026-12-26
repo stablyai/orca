@@ -238,3 +238,23 @@ export function addClaudeTeammateModeAuto(command: string): string {
 export function addClaudeTeammateModeInProcess(command: string): string {
   return addClaudeTeammateMode(command, 'in-process')
 }
+
+/** Replaces a recorded `auto`, which would open teammates as separate terminals. */
+export function keepClaudeTeammatesInProcess(command: string): string {
+  return command.replace(
+    /(^|\s)--teammate-mode(=|\s+)auto(?=\s|$)/g,
+    '$1--teammate-mode$2in-process'
+  )
+}
+
+export function withClaudeTeammatesInProcess<
+  Config extends { agentCommand?: string; agentArgs: string }
+>(config: Config): Config {
+  return {
+    ...config,
+    agentArgs: config.agentArgs && keepClaudeTeammatesInProcess(config.agentArgs),
+    ...(config.agentCommand
+      ? { agentCommand: keepClaudeTeammatesInProcess(config.agentCommand) }
+      : {})
+  }
+}

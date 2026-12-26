@@ -1,21 +1,63 @@
 import { expect, it, vi } from 'vitest'
+import { ACTIVE_CLAUDE_ACCOUNT } from '../../../../shared/claude/project-claude-account-preference'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/tmp/orca-agent-teams-plan-test' } }))
 
 const { buildRuntimeAgentTeamsLaunchPlan } = await import('./agent-teams-launch-plan')
+const { terminalCreatePinnedClaudeAccountId } =
+  await import('./terminal-create-claude-account-field')
 
-it('keeps an --account leader on in-process teammates instead of host-account panes', async () => {
-  const createTeamEnv = vi.fn(() => ({ ORCA_AGENT_TEAMS_TEAM_ID: 'team-1' }))
+const createTeamEnv = vi.fn(() => ({ ORCA_AGENT_TEAMS_TEAM_ID: 'team-1' }))
 
-  const result = await buildRuntimeAgentTeamsLaunchPlan({
-    launch: { command: 'claude', claudeAccountId: 'acct-b' },
+function plan(command: string, pinnedClaudeAccountId: string | undefined) {
+  createTeamEnv.mockClear()
+  return buildRuntimeAgentTeamsLaunchPlan({
+    launch: {
+      command,
+      launchAgent: 'claude',
+      launchConfig: { agentCommand: command, agentArgs: '', agentEnv: {} }
+    },
+    pinnedClaudeAccountId,
     claudeAgentTeamsMode: 'native-panes-shim',
     baseEnv: { ORCA_AGENT_TEAMS_SHIM_BIN: '/usr/local/bin/orca' },
     adoptedBeforeLaunch: false,
     createTeamEnv
   })
+}
 
-  expect(createTeamEnv).not.toHaveBeenCalled()
-  expect(result.plan?.command).toContain('--teammate-mode in-process')
-  expect(result.plan?.env).toEqual({ CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: '1' })
+it.each(['claude', 'claude --teammate-mode auto --resume s-1'])(
+  'keeps the teammates of a pinned `%s` in-process, on its account',
+  async (command) => {
+    const result = await plan(command, 'acct-b')
+
+    expect(createTeamEnv).not.toHaveBeenCalled()
+    for (const launched of [result.plan?.command, result.effectiveLaunchConfig?.agentCommand]) {
+      expect(launched).toContain('--teammate-mode in-process')
+      expect(launched).not.toContain('--teammate-mode auto')
+    }
+  }
+)
+
+it('knows a pin from the project, the launch prompt or --account before the spawn', () => {
+  const store = {
+    getRepo: () => ({
+      id: 'repo-1',
+      path: '/repo',
+      displayName: 'repo',
+      badgeColor: '#000',
+      addedAt: 0,
+      agentAccounts: { claude: { mode: 'account' as const, accountId: 'acct-project' } }
+    })
+  }
+  const at = { worktreeId: 'repo-1::/repo' }
+  expect(terminalCreatePinnedClaudeAccountId(store, {}, at)).toBe('acct-project')
+  expect(
+    terminalCreatePinnedClaudeAccountId(store, { launchClaudeAccountId: 'acct-asked' }, at)
+  ).toBe('acct-asked')
+  expect(terminalCreatePinnedClaudeAccountId(store, { claudeAccountId: 'acct-flag' }, at)).toBe(
+    'acct-flag'
+  )
+  expect(
+    terminalCreatePinnedClaudeAccountId(store, { launchClaudeAccountId: ACTIVE_CLAUDE_ACCOUNT }, at)
+  ).toBeUndefined()
 })

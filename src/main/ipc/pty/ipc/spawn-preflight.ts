@@ -1,3 +1,7 @@
+import {
+  keepClaudeTeammatesInProcess,
+  withClaudeTeammatesInProcess
+} from '../../../../shared/agent-launch/startup/claude-agent-teams-tmux-compat'
 import { withClaudeProfileTerminalEnv } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { mintPtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -143,6 +147,11 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
         pinnedClaudeAccountId
       )
     : null
+  if (pinnedClaudeAccountId && ctx.isClaudeLaunch) {
+    // Why: a native-pane teammate is its own terminal, which nothing ties to its leader's account.
+    args.command = args.command && keepClaudeTeammatesInProcess(args.command)
+    args.launchConfig = args.launchConfig && withClaudeTeammatesInProcess(args.launchConfig)
+  }
   // Why not pinned: the routed pointer would send a pinned pane's `claude` back to the selected account.
   if (!ctx.claudeAuth?.pinnedAccountId) {
     args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
