@@ -125,6 +125,7 @@ export function resolveAgentPermission(
   return { choice, source: 'all' }
 }
 
+/** Keeps agents this version doesn't know, so an older Orca can't erase a newer agent's own choice. */
 export function normalizeAgentPermissionOverrides(
   value: unknown
 ): NonNullable<AgentPermissionGlobalSettings['agentPermissionOverrides']> {
@@ -132,9 +133,7 @@ export function normalizeAgentPermissionOverrides(
     return {}
   }
   return Object.fromEntries(
-    Object.entries(value).filter(
-      ([agent, choice]) => isTuiAgent(agent) && isAgentPermissionChoice(choice)
-    )
+    Object.entries(value).filter(([, choice]) => isAgentPermissionChoice(choice))
   )
 }
 
