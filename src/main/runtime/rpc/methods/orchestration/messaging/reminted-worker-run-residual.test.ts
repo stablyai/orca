@@ -7,6 +7,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
+import { readCoordinatorMailCount } from '../../../../orchestration/db/messages/dispatch-read-mail'
 import { observeWorker } from '../../../../orchestration/workers/turn-stops/worker-presence-report'
 
 const WORKER_HANDLE = 'term_worker-lead'
@@ -158,6 +159,33 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
     expect(batch?.messages.map((message) => message.subject)).toEqual(['more instructions'])
     expect(finish('after takeover')).toBe(false)
   })
+
+  it.each([
+    ['the same process with a new handle', REISSUED_HANDLE, INCARNATION, 1],
+    ['a replacement with the original handle', WORKER_HANDLE, REPLACEMENT, 0],
+    ['a replacement with a new handle', REISSUED_HANDLE, REPLACEMENT, 0]
+  ] as const)(
+    'attributes redirected mail on first read by %s',
+    async (_, handle, process, count) => {
+      const { dispatchId, leadRunId } = setup()
+      await harness.call(
+        'orchestration.send',
+        {
+          from: 'term_coord',
+          to: `dispatch:${dispatchId}`,
+          subject: 'follow-up',
+          body: 'redirected'
+        },
+        ctx
+      )
+
+      liveHandle = handle
+      paneIncarnation = process
+      const checked = await check(handle, ctx, { run: leadRunId })
+      expect(checkedBodies(checked)).toEqual(['redirected'])
+      expect(readCoordinatorMailCount(db, dispatchId)).toBe(count)
+    }
+  )
 
   it.each([
     ['take', {}],

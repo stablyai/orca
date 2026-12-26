@@ -32,7 +32,7 @@ function runBatchedMessageMutation(
   db: OrchestrationDb,
   selection: MessageIds,
   sqlForPlaceholders: (placeholders: string) => string,
-  leadingBindings: string[] = [],
+  leadingBindings: (string | null)[] = [],
   beforeBatch: (batch: string[]) => void = () => {},
   consuming = false
 ): string[] {
@@ -65,6 +65,7 @@ function runBatchedMessageMutation(
 }
 
 function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delivered: string): void {
+  const terminal = taker.kind === 'terminal' ? taker : undefined
   // A Run can change hands between redirect and first read. Never credit a successor's read.
   const consumed = runBatchedMessageMutation(
     db,
@@ -76,7 +77,11 @@ function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delive
            taken_for_dispatch_id = CASE WHEN read = 0 AND redirected_dispatch_id IS NOT NULL THEN (
              SELECT d.id FROM dispatch_contexts d
              WHERE d.id = messages.redirected_dispatch_id
-               AND COALESCE('session:' || d.assignee_orca_session_id, 'terminal:' || d.assignee_handle) = ?
+               AND CASE
+                 WHEN d.assignee_orca_session_id IS NULL AND d.process_incarnation IS NOT NULL
+                   THEN d.process_incarnation = ? AND (d.assignee_handle = ? OR d.id = ?)
+                 ELSE COALESCE('session:' || d.assignee_orca_session_id, 'terminal:' || d.assignee_handle) = ?
+               END
                AND (messages.from_handle IN (
                  'run:' || d.run_id, 'dispatch:' || d.creator_dispatch_id, d.creator_handle,
                  ${orcaSessionAddressSql('d.creator_orca_session_id')}
@@ -86,7 +91,12 @@ function markRead(db: OrchestrationDb, ids: MessageIds, taker: MailTaker, delive
                ))
            ) ELSE taken_for_dispatch_id END
        WHERE id IN (${placeholders})`,
-    [mailTakerKey(taker)],
+    [
+      terminal?.processIncarnation ?? null,
+      terminal?.handle ?? null,
+      terminal?.remintedDispatchId ?? null,
+      mailTakerKey(taker)
+    ],
     (batch) => stampQuestionTakes(db, batch, taker, { inTurn: true }),
     true
   )
