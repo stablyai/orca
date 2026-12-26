@@ -42,7 +42,7 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
     })
     this.workspaceLayoutStream = new WorkspaceLayoutStream({
       store: () => deps.host.store,
-      homeHostId: (key) => deps.sessions.findSessionHostId(key),
+      homeHostId: (key) => deps.sessions.layoutStreamHostIdOf(key),
       liveTitle: (ptyId) => deps.records.terminalTitles.display(ptyId) || null,
       routeListingToken: () => deps.sessions.getTwinRepoRouteListingToken(),
       isExcludedPartition: (hostId) => deps.sessions.isLayoutPartitionExcluded(hostId),
