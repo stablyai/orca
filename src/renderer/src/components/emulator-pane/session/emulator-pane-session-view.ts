@@ -3,7 +3,7 @@ import {
   simulatorPreviewStreamUrl,
   type EmulatorPaneSession,
   type SimulatorDeviceRow
-} from './emulator-pane-types'
+} from '@/lib/simulator/runtime/emulator-pane-types'
 
 type BuildEmulatorPaneSessionViewArgs = {
   devices: SimulatorDeviceRow[]

@@ -281,6 +281,7 @@ export function codexConnectionRelay(
       'releaseOutput' | 'attachResult' | 'handedOff' | 'outcomeLost'
     > & {
       relayId?: string
+      holdsOutput?: () => boolean
       stdout?: Partial<Pick<RelayedProviderChild['stdout'], 'relayRecords'>>
     }
     reattached: boolean
@@ -301,6 +302,7 @@ export function codexConnectionRelay(
     ...(launchOutgrown ? { launchOutgrown } : {}),
     ...(settleReplayForOutgrown ? { settleReplayForOutgrown } : {}),
     releaseOutput: () => child.releaseOutput(),
+    holdsOutput: () => child.holdsOutput?.() === true,
     handedOff: () => child.handedOff,
     outcomeLost: () => child.outcomeLost === true,
     endedWork: () => child.attachResult?.endedWork,
@@ -312,6 +314,9 @@ export function codexConnectionRelay(
 
 /** The notification being handled came from output spooled before this attach. */
 export function isCodexRelayReplay(relay: CodexAppServerConnection['relay']): boolean {
-  const seq = relay?.recordSeq?.() ?? null
-  return relay?.reattached === true && seq !== null && seq <= (relay.replayThrough?.() ?? 0)
+  if (relay?.reattached !== true) {
+    return false
+  }
+  const seq = relay.recordSeq?.() ?? null
+  return seq !== null && seq <= (relay.replayThrough?.() ?? 0)
 }

@@ -53,15 +53,15 @@ it.each(['after', 'before'] as const)(
       await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
       const followUp = getFollowUpDispatch(db, dispatchId)
       expect(
-        followUp && db.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+        followUp && db.inbox.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
       ).toContain(ANSWER)
 
       // The same reply again is that answer, not new mail that marks the worker for another follow-up.
       await vi.waitFor(() =>
-        expect(db.getDispatchContextById(dispatchId)?.follow_up_mail_at).toBeNull()
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.follow_up_mail_at).toBeNull()
       )
       await answer()
-      expect(db.getDispatchContextById(dispatchId)?.follow_up_mail_at).toBeNull()
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.follow_up_mail_at).toBeNull()
       expect(
         db.db.prepare('SELECT COUNT(*) AS n FROM messages WHERE body = ?').get(ANSWER)
       ).toEqual({ n: 1 })
@@ -86,7 +86,7 @@ it('continues the worker as its coordinator when the unanswered notice is still 
     await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
     const followUp = getFollowUpDispatch(db, dispatchId)
     expect(
-      followUp && db.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+      followUp && db.inbox.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
     ).toContain(ANSWER)
   } finally {
     db.close()
@@ -139,13 +139,13 @@ it('does not continue the worker for the unanswered notice alone', async () => {
     )({ messageId: questionId, taker: 'shell', kind: 'worker-ask' })
     await finish()
 
-    const runMail = `run:${db.getDispatchContextById(dispatchId)?.run_id}`
+    const runMail = `run:${db.dispatches.getDispatchContextById(dispatchId)?.run_id}`
     // Settled either way: Orca tells the coordinator it did not continue, or a follow-up started.
     await vi.waitFor(
       () =>
         expect(
           getFollowUpDispatch(db, dispatchId) ??
-            db.getAllMessages(runMail).find(({ type }) => type === 'escalation')
+            db.inbox.getAllMessages(runMail).find(({ type }) => type === 'escalation')
         ).toBeDefined(),
       { timeout: 5000 }
     )
@@ -154,6 +154,7 @@ it('does not continue the worker for the unanswered notice alone', async () => {
     db.close()
   }
 })
+
 it.each([
   ['a failed report', 'failed'],
   ['its Dispatch completed over the worker', 'completed'],
@@ -164,7 +165,7 @@ it.each([
     if (closure === 'failed') {
       await finish('failed')
     } else if (closure === 'completed') {
-      db.completeDispatch(dispatchId)
+      db.dispatchCompletion.completeDispatch(dispatchId)
     } else {
       await finish()
       db.db.prepare('DELETE FROM worker_dispatches WHERE dispatch_id = ?').run(dispatchId)
@@ -176,32 +177,38 @@ it.each([
     db.close()
   }
 })
+
 it('continues the worker as the older sender when the answering coordinator is no longer admitted', async () => {
   const fixture = createWorkerReleaseFixture()
   const { db, runtime, call } = fixture
   const parentPane = 'tab_parent:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
   const parentIncarnation = 'pty-parent:22222222-2222-4222-8222-222222222222'
-  const pane = vi.mocked(runtime.getTerminalPaneKey).getMockImplementation()
-  const incarnation = vi.mocked(runtime.getTerminalProcessIncarnation).getMockImplementation()
-  const authority = vi.mocked(runtime.getOrchestrationDispatchAuthority).getMockImplementation()
-  vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+  const pane = vi.mocked(runtime.parts.records.getTerminalPaneKey).getMockImplementation()
+  const incarnation = vi
+    .mocked(runtime.parts.records.getTerminalProcessIncarnation)
+    .getMockImplementation()
+  const authority = vi
+    .mocked(runtime.parts.orchestration.getOrchestrationDispatchAuthority)
+    .getMockImplementation()
+  vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
     handle === 'term_parent' ? parentPane : (pane?.(handle) ?? null)
   )
-  vi.mocked(runtime.getTerminalProcessIncarnation).mockImplementation((handle) =>
+  vi.mocked(runtime.parts.records.getTerminalProcessIncarnation).mockImplementation((handle) =>
     handle === 'term_parent' ? parentIncarnation : (incarnation?.(handle) ?? null)
   )
-  vi.mocked(runtime.getOrchestrationDispatchAuthority).mockImplementation((handle) =>
-    handle === 'term_parent'
-      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the authority fields worker start reads.
-        ({
-          terminalHandle: handle,
-          paneKey: parentPane,
-          processIncarnation: parentIncarnation,
-          hostScope: { kind: 'local', hostId: 'local' }
-        } as never)
-      : (authority?.(handle) ?? null)
+  vi.mocked(runtime.parts.orchestration.getOrchestrationDispatchAuthority).mockImplementation(
+    (handle) =>
+      handle === 'term_parent'
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub supplies only the authority fields worker start reads.
+          ({
+            terminalHandle: handle,
+            paneKey: parentPane,
+            processIncarnation: parentIncarnation,
+            hostScope: { kind: 'local', hostId: 'local' }
+          } as never)
+        : (authority?.(handle) ?? null)
   )
-  vi.mocked(runtime.createTerminal).mockResolvedValueOnce({
+  vi.mocked(runtime.parts.launches.createTerminal).mockResolvedValueOnce({
     handle: 'term_parent',
     worktreeId: 'repo::worktree',
     title: 'parent'
@@ -214,7 +221,7 @@ it('continues the worker as the older sender when the answering coordinator is n
       agent: 'codex'
     })
     const dispatchId = isStartReceipt(started) ? started.dispatchId : ''
-    const taskId = db.getDispatchContextById(dispatchId)?.task_id
+    const taskId = db.dispatches.getDispatchContextById(dispatchId)?.task_id
     await call('orchestration.send', {
       from: 'term_parent',
       to: `dispatch:${dispatchId}`,
@@ -230,7 +237,7 @@ it('continues the worker as the older sender when the answering coordinator is n
       asked && typeof asked === 'object' && 'messageId' in asked ? String(asked.messageId) : ''
     await call('orchestration.reply', { from: 'term_coord', id: questionId, body: ANSWER })
     // The coordinator's terminal is gone, so worker-start no longer admits it.
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation((handle) =>
       handle === 'term_parent' ? parentPane : handle === 'term_worker' ? workerPaneKey : null
     )
     await call('orchestration.send', {
@@ -243,7 +250,7 @@ it('continues the worker as the older sender when the answering coordinator is n
     await vi.waitFor(() => expect(getFollowUpDispatch(db, dispatchId)).toBeDefined())
     const followUp = getFollowUpDispatch(db, dispatchId)
     expect(
-      followUp && db.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
+      followUp && db.inbox.getAllMessages(`dispatch:${followUp.id}`).map(({ body }) => body)
     ).toContain(ANSWER)
   } finally {
     db.close()

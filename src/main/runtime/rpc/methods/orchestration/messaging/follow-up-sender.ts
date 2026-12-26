@@ -25,7 +25,7 @@ export function followUpSender(
   unread: readonly UnreadMail[]
 ): { from: string; caller: OrchestrationEntryCaller | undefined } {
   const answer = unread.find((message) => recordedRunAnswer(db, message))
-  const run = answer && db.getRun(answer.run_id)
+  const run = answer && db.runs.getRun(answer.run_id)
   const coordinator = run ? mailboxAddressOf(runCoordinatorKey(run)) : null
   if (!coordinator || !answer) {
     return oldestMailSender(db, unread)
@@ -47,15 +47,16 @@ function recordedRunAnswer(db: OrchestrationDb, message: UnreadMail): boolean {
   return (
     message.from_handle === `run:${message.run_id}` &&
     !!message.reply_to &&
-    db.getQuestion(message.reply_to)?.answer_message_id === message.id
+    db.questions.getQuestion(message.reply_to)?.answer_message_id === message.id
   )
 }
+
 /** The sender continues as itself: a session as its session, a paired Orca as the coordinator of its Run. */
 function senderCaller(
   db: OrchestrationDb,
   message: UnreadMail
 ): OrchestrationEntryCaller | undefined {
-  const peerRun = db.getPeerRun(message.run_id)
+  const peerRun = db.peerRuns.getPeerRun(message.run_id)
   if (peerRun && message.from_handle === peerCoordinatorAddress(peerRun.conversation_id)) {
     return peerCoordinatorCaller(peerRun)
   }

@@ -3,11 +3,11 @@ import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launc
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 
 type HeldPromptPaneOptions = {
-  agent: 'pi' | 'omp'
+  agent: 'pi' | 'omp' | 'cursor' | 'claude' | 'opencode' | 'dsh' | 'kimi'
   /** The screen the agent shows before the send. */
   idleScreen: string
-  /** The screen the agent paints once a paste lands, whether or not Enter came with it. */
-  afterPaste: string
+  /** The screen the agent paints once a paste lands, whether or not Enter came with it; absent when it has yet to read the paste. */
+  afterPaste?: string
   /** The agent's reaction to each bare Enter, by its 1-based count: the screen it paints, if any. */
   onEnter?: (bareEnters: number) => string | undefined
 }
@@ -18,14 +18,7 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
   const ptyId = `pty-${options.agent}`
   const writes: string[] = []
   let now = 10_000
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
-  const internals = runtime as unknown as {
-    registerPty: (ptyId: string, worktreeId: string) => void
-    issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<string, { launchAgent?: string; incarnationId?: string | null }>
-    handles: Map<string, unknown>
-    headlessTerminals: Map<string, { writeChain: Promise<void> }>
-  }
+  const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
     runtime.onPtyData(ptyId, chunk, ++now)
   }
@@ -39,7 +32,8 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
           ? options.onEnter?.(bareEnters())
           : undefined
       if (screen !== undefined) {
-        feed(screen)
+        // A PTY answers a write only in a later event-loop turn, never inside it.
+        setImmediate(feed, screen)
       }
       return true
     },
@@ -47,18 +41,20 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     getForegroundProcess: async () => options.agent,
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  internals.registerPty(ptyId, `wt-${options.agent}`)
-  const pty = internals.ptysById.get(ptyId)!
+  runtime.registerPty(ptyId, `wt-${options.agent}`)
+  const pty = records.ptysById.get(ptyId)!
   pty.launchAgent = options.agent
-  pty.incarnationId = 'inc-1'
-  internals.issuePtyHandle(pty)
-  const [handle] = internals.handles.keys()
+  records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
+  records.issuePtyHandle(pty)
+  const [handle] = records.handles.keys()
   const paint = async (screen: string): Promise<void> => {
     feed(screen)
-    await internals.headlessTerminals.get(ptyId)!.writeChain
+    await screens.headlessTerminals.get(ptyId)!.writeChain
   }
   await paint(options.idleScreen)
   return {
+    runtime,
+    handle,
     writes,
     bareEnters,
     /** Paints a screen and waits until the runtime has read it. */

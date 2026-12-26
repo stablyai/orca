@@ -1,11 +1,11 @@
 // The desktop's Rotate key and signing secret dialogs, as pages inside Settings like its other confirms.
-import { useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName,
   webhookAdapterTakesPastedSecret
-} from '../../../../src/shared/bots/webhook-card-view'
+} from '../../../../src/shared/bots/connectors/webhook-card-view'
 import {
   WEBHOOK_ADAPTERS,
   type WebhookAdapterId
@@ -26,8 +26,9 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneWebhook } from './mobile-webhook-operations'
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 // A made secret is copied, never shown.
 const SECRET_MASK = '••••••••'
@@ -101,7 +102,7 @@ type MadeSecret = { adapter: WebhookAdapterId; secret: string }
 // A save in flight, then its made secret until the ready page is done, outlive the page so leaving
 // mid-Generate neither loses the secret nor lets a reopened page start a second one.
 const secretSaves = new Map<string, MadeSecret | 'saving'>()
-const secretSaveListeners = new Set<() => void>()
+const secretSaveListeners = createListenerSet()
 
 function setSecretSave(hookId: string, save: MadeSecret | 'saving' | null): void {
   if (save) {
@@ -109,18 +110,13 @@ function setSecretSave(hookId: string, save: MadeSecret | 'saving' | null): void
   } else {
     secretSaves.delete(hookId)
   }
-  secretSaveListeners.forEach((listener) => listener())
-}
-
-function onSecretSaves(listener: () => void): () => void {
-  secretSaveListeners.add(listener)
-  return () => secretSaveListeners.delete(listener)
+  secretSaveListeners.notify()
 }
 
 /** The first of these hooks with a made secret its owner isn't done with. */
 export function useWaitingWebhookSecret(hooks: readonly PhoneWebhook[]): string | null {
   return useSyncExternalStore(
-    onSecretSaves,
+    secretSaveListeners.subscribe,
     () => hooks.find((hook) => typeof secretSaves.get(hook.hookId) === 'object')?.hookId ?? null
   )
 }
@@ -142,12 +138,28 @@ export function MobileBotWebhookSecret(props: {
   const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
     t('bots.webhooks.secret.copied', 'Secret copied')
   )
+  const copyAttempt = useRef(0)
+  // Surface a late clipboard failure on the parent toast even after Done/Back unmounts this page.
+  const copySecret = async (value: string) => {
+    const attempt = ++copyAttempt.current
+    try {
+      await clipboard.writeText(value)
+      return true
+    } catch {
+      if (attempt === copyAttempt.current) {
+        props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
+      }
+      return false
+    }
+  }
   const [adapter, setAdapter] = useState<WebhookAdapterId>(props.hook.adapter ?? 'standard')
   const [mode, setMode] = useState<'generate' | 'paste'>('generate')
   const [secret, setSecret] = useState('')
   const [pickingSender, setPickingSender] = useState(false)
   // A made secret is copied, never shown, and kept only until its ready page is done.
-  const saved = useSyncExternalStore(onSecretSaves, () => secretSaves.get(props.hook.hookId))
+  const saved = useSyncExternalStore(secretSaveListeners.subscribe, () =>
+    secretSaves.get(props.hook.hookId)
+  )
   const generated = typeof saved === 'object' ? saved : null
   const busy = props.busy || saved === 'saving'
   const finish = () => {
@@ -197,14 +209,7 @@ export function MobileBotWebhookSecret(props: {
                 }
                 accessibilityLabel={t('bots.webhooks.secret.copy', 'Copy secret')}
                 accent
-                onPress={() =>
-                  void runCopy(
-                    props.hook.hookId,
-                    () => clipboard.writeText(generated.secret),
-                    () =>
-                      props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
-                  )
-                }
+                onPress={() => void runCopy(props.hook.hookId, () => copySecret(generated.secret))}
               />
             }
           />
