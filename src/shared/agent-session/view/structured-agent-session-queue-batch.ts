@@ -41,12 +41,30 @@ export function queueBatchLive(
     : undefined
 }
 
-/** A blocker update has the same card revision and does not invalidate card projections. */
+const limitHeldLists = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()
+
+/** Marks what a limit holds, since the published pause leaves the limit out. The same list
+ *  keeps the same marked list, so an unchanged queue publishes nothing. */
+export function markLimitHeld(list: AgentSessionQueuedMessage[]): AgentSessionQueuedMessage[] {
+  const marked =
+    limitHeldLists.get(list) ??
+    list.map((card) => (card.queuePaused ? { ...card, limitHeld: true as const } : card))
+  limitHeldLists.set(list, marked)
+  return marked
+}
+
+/** A blocker update has the same card revision and does not invalidate card projections; a limit
+ *  that starts or ends does, as it changes which messages show. */
 export function createQueueBatchCardSource() {
   let source: readonly AgentSessionQueuedMessage[] | null = null
   return (cards: readonly AgentSessionQueuedMessage[] | null) => {
     const revision = cards?.[0]?.batchRevision
-    if (revision && source?.[0]?.batchRevision === revision && source.length === cards?.length) {
+    if (
+      revision &&
+      source?.[0]?.batchRevision === revision &&
+      source.length === cards?.length &&
+      source.every((card, index) => card.limitHeld === cards[index]?.limitHeld)
+    ) {
       return source
     }
     source = revision ? cards : null
@@ -97,7 +115,7 @@ export function queueBatchOffer(
     held ||= card.hold === 'paused'
     command ||= card.command === true
     // Paired mobile (and an empty desktop chat) displays waiting mail as cards.
-    separate ||= Boolean(card.from)
+    separate ||= Boolean(card.from) || card.automationRun === true
     otherAgent ||= card.targetsOtherAgent === true
   }
   const reason = sending

@@ -106,7 +106,7 @@ type QueuedMessageCardSession = {
   steersInTranscript?: true
 }
 
-type QueuePauseCard = Pick<AgentSessionQueuedMessage, 'queuePaused' | 'unattended'>
+type QueuePauseCard = Pick<AgentSessionQueuedMessage, 'queuePaused' | 'unattended' | 'limitHeld'>
 
 function queuedMessageShowsQueuePause(message: QueuePauseCard, queuePaused = false): boolean {
   return queuePaused && (message.unattended !== true || message.queuePaused !== false)
@@ -231,7 +231,7 @@ export function queuedMessageShowsAsCard(
 ): boolean {
   return (
     message.state === 'returned' ||
-    !!message.paused ||
+    !!(message.paused || message.limitHeld) ||
     queuedMessageShowsQueuePause(message, queuePaused) ||
     !ORCA_SENDS.has(message.body.origin)
   )

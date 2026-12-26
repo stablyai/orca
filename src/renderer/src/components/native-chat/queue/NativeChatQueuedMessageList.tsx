@@ -233,6 +233,7 @@ export function NativeChatQueuedMessageList({
             limit={limit}
             limitHeld={limitHeld}
             queuePending={controller.queuePending}
+            clearable={cards.some((card) => !card.from)}
             clearCapable={controller.clearCapable}
             expanded={listShown}
             listId={listId}

@@ -89,6 +89,8 @@ export type AgentSessionQueuedMessage = {
   paused?: true
   /** Whether a queue pause blocks automatic delivery of this card. Older hosts omit it. */
   queuePaused?: boolean
+  /** Only a usage limit, which `queuePause` leaves out, holds this message. Older hosts omit it. */
+  limitHeld?: true
   /** The host admitted this card as background work. */
   unattended?: true
   /** send_failed needs explicit Send; unknown markers remain held. queuePause is separate and published with the list. */

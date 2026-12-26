@@ -236,7 +236,7 @@ export function MobileNativeChatQueuedMessages({
         disabled={queueBusy}
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
-      {onClearAll ? (
+      {onClearAll && clearIds.length > 0 ? (
         <MobilePendingButton
           label={t('chat.queuedMessages.deleteAll', 'Delete all')}
           icon={<Trash2 size={12} color={colors.textPrimary} strokeWidth={2} />}

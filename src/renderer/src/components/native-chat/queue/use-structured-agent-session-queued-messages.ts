@@ -256,9 +256,9 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     )
   })
   const clear = useCallback(async (): Promise<boolean> => {
-    // Only what the queue shows: agent mail waiting in the transcript keeps its own Delete.
+    // Another agent's message is not the person's to clear in bulk; it keeps its own Delete.
     const messageIds = mail.cards
-      .filter((card) => card.hold !== 'sending')
+      .filter((card) => card.hold !== 'sending' && !card.from)
       .map((card) => card.messageId)
     if (!clearCapable || messageIds.length === 0) {
       return false

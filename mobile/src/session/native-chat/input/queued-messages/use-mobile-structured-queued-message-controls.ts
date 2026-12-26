@@ -296,9 +296,9 @@ export function useMobileStructuredQueuedMessageControls(args: {
     (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
     [allCards]
   )
-  // Delete all also takes the waiting agent mail the transcript draws, as it did when that was a card.
+  // Another agent's message is not the person's to clear in bulk; it keeps its own Delete.
   const clearIds = useMemo(
-    () => allCards.filter((card) => card.hold !== 'sending').map((card) => card.messageId),
+    () => allCards.flatMap((card) => (card.hold === 'sending' || card.from ? [] : card.messageId)),
     [allCards]
   )
 
