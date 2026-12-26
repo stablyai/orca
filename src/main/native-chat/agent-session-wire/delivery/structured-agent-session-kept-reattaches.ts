@@ -78,6 +78,7 @@ export class StructuredAgentSessionKeptReattaches {
     } else if (
       outcome === 'attached' ||
       outcome === 'superseded' ||
+      outcome === 'failed' ||
       !this.input.waitAgain(id, open)
     ) {
       this.input.release(id)

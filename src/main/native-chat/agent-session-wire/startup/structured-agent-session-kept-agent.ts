@@ -18,8 +18,9 @@ import type { StructuredAgentSessionResumeOutcome } from './structured-agent-ses
 import { forgetIdleProviderRelayRunVerdict } from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayPlacementLogFields } from '../../../provider-relay/provider-relay-placed-records'
 
-/** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all. */
-export type KeptAgentRebind = 'attached' | 'unresolved' | 'gone'
+/** `gone`: the kept agent ended before it could be reattached, so the chat was cut after all.
+ *  `failed`: the agent was reached but its open failed, so the chat's next send tries again. */
+export type KeptAgentRebind = 'attached' | 'unresolved' | 'failed' | 'gone'
 
 /** `busy`: another start or reattach decides the chat. `superseded`: it closed or changed meanwhile. */
 type KeptAgentRetry = KeptAgentRebind | 'busy' | 'superseded'
@@ -79,6 +80,9 @@ async function rebind(
   // Only its daemon start's word (or proof) ends the run, never what this app's maps hold: an
   // abandoned rebind's agent (handed back at quit) is listed again and stays unresolved.
   if (record && (await providerRelayRunLiveness(record, { fresh: true })) !== 'gone') {
+    if (!outcome.ok && outcome.childPublished) {
+      return 'failed'
+    }
     const waiting = context.sessions.get(sessionId)
     if (waiting && !waiting.child) {
       context.awaitKeptRun?.(sessionId, waiting)
