@@ -53,7 +53,7 @@ const ptyExitSidecars = new Map<
 >()
 export const ptyWriteUnavailableHandlers = new Map<string, (inputClosed?: boolean) => void>()
 type HostReconnectHandlers = {
-  onDeliveryReset: (droppedInputPtyIds: readonly string[]) => void
+  onDroppedInput: (droppedInputPtyIds: readonly string[]) => void
   onReconnected: () => void
 }
 let hostReconnectHandlers: HostReconnectHandlers | null = null
@@ -113,13 +113,15 @@ function attachPtySecondaryPushListeners(unsubscribes: (() => void)[]): void {
     resetReceivedPtyCharTotals()
     resyncRendererPtyVisibilityClaims()
     restorePtyModelsAfterPortReplacement()
-    const dropped = window.api.pty.takeDroppedReconnectInputPtyIds?.()
-    if (dropped?.length) {
-      hostReconnectHandlers?.onDeliveryReset(dropped)
-    }
   })
   if (unsubscribeReset) {
     unsubscribes.push(unsubscribeReset)
+  }
+  const unsubscribeDroppedInput = window.api.pty.onDroppedReconnectInput?.((dropped) => {
+    hostReconnectHandlers?.onDroppedInput(dropped)
+  })
+  if (unsubscribeDroppedInput) {
+    unsubscribes.push(unsubscribeDroppedInput)
   }
   const unsubscribeReconnect = window.api.pty.onReconnected?.(() => {
     hostReconnectHandlers?.onReconnected()

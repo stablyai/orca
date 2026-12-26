@@ -18,6 +18,7 @@ import {
 it('resets credit on every new port and recovers mounted panes only on restart', async () => {
   vi.useFakeTimers()
   let reset!: () => void
+  let droppedInput!: (ids: string[]) => void
   const acks: number[] = []
   const report = Promise.withResolvers<{ inFlightTotalChars: number; msSinceLastAck: null }>()
   let reported = false
@@ -26,7 +27,6 @@ it('resets credit on every new port and recovers mounted panes only on restart',
   const remounts: { tabId: string; trigger: string; reason: string }[] = []
   const prevState = useAppStore.getState()
   const now = Date.now()
-  let dropped: string[] = ['first']
   const tab = (
     id: string,
     ptyId: string | null,
@@ -124,6 +124,10 @@ it('resets credit on every new port and recovers mounted panes only on restart',
           reset = listener
           return () => {}
         },
+        onDroppedReconnectInput(listener: (ids: string[]) => void) {
+          droppedInput = listener
+          return () => {}
+        },
         ackData(_id: string, _delta: number, total: number) {
           acks.push(total)
         },
@@ -134,11 +138,6 @@ it('resets credit on every new port and recovers mounted panes only on restart',
         onReconnected(listener: () => void) {
           reconnect = listener
           return () => {}
-        },
-        takeDroppedReconnectInputPtyIds: () => {
-          const out = dropped
-          dropped = []
-          return out
         },
         hasPty: async (id: string) => {
           probed.push(id)
@@ -161,8 +160,10 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     deliverPtyDataWithDeferredAck('first', 3, () => {
       release = takeCurrentTerminalDeliveryCredit()!
     })
+    // First port open reports lost keys without resetting totals.
+    droppedInput(['first'])
+    expect(getProcessedPtyCharTotals()).toEqual({ first: 100_000 })
     reset()
-    expect(dropped).toEqual([])
     release()
     report.resolve({ inFlightTotalChars: 100_000, msSinceLastAck: null })
     await vi.advanceTimersByTimeAsync(0)
@@ -225,20 +226,30 @@ it('reacquires a lost document port on the attached pane’s watchdog tick witho
   const credit = await import('./terminal-pty-ack-gate')
   vi.stubGlobal('window', { api: { pty: ptyApi } })
   const restores: string[] = []
+  const droppedBatches: string[][] = []
   const unregister = models.registerPtyModelRestoreNeededHandler('a', (event) =>
     restores.push(event.reason)
   )
+  const unregisterDropped = ptyApi.onDroppedReconnectInput?.((ids) => droppedBatches.push(ids))
   try {
     dispatcher.ensurePtyDispatcher()
-    await vi.advanceTimersByTimeAsync(0)
     handlers.ptyDataHandlers.set('a', () => {})
     watchdog.recordPtyDataReceived('a', 100_000)
     credit.ackPtyData('a', 100_000)
+    ptyApi.write('a', 'before-first-open', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(droppedBatches).toEqual([['a']])
+    expect(credit.getProcessedPtyCharTotals()).toEqual({ a: 100_000 })
+    expect(watchdog.getTerminalDeliveryWatchdogDiagnostics().receivedCharsByPty).toEqual({
+      a: 100_000
+    })
     ports[0].dispatchEvent(new Event('close'))
+    ptyApi.write('a', 'during-gap', 'driving')
     expect(ports).toHaveLength(1)
     expect(restores).toEqual([])
     await vi.advanceTimersByTimeAsync(30_000)
     expect(ports).toHaveLength(2)
+    expect(droppedBatches).toEqual([['a'], ['a']])
     expect(restores).toEqual(['delivery-heal'])
     expect(frames[1]).toEqual([{ t: 'pty', c: 'pty:rendererDispatcherReady' }])
     expect(credit.getProcessedPtyCharTotals()).toEqual({})
@@ -247,6 +258,7 @@ it('reacquires a lost document port on the attached pane’s watchdog tick witho
     await vi.advanceTimersByTimeAsync(90_000)
     expect(frames[1]).toHaveLength(1)
   } finally {
+    unregisterDropped?.()
     unregister()
     watchdog.stopTerminalDeliveryWatchdog()
     handlers.ptyDataHandlers.delete('a')

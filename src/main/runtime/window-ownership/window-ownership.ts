@@ -186,25 +186,18 @@ export class WindowOwnershipService {
     this.claimsReadyPromise = new Promise<void>((resolve) => {
       resolveClaimsReady = resolve
     })
+    this.rowsArrivedForRestore = true
     const run = runBeginRestore(
       this.state,
       this.ports,
       loadRecordsPromise,
       resolveClaimsReady,
-      (task) => this.enqueueMutation(task)
-    )
-    const wait = this.ports.catalog.waitForInitialRows
-    this.rowsArrivedForRestore = !wait
-    if (wait) {
-      let arrived = false
-      void wait().then(() => (arrived = true), noop)
-      this.readyPromise = run.then(() => {
+      (task) => this.enqueueMutation(task),
+      (arrived) => {
         this.rowsArrivedForRestore = arrived
-        resolveClaimsReady()
-      }, resolveClaimsReady)
-    } else {
-      this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
-    }
+      }
+    )
+    this.readyPromise = run.then(resolveClaimsReady, resolveClaimsReady)
     return run
   }
 

@@ -400,10 +400,7 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
 }
 
 /** One host-evidence recovery per eligible local mounted tab after backend reconnect. */
-export function recoverMountedTerminalTabsAfterHostReconnect(
-  droppedInputPtyIds: readonly string[] = []
-): void {
-  notifyDroppedReconnectInput(droppedInputPtyIds)
+export function recoverMountedTerminalTabsAfterHostReconnect(): void {
   const {
     tabsByWorktree = {},
     ptyIdsByTabId = {},
@@ -452,6 +449,6 @@ export function recoverMountedTerminalTabsAfterHostReconnect(
 }
 
 setHostReconnectHandlers({
-  onDeliveryReset: notifyDroppedReconnectInput,
-  onReconnected: () => recoverMountedTerminalTabsAfterHostReconnect()
+  onDroppedInput: notifyDroppedReconnectInput,
+  onReconnected: recoverMountedTerminalTabsAfterHostReconnect
 })

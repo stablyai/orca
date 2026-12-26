@@ -12,11 +12,17 @@ import {
 import { subscribeToIpc } from '../subscribe-to-ipc'
 
 const droppedReconnectInputPtyIds = new Set<string>()
+const droppedReconnectInputListeners = new Set<(ptyIds: string[]) => void>()
 let dispatcherReadySent = false
 if (direct) {
   onPortOpen(() => {
     if (dispatcherReadySent) {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
+    }
+    if (droppedReconnectInputPtyIds.size > 0 && droppedReconnectInputListeners.size > 0) {
+      const ids = [...droppedReconnectInputPtyIds]
+      droppedReconnectInputPtyIds.clear()
+      droppedReconnectInputListeners.forEach((listener) => listener(ids))
     }
   })
 }
@@ -75,12 +81,13 @@ function onDeliveryReset(listener: () => void): () => void {
   })
 }
 
-function takeDroppedReconnectInputPtyIds(): string[] {
-  const ids = [...droppedReconnectInputPtyIds]
-  droppedReconnectInputPtyIds.clear()
-  return ids
+function onDroppedReconnectInput(listener: (ptyIds: string[]) => void): () => void {
+  droppedReconnectInputListeners.add(listener)
+  return () => {
+    droppedReconnectInputListeners.delete(listener)
+  }
 }
 
 export const ptyReconnectApi = direct
-  ? { onReconnected, onDeliveryReset, takeDroppedReconnectInputPtyIds }
+  ? { onReconnected, onDeliveryReset, onDroppedReconnectInput }
   : {}
