@@ -30,24 +30,35 @@ export function installWindowlessWorktreeChangeCheck(
   const knownFingerprints = new Map<string, string>()
   let disposed = false
 
-  const localRepo = (repoId: string): Repo | undefined =>
-    host
+  /** The repo with its last listing, or null when a window's watcher covers it or reading is unsafe. */
+  const checkable = (repoId: string) => {
+    if (hasLiveFullWindowOrFallback(null)) {
+      // The window's watcher announces from here on, so an older baseline no longer counts.
+      knownFingerprints.delete(repoId)
+      return null
+    }
+    const repo = host
       .getRepos()
-      .find(
-        (repo) => repo.id === repoId && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
-      )
+      .find((row) => row.id === repoId && getRepoExecutionHostId(row) === LOCAL_EXECUTION_HOST_ID)
+    const observation = repo && host.repoScans.peekObservation(repo)?.observation
+    if (!repo || !observation?.adminFingerprint || observation.outcome.kind !== 'rows') {
+      return null
+    }
+    // Reading a distro's files from Windows starts a stopped one.
+    return [repo, ...observation.outcome.worktrees].some((row) => isWslBackedPath(row.path))
+      ? null
+      : { repo, observation, fingerprint: observation.adminFingerprint }
+  }
 
   const check = async (repoId: string): Promise<void> => {
-    const repo = localRepo(repoId)
+    const listed = checkable(repoId)
     const known = knownFingerprints.get(repoId)
-    if (!repo || !known) {
+    if (!listed || !known) {
       knownFingerprints.delete(repoId)
       return
     }
-    const observation = host.repoScans.peekObservation(repo)?.observation
-    const probe = await createLocalAdminFingerprintVerifier(repo, observation).probe({
-      fresh: true
-    })
+    const verifier = createLocalAdminFingerprintVerifier(listed.repo, listed.observation)
+    const probe = await verifier.probe({ fresh: true })
     if (disposed || probe === 'timeout' || probe.fingerprint === null) {
       return
     }
@@ -58,23 +69,13 @@ export function installWindowlessWorktreeChangeCheck(
   }
 
   const stop = onAnyRepoActivity((repoId) => {
-    if (pending.has(repoId) || hasLiveFullWindowOrFallback(null)) {
-      return
-    }
-    const repo = localRepo(repoId)
-    // Reading a distro's files from Windows starts a stopped one.
-    const known = repo && host.repoScans.peekObservation(repo)?.observation
-    if (
-      !known?.adminFingerprint ||
-      isWslBackedPath(repo.path) ||
-      (known.outcome.kind === 'rows' &&
-        known.outcome.worktrees.some((row) => isWslBackedPath(row.path)))
-    ) {
+    const listed = pending.has(repoId) ? null : checkable(repoId)
+    if (!listed) {
       return
     }
     // Taken now: another reader may list the new workspace before the check, and announces nothing.
     if (!knownFingerprints.has(repoId)) {
-      knownFingerprints.set(repoId, known.adminFingerprint)
+      knownFingerprints.set(repoId, listed.fingerprint)
     }
     const nextAllowedIn = (lastCheckedAt.get(repoId) ?? 0) + MIN_CHECK_INTERVAL_MS - Date.now()
     const timer = setTimeout(
