@@ -13,18 +13,18 @@ import type { AgentJournalMessageItem } from '../../../../../../../shared/agent-
 import type {
   NativeChatComposerDraftImage,
   NativeChatComposerDraftOwner
-} from '../../../drafts/native-chat-composer-draft-storage'
-import { appendToNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
-import { isNativeChatStagedUploadPath } from '../../../drafts/native-chat-draft-attachment-staging'
-import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
-import { unavailableNativeChatComposerDraftImage } from '../../../drafts/native-chat-composer-draft-persistence'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { appendToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { isNativeChatStagedUploadPath } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { unavailableNativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { promptMarkersToImageReferences } from '../../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   FILE_REFERENCE_NODE,
   promptLeafString,
   promptTextContent,
   seedPromptSkillReferences
-} from '../../../composer/editor/native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 function seedPromptFileReferences(
   document: JSONContent,

@@ -24,8 +24,8 @@ import {
   type NativeChatMarkdownImageOwner
 } from '../../native-chat/media/images/native-chat-markdown-image-owner'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
-import { botErrorMessage } from '../bot-presentation'
-import { useBotTranscriptFollow } from '../use-bot-transcript-follow'
+import { botErrorMessage } from '../core/bot-presentation'
+import { useBotTranscriptFollow } from '../chats/use-bot-transcript-follow'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { NativeChatFileLinkExistenceContext } from '../../native-chat/links/actions/native-chat-file-link-existence'
 import {

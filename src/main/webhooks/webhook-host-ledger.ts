@@ -13,7 +13,7 @@ import {
 } from './webhook-host-ledger-schemas'
 import { isFileMissing } from '../../shared/errors/errno-code'
 
-export type { LedgerCall, LedgerCallState, LedgerHook, LedgerIntent }
+export type { LedgerCall, LedgerCallState, LedgerHook }
 
 const LEDGER_FILE = 'webhook-host.json'
 // Kept as long as the cloud keeps call rows.

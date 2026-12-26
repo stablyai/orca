@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import {
   nativeChatPermissionModeDescription,
   nativeChatPermissionModeLabel
-} from '../../../native-chat/session/options/controls/native-chat-permission-mode-labels'
+} from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 
 const MODES: readonly CustomAcpNewChatPermission[] = ['full-access', 'ask']
 

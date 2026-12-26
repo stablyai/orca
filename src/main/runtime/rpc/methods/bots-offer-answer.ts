@@ -5,7 +5,7 @@ import {
   BotOfferAnswerParams
 } from '../../../../shared/bots/requests/bot-offer-answers'
 import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
+import { runtimeBotChats } from '../../../bots/chats/bot-chat-session'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'

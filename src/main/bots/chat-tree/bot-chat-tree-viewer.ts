@@ -2,7 +2,7 @@
 // owner and each teammate alike (teammate-rules.ts, rule 1). Only Homes are viewer-relative: the
 // viewer's own is the Home row; everyone else's lists by its person's name.
 import { OWNER_UNMADE_HOME_ID } from '../../../shared/bots/chat-tree/bot-chat-tree-homes'
-import type { BotChatTreeChat, BotChatTreeRead } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat, BotChatTreeRead } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   HOME_CHAT_TITLE,
   NO_HOME_CHAT_ID,
@@ -18,7 +18,7 @@ import {
   personHomeName,
   sameBotHome,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 
 export type BotChatTreeViewer = {
   bot: Pick<Bot, 'shares'>
@@ -29,8 +29,6 @@ export type BotChatTreeViewer = {
    *  his tabs and read marks still stay his (rule 6). */
   teammateReads?: true
 }
-
-export { OWNER_UNMADE_HOME_ID }
 
 /** A person's Home not made yet, by its id on the host. */
 function unmadeHomeId(of: BotHomeOf): string {

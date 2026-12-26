@@ -2,8 +2,10 @@ import {
   desktopWorkspaceSleepPlatform,
   installDesktopWorkspaceVmWaker
 } from '../../runtime/construction/desktop-workspace-services'
+import { forgetServersExcept } from '../../runtime/workspace-layout/remote-server-removed-servers'
 import {
   setAfterRuntimeEnvironmentRemoval,
+  setForgetRemovedRuntimeEnvironments,
   setBeforeRuntimeEnvironmentRemoval
 } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
@@ -172,6 +174,7 @@ export function initializeMainProcessRuntime(
   runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
+    listSavedSessionHostIds: () => store.getWorkspaceSessionHostIds(),
     onHandBackToStore: (hostId, session) => {
       store.parts.sessions.handBackDowngradedRuntimeSession(hostId, session)
     },
@@ -214,6 +217,9 @@ export function initializeMainProcessRuntime(
   // Best effort while the credential still exists: what is owed goes back and the server hears it.
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) =>
     (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
+  )
+  setForgetRemovedRuntimeEnvironments((isKept) =>
+    forgetServersExcept(runtime.remoteServerLayouts, isKept)
   )
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
     runtime.remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })

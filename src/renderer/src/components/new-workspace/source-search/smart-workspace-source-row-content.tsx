@@ -17,7 +17,7 @@ import type { JiraSite } from '../../../../../shared/jira/jira-types'
 import type {
   RowEntry,
   SmartWorkspaceNameSelection
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export function RowIcon({ row }: { row: RowEntry }): React.JSX.Element {
   if (row.kind === 'use-name') {
