@@ -184,7 +184,10 @@ export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as co
 // Older hosts strip the expected Home ID, so guarded resets require this capability.
 export const BOTS_GUARDED_HOME_RESET_CAPABILITY = 'bots.guarded-home-reset.v1' as const
 
+export const BOTS_HOME_HANDOFF_RETRY_CAPABILITY = 'bots.home-handoff-retry.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
+  BOTS_HOME_HANDOFF_RETRY_CAPABILITY,
   BOTS_GUARDED_HOME_RESET_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,

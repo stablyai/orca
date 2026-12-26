@@ -1,4 +1,7 @@
-import { BOTS_GUARDED_HOME_RESET_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import {
+  BOTS_GUARDED_HOME_RESET_CAPABILITY,
+  BOTS_HOME_HANDOFF_RETRY_CAPABILITY
+} from '#shared/bot-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
 // Renderer RPC targeting and workspace-scoped chat actions backed by the single shared resolver.
 import { OWNER_VIEW_ACCOUNT } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -72,6 +75,8 @@ export async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): P
 }
 
 /** Starts a fresh Home Chat for `workspaceId`, failing closed when a teammate view has no view target. */
+export class HomeChatHostUpdateRequired extends Error {}
+
 export async function newWorkspaceHomeChat(
   resolved: ResolvedWorkspaceAction,
   resumeFinalization?: true
@@ -86,9 +91,13 @@ export async function newWorkspaceHomeChat(
     paramsForStatus: (status) => {
       if (
         target.kind === 'environment' &&
-        !status?.capabilities?.includes(BOTS_GUARDED_HOME_RESET_CAPABILITY)
+        !status?.capabilities?.includes(
+          resumeFinalization
+            ? BOTS_HOME_HANDOFF_RETRY_CAPABILITY
+            : BOTS_GUARDED_HOME_RESET_CAPABILITY
+        )
       ) {
-        throw new Error(
+        throw new HomeChatHostUpdateRequired(
           translate(
             'bots.newHomeChat.updateHost',
             'Update Orca on the bot’s host to start a new Home Chat.'

@@ -6,6 +6,7 @@ import { useConfirmNewHomeChat } from '../home-chat/bot-new-home-chat-confirm'
 import { botErrorMessage } from '../core/bot-presentation'
 import { startAndOpenBotChat } from './bot-session-open'
 import {
+  HomeChatHostUpdateRequired,
   newWorkspaceHomeChat,
   resolveWorkspaceAction,
   startWorkspaceAgentSession,
@@ -27,7 +28,9 @@ export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatL
     void toast.error(
       error instanceof Error && error.message === 'bot_home_changed'
         ? t('bots.newHomeChat.changed', 'The Home Chat changed. Open the menu and try again.')
-        : botErrorMessage(error)
+        : error instanceof HomeChatHostUpdateRequired
+          ? error.message
+          : botErrorMessage(error)
     )
   // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
   const opened = (start: () => Promise<string>, resolved: ResolvedWorkspaceAction): void => {
@@ -47,7 +50,7 @@ export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatL
   }
   const resetHome = (resolved: ResolvedWorkspaceAction, resumeFinalization?: true): void => {
     opened(async () => {
-      const { sessionId, finalizationPending } = await newWorkspaceHomeChat(
+      const { sessionId, finalizationPending, queueRetained } = await newWorkspaceHomeChat(
         resolved,
         resumeFinalization
       )
@@ -63,6 +66,11 @@ export function useBotNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatL
               onClick: () => resetHome({ ...resolved, homeSessionId: sessionId }, true)
             }
           }
+        )
+      }
+      if (queueRetained) {
+        toast.warning(
+          t('bots.newHomeChat.queueRetained', 'Some queued messages stayed in the previous chat.')
         )
       }
       return sessionId

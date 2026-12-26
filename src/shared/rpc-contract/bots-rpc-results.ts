@@ -48,7 +48,7 @@ export type BotRpcResults = {
   'bots.access.redeem': BotAccessRedeemOutcome
   'bots.agentChoices': BotAgentChoicesAnswer
   'bots.chat.open': { sessionId: string }
-  'bots.chat.reset': { sessionId: string; finalizationPending?: true }
+  'bots.chat.reset': { sessionId: string; finalizationPending?: true; queueRetained?: true }
   'bots.composio.key': ComposioKey
   'bots.create': { bot: Bot }
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>

@@ -1,48 +1,82 @@
-import { botHomeKey, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
-import type { BotChatDependencies } from '../chats/bot-chat-session'
+import type { Bot } from '#shared/bot-types'
+import {
+  botHome,
+  botHomeAgent,
+  botHomeKey,
+  botHomes,
+  type BotHomeOf
+} from '#shared/bots/chats/bot-home-of'
+import type { BotChatDependencies, BotChatHost } from '../chats/bot-chat-session'
+import { carryQueuedMessages } from '../chats/bot-chat-queued-carry'
+import { nameNewHome } from './bot-home-chat-name'
 
-export type PendingHomeReplacement = {
-  replaced: string | null
-  sessionId: string
-  steps: (() => Promise<unknown>)[]
+export function homeHandoff(bot: Bot, of: BotHomeOf) {
+  const receipt = bot.homeHandoffs?.[botHomeKey(of)]
+  return receipt && receipt.sessionId === botHome(bot, of) ? receipt : undefined
 }
 
-// RPC calls construct fresh lifecycle objects for the same controller.
-const replacementsByController = new WeakMap<
-  BotChatDependencies['bots'],
-  Map<string, PendingHomeReplacement>
->()
+export function requireHomeHandoffComplete(bot: Bot, of: BotHomeOf): void {
+  const receipt = homeHandoff(bot, of)
+  if (receipt && receipt.stage < 4) {
+    throw new Error('bot_home_finalization_pending')
+  }
+}
 
-export function botHomeReplacementFinalization(bots: BotChatDependencies['bots']) {
-  const replacements =
-    replacementsByController.get(bots) ?? new Map<string, PendingHomeReplacement>()
-  replacementsByController.set(bots, replacements)
-  const replacementKey = (botId: string, of: BotHomeOf) => `${botId}:${botHomeKey(of)}`
-  const pendingReplacement = (botId: string, of: BotHomeOf) =>
-    replacements.get(replacementKey(botId, of))
+export function requireSessionHandoffComplete(bot: Bot, sessionId: string): void {
+  const home = botHomes(bot).find((entry) => entry.sessionId === sessionId)
+  if (home) {
+    requireHomeHandoffComplete(bot, home.of)
+  }
+}
 
-  const finishReplacement = async (
-    botId: string,
-    of: BotHomeOf,
-    pending: PendingHomeReplacement
-  ) => {
-    const { sessionId, steps } = pending
-    try {
-      for (let step = steps[0]; step; step = steps[0]) {
-        await step()
-        steps.shift()
-      }
-      replacements.delete(replacementKey(botId, of))
-      return { sessionId }
-    } catch (error) {
-      console.warn('[bots] could not finish replacing Home Chat:', error)
-      return { sessionId, finalizationPending: true as const }
+export async function finishHomeHandoff(
+  deps: Pick<BotChatDependencies, 'bots' | 'handOverRuns' | 'moveRunChat' | 'dropUnreadMail'>,
+  host: BotChatHost,
+  bot: Bot,
+  of: BotHomeOf,
+  receipt: NonNullable<ReturnType<typeof homeHandoff>>
+) {
+  const { replaced, sessionId, context, replacedRoot } = receipt
+  const destination = () => {
+    const current = deps.bots.list().find((entry) => entry.id === bot.id)
+    if (!current || botHome(current, of) !== sessionId) {
+      throw new Error('bot_home_changed')
     }
+    return current
   }
-
-  const rememberReplacement = (botId: string, of: BotHomeOf, pending: PendingHomeReplacement) => {
-    replacements.set(replacementKey(botId, of), pending)
+  const steps = [
+    () =>
+      carryQueuedMessages(host, replaced, sessionId, deps.moveRunChat, {
+        retryOnFailure: true,
+        expectedContext: context,
+        assertDestination: destination
+      }),
+    () => deps.handOverRuns?.(bot, of, replaced, sessionId),
+    async () => {
+      await deps.dropUnreadMail(bot, replaced)
+      if (replacedRoot && replacedRoot !== replaced) {
+        await deps.dropUnreadMail(bot, replacedRoot)
+      }
+    },
+    () => nameNewHome(host, bot, of, sessionId, replaced)
+  ]
+  let queueRetained = receipt.queueRetained
+  try {
+    for (let stage = receipt.stage; stage < steps.length; stage++) {
+      const current = destination()
+      const result = await steps[stage]()
+      if (stage === 0 && result === true) {
+        queueRetained = true
+      }
+      await deps.bots.setHome(bot.id, of, {
+        sessionId,
+        agent: botHomeAgent(current, of) ?? current.agent,
+        handoff: { ...receipt, stage: stage + 1, queueRetained }
+      })
+    }
+    return queueRetained ? { sessionId, queueRetained } : { sessionId }
+  } catch (error) {
+    console.warn('[bots] Home Chat handoff is pending:', error)
+    return { sessionId, finalizationPending: true as const }
   }
-
-  return { pendingReplacement, rememberReplacement, finishReplacement }
 }

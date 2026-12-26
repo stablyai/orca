@@ -103,8 +103,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary:
       'Start a new Home Chat: the bot forgets this conversation but keeps its soul and memory',
-    usage: 'orca bot new-chat [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    usage: 'orca bot new-chat [--bot <name>] [--retry-handoff <session-id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'retry-handoff'],
     notes: [
       'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.'
     ]

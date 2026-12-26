@@ -6,6 +6,7 @@ import type { BotLaunch } from '../../../shared/bots/chats/bot-launch'
 import {
   botHome,
   botHomeAgent,
+  botHomeKey,
   botHomes,
   withBotHome,
   withUnrecordedBotHomeAgents,
@@ -85,13 +86,16 @@ export async function saveBotHomeChange(
   store: BotStore,
   botId: string,
   of: BotHomeOf,
-  { followedMode, onlyIfSameHomeRoot, ...pointer }: BotHomeSave,
+  { followedMode, onlyIfSameHomeRoot, handoff, ...pointer }: BotHomeSave,
   agentUpdate?: BotHomeAgentUpdate
 ): Promise<{ previous: Bot; next: Bot }> {
   const agent = typeof agentUpdate === 'string' ? agentUpdate : agentUpdate?.agent
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
   const previousHome = botHome(bot, of)
+  if (handoff && handoff.stage > 0 && previousHome !== pointer.sessionId) {
+    throw new Error('bot_home_changed')
+  }
   const previousHomeAgent = botHomeAgent(bot, of)
   const homeAgentChanged = previousHomeAgent !== undefined && previousHomeAgent !== pointer.agent
   if (
@@ -118,6 +122,7 @@ export async function saveBotHomeChange(
   const placed = { ...updatedBot, ...withBotHome(updatedBot, of, pointer, now) }
   const next: Bot = {
     ...placed,
+    ...(handoff ? { homeHandoffs: { ...bot.homeHandoffs, [botHomeKey(of)]: handoff } } : {}),
     homePermissionFollowed: homesFollowed(
       placed,
       placed.permissionMode || previousHome === pointer.sessionId
@@ -133,6 +138,7 @@ export async function saveBotHomeChange(
   // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
   if (
     (bot.remoteOfferKickoff && bot.firstRun) ||
+    handoff !== undefined ||
     previousHome !== pointer.sessionId ||
     homeAgentChanged ||
     agentChanged ||
@@ -156,6 +162,7 @@ type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
 
 /** A Home pointer to save, with the entry a Default bot's new Home starts with. */
 export type BotHomeSave = BotHomePointer & {
+  handoff?: NonNullable<Bot['homeHandoffs']>[string]
   followedMode?: BotHomeFollowEntry
   onlyIfSameHomeRoot?: (sessionId: string) => string
 }

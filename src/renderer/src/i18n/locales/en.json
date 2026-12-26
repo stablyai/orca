@@ -32091,7 +32091,8 @@
       "updateHost": "Update Orca on the bot’s host to start a new Home Chat.",
       "changed": "The Home Chat changed. Open the menu and try again.",
       "finalizationPending": "The new Home Chat is ready. The handoff from the previous chat is still pending.",
-      "retryHandoff": "Retry handoff"
+      "retryHandoff": "Retry handoff",
+      "queueRetained": "Some queued messages stayed in the previous chat."
     },
     "avatar": {
       "intake": {
