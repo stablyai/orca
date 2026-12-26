@@ -142,6 +142,7 @@ type ChatStops = {
   receipts: WorkspaceChatStopReceipt[]
   failed: boolean
   lostContact: boolean
+  unconfirmed: boolean
   moveRefusals: AgentSessionMovePauseRefusal[]
 }
 
@@ -149,6 +150,7 @@ const noChatStops = (): ChatStops => ({
   receipts: [],
   failed: false,
   lostContact: false,
+  unconfirmed: false,
   moveRefusals: []
 })
 
@@ -182,6 +184,7 @@ async function stopChats(
           target.terminalHost.kind === 'environment' &&
           host.environmentId === target.terminalHost.environmentId
         ) {
+          stops.unconfirmed = true
           return
         }
         console.error('[workspace-sleep] native chat stop failed', {
@@ -230,6 +233,7 @@ export async function sleepWorkspace(
   let failure: string | undefined
   let vmSuspendFailure: string | undefined
   let unverifiable = false
+  let unconfirmedTerminals = false
   let stoppedPtyIds: string[] | null = null
   let chats = noChatStops()
   // A refused chat stays awake, so the workspace is not asleep and the window keeps it open.
@@ -246,7 +250,9 @@ export async function sleepWorkspace(
         error instanceof Error && 'stoppedPtyIds' in error && Array.isArray(error.stoppedPtyIds)
           ? error.stoppedPtyIds.filter((id): id is string => typeof id === 'string')
           : null
-      if (!(hostGone && terminalLostContactFailure)) {
+      if (hostGone && terminalLostContactFailure) {
+        unconfirmedTerminals = true
+      } else {
         failure = terminalFailure
         // An answered but unverified stop still needs a fresh owner observation.
         // Seeing a live legacy PTY blocks VM recovery, not the queue hold.
@@ -289,11 +295,12 @@ export async function sleepWorkspace(
   if (hostGone && reopened()) {
     failure ??= 'workspace_reopened'
   }
+  const slept = canSleep && !(hostGone && (vmSuspendFailure !== undefined || failure !== undefined))
   const records = target.terminalHost.kind === 'self' ? deps.ownRecords(worktreeId) : null
   deps.notify({
     worktreeId,
     phase: 'ended',
-    slept: canSleep && !(hostGone && (vmSuspendFailure !== undefined || failure !== undefined)),
+    slept,
     stoppedPtyIds,
     records,
     ...move
@@ -305,6 +312,9 @@ export async function sleepWorkspace(
     chatFailed: chats.failed,
     ...(chats.moveRefusals.length > 0 ? { chatMoveRefusals: chats.moveRefusals } : {}),
     receipts: chats.receipts,
-    unverifiable: unverifiable || chats.lostContact
+    unverifiable:
+      unverifiable ||
+      chats.lostContact ||
+      ((unconfirmedTerminals || chats.unconfirmed) && !(slept && deps.suspendVm !== null))
   }
 }

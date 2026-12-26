@@ -586,11 +586,61 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
       expect(result?.chatFailed).toBe(true)
       expect(events).not.toContain(`suspend:${ENV}`)
       expect(notices.at(-1)).toEqual({ phase: 'ended', slept: false })
-      if (!coded) {
-        expect(lifecycle.pausedKeys()).toEqual([workspaceLifecycleKey('runtime:env-1', ENV)])
-      }
+      expect(lifecycle.pausedKeys()).toEqual([workspaceLifecycleKey('runtime:env-1', ENV)])
     }
   )
+
+  it('installs a queue pause when a first hostGone sleep loses terminal contact and suspension fails', async () => {
+    const key = workspaceLifecycleKey('runtime:env-1', ENV)
+    const { sleeps, lifecycle, envTarget, events } = await envSleepCoordinator({
+      terminalError: new Error('disconnect'),
+      suspendError: new Error('busy')
+    })
+    const [failed] = await sleeps.sleep({ targets: [envTarget], hostGone: true })
+    expect(failed?.vmSuspendFailure).toBe('busy')
+    expect(lifecycle.pausedKeys()).toEqual([key])
+    await sleeps.wake(ENV)
+    const observeIndex = events.indexOf('rpc:terminal.list')
+    const wakeIndex = events.indexOf(`wake:${ENV}`)
+    expect(observeIndex).toBeGreaterThanOrEqual(0)
+    expect(wakeIndex).toBeGreaterThan(observeIndex)
+    expect(lifecycle.pausedKeys()).toEqual([])
+
+    const skipped = await envSleepCoordinator({
+      terminalError: new Error('disconnect'),
+      skipSuspend: true
+    })
+    const [unconfirmed] = await skipped.sleeps.sleep({
+      targets: [skipped.envTarget],
+      hostGone: true
+    })
+    expect(unconfirmed?.vmSuspendFailure).toBe('workspace_vm_suspend_unconfirmed')
+    expect(skipped.lifecycle.pausedKeys()).toEqual([key])
+
+    const chatSilent = await envSleepCoordinator({
+      terminalError: null,
+      chatError: new Error('disconnect'),
+      suspendError: new Error('busy')
+    })
+    const [chatFailed] = await chatSilent.sleeps.sleep({
+      targets: [chatSilent.envTarget],
+      hostGone: true
+    })
+    expect(chatFailed?.vmSuspendFailure).toBe('busy')
+    expect(chatSilent.lifecycle.pausedKeys()).toEqual([key])
+
+    const reopened = await envSleepCoordinator({
+      terminalError: new Error('disconnect'),
+      skipSuspend: true
+    })
+    const pendingReopen = reopened.sleeps.sleep({
+      targets: [reopened.envTarget],
+      hostGone: true
+    })
+    reopened.sleeps.noteReopened(ENV)
+    expect((await pendingReopen)[0]?.failure).toBe('workspace_reopened')
+    expect(reopened.lifecycle.pausedKeys()).toEqual([key])
+  })
 
   it('does not clear a previous sleep hold after a failed suspend', async () => {
     const { sleeps, lifecycle, envTarget } = await envSleepCoordinator({
@@ -660,7 +710,7 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
   })
 
   it('treats coded RemoteRuntimeClientError transport failures as lost contact for terminal.sleep, legacy polling, and chats', async () => {
-    const { sleeps, envTarget, events, notices } = await envSleepCoordinator({
+    const { sleeps, lifecycle, envTarget, events, notices } = await envSleepCoordinator({
       terminalError: new RemoteRuntimeClientError('runtime_timeout', 'timed out'),
       chatError: new RemoteRuntimeClientError('remote_runtime_unavailable', 'offline')
     })
@@ -676,6 +726,7 @@ describe('WorkspaceSleepCoordinator hostGone', () => {
       `suspend:${ENV}`
     ])
     expect(notices.at(-1)).toEqual({ phase: 'ended', slept: true })
+    expect(lifecycle.pausedKeys()).toEqual([])
 
     const firstList = deferred()
     const legacyTimeout = await envSleepCoordinator({
