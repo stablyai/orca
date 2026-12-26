@@ -86,6 +86,20 @@ export async function putBranchBack(
   return outcome
 }
 
+/**
+ * After `left`: whether the user has something to sort out. Null when the old folder has a branch
+ * they chose and no new folder is there.
+ */
+export async function whatStayed(
+  git: WindowsGitRunner,
+  move: Move
+): Promise<{ hasNewFolder: boolean } | null> {
+  const hasNewFolder = await isThere(move.targetPath)
+  return hasNewFolder || (await headOf(git, move, move.entry)).ref === null
+    ? { hasNewFolder }
+    : null
+}
+
 /** The new folder is an ordinary worktree again. Safe to repeat. */
 export async function unlockTarget(
   move: Pick<Move, 'entry' | 'targetPath' | 'migrationId'>

@@ -91,7 +91,23 @@ export const afterRestart = defineFixture({
   store: settings,
   render: () => (
     <WslDriveWorktreeMoveNoticeView
-      notice={{ migrationId: 'm', distro: 'Ubuntu', worktrees }}
+      notice={{ kind: 'moved', migrationId: 'm', distro: 'Ubuntu', worktrees }}
+      onDismiss={() => {}}
+    />
+  )
+})
+
+export const notGivenBack = defineFixture({
+  width: 640,
+  store: settings,
+  render: () => (
+    <WslDriveWorktreeMoveNoticeView
+      notice={{
+        kind: 'not-given-back',
+        migrationId: 'm',
+        distro: 'Ubuntu',
+        worktrees: [{ ...worktrees[0], hasNewFolder: true }]
+      }}
       onDismiss={() => {}}
     />
   )

@@ -69,6 +69,7 @@ export async function finishDistroWorktreeMoves(
     if (
       move.profileId !== deps.profileId ||
       move.phase === 'prepared' ||
+      move.phase === 'left' ||
       move.phase === 'finished'
     ) {
       continue

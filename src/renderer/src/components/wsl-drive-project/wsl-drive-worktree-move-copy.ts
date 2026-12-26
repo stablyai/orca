@@ -2,7 +2,8 @@
 import type { Translate } from '@/i18n/use-translate'
 import type {
   DistroWorktreeMoveBlocker,
-  DistroWorktreeMoveResult
+  DistroWorktreeMoveResult,
+  LeftDistroWorktree
 } from '../../../../shared/wsl-move/distro-worktree-move-types'
 import { wslMoveBlockerTitle } from '../wsl-move/wsl-move-blocker-copy'
 import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
@@ -193,13 +194,7 @@ export function worktreeMoveProblem(
           return [changedSinceCheck(row.path, t), wentBack(t)]
         }
         if (row.outcome === 'left') {
-          return [
-            t(
-              'wslDriveWorktreeMove.result.left',
-              '{{path}} changed during the move, so Orca left both folders as they are. The project stays on WSL Git.',
-              { path: row.path }
-            )
-          ]
+          return leftWorktreeLines(row, t)
         }
         return row.outcome === 'put-back' && row.detail
           ? [gitRefusal(row.path, row.detail, t), wentBack(t)]
@@ -215,6 +210,49 @@ export function worktreeMoveProblem(
     case 'restarting-unsettled':
       return null
   }
+}
+
+/** Both folders of a workspace whose branch Orca couldn't give back, and how to go on by hand. */
+export function leftWorktreeLines(
+  { path, targetPath, branch: ref, hasNewFolder }: LeftDistroWorktree,
+  t: Translate
+): string[] {
+  const branch = ref?.replace(/^refs\/heads\//, '')
+  return [
+    branch
+      ? t(
+          'wslDriveWorktreeMove.left.branch',
+          'Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile. The project stays on WSL Git.',
+          { branch, path }
+        )
+      : t(
+          'wslDriveWorktreeMove.left.noBranch',
+          'Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile. The project stays on WSL Git.',
+          { path }
+        ),
+    ...(hasNewFolder
+      ? [
+          t(
+            'wslDriveWorktreeMove.left.newFolder',
+            'The new folder is still there: {{path}}. To remove it, first commit or copy what you need from it, then run “git worktree remove” with Git for Windows.',
+            { path: targetPath }
+          )
+        ]
+      : [
+          t('wslDriveWorktreeMove.left.newFolderGone', 'No new folder is left at {{path}}.', {
+            path: targetPath
+          })
+        ]),
+    ...(branch
+      ? [
+          t(
+            'wslDriveWorktreeMove.left.switchBack',
+            'To go on with {{branch}} in the old folder, run “git switch {{branch}}” there once no other folder uses it.',
+            { branch }
+          )
+        ]
+      : [])
+  ]
 }
 
 function gitRefusal(path: string, detail: string, t: Translate): string {

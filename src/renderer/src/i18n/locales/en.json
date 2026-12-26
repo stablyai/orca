@@ -36785,13 +36785,19 @@
       "pauseFailed": "Orca couldn’t close the terminals, so nothing was moved.",
       "savedDataConflict": "Orca has different saved data for the old and the new folder of {{path}}, so nothing was moved.",
       "movePending": "An earlier move finishes when Orca restarts.",
-      "left": "{{path}} changed during the move, so Orca left both folders as they are. The project stays on WSL Git.",
       "gitTooOld": "This Git for Windows is too old to move workspaces. Update it to 2.33 or later.",
       "incomplete": "Git recreated {{path}}, but its files differ from the commit.",
       "gitRefused": "Git couldn’t recreate {{path}}. Git’s message: {{detail}}",
       "changedOne": "{{path}} changed since the check.",
       "nothingMoved": "Nothing was moved.",
       "wentBack": "No workspace was moved; the project stays on WSL Git."
+    },
+    "left": {
+      "branch": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile. The project stays on WSL Git.",
+      "noBranch": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile. The project stays on WSL Git.",
+      "newFolder": "The new folder is still there: {{path}}. To remove it, first commit or copy what you need from it, then run “git worktree remove” with Git for Windows.",
+      "newFolderGone": "No new folder is left at {{path}}.",
+      "switchBack": "To go on with {{branch}} in the old folder, run “git switch {{branch}}” there once no other folder uses it."
     }
   }
 }

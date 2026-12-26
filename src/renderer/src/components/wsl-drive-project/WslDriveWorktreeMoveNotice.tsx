@@ -3,10 +3,14 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
-import type { DistroWorktreeMoveNotice } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import type {
+  DistroWorktreeMoveNotice,
+  FinishedDistroWorktreeMoveNotice
+} from '../../../../shared/wsl-move/distro-worktree-move-types'
 import { isEnvFile, WslDriveOldFolderFiles } from './WslDriveOldFolderFiles'
+import { leftWorktreeLines } from './wsl-drive-worktree-move-copy'
 
-/** After the restart: where a project's workspaces are now, and what only the old folders have. */
+/** What a move left behind, until it is dismissed. */
 export function WslDriveWorktreeMoveNotices({
   projectId
 }: {
@@ -52,6 +56,36 @@ export function WslDriveWorktreeMoveNoticeView({
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  return (
+    <div
+      role="status"
+      className="space-y-2 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground wrap-anywhere"
+    >
+      {notice.kind === 'moved' ? (
+        <FinishedMove notice={notice} />
+      ) : (
+        notice.worktrees.map((worktree) => (
+          <div key={worktree.path} className="space-y-1">
+            {leftWorktreeLines(worktree, t).map((line, index) => (
+              <p key={line} className={index === 0 ? 'text-foreground' : undefined}>
+                {line}
+              </p>
+            ))}
+          </div>
+        ))
+      )}
+      <div className="flex justify-end">
+        <Button type="button" variant="ghost" size="sm" onClick={onDismiss}>
+          {t('wslDriveWorktreeMove.notice.dismiss', 'Dismiss')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Where the workspaces are now, and what only the old folders have. */
+function FinishedMove({ notice }: { notice: FinishedDistroWorktreeMoveNotice }): React.JSX.Element {
+  const t = useTranslate()
   const { distro, worktrees } = notice
   const hasFiles = worktrees.some(({ onlyInOldFolder }) => onlyInOldFolder.total > 0)
   const hasEnvFile = worktrees.some(({ onlyInOldFolder }) => onlyInOldFolder.names.some(isEnvFile))
@@ -66,10 +100,7 @@ export function WslDriveWorktreeMoveNoticeView({
     }
   }
   return (
-    <div
-      role="status"
-      className="space-y-2 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground wrap-anywhere"
-    >
+    <>
       <p className="text-foreground">
         {t(
           'wslDriveWorktreeMove.notice.moved',
@@ -119,11 +150,6 @@ export function WslDriveWorktreeMoveNoticeView({
           </li>
         ))}
       </ul>
-      <div className="flex justify-end">
-        <Button type="button" variant="ghost" size="sm" onClick={onDismiss}>
-          {t('wslDriveWorktreeMove.notice.dismiss', 'Dismiss')}
-        </Button>
-      </div>
-    </div>
+    </>
   )
 }

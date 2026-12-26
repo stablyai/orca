@@ -6,7 +6,12 @@ import type {
   MovedDistroWorktreeOutcome
 } from '../../../../shared/wsl-move/distro-worktree-move-types'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
-import { isBranchMoved, moveBranchToTarget, putBranchBack } from './distro-worktree-move-git'
+import {
+  isBranchMoved,
+  moveBranchToTarget,
+  putBranchBack,
+  whatStayed
+} from './distro-worktree-move-git'
 import {
   listDistroWorktreeMoves,
   removeDistroWorktreeMove,
@@ -101,25 +106,49 @@ async function putBack(
   failure: Failure | null
 ): Promise<MovedDistroWorktreeOutcome[]> {
   const outcomes: MovedDistroWorktreeOutcome[] = []
+  const left: MovingDistroWorktree[] = []
   for (const worktree of move.worktrees) {
     const path = worktree.oldPath
-    const outcome = await putBranchBack(
-      deps.git,
-      { ...worktree, migrationId: move.migrationId },
-      deps.onProgress
-    )
+    const moving = { ...worktree, migrationId: move.migrationId }
+    const stayed =
+      (await putBranchBack(deps.git, moving, deps.onProgress)) === 'left'
+        ? await whatStayed(deps.git, moving)
+        : null
+    if (stayed) {
+      left.push({ ...worktree, ...(stayed.hasNewFolder && { hasNewFolder: true }) })
+    }
     const failed = failure?.path === path ? failure : null
+    if (failed && 'check' in failed && !stayed) {
+      outcomes.push({ path, outcome: 'changed', check: failed.check })
+      continue
+    }
+    const detail = failed && 'detail' in failed ? failed.detail : null
+    const { branch, targetPath } = worktree
     outcomes.push(
-      failed && 'check' in failed
-        ? { path, outcome: 'changed', check: failed.check }
-        : { path, outcome, detail: failed?.detail ?? null }
+      stayed
+        ? { path, outcome: 'left', detail, branch, targetPath, ...stayed }
+        : { path, outcome: 'put-back', detail }
     )
   }
-  removeDistroWorktreeMove(deps.userDataPath, move.migrationId)
+  if (left.length > 0) {
+    writeDistroWorktreeMove(deps.userDataPath, { ...move, phase: 'left', worktrees: left })
+  } else {
+    removeDistroWorktreeMove(deps.userDataPath, move.migrationId)
+  }
   return outcomes
 }
 
 function checkedOut(deps: MoveDeps, move: DistroWorktreeMove): MovedDistroWorktreeOutcome[] {
+  // What an earlier try left behind is moved now.
+  for (const earlier of listDistroWorktreeMoves(deps.userDataPath)) {
+    if (
+      earlier.phase === 'left' &&
+      earlier.profileId === move.profileId &&
+      earlier.projectId === move.projectId
+    ) {
+      removeDistroWorktreeMove(deps.userDataPath, earlier.migrationId)
+    }
+  }
   writeDistroWorktreeMove(deps.userDataPath, { ...move, phase: 'checked-out' })
   return move.worktrees.map(({ oldPath }) => ({ path: oldPath, outcome: 'checked-out' }))
 }

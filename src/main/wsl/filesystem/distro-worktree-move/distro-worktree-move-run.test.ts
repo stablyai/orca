@@ -7,7 +7,15 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DistroWorktreeMoveCheck } from '../../../../shared/wsl-move/distro-worktree-move-types'
-import { listDistroWorktreeMoves, type MovingDistroWorktree } from './distro-worktree-move-journal'
+import {
+  isDistroWorktreeMoveSettled,
+  listDistroWorktreeMoves,
+  mayHaveDistroWorktreeMoves,
+  writeDistroWorktreeMove,
+  type DistroWorktreeMove,
+  type MovingDistroWorktree
+} from './distro-worktree-move-journal'
+import { listDistroWorktreeMoveNotices } from './distro-worktree-move-notices'
 import { runDistroWorktreeMove, settleDistroWorktreeMoves } from './distro-worktree-move-run'
 
 const run = promisify(execFile)
@@ -81,6 +89,18 @@ const setUp = async (): Promise<void> => {
   for (const name of NAMES) {
     await git(['worktree', 'add', '-q', '-b', name, join(root, 'home', name)], repoPath)
   }
+}
+const EARLIER: Omit<DistroWorktreeMove, 'worktrees'> = {
+  version: 1,
+  migrationId: 'earlier',
+  profileId: 'p1',
+  projectId: 'p',
+  distro: 'Ubuntu',
+  stayed: [],
+  phase: 'left',
+  worktreeIds: [],
+  rewrittenStores: [],
+  createdAt: '2026-12-01T00:00:00.000Z'
 }
 const cleanUp = () => rm(root, { recursive: true, force: true })
 
@@ -201,5 +221,39 @@ describe.skipIf(process.platform === 'win32')('moving worktrees together', () =>
     expect(existsSync(worktrees[0]!.targetPath)).toBe(false)
     expect(existsSync(join(targetPath, 'a.txt'))).toBe(true)
     expect(await headRef(worktrees[1]!.oldPath)).toBe('refs/heads/two')
+  })
+
+  it('tells of a branch it could not give back, until the next try moves it', async () => {
+    const [one, two] = [worktrees[0]!, worktrees[1]!]
+    const outcomes = await start(async (args, cwd) => {
+      if (args[0] === 'worktree' && args[1] === 'add' && args.includes('two')) {
+        // Someone works on in the first new folder meanwhile, and switches the second old one.
+        await git(['commit', '-q', '--allow-empty', '-m', 'theirs'], one.targetPath)
+        await git(['switch', '-q', '-c', 'other'], two.oldPath)
+        throw new Error('disk full')
+      }
+      return git(args, cwd)
+    })
+    const { oldPath, targetPath, branch } = one
+    expect(outcomes).toEqual([
+      { path: oldPath, outcome: 'left', detail: null, branch, targetPath, hasNewFolder: true },
+      { path: two.oldPath, outcome: 'put-back', detail: 'disk full' }
+    ])
+    const owner = { profileId: 'p1', projectId: 'p' }
+    expect(listDistroWorktreeMoveNotices(root, owner)).toMatchObject([
+      {
+        kind: 'not-given-back',
+        worktrees: [{ path: oldPath, targetPath, branch, hasNewFolder: true }]
+      }
+    ])
+    // It holds the project no longer, and a start has nothing to do for it.
+    expect(listDistroWorktreeMoves(root).every(isDistroWorktreeMoveSettled)).toBe(true)
+    expect(mayHaveDistroWorktreeMoves(root, 'p1')).toBe(false)
+
+    await cleanUp()
+    await setUp()
+    writeDistroWorktreeMove(root, { ...EARLIER, worktrees: [worktrees[0]!] })
+    await start()
+    expect(phases()).toEqual(['checked-out'])
   })
 })

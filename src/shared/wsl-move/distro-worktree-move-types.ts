@@ -89,8 +89,23 @@ export type DistroWorktreeMovePlan =
   /** Not a WSL-runtime project with its repos on a Windows drive. */
   | { outcome: 'not-applicable' }
 
-/** A finished move the user hasn't dismissed yet. */
-export type DistroWorktreeMoveNotice = {
+/** A move Orca took back except here: a folder was changed meanwhile, so it touched neither. */
+export type LeftDistroWorktree = {
+  /** The old folder as the distro names it. */
+  path: string
+  targetPath: string
+  branch: string | null
+  /** False when Orca had removed the new folder again. */
+  hasNewFolder: boolean
+}
+
+/** What a move left behind, until the user dismisses it. */
+export type DistroWorktreeMoveNotice =
+  | FinishedDistroWorktreeMoveNotice
+  | { kind: 'not-given-back'; migrationId: string; distro: string; worktrees: LeftDistroWorktree[] }
+
+export type FinishedDistroWorktreeMoveNotice = {
+  kind: 'moved'
   migrationId: string
   distro: string
   worktrees: {
@@ -116,10 +131,11 @@ export type MovedDistroWorktreeOutcome = { path: string } & (
   /** No longer as confirmed, or can't move any more, so none of them moved. */
   | { outcome: 'changed'; check: DistroWorktreeMoveCheck }
   /**
-   * `put-back`: the old folder has its branch again. `left`: someone changed a folder meanwhile, so
-   * Orca left both as they are. `detail` is why, on the worktree that stopped the move.
+   * The old folder has its branch again, or another one the user chose. `detail` is why, on the
+   * worktree that stopped the move.
    */
-  | { outcome: 'put-back' | 'left'; detail: string | null }
+  | { outcome: 'put-back'; detail: string | null }
+  | ({ outcome: 'left'; detail: string | null } & Omit<LeftDistroWorktree, 'path'>)
 )
 
 export type DistroWorktreeMoveResult =
