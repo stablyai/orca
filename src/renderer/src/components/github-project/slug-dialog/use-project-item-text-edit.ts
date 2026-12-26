@@ -98,10 +98,12 @@ export function useProjectItemBodyEdit({
     })
     setBodySaving(false)
     if (!res?.ok) {
-      setDescriptionEdit((prev) => ({
-        ...prev,
-        unconfirmedBodies: [...new Set([...(prev.unconfirmedBodies ?? []), bodyDraft])]
-      }))
+      if (!res?.bodyNotSent) {
+        setDescriptionEdit((prev) => ({
+          ...prev,
+          unconfirmedBodies: [...new Set([...(prev.unconfirmedBodies ?? []), bodyDraft])]
+        }))
+      }
       if (res) {
         toast.error(projectViewErrorMessage(res.error))
       }

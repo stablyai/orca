@@ -267,7 +267,7 @@ describe('saving a description others edited meanwhile', () => {
     onGitHub = theirs
     const updates = { title: 'New', body: mine, baseBody: base, unconfirmedBodies: failed }
     const result = await updateIssue('/repo', 7, updates, null, {}, undefined, repository)
-    expect(result.ok).toBe(false)
+    expect(result).toMatchObject({ ok: false, bodyNotSent: true })
     expect(onGitHub).toBe(theirs)
     expect(ghExecFileAsync).toHaveBeenCalledTimes(1)
   })

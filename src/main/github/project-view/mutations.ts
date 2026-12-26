@@ -35,7 +35,7 @@ export async function updateIssueBySlug(
   }
   const authError = await projectHostAuthenticationError(args.host)
   if (authError) {
-    return { ok: false, error: authError }
+    return { ok: false, error: authError, bodyNotSent: true }
   }
   const base = `repos/${args.owner}/${args.repo}/issues/${args.number}`
   // Before any write, so a failed read leaves the issue as it was.

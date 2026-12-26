@@ -19,10 +19,18 @@ import type { TaskSourceContext } from '../../../../shared/work-items/task-sourc
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import type {
   GitHubDescriptionEdit,
+  GitHubDescriptionNotSaved,
   GitHubDescriptionSaved
 } from '../../../../shared/work-items/issue-mutation-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+
+/** A failed save whose description never left for GitHub. */
+export class GitHubDescriptionNotSentError extends Error {}
+
+function updateError(failure: GitHubDescriptionNotSaved, message: string): Error {
+  return failure.bodyNotSent ? new GitHubDescriptionNotSentError(message) : new Error(message)
+}
 
 function savedDescription(saved: GitHubDescriptionSaved): GitHubDescriptionSaved {
   const { bodyImageUrls, body } = saved
@@ -57,7 +65,7 @@ export async function runIssueUpdate(args: {
       wakeWslDistro: true
     })
     if (!res.ok) {
-      throw new Error(res.error.message)
+      throw updateError(res, res.error.message)
     }
     notifyWorkItemDetailsMutation(
       {
@@ -100,7 +108,7 @@ export async function runIssueUpdate(args: {
       })
   })
   if (!res.ok) {
-    throw new Error(codeHostErrorText(res))
+    throw updateError(res, codeHostErrorText(res))
   }
   if (runtimeHost || args.type === 'pr') {
     notifyWorkItemDetailsMutation(
@@ -147,7 +155,7 @@ export async function runWorkItemBodyUpdate(args: {
       wakeWslDistro: true
     })
     if (!res.ok) {
-      throw new Error(res.error.message)
+      throw updateError(res, res.error.message)
     }
     if (target.kind === 'environment') {
       notifyWorkItemDetailsMutation(

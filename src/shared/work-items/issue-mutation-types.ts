@@ -36,9 +36,14 @@ export type GitHubDescriptionSaved = {
   body?: string
 }
 
+export type GitHubDescriptionNotSaved = {
+  /** The body never left for GitHub, so a retry need not allow for it; older hosts omit it. */
+  bodyNotSent?: true
+}
+
 export type GitHubIssueUpdateResult =
   | ({ ok: true } & GitHubDescriptionSaved)
-  | { ok: false; error: string }
+  | ({ ok: false; error: string } & GitHubDescriptionNotSaved)
 
 export type GitHubPullRequestStateUpdate = {
   state: 'open' | 'closed'

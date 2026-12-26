@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { GitHubDescriptionEdit } from '../../../../shared/work-items/issue-mutation-types'
+import { GitHubDescriptionNotSentError } from './github-work-item-edit-mutations'
 import { useUnsentGitHubText } from './use-unsent-github-text'
 
 /** Typed text outlives the Conversation tab; an untouched editor just closes with it. */
@@ -61,7 +62,9 @@ export function useGitHubDescriptionEdit(body: string) {
         try {
           await post(draft, { baseBody: original ?? body, unconfirmedBodies })
         } catch (error) {
-          addUnconfirmedBody(draft)
+          if (!(error instanceof GitHubDescriptionNotSentError)) {
+            addUnconfirmedBody(draft)
+          }
           throw error
         }
         return true

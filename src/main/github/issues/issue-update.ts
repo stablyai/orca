@@ -157,10 +157,10 @@ async function resolveIssueBody(
     const edit = { body, baseBody, unconfirmedBodies }
     const merged = await mergeDescriptionEdit(edit, issue.body ?? '')
     return merged === null
-      ? { ok: false, error: DESCRIPTION_NOT_SAVED }
+      ? { ok: false, error: DESCRIPTION_NOT_SAVED, bodyNotSent: true }
       : { ok: true, body: merged }
   } catch (err) {
-    return classifiedFailure(classifyGhError(errorMessage(err)))
+    return { ...classifiedFailure(classifyGhError(errorMessage(err))), bodyNotSent: true }
   } finally {
     release()
   }

@@ -22,11 +22,11 @@ export async function resolveDescriptionUpdate(
     projectGhExecOptions(host)
   )
   if (!read.ok) {
-    return read
+    return { ...read, bodyNotSent: true }
   }
   const edit = { body, baseBody, unconfirmedBodies }
   const merged = await mergeDescriptionEdit(edit, read.data.body ?? '')
   return merged === null
-    ? { ok: false, error: { type: 'unknown', message: DESCRIPTION_NOT_SAVED } }
+    ? { ok: false, error: { type: 'unknown', message: DESCRIPTION_NOT_SAVED }, bodyNotSent: true }
     : { ok: true, body: merged }
 }
