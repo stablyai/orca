@@ -44,8 +44,12 @@ import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
 import { CliChatResumeMenuItem } from '../../tab-bar/session-actions/CliChatResumeMenuItem'
 
-type TerminalContextMenuProps = {
+import { useTerminalInlineImageMenu } from './use-terminal-inline-image-menu'
+import type { TerminalMenuInlineImage } from './use-terminal-context-menu-trigger'
+
+export type TerminalContextMenuProps = {
   open: boolean
+  inlineImage?: TerminalMenuInlineImage | null
   onOpenChange: (open: boolean) => void
   menuPoint: { x: number; y: number }
   menuOpenedAtRef: React.RefObject<number>
@@ -96,13 +100,19 @@ type TerminalContextMenuProps = {
 }
 
 export default function TerminalContextMenu(props: TerminalContextMenuProps): React.JSX.Element {
-  const { open, onOpenChange, menuPoint, menuOpenedAtRef, onRestoreTerminalFocus } = props
+  const { open, inlineImage, onOpenChange, menuPoint, menuOpenedAtRef, onRestoreTerminalFocus } =
+    props
+  const imagePreview = useTerminalInlineImageMenu(inlineImage)
   const outsideDismissAtRef = useRef(0)
-  return (
+  const menu = (
     <DropdownMenu
       open={open}
       onOpenChange={(nextOpen) => {
-        if (!nextOpen && Date.now() - menuOpenedAtRef.current < 100) {
+        if (
+          !nextOpen &&
+          !imagePreview.hasPendingPreview() &&
+          Date.now() - menuOpenedAtRef.current < 100
+        ) {
           return
         }
         onOpenChange(nextOpen)
@@ -122,6 +132,10 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
         sideOffset={0}
         align="start"
         onCloseAutoFocus={(e) => {
+          if (imagePreview.openAfterMenuClose(!e.defaultPrevented)) {
+            e.preventDefault()
+            return
+          }
           // Keep xterm focused instead of Radix's hidden trigger.
           e.preventDefault()
           // Outside clicks release terminal focus; only reclaim after Escape or item selection.
@@ -146,9 +160,16 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
           outsideDismissAtRef.current = Date.now()
         }}
       >
+        {imagePreview.menuItem}
         <TerminalContextMenuItems {...props} />
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+  return (
+    <>
+      {menu}
+      {imagePreview.dialog}
+    </>
   )
 }
 

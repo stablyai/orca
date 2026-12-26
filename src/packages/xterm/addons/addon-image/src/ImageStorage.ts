@@ -24,6 +24,17 @@ class ImageTileInfo {
   }
 }
 
+export interface IVirtualImageTile {
+  imageId: number;
+  tileId: number;
+  tileRow: number;
+}
+
+export interface IImageCellCapture {
+  hasImageAt(x: number, y: number): boolean;
+  readImageAt(x: number, y: number): HTMLCanvasElement | undefined;
+}
+
 /**
  * ImageStorage - extension of CoreTerminal:
  * - hold image data
@@ -55,6 +66,7 @@ export class ImageStorage implements IDisposable {
   public onImageDeleted: ((storageId: number) => void) | undefined;
   // Placeholder cells carry image references in text and colors, not tile attributes.
   public onRenderLine: ((line: IBufferLine, row: number, cols: number) => void) | undefined;
+  public onResolveVirtualTile: ((line: IBufferLine, col: number, row: number, cols: number) => IVirtualImageTile | undefined) | undefined;
 
   constructor(
     private _terminal: ITerminalExt,
@@ -597,20 +609,75 @@ export class ImageStorage implements IDisposable {
    * Retrieve original canvas at buffer position.
    */
   public getImageAtBufferCell(x: number, y: number): HTMLCanvasElement | undefined {
+    const tile = this._getImageTileAtBufferCell(x, y);
+    return tile && this._toCanvas(this._images.get(tile.imageId)?.orig);
+  }
+
+  /**
+   * Capture a live tile without retaining its raster or exposing storage IDs.
+   * Read at the current cell position; replacement and eviction return undefined.
+   */
+  public captureImageAtBufferCell(x: number, y: number): IImageCellCapture | undefined {
     const buffer = this._terminal._core.buffer;
-    const line = buffer.lines.get(y);
-    if (line) {
-      const e = this._tileAt(line, x);
-      if (e?.imageId && e.imageId !== -1) {
-        const orig = this._images.get(e.imageId)?.orig;
-        if (window.ImageBitmap && orig instanceof ImageBitmap) {
-          const canvas = ImageRenderer.createCanvas(window.document, orig.width, orig.height);
-          canvas.getContext('2d')?.drawImage(orig, 0, 0, orig.width, orig.height);
-          return canvas;
-        }
-        return orig as HTMLCanvasElement;
-      }
+    const tile = this._getCaptureTile(x, y);
+    if (!tile || !this._images.get(tile.imageId)?.orig) {
+      return undefined;
     }
+    const { imageId, tileId } = tile;
+    const tileRow = 'tileRow' in tile ? tile.tileRow : undefined;
+    const currentOriginal = (currentX: number, currentY: number): IImageSpec['orig'] | undefined => {
+      if (this._terminal._core.buffer !== buffer) {
+        return undefined;
+      }
+      const current = this._getCaptureTile(currentX, currentY);
+      return current?.imageId === imageId && current.tileId === tileId
+        && ('tileRow' in current ? current.tileRow : undefined) === tileRow
+        ? this._images.get(imageId)?.orig
+        : undefined;
+    };
+    return {
+      hasImageAt: (currentX, currentY) => !!currentOriginal(currentX, currentY),
+      readImageAt: (currentX, currentY) => this._toCanvas(currentOriginal(currentX, currentY))
+    };
+  }
+
+  private _getCaptureTile(x: number, y: number): ImageTileInfo | IVirtualImageTile | undefined {
+    const physical = this._getImageTileAtBufferCell(x, y);
+    if (physical || !this.onResolveVirtualTile) return physical;
+    const buffer = this._terminal._core.buffer;
+    const cols = this._terminal.cols;
+    if (!Number.isInteger(x) || x < 0 || x >= cols || !Number.isInteger(y) || y < 0 || y >= buffer.lines.length) {
+      return undefined;
+    }
+    const line = buffer.lines.get(y);
+    const tile = line && this.onResolveVirtualTile(line, x, y - buffer.ydisp, cols);
+    if (!tile || this._images.get(tile.imageId)?.bufferType !== this._terminal.buffer.active.type) {
+      return undefined;
+    }
+    return tile;
+  }
+
+  private _getImageTileAtBufferCell(x: number, y: number): ImageTileInfo | undefined {
+    const buffer = this._terminal._core.buffer;
+    if (!Number.isInteger(x) || x < 0 || x >= this._terminal.cols || !Number.isInteger(y) || y < 0 || y >= buffer.lines.length) {
+      return undefined;
+    }
+    const line = buffer.lines.get(y);
+    const tile = line && x < line.length ? this._tileAt(line, x) : undefined;
+    return tile?.imageId && tile.imageId !== -1 ? tile : undefined;
+  }
+
+  private _toCanvas(orig: IImageSpec['orig'] | undefined): HTMLCanvasElement | undefined {
+    if (window.ImageBitmap && orig instanceof ImageBitmap) {
+      const canvas = ImageRenderer.createCanvas(window.document, orig.width, orig.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return undefined;
+      }
+      ctx.drawImage(orig, 0, 0, orig.width, orig.height);
+      return canvas;
+    }
+    return orig as HTMLCanvasElement | undefined;
   }
 
   /**

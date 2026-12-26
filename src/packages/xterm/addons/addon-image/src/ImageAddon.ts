@@ -9,7 +9,7 @@ import { Emitter, type IEvent } from 'common/Event';
 import { MicrotaskTimer } from 'common/Async';
 import { IIPHandler } from './IIPHandler';
 import { ImageRenderer } from './ImageRenderer';
-import { ImageStorage, CELL_SIZE_DEFAULT } from './ImageStorage';
+import { ImageStorage, CELL_SIZE_DEFAULT, type IImageCellCapture } from './ImageStorage';
 import { KittyGraphicsHandler } from './kitty/KittyGraphicsHandler';
 import { KittyImageStorage } from './kitty/KittyImageStorage';
 import { SixelHandler } from './SixelHandler';
@@ -260,6 +260,12 @@ export class ImageAddon implements ITerminalAddon, IImageApi {
 
   public getImageAtBufferCell(x: number, y: number): HTMLCanvasElement | undefined {
     return this._storage?.getImageAtBufferCell(x, y);
+  }
+
+  // Orca: expose stable raster identity to the terminal preview without retaining pixels.
+  /** Capture a tile that can be read only while the same raster is still at the supplied cell. */
+  public captureImageAtBufferCell(x: number, y: number): IImageCellCapture | undefined {
+    return this._storage?.captureImageAtBufferCell(x, y);
   }
 
   public extractTileAtBufferCell(x: number, y: number): HTMLCanvasElement | undefined {

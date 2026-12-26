@@ -34,6 +34,8 @@ type PanZoomImageDialogProps = Omit<
   title: string
   /** Shows the title in the corner; otherwise only screen readers hear it. */
   showTitle?: boolean
+  /** Omit clipboard actions for previews that only display temporary pixels. */
+  allowImageCopy?: boolean
   background?: string
   /** Shown instead of the image while it has no source or after it fails to load. */
   fallback?: React.ReactNode
@@ -106,6 +108,7 @@ export function PanZoomImageDialog({
   size,
   title,
   showTitle = false,
+  allowImageCopy = true,
   background,
   fallback,
   loadingFallback,
@@ -187,6 +190,7 @@ export function PanZoomImageDialog({
           size={size}
           title={title}
           showTitle={showTitle}
+          allowImageCopy={allowImageCopy}
           background={background}
           fallback={fallback}
           loadingFallback={loadingFallback}
@@ -213,6 +217,7 @@ function PanZoomImageCanvas({
   size,
   title,
   showTitle,
+  allowImageCopy,
   background,
   fallback,
   loadingFallback,
@@ -233,6 +238,7 @@ function PanZoomImageCanvas({
   | 'size'
   | 'title'
   | 'showTitle'
+  | 'allowImageCopy'
   | 'background'
   | 'fallback'
   | 'loadingFallback'
@@ -370,21 +376,25 @@ function PanZoomImageCanvas({
               <Maximize />
             </ToolbarButton>
             {leadingToolbarActions}
-            <ToolbarButton
-              label={
-                message ?? t('auto.components.editor.PanZoomImageDialog.copyPng', 'Copy as PNG')
-              }
-              disabled={!canCopy || !imageSrc || !content}
-              onClick={() =>
-                canCopy &&
-                imageSrc &&
-                content &&
-                void copyImageAsPng(imageSrc, content, background, beginCopy())
-              }
-            >
-              {message ? <Check className="text-status-success" /> : <Copy />}
-            </ToolbarButton>
-            {canCopy && imageSrc && content ? statusRegion : null}
+            {allowImageCopy ? (
+              <>
+                <ToolbarButton
+                  label={
+                    message ?? t('auto.components.editor.PanZoomImageDialog.copyPng', 'Copy as PNG')
+                  }
+                  disabled={!canCopy || !imageSrc || !content}
+                  onClick={() =>
+                    canCopy &&
+                    imageSrc &&
+                    content &&
+                    void copyImageAsPng(imageSrc, content, background, beginCopy())
+                  }
+                >
+                  {message ? <Check className="text-status-success" /> : <Copy />}
+                </ToolbarButton>
+                {canCopy && imageSrc && content ? statusRegion : null}
+              </>
+            ) : null}
             {toolbarActions}
             <ToolbarButton
               label={t('auto.components.editor.PanZoomImageDialog.close', 'Close')}

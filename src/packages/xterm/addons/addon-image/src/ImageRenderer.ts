@@ -217,18 +217,26 @@ export class ImageRenderer extends Disposable implements IDisposable {
 
   // Fit the original source into the cell grid without distorting its aspect ratio.
   public drawCellImage(imgSpec: IImageSpec, boxCols: number, boxRows: number, gridRow: number, gridCol: number, count: number, col: number, row: number): void {
+    this._drawCellImage(imgSpec, boxCols, boxRows, gridRow, gridCol, count, col, row, true);
+  }
+
+  public canDrawCellImage(imgSpec: IImageSpec, boxCols: number, boxRows: number, gridRow: number, gridCol: number, col: number, row: number): boolean {
+    return this._drawCellImage(imgSpec, boxCols, boxRows, gridRow, gridCol, 1, col, row, false);
+  }
+
+  private _drawCellImage(imgSpec: IImageSpec, boxCols: number, boxRows: number, gridRow: number, gridCol: number, count: number, col: number, row: number, draw: boolean): boolean {
     const ctx = this._layers.get(imgSpec.layer);
     if (!ctx) {
-      return;
+      return false;
     }
     const { width, height } = this.cellSize;
     // Don't try to draw anything, if we cannot get valid renderer metrics.
     if (width === -1 || height === -1) {
-      return;
+      return false;
     }
     const img = imgSpec.orig;
     if (!img) {
-      return;
+      return false;
     }
 
     const boxWidth = boxCols * width;
@@ -275,9 +283,10 @@ export class ImageRenderer extends Disposable implements IDisposable {
       dh = sh * scale;
     }
     if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) {
-      return;
+      return false;
     }
-    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    if (draw) ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+    return true;
   }
 
   /**
