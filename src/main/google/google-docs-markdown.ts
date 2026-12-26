@@ -136,8 +136,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
   const fence = createMarkdownFenceTracker()
   // A fence nested in a list item is indented; its code lines drop that many columns.
   let fenceIndent = 0
-  // A soft-wrapped line continues the paragraph above it.
-  let open = false
+  // A soft-wrapped line continues the paragraph or list item above it.
+  let open: 'paragraph' | 'item' | false = false
   let hardBreak: 'spaces' | 'backslash' | undefined
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
     const start = length + (out.length ? 1 : 0)
@@ -188,8 +188,8 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       push(`${'\t'.repeat(level)}${item[3] ?? ''}`, {
         list: /\d/.test(item[2] ?? '') ? 'numbered' : 'bullet'
       })
-      open = false
-    } else if (open && !trimmed.startsWith('|')) {
+      open = item[3] ? 'item' : false
+    } else if (open && !trimmed.startsWith('|') && !(open === 'item' && trimmed.startsWith('>'))) {
       if (hardBreak === 'backslash') {
         out[out.length - 1] = out.at(-1)!.slice(0, -1)
         length -= 1
@@ -205,7 +205,7 @@ export async function markdownToDocText(markdown: string): Promise<MarkdownText>
       spans.push(...joined.spans)
     } else {
       push(trimmed.replace(/^>\s?/, ''))
-      open = !trimmed.startsWith('|')
+      open = trimmed.startsWith('|') ? false : 'paragraph'
     }
     hardBreak = hardBreaks.get(index)
   }
