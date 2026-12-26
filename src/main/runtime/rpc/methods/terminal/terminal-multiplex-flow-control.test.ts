@@ -111,6 +111,24 @@ it('keeps the final output through a late pause and drains on the next ACK', asy
   ])
 })
 
+it('drains output held for a snapshot without publishing the late image after PTY exit', async () => {
+  const { state, runtime, events, open, receive } = connectionWithSixBytesOfCredit()
+  const stream = await open(1)
+  stream.outputBatcher.push('abcdef')
+  const snapshot = state.sendRequestedSnapshot(stream, { requestId: 7 })
+  runtime.onPtyData(stream.ptyId, 'tail', Date.now())
+  state.detachStream(1, 'exited')
+
+  await snapshot
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 6 })
+  await Promise.resolve()
+  expect(events).toEqual([
+    [1, 'abcdef'],
+    [1, 'tail'],
+    { type: 'end', streamId: 1, verdict: 'exited' }
+  ])
+})
+
 it('sends the final batch before end when another pane releases shared credit', async () => {
   const { state, events, open, receive } = connectionWithSixBytesOfCredit()
   const busy = await open(1)
