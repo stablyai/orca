@@ -21989,6 +21989,7 @@
             "listLabel": "Projetos",
             "noProjects": "Ainda sem projetos.",
             "projectDetail": "Projeto",
+            "hostsConfigured": "{{count}} hosts configurados",
             "manageProjects": "Gerenciar projetos"
           },
           "RunTargetCombobox": {
