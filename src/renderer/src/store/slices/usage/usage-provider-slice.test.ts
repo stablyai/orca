@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { buildUsageOverview } from '../../../components/stats/usage-overview-model'
-import { createTestStore } from '../../testing/app-store-test-fixture'
+import { buildUsageOverview } from '@/components/stats/usage-overview-model'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
 
 /** Behaves like the main-process store: disabling keeps cached rows and a running scan. */
 function createUsageBackend(totalTokens: number) {
