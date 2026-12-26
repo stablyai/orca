@@ -12,6 +12,7 @@ import {
   withServeBrowserPageRecord,
   withServeBrowserPageState,
   withServeBrowserTabProfile,
+  withoutServeBrowserPages,
   serveBrowserTabProfileCommand,
   type ServeBrowserPageProfile,
   type ServeBrowserPageState
@@ -23,7 +24,8 @@ import {
   type OpenedServeBrowserPage
 } from './serve-browser-page-open'
 import {
-  clientHostedSavedTabs,
+  closeSavedClientHostedTabs,
+  keepSavedDesktopTabs,
   savedTabOfPage,
   savedPagesInProfile,
   savedPartitionsOf,
@@ -188,22 +190,16 @@ export class ServeBrowserTabs {
 
   /** Closes the client-hosted tabs `drops` names: an unpaired desktop's, or ones no desktop came back for. */
   closeClientHostedTabs(
-    drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean
+    drops: (clientHost: BrowserTabClientHost, pageIds: readonly string[]) => boolean,
+    afterQueuedWrites = false
   ): number {
-    // A window keeps no record of these: main's is the only one, so it closes them either way.
-    const applyLayout = this.deps.applyLayout
-    if (!applyLayout) {
-      return 0
-    }
-    // By tab: a desktop's own tab has no page record here.
-    const closes = this.savedPartitions().flatMap(({ worktreeId, session }) =>
-      clientHostedSavedTabs(session, worktreeId, drops).map(
-        (tabId) => () =>
-          this.closeSaved(worktreeId, serveBrowserClose(session, worktreeId, tabId), applyLayout)
-      )
-    )
-    closes.forEach((close) => close())
-    return closes.length
+    const pending = afterQueuedWrites ? this.closes : undefined
+    return closeSavedClientHostedTabs(this.deps, drops, this.closeSaved, pending)
+  }
+
+  /** Re-stamps saved desktop-only tabs so paired desktops recognise them on reconnect. */
+  keepDesktopTabs(): number {
+    return keepSavedDesktopTabs(this.deps, this.savedPartitions(), this.closes)
   }
 
   /** The unified tab showing a page, which a window keys pin and colour by: the saved one, else the page's. */
@@ -264,24 +260,26 @@ export class ServeBrowserTabs {
   }
 
   /** Whether the page's tab is saved, so a freed page can start again from it. */
-  isSaved(page: { browserPageId: string; worktreeId: string }): boolean {
-    return this.startableIn(page.worktreeId, true).some(
-      (saved) => saved.pageId === page.browserPageId
-    )
+  isSaved = (page: { browserPageId: string; worktreeId: string }): boolean =>
+    this.startableIn(page.worktreeId, true).some((saved) => saved.pageId === page.browserPageId)
+
+  /** Drop persisted page record(s) for a tab or page already closed through the layout owner. */
+  dropSavedPages = (worktreeId: string, browserTabId: string, pageId?: string): void => {
+    this.write(worktreeId, (_hostId, next) => withoutServeBrowserPages(next, browserTabId, pageId))
   }
 
   /** The workspace whose saved tab shows the page, for a close that names only the page. */
-  savedWorktreeOf(pageId: string): string | undefined {
-    return [...this.deps.savedWorktreeIds()].find((id) =>
-      this.isSaved({ browserPageId: pageId, worktreeId: id })
-    )
-  }
+  savedWorktreeOf = (pageId: string): string | undefined =>
+    [...this.deps.savedWorktreeIds()].find((id) => {
+      const session = this.deps.session(id)
+      return session !== null && this.savedTabOf(session, id, pageId) !== null
+    })
 
   /** Whether a saved tab could register once a window mounts it; every worktree's when none is named. */
-  hasStartable(worktreeId: string | undefined): boolean {
-    const worktreeIds = worktreeId ? [worktreeId] : this.deps.savedWorktreeIds()
-    return [...worktreeIds].some((id) => this.startableIn(id, false).length > 0)
-  }
+  hasStartable = (worktreeId: string | undefined): boolean =>
+    [...(worktreeId ? [worktreeId] : this.deps.savedWorktreeIds())].some(
+      (id) => this.startableIn(id, false).length > 0
+    )
 
   /** The tab a window shows for a worktree with no page running: the recorded one, else the first. */
   private activeIn(worktreeId: string): RestorableBrowserPage | undefined {
@@ -308,7 +306,8 @@ export class ServeBrowserTabs {
       browserPageId: page.pageId,
       url: page.url,
       worktreeId: page.worktreeId,
-      ...(page.profileId ? { profileId: page.profileId } : {})
+      // A saved tab with no profileId belongs to built-in 'default', even after the default profile changes.
+      profileId: page.profileId ?? 'default'
     })
     return true
   }
@@ -327,7 +326,11 @@ export class ServeBrowserTabs {
     return true
   }
 
-  private closeSaved(worktreeId: string, close: ServeBrowserClose, applyLayout: LayoutApply): void {
+  private readonly closeSaved = (
+    worktreeId: string,
+    close: ServeBrowserClose,
+    applyLayout: LayoutApply
+  ): void => {
     this.write(worktreeId, (_hostId, next) => close.change(next))
     this.closes.track(
       applyLoggedLayoutCommand(applyLayout, close.command, this.deps.hostId(worktreeId))

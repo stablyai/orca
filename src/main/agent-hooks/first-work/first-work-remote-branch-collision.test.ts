@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gitPush } from '../../git/remotes/remote'
+import { resolveUniqueBranchName } from '../../git/worktrees/checkout/branch-rename'
 import {
   maybeAutoRenameBranchOnFirstWork,
   resetFirstWorkBranchRenameState,
@@ -78,6 +79,7 @@ async function setUp(settings: Record<string, unknown> = { branchPrefix: 'none' 
         state: 'working',
         prompt: 'fix the login redirect',
         assistantMessage: undefined,
+        agentType: undefined,
         isReplay: false
       },
       deps
@@ -154,5 +156,26 @@ describe('first-work branch rename against fetched remote branches', () => {
     await repo.rename()
 
     expect(repo.branch()).toBe('fix-login-redirect-2')
+  })
+
+  it('fails instead of calling a pushed name free when the remotes cannot be listed', async () => {
+    const repo = await setUp()
+    await repo.teammatePublishes('fix-login-redirect')
+    const exec = async (args: string[]) => {
+      if (args[0] === 'remote') {
+        throw new Error('fatal: unable to read config')
+      }
+      return { stdout: git(repo.user, ...args) }
+    }
+
+    await expect(
+      resolveUniqueBranchName(
+        [exec],
+        'fix-login-redirect',
+        (leaf) => leaf,
+        'nautilus',
+        'publishable'
+      )
+    ).rejects.toThrow()
   })
 })

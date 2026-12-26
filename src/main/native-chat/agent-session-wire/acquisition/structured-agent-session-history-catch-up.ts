@@ -17,7 +17,6 @@ export {
   HISTORY_CATCH_UP_MAX_BYTES,
   HISTORY_CATCH_UP_MAX_OPERATIONS,
   createHistoryCatchUpBatch,
-  type ExpectedHistoryItem,
   type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from './structured-agent-session-history-catch-up-batch'
@@ -66,7 +65,7 @@ export type HistoryCatchUpContext<View> = {
 }
 
 /** `checked`: an explicit empty plan validated; `nothing`: no plan or coverage proof. */
-export type HistoryCatchUpOutcome = 'committed' | 'checked' | 'nothing' | 'skipped'
+type HistoryCatchUpOutcome = 'committed' | 'checked' | 'nothing' | 'skipped'
 
 /** Optional reconciliation never gates provider open; an abandoned invocation cannot later write. */
 export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(input: {
@@ -77,8 +76,11 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
   signal?: AbortSignal
   assertCurrent?: () => void
   timeoutMs: number
+  rethrowError?: (error: unknown) => boolean
   logger?: StructuredAgentSessionLogger
   readView: (history: StructuredAgentSessionHistoryJournal, signal: AbortSignal) => Promise<View>
+  /** Recheck provider-specific admission against the cursor used for each later commit. */
+  canContinue?: (initial: View, next: View) => boolean
   /** Several plans commit in order, each on its own (an import past one commit's bound). */
   prepare: (
     context: HistoryCatchUpContext<View>
@@ -111,6 +113,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       ...(error === undefined ? {} : { error })
     })
   const { sink } = input
+  let committedCursor: AgentJournalCursor | undefined
   // One commit: re-checked against the journal right before it writes.
   async function commitHistoryCatchUpPlan(
     history: StructuredAgentSessionHistoryJournal,
@@ -132,10 +135,15 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
           return false
         }
       },
-      onResolved: (
-        outcomes: readonly ({ kind: 'committed'; wrote: boolean } | { kind: 'dropped' })[]
-      ) => {
-        resolved = outcomes[0]?.kind === 'committed'
+      onResolved: ([outcome], result) => {
+        resolved = outcome?.kind === 'committed'
+        // The public cursor masks the physical epoch after a context cut.
+        if (outcome?.kind === 'committed') {
+          committedCursor = outcome.wrote
+            ? result?.cursor && { epoch: expectedCursor.epoch, sequence: result.cursor.sequence }
+            : expectedCursor
+          plan.onCommitted?.()
+        }
       },
       steps: [
         {
@@ -145,8 +153,11 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
           resolution: {
             kind: 'history-catch-up',
             expectedCursor,
+            codexHelperQueue: plan.codexHelperQueue,
             expectedItems: plan.expectedItems ?? [],
             serializedMutations: plan.serializedMutations,
+            toolTurns: plan.toolTurns,
+            ...(plan.compacted ? { compacted: plan.compacted } : {}),
             permit,
             deadline
           }
@@ -163,6 +174,9 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       controller.signal
     )
     if (!committed.ok) {
+      if (input.rethrowError?.(committed.error)) {
+        throw committed.error
+      }
       warn('write-failed', committed.error)
       return 'skipped'
     }
@@ -209,14 +223,30 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
         await setImmediate()
         check()
       }
-      const expectedCursor =
-        plan.expectedCursor ??
-        (index === 0
+      // A split snapshot cannot adopt writes made by another producer between commits.
+      if (plan.followPreviousCommit && !committedCursor) {
+        warn('missing-history-cursor')
+        return 'skipped'
+      }
+      let expectedCursor = plan.followPreviousCommit ? committedCursor : plan.expectedCursor
+      if (index > 0 && input.canContinue) {
+        const initial = await waitForPromiseWithSignal(view(), controller.signal)
+        const next = await waitForPromiseWithSignal(
+          input.readView(history, controller.signal),
+          controller.signal
+        )
+        if (!input.canContinue(initial, next)) {
+          return 'skipped'
+        }
+        expectedCursor ??= next.physicalCursor
+      }
+      expectedCursor ??=
+        index === 0
           ? (await waitForPromiseWithSignal(view(), controller.signal)).physicalCursor
           : await waitForPromiseWithSignal(
               history.reads.physicalCursor(controller.signal),
               controller.signal
-            ))
+            )
       check()
       const outcome = await commitHistoryCatchUpPlan(history, plan, expectedCursor)
       if (outcome !== 'committed') {
@@ -226,6 +256,9 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
     }
     return wrote ? 'committed' : 'checked'
   } catch (error) {
+    if (input.rethrowError?.(error)) {
+      throw error
+    }
     warn('import-skipped', error)
     return 'skipped'
   } finally {

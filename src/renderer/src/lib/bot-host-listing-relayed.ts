@@ -55,7 +55,7 @@ export function listRelayedWslBotHosts(
     const machine = runtimeHostConnectionStateForEntry(
       input.runtimeStatusByEnvironmentId?.get(host.pairedEnvironmentId)
     )
-    // A stopped or idle-stopped host is never read: a read would start it with no one asking (E9).
+    // A stopped or idle-stopped host is never read: a read would start it with no one asking.
     const reachable =
       isFollowableRelayedWslHost(host) &&
       (machine === 'connected' || machine === 'workspace-window-closed')

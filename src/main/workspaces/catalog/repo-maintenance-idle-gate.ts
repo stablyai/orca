@@ -1,4 +1,3 @@
-import { powerMonitor } from 'electron'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
@@ -11,18 +10,23 @@ import {
   postponeRepoRefMaintenance,
   setRepoMaintenanceActivityProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
+import { setRepoPackRepackPolicy } from '../../git/refs/maintenance/repo-pack-repack-policy'
+import { reportGitPackRepack } from '../../telemetry/git-repack-telemetry'
 import { hasWorktreeRemovalsInFlight } from '../../ipc/worktrees/worktree-ipc-context'
 import { hasPendingWorktreeCreatePreparations } from '../creation/preparation/worktree-create-preparation'
 import { hasPendingWorktreeRemovals } from '../removal/worktree-removal-table'
 
 // pack-refs shares a ref lock with worktree deletion; defer while user work is active.
 export type RepoMaintenanceIdleInputs = {
+  isOnBatteryPower?: () => boolean
+  subscribeBattery?: (listener: () => void) => () => void
   isQuitting: () => boolean
   getWorkingAgentCount: () => number
   /** Active non-monitoring local/WSL agent worktree IDs (undefined means unscoped -> blocks all local repos). */
   getActiveAgentWorktreeIds?: () => readonly (string | undefined)[]
   /** Indexed repo lookup by ID so per-repo scoping avoids full repo-list scans. */
   getRepoPathById?: (repoId: string) => string | undefined
+  isShallowRepackEnabled?: () => boolean
 }
 
 function isSameOrNestedPath(candidate: string, ancestor: string): boolean {
@@ -111,6 +115,14 @@ function peekOrWarmCanonicalRepoKey(repoPath: string): string | undefined {
 export function installRepoMaintenanceIdleGate(
   inputs: RepoMaintenanceIdleInputs
 ): () => Promise<void> {
+  const isOnBatteryPower = (): boolean => {
+    try {
+      return inputs.isOnBatteryPower?.() ?? false
+    } catch {
+      // An unavailable power API is not evidence of battery use.
+      return false
+    }
+  }
   // Allow multi-pack-index writes and severe geometric repacks while agents work (still gated on quit, battery, and worktree mutations).
   const isPackIndexBusy = (): boolean =>
     inputs.isQuitting() ||
@@ -136,25 +148,21 @@ export function installRepoMaintenanceIdleGate(
           )
       : null
   )
+  setRepoPackRepackPolicy({
+    isShallowRepackEnabled: () => inputs.isShallowRepackEnabled?.() ?? false,
+    reportAttempt: reportGitPackRepack
+  })
   // Postpone future packs; killing one in flight can strand a ref lock.
   const onBattery = (): void => {
     postponeRepoRefMaintenance()
   }
-  powerMonitor.on('on-battery', onBattery)
+  const unsubscribe = inputs.subscribeBattery?.(onBattery)
   return () => {
-    powerMonitor.off('on-battery', onBattery)
+    unsubscribe?.()
     // Stop armed timers before removing the activity probe.
     const stopped = disposeLocalRepoRefMaintenance()
     setRepoMaintenanceActivityProbe(null)
+    setRepoPackRepackPolicy(null)
     return stopped
-  }
-}
-
-function isOnBatteryPower(): boolean {
-  try {
-    return powerMonitor.isOnBatteryPower()
-  } catch {
-    // An unavailable power API is not evidence of battery use.
-    return false
   }
 }

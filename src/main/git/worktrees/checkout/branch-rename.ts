@@ -1,7 +1,6 @@
-import {
-  BranchNamespaceConflictError,
-  getBranchConflictKindStrictViaExec
-} from '../../refs/resolution/repo-branch-conflict'
+import { getBranchAncestorNames } from '../../refs/resolution/branch-namespace-conflict'
+import { readRemoteNames } from '../../refs/resolution/branch-conflict-ref-probes'
+import { resolveConfiguredRemoteBranchName } from '../../refs/snapshot/branch-ref-snapshot-data'
 import {
   isNoUpstreamError,
   stripCredentialsFromMessage
@@ -10,10 +9,11 @@ import {
   resolveEffectiveGitUpstream,
   type GitCommandRunner
 } from '../../../../shared/git/remotes/git-effective-upstream'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type GitExec = GitCommandRunner
 
-export type BranchUpstreamProbe =
+type BranchUpstreamProbe =
   | { outcome: 'has-upstream' }
   | { outcome: 'no-upstream' }
   | { outcome: 'probe-failed'; message: string }
@@ -30,38 +30,51 @@ export async function probeBranchUpstream(exec: GitExec): Promise<BranchUpstream
     // Probe failures prove neither presence nor absence; keep renaming retryable and scrub UI diagnostics.
     return {
       outcome: 'probe-failed',
-      message: stripCredentialsFromMessage(error instanceof Error ? error.message : String(error))
+      message: stripCredentialsFromMessage(errorMessage(error))
     }
   }
 }
 
-async function localBranchExists(exec: GitExec, branch: string): Promise<boolean> {
-  try {
-    await exec(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])
-    return true
-  } catch {
-    return false
+function sharedPrefix(a: string, b: string): string {
+  const limit = Math.min(a.length, b.length)
+  let index = 0
+  while (index < limit && a[index] === b[index]) {
+    index += 1
   }
+  return a.slice(0, index)
 }
 
-/** Workspace creation's rule: a fetched remote branch of the name is taken too, or the first push collides. */
-export async function publishableBranchNameTaken(exec: GitExec, branch: string): Promise<boolean> {
-  let conflict: Awaited<ReturnType<typeof getBranchConflictKindStrictViaExec>>
-  try {
-    conflict = await getBranchConflictKindStrictViaExec(exec, branch)
-  } catch (error) {
-    // A namespace clash (e.g. `fix` beside `fix/x`) makes the name uncreatable or unpushable.
-    if (error instanceof BranchNamespaceConflictError) {
-      return true
-    }
-    // Why: a failed probe proves nothing; calling every name taken would settle the rename as no-distinct-name.
-    throw error
+/** 'publishable' also counts fetched remote branches as taken, or the first push would collide. */
+type TakenNameScope = 'local' | 'publishable'
+
+/** Existing names plus the folders they sit in: Git allows no `fix` beside `fix/x`. */
+async function listTakenBranchNames(
+  exec: GitExec,
+  prefix: string,
+  caseInsensitive: boolean,
+  scope: TakenNameScope
+): Promise<string[]> {
+  const remoteNames = scope === 'publishable' ? await readRemoteNames(exec, {}) : []
+  if (!remoteNames) {
+    throw new Error('Could not list the remotes to check for taken branch names')
   }
-  // A Git command that failed (e.g. `git remote`) leaves the name undecided, not free.
-  if (conflict === 'unknown') {
-    throw new Error(`Could not check whether branch ${branch} is taken`)
-  }
-  return conflict !== null
+  const canFilter = prefix !== '' && !/[*?[\]\\]/.test(prefix)
+  const patterns = (root: string, filter: boolean): string[] =>
+    filter ? [`${root}${prefix}*`, `${root}${prefix}*/**`] : [root]
+  const { stdout } = await exec([
+    'for-each-ref',
+    '--format=%(refname)',
+    ...(caseInsensitive ? ['--ignore-case'] : []),
+    ...patterns('refs/heads/', canFilter && !caseInsensitive),
+    ...remoteNames.flatMap((remote) => patterns(`refs/remotes/${remote}/`, canFilter))
+  ])
+  return stdout.split(/\r?\n/).flatMap((line) => {
+    const ref = line.trim()
+    const name = ref.startsWith('refs/heads/')
+      ? ref.slice('refs/heads/'.length)
+      : resolveConfiguredRemoteBranchName(ref, remoteNames)
+    return name ? [name, ...getBranchAncestorNames(name)] : []
+  })
 }
 
 /** Apply compute to suffixed leaves (-2, -3, …) until free in every repo, excluding currentBranch. */
@@ -70,26 +83,30 @@ export async function resolveUniqueBranchName(
   leaf: string,
   compute: (leaf: string) => string,
   currentBranch: string,
-  isTaken: (exec: GitExec, candidate: string) => Promise<boolean> = localBranchExists,
+  scope: TakenNameScope = 'local',
   maxAttempts = 100
 ): Promise<string | null> {
-  const isAvailable = async (candidate: string): Promise<boolean> =>
-    candidate === currentBranch ||
-    !(await Promise.all(execs.map((exec) => isTaken(exec, candidate)))).includes(true)
-
   const first = compute(leaf)
-  if (await isAvailable(first)) {
+  if (first === currentBranch) {
+    return first
+  }
+  const caseInsensitive = process.platform === 'darwin' || process.platform === 'win32'
+  const normalize = (name: string): string => (caseInsensitive ? name.toLowerCase() : name)
+  const second = compute(`${leaf}-2`)
+  const prefix = sharedPrefix(first, second)
+  const listTaken = (exec: GitExec): Promise<string[]> => {
+    const names = listTakenBranchNames(exec, prefix, caseInsensitive, scope)
+    return scope === 'local' ? names.catch(() => []) : names
+  }
+  const existing = new Set((await Promise.all(execs.map(listTaken))).flat().map(normalize))
+  if (!existing.has(normalize(first))) {
     return first
   }
   for (let suffix = 2; suffix <= maxAttempts; suffix += 1) {
     const candidate = compute(`${leaf}-${suffix}`)
-    if (await isAvailable(candidate)) {
+    if (candidate === currentBranch || !existing.has(normalize(candidate))) {
       return candidate
     }
   }
   return null
-}
-
-export async function renameCurrentBranch(exec: GitExec, newBranch: string): Promise<void> {
-  await exec(['branch', '-m', newBranch])
 }

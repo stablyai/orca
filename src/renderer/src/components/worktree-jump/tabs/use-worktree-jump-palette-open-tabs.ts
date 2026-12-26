@@ -9,7 +9,6 @@ import {
   searchSimulatorTabs
 } from '@/lib/simulator/search/simulator-palette-search'
 import type { SearchableSimulatorTab } from '@/lib/simulator/search/simulator-palette-search-types'
-import '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import type { SearchableWorkspaceTab } from '@/lib/workspace/search/tabs/workspace-tab-search-types'
 import { createWorkspaceTabPaletteIndex } from '@/lib/workspace/search/tabs/workspace-tab-palette-index'
 
@@ -34,6 +33,7 @@ const EMPTY_WORKSPACE_TAB_ENTRIES: SearchableWorkspaceTab[] = []
 
 export function useWorktreeJumpPaletteOpenTabs({
   paletteStatusInputsActive,
+  openSession,
   browserSortedWorktrees,
   workspaces,
   repoMap,
@@ -202,9 +202,9 @@ export function useWorktreeJumpPaletteOpenTabs({
     liveTitleUpdates.dirtyWorktrees,
     t
   ])
-  const { browserPageEntries, simulatorTabEntries, workspaceTabEntries, otherWindowTabsReady } =
+  const { browserPageEntries, simulatorTabEntries, workspaceTabEntries, otherWindowOverview } =
     useOtherWindowMergedPaletteEntries({
-      active: paletteStatusInputsActive,
+      session: paletteStatusInputsActive ? openSession : null,
       localBrowserPageEntries,
       localSimulatorTabEntries,
       localWorkspaceTabEntries,
@@ -270,7 +270,7 @@ export function useWorktreeJumpPaletteOpenTabs({
     browserPageEntries,
     simulatorTabEntries,
     workspaceTabEntries,
-    otherWindowTabsReady,
+    otherWindowOverview,
     worktreeItems,
     browserItems,
     simulatorItems,

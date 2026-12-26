@@ -32,6 +32,8 @@ import {
   readBrowserTabCreateResult
 } from './web-runtime-browser-create-replies'
 import {
+  awaitFrameDrawnTargetGroup,
+  captureFrameDrawnTargetGroup,
   frameDrawnCreatePlace,
   settleFrameDrawnBrowserCreate,
   waitForLayoutFrame
@@ -42,7 +44,7 @@ import {
   finishCreatedBrowserNavigation,
   navigateCreatedWebRuntimeBrowserTab
 } from './web-runtime-browser-created-tab-goto'
-import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import * as pendingInitialOpen from '@/lib/browser/navigation/remote-browser-initial-open'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -63,13 +65,16 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
+  const targetGroup = captureFrameDrawnTargetGroup(context)
   let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
     assertCurrentNavigationRequest(args)
     if (context.frameDrawn && !context.hostSupportsKnownPageId) {
       // Frames name the tab by its page, so the host must take this desktop's id.
-      throw new Error('This host does not support browser panes.')
+      throw Object.assign(new Error('This host does not support browser panes.'), {
+        code: 'capability_unsupported'
+      })
     }
     stageWebRuntimeBrowserCreation(context)
     stagedPageId = context.staged?.pageId
@@ -101,7 +106,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
-    assertCurrentNavigationRequest(args)
+    await awaitFrameDrawnTargetGroup(context, targetGroup)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
     const navigateAfterCreate =
@@ -122,7 +127,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           navigation: 'caller',
           // Why: place the new browser in the clicked split group so the host snapshot is authoritative for it (no left-snap).
           ...(args.targetGroupId ? { targetGroupId: args.targetGroupId } : {}),
-          ...frameDrawnCreatePlace(context),
+          ...frameDrawnCreatePlace(context, targetGroup),
           // Why: web clients need the local tab now; waiting for host webview registration makes the workspace appear to close.
           waitForRegistration: args.waitForRegistration ?? false
         },

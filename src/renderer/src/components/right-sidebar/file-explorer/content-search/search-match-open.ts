@@ -1,4 +1,5 @@
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
 import type {
   SearchFileResult,
@@ -79,8 +80,7 @@ export function openMatchResult(params: {
   setPendingEditorReveal(null)
 
   const reveal = (fileId: string) => {
-    if (language === 'markdown') {
-      // Why: rich Markdown has no line-based reveal consumer; the match line must mount Monaco.
+    if (lineRevealNeedsSourceView(fileResult.filePath, language)) {
       setMarkdownViewMode(fileId, 'source')
     }
     // Wait two frames for tab and Monaco focus and layout, matching terminal-link navigation.
