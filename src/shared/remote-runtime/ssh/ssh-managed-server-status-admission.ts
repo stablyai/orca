@@ -45,6 +45,7 @@ const MANAGED_FIELDS: FieldAdmissions<StatusOf<'managed'>> = {
   serving: admitServingNote,
   linked: admitLinkedProjects,
   automationsLeftDisabled: admitAutomationIds,
+  unsavedEditsAfterRestart: admitTrue,
   // Not passed on: nearly every macOS 15+ host would warn from its first reconnect until a restart.
   launchSessionEnded: () => undefined
 }
