@@ -4,15 +4,15 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/bot-home-of'
-import type { BotShare } from '../../../shared/bots/bot-team-shares'
+import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/chats/bot-home-of'
+import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
-import { journalCloseLabel } from '../bot-memory-journal'
+import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
 import { askedByLine } from '../access/bot-owner-writes'
-import { botTurnAskerLine, botTurnAudienceOf } from '../bot-turn-audience'
-import { makeTestBot } from '../bot.test-fixture'
+import { botTurnAskerLine, botTurnAudienceOf } from '../turns/bot-turn-audience'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
-import { ownerActor } from '../../runtime/rpc/methods/bots-items-owner-person'
+import { ownerActor } from '../../runtime/rpc/methods/bots/items/owner-person'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { botShareAsker } from './bot-share-chats'
 import { botShareListedBots, removeBotShare, type BotShareDevices } from './bot-share-access'
@@ -216,7 +216,7 @@ describe('teammate access from the share list', () => {
         } as never,
         userDataPath: dir
       })
-      server['loadPairingIdentity']()
+      server['parts'].identity.load()
       const device = await server.getBotShareDevices()!.add({
         botId: 'bot-1',
         accountId: 'acct-carol',

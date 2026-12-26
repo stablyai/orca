@@ -12,10 +12,11 @@ import {
   type BunAotHelper,
   type BunAotHelperHealthProbe,
   type HelperExit
-} from '../../runtime/bun-aot-helper-session-health'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+} from '../../bun-runtime/bun-aot-helper-session-health'
+import { startBunAotHelperHealthProbe } from '../../bun-runtime/bun-aot-runtime-health'
 import { readWindowsProcessTable } from '../../windows/windows-process-table'
 import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
+import { isNodeXtermFastPathOn } from '../emulation/xterm-fast-path-switch'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 
 const MAX_KNOWN_DAEMONS = 16
@@ -34,12 +35,14 @@ export const helperForDaemon = (launchNonce: string): BunAotHelper | undefined =
 export const startDaemonHealthProbe = (
   { forkEntryPath }: { forkEntryPath: string },
   bunRole: 'daemon' | 'jit_daemon' | null
-): BunAotHelperHealthProbe =>
-  startBunAotHelperHealthProbe(
-    bunRole ?? 'daemon',
-    bunRole !== null,
-    bunAotDaemonKind(forkEntryPath)
-  )
+): BunAotHelperHealthProbe => {
+  const kind = bunAotDaemonKind(forkEntryPath)
+  const probe = startBunAotHelperHealthProbe(bunRole ?? 'daemon', bunRole !== null, kind)
+  if (bunRole === null && kind === 'terminal') {
+    probe.helper.xterm_fast_path = isNodeXtermFastPathOn()
+  }
+  return probe
+}
 
 /** launchd owns its daemon, so without a child the authenticated PID says whether it still runs. */
 export function markDaemonReady(
@@ -91,7 +94,7 @@ export async function reportAdoptedDaemonRuntimes(
         daemon_kind: 'terminal',
         ...(isBun
           ? { runtime_mode: 'bun_aot', daemon_build: isJit ? 'jit' : 'aot' }
-          : { runtime_mode: 'electron_node' })
+          : { runtime_mode: 'electron_node', xterm_fast_path: isNodeXtermFastPathOn() })
       }
       noteDaemonRuntime(launchNonce, helper)
       trackAdoptedDaemon(

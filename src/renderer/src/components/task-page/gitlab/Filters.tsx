@@ -1,6 +1,6 @@
+import type { TaskPageGroups } from '../task-page-groups'
 import { useRef } from 'react'
 import { Search, X } from 'lucide-react'
-import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -10,7 +10,7 @@ import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
 import { RailPageFilterButton, RailPageViews } from '@/components/rail-page/RailPageToolbar'
 import { getGitLabMRInvolvementFilters } from '@/components/task-page/task-page-localized-options'
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
-import { TaskPageListBands } from '../ListBands'
+import { TaskPageListBands, type TaskPageListBandsGroups } from '../ListBands'
 import { TaskPageRepositoryScope } from '../RepositoryScope'
 
 // UTF-16 units of at most 3 UTF-8 bytes each, so a query never exceeds main's 2048-byte cap, which drops it.
@@ -43,27 +43,27 @@ function FilterChip({
 }
 
 export function TaskPageGitLabFilters({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<TaskPageGroups, 'repoScope' | 'gitlabTodoList' | 'gitlabPage' | 'gitlabList'> &
+    TaskPageListBandsGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { gitLabIssueFilters, gitLabMRFilters } = groups.listOptions
+  const { gitlabTodosLoading } = groups.gitlabTodoList
   const {
-    gitLabIssueFilters,
-    gitLabMRFilters,
     setGitlabFilter,
-    gitlabLoading,
     setGitlabReloads,
     gitlabView,
     setGitlabView,
-    gitlabTodosLoading,
     activeGitlabFilter,
     gitlabMRInvolvement,
     setGitlabMRInvolvement,
     gitlabSearchInput,
     setGitlabSearchInput,
     setAppliedGitlabSearch
-  } = model
+  } = groups.gitlabPage
+  const { gitlabLoading } = groups.gitlabList
   const searchInputRef = useRef<HTMLInputElement>(null)
   const gitlabSearchLabel =
     gitlabView === 'issues'
@@ -183,8 +183,8 @@ export function TaskPageGitLabFilters({
   )
   return (
     <TaskPageListBands
-      model={model}
-      scope={<TaskPageRepositoryScope model={model} />}
+      groups={groups}
+      scope={<TaskPageRepositoryScope groups={groups} />}
       views={
         <RailPageViews
           label={t('auto.components.TaskPage.11a828abf8', 'GitLab')}

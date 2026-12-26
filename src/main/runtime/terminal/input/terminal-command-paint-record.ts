@@ -58,6 +58,10 @@ export function vouchTerminalSpawn(record: TerminalCommandPaintRecord | null | u
   }
 }
 
+export function sawTerminalSpawn(record: TerminalCommandPaintRecord): boolean {
+  return record.commandPaint?.sawSpawn() ?? false
+}
+
 /** Without a command boundary or reattach to fence on, every report counts, as before. */
 export function isCurrentCommandReport(
   record: TerminalCommandPaintRecord,

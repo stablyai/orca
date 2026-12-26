@@ -6,6 +6,7 @@ import {
   getRuntimeSshAccess,
   type KnownRuntimeEnvironment
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { pairedTeammateViewsOn } from '#shared/remote-runtime/pairing/paired-teammate-views'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import {
   clearSshUserDisconnected,
@@ -48,7 +49,10 @@ export async function disconnectRuntimeEnvironmentForUser(
   { userDataPath, invalidateTransport }: RuntimeLayer
 ): Promise<void> {
   markRuntimeEnvironmentManuallyDisconnected(environmentId)
-  void invalidateTransport(environmentId)
+  // A teammate view on this server holds a connection of its own.
+  for (const id of [environmentId, ...pairedTeammateViewsOn(environmentId)]) {
+    void invalidateTransport(id)
+  }
   // Retain disconnected evidence for renderers that missed the teardown event.
   await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)
 }

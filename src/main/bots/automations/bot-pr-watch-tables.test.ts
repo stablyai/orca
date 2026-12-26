@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
 import { migrateSqliteSchema } from '../../sqlite/sqlite-schema-write-floor'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
-import { BOT_ITEMS_MIGRATIONS } from '../bot-items-schema'
-import { BotItemsStore } from '../bot-items-store'
+import type { BotItemBotActor, BotItemOwnerActor } from '../items/bot-items-input'
+import { BOT_ITEMS_MIGRATIONS } from '../items/bot-items-schema'
+import { BotItemsStore } from '../items/bot-items-store'
 import { PR_WATCH_INACTIVITY_CUTOFF_MS } from './bot-pr-watch-triggers'
 
 const BOT: BotItemBotActor = { kind: 'bot', botId: 'bot-a', chatId: 'chat-a' }

@@ -58,12 +58,12 @@ it.each([
   async ({ saved, sent }) => {
     const { runtime, list, tabId, recordOf } = await setupPublishedTab()
     await runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
-    const session = runtime.getWorkspaceSessionForWorktree(WORKTREE_ID)
+    const session = runtime.parts.sessions.getWorkspaceSessionForWorktree(WORKTREE_ID)
     const tombstone = session?.closedTerminalTabTombstonesByTabId?.[tabId]
     if (!session || !tombstone) {
       throw new Error('the close saved no tombstone')
     }
-    runtime.setWorkspaceSessionForWorktree(WORKTREE_ID, {
+    runtime.parts.sessions.setWorkspaceSessionForWorktree(WORKTREE_ID, {
       ...session,
       closedTerminalTabTombstonesByTabId: { [tabId]: { ...tombstone, reason: saved } }
     })
@@ -150,7 +150,53 @@ it('keeps a user close when the exit is recorded after it', async () => {
 
   expect((await list()).closedTerminalSurfaces).toEqual(recordOf('user'))
   expect(
-    runtime.getWorkspaceSessionForWorktree(WORKTREE_ID)?.closedTerminalTabTombstonesByTabId?.[tabId]
-      ?.reason
+    runtime.parts.sessions.getWorkspaceSessionForWorktree(WORKTREE_ID)
+      ?.closedTerminalTabTombstonesByTabId?.[tabId]?.reason
   ).toBe('user')
+})
+
+// #80535: a browser that reloaded opens no terminal in a workspace its user emptied.
+it.each([
+  { last: 'closed by the user', exits: false, byUser: true },
+  { last: 'exited after an earlier user close', exits: true, byUser: false }
+])('a workspace whose last tab $last: emptied by the user = $byUser', async ({ exits, byUser }) => {
+  const { runtime, terminals } = await setupTerminals(2)
+  const list = () => runtime.listMobileSessionTabs(SELECTOR)
+  const close = (tabId: string) =>
+    runtime.closeMobileSessionTab(SELECTOR, tabId, { reason: 'user', person: 'owner' })
+  await close(terminals[0]!.tabId!)
+  const [last] = (await list()).tabs
+  if (last?.type !== 'terminal' || !last.ptyId) {
+    throw new Error('the last tab was not published')
+  }
+  await (exits ? runtime.onPtyExit(last.ptyId, 0) : close(last.parentTabId))
+
+  const emptied = await list()
+  expect(emptied.tabs).toEqual([])
+  expect(emptied.emptiedByUser === true).toBe(byUser)
+})
+
+it('does not take an older saved close for the reason a list is empty after a host restart', async () => {
+  const { runtime, terminals } = await setupTerminals(2)
+  await runtime.closeMobileSessionTab(SELECTOR, terminals[0]!.tabId!, {
+    reason: 'user',
+    person: 'owner'
+  })
+  const before = await runtime.listMobileSessionTabs(SELECTOR)
+  const [last] = before.tabs
+  if (last?.type !== 'terminal' || !last.ptyId) {
+    throw new Error('the last tab was not published')
+  }
+  await runtime.onPtyExit(last.ptyId, 0)
+  const { closedTerminalSurfaces: _closed, ...emptied } =
+    await runtime.listMobileSessionTabs(SELECTOR)
+
+  runtime.mobileSessionTabsByWorktree.delete(WORKTREE_ID)
+  expect((await runtime.listMobileSessionTabs(SELECTOR)).emptiedByUser).toBeUndefined()
+
+  // The first publication replays the user's close, but the saved session never held the exit.
+  runtime.storeMobileSessionSnapshot(WORKTREE_ID, { ...emptied, tabs: [] })
+  const republished = await runtime.listMobileSessionTabs(SELECTOR)
+  expect(republished.closedTerminalSurfaces?.at(-1)?.reason).toBe('user')
+  expect(republished.emptiedByUser).toBeUndefined()
 })

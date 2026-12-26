@@ -1,4 +1,4 @@
-import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import type { CliErrorContext } from '../output/cli-error-context'

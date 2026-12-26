@@ -35,7 +35,7 @@ import {
   botConnectorRowKey,
   openBotConnectorPage,
   useBotConnectorPage
-} from '@/components/bots/connectors/bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 

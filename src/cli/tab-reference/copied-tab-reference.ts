@@ -1,6 +1,6 @@
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 
 // Copy Tab ID copies the workspace tab id (`orcaTabId`), while `--terminal`/`--to` expect a
 // terminal handle and `agent show`/`read`/`send` expect an Orca session id.

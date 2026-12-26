@@ -7,14 +7,13 @@ import type { AgentSessionSignInEnv } from '../../../../../../shared/agent-sessi
 import { isNativeLocalLocation } from '../../../../../../shared/execution-host/execution-host'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import { acpLaunchSpecForAccount } from '../../../../../acp/launch/acp-launch-command'
-import { acpLaunchSpecFor } from '../../../../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../../../agent-acp/acp-launch-registry'
 import { structuredAgentSettingsEnv } from '../../../../agent-session/environment/structured-agent-launch-env'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 
-/** The account-home variable as `provider`'s chat launch sets it, so a sign-in terminal writes where
- *  the chat reads; only for a native-local, non-Claude/Codex chat. `launchEnv` is the
- *  agent's configured overlay; nothing else of it leaves the host. */
+/** The account-home variable and allowed edition selector as the chat sets them, so a sign-in
+ *  terminal authenticates against the same account and site. Do not expose the rest of launchEnv. */
 export function agentSessionSignInAccountEnv(
   provider: string,
   home: AgentSessionAccountHome,
@@ -39,7 +38,20 @@ export function agentSessionSignInAccountEnv(
   }
   const variable = account.pin.accountHomeVariable
   const value = account.environment(home, launchEnv)[variable]
-  return value === undefined ? {} : { [variable]: value }
+  const env: Record<string, string> = value === undefined ? {} : { [variable]: value }
+  if (provider === 'codebuddy') {
+    const edition = launchEnv.CODEBUDDY_INTERNET_ENVIRONMENT
+    // Pass only documented edition values, never arbitrary settings or credentials.
+    if (
+      edition === 'internal' ||
+      edition === 'ioa' ||
+      edition === 'cloudhosted' ||
+      edition === 'selfhosted'
+    ) {
+      env.CODEBUDDY_INTERNET_ENVIRONMENT = edition
+    }
+  }
+  return env
 }
 
 export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [
@@ -47,6 +59,7 @@ export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [
     name: 'agentSession.signInEnv',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async ({ sessionId }, ctx): Promise<AgentSessionSignInEnv> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)

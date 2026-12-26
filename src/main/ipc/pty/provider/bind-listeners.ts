@@ -9,7 +9,7 @@ import {
   setLocalDataUnsub,
   setLocalExitUnsub,
   setLocalWriteUnavailableUnsub
-} from './listener-lifecycle'
+} from '../../../providers/pty/local-provider-listeners'
 import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
@@ -34,7 +34,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       if (!payload.inputClosed) {
         // Before the window check: a headless host has no window, only remote streams.
         publishPtyEndpointLoss(payload.id)
-        session.runtime?.notePtyEndpointLoss(payload.id, payload.lostConnection)
+        session.runtime?.parts.recovery.notePtyEndpointLoss(payload.id, payload.lostConnection)
       }
       const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
       if (!slot || !windowHearsPty(payload.id)) {
@@ -140,12 +140,14 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         if (syntheticExit) {
           return
         }
-        // Exit cause belongs to runtime records; forward non-WSL host loss so mounted panes arm reveal recovery without auto-booting stopped WSL distros.
+        // Exit cause belongs to runtime records; forward host loss so mounted panes arm reveal recovery, but not into a stopped WSL distro or a host going down.
         session.sendPtyExitToRenderer({
           id: payload.id,
           code: payload.code,
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
-          ...(payload.hostLost && !wasWslBridgePty ? { hostLost: true } : {})
+          ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
+            ? { hostLost: true }
+            : {})
         })
       } finally {
         settleRestartStop?.(true)

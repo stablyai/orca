@@ -62,7 +62,7 @@ import {
   resetAgentBrowserBridgeMocks
 } from '../testing/agent-browser-bridge-test-harness'
 
-overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, webContentsFromIdMock)
+overrideBridgeWebContentsLookup(webContentsFromIdMock)
 
 describe('AgentBrowserBridge', () => {
   let bridge: AgentBrowserBridge
