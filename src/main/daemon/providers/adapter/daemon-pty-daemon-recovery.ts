@@ -1,5 +1,5 @@
 import * as restart from '../lifecycle/daemon-restart-state'
-import * as host from '../../../startup/quit/host-shutdown-state'
+import * as host from '../../../host/host-shutdown-state'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { DaemonPtyClosure } from './daemon-pty-closure'
 import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'

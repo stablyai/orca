@@ -27,11 +27,10 @@ const DROPPED_VALUE_OPTIONS = new Set([
   '--add-dir',
   '-i',
   '--image',
-  // Terminal-only: a chat runs its own app-server over stdio.
+  // Native chat starts its own app-server without a Cloud environment or remote endpoint.
+  '--env',
   '--remote',
-  '--remote-auth-token-env',
-  // Cloud sessions only run in interactive, agents, resume, and exec launches, not app-server.
-  '--env'
+  '--remote-auth-token-env'
 ])
 
 const DROPPED_SWITCHES = new Set([
@@ -43,7 +42,6 @@ const DROPPED_SWITCHES = new Set([
   '--dangerously-bypass-hook-trust',
   '--worktree',
   '--strict-config',
-  '--cloud',
   '--help',
   '-h',
   '--version',
@@ -84,7 +82,8 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
       break
     }
     const option = optionName(token)
-    if (DROPPED_SWITCHES.has(option)) {
+    // Matching --cloud by option name would also accept --cloud=false.
+    if (token === '--cloud' || DROPPED_SWITCHES.has(option)) {
       continue
     }
     if (PASSTHROUGH_SWITCHES.has(option) && token === option) {

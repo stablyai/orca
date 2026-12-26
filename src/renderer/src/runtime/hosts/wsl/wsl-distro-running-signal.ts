@@ -14,10 +14,11 @@ export function isBackendUnavailableError(error: unknown): boolean {
 const readyListeners = new Set<() => void>()
 let stopSharedReady: (() => void) | null = null
 
-function subscribeBackendReady(listener: () => void): (() => void) | undefined {
+/** Shared listener for `agentStatus:backendReady` so many open views keep one IPC listener. */
+export function subscribeBackendReady(listener: () => void): () => void {
   const onReady = window.api?.agentStatus?.onBackendReady
   if (typeof onReady !== 'function') {
-    return undefined
+    return () => undefined
   }
   if (!stopSharedReady) {
     stopSharedReady = onReady(() => {
@@ -53,6 +54,6 @@ export function subscribeWslDistroRunning(listener: (distro: string | null) => v
   const stopReady = subscribeBackendReady(() => listener(null))
   return () => {
     stopRunning?.()
-    stopReady?.()
+    stopReady()
   }
 }

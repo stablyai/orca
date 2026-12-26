@@ -268,7 +268,7 @@ export class RuntimeWorktreeLineageController {
         break
       }
       visited.add(cursor)
-      const lineage = store?.getWorktreeLineage?.(cursor)
+      const lineage: WorktreeLineage | undefined = store?.getWorktreeLineage?.(cursor)
       if (!lineage) {
         break
       }
