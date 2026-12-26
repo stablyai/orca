@@ -23,8 +23,8 @@ import {
   clearNativeChatPendingAttachments,
   settleNativeChatPendingAttachment,
   nativeChatPendingAttachmentSnapshot
-} from './native-chat-pending-attachment-cache'
-import { nativeChatPendingAttachmentScope } from './native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { nativeChatPendingAttachmentScope } from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import { useNativeChatComposerImageChips } from './use-native-chat-composer-image-chips'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import {

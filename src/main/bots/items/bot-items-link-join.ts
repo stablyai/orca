@@ -223,9 +223,10 @@ export class BotItemLinkJoin {
 
   /** A GitHub issue link's title and state, when the issue cache has read it. */
   private cachedIssue(url: string): BotItemIssue | null {
-    const match = /^https?:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)(?:[/?#].*)?$/i.exec(
-      url.trim()
-    )
+    const match =
+      /^https?:\/\/(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)(?:[/?#].*)?$/i.exec(
+        url.trim()
+      )
     if (!match) {
       return null
     }

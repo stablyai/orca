@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import {
   openModAsks,
   type ModAsks
