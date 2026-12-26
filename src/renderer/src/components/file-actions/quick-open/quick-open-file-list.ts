@@ -29,12 +29,12 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
   getFileExplorerOwnerUnresolvedMessage,
   getFileExplorerOperationRoute,
   useFileListOperationOwner
-} from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+} from '@/lib/files/explorer/file-explorer-operation-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
 export type RuntimeFileListState = {

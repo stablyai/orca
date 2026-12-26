@@ -4,8 +4,8 @@ import type { NativeChatComposerInput } from './native-chat-composer-input'
 import {
   readNativeChatComposerDraft,
   updateNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { appendNativeChatDraftCache } from '../../drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { appendNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import {
   nativeChatImageRow,
   nativeChatPendingAttachmentSnapshot,
@@ -20,7 +20,7 @@ import {
   imageReferenceToken,
   withoutImageReference
 } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
-import { withoutImageReferenceNodes } from './native-chat-prompt-document-text'
+import { withoutImageReferenceNodes } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 
 /** A chip for each image after the selection, or after the draft when the editor takes no input. */
 export function insertImageReferences(

@@ -9,13 +9,13 @@ import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail,
   type EditorPathMutationTarget
-} from '../autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
 import { pruneClosedRecordEntries } from '../loading/editor-panel-content-cache'
 import { isReloadableSingleFileDiffTab } from '../loading/editor-panel-diff-reload'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
-import { hasRecentSelfWrite } from './editor-self-write-registry'
+import { hasRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { isEditorModelDirty } from '../save/queue/editor-save-disk-precondition'
 import {
   externalChangeRecordViewIds,

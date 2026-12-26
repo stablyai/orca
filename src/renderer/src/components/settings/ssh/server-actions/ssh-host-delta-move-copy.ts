@@ -7,7 +7,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   conversionBlockerLabel,
   managedServerOutcomeLabel
-} from '../../runtime-environments/managed-servers/managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
 
 export function deltaMoveRowLabel(row: OrcadDeltaMoveRow, t: Translate = translate): string {
   switch (row.kind) {

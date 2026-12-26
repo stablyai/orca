@@ -3,8 +3,8 @@ import type { NativeChatComposerImageAttachment } from './native-chat-image-atta
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
-import { restoredImageKey } from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { restoredImageKey } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useRestoredNativeChatComposerDraftImageCheck } from '../../drafts/native-chat-composer-draft-image-check'
 import {
   nativeChatImageRow,

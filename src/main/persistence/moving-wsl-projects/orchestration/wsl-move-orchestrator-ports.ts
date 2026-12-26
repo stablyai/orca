@@ -109,7 +109,9 @@ export type WslMoveOrchestratorPorts = {
     distro: string,
     userAsked: boolean,
     /** As for `start`. */
-    initiator: WslMoveInitiator
+    initiator: WslMoveInitiator,
+    /** False once the user released or snoozed the distro: its host must not be started any more. */
+    stillWanted: () => boolean
   ) => Promise<WslMovePreview>
   /**
    * Runs the move. `stillWanted` turns false once the user released or snoozed the distro, or for
