@@ -1,4 +1,10 @@
-import { markInputRule, markPasteRule, type AnyExtension, type MarkConfig } from '@tiptap/core'
+import {
+  markInputRule,
+  markPasteRule,
+  type AnyExtension,
+  type MarkConfig,
+  type PasteRuleFinder
+} from '@tiptap/core'
 import { Bold } from '@tiptap/extension-bold'
 import { Italic } from '@tiptap/extension-italic'
 import { Strike } from '@tiptap/extension-strike'
@@ -22,16 +28,29 @@ const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul
 const WORD_CHAR = String.raw`[^\s\p{P}\p{S}]`
 // Bounded, so that a long paste without spaces stays linear.
 const NOT_IN_URL = String.raw`(?<!(?::\/\/|www\.)\S{0,500})`
+// Marking hundreds of runs in one huge pasted block would freeze the editor.
+const MAX_PASTED_BLOCK_LENGTH = 5_000
 
 /** CJK has no space before emphasis. Beside punctuation, Markdown may read the delimiter as text. */
-function emphasisAfterCjkPatterns(delimiter: '**' | '~~'): { input: RegExp; paste: RegExp } {
+function emphasisAfterCjkPatterns(delimiter: '**' | '~~'): {
+  input: RegExp
+  paste: PasteRuleFinder
+} {
   const mark = `${delimiter.replace(/\*/g, '\\*')}${NOT_IN_URL}`
   const text = `${WORD_CHAR}(?:[^\`${delimiter[0]}]*${WORD_CHAR})?`
   const source = `(?<=${CJK})(${mark}(${text})${mark})`
+  // A code span matches without a group, so the paste rule steps over it.
+  const pasted = new RegExp(`\`+[^\`]*\`+|${source}`, 'gu')
   return {
     input: new RegExp(`${source}(?<!\`.*)$`, 'u'),
-    // A code span matches without a group, so the paste rule steps over it.
-    paste: new RegExp(`\`+[^\`]*\`+|${source}`, 'gu')
+    paste: (block) =>
+      block.length > MAX_PASTED_BLOCK_LENGTH
+        ? []
+        : Array.from(block.matchAll(pasted), (match) => ({
+            index: match.index,
+            text: match[0],
+            replaceWith: match[2]
+          })).filter(({ replaceWith }) => replaceWith)
   }
 }
 
