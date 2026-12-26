@@ -1,12 +1,12 @@
 /** The add/edit form's state, and the fields it saves. Main checks every field again. */
-import type { ApiKeyEntry, ApiKeyFields } from '../../../../../shared/api-keys/api-keys-types'
+import type { ApiKeyEntry, ApiKeyFields } from '#shared/api-keys/api-keys-types'
 import {
   API_KEY_DEFAULT_DAILY_LIMIT,
   API_KEY_DEFAULT_METHODS,
   API_KEY_HTTP_METHODS,
   type ApiKeyHttpMethod
-} from '../../../../../shared/api-keys/api-key-use-limits'
-import type { BrowserPasswordAgentAccess } from '../../../../../shared/browser/passwords/browser-password-agent-access'
+} from '#shared/api-keys/api-key-use-limits'
+import type { BrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
 import { savedBrowserPasswordAgentAccess } from '../browser/passwords/BrowserPasswordAgentAccessField'
 
 export type ApiKeyDraft = {

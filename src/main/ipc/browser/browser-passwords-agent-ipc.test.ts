@@ -32,8 +32,8 @@ vi.mock('./browser-passwords-ipc-request', () => ({
   ) => ipc.handle(channel, handler)
 }))
 
-import type { BrowserPasswordAgentAuditRecord } from '../../../shared/browser/passwords/browser-password-agent-access'
-import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
+import type { BrowserPasswordAgentAuditRecord } from '#shared/browser/passwords/browser-password-agent-access'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
 import { SEALED_AUDIT_READ_MAX } from '../../agent-secrets/sealed-audit-log'
 import {
   BrowserPasswordAgentAuditLog,

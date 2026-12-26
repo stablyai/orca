@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ApiKeyEditResult, ApiKeyEntry } from '../../../../../shared/api-keys/api-keys-types'
+import type { ApiKeyEditResult, ApiKeyEntry } from '#shared/api-keys/api-keys-types'
 import { ApiKeysPane } from './ApiKeysPane'
 
 vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({

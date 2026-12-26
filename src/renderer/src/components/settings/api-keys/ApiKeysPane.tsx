@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ApiKeyEntry } from '../../../../../shared/api-keys/api-keys-types'
-import { apiKeyUsesToday } from '../../../../../shared/api-keys/api-key-use-limits'
+import type { ApiKeyEntry } from '#shared/api-keys/api-keys-types'
+import { apiKeyUsesToday } from '#shared/api-keys/api-key-use-limits'
 import { ApiKeyDialog } from './ApiKeyDialog'
 
 // `readAt` dates the list, so "used 3 minutes ago" reads the same on every render until it reloads.

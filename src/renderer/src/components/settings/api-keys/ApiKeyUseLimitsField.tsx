@@ -3,10 +3,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  API_KEY_DAILY_LIMIT_MAX,
-  API_KEY_HTTP_METHODS
-} from '../../../../../shared/api-keys/api-key-use-limits'
+import { API_KEY_DAILY_LIMIT_MAX, API_KEY_HTTP_METHODS } from '#shared/api-keys/api-key-use-limits'
 import { withApiKeyMethod, type ApiKeyDraft } from './api-key-draft'
 
 type LimitsDraft = Pick<ApiKeyDraft, 'methods' | 'limited' | 'dailyLimit'>

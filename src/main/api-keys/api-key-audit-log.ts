@@ -9,7 +9,7 @@ import type {
   ApiKeyAuditAction,
   ApiKeyAuditRecord,
   ApiKeyEnvLaunch
-} from '../../shared/api-keys/api-keys-types'
+} from '#shared/api-keys/api-keys-types'
 import { SealedAuditLog, type SealedAuditSeal } from '../agent-secrets/sealed-audit-log'
 import {
   AGENT_AUDIT_APPROVALS,

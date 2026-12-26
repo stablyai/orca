@@ -5,7 +5,7 @@ import {
   type RpcCallerIdentity
 } from '../../callers/rpc-caller-identity'
 import type { RpcContext } from '../../core'
-import { Screencast } from '../../../../../shared/rpc-contract/browser/browser-screencast-params'
+import { Screencast } from '#shared/rpc-contract/browser/browser-screencast-params'
 import { BROWSER_SCREENCAST_METHODS } from './browser-screencast'
 
 const screencast = BROWSER_SCREENCAST_METHODS.find(

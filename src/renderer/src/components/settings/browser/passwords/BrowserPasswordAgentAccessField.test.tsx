@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { BrowserPasswordAgentAccess } from '../../../../../../shared/browser/passwords/browser-password-agent-access'
+import type { BrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
 import { BrowserPasswordAgentAccessField } from './BrowserPasswordAgentAccessField'
 
 const bots = vi.hoisted((): { enabled: boolean; list: { id: string; name: string }[] } => ({

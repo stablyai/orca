@@ -14,9 +14,9 @@ import type {
   ApiKeyRevealResult,
   ApiKeysStatus,
   ApiKeyStoreResult
-} from '../../../shared/api-keys/api-keys-types'
-import { readBrowserPasswordAgentAccess } from '../../../shared/browser/passwords/browser-password-agent-access'
-import { readApiKeyMethods } from '../../../shared/api-keys/api-key-use-limits'
+} from '#shared/api-keys/api-keys-types'
+import { readBrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
+import { readApiKeyMethods } from '#shared/api-keys/api-key-use-limits'
 import { confirmBrowserPasswordOwner } from '../../browser-passwords/browser-password-reauth'
 import { apiKeyAuditLog } from '../../api-keys/api-key-audit-log'
 import { apiKeyReachChanged } from '../../api-keys/api-key-reach'

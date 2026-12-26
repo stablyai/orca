@@ -8,8 +8,8 @@
  * Each request counts as one use of the key. Past the daily limit it is refused with
  * `daily_limit_reached` (429), never asked about: a running program would raise a confirm per call.
  */
-import type { ApiKeyEntry } from '../../shared/api-keys/api-keys-types'
-import type { ApiKeyHttpResult } from '../../shared/api-keys/api-key-call-types'
+import type { ApiKeyEntry } from '#shared/api-keys/api-keys-types'
+import type { ApiKeyHttpResult } from '#shared/api-keys/api-key-call-types'
 import { decideBrowserPasswordAgentAccess } from '../browser-passwords/browser-password-agent-access-rule'
 import { sendWithApiKey, type ApiKeyAgentDeps } from './api-key-agent'
 import type { ApiKeyApproval } from './api-key-approval'

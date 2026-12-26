@@ -2,8 +2,8 @@ import type {
   BrowserPasswordAgentLoginEntry,
   BrowserPasswordAgentLoginResult,
   BrowserPasswordAgentLoginsResult
-} from '../../shared/browser/passwords/browser-password-agent-login'
-import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/browser/passwords/browser-password-agent-login'
+import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlagAllowingEmpty, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'

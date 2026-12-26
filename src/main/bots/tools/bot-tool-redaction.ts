@@ -1,9 +1,6 @@
 import type { BotToolProblem, BotToolServer } from '../../../shared/bot-tools'
-import {
-  knownSecretValues,
-  secretEchoForms
-} from '../../../shared/observability/known-secret-values'
-import { replaceRedactionSpans, spansOfCopies } from '../../../shared/observability/redaction-spans'
+import { knownSecretValues, secretEchoForms } from '#shared/observability/known-secret-values'
+import { replaceRedactionSpans, spansOfCopies } from '#shared/observability/redaction-spans'
 
 /** The servers' saved values, each once, in every form a tool may print them in. */
 function botToolSecrets(servers: readonly BotToolServer[]): string[] {
