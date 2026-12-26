@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
-import type { NotificationDispatchRequest } from '../../../../../shared/notifications/notification-settings-types'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
 import { createNotificationsApi } from './web-notifications-api'
 
 class StubNotification {

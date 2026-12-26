@@ -1,5 +1,5 @@
-import type { NotificationDispatchRequest } from '../../../../../shared/notifications/notification-settings-types'
-import { resolveNotificationClickRoute } from '../../../../../shared/notifications/notification-click-route'
+import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
+import { resolveNotificationClickRoute } from '#shared/notifications/notification-click-route'
 import {
   dispatchWebActivateWorktree,
   dispatchWebFocusEditorTab,

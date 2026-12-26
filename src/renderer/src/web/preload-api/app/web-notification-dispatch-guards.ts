@@ -1,24 +1,24 @@
 import {
   agentSessionScopeKey,
   isAgentSessionExecutionLocation
-} from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   isAttentionCursor,
   isStructuredAttentionOrigin,
   isStructuredAttentionRead,
   structuredPromptWasSettled,
   type StructuredAttentionState
-} from '../../../../../shared/agent-session/view/agent-session-attention'
+} from '#shared/agent-session/view/agent-session-attention'
 import type {
   NotificationAttentionAcknowledgement,
   NotificationDispatchRequest,
   NotificationDismissResult,
   NotificationSettings,
   StructuredNotificationRead
-} from '../../../../../shared/notifications/notification-settings-types'
-import { NotificationAttentionReadFrontiers } from '../../../../../shared/notifications/notification-attention-acknowledgement'
-import { isQuietBotResult } from '../../../../../shared/bot-quiet-result'
-import { getDefaultNotificationSettings } from '../../../../../shared/notifications/notification-settings-defaults'
+} from '#shared/notifications/notification-settings-types'
+import { NotificationAttentionReadFrontiers } from '#shared/notifications/notification-attention-acknowledgement'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { getDefaultNotificationSettings } from '#shared/notifications/notification-settings-defaults'
 import { SETTINGS_STORAGE_KEY, readJson } from '../web-storage'
 
 export type ActiveBrowserNotification = {

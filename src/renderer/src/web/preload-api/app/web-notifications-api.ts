@@ -7,20 +7,20 @@ import type {
   NotificationDismissResult,
   NotificationSettings,
   StructuredNotificationRead
-} from '../../../../../shared/notifications/notification-settings-types'
-import { isNotificationAttentionAcknowledgement } from '../../../../../shared/notifications/notification-settings-types'
+} from '#shared/notifications/notification-settings-types'
+import { isNotificationAttentionAcknowledgement } from '#shared/notifications/notification-settings-types'
 import {
   alertsOnViewedPrompts,
   isNotificationSourceEnabled
-} from '../../../../../shared/notifications/notification-source-gate'
+} from '#shared/notifications/notification-source-gate'
 import {
   isNotificationCooldownActive,
   releaseNotificationCooldown,
   reserveNotificationCooldown
-} from '../../../../../shared/notifications/notification-burst-cooldown'
-import { notificationDeliveryId } from '../../../../../shared/notifications/notification-delivery-id'
-import { notificationWasAcknowledged } from '../../../../../shared/notifications/notification-attention-acknowledgement'
-import { buildNotificationOptions } from '../../../../../shared/notifications/notification-options'
+} from '#shared/notifications/notification-burst-cooldown'
+import { notificationDeliveryId } from '#shared/notifications/notification-delivery-id'
+import { notificationWasAcknowledged } from '#shared/notifications/notification-attention-acknowledgement'
+import { buildNotificationOptions } from '#shared/notifications/notification-options'
 import { translate } from '@/i18n/i18n'
 import {
   isBrowserNotificationSupported,

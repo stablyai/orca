@@ -4,7 +4,7 @@ import {
   resolveChatNoticeClickRoute,
   resolveNotificationClickRoute,
   type NotificationClickRoute
-} from '../../../shared/notifications/notification-click-route'
+} from '#shared/notifications/notification-click-route'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
 import { quitTeardownStartGate } from '../../startup/quit/quit-teardown-start-gate'
 import { selectWorkspace } from '../../window/ownership/workspace-selection'

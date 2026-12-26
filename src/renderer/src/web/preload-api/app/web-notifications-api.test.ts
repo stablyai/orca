@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
-import { notificationDeliveryId } from '../../../../../shared/notifications/notification-delivery-id'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { notificationDeliveryId } from '#shared/notifications/notification-delivery-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
-} from '../../../../../shared/notifications/notification-settings-types'
+} from '#shared/notifications/notification-settings-types'
 import { getStoredSettings, writeStoredSettings } from '../preferences/web-preferences-store'
 import { createWebUiApi } from '../preferences/web-ui-api'
 import { createNotificationsApi } from './web-notifications-api'
