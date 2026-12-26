@@ -1,3 +1,4 @@
+import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import { hostRepoId } from './twin-repo-ids'
 import {
   getTaskProjectPickerGroups,
@@ -11,6 +12,16 @@ export {
   type RecordedHostedRepoClassifier,
   type RecordedHostedSnapshotAction
 } from './hosted-repo-classifier'
+
+export function gitHubOriginSource(
+  sources: GitHubRepoSources | null | undefined
+): GitHubRepoSources['prs'] {
+  if (!sources) {
+    return null
+  }
+  // Older desktops omitted originCandidate and sent origin in prs.
+  return sources.originCandidate !== undefined ? sources.originCandidate : sources.prs
+}
 
 export function isHostedTaskRepo(repo: Pick<TaskRepo, 'kind'>): boolean {
   return repo.kind !== 'folder'

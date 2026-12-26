@@ -56,8 +56,8 @@ export function useTaskWorkspaces(model: ProviderViewProjectionModel) {
     (own.data !== undefined || own.isFetched) &&
     (!relays || servers.data !== undefined || servers.isFetched)
   const workspaceFor = useMemo(
-    () => indexTaskWorkspaces(workspaces, model.reposById),
-    [workspaces, model.reposById]
+    () => indexTaskWorkspaces(workspaces, model.reposById, model.githubRepoSources),
+    [workspaces, model.reposById, model.githubRepoSources]
   )
   const openTaskWorkspace = useCallback(
     ({ worktreeId, name, executionHost }: TaskWorkspace) => {

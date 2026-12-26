@@ -1,9 +1,11 @@
-import { hostRepoId, taskRepoId } from '../repositories/twin-repo-ids'
-import { isRepoKeyedProjectId } from '../../../../src/shared/project/host-setup/project-host-setup-projection'
+import type { GitHubRepoSources } from '../mobile-tasks-provider-detail-types'
 import {
-  getTaskRepoProjectKey,
-  type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+  taskWorkspaceProjectLookup,
+  type SourceRepo,
+  repositoryUrlScope,
+  urlScope
+} from './task-workspace-project'
+import { taskRepoId } from '../repositories/twin-repo-ids'
 import {
   parseExecutionHostId,
   type ExecutionHostId
@@ -45,10 +47,24 @@ function attachmentsOf(row: Worktree): WorkspaceAttachment[] {
     linkedGitLabIssue: row.linkedGitLabIssue ?? null,
     linkedLinearIssue: row.linkedLinearIssue ?? null
   })
-  // The branch's own PR counts even when nobody linked it.
-  return pr
-    ? [...attachments, { provider: 'github', type: 'pr', number: pr.number, url: pr.url }]
-    : attachments
+  if (!pr) {
+    return attachments
+  }
+  // The branch and saved links can each be the only copy carrying the PR URL.
+  for (const item of attachments) {
+    if (item.provider !== 'github' || item.type !== 'pr' || item.number !== pr.number) {
+      continue
+    }
+    if (!pr.url || item.url === pr.url) {
+      return attachments
+    }
+    if (!item.url && !item.repoId && !item.taskSourceContext) {
+      item.url = pr.url
+      return attachments
+    }
+  }
+  attachments.push({ provider: 'github', type: 'pr', number: pr.number, url: pr.url })
+  return attachments
 }
 
 /** The host's workspaces that name a task, with what the Tasks rows show. */
@@ -102,9 +118,6 @@ type JiraTaskBucket = {
   bySite?: Map<string, RankedWorkspace>
 }
 
-const urlScope = (url: string): string =>
-  getWorkspaceAttachmentUrlScope({ provider: 'github', type: 'issue', number: 0, url })
-
 function isBetter(candidate: RankedWorkspace, current: RankedWorkspace | undefined): boolean {
   if (!current) {
     return true
@@ -139,24 +152,13 @@ const noWorkspace = (): TaskWorkspace | null => null
 /** Build an O(1)-per-row lookup for the best workspace working on each task. */
 export function indexTaskWorkspaces(
   workspaces: readonly TaskWorkspace[],
-  reposById?: ReadonlyMap<string, TaskRepo>
+  reposById?: ReadonlyMap<string, SourceRepo>,
+  githubRepoSources?: Readonly<Record<string, GitHubRepoSources>>
 ): (item: TaskItem) => TaskWorkspace | null {
   if (workspaces.length === 0) {
     return noWorkspace
   }
-  // Number-only links can cross hosts only when Tasks groups those registrations as one project.
-  const projects = new Map<string, string | undefined>()
-  const projectKey = (id: string) => {
-    if (projects.has(id)) {
-      return projects.get(id)
-    }
-    const repo = reposById?.get(id)
-    const project = repo && getTaskRepoProjectKey(repo)
-    const key =
-      project && !isRepoKeyedProjectId(project) ? `${hostRepoId(id)}\0${project}` : undefined
-    projects.set(id, key)
-    return key
-  }
+  const projectKey = taskWorkspaceProjectLookup(reposById, githubRepoSources)
   const repoTasks = new Map<string, RepoTaskBucket>()
   const linearTasks = new Map<string, LinearTaskBucket>()
   const jiraTasks = new Map<string, JiraTaskBucket>()
@@ -177,12 +179,22 @@ export function indexTaskWorkspaces(
           repoTasks.set(taskKey, bucket)
         }
         const repoId = taskRepoId(attachment.repoId ?? workspace.repoId, workspace.executionHost)
-        const project = projectKey(repoId)
+        const scope = repositoryUrlScope(attachment.provider, attachment)
+        const project = projectKey(
+          repoId,
+          attachment.provider,
+          attachment.type,
+          scope,
+          attachment.taskSourceContext?.providerIdentity,
+          attachment.taskSourceContext?.projectId
+        )
         putBest(bucket.byRepoAny, repoId, ranked)
         if (project) {
-          putBest(bucket.byRepoAny, project, ranked)
+          putBest(bucket.byRepoAny, project.key, ranked)
+          if (project.alternateKey) {
+            putBest(bucket.byRepoAny, project.alternateKey, ranked)
+          }
         }
-        const scope = getWorkspaceAttachmentUrlScope(attachment).toLowerCase()
         if (scope) {
           bucket.byUrlScope ??= new Map()
           putBest(bucket.byUrlScope, scope, ranked)
@@ -190,7 +202,10 @@ export function indexTaskWorkspaces(
           bucket.byRepoWithoutUrl ??= new Map()
           putBest(bucket.byRepoWithoutUrl, repoId, ranked)
           if (project) {
-            putBest(bucket.byRepoWithoutUrl, project, ranked)
+            putBest(bucket.byRepoWithoutUrl, project.alternateKey ?? project.key, ranked)
+            if (attachment.provider === 'github' && project.alternateKey) {
+              putBest(bucket.byRepoWithoutUrl, project.key, ranked)
+            }
           }
         }
         continue
@@ -240,11 +255,15 @@ export function indexTaskWorkspaces(
         return null
       }
       // The same number in another repository is another task: the page address decides, else the repository.
-      const listedScope = urlScope(item.source.url).toLowerCase()
+      const listedScope = repositoryUrlScope(item.provider, item.source)
       const byRepo = listedScope ? bucket.byRepoWithoutUrl : bucket.byRepoAny
       const exact = byRepo?.get(item.source.repoId)
-      const project = byRepo && projectKey(item.source.repoId)
-      const twin = project ? byRepo?.get(project) : undefined
+      const project =
+        byRepo && projectKey(item.source.repoId, item.provider, item.source.type, listedScope, item)
+      const fallback = item.provider === 'github' ? byRepo : bucket.byRepoWithoutUrl
+      const twin = project?.alternateKey
+        ? pickBetter(byRepo?.get(project.alternateKey), fallback?.get(project.key))
+        : project && byRepo?.get(project.key)
       // Keep agent priority across a verified project, preferring the selected host on ties.
       const linked = twin && (!exact || twin.rank > exact.rank) ? twin : exact
       const best = listedScope ? pickBetter(bucket.byUrlScope?.get(listedScope), linked) : linked
