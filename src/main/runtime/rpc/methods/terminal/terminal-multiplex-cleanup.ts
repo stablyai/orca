@@ -5,6 +5,8 @@ import {
   releaseAckWindow
 } from './terminal-multiplex-ack-window'
 
+const EXIT_DRAIN_TIMEOUT_MS = 1_000
+
 export function installMultiplexCleanup(state: TerminalMultiplexConnection): void {
   const { runtime, streams, pendingPtyWaitControllers, emit, signal } = state
   state.detachStream = (streamId: number, endVerdict, releaseRemoteDesktopDriver = true): void => {
@@ -12,8 +14,55 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     if (!stream) {
       return
     }
-    stream.outputBatcher.flush()
-    stream.outputBatcher.dispose()
+    if (stream.exitDrainTimer) {
+      clearTimeout(stream.exitDrainTimer)
+    } else {
+      if (
+        endVerdict === 'exited' &&
+        stream.canDrainSnapshotOutput &&
+        !stream.pendingOutputOverflowed
+      ) {
+        // The pending snapshot won't be published, so none of these bytes are covered.
+        stream.buffering = false
+        for (const chunk of stream.pendingOutput) {
+          stream.outputBatcher.push(chunk.data, chunk.meta)
+        }
+        stream.pendingOutput = []
+        stream.pendingOutputBytes = 0
+      }
+      stream.outputBatcher.flush()
+      // A failed send during flush may have closed the entire connection.
+      if (streams.get(streamId) !== stream) {
+        return
+      }
+      stream.outputBatcher.dispose()
+      stream.unsubscribeData()
+      stream.unsubscribeResize()
+      stream.unsubscribeFit()
+      stream.unsubscribeDriver()
+      if (
+        endVerdict === 'exited' &&
+        stream.ackOutput &&
+        !stream.outputPaused &&
+        !stream.buffering &&
+        !stream.ackPendingOutputOverflowed &&
+        !stream.ackRecoverySnapshotInFlight &&
+        stream.ackPendingOutput.length > 0
+      ) {
+        stream.resizeGeneration++
+        stream.ackRecoveryHistoryOwed = false
+        // A fallback reply after the drain could reach a new process reusing this PTY ID.
+        stream.yieldedQueries = []
+        // Keep the ACK handler and window until the final output is sent or the peer stops responding.
+        stream.exitDrainTimer = setTimeout(() => {
+          if (streams.get(streamId) === stream) {
+            state.detachStream(streamId, 'exited')
+          }
+        }, EXIT_DRAIN_TIMEOUT_MS)
+        stream.exitDrainTimer.unref?.()
+        return
+      }
+    }
     releaseAckWindow(state, stream)
     stream.ackPendingOutput = []
     stream.ackPendingOutputBytes = 0
@@ -22,11 +71,7 @@ export function installMultiplexCleanup(state: TerminalMultiplexConnection): voi
     stream.ackOutputWaited = false
     stream.ackRecoverySnapshotInFlight = false
     stream.ackRecoveryHistoryOwed = false
-    stream.unsubscribeData()
     answerUndeliveredYieldedQueries(runtime, stream)
-    stream.unsubscribeResize()
-    stream.unsubscribeFit()
-    stream.unsubscribeDriver()
     stream.unregisterBinaryHandler()
     streams.delete(streamId)
     state.flushAllAckPendingOutput()

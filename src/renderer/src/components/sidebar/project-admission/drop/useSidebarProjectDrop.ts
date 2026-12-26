@@ -17,7 +17,7 @@ import {
   resolveSidebarProjectDropPath,
   routeSidebarProjectDrop,
   type SidebarProjectDropRoute
-} from './sidebar-project-drop'
+} from '@/lib/files/drop/sidebar-project-drop'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
