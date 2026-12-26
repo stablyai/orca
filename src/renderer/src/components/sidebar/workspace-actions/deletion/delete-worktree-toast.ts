@@ -74,12 +74,12 @@ export function getDeleteWorktreeToastCopy(
       description: lockReason
         ? translate(
             'auto.components.sidebar.delete.worktree.toast.lockedReason',
-            'This workspace is locked by Git. Git reported: {{value0}}. Run git worktree unlock <worktree-path> from its repository, then retry deletion.',
+            'This workspace is locked by Git. Git reported: {{value0}}. Check the reason first. If the lock is no longer needed, run git worktree unlock <worktree-path> from its repository, then retry deletion.',
             { value0: lockReason }
           )
         : translate(
             'auto.components.sidebar.delete.worktree.toast.locked',
-            'This workspace is locked by Git. Run git worktree unlock <worktree-path> from its repository, then retry deletion.'
+            'This workspace is locked by Git. Check the reason first. If the lock is no longer needed, run git worktree unlock <worktree-path> from its repository, then retry deletion.'
           ),
       isDestructive: false
     }
