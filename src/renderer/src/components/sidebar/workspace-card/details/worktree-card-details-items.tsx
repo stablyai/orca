@@ -5,6 +5,7 @@ import type { WorkspaceAttachment } from '../../../../../../shared/worktree/type
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
 import { WorktreeCardPortsTrigger } from './WorktreeCardPorts'
+import { WorkspaceUrlTrigger } from '../../../workspace-url-row'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
@@ -68,6 +69,9 @@ export function renderWorktreeCardIndicators(
   }
   return (
     <div className="flex shrink-0 items-center gap-1">
+      {hasPorts && worktree.workspaceUrl ? (
+        <WorkspaceUrlTrigger worktreeId={worktree.id} url={worktree.workspaceUrl} />
+      ) : null}
       {hasPorts && <WorktreeCardPortsTrigger ports={card.workspacePorts} />}
       {hasDetails && (
         <WorktreeCardMetaBadges

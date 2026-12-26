@@ -85,6 +85,7 @@ export function mergeWorktree(
       : {}),
     ...recordedFields(meta, ['baseRef', 'pushTarget', 'priorWorktreeIds']),
     workspaceStatus: meta?.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...(meta?.workspaceUrl ? { workspaceUrl: meta.workspaceUrl } : {}),
     diffComments: meta?.diffComments,
     mobileDiffReview: meta?.mobileDiffReview
   }

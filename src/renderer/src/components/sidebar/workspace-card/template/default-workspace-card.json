@@ -25,7 +25,7 @@
     "hasComment": "len(trim(ws.comment)) > 0",
     "titlePr": "!vars.hasWindowMarker && !place.compactLine && vars.v2 && options.show.pr && (review != null || links.hasReview == true || (links.nonReviewCount != null && links.count > links.nonReviewCount))",
     "details": "!vars.hasWindowMarker && !place.compactLine && ((vars.v2 ? (links.nonReviewCount != null && links.nonReviewCount > 0) : links.count > 0) || (options.show.issue && links.issue) || (options.show.linearIssue && links.linearIssue) || (options.show.jiraIssue && links.jiraIssue) || (!vars.newStyle && options.show.pr && review != null) || (options.show.comment && vars.hasComment) || (options.show.automation && provenance.automation) || (options.show.cli && provenance.cli) || provenance.bot)",
-    "ports": "!vars.hasWindowMarker && options.show.ports && ports.count > 0 && !place.compactLine",
+    "ports": "!vars.hasWindowMarker && options.show.ports && (ports.count > 0 || ports.hasLink) && !place.compactLine",
     "indicators": "vars.details || vars.ports",
     "line2Agents": "vars.v2 && options.show.inlineAgents && options.agentRows == 'compact' && agents != null && agents.count > 0",
     "line2Children": "vars.v2 && lineage.toggleable",

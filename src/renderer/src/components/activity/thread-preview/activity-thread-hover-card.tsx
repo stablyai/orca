@@ -17,6 +17,7 @@ import { getWorktreeCardTaskActions } from '../../sidebar/workspace-card/review/
 import { WorktreeCardReviewDetailSection } from '../../sidebar/workspace-card/review/WorktreeCardReviewDetailSection'
 import { WorktreeCardAutomationDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardAutomationDetailSection'
 import { WorktreeCardCliDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardCliDetailSection'
+import { WorkspaceUrlRow } from '../../workspace-url-row'
 import { WorktreeCardPortsDetails } from '../../sidebar/workspace-card/details/WorktreeCardPorts'
 import { WORKTREE_NATIVE_CONTEXT_MENU_ATTR } from '../../sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import { useWorktreeCardDetailsHoverControl } from '../../sidebar/workspace-card/details/worktree-card-details-hover-state'
@@ -305,6 +306,9 @@ function ActivityThreadHoverCardContent({
         )}
 
         {/* Ports */}
+        {worktree.workspaceUrl ? (
+          <WorkspaceUrlRow worktreeId={worktree.id} url={worktree.workspaceUrl} />
+        ) : null}
         {foundation.workspacePorts.length > 0 && (
           <WorktreeCardPortsDetails
             ports={foundation.workspacePorts}

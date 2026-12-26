@@ -3,8 +3,10 @@ import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'rea
 import { Plug, ChevronDown, ChevronRight, LoaderCircle } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { useQuietPortScan } from '@/lib/workspace-ports/use-quiet-port-scan'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
+import { WorkspaceUrlRow } from '@/components/workspace-url-row'
 import {
   getUnavailableWorkspacePortHosts,
   type WorkspacePortHostRef
@@ -45,6 +47,8 @@ const preloadPortRows = (): void => {
   PortRow.preload()
 }
 
+const selectValue = <T,>(value: T): T => value
+
 export const PortsStatusSegment = React.memo(function PortsStatusSegment(): React.JSX.Element {
   const t = useTranslate()
   const scan = useAppStoreKey(
@@ -55,6 +59,8 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
   const [open, setOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
+  const activeWorktreeId = useAppStoreKeyWhen(hasOpened, 'activeWorktreeId', selectValue, null)
+  const activeWorkspaceUrl = useWorktreeById(activeWorktreeId)?.workspaceUrl
   const scansByKey = useAppStoreKey('workspacePortScansByKey')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const hostSettingOverrides = useAppStoreKey(
@@ -210,6 +216,12 @@ export const PortsStatusSegment = React.memo(function PortsStatusSegment(): Reac
                 )}
               </span>
             </div>
+
+            {activeWorktreeId && activeWorkspaceUrl && (
+              <div className="border-b border-border/40 px-3 py-1 text-xs">
+                <WorkspaceUrlRow worktreeId={activeWorktreeId} url={activeWorkspaceUrl} />
+              </div>
+            )}
 
             {unavailableNotices.length > 0 && !noticeReplacesList && (
               <PortScanUnavailableNotices

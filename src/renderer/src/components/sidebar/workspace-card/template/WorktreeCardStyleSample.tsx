@@ -165,7 +165,7 @@ function sampleFacts(
     checks: { total: 1, passing: 1, failing: 0, pending: 0 },
     links: { count: 0, issue: false, linearIssue: false, jiraIssue: false },
     provenance: { automation: false, cli: false, bot: false },
-    ports: { count: 0 },
+    ports: { count: 0, hasLink: false },
     agents: { count: 1 },
     lineage: { childCount: 0, collapsed: false, toggleable: false },
     place: {

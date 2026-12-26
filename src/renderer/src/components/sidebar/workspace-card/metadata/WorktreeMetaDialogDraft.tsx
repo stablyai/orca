@@ -35,6 +35,7 @@ import { WorktreeDisplayNameField } from './WorktreeDisplayNameField'
 import { WorktreeLinkedItemsField } from './WorktreeLinkedItemsField'
 import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
 import { resizeCommentTextarea } from './worktree-comment-textarea-sizing'
+import { useWorkspaceUrlDraft, WorktreeWorkspaceUrlField } from './WorktreeWorkspaceUrlField'
 import {
   isImeOwnedKeyboardEvent,
   useImeEnterGestureOwnership
@@ -95,7 +96,8 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
       typeof modalData.currentComment === 'string'
         ? modalData.currentComment
         : (worktree?.comment ?? ''),
-    items: getWorkspaceAttachments(worktree ?? {})
+    items: getWorkspaceAttachments(worktree ?? {}),
+    workspaceUrl: worktree?.workspaceUrl ?? ''
   }))
   const [displayNameInput, setDisplayNameInput] = useState(initial.displayName)
   const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
@@ -103,6 +105,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const [displayNameEdited, setDisplayNameEdited] = useState(false)
   const [commentInput, setCommentInput] = useState(initial.comment)
   const [items, setItems] = useState<WorkspaceAttachment[]>(initial.items)
+  const workspaceUrl = useWorkspaceUrlDraft(initial.workspaceUrl)
   const [notesOpen, setNotesOpen] = useState(
     Boolean(initial.comment.trim()) || focusField === 'comment'
   )
@@ -118,7 +121,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const commentIme = useImeEnterGestureOwnership()
 
   const handleSave = async (): Promise<void> => {
-    if (!worktreeId || !worktree || saving) {
+    if (!worktreeId || !worktree || saving || !workspaceUrl.valid) {
       return
     }
     setSaving(true)
@@ -132,14 +135,14 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
           setAwaitingEmoji(false)
         }
         const displayName = settledName.trim()
-        const updates = {
+        const updates = workspaceUrl.withUpdate({
           ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
           ...buildWorkspaceAttachmentEdits({
             initial: initial.items,
             draft: items
           })
-        }
+        })
         const result =
           executionHostId || suppressHostedReviewRefresh
             ? await updateWorktreeMeta(worktreeId, updates, {
@@ -278,6 +281,10 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
             }
             disabled={saving}
           />
+          {/* Why: project-group folder workspaces have no workspaceUrl field in their store, so a save would be dropped. */}
+          {isFolderWorkspace ? null : (
+            <WorktreeWorkspaceUrlField draft={workspaceUrl} onEnter={handleSave} />
+          )}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               {notesOpen ? (
@@ -375,7 +382,11 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
             <Button variant="ghost" size="sm" disabled={saving} onClick={closeModal}>
               {t('auto.components.sidebar.WorktreeMetaDialog.3db0a2a593', 'Cancel')}
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={!worktreeId || !worktree || saving}>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              disabled={!worktreeId || !worktree || saving || !workspaceUrl.valid}
+            >
               {saving
                 ? t('auto.components.sidebar.WorktreeMetaDialog.61d6f612cf', 'Saving...')
                 : t('auto.components.sidebar.WorktreeMetaDialog.2174f17011', 'Save')}

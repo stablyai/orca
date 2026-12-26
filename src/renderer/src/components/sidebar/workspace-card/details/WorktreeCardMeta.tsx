@@ -90,7 +90,8 @@ export function WorktreeCardDetailsHover({
     attachments.length === 0 &&
     !hasWorktreeCardDetails(content) &&
     !content.autoNameFailure &&
-    !content.ports?.length
+    !content.ports?.length &&
+    !(content.ports && workspace?.workspaceUrl)
   ) {
     return children
   }
