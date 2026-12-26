@@ -1,11 +1,15 @@
 import { RuntimeConnectionChangedBeforeSendError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { remoteRuntimeTimeoutError } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { createWebRuntimeTransportError } from './web-runtime-client-error'
 import type { WebRuntimePendingRequest } from './web-runtime-connection-frame-router'
 
 const REQUEST_TIMEOUT_MS = 30_000
+
+function requestTimeoutError(method: string): Error {
+  return createWebRuntimeTransportError('runtime_timeout', `Request timed out: ${method}`)
+}
 
 type WebRuntimeRequestRegistryOptions = {
   deviceToken: string
@@ -29,7 +33,7 @@ export class WebRuntimeRequestRegistry {
       const id = this.options.nextId()
       const timeout = window.setTimeout(() => {
         this.pending.delete(id)
-        reject(remoteRuntimeTimeoutError())
+        reject(requestTimeoutError(method))
       }, REQUEST_TIMEOUT_MS)
       this.pending.set(id, { method, resolve, reject, timeout })
       if (
@@ -77,7 +81,7 @@ export class WebRuntimeRequestRegistry {
       const timeout = window.setTimeout(() => {
         this.pending.delete(id)
         cleanup()
-        reject(remoteRuntimeTimeoutError())
+        reject(requestTimeoutError(method))
       }, timeoutMs)
       const cleanup = (): void => {
         signal?.removeEventListener('abort', abort)
