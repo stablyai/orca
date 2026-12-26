@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { link, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
+import { link, lstat, open, rename, rm, stat, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { FileWriteRefusedError } from '#shared/file-write/file-write-disk-precondition'
 import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { changeMacosFileFlags } from '../../../filesystem/macos-file-flags'
+import { fileStatSignature } from '../../../filesystem/file-stat-signature'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export function decodeDownloadedFileContent(content: string, encoding: 'utf8' | 'base64'): Buffer {
@@ -29,18 +31,20 @@ export async function cleanupLocalTransferPath(filePath: string | null): Promise
   await rm(filePath, { force: true }).catch(() => {})
 }
 
-export async function inspectDownloadDestination(
-  destinationPath: string
-): Promise<{ existed: boolean }> {
+export async function inspectDownloadDestination(destinationPath: string): Promise<string | null> {
   try {
-    const destinationStat = await stat(destinationPath)
-    if (destinationStat.isDirectory()) {
+    const entry = await lstat(destinationPath, { bigint: true })
+    const file = entry.isSymbolicLink() ? await stat(destinationPath, { bigint: true }) : entry
+    if (file.isDirectory()) {
       throw new Error('Cannot download to a directory')
     }
-    return { existed: true }
+    // Replace moves the directory entry, but the user saw the file it pointed to.
+    return entry === file
+      ? fileStatSignature(entry)
+      : `${fileStatSignature(entry)}/${fileStatSignature(file)}`
   } catch (error) {
     if (isENOENT(error)) {
-      return { existed: false }
+      return null
     }
     throw error
   }
@@ -61,9 +65,9 @@ export async function assertDestinationStillUnclaimed(destinationPath: string): 
 export async function promoteDownloadedFile(
   tempPath: string,
   destinationPath: string,
-  destinationExisted: boolean
+  destinationVersion: string | null
 ): Promise<void> {
-  if (!destinationExisted) {
+  if (destinationVersion === null) {
     try {
       // Unlike rename, link fails when another save took the name first.
       await link(tempPath, destinationPath)
@@ -77,6 +81,11 @@ export async function promoteDownloadedFile(
     return
   }
 
+  if ((await inspectDownloadDestination(destinationPath)) !== destinationVersion) {
+    throw new FileWriteRefusedError(
+      'The destination changed during the download. Please try again.'
+    )
+  }
   const backupPath = createSiblingTransferPath(destinationPath, 'backup')
   let backupCreated = false
   try {
