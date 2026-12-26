@@ -61,14 +61,21 @@ export const hostProjectSectionsQuery = defineHostQuery({
 export function useHostProjectSections(args: {
   client: RpcClient | null
   hostId: string | undefined
-  state: Pick<HostScreenState, 'setServedProjectSections' | 'setHostProjectGroups'>
+  state: Pick<
+    HostScreenState,
+    | 'servedProjectSections'
+    | 'setServedProjectSections'
+    | 'hostProjectGroups'
+    | 'setHostProjectGroups'
+  >
+  repoCatalogReady: boolean
   subscribed: boolean
   // The sidebar feed supplies the catalog with the rows.
   feedCarriesCatalog: boolean
-}): void {
+}): boolean {
   const { client, hostId, state, subscribed, feedCarriesCatalog } = args
   const { setServedProjectSections, setHostProjectGroups } = state
-  const { data, dataUpdatedAt } = useHostQuery(
+  const { data, dataUpdatedAt, isSuccess, fetchStatus } = useHostQuery(
     hostProjectSectionsQuery,
     { hostId: hostId ?? '', client },
     HOST_LIST_TARGET,
@@ -84,4 +91,16 @@ export function useHostProjectSections(args: {
       setHostProjectGroups(data.groups)
     }
   }, [data, dataUpdatedAt, setServedProjectSections, setHostProjectGroups])
+  if (!hostId || !subscribed) {
+    return false
+  }
+  // Wait for the list to install this answer. Only an explicit null uses repo.list for visibility.
+  return (
+    feedCarriesCatalog ||
+    (isSuccess &&
+      fetchStatus === 'idle' &&
+      data.sections === state.servedProjectSections &&
+      (!data.groups || data.groups === state.hostProjectGroups) &&
+      (data.sections !== null || args.repoCatalogReady))
+  )
 }

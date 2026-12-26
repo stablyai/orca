@@ -1506,7 +1506,12 @@
       "tapPlusToStart": "Tap + to start one",
       "reopen": "Reopen to update",
       "reopenDetail": "This host lists workspaces in a way this page does not know yet.",
-      "loading": "Loading workspaces…"
+      "loading": "Loading workspaces…",
+      "hiddenMatches_one": "{{count}} match hidden by filters",
+      "hiddenMatches_other": "{{count}} matches hidden by filters",
+      "show": "Show",
+      "showMatches": "Show hidden matches?",
+      "clearToShow": "This clears the filters hiding these matches on your phone and computer."
     },
     "serverHostHealth": {
       "startOnComputer": "Start on computer",

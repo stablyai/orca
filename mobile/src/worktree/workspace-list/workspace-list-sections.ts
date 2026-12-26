@@ -41,7 +41,6 @@ import {
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   indexHiddenProjects,
-  isRepoHidden,
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
 import { filterWorktrees, phoneHiddenRowChecks } from './workspace-row-filtering'
@@ -50,7 +49,7 @@ import {
   NO_PROJECT_SECTION_CATALOG,
   type ProjectSectionCatalog
 } from '../project-sections/project-section-catalog'
-import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
+import { projectPlaceholderIds } from '../project-sections/projects-listed-elsewhere'
 import { translateWorkspaceStatusLabel } from './workspace-status-label'
 import { keepHiddenRowsBelowFolders } from '../../../../src/shared/sidebar-list/folders/folder-workspace-occurrences'
 import {
@@ -92,6 +91,7 @@ type MobileWorkspacePlanOptions = {
   groupMode: WorkspaceGroupBy
   pinnedIds: Set<string>
   projectCatalog?: ProjectSectionCatalog
+  isSearchPlaceholderHidden?: (repo: SectionRepo) => boolean
   workspaceStatuses?: readonly WorkspaceStatusDefinition[]
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
@@ -107,6 +107,7 @@ export function buildMobileWorkspacePlan({
   groupMode,
   pinnedIds,
   projectCatalog = NO_PROJECT_SECTION_CATALOG,
+  isSearchPlaceholderHidden,
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
@@ -182,23 +183,17 @@ export function buildMobileWorkspacePlan({
           childrenByParentIdentity,
           hiddenRows.isHidden
         )
-        const representedRepoIds = new Set(worktrees.map((w) => w.repoId))
-        const placeholderRepoIds = withoutUnlistedHostPlaceholders(
-          projectCatalog.repos.filter(
-            (repo) =>
-              !representedRepoIds.has(repo.id) &&
-              !isRepoHidden(repo) &&
-              (listedFilterIds.length === 0 || listedFilterIds.includes(repo.id)) &&
-              (!query ||
-                groupSearch.matchesRepoName(repo) ||
-                (repo.projectGroupId != null &&
-                  groupSearch.matchedGroupIds.has(repo.projectGroupId)))
-          ),
-          folderLane.projectRows,
-          (w) => folderLane.groupingRootOf(w).repoId,
-          projectCatalog.unlistedHostIds,
-          (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key
-        ).map((repo) => repo.id)
+        const placeholderRepoIds = projectPlaceholderIds({
+          catalog: projectCatalog,
+          worktrees,
+          listedFilterIds,
+          search: query ? groupSearch : null,
+          isSearchPlaceholderHidden,
+          shownRows: folderLane.projectRows,
+          shownRepoIdOf: (w) => folderLane.groupingRootOf(w).repoId,
+          projectKeyOf: (repoId) => getProjectGroupingForRepo(repoId, repoMap, projectIndex).key,
+          repoMap
+        })
         const projectSections = buildProjectSections({
           items: folderLane.projectRows,
           repoIdOf: (w) => w.repoId,

@@ -201,6 +201,21 @@ export function useHostViewSettings(args: {
     })
   }, [persistViewSettings])
 
+  const clearSearchFilters = useCallback(
+    (filters: Partial<FilterState>) => {
+      if (
+        client &&
+        clientRef.current === client &&
+        connState === 'connected' &&
+        client.getState() === 'connected' &&
+        viewRef.current.filters === state.view.filters
+      ) {
+        persistViewSettings({ filters })
+      }
+    },
+    [client, clientRef, connState, viewRef, state.view.filters, persistViewSettings]
+  )
+
   const handleGroupChange = useCallback(
     (value: MobileViewState['groupBy']) => {
       persistViewSettings({ groupBy: value })
@@ -296,6 +311,7 @@ export function useHostViewSettings(args: {
 
   return {
     clearFilters,
+    clearSearchFilters,
     pendingViewChanges: pendingViewChanges?.status ?? NOTHING_PENDING,
     setAgentActivityDisplayMode,
     setCardLayout,

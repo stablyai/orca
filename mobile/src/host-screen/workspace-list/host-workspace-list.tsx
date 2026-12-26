@@ -78,7 +78,7 @@ export function HostWorkspaceList({
     settings,
     state
   } = controller
-  const { sections, repoById } = sectionsResult
+  const { sections, repoById, filteredMatches } = sectionsResult
   const chatsHidden = useOptionalHostProtocolGates()?.agentSessionsHidden === true
   const bots = useMobileBotsListParts(controller, botGroupEditor)
   const { pending } = settings.pendingViewChanges
@@ -318,6 +318,15 @@ export function HostWorkspaceList({
         catalogError={state.catalogError}
         search={state.search}
         activeFilterCount={controller.activeFilterCount}
+        filteredMatches={
+          filteredMatches && !isReadOnly && !offline
+            ? {
+                scope: JSON.stringify([hostId, state.search, state.view.filters]),
+                result: filteredMatches,
+                onShow: settings.clearSearchFilters
+              }
+            : null
+        }
         pausedBotMatches={sectionsResult.pausedBotMatches}
         onShowPausedBots={sectionsResult.showPausedBots}
         bottomInset={hasRows ? 0 : Math.max(bottomBarHeight, insets.bottom)}

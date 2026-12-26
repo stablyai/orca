@@ -38,6 +38,11 @@ function desktopSectionRepo(
   }
 }
 
+export type SearchRepoCatalog = {
+  repos: readonly HostRepoCatalogRow[]
+  ready: boolean
+}
+
 // The host's repos and their host labels; repo metadata is decorative, so a failed read keeps what is shown.
 export function useHostRepoMetadata(args: {
   client: RpcClient | null
@@ -45,7 +50,7 @@ export function useHostRepoMetadata(args: {
   state: HostScreenState
   subscribed: boolean
   refreshGeneration?: number
-}): void {
+}): SearchRepoCatalog {
   const { client, hostId, state, subscribed, refreshGeneration } = args
   const {
     setHostLabelById,
@@ -83,20 +88,23 @@ export function useHostRepoMetadata(args: {
     ...options,
     enabled: options.enabled && needsLabels
   })
-  // Applied when the catalog changes (structural sharing keeps an unchanged one), and again on a host switch,
-  // which clears the shown repos while the cache keeps them.
-  useEffect(() => {
-    if (repos.data) {
-      const { catalog, repoIconIds } = repos.data
-      setDesktopRepos(
-        catalog.map((repo) => {
-          const iconId = repoIconIds[repoIconFeedKey(repo)]
-          return desktopSectionRepo(repo, iconId ? iconDataUrls.get(iconId) : undefined)
-        })
-      )
-      setRepoHostIdByRepoId(buildRepoHostIdByRepoId(catalog))
+  const desktopRepos = useMemo(() => {
+    if (!repos.data) {
+      return null
     }
-  }, [repos.data, iconDataUrls, hostId])
+    const { catalog, repoIconIds } = repos.data
+    return catalog.map((repo) => {
+      const iconId = repoIconIds[repoIconFeedKey(repo)]
+      return desktopSectionRepo(repo, iconId ? iconDataUrls.get(iconId) : undefined)
+    })
+  }, [repos.data, iconDataUrls])
+  // A host switch clears the shown repos while the cache keeps them.
+  useEffect(() => {
+    if (desktopRepos && repos.data) {
+      setDesktopRepos(desktopRepos)
+      setRepoHostIdByRepoId(buildRepoHostIdByRepoId(repos.data.catalog))
+    }
+  }, [repos.data, desktopRepos, hostId])
   useEffect(() => {
     if (needsLabels && labels.data) {
       setHostHealthById(buildSshHostHealthById(labels.data.sshTargetSummaries))
@@ -108,4 +116,8 @@ export function useHostRepoMetadata(args: {
       setHostLabelById(new Map())
     }
   }, [needsLabels, labels.data, repos.data, hostId])
+  // Search needs repo.list's hidden markers even before the list installs its icon projection.
+  const ready =
+    repos.isSuccess && repos.fetchStatus === 'idle' && state.desktopRepos === desktopRepos
+  return useMemo(() => ({ repos: repos.data?.catalog ?? [], ready }), [repos.data, ready])
 }

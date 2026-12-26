@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../src/shared/sidebar-list/feed/sidebar-inputs-switch'
-import { buildSidebarFeedRows } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { filteredWorkspaceMatches } from './filtered-workspace-matches'
 import { useHostProjectCatalog } from './use-host-project-catalog'
 import { useWorkspaceSections } from '../../worktree/use-workspace-sections'
 import {
@@ -10,6 +10,7 @@ import {
   type WorkspaceSectionRepo
 } from '../../worktree/repositories/workspace-filter-repos'
 import type {
+  FilterState,
   Section,
   SectionRepo,
   Worktree
@@ -19,11 +20,13 @@ import type { MobileLineageStores } from '../../worktree/agent-lineage/mobile-wo
 import { useLastVisitedWorktreeOnHost } from '../../worktree/navigation/use-last-visited-worktree-on-host'
 import { rowFiltersForView } from '../../worktree/workspace-list/workspace-view-settings'
 import { buildSidebarFeedCatalog } from '../../../../src/shared/sidebar-list/catalog/sidebar-feed-catalog'
-import { buildHostFeedView, useHostFeedRepoMap } from '../sidebar-feed/host-sidebar-feed-inputs'
 import {
-  buildHostFeedSections,
-  buildPreFeedSections
-} from '../sidebar-feed/host-sidebar-feed-sections'
+  buildHostFeedView,
+  useHostFeedRepoMap,
+  useHostFeedSections
+} from '../sidebar-feed/host-sidebar-feed-inputs'
+import { buildPreFeedSections } from '../sidebar-feed/host-sidebar-feed-sections'
+import type { SearchRepoCatalog } from '../catalog/use-host-repo-metadata'
 import { useHostRepoIconDataUrls } from '../catalog/use-host-repo-icon-data-urls'
 import type { HostSidebarFeed } from '../sidebar-feed/use-host-sidebar-feed'
 import type { HostScreenState } from '../use-host-screen-state'
@@ -42,6 +45,8 @@ export type HostListSectionsInputs = {
   hostId: string | undefined
   /** Null in a build that lists without the feed. */
   feed: HostSidebarFeed | null
+  projectCatalogReady: boolean
+  repoCatalog: SearchRepoCatalog
   displayWorktrees: Worktree[]
   hostContextOf: WorktreeHostContextOf
   /** The desktop's platform, which names its own host; never the phone's. */
@@ -76,6 +81,8 @@ type BaseListInputs = HostListSectionsInputs & {
 export type HostListSections = {
   sections: Section[]
   rawSections: Section[]
+  searchWithFilters: (filters: FilterState) => Section[]
+  filteredMatches?: ReturnType<typeof filteredWorkspaceMatches>
   uniqueRepos: WorkspaceSectionRepo[]
   hiddenProjects: ReturnType<typeof indexHiddenProjects>
   repoById: ReadonlyMap<string, SectionRepo>
@@ -113,17 +120,12 @@ function useLineageStores({
   )
 }
 
-function useLegacyHostListSections({
-  displayWorktrees,
-  allHostRows,
-  hostContextOf,
-  hostInstallationId,
-  state
-}: BaseListInputs): HostListSections {
+function useLegacyHostListSections(inputs: BaseListInputs): HostListSections {
+  const { displayWorktrees, allHostRows, hostContextOf, state } = inputs
   const projectCatalog = useHostProjectCatalog(state)
   const collapsedGroups = useCollapsedGroups(state)
   const rowFilters = useMemo(() => rowFiltersForView(state.view), [state.view])
-  const lineageStores = useLineageStores({ hostInstallationId, state })
+  const lineageStores = useLineageStores(inputs)
   const sectionsResult = useWorkspaceSections({
     displayWorktrees,
     allHostRows,
@@ -135,6 +137,7 @@ function useLegacyHostListSections({
     pinnedIds: state.pinnedIds,
     showPinnedInGroups: state.showPinnedInGroups,
     projectCatalog,
+    searchRepos: inputs.repoCatalog.repos,
     filterCatalogRepos: state.servedProjectSections?.repos ?? state.desktopRepos,
     collapsedGroups,
     workspaceStatuses: state.view.workspaceStatuses,
@@ -150,7 +153,6 @@ function useLegacyHostListSections({
 }
 
 const NO_SECTIONS: Section[] = []
-const PHONE_FEED_LINEAGE = { acceptLegacyLineage: true }
 
 function useFeedHostListSections({
   client,
@@ -158,6 +160,7 @@ function useFeedHostListSections({
   displayWorktrees,
   hostContextOf,
   hostPlatform,
+  repoCatalog,
   state,
   botListedIdentities,
   lastVisited,
@@ -168,7 +171,8 @@ function useFeedHostListSections({
   const domains = feed?.kind === 'ready' ? feed.domains : null
   // The catalog installed with the rows; a desktop that predates it answers mobileRelay.projectSections.
   const served = domains?.projectCatalog ?? state.servedProjectSections
-  const uniqueRepos = useFilterRepos(served?.repos ?? state.desktopRepos, displayWorktrees)
+  const repos = served?.repos ?? state.desktopRepos
+  const uniqueRepos = useFilterRepos(repos, displayWorktrees)
   const projectOrderBy = state.view.projectOrderBy ?? served?.projectOrderBy ?? 'manual'
   const catalog = useMemo(
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
@@ -186,50 +190,38 @@ function useFeedHostListSections({
       }),
     [state.view, projectOrderBy, domains, hostPlatform, isSearching]
   )
-  const built = useMemo(
-    // The phone keeps nesting by an older server's edges without instance ids, as it always has.
-    () =>
-      domains
-        ? buildSidebarFeedRows(domains, catalog, view, {
-            ...PHONE_FEED_LINEAGE,
-            botListedWorktreeIdentities: botListedIdentities
-          })
-        : null,
-    [domains, catalog, view, botListedIdentities]
-  )
-  // Fall back only after an unreadable feed; before the first read, wait or retain the installed feed to avoid flashing a different list shape.
+  const { sections: feedSections, searchWithFilters } = useHostFeedSections({
+    domains,
+    catalog,
+    view,
+    botListedIdentities,
+    searchRepos: repoCatalog.repos,
+    liveRows: displayWorktrees,
+    hostContextOf,
+    repoHostIdByRepoId: state.repoHostIdByRepoId,
+    search: state.search,
+    lastVisited
+  })
+  // Before the first read, wait or retain the installed feed to avoid flashing a different list.
   const preFeed = feed?.kind === 'reopen'
   const catalogHostId = preFeed ? LOCAL_EXECUTION_HOST_ID : view.defaultHostId
   const hiddenProjects = indexHiddenProjects(catalog.repos, catalogHostId)
   const sections = useMemo(
     () =>
-      built
-        ? buildHostFeedSections({
-            rows: built.sectionRows,
-            lastVisited,
-            liveRows: displayWorktrees,
+      preFeed
+        ? buildPreFeedSections({
+            rows: displayWorktrees,
             hostContextOf,
-            repoHostIdByRepoId: state.repoHostIdByRepoId,
+            view: state.view,
             search: state.search,
-            projectGroups: catalog.projectGroups,
-            repos: catalog.repos
+            repoHostIdByRepoId: state.repoHostIdByRepoId,
+            lastVisited,
+            hiddenProjects
           })
-        : preFeed
-          ? buildPreFeedSections({
-              rows: displayWorktrees,
-              hostContextOf,
-              view: state.view,
-              search: state.search,
-              repoHostIdByRepoId: state.repoHostIdByRepoId,
-              lastVisited,
-              hiddenProjects
-            })
-          : NO_SECTIONS,
+        : (feedSections ?? NO_SECTIONS),
     [
-      built,
       preFeed,
-      catalog.projectGroups,
-      catalog.repos,
+      feedSections,
       hiddenProjects,
       displayWorktrees,
       hostContextOf,
@@ -242,25 +234,18 @@ function useFeedHostListSections({
 
   const iconIds = useMemo(() => [...new Set(domains?.repoIcons.values() ?? [])], [domains])
   const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration, !hidden)
-  const repoById = useHostFeedRepoMap(
-    served?.repos ?? state.desktopRepos,
-    state.desktopRepos,
-    domains?.repoIcons,
-    iconDataUrls
-  )
+  const repoById = useHostFeedRepoMap(repos, state.desktopRepos, domains?.repoIcons, iconDataUrls)
 
-  return useMemo(
-    () => ({
-      sections,
-      rawSections: sections,
-      uniqueRepos,
-      repoById,
-      collapsedGroups,
-      projectOrderBy,
-      hiddenProjects
-    }),
-    [sections, uniqueRepos, repoById, collapsedGroups, projectOrderBy, hiddenProjects]
-  )
+  return {
+    sections,
+    rawSections: sections,
+    searchWithFilters,
+    uniqueRepos,
+    repoById,
+    collapsedGroups,
+    projectOrderBy,
+    hiddenProjects
+  }
 }
 
 const useBaseHostListSections = ORCA_SIDEBAR_INPUTS_IS_MAIN
@@ -292,8 +277,7 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     paused: inputs.hidden
   })
   const shownAll = useHostBotsShownAll(inputs.hostId)
-  const { search } = state
-  const showPausedBots = useCallback(() => setShowPausedFor(search), [search])
+  const showPausedBots = useCallback(() => setShowPausedFor(state.search), [state.search])
   // Left out before the list is planned, as the desktop's are, so counts and empty sections follow its rules.
   const listRows = useMemo(
     () =>
@@ -311,12 +295,29 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     botListedIdentities: botSections.listedIdentities,
     lastVisited
   })
+  const canSearchFilters =
+    inputs.connected &&
+    !!inputs.client &&
+    !inputs.hidden &&
+    inputs.projectCatalogReady &&
+    (inputs.feed ? inputs.feed.kind === 'ready' : state.worktreesLoaded && !state.catalogError) &&
+    state.search.trim() !== '' &&
+    !botSections.pausedMatches &&
+    botSections.sections.length === 0 &&
+    base.sections.length === 0
+  const filteredMatches = useMemo(
+    () =>
+      canSearchFilters
+        ? filteredWorkspaceMatches(state.view, base.searchWithFilters, inputs.repoCatalog)
+        : null,
+    [canSearchFilters, state.view, base.searchWithFilters, inputs.repoCatalog]
+  )
   return useMemo(() => {
     const paused = botSections.pausedMatches
       ? { pausedBotMatches: botSections.pausedMatches, showPausedBots }
       : {}
     if (botSections.sections.length === 0) {
-      return { ...base, ...paused }
+      return { ...base, ...paused, filteredMatches }
     }
     // Only what the list draws is capped; the full section keeps its counts and statuses.
     const drawn = drawnHostBotSections(botSections, inputs.capBots, shownAll)
@@ -326,5 +327,5 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
       sections: [...drawn, ...base.sections],
       rawSections: [...botSections.sections, ...base.rawSections]
     }
-  }, [base, botSections, showPausedBots, inputs.capBots, shownAll])
+  }, [base, filteredMatches, botSections, showPausedBots, inputs.capBots, shownAll])
 }
