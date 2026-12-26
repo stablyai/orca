@@ -72,7 +72,8 @@ export interface ICoreService {
   readonly kittyKeyboard: IKittyKeyboardState;
 
   readonly onData: IEvent<string>;
-  readonly onUserInput: IEvent<void>;
+  /** Orca: fires with whether the input is a mouse report that keeps the selection. */
+  readonly onUserInput: IEvent<boolean>;
   readonly onBinary: IEvent<string>;
   readonly onRequestScrollToBottom: IEvent<void>;
 
@@ -85,8 +86,9 @@ export interface ICoreService {
    * resulting from parsing incoming data). When true this will also:
    * - Scroll to the bottom of the buffer if option scrollOnUserInput is true.
    * - Fire the `onUserInput` event (so selection can be cleared).
+   * @param isMouseReport Orca: whether the data is a mouse report that keeps the selection.
    */
-  triggerDataEvent(data: string, wasUserInput?: boolean): void;
+  triggerDataEvent(data: string, wasUserInput?: boolean, isMouseReport?: boolean): void;
 
   /**
    * Triggers the onBinary event in the public API.
@@ -352,6 +354,8 @@ export interface IUnicodeService {
   activeVersion: string;
   /** Event triggered when the active version changes. */
   readonly onChange: IEvent<string>;
+  /** Orca: whether printable ASCII is always one plain column, so runs of it can skip `charProperties`. */
+  readonly hasPlainAscii: boolean;
 
   /**
    * Unicode version dependent
