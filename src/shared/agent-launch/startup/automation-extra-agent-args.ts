@@ -39,6 +39,7 @@ type ExtraAgentArgOption = {
 
 const MODEL_OPTION = { kind: 'model', aliases: ['--model'] } as const
 const MODEL_OR_M_OPTION = { kind: 'model', aliases: ['-m', '--model'] } as const
+const EFFORT_OPTION = { kind: 'effort', aliases: ['--effort'] } as const
 
 // Allowlist paired-client extras so they cannot alter permissions or Orca-owned prompt/resume/cwd/print/config/MCP flags.
 const EXTRA_AGENT_ARG_OPTIONS: Partial<Record<TuiAgent, readonly ExtraAgentArgOption[]>> = {
@@ -46,23 +47,20 @@ const EXTRA_AGENT_ARG_OPTIONS: Partial<Record<TuiAgent, readonly ExtraAgentArgOp
     { kind: 'model', aliases: ANTIGRAVITY_MODEL_FLAGS },
     { kind: 'effort', aliases: ANTIGRAVITY_EFFORT_FLAGS }
   ],
-  claude: [
-    MODEL_OPTION,
-    { kind: 'effort', aliases: ['--effort'] },
-    { kind: 'repeatable', aliases: ['--add-dir'] }
-  ],
+  claude: [MODEL_OPTION, EFFORT_OPTION, { kind: 'repeatable', aliases: ['--add-dir'] }],
   codex: [
     MODEL_OR_M_OPTION,
     { kind: 'effort', aliases: ['-c', '--config'], valuePrefix: 'model_reasoning_effort=' }
   ],
-  codebuddy: [MODEL_OPTION, { kind: 'effort', aliases: ['--effort'] }],
+  codebuddy: [MODEL_OPTION, EFFORT_OPTION],
   copilot: [
     MODEL_OPTION,
     { kind: 'effort', aliases: ['--reasoning-effort'], values: COPILOT_EFFORT_LEVELS },
     { kind: 'repeatable', aliases: ['--context'], values: ['default', 'long_context'] }
   ],
-  // Cursor composes effort into the model id, so only the model is a flag.
+  // Cursor and Devin compose effort into the model id, so only the model is a CLI flag.
   cursor: [MODEL_OR_M_OPTION],
+  devin: [MODEL_OPTION],
   grok: [MODEL_OR_M_OPTION, { kind: 'effort', aliases: ['--effort', '--reasoning-effort'] }],
   omp: [MODEL_OPTION],
   pi: [

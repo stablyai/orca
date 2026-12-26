@@ -23,6 +23,7 @@ import {
   modelConfirmationRejected,
   withRequiredAcpModel
 } from './acp-model-confirmation'
+import { refusedEffortRefusal, refusedEffortRollback } from './acp-refused-effort-rollback'
 export { acpTurnModelGuard, assertAcpConfirmedModel } from './acp-model-confirmation'
 import {
   acpAuthenticationRequired,
@@ -64,7 +65,9 @@ export async function applyAcpMessageOptions(
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>,
   /** Recycles the child once when a degraded process rejects a model as unknown. */
-  staleModel?: AcpStaleModelRecycle
+  staleModel?: AcpStaleModelRecycle,
+  /** Closes the session when restoring a refused effort's previous options fails. */
+  retireOnRollbackFailure?: (error: Error) => void
 ): Promise<boolean> {
   return (
     await prepareAcpMessageOptions(
@@ -74,7 +77,9 @@ export async function applyAcpMessageOptions(
       isCurrent,
       signal,
       modelCommand,
-      staleModel
+      staleModel,
+      false,
+      retireOnRollbackFailure
     )
   ).applied
 }
@@ -93,7 +98,9 @@ export async function prepareAcpMessageOptions(
   /** Recycles the child once when a degraded process rejects a model as unknown. */
   staleModel?: AcpStaleModelRecycle,
   /** Nobody picked options for a chat app's message, so an effort the model lacks is left out. */
-  leavesOutRefusedEffort = false
+  leavesOutRefusedEffort = false,
+  /** Closes the session when restoring a refused effort's previous options fails. */
+  retireOnRollbackFailure?: (error: Error) => void
 ): Promise<{ applied: boolean; confirmedModel?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
@@ -103,6 +110,13 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   const options = withListedModel(session, requested)
+  const rollback = refusedEffortRollback(
+    session,
+    options.effort,
+    setOption,
+    confirmsListedEffortAtSend(session.spec.agent),
+    retireOnRollbackFailure
+  )
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
@@ -115,11 +129,7 @@ export async function prepareAcpMessageOptions(
       if (leavesOutRefusedEffort) {
         continue
       }
-      const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
-      throw withProviderDiagnostic(
-        new AgentSessionOptionRejectedError(detail),
-        providerDiagnostic(detail, 'person')
-      )
+      throw refusedEffortRefusal(value, await rollback?.())
     }
     if (
       value === undefined ||
