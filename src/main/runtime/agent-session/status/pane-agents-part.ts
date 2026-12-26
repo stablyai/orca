@@ -281,8 +281,10 @@ export class PaneAgentsPart implements PaneAgents {
     return this.freshHookStatuses.ofHandle(handle, ptyId)
   }
 
-  getFreshExplicitAgentStatusForPty(handle: string, ptyId: string): FreshHookStatus {
-    return this.freshHookStatuses.ofCurrentProcess(handle, ptyId)
+  getFreshExplicitAgentStatusForPty(
+    ...args: Parameters<FreshHookStatuses['ofCurrentProcess']>
+  ): FreshHookStatus {
+    return this.freshHookStatuses.ofCurrentProcess(...args)
   }
 
   hookReportsTurns(ptyId: string): boolean {
