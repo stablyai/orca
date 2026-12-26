@@ -6,12 +6,17 @@
 import { IUnicodeService, IUnicodeVersionProvider, UnicodeCharProperties, UnicodeCharWidth } from './Services';
 import { Emitter } from '../Event';
 
+/** Orca: one column, joins nothing, no state for the next character. */
+export const PLAIN_ASCII_PROPERTIES: UnicodeCharProperties = 1 << 1;
+
 export class UnicodeService implements IUnicodeService {
   public serviceBrand: any;
 
   private _providers: {[key: string]: IUnicodeVersionProvider} = Object.create(null);
   private _active: string = '';
   private _activeProvider!: IUnicodeVersionProvider;
+
+  public hasPlainAscii: boolean = false;
 
   private readonly _onChange = new Emitter<string>();
   public readonly onChange = this._onChange.event;
@@ -47,6 +52,14 @@ export class UnicodeService implements IUnicodeService {
     }
     this._active = version;
     this._activeProvider = this._providers[version];
+    this.hasPlainAscii = true;
+    for (let code = 0x20; code <= 0x7E; code++) {
+      if (this.charProperties(code, 0) !== PLAIN_ASCII_PROPERTIES
+          || this.charProperties(code, PLAIN_ASCII_PROPERTIES) !== PLAIN_ASCII_PROPERTIES) {
+        this.hasPlainAscii = false;
+        break;
+      }
+    }
     this._onChange.fire(version);
   }
 

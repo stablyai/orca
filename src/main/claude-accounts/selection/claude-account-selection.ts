@@ -115,7 +115,7 @@ export class ClaudeAccountSelection {
     return {
       accounts,
       activeAccountId: selection.host,
-      activeAccountIdsByRuntime: selection,
+      activeAccountIdsByRuntime: { host: selection.host, wsl: selection.wsl },
       ...(accounts.length && { systemDefaultHome: router.systemDefaultHome() }),
       ...(login && { systemDefaultEmail: login.email }),
       ...(login?.organizationUuid && { systemDefaultOrganizationUuid: login.organizationUuid }),
@@ -247,7 +247,8 @@ export class ClaudeAccountSelection {
     const nextSelection = setSelectedClaudeAccountIdForTarget(
       normalizeClaudeRuntimeSelection(previous),
       accountId,
-      effectiveTarget
+      effectiveTarget,
+      beforeCommit ? 'automatic' : 'person'
     )
     await this.applySelection(previous, effectiveTarget, {
       activeClaudeManagedAccountId:

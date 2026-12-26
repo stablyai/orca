@@ -337,7 +337,7 @@ async function setup(o: {
     hostLaunchHome: hostHome,
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
-    readCooldowns: (p) => settings.accountCooldowns?.[p],
+    readCooldowns: () => settings.accountCooldowns?.[provider],
     now
   })
   return {
