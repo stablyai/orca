@@ -1,4 +1,5 @@
 import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
+import type { AppUpdateOutcomeReason } from '../../../shared/telemetry/schemas/telemetry-updater-event-schemas'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
@@ -24,8 +25,8 @@ export type HostPinnedTargetResult =
   | { kind: 'ready'; tag: string; includePrerelease: boolean; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-available'; delayedUpdate: DelayedUpdate | null }
   | { kind: 'invalid-tag'; tag: string }
-  | { kind: 'not-ready'; channel: UpdateCheckVariant }
-  | { kind: 'unavailable' }
+  | { kind: 'not-ready'; channel: UpdateCheckVariant; cause?: AppUpdateOutcomeReason }
+  | { kind: 'unavailable'; cause?: AppUpdateOutcomeReason }
   | { kind: 'daemon-protocol-held'; tag: string }
 
 export { validatePinnedInstallPolicy } from './updater-release-policy'
@@ -200,11 +201,12 @@ export async function resolveHostPinnedRemoteTarget(options: {
   if (manifest.readiness === 'not-ready') {
     return {
       kind: 'not-ready',
-      channel: isPerf ? 'perf' : isPrerelease ? 'prerelease' : 'default'
+      channel: isPerf ? 'perf' : isPrerelease ? 'prerelease' : 'default',
+      ...(manifest.cause ? { cause: manifest.cause } : {})
     }
   }
   if (manifest.readiness === 'unavailable') {
-    return { kind: 'unavailable' }
+    return { kind: 'unavailable', ...(manifest.cause ? { cause: manifest.cause } : {}) }
   }
   if (
     isHeldForDaemonProtocol(

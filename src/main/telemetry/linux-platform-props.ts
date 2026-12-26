@@ -1,6 +1,6 @@
 import { open } from 'node:fs/promises'
 import {
-  LINUX_DISTRO_IDS,
+  LINUX_DIRECT_DISTRO_IDS,
   type LinuxDistroId,
   type LinuxPackageTypeTelemetry
 } from '../../shared/telemetry/schemas/telemetry-app-event-schemas'
@@ -10,148 +10,84 @@ import {
 } from '../updater/linux-package/linux-update-package-type'
 
 const OS_RELEASE_MAX_BYTES = 16 * 1024
-const DEFAULT_OS_RELEASE_PATHS = ['/etc/os-release', '/usr/lib/os-release'] as const
-const SYNTHETIC_DISTRO_IDS = new Set<LinuxDistroId>([
-  'other_debian',
-  'other_rhel',
-  'other_suse',
-  'other_arch',
-  'unlisted',
-  'unreadable'
-])
-const DIRECT_LINUX_DISTRO_IDS = new Set<string>(
-  LINUX_DISTRO_IDS.filter((id) => !SYNTHETIC_DISTRO_IDS.has(id))
-)
-
+const DIRECT_IDS = new Map<string, LinuxDistroId>(LINUX_DIRECT_DISTRO_IDS.map((id) => [id, id]))
+const FAMILIES: readonly [RegExp, LinuxDistroId][] = [
+  [/^(?:debian|ubuntu)$/, 'other_debian'],
+  [/^(?:rhel|fedora|centos)$/, 'other_rhel'],
+  [/^(?:suse|opensuse|sles|sled)$/, 'other_suse'],
+  [/^(?:arch|archlinux)$/, 'other_arch']
+]
 export type LinuxAppOpenedProps = {
   linux_package_type: LinuxPackageTypeTelemetry
   linux_distro_id: LinuxDistroId
   linux_repo_configured?: boolean
 }
-
 let memoizedRead: Promise<LinuxAppOpenedProps> | undefined
 
-export const mapLinuxPackageTypeTelemetry = (
-  packageType: LinuxPackageType
-): LinuxPackageTypeTelemetry => (packageType === 'non-root' ? 'appimage' : packageType)
+export const mapLinuxPackageTypeTelemetry = (t: LinuxPackageType): LinuxPackageTypeTelemetry =>
+  t === 'non-root' ? 'appimage' : t
 
-function unquoteOsReleaseValue(raw: string): string {
-  const s = raw.trim()
-  if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
-    return s.slice(1, -1).replace(/\\(["\\$`])/g, '$1')
-  }
-  return s.length >= 2 && s.startsWith("'") && s.endsWith("'") ? s.slice(1, -1) : s
-}
-
-/** Parses /etc/os-release text without ever executing it, mapping ID and ID_LIKE to the closed allowlist. */
+/** Parses /etc/os-release text without executing it, mapping ID and ID_LIKE to the closed allowlist. */
 export function parseLinuxOsRelease(raw: string): LinuxDistroId {
-  let id = ''
-  let idLike = ''
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#')) {
+  const f: Record<string, string> = {}
+  for (const [, k, v] of raw.matchAll(/^[ \t]*(ID|ID_LIKE)[ \t]*=[ \t]*(.+?)[ \t]*$/gm)) {
+    f[k] = v
+      .replace(/^"(.*)"$|^'(.*)'$/, (_, d?: string, s?: string) =>
+        d !== undefined ? d.replace(/\\(["\\$`])/g, '$1') : (s ?? '')
+      )
+      .toLowerCase()
+  }
+  return (
+    DIRECT_IDS.get(f.ID ?? '') ??
+    (f.ID_LIKE ?? '')
+      .split(/\s+/)
+      .map((t) => FAMILIES.find(([re]) => re.test(t))?.[1])
+      .find(Boolean) ??
+    'unlisted'
+  )
+}
+
+export async function readLinuxDistroId(
+  paths: readonly string[] = ['/etc/os-release', '/usr/lib/os-release']
+): Promise<LinuxDistroId> {
+  for (const p of paths) {
+    const h = await open(p, 'r').catch(() => null)
+    if (!h) {
       continue
     }
-    const eq = trimmed.indexOf('=')
-    if (eq <= 0) {
-      continue
-    }
-    const key = trimmed.slice(0, eq).trim()
-    if (key === 'ID') {
-      id = unquoteOsReleaseValue(trimmed.slice(eq + 1))
-        .trim()
-        .toLowerCase()
-    } else if (key === 'ID_LIKE') {
-      idLike = unquoteOsReleaseValue(trimmed.slice(eq + 1))
-        .trim()
-        .toLowerCase()
+    try {
+      const buf = Buffer.allocUnsafe(OS_RELEASE_MAX_BYTES)
+      const { bytesRead } = await h.read(buf, 0, OS_RELEASE_MAX_BYTES, 0)
+      return parseLinuxOsRelease(buf.subarray(0, bytesRead).toString('utf8'))
+    } catch {
+      // Try next os-release path.
+    } finally {
+      await h.close().catch(() => undefined)
     }
   }
-  if (DIRECT_LINUX_DISTRO_IDS.has(id)) {
-    return id as LinuxDistroId
-  }
-  const tokens = idLike.split(/\s+/)
-  if (tokens.some((t) => t === 'debian' || t === 'ubuntu')) {
-    return 'other_debian'
-  }
-  if (tokens.some((t) => t === 'rhel' || t === 'fedora' || t === 'centos')) {
-    return 'other_rhel'
-  }
-  if (tokens.some((t) => t === 'suse' || t === 'opensuse' || t === 'sles' || t === 'sled')) {
-    return 'other_suse'
-  }
-  return tokens.some((t) => t === 'arch' || t === 'archlinux') ? 'other_arch' : 'unlisted'
+  return 'unreadable'
 }
 
-async function readBoundedTextFile(filePath: string): Promise<string | null> {
-  let handle: Awaited<ReturnType<typeof open>> | null = null
-  try {
-    handle = await open(filePath, 'r')
-    const buffer = Buffer.allocUnsafe(OS_RELEASE_MAX_BYTES)
-    const { bytesRead } = await handle.read(buffer, 0, OS_RELEASE_MAX_BYTES, 0)
-    return buffer.subarray(0, bytesRead).toString('utf8')
-  } catch {
-    return null
-  } finally {
-    await handle?.close().catch(() => undefined)
-  }
-}
+export const readLinuxAppOpenedProps = (): Promise<LinuxAppOpenedProps | undefined> =>
+  process.platform !== 'linux'
+    ? Promise.resolve(undefined)
+    : (memoizedRead ??= Promise.all([readLinuxPackageType(), readLinuxDistroId()]).then(
+        ([raw, linux_distro_id]) => {
+          const linux_package_type = mapLinuxPackageTypeTelemetry(raw)
+          return {
+            linux_package_type,
+            linux_distro_id,
+            ...(linux_package_type === 'deb' || linux_package_type === 'rpm'
+              ? { linux_repo_configured: false }
+              : {})
+          }
+        }
+      ))
 
-async function computeLinuxAppOpenedProps(options?: {
-  osReleasePaths?: readonly string[]
-  packageType?: LinuxPackageType
-}): Promise<LinuxAppOpenedProps> {
-  const paths = options?.osReleasePaths ?? DEFAULT_OS_RELEASE_PATHS
-  const readDistro = async (): Promise<LinuxDistroId> => {
-    for (const candidate of paths) {
-      const content = await readBoundedTextFile(candidate)
-      if (content !== null) {
-        return parseLinuxOsRelease(content)
-      }
-    }
-    return 'unreadable'
-  }
-  const [rawPackageType, linux_distro_id] = await Promise.all([
-    options?.packageType !== undefined
-      ? Promise.resolve(options.packageType)
-      : readLinuxPackageType(),
-    readDistro()
-  ])
-  const linux_package_type = mapLinuxPackageTypeTelemetry(rawPackageType)
-  return {
-    linux_package_type,
-    linux_distro_id,
-    // Wired to live APT/RPM repo detection in a follow-up PR.
-    ...(linux_package_type === 'deb' || linux_package_type === 'rpm'
-      ? { linux_repo_configured: false }
-      : {})
-  }
-}
-
-/** Memoised async read of Linux package format and distro identity for app_opened. */
-export function readLinuxAppOpenedProps(options?: {
-  platform?: NodeJS.Platform
-  osReleasePaths?: readonly string[]
-  packageType?: LinuxPackageType
-}): Promise<LinuxAppOpenedProps | undefined> {
-  if ((options?.platform ?? process.platform) !== 'linux') {
-    return Promise.resolve(undefined)
-  }
-  if (options && ('osReleasePaths' in options || 'packageType' in options)) {
-    return computeLinuxAppOpenedProps(options)
-  }
-  memoizedRead ??= computeLinuxAppOpenedProps()
-  return memoizedRead
-}
-
-/** Strips renderer-supplied Linux platform properties off Linux so callers cannot spoof them. */
-export function stripNonLinuxAppOpenedProps(
+export const stripNonLinuxAppOpenedProps = (
   props: Readonly<Record<string, unknown>>,
   platform: NodeJS.Platform = process.platform
-): Record<string, unknown> {
-  if (platform === 'linux') {
-    return { ...props }
-  }
+): Record<string, unknown> => {
   const { linux_package_type: _p, linux_distro_id: _d, linux_repo_configured: _r, ...rest } = props
-  return rest
+  return platform === 'linux' ? { ...props } : rest
 }

@@ -61,16 +61,23 @@ export class LinuxPackageRecoveryActions {
       : null
   }
 
+  private trackRecovery(
+    outcome: 'manual_handoff' | 'recovery_unavailable',
+    reason: Parameters<typeof trackUpdaterOutcome>[0]['reason'],
+    recovery: LinuxPackageInstallRecovery
+  ): void {
+    trackUpdaterOutcome({ outcome, reason, packageType: recovery.packageType, userInitiated: true })
+  }
+
   private recordLinuxPackageRecoveryUnavailable(
     recovery: LinuxPackageInstallRecovery,
     reason: LinuxPackageRecoveryUnavailableReason
   ): void {
-    trackUpdaterOutcome({
-      outcome: 'recovery_unavailable',
-      reason: mapLinuxPackageRecoveryUnavailableReason(reason),
-      packageType: recovery.packageType,
-      userInitiated: true
-    })
+    this.trackRecovery(
+      'recovery_unavailable',
+      mapLinuxPackageRecoveryUnavailableReason(reason),
+      recovery
+    )
     recordUpdaterLifecycle(
       'linux_package_recovery_unavailable',
       { reason, packageType: recovery.packageType, version: recovery.version },
@@ -139,12 +146,7 @@ export class LinuxPackageRecoveryActions {
       this.failLinuxPackageRecovery(recovery, artifact, result.reason)
     }
     this.assertCurrentLinuxPackageRecovery(recovery, artifact)
-    trackUpdaterOutcome({
-      outcome: 'manual_handoff',
-      reason: 'copy_command',
-      packageType: recovery.packageType,
-      userInitiated: true
-    })
+    this.trackRecovery('manual_handoff', 'copy_command', recovery)
     return { ok: true, command: result.command, packageFileName: result.packageFileName }
   }
 
@@ -167,12 +169,7 @@ export class LinuxPackageRecoveryActions {
     // The installed app host owns this path, independent of workspace SSH/WSL hosts.
     try {
       shell.showItemInFolder(result.path)
-      trackUpdaterOutcome({
-        outcome: 'manual_handoff',
-        reason: 'show_package',
-        packageType: recovery.packageType,
-        userInitiated: true
-      })
+      this.trackRecovery('manual_handoff', 'show_package', recovery)
     } catch {
       this.failLinuxPackageRecovery(recovery, artifact, 'read-failed')
     }

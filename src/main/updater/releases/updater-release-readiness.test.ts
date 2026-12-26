@@ -14,6 +14,10 @@ vi.mock('electron', () => ({
   app: appState,
   net: { request: netRequestMock }
 }))
+vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+  hasAppEnvironment: () => true,
+  getAppEnvironment: () => ({ isPackaged: () => appState.isPackaged })
+}))
 vi.mock('../../network/http-client', () => ({
   getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
 }))
@@ -85,9 +89,13 @@ afterEach(() => {
 })
 
 describe('updater-release-readiness', () => {
-  it.each(['linux', 'darwin', 'win32'] as const)(
-    'uses redirect: manual for GitHub release assets on %s and accepts expected storage redirects and direct 200',
-    async (platform) => {
+  it.each([
+    { platform: 'linux' as const, host: 'release-assets.githubusercontent.com' },
+    { platform: 'darwin' as const, host: 'objects.githubusercontent.com' },
+    { platform: 'win32' as const, host: 'release-assets.githubusercontent.com' }
+  ])(
+    'uses redirect: manual for GitHub release assets on $platform and accepts $host and direct 200',
+    async ({ platform, host }) => {
       setPlatform(platform, 'x64')
       if (platform === 'linux') {
         setResourcesPath(makeTempResourcesDir('AppImage'))
@@ -101,12 +109,7 @@ describe('updater-release-readiness', () => {
       mainHttpFetchMock.mockResolvedValue(new Response(makeManifest([asset]), { status: 200 }))
 
       const redirectCalls = mockHeadRequests((_opts, req) => {
-        req.emit(
-          'redirect',
-          302,
-          'GET',
-          'https://release-assets.githubusercontent.com/github-production-release-asset/asset'
-        )
+        req.emit('redirect', 302, 'GET', `https://${host}/github-production-release-asset/asset`)
       })
       const { getPlatformManifestStatus } = await import('./updater-release-readiness')
 
@@ -134,23 +137,62 @@ describe('updater-release-readiness', () => {
   )
 
   it.each([
+    'https://raw.githubusercontent.com/org/project/main/readme',
+    `${RELEASES}/download/v1.4.322/orca-linux.AppImage`,
+    `${RELEASES}/download/v1.4.321/other.AppImage`,
     'https://github.com/login?return_to=%2Fstablyai%2Forca',
     'https://sso.corp.example.com/auth',
-    'http://objects.githubusercontent.com/insecure'
-  ])('rejects unrelated or insecure redirect target %s as unavailable', async (badRedirect) => {
-    setPlatform('linux', 'x64')
-    setResourcesPath(makeTempResourcesDir('AppImage'))
-    mainHttpFetchMock.mockResolvedValue(
-      new Response(makeManifest(['orca-linux.AppImage']), { status: 200 })
-    )
-    mockHeadRequests((_opts, req) => {
-      req.emit('redirect', 302, 'GET', badRedirect)
+    'http://objects.githubusercontent.com/insecure',
+    'https://objects.githubusercontent.com:8443/asset',
+    'https://user:pass@objects.githubusercontent.com/asset'
+  ])(
+    'rejects unrelated, looping, or non-storage redirect %s as unavailable',
+    async (badRedirect) => {
+      setPlatform('linux', 'x64')
+      setResourcesPath(makeTempResourcesDir('AppImage'))
+      mainHttpFetchMock.mockResolvedValue(
+        new Response(makeManifest(['orca-linux.AppImage']), { status: 200 })
+      )
+      mockHeadRequests((_opts, req) => {
+        req.emit('redirect', 302, 'GET', badRedirect)
+      })
+
+      const { getPlatformManifestStatus } = await import('./updater-release-readiness')
+      await expect(getPlatformManifestStatus('v1.4.322')).resolves.toEqual({
+        readiness: 'unavailable',
+        daemonProtocolVersion: null,
+        cause: 'release_unavailable'
+      })
+    }
+  )
+
+  it('distinguishes malformed YAML, 404, 407 proxy auth, and HEAD timeouts', async () => {
+    setPlatform('darwin', 'arm64')
+    const { getPlatformManifestStatus } = await import('./updater-release-readiness')
+
+    mainHttpFetchMock.mockResolvedValue(new Response('version: [unclosed', { status: 200 }))
+    await expect(getPlatformManifestStatus('v1.4.326')).resolves.toEqual({
+      readiness: 'not-ready',
+      daemonProtocolVersion: null,
+      cause: 'manifest_invalid'
     })
 
-    const { getPlatformManifestStatus } = await import('./updater-release-readiness')
-    await expect(getPlatformManifestStatus('v1.4.322')).resolves.toEqual({
-      readiness: 'unavailable',
+    mainHttpFetchMock.mockResolvedValue(new Response('', { status: 404 }))
+    await expect(getPlatformManifestStatus('v1.4.327')).resolves.toEqual({
+      readiness: 'not-ready',
       daemonProtocolVersion: null
+    })
+
+    mainHttpFetchMock.mockResolvedValue(
+      new Response(makeManifest(['orca-mac.zip']), { status: 200 })
+    )
+    mockHeadRequests((_opts, req) => {
+      req.emit('response', { statusCode: 407 })
+    })
+    await expect(getPlatformManifestStatus('v1.4.328')).resolves.toEqual({
+      readiness: 'unavailable',
+      daemonProtocolVersion: null,
+      cause: 'proxy_auth'
     })
   })
 
@@ -175,6 +217,31 @@ describe('updater-release-readiness', () => {
       readiness: 'unavailable',
       daemonProtocolVersion: null
     })
+  })
+
+  it('normalizes query parameters once for Linux filtering and HEAD URL construction', async () => {
+    setPlatform('linux', 'x64')
+    setResourcesPath(makeTempResourcesDir('deb'))
+    mainHttpFetchMock.mockResolvedValue(
+      new Response(makeManifest(['orca-linux.AppImage', 'orca-ide_1.4.320_amd64.deb?x=1']), {
+        status: 200
+      })
+    )
+    const calls = mockHeadRequests((_opts, req) => {
+      req.emit('redirect', 302, 'GET', 'https://objects.githubusercontent.com/asset')
+    })
+
+    const { getPlatformManifestStatus } = await import('./updater-release-readiness')
+    await expect(getPlatformManifestStatus('v1.4.329')).resolves.toEqual({
+      readiness: 'ready',
+      daemonProtocolVersion: null
+    })
+    expect(calls).toEqual([
+      {
+        url: `${RELEASES}/download/v1.4.329/orca-ide_1.4.320_amd64.deb`,
+        redirect: 'manual'
+      }
+    ])
   })
 
   it.each([
@@ -230,5 +297,20 @@ describe('updater-release-readiness', () => {
       `${RELEASES}/download/v1.4.325/orca-linux.AppImage`,
       `${RELEASES}/download/v1.4.325/orca-installer.bin`
     ])
+  })
+
+  it('retains the first settled marker decision when sync and async reads overlap', async () => {
+    setPlatform('linux', 'x64')
+    const dir = makeTempResourcesDir('deb')
+    setResourcesPath(dir)
+    const mod = await import('../linux-package/linux-update-package-type')
+
+    const asyncRead = mod.readLinuxPackageType()
+    const syncRead = mod.getLinuxPackageType()
+    // Overwrite the file on disk while the async read is settling; cached value must not flip.
+    writeFileSync(join(dir, 'package-type'), 'rpm', 'utf8')
+    expect(syncRead).toBe('deb')
+    await expect(asyncRead).resolves.toBe('deb')
+    expect(mod.getCachedLinuxPackageType()).toBe('deb')
   })
 })

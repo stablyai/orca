@@ -14,11 +14,11 @@ const MAX_REDIRECT_HOPS = 10
 const FETCH_TIMEOUT_MS = 60_000
 
 const SAFE_TAG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
-const GITHUB_RELEASE_HOSTS = new Set([
-  'github.com',
+export const GITHUB_RELEASE_STORAGE_HOSTS = new Set([
   'release-assets.githubusercontent.com',
   'objects.githubusercontent.com'
 ])
+const GITHUB_RELEASE_HOSTS = new Set(['github.com', ...GITHUB_RELEASE_STORAGE_HOSTS])
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]'])
 
 export type LinuxServerArch = 'x64' | 'arm64'

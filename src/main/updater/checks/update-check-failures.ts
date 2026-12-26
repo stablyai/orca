@@ -61,7 +61,14 @@ export class UpdateCheckFailures {
       status.sendLocalBuildError(message, userInitiated)
       return
     }
+    const trackCheckFailed = (): void =>
+      trackUpdaterOutcome({
+        outcome: 'check_failed',
+        reason: classifyUpdaterCheckFailure(message, sourceError),
+        userInitiated: Boolean(userInitiated)
+      })
     if (feed.isPinnedBuild) {
+      trackCheckFailed()
       // Restore the release feed before reporting a failed pinned jump or it blocks all future background checks.
       available.clear()
       feed.restoreRelease()
@@ -80,15 +87,8 @@ export class UpdateCheckFailures {
     }
 
     const handleFailure = async (): Promise<void> => {
+      trackCheckFailed()
       if (isBenignCheckFailure(message) || isRetryableReleaseFeedPreflightFailure(sourceError)) {
-        const codedKey = isStableReleaseNotReadyFailure(sourceError)
-          ? 'releaseNotReady'
-          : 'updateServerUnreachable'
-        trackUpdaterOutcome({
-          outcome: 'check_failed',
-          reason: classifyUpdaterCheckFailure({ message, sourceError }),
-          userInitiated: Boolean(userInitiated)
-        })
         // Transient feed failures need retries; persisting their timestamp would suppress the next startup check.
         console.warn('[updater] benign check failure:', message)
         available.clear()
@@ -97,7 +97,11 @@ export class UpdateCheckFailures {
           // User clicks need visible feedback distinguishing incomplete releases from transport failure.
           status.sendSettledCheck({
             state: 'error',
-            ...updaterCodedMessage(codedKey),
+            ...updaterCodedMessage(
+              isStableReleaseNotReadyFailure(sourceError)
+                ? 'releaseNotReady'
+                : 'updateServerUnreachable'
+            ),
             userInitiated: true
           })
         } else {
@@ -109,11 +113,6 @@ export class UpdateCheckFailures {
         }
         return
       }
-      trackUpdaterOutcome({
-        outcome: 'check_failed',
-        reason: classifyUpdaterCheckFailure({ message, sourceError }),
-        userInitiated: Boolean(userInitiated)
-      })
       available.clear()
       settings.saveLastCheckAt()
       if (!userInitiated) {

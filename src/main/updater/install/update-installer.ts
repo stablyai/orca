@@ -1,6 +1,5 @@
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import { runWithLaunchPath } from '../../startup/shell-environment/hydrate-shell-path'
-import { trackInstallOutcome } from '../../telemetry/updater-telemetry'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import {
@@ -34,8 +33,6 @@ import type { RequiredTeamRestart } from './required-team-restart'
 
 /** Runs one admitted restart into the native installer, and rolls it back if that fails. */
 export class UpdateInstaller {
-  private lastTrigger: UpdateInstallTrigger = 'manual'
-
   constructor(
     private readonly updater: {
       settings: UpdaterSettings
@@ -66,9 +63,7 @@ export class UpdateInstaller {
     }
 
     handoff.clearRequestTimer()
-    this.lastTrigger = trigger
-    const fail = (opts: Parameters<typeof trackInstallOutcome>[2]): void =>
-      trackInstallOutcome('install_failed', trigger, opts)
+    requiredRestart.beginInstallAttempt(trigger)
 
     const pendingVersion = status.pendingInstallVersion()
     const canProceed = (): boolean => {
@@ -79,8 +74,7 @@ export class UpdateInstaller {
       }
       return preparation.canProceed(pendingVersion, trigger)
     }
-    if (preparation.deferUnsupervisedServe('install', pendingVersion)) {
-      fail({ reason: 'serve_not_supervised' })
+    if (preparation.deferUnsupervisedServe('install', pendingVersion, trigger)) {
       return
     }
     const linuxPackageType = getLinuxPackageType()
@@ -94,7 +88,6 @@ export class UpdateInstaller {
       return
     }
     if (linuxPackageType === 'unusable') {
-      fail({ reason: 'marker_unusable' })
       recordUpdaterLifecycle(
         'linux_package_marker_unusable',
         { version: pendingVersion || null },
@@ -122,7 +115,6 @@ export class UpdateInstaller {
         { force: true }
       )
       if (!(await preflightMacInstall(this.updater, pendingVersion))) {
-        fail({ status: status.current })
         return
       }
       markMacQuitAndInstallInFlight()
@@ -142,7 +134,6 @@ export class UpdateInstaller {
         preparingProfile = false
         span.addEvent('pre_quit_cleanup_done')
         if (trigger !== 'manual' && !(await preparation.prepareRenderer(pendingVersion))) {
-          fail({ reason: 'checkpoint_failed' })
           return
         }
         if (!canProceed()) {
@@ -170,10 +161,13 @@ export class UpdateInstaller {
           recordUpdaterLifecycle(
             'headless_serve_handoff_failed',
             { version: pendingVersion || null },
-            { level: 'warn', message: 'Could not persist supervised serve update handoff' }
+            {
+              level: 'warn',
+              message: 'Could not persist supervised serve update handoff'
+            }
           )
           status.sendError(updaterCodedMessage('serveRestartPrepareFailed'), true)
-          fail({ reason: 'serve_handoff_failed' })
+          requiredRestart.settleInstallOutcome('install_failed', { reason: 'serve_handoff_failed' })
           handoff.reset()
           // Mark the span failed; returning alone would trace an aborted handoff as success.
           span.fail('Could not persist the supervised serve update handoff')
@@ -205,25 +199,27 @@ export class UpdateInstaller {
         if (quitTimeInstall.isMacStagingDeferred() && !isMacInstallerReady()) {
           // MacUpdater's retained completion listener can install late; report timeout without abandoning the live handoff.
           handoff.awaitMacStaging(() => {
-            fail({ reason: 'staging_timeout' })
             recordUpdaterLifecycle(
               'macos_deferred_staging_slow',
               { timeoutMs: MAC_DEFERRED_STAGING_TIMEOUT_MS },
               { level: 'warn', message: 'Squirrel has not staged the supervised serve update' }
             )
-            requiredRestart.sendInstallFailure({
-              state: 'error',
-              message:
-                'macOS has not finished preparing the update. Orca keeps serving and installs it once ready; restart the Orca service if it never does.',
-              ...(pendingVersion ? { version: pendingVersion } : {}),
-              retryable: false
-            })
+            requiredRestart.sendInstallFailure(
+              {
+                state: 'error',
+                message:
+                  'macOS has not finished preparing the update. Orca keeps serving and installs it once ready; restart the Orca service if it never does.',
+                ...(pendingVersion ? { version: pendingVersion } : {}),
+                retryable: false
+              },
+              false
+            )
           })
           span.addEvent('awaiting_squirrel_staging')
           return
         }
 
-        trackInstallOutcome('install_started', trigger, { packageType: linuxPackageType })
+        requiredRestart.settleInstallOutcome('install_started', { packageType: linuxPackageType })
         const windowCount = installerSessionRelease.releaseSessionsForInstaller()
         span.addEvent('local_pty_kill_all')
         span.addEvent('window_close_listeners_removed', { windowCount })
@@ -245,10 +241,13 @@ export class UpdateInstaller {
       recordUpdaterLifecycle(
         'quit_and_install_failed',
         { errorType: error instanceof Error ? error.name : typeof error },
-        { level: 'warn', message: 'Could not start update install' }
+        {
+          level: 'warn',
+          message: 'Could not start update install'
+        }
       )
-      fail(preparingProfile && pendingVersion ? { reason: 'checkpoint_failed' } : { error })
       if (preparingProfile && pendingVersion) {
+        requiredRestart.settleInstallOutcome('install_failed', { reason: 'checkpoint_failed' })
         requiredRestart.sendInstallFailure({
           state: 'error',
           version: pendingVersion,
@@ -258,6 +257,7 @@ export class UpdateInstaller {
         })
         return
       }
+      requiredRestart.settleInstallOutcome('install_failed', { error })
       requiredRestart.sendInstallFailure({
         state: 'error',
         // A synchronous throw carries the same installer text the 'error' event would have.
@@ -275,14 +275,14 @@ export class UpdateInstaller {
 
   /** Squirrel staged the bundle that quitAndInstall asked for; the installer now owns the swap. */
   commitStagedMacInstall(): void {
-    const { status, handoff } = this.updater
+    const { status, handoff, requiredRestart } = this.updater
     if (!this.isAwaitingMacStaging()) {
       return
     }
     handoff.clearMacStagingTimer()
     // Commit before fallible cleanup inside Squirrel's event so the watchdog and native quit listener still run.
     handoff.commit()
-    trackInstallOutcome('install_started', this.lastTrigger)
+    requiredRestart.settleInstallOutcome('install_started')
     recordUpdaterLifecycle('macos_deferred_staging_committed', {
       version: status.pendingInstallVersion() || null
     })
@@ -319,12 +319,15 @@ export class UpdateInstaller {
     }
     failServeUpdateHandoff('The native updater rejected the install request.')
     handoff.reset()
-    trackInstallOutcome('install_failed', this.lastTrigger, { error })
     recordUpdaterLifecycle(
       'quit_and_install_failed_via_event',
       { errorType: error instanceof Error ? error.name : typeof error },
-      { level: 'warn', message: 'Update install could not start; recovered app state' }
+      {
+        level: 'warn',
+        message: 'Update install could not start; recovered app state'
+      }
     )
+    requiredRestart.settleInstallOutcome('install_failed', { error })
     requiredRestart.sendInstallFailure({ state: 'error', ...getPreCommitInstallFailure(error) })
     return true
   }

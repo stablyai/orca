@@ -2,8 +2,10 @@ import { app } from 'electron'
 import { prestageBunAotRuntimeForUpdate } from '../../runtime/bun-aot-runtime-lifecycle'
 import {
   classifyUpdaterDownloadFailure,
+  trackLinuxPackageDownloadedOutcome,
   trackUpdaterOutcome
 } from '../../telemetry/updater-telemetry'
+import type { AppUpdateOutcomeReason } from '../../../shared/telemetry/schemas/telemetry-updater-event-schemas'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -15,7 +17,10 @@ import type { InstallRequests } from '../install/install-requests'
 import type { MacStagingWatch } from '../install/mac-staging-watch'
 import type { QuitTimeInstall } from '../install/quit-time-install'
 import type { RequiredTeamRestart } from '../install/required-team-restart'
-import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
+import {
+  isExternallyManagedLinuxInstall,
+  type LinuxPackageType
+} from '../linux-package/linux-update-package-type'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
 import type { UpdateFeed } from '../releases/update-feed'
@@ -29,6 +34,8 @@ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
 export class UpdateDownloads {
+  private activeDownload: { user?: boolean; local: boolean } | null = null
+
   constructor(
     private readonly updater: {
       settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
@@ -75,7 +82,7 @@ export class UpdateDownloads {
           : offer
     )
     if (required && offer.state === 'available' && !offer.externallyManaged) {
-      this.download()
+      this.download(false, false)
     } else if (autoDownload) {
       this.downloadOfferAutomatically()
     }
@@ -92,12 +99,20 @@ export class UpdateDownloads {
       handoff,
       installs
     } = this.updater
+    if (download.state === 'error') {
+      trackLinuxPackageDownloadedOutcome(download, status.current, (reason, pkg) =>
+        reason
+          ? this.failActiveDownload(reason, undefined, undefined, pkg)
+          : (this.activeDownload = null)
+      )
+    }
     if (download.state === 'downloading' && teamRules.requires(download.version)) {
       status.send({ ...download, ...teamRules.requiredStatusFields() })
       return
     }
     if (download.state === 'downloaded') {
       macStaging.finish()
+      this.activeDownload = null
       if (teamRules.hold(download.version)) {
         return
       }
@@ -142,7 +157,26 @@ export class UpdateDownloads {
     )
   }
 
-  download(automatic = false): void {
+  failActiveDownload(
+    reason?: AppUpdateOutcomeReason,
+    error?: unknown,
+    message?: string,
+    packageType?: LinuxPackageType
+  ): void {
+    const d = this.activeDownload
+    if (!d || d.local) {
+      return
+    }
+    this.activeDownload = null
+    trackUpdaterOutcome({
+      outcome: 'download_failed',
+      reason: reason ?? classifyUpdaterDownloadFailure(message, error),
+      userInitiated: d.user,
+      packageType
+    })
+  }
+
+  download(automatic = false, userInitiated: boolean | undefined = !automatic): void {
     const {
       feed,
       available,
@@ -179,7 +213,7 @@ export class UpdateDownloads {
       trackUpdaterOutcome({
         outcome: 'download_failed',
         reason: 'externally_managed',
-        userInitiated: !automatic
+        userInitiated
       })
       recordUpdaterLifecycle('linux_package_externally_managed_download_blocked', {
         version
@@ -199,13 +233,14 @@ export class UpdateDownloads {
       trackUpdaterOutcome({
         outcome: 'download_failed',
         reason: 'serve_not_supervised',
-        userInitiated: !automatic
+        userInitiated
       })
       return
     }
     macStaging.finish()
     available.beginDownload(version, automatic)
     const localBuildDownload = feed.source === 'local'
+    this.activeDownload = { user: userInitiated, local: localBuildDownload }
     beginMacUpdateDownload()
     // Acknowledge acceptance before setup delays progress events so the card responds immediately.
     const required = teamRules.requires(version)
@@ -217,6 +252,7 @@ export class UpdateDownloads {
     })
     const startDownload = async (): Promise<void> => {
       if (teamRules.hold(version)) {
+        this.activeDownload = null
         available.endDownload()
         return
       }
@@ -230,11 +266,7 @@ export class UpdateDownloads {
         if (localBuildDownload) {
           status.sendLocalBuildError(message)
         } else {
-          trackUpdaterOutcome({
-            outcome: 'download_failed',
-            reason: classifyUpdaterDownloadFailure({ message, error: err }),
-            userInitiated: !automatic
-          })
+          this.failActiveDownload(undefined, err, message)
           status.sendError(message)
           if (teamRules.requires(version)) {
             schedule.scheduleIn(AUTO_UPDATE_RETRY_INTERVAL_MS)

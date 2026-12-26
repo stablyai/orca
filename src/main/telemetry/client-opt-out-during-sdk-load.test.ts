@@ -89,12 +89,12 @@ it('sends nothing tracked after an opt-out that is still waiting for the SDK to 
   expect(store.getSettings().telemetry?.optedIn).toBe(false)
 
   await setOptIn('settings', true)
+  const { readLinuxAppOpenedProps } = await import('./linux-platform-props')
+  await readLinuxAppOpenedProps()
+  await Promise.resolve()
   expect(isTelemetryEnabled()).toBe(true)
   await shutdownTelemetry()
-  expect(sentEvents).toEqual([
-    'app_opened',
-    'telemetry_opted_out',
-    'app_opened',
-    'telemetry_opted_in'
-  ])
+  expect(sentEvents.slice(0, 2)).toEqual(['app_opened', 'telemetry_opted_out'])
+  expect(new Set(sentEvents.slice(2))).toEqual(new Set(['app_opened', 'telemetry_opted_in']))
+  expect(sentEvents).toHaveLength(4)
 })

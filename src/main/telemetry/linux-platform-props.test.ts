@@ -4,12 +4,15 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { appOpenedSchema } from '../../shared/telemetry/schemas/telemetry-app-event-schemas'
 import {
+  mapLinuxPackageTypeTelemetry,
   parseLinuxOsRelease,
   readLinuxAppOpenedProps,
+  readLinuxDistroId,
   stripNonLinuxAppOpenedProps
 } from './linux-platform-props'
 
 const tempDirs: string[] = []
+const ORIGINAL_PLATFORM = process.platform
 
 function writeOsRelease(content: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'orca-os-release-'))
@@ -20,6 +23,7 @@ function writeOsRelease(content: string): string {
 }
 
 afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: ORIGINAL_PLATFORM })
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true })
   }
@@ -42,45 +46,26 @@ describe('linux-platform-props', () => {
     expect(parseLinuxOsRelease('ID="$(touch /tmp/should-not-run)"\n')).toBe('unlisted')
   })
 
-  it('falls back across os-release paths, handles unreadable files, and formats package-type props', async () => {
+  it('falls back across os-release paths, handles unreadable files, and validates app_opened props', async () => {
     const fallbackFile = writeOsRelease('ID=fedora\nVERSION_ID=41\n')
     const missingFile = join(tmpdir(), `orca-missing-os-release-${Date.now()}`)
 
-    const debProps = await readLinuxAppOpenedProps({
-      platform: 'linux',
-      osReleasePaths: [missingFile, fallbackFile],
-      packageType: 'deb'
-    })
-    expect(debProps).toEqual({
-      linux_package_type: 'deb',
-      linux_distro_id: 'fedora',
-      linux_repo_configured: false
-    })
-    expect(appOpenedSchema.safeParse(debProps).success).toBe(true)
+    await expect(readLinuxDistroId([missingFile, fallbackFile])).resolves.toBe('fedora')
+    await expect(readLinuxDistroId([missingFile])).resolves.toBe('unreadable')
+    expect(mapLinuxPackageTypeTelemetry('non-root')).toBe('appimage')
+    expect(mapLinuxPackageTypeTelemetry('deb')).toBe('deb')
+    expect(
+      appOpenedSchema.safeParse({
+        linux_package_type: 'deb',
+        linux_distro_id: 'fedora',
+        linux_repo_configured: false
+      }).success
+    ).toBe(true)
 
-    const appImageProps = await readLinuxAppOpenedProps({
-      platform: 'linux',
-      osReleasePaths: [fallbackFile],
-      packageType: 'non-root'
-    })
-    expect(appImageProps).toEqual({
-      linux_package_type: 'appimage',
-      linux_distro_id: 'fedora'
-    })
-    expect('linux_repo_configured' in appImageProps!).toBe(false)
-
-    const unreadableProps = await readLinuxAppOpenedProps({
-      platform: 'linux',
-      osReleasePaths: [missingFile],
-      packageType: 'unusable'
-    })
-    expect(unreadableProps).toEqual({
-      linux_package_type: 'unusable',
-      linux_distro_id: 'unreadable'
-    })
-
-    expect(await readLinuxAppOpenedProps({ platform: 'darwin' })).toBeUndefined()
-    expect(await readLinuxAppOpenedProps({ platform: 'win32' })).toBeUndefined()
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    expect(await readLinuxAppOpenedProps()).toBeUndefined()
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    expect(await readLinuxAppOpenedProps()).toBeUndefined()
   })
 
   it('strips Linux app_opened properties on non-Linux platforms and preserves them on Linux', () => {

@@ -300,7 +300,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
       await client.optIn()
     }
     // Settings opt-in also starts an observable session that needs an adoption denominator.
-    await trackAppOpenedOnce()
+    trackAppOpenedOnce()
     track('telemetry_opted_in', { via })
     telemetryAdmissionListeners.notify()
   } else if (client && !isConsentEnvOverridden()) {
@@ -322,15 +322,15 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
     await posthog.optIn()
   }
   // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
-  await trackAppOpenedOnce()
+  trackAppOpenedOnce()
   telemetryAdmissionListeners.notify()
 }
 
-export function trackAppOpenedOnce(): Promise<void> {
+export function trackAppOpenedOnce(): void {
   if (appOpenedTrackedThisSession) {
-    return Promise.resolve()
+    return
   }
-  return withAppOpenedPlatformProps((platformProps) => {
+  withAppOpenedPlatformProps((platformProps) => {
     if (!appOpenedTrackedThisSession) {
       // Repo count zero identifies the pre-repo cohort.
       appOpenedTrackedThisSession = track('app_opened', { ...getCohortAtEmit(), ...platformProps })

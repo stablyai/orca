@@ -4,6 +4,7 @@ import { getPlatformManifestStatus, type PlatformManifestStatus } from './update
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 
+import type { AppUpdateOutcomeReason } from '../../../shared/telemetry/schemas/telemetry-updater-event-schemas'
 import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   applyReleaseDelay,
@@ -68,12 +69,13 @@ type FetchNewerReleaseTagsBaseResult =
       daemonProtocolHeldTag?: string
       hadChannelCandidates?: boolean
     }
-  | { tags: string[]; state: 'not-ready'; lastGoodTag?: string }
+  | { tags: string[]; state: 'not-ready'; lastGoodTag?: string; cause?: AppUpdateOutcomeReason }
   | {
       tags: string[]
       state: 'unavailable'
       unavailableReason: 'feed' | 'manifest'
       codedFailure?: UpdaterCodedMessage
+      cause?: AppUpdateOutcomeReason
     }
 
 export type FetchNewerReleaseTagsResult = FetchNewerReleaseTagsBaseResult & {
@@ -248,7 +250,7 @@ async function resolveNewerReleaseTags(
         manifest.readiness === 'not-ready' &&
         releasedAt !== null &&
         now - releasedAt >= ABANDONED_RELEASE_AGE_MS
-      return { tag, version, readiness: manifest.readiness, held, abandoned }
+      return { tag, version, readiness: manifest.readiness, cause: manifest.cause, held, abandoned }
     })
   )
   // Held and abandoned releases are skipped outright so they never become the offer, fallback, or
@@ -267,19 +269,20 @@ async function resolveNewerReleaseTags(
     ({ readiness, version }) =>
       readiness === 'ready' && compareVersions(version, currentVersion) > 0
   )
+  const cause = manifestResults[0]?.cause ? { cause: manifestResults[0].cause } : {}
   if (primaryIndex === -1) {
     if (manifestResults[0]?.readiness === 'unavailable') {
-      return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
+      return { tags: [], state: 'unavailable', unavailableReason: 'manifest', ...cause }
     }
     const lastGoodTag = manifestResults.find(({ readiness }) => readiness === 'ready')?.tag
     return lastGoodTag
       ? { tags: [], state: 'not-ready', lastGoodTag }
-      : { tags: [], state: 'not-ready' }
+      : { tags: [], state: 'not-ready', ...cause }
   }
 
   if (primaryIndex > 0) {
     if (manifestResults[0]?.readiness === 'unavailable') {
-      return { tags: [], state: 'unavailable', unavailableReason: 'manifest' }
+      return { tags: [], state: 'unavailable', unavailableReason: 'manifest', ...cause }
     }
     return { tags: [], state: 'not-ready', lastGoodTag: manifestResults[primaryIndex].tag }
   }

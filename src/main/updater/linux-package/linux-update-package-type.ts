@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import path from 'node:path'
-import { app } from 'electron'
+import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { hasTrustedPackageManagerFor } from './linux-package-install-command'
 import type { LinuxRootPackageType } from '../../../shared/updater/update-status-types'
 
 export type LinuxPackageType = LinuxRootPackageType | 'non-root' | 'unusable'
 
+const MARKER_MAX_BYTES = 256
 let cachedPackageType: LinuxPackageType | undefined
 let pendingPackageTypeRead: Promise<LinuxPackageType> | undefined
 let cachedExternallyManaged: boolean | undefined
@@ -60,33 +61,24 @@ function hasLegacyAppImageRuntimeIdentity(resourcesPath: unknown): boolean {
   })
 }
 
-function isAppPackaged(): boolean {
-  try {
-    return Boolean(app?.isPackaged)
-  } catch {
-    return false
-  }
-}
+const isAppPackaged = (): boolean =>
+  hasAppEnvironment() && Boolean(getAppEnvironment().isPackaged?.())
 
-function parsePackageTypeMarker(raw: string): LinuxPackageType {
+const parseMarker = (raw: string): LinuxPackageType => {
   const value = raw.trim()
-  if (value === 'deb' || value === 'rpm') {
-    return value
-  }
-  if (value === 'AppImage') {
-    return 'non-root'
-  }
-  warnMarkerUnusable('marker is not AppImage, deb, or rpm')
-  return 'unusable'
+  return value === 'deb' || value === 'rpm'
+    ? value
+    : value === 'AppImage'
+      ? 'non-root'
+      : (warnMarkerUnusable('marker is not AppImage, deb, or rpm'), 'unusable')
 }
 
-function resolvePackageTypeReadError(error: unknown, resourcesPath: string): LinuxPackageType {
-  const isMissing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
-  if (isMissing && hasLegacyAppImageRuntimeIdentity(resourcesPath)) {
-    return 'non-root'
-  }
-  warnMarkerUnusable(isMissing ? 'marker missing' : 'marker unreadable')
-  return 'unusable'
+function markerReadError(error: unknown, resourcesPath: string): LinuxPackageType {
+  const missing =
+    typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+  return missing && hasLegacyAppImageRuntimeIdentity(resourcesPath)
+    ? 'non-root'
+    : (warnMarkerUnusable(missing ? 'marker missing' : 'marker unreadable'), 'unusable')
 }
 
 function readPackageTypeMarker(): LinuxPackageType {
@@ -99,50 +91,45 @@ function readPackageTypeMarker(): LinuxPackageType {
     return 'unusable'
   }
   try {
-    return parsePackageTypeMarker(readFileSync(path.join(resourcesPath, 'package-type'), 'utf8'))
+    return parseMarker(readFileSync(path.join(resourcesPath, 'package-type'), 'utf8'))
   } catch (error) {
-    return resolvePackageTypeReadError(error, resourcesPath)
+    return markerReadError(error, resourcesPath)
   }
 }
 
-/** Async, memoised marker read for callers on hot or startup paths. */
+/** Async, bounded, memoised marker read for callers on hot or startup paths. */
 export function readLinuxPackageType(): Promise<LinuxPackageType> {
-  if (process.platform !== 'linux' || !isAppPackaged()) {
-    return Promise.resolve('non-root')
-  }
   if (cachedPackageType !== undefined) {
     return Promise.resolve(cachedPackageType)
   }
-  if (!pendingPackageTypeRead) {
-    const resourcesPath = process.resourcesPath
-    if (typeof resourcesPath !== 'string' || resourcesPath.length === 0) {
-      warnMarkerUnusable('resourcesPath unavailable')
-      cachedPackageType = 'unusable'
-      return Promise.resolve('unusable')
-    }
-    pendingPackageTypeRead = readFile(path.join(resourcesPath, 'package-type'), 'utf8')
-      .then(parsePackageTypeMarker, (err: unknown) =>
-        resolvePackageTypeReadError(err, resourcesPath)
-      )
-      .then((resolved) => (cachedPackageType = resolved))
+  if (process.platform !== 'linux' || !isAppPackaged()) {
+    return Promise.resolve('non-root')
   }
-  return pendingPackageTypeRead
+  const resourcesPath = process.resourcesPath
+  if (typeof resourcesPath !== 'string' || resourcesPath.length === 0) {
+    warnMarkerUnusable('resourcesPath unavailable')
+    return Promise.resolve((cachedPackageType = 'unusable'))
+  }
+  return (pendingPackageTypeRead ??= open(path.join(resourcesPath, 'package-type'), 'r')
+    .then(async (h) => {
+      try {
+        const buf = Buffer.allocUnsafe(MARKER_MAX_BYTES)
+        const { bytesRead } = await h.read(buf, 0, MARKER_MAX_BYTES, 0)
+        return parseMarker(buf.subarray(0, bytesRead).toString('utf8'))
+      } finally {
+        await h.close().catch(() => undefined)
+      }
+    })
+    .catch((error: unknown) => markerReadError(error, resourcesPath))
+    .then((v) => (cachedPackageType ??= v)))
 }
 
-export function getCachedLinuxPackageType(): LinuxPackageType | undefined {
-  return process.platform === 'linux'
-    ? isAppPackaged()
-      ? cachedPackageType
-      : 'non-root'
-    : undefined
-}
+export const getCachedLinuxPackageType = (): LinuxPackageType | undefined =>
+  process.platform === 'linux' ? (isAppPackaged() ? cachedPackageType : 'non-root') : undefined
 
 /** Packaged Linux builds require a valid marker, except legacy AppImages with a missing marker. */
 export function getLinuxPackageType(): LinuxPackageType {
-  if (cachedPackageType === undefined) {
-    cachedPackageType = readPackageTypeMarker()
-  }
-  return cachedPackageType
+  return (cachedPackageType ??= readPackageTypeMarker())
 }
 
 export function getLinuxRootPackageType(): LinuxRootPackageType | null {

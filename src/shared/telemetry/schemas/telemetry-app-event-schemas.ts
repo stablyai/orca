@@ -36,11 +36,11 @@ export const nthRepoAddedSchema = lazyZodSchema(() => z.number().int().nonnegati
 
 export const signingProviderSchema = lazyZodSchema(() => z.enum(['signpath', 'azure', 'unsigned']))
 
-export const LINUX_PACKAGE_TYPES = ['appimage', 'deb', 'rpm', 'unusable'] as const
+const LINUX_PACKAGE_TYPES = ['appimage', 'deb', 'rpm', 'unusable'] as const
 export type LinuxPackageTypeTelemetry = (typeof LINUX_PACKAGE_TYPES)[number]
 export const linuxPackageTypeSchema = lazyZodSchema(() => z.enum(LINUX_PACKAGE_TYPES))
 
-export const LINUX_DISTRO_IDS = [
+export const LINUX_DIRECT_DISTRO_IDS = [
   'ubuntu',
   'debian',
   'fedora',
@@ -66,7 +66,10 @@ export const LINUX_DISTRO_IDS = [
   'amzn',
   'gentoo',
   'void',
-  'alpine',
+  'alpine'
+] as const
+const LINUX_DISTRO_IDS = [
+  ...LINUX_DIRECT_DISTRO_IDS,
   'other_debian',
   'other_rhel',
   'other_suse',
@@ -75,7 +78,7 @@ export const LINUX_DISTRO_IDS = [
   'unreadable'
 ] as const
 export type LinuxDistroId = (typeof LINUX_DISTRO_IDS)[number]
-export const linuxDistroIdSchema = lazyZodSchema(() => z.enum(LINUX_DISTRO_IDS))
+const linuxDistroIdSchema = lazyZodSchema(() => z.enum(LINUX_DISTRO_IDS))
 
 const activityBarPositionSchema = lazyZodSchema(() => z.enum(['top', 'side']))
 

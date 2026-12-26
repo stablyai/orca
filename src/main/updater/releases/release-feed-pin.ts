@@ -113,14 +113,16 @@ export class ReleaseFeedPin {
       throw new ReleaseFeedPreflightError(
         'release-not-ready',
         result.channel,
-        'Latest release artifacts are not ready'
+        'Latest release artifacts are not ready',
+        result.cause
       )
     }
     if (result.kind === 'unavailable') {
       throw new ReleaseFeedPreflightError(
         'manifest-unavailable',
         variant,
-        'Unable to find latest version on GitHub'
+        'Unable to find latest version on GitHub',
+        result.cause
       )
     }
     if (result.kind === 'daemon-protocol-held') {

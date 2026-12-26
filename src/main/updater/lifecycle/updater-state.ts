@@ -1,3 +1,4 @@
+import type { AppUpdateOutcomeReason } from '../../../shared/telemetry/schemas/telemetry-updater-event-schemas'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { UpdateCheckVariant } from './updater-types'
 
@@ -41,7 +42,8 @@ export class ReleaseFeedPreflightError extends Error {
   constructor(
     readonly reason: ReleaseFeedPreflightFailure,
     readonly releaseChannel: UpdateCheckVariant,
-    message: string
+    message: string,
+    readonly cause?: AppUpdateOutcomeReason
   ) {
     super(message)
     this.name = 'ReleaseFeedPreflightError'

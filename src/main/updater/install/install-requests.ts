@@ -66,7 +66,7 @@ export class InstallRequests {
       status.notifyWindow('updater:quitAndInstallAborted')
       return { accepted: false, reason: 'team-policy' }
     }
-    if (preparation.deferUnsupervisedServe('install', version)) {
+    if (preparation.deferUnsupervisedServe('install', version, trigger)) {
       return { accepted: false, reason: 'unsupported-install' }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.

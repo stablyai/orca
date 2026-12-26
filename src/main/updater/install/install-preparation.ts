@@ -43,10 +43,20 @@ export class InstallPreparation {
     this.lastDeferredVersion = { download: null, install: null }
   }
 
-  deferUnsupervisedServe(phase: 'download' | 'install', version: string): boolean {
-    const { settings, status } = this.updater
+  deferUnsupervisedServe(
+    phase: 'download' | 'install',
+    version: string,
+    installTrigger?: UpdateInstallTrigger
+  ): boolean {
+    const { settings, status, requiredRestart } = this.updater
     if (settings.installMode !== 'unsupported-headless-serve') {
       return false
+    }
+    if (phase === 'install' && installTrigger) {
+      requiredRestart.settleInstallOutcome('install_failed', {
+        trigger: installTrigger,
+        reason: 'serve_not_supervised'
+      })
     }
     const diagnosticVersion = version || 'unknown'
     if (this.lastDeferredVersion[phase] !== diagnosticVersion) {
@@ -90,6 +100,7 @@ export class InstallPreparation {
       return false
     }
     recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })
+    requiredRestart.settleInstallOutcome('install_failed', { reason: 'busy' })
     requiredRestart.sendInstallFailure({
       state: 'error',
       version,

@@ -81,17 +81,16 @@ export type AppOpenedPlatformProps = Partial<LinuxAppOpenedProps> & {
   signing_provider?: WindowsSigningProvider
 }
 
-export function withAppOpenedPlatformProps(
-  emit: (extra: AppOpenedPlatformProps) => void
-): Promise<void> {
+export function withAppOpenedPlatformProps(emit: (extra: AppOpenedPlatformProps) => void): void {
   if (process.platform === 'win32') {
-    return readWindowsSigningProvider().then((provider) =>
+    void readWindowsSigningProvider().then((provider) =>
       emit(provider ? { signing_provider: provider } : {})
     )
+    return
   }
   if (process.platform === 'linux') {
-    return readLinuxAppOpenedProps().then((linuxProps) => emit(linuxProps ?? {}))
+    void readLinuxAppOpenedProps().then((linuxProps) => emit(linuxProps ?? {}))
+    return
   }
   emit({})
-  return Promise.resolve()
 }
