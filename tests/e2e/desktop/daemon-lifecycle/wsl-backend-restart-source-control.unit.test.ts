@@ -103,10 +103,11 @@ const flush = async () => {
 
 async function startBackend() {
   vi.resetModules()
-  const [hostM, fsM, wslM, baseRefM, reask, deferred] = await Promise.all([
+  const [hostM, fsM, wslM, broadcastM, baseRefM, reask, deferred] = await Promise.all([
     import('../../../../src/main/backend/backend-core-ipc-host'),
     import('../../../../src/main/backend/backend-filesystem-ipc-registration'),
     import('../../../../src/main/backend/backend-wsl-reask'),
+    import('../../../../src/main/backend/backend-window-broadcast'),
     import('../../../../src/main/ipc/repos/base-ref-query-handlers'),
     import('../../../../src/main/ipc/preflight/wsl-renderer-reask-deferrals'),
     import('../../../../src/main/wsl/discovery/wsl-distro-deferred-work')
@@ -116,13 +117,14 @@ async function startBackend() {
     registerHandlers: fsM.registerBackendFilesystemIpcHandlers,
     store: stubStore,
     setup: (ctx) => {
+      const disposeBroadcast = broadcastM.installBackendWindowBroadcast(ctx.hostSend)
       const disposeWsl = wslM.installBackendWslReask(ctx)
       baseRefM.registerBaseRefQueryHandlers(
         stubStore,
         ctx.registrar,
         reask.broadcastWhenWslDistroRunning
       )
-      return () => (disposeWsl(), reask.resetRendererReasksForTests())
+      return () => (disposeWsl(), disposeBroadcast(), reask.resetRendererReasksForTests())
     },
     onHostAction: async (p) => {
       if (p.op === 'shownVisibleWindow') {

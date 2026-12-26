@@ -18,7 +18,9 @@ import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-sessi
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
   sessionOptions: Readonly<Record<string, unknown>> | null | undefined,
-  agent: AgentType
+  agent: AgentType,
+  /** Efforts this host's own listing admitted, which the command builder needs to keep the flag. */
+  listedEfforts?: readonly string[]
 ): AgentLaunchPreferences | undefined {
   if (!sessionOptions) {
     return undefined
@@ -34,6 +36,7 @@ export function toAgentLaunchPreferences(
   const preferences: AgentLaunchPreferences = {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(effort && listedEfforts ? { listedEfforts } : {}),
     ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {})
   }
   return Object.keys(preferences).length > 0 ? preferences : undefined

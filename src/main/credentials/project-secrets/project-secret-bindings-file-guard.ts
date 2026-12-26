@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import type { HostProjectSecretBinding } from '../../../shared/project/secrets/project-secret-types'
-import { foldBitbucketSshBindings } from './bitbucket-binding-fold'
+import { foldLegacyRemoteBindings } from './bitbucket-binding-fold'
 
 export type PersistedSecretBindingsFile = {
   version: 1
@@ -32,7 +32,7 @@ export function normalizeBindingsFile(parsed: unknown): PersistedSecretBindingsF
   const sealedBlobs = record.sealedBlobs
   return {
     version: 1,
-    bindings: foldBitbucketSshBindings(bindings),
+    bindings: foldLegacyRemoteBindings(bindings),
     sealedBlobs: isObject(sealedBlobs) ? sealedBlobs : {}
   }
 }

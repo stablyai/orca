@@ -193,9 +193,10 @@ export class UsageLimitAccountHolds {
   }
 
   attributionBinding = (id: string) => this.bindings.get(id)
+  movesAccount = (id: string, cut: HostUsageLimitCut) =>
+    this.isSwitchedMove(id, cut) && !this.movedSince.get(id)?.renewed
   moveBlocked = async (id: string, cut: HostUsageLimitCut) =>
-    this.isSwitchedMove(id, cut) &&
-    !this.movedSince.get(id)?.renewed &&
+    this.movesAccount(id, cut) &&
     (await this.cutAgentHasOpenWork(id, cut.signedOut?.fence ?? cut.fence))
   private cutAgentHasOpenWork = async (id: string, fence: number | undefined) =>
     fence !== undefined && (await this.agentHasOpenWork?.(id, fence).catch(() => true)) === true

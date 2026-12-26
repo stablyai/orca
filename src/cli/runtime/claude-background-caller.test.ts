@@ -39,7 +39,7 @@ function resolveCaller(): Promise<string | undefined> {
   const onlyTerminal = { call: async () => ({ result: { handle: 'term_other' } }) }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: caller resolution uses only call().
   const client = onlyTerminal as unknown as RuntimeClient
-  return resolveOrchestrationTerminalHandle(new Map(), '/repo', client, 'terminal')
+  return resolveOrchestrationTerminalHandle(new Map(), client, 'terminal')
 }
 
 const JOB = { CLAUDE_JOB_DIR: '/home/u/.claude/jobs/1', CLAUDE_CODE_SESSION_ID: 'session-b' }

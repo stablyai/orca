@@ -5106,21 +5106,15 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "Falha ao resolver a base do PR.",
-        "3db83fc58a": "Nenhum caminho de projeto está disponível neste host para anexos.",
         "ba6cb77082": "Falha ao conectar ao projeto.",
         "chooseOrAddProjectBeforeWorkspace": "Escolha ou adicione um projeto antes de criar um espaço de trabalho.",
         "folderWorkspaceCreateFailedTitle": "Falha ao criar o espaço de trabalho de pasta",
         "folderWorkspaceCreateFailedMessage": "Não foi possível criar o espaço de trabalho de pasta. Verifique os detalhes do erro acima e tente novamente.",
         "setupAgentStartupPolicySaveFailed": "Falha ao salvar o comportamento de inicialização da configuração.",
         "5f3d2c8a1b": "Falha ao resolver a base do MR.",
-        "dropPartiallyAttached_one": "{{failureCount}} de {{count}} item não pôde ser anexado.",
-        "dropPartiallyAttached_other": "{{failureCount}} de {{count}} itens não puderam ser anexados.",
-        "dropPartiallyAttached_many": "{{failureCount}} de {{count}} itens não puderam ser anexados.",
         "githubLinkUnresolvedForProject": "Não foi possível carregar {{repository}}#{{number}}. Verifique se ele existe, se você tem acesso e se pertence ao repositório origin ou upstream do projeto selecionado.",
         "githubItemUnresolved": "Não foi possível resolver o item do GitHub antes de criar o espaço de trabalho.",
-        "dropPartiallyAttached": "Não foi possível anexar {{failureCount}} de {{count}} itens.",
         "folderSetupSupportCheckFailed": "Não foi possível confirmar se este host executa scripts de configuração de pasta. Tente novamente.",
-        "addAttachmentFailed": "Falha ao adicionar anexo.",
         "sparseError": {
           "emptyDirectories": "Insira pelo menos um diretório relativo ao repositório.",
           "invalidDirectories": "Use diretórios relativos ao repositório, não caminhos raiz ou superiores.",
@@ -5141,6 +5135,7 @@
         "nativeDropPathsTooLargeDescription": "Solte menos arquivos ou use uma lista de caminhos mais curta.",
         "nativeDropPathsTooLarge": "A lista de caminhos da soltura é muito grande.",
         "ownerChanged": "Não foi possível verificar qual host possui este espaço de trabalho. Tente novamente após ele se reconectar.",
+        "osDropOpenFailed": "Não foi possível abrir {{fileName}}. Verifique se o arquivo ainda existe e se o host está conectado. Depois, solte o arquivo novamente.",
         "nativeDropUnresolvedPathsDescription": "Salve-os no disco primeiro e depois solte os arquivos salvos.",
         "nativeDropUnresolvedPaths": "O Orca não conseguiu ler um caminho para os arquivos soltos.",
         "nativeDropTempCopyFailed_one": "O Orca não conseguiu copiar {{count}} arquivo arrastado.",
@@ -16557,6 +16552,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Essa pasta está em {{value0}}, não em {{value1}}.",
           "outsideDistro": "Escolha uma pasta dentro de {{value0}}.",
+          "typedPath": "Insira um caminho do Linux ou um caminho em \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Este host só pode adicionar pastas em \\\\wsl.localhost\\{{value0}}."
         },
         "RemoteFileBrowserEntryList": {
@@ -25620,6 +25616,7 @@
         "connecting": "Conectando a {{distro}}…",
         "unverifiable": "O Orca não conseguiu verificar se {{distro}} está em execução",
         "startToSend": "Inicie {{distro}} para enviar.",
+        "startToLoad": "Iniciar {{distro}} para carregar",
         "startDistro": "Iniciar {{distro}}",
         "startFailed": "Não foi possível iniciar {{distro}}. Verifique em Configurações → Servidores Orca Remotos."
       },
@@ -30954,7 +30951,8 @@
       "gitUnreadable": "O Orca não conseguiu ler os detalhes do Git dele a tempo de verificá-los, então ele permanece neste computador. Verifique novamente em instantes.",
       "mappedDriveUnverifiable": "O Orca não conseguiu verificar para onde aponta a letra da unidade do projeto. Abra a unidade no File Explorer para que o Windows a reconecte e selecione “Verificar novamente”.",
       "hostPathConflict": "A pasta já pertence a outro projeto no host WSL, portanto permanece neste computador. Remova um deles e escolha Verificar novamente.",
-      "movePathDuplicate": "Outro projeto nesta movimentação usa a mesma pasta, portanto permanece neste computador. Remova um deles e escolha Verificar novamente."
+      "movePathDuplicate": "Outro projeto nesta movimentação usa a mesma pasta, portanto permanece neste computador. Remova um deles e escolha Verificar novamente.",
+      "folderNotInDistro": "A pasta dele não está nesta distro, então ele fica neste computador."
     },
     "reloadToast": {
       "title": "Recarregue para concluir a movimentação"
@@ -33026,6 +33024,9 @@
         "showLess": "Mostrar menos",
         "showMore": "Mostrar mais",
         "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "Não foi possível mostrar os anteriores.",
+        "readFailed": "Não foi possível ler este item.",
+        "activityFailed": "Não foi possível ler.",
         "place": "{{index}} / {{total}}",
         "deleted": "Este item foi excluído.",
         "moreLinks": "Mais {{count}} links"
@@ -36881,6 +36882,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Reinicie o Orca para abrir uma janela. Se você escolher “Depois”, o Orca continuará em execução sem abrir uma janela.",
     "title": "O Orca foi atualizado no disco",
     "message": "O Orca foi atualizado neste computador enquanto estava em execução.",
     "detailWithVersions": "A versão {{installedVersion}} está instalada agora, mas esta janela ainda executa {{runningVersion}}. Até que o Orca reinicie, alguns painéis e arquivos podem falhar ao abrir.",
@@ -37143,6 +37145,8 @@
       "runsOnTargetHost": "A clonagem é executada sem interação (BatchMode=yes) na máquina onde o repositório será armazenado, usando as chaves SSH e o agente dessa máquina em vez dos deste computador.",
       "sshPassphrase": "Uma chave protegida por frase secreta não pode solicitar sua digitação nessa máquina. Carregue-a em um agente nessa máquina (ssh-add) e tente novamente.",
       "untrustedHostKey": "Essa máquina ainda não confia nesta chave de host — conecte-se uma vez a partir de um shell nessa máquina para registrá-la no arquivo known_hosts dela.",
+      "destinationNotEmpty": "O destino já existe e não está vazio. Clone em uma pasta com outro nome, exclua a pasta existente ou, em vez disso, adicione o repositório existente.",
+      "destinationNotEmptyAtPath": "O destino já existe e não está vazio: {{path}}. Clone em uma pasta com outro nome, exclua a pasta existente ou, em vez disso, adicione o repositório existente.",
       "httpsSignIn": "Esta clonagem não pode solicitar que você entre na sua conta, então o Git precisa de uma credencial salva para este host na máquina que realiza a clonagem (para o GitHub, entre com gh auth login e depois execute gh auth setup-git). Se houver várias contas salvas, indique qual usar na URL: https://<username>@<host>/<owner>/<repo>.git"
     }
   },

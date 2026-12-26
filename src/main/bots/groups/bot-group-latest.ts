@@ -10,7 +10,7 @@ import { isQuietBotResult } from '../../../shared/bot-quiet-result'
 import { botWorkAllowed, botWorkAttempt } from '../../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import {
   botGroupAnsweredOperation,
   botGroupTurnOpenedBy

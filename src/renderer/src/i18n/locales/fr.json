@@ -4473,7 +4473,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "Échec de la résolution de la base de la PR.",
-        "3db83fc58a": "Aucun chemin de projet n'est disponible sur cet hôte pour les pièces jointes.",
         "ba6cb77082": "Échec de la connexion au projet.",
         "chooseOrAddProjectBeforeWorkspace": "Choisissez ou ajoutez un projet avant de créer un espace de travail.",
         "folderWorkspaceCreateFailedTitle": "Échec de la création de l'espace de travail de dossier",
@@ -4482,12 +4481,7 @@
         "githubLinkUnresolvedForProject": "Impossible de charger {{repository}}#{{number}}. Vérifiez qu'il existe, que vous y avez accès et qu'il appartient au dépôt origin ou upstream du projet sélectionné.",
         "githubItemUnresolved": "Impossible de résoudre l'élément GitHub avant de créer l'espace de travail.",
         "5f3d2c8a1b": "Échec de la résolution de la base de la MR.",
-        "dropPartiallyAttached_one": "Impossible de joindre l'élément {{failureCount}} de {{count}}.",
-        "dropPartiallyAttached_other": "Impossible de joindre {{failureCount}} des {{count}} éléments.",
-        "dropPartiallyAttached_many": "Impossible de joindre {{failureCount}} des {{count}} éléments.",
-        "dropPartiallyAttached": "Impossible de joindre {{failureCount}} des {{count}} éléments.",
         "folderSetupSupportCheckFailed": "Impossible de confirmer si cet hôte exécute les scripts de configuration de dossier. Réessayez.",
-        "addAttachmentFailed": "Échec de l'ajout de la pièce jointe.",
         "sparseError": {
           "emptyDirectories": "Saisissez au moins un répertoire relatif au dépôt.",
           "invalidDirectories": "Utilisez des répertoires relatifs au dépôt, pas la racine ni des chemins parents.",
@@ -10188,6 +10182,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Ce dossier se trouve dans {{value0}}, pas dans {{value1}}.",
           "outsideDistro": "Choisissez un dossier dans {{value0}}.",
+          "typedPath": "Saisissez un chemin Linux ou un chemin sous \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Cet hôte ne peut ajouter que des dossiers sous \\\\wsl.localhost\\{{value0}}."
         },
         "sidebar": {
@@ -24214,6 +24209,7 @@
         "startFailed": "Impossible de démarrer {{distro}}. Vérifiez-le dans Paramètres → Serveurs Orca distants.",
         "unverifiable": "Orca n'a pas pu vérifier si {{distro}} est en cours d'exécution",
         "startToSend": "Démarrez {{distro}} pour envoyer.",
+        "startToLoad": "Démarrer {{distro}} pour charger",
         "startDistro": "Démarrer {{distro}}"
       },
       "interruptedContinue": {
@@ -31189,7 +31185,8 @@
       "sharedAutomationBlocked": "Il partage une automatisation avec un autre projet, et Orca ne peut pas encore déplacer certaines de leurs données enregistrées : les deux restent donc sur cet ordinateur.",
       "savedStateClash": "Ses données enregistrées entrent en conflit avec un autre projet de ce déplacement : il reste donc sur cet ordinateur.",
       "outsideWorkspaceTabsMore": "Il a des onglets ouverts dans des dossiers que cette distro ne peut pas atteindre ({{paths}} et {{more}} de plus). Montez leurs lecteurs dans WSL, ou fermez les terminaux, fichiers et onglets de navigateur de ces espaces de travail, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
-      "outsideWorkspaceTabs": "Il a des onglets ouverts dans un dossier que cette distro ne peut pas atteindre ({{paths}}). Montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur, puis cliquez sur Revérifier. Les chats peuvent rester ouverts."
+      "outsideWorkspaceTabs": "Il a des onglets ouverts dans un dossier que cette distro ne peut pas atteindre ({{paths}}). Montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
+      "folderNotInDistro": "Son dossier n’existe pas dans cette distro : il reste donc sur cet ordinateur."
     },
     "reloadToast": {
       "title": "Rechargez pour terminer le déplacement"
@@ -33287,6 +33284,9 @@
         "place": "{{index}} / {{total}}",
         "next": "Élément suivant",
         "showEarlier": "Afficher les précédents",
+        "earlierFailed": "Impossible d’afficher les précédents.",
+        "readFailed": "Impossible de lire cet élément.",
+        "activityFailed": "Lecture impossible.",
         "loading": "Chargement de l’élément…"
       },
       "activity": {
@@ -37067,6 +37067,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Redémarrez Orca pour ouvrir une fenêtre. Si vous choisissez « Plus tard », Orca continuera de fonctionner sans fenêtre.",
     "title": "Orca a été mis à jour sur le disque",
     "message": "Orca a été mis à jour sur cet ordinateur pendant son exécution.",
     "detailWithVersions": "La version {{installedVersion}} est désormais installée, mais cette fenêtre exécute encore {{runningVersion}}. Tant qu’Orca ne redémarre pas, certains panneaux et fichiers peuvent ne pas s’ouvrir.",

@@ -39,12 +39,13 @@ import {
 } from './session-scanner-roots'
 import { isClaudeProjectBucketDirectory } from '../scanners/claude/claude-project-dir-encoding'
 import { SUBAGENT_DIR_NAME } from '../scanners/claude/session-scanner-subagent-transcripts'
-import type { AiVaultScanOptions, FileWithMtime } from '../session-scanner-types'
+import type { AiVaultScanOptions } from '../session-scanner-types'
 import { ANTIGRAVITY_SESSION_SOURCE } from '../scanners/antigravity/session-scanner-antigravity-sources'
 import {
   normalizeAgentSessionsDir,
   primeAgentSessionsDirFromEnv
 } from './agent-session-directories'
+import type { AiVaultAgentSource } from './ai-vault-agent-source'
 
 export const DEFAULT_CODEX_HOME_DIR = join(homedir(), '.codex')
 const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
@@ -60,23 +61,6 @@ export function piSessionHistorySessionsDir(): string {
   )
 }
 const PRIME_AGENT_SESSIONS_DIR = primeAgentSessionsDirFromEnv()
-
-/** Shared discovery rules constrain which paths the delete validator accepts. */
-export type AiVaultAgentSource = {
-  // Resolve lazily: module-time Grok resolution breaks cross-chunk initialization ordering.
-  rootDirs: (options: AiVaultScanOptions, wslHomeDirs: readonly string[]) => string[]
-  extensions: readonly string[]
-  filePredicate?: (filePath: string, rootDir: string) => boolean
-  selectFiles?: (files: readonly FileWithMtime[]) => FileWithMtime[]
-  // Sidecar stats affect freshness and recency; async resolution supports non-derived paths.
-  contentDependencyPath?: (filePath: string) => string | undefined | Promise<string | undefined>
-  // Return false to skip a directory; depth 0 is a child of the root.
-  directoryPredicate?: (name: string, depth: number) => boolean
-  // Share the per-agent limit across alternate roots for one install.
-  mergeRootDiscoveries?: boolean
-  // Skip a root that resolves (symlink or junction) to an earlier one.
-  dedupeRealRootDirs?: boolean
-}
 
 type AiVaultAgentSourceTable = Record<
   Exclude<AiVaultFileDeletableAgent, 'antigravity'>,

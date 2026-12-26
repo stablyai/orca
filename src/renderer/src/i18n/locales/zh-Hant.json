@@ -4895,7 +4895,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "無法解析 PR 的基礎參照。",
-        "3db83fc58a": "此主機沒有可用於附件的專案路徑。",
         "ba6cb77082": "無法連線到專案。",
         "chooseOrAddProjectBeforeWorkspace": "建立工作區前，請選擇或新增專案。",
         "folderWorkspaceCreateFailedTitle": "資料夾工作區建立失敗",
@@ -4904,11 +4903,7 @@
         "githubLinkUnresolvedForProject": "無法載入 {{repository}}#{{number}}。請確認它存在、你有權存取，且它屬於所選專案的 origin 或 upstream 存放庫。",
         "githubItemUnresolved": "建立工作區前無法解析 GitHub 項目。",
         "5f3d2c8a1b": "解析 MR 基礎分支失敗",
-        "dropPartiallyAttached_one": "{{count}} 項中有 {{failureCount}} 項無法附加。",
-        "dropPartiallyAttached_other": "無法附加 {{count}} 項中的 {{failureCount}} 項。",
-        "dropPartiallyAttached": "無法附加 {{count}} 項中的 {{failureCount}} 項。",
         "folderSetupSupportCheckFailed": "無法確認此主機是否會執行資料夾設定指令碼。請再試一次。",
-        "addAttachmentFailed": "無法新增附件。",
         "sparseError": {
           "emptyDirectories": "請至少輸入一個相對於存放庫的目錄。",
           "invalidDirectories": "請使用相對於存放庫的目錄，而非根目錄或上層目錄路徑。",
@@ -10490,6 +10485,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "該資料夾位於 {{value0}} 中，而不是 {{value1}}。",
           "outsideDistro": "請選擇 {{value0}} 內的資料夾。",
+          "typedPath": "請輸入 Linux 路徑，或 \\\\wsl.localhost\\{{value0}} 下的路徑。",
           "underDistro": "此主機只能新增 \\\\wsl.localhost\\{{value0}} 下的資料夾。"
         },
         "RemoteFileBrowserEntryList": {
@@ -24518,6 +24514,7 @@
         "startFailedNext": "請在「設定 → 遠端 Orca 伺服器」中查看。",
         "unverifiable": "Orca 無法確認 {{distro}} 是否正在執行",
         "startToSend": "請啟動 {{distro}} 後再傳送。",
+        "startToLoad": "啟動 {{distro}} 以載入",
         "startDistro": "啟動 {{distro}}"
       },
       "interruptedContinue": {
@@ -30614,7 +30611,8 @@
       "sharedAutomationBlocked": "它與另一個專案共用自動化，而 Orca 目前還無法移動這些專案的部分已儲存資料，因此它們會留在這台電腦上。",
       "savedStateClash": "其已儲存的資料與此移動中的另一個專案衝突，因此會留在這台電腦上。",
       "outsideWorkspaceTabsMore": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}，以及另外 {{more}} 個）。請在 WSL 中掛載這些資料夾所在的磁碟機，或關閉這些工作區中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。",
-      "outsideWorkspaceTabs": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}）。請在 WSL 中掛載該資料夾所在的磁碟機，或關閉其中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。"
+      "outsideWorkspaceTabs": "它有開啟中的分頁位於此發行版無法存取的資料夾（{{paths}}）。請在 WSL 中掛載該資料夾所在的磁碟機，或關閉其中的終端機、檔案和瀏覽器分頁，再選擇「重新檢查」。聊天可以保持開啟。",
+      "folderNotInDistro": "其資料夾不在此發行版中，因此會留在這台電腦上。"
     },
     "reloadToast": {
       "title": "重新載入以完成移動"
@@ -32777,7 +32775,10 @@
         "place": "{{index}} / {{total}}",
         "next": "下一個項目",
         "loading": "正在載入項目…",
-        "showEarlier": "顯示較早的"
+        "showEarlier": "顯示較早的",
+        "earlierFailed": "無法顯示較早的。",
+        "readFailed": "無法讀取這個項目。",
+        "activityFailed": "無法讀取。"
       },
       "activity": {
         "canceled": "取消了這個項目",
@@ -36531,6 +36532,7 @@
     "title": "PR"
   },
   "installedBundleReplaced": {
+    "reopen": "請重新啟動 Orca 以開啟視窗。如果選擇「稍後」，Orca 將繼續執行，但不會開啟視窗。",
     "title": "磁碟上的 Orca 已更新",
     "message": "Orca 在執行期間已於此電腦上更新。",
     "detailWithVersions": "目前已安裝版本 {{installedVersion}}，但此視窗仍在執行 {{runningVersion}}。在重新啟動 Orca 之前，部分面板和檔案可能無法開啟。",

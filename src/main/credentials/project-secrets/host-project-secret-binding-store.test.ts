@@ -13,7 +13,7 @@ function hostEnv(projectId: string, name: string, envVarName: string) {
 
 type SavedBinding = { projectId: string; name: string; value: { envVarName?: string } }
 
-describe('HostProjectSecretBindingStore Bitbucket SSH re-key', () => {
+describe('HostProjectSecretBindingStore legacy remote re-key', () => {
   let dir: string
   let filePath: string
 
@@ -76,6 +76,21 @@ describe('HostProjectSecretBindingStore Bitbucket SSH re-key', () => {
 
     expect(await savedFile()).toEqual({ rows: [[ID, 'ONLY_SSH', 'FROM_SSH']], sealedBlobs: {} })
     expect((await store.listSummaries(ID)).map((entry) => entry.name)).toEqual(['ONLY_SSH'])
+  })
+
+  it.each([
+    ['git:[2001/db8::1]:team/repo', 'git:[2001:db8::1]/team/repo'],
+    ['git:[ssh.github.com/443]:o/r', 'github:o/r']
+  ])('resolves and deletes a binding saved under %s as %s', async (legacyId, projectId) => {
+    const bindings = [hostEnv(legacyId, 'TOKEN', 'FROM_LEGACY')]
+    await fs.writeFile(filePath, JSON.stringify({ version: 1, bindings, sealedBlobs: {} }))
+    const store = new HostProjectSecretBindingStore(filePath)
+
+    expect((await store.listSummaries(projectId)).map((entry) => entry.referenceDisplay)).toEqual([
+      '$FROM_LEGACY'
+    ])
+    expect(await store.deleteBinding(projectId, 'TOKEN')).toBe(true)
+    expect((await savedFile()).rows).toEqual([])
   })
 })
 

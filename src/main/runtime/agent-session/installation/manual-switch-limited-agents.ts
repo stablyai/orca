@@ -55,11 +55,11 @@ async function stoppedTerminals(
     if (!limit || limit.cause === 'prediction-denied' || at > switchedAt) {
       return []
     }
-    const worker = runtime.capturePaneRestartWorker(pane)
+    const worker = runtime.parts.recovery.capturePaneRestartWorker(pane)
     if (!worker.eligible()) {
       return []
     }
-    const db = runtime.openedOrchestrationDb()
+    const db = runtime.parts.orchestration.openedDb
     const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
@@ -121,7 +121,13 @@ async function stoppedTerminals(
               return
             }
           }
-          if (dispatch && rebound && db && !db.isClosed && db === runtime.openedOrchestrationDb()) {
+          if (
+            dispatch &&
+            rebound &&
+            db &&
+            !db.isClosed &&
+            db === runtime.parts.orchestration.openedDb
+          ) {
             // Rebinding can release this limit's pending report before the prompt settles.
             if (
               prior?.report &&
@@ -197,12 +203,12 @@ export async function usageLimitedAgents(
   if (!current()) {
     return result
   }
-  if (!runtime.openedOrchestrationDb()) {
+  if (!runtime.parts.orchestration.openedDb) {
     await loadOrchestrationDbClassIfPresent({})
     runtime.getExistingOrchestrationDbForReceipts()
   }
   const assignment = (id: string) => {
-    const db = runtime.openedOrchestrationDb()
+    const db = runtime.parts.orchestration.openedDb
     return db
       ? chatWorkerDispatches(id, db).map(({ dispatch }) => [
           dispatch.id,

@@ -4,6 +4,11 @@ import {
   type AgentSessionFailureCopyValues
 } from '../../../../../src/shared/agent-session/failures/agent-session-failure-copy'
 import type { Translate } from '../../../i18n/mobile-i18n'
+import {
+  offlineWslDriveProjectText,
+  offlineWslDriveWorkspaceText,
+  offlineWslProjectText
+} from '../../../automations/automation-offline-wsl-project-text'
 
 export function startFailureCopy(t: Translate) {
   return {
@@ -247,6 +252,9 @@ export function startFailureCopy(t: Translate) {
         "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
         values
       ),
+    wslOffline: ({ distro = '' }) => offlineWslProjectText(distro, t),
+    wslDriveOffline: ({ distro = '' }) => offlineWslDriveProjectText(distro, t),
+    wslDriveWorkspaceOffline: ({ distro = '' }) => offlineWslDriveWorkspaceText(distro, t),
     conversationOpenElsewhere: (values) =>
       t(
         'session.failure.conversationOpenElsewhere',

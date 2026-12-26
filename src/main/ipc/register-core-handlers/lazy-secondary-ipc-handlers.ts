@@ -1,4 +1,5 @@
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import { AVATAR_GENERATION_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
 import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
@@ -93,12 +94,7 @@ export const GOOGLE_SETUP_IPC_CHANNELS = [
 
 export const SLACK_HAND_OFF_IPC_CHANNELS = ['slackHandOff:redeem'] as const
 
-export const AVATAR_GENERATION_IPC_CHANNELS = [
-  'avatarGeneration:capability',
-  'avatarGeneration:antigravitySignIn',
-  'avatarGeneration:generate',
-  'avatarGeneration:cancel'
-] as const
+export { AVATAR_GENERATION_IPC_CHANNELS }
 
 export function registerLazySecondaryIpcHandlers(
   store: Store,

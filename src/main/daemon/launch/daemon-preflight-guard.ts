@@ -7,11 +7,8 @@ import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
-import {
-  cleanupFailedChildLease,
-  launchedDaemonHandle,
-  type LaunchedDaemonChild
-} from './daemon-launched-child'
+import { launchedDaemonHandle, type LaunchedDaemonChild } from './daemon-launched-child'
+import { cleanupFailedChildLease } from './daemon-failed-child-lease'
 import type { DaemonProcessHandle } from './daemon-spawner'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
 

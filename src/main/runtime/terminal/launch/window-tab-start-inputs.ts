@@ -27,6 +27,7 @@ import type {
   WindowTabCreateReply
 } from '../../../../shared/rpc-contract/terminal/window-tab-start-params'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { toError } from '#shared/errors/to-error'
 
 export type WindowTabStartInputs = {
   /** The pane's own `agent.launch` request, as its pty:spawn carries it. */
@@ -313,8 +314,4 @@ function refusedUntracked(
   })
   const thrown = new Error(AGENT_LAUNCH_PANE_REFUSED_CODE)
   return { thrown, shown: thrown }
-}
-
-function toError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

@@ -6,7 +6,10 @@ import {
   type RuntimeEnvironmentSubscriptionHandlerDependencies
 } from './runtime-environment-subscription-setup'
 import { isHostWindowDocument } from '../teammate-view/teammate-view-channel'
-import { openTeammateViewSubscription } from '../teammate-view/teammate-view-window-subscription'
+import {
+  openTeammateViewSubscription,
+  refuseEndedTeammateView
+} from '../teammate-view/teammate-view-window-subscription'
 import { isTeammateViewSelector } from '../../../bots/team-share/teammate-view-caller'
 import { subscribeRuntimeEnvironmentForDocument } from './runtime-environment-document-subscription'
 import { electronDocumentEndpoint } from '../../../backend-desktop/electron-document-endpoint'
@@ -16,15 +19,20 @@ export function registerRuntimeEnvironmentSubscriptionHandlers(
 ): void {
   ipcMain.handle(
     'runtimeEnvironments:subscribe',
-    (event, subscribe: RuntimeEnvironmentSubscribeArgs) =>
-      isTeammateViewSelector(subscribe.selector)
+    (event, subscribe: RuntimeEnvironmentSubscribeArgs) => {
+      const document = electronDocumentEndpoint(event)
+      const named = { ...subscribe, subscriptionId: runtimeEnvironmentSubscriptionId(subscribe) }
+      return isTeammateViewSelector(subscribe.selector)
         ? openTeammateViewSubscription(
-            electronDocumentEndpoint(event),
-            { ...subscribe, subscriptionId: runtimeEnvironmentSubscriptionId(subscribe) },
+            document,
+            named,
             isHostWindowDocument(event),
             args.remoteRuntimeSubscriptions
           )
-        : subscribeRuntimeEnvironmentForDocument(args, electronDocumentEndpoint(event), subscribe)
+        : subscribeRuntimeEnvironmentForDocument(args, document, named).catch((error: unknown) =>
+            refuseEndedTeammateView(document, named, error)
+          )
+    }
   )
   registerRuntimeEnvironmentSubscriptionControls(
     args.pendingSubscriptions,

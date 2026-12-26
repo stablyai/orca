@@ -9,6 +9,24 @@ import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-
 import { translate } from '@/i18n/i18n'
 
 const REMOTE_DOWNLOAD_CHUNK_BYTES = 384 * 1024
+
+/** Carries no message, so callers show their own "Failed to download" toast. */
+class RemoteFileChangedError extends Error {}
+
+type RemoteFileVersion = Pick<RuntimeFileReadChunkResult, 'size' | 'mtime' | 'ctime'>
+
+/** A file that only grew still counts as the same file, so an active log can be saved. */
+function remoteFileWasReplaced(previous: RemoteFileVersion, current: RemoteFileVersion): boolean {
+  if (previous.size === undefined || current.size === undefined) {
+    return false
+  }
+  return (
+    current.size < previous.size ||
+    (current.size === previous.size &&
+      (current.mtime !== previous.mtime || current.ctime !== previous.ctime))
+  )
+}
+
 function remoteDownloadUpdateRequiredMessage(): string {
   return translate(
     'auto.runtime.errors.remoteDownloadUpdateRequired',
@@ -117,15 +135,27 @@ export async function streamDownloadedFile(
   let finished = false
   try {
     let offset = 0
+    let previous: RemoteFileVersion | undefined
     for (;;) {
       const chunk = await readChunk(offset)
+      // Each page can reopen the path. Keep only the metadata, never the previous page's payload.
+      const { size, mtime, ctime } = chunk
+      const current = { size, mtime, ctime }
+      const end = offset + chunk.bytesRead
+      if (
+        (previous && remoteFileWasReplaced(previous, current)) ||
+        (size !== undefined && (end > size || (chunk.eof && end !== size)))
+      ) {
+        throw new RemoteFileChangedError()
+      }
+      previous = current
       if (chunk.bytesRead > 0) {
         await window.api.fs.appendDownloadedFileChunk({
           transferId: download.transferId,
           contentBase64: chunk.contentBase64
         })
       }
-      offset += chunk.bytesRead
+      offset = end
       if (chunk.eof) {
         break
       }

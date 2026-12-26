@@ -430,7 +430,7 @@ describe('a worker waiting on its own background task', () => {
           }
         }
         if (state === 'live') {
-          vi.spyOn(rig.host, 'agentRunning').mockReturnValue(true)
+          vi.spyOn(rig.host.reads, 'agentRunning').mockReturnValue(true)
         }
         if (state === 'unverifiable') {
           record.lease.deathEvidence = null

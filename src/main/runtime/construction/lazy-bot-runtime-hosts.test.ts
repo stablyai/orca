@@ -27,7 +27,7 @@ async function coldRuntime() {
   const { OrcaRuntimeService } = await import('../orca-runtime')
   const slot = await import('./bot-subsystems-slot')
   const hosts = await import('./lazy-bot-runtime-hosts')
-  const quit = await import('../../startup/quit/host-shutdown-state')
+  const quit = await import('../../host/host-shutdown-state')
   const runtime = new OrcaRuntimeService(null)
   const db = new OrchestrationDb(':memory:')
   runtime.setOrchestrationDb(db)

@@ -12,7 +12,7 @@ import { botGroupRoomTimeline } from '../../../shared/bots/groups/bot-group-room
 import { botGroupTurnChain } from '../../../shared/bots/groups/bot-group-turn-chain.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { clearHostQuitPending, markHostQuitPending } from '../../startup/quit/host-shutdown-state'
+import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { removeBotFromGroups } from './bot-group-membership'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'

@@ -1,21 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-const dispatched = vi.hoisted((): { paneKey: string; state?: string }[] => [])
+const dispatched = vi.hoisted(
+  (): { paneKey: string; snapshot?: AgentCompletionStatusSnapshot }[] => []
+)
 vi.mock('../../../components/terminal-pane/notifications/dispatch-terminal-notification', () => ({
   dispatchTerminalNotification: (
     _wt: string,
     event: {
       paneKey: string
-      agentStatusSnapshot?: { state?: string }
+      agentStatusSnapshot?: AgentCompletionStatusSnapshot
       onDispatchResult?: (result: { delivered: boolean }) => void
     }
   ) => {
-    dispatched.push({ paneKey: event.paneKey, state: event.agentStatusSnapshot?.state })
+    dispatched.push({ paneKey: event.paneKey, snapshot: event.agentStatusSnapshot })
     event.onDispatchResult?.({ delivered: true })
   }
 }))
 import { useAppStore } from '@/store'
+import type { AgentCompletionStatusSnapshot } from '@/components/terminal-pane/agent-completion/agent-completion-coordinator-types'
+import { isSupersededAgentCompletionSnapshot } from '@/components/terminal-pane/agent-completion/agent-completion-snapshot-staleness'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { installStatusProjection } from '@/components/native-chat/session/status/StructuredAgentSessionStatusBridge'
+import { resetStructuredAgentSessionStatusFeedsForTests } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type {
   AgentStatusClearIpcPayload,
@@ -303,6 +312,69 @@ describe('agent-status-ipc-bridge missed panes', () => {
     }
   })
 
+  // A window that reloads inside the hold sees the row again only as a silent replay.
+  it('holds a permission alert for a second unless the pane moves on unanswered or the window goes', () => {
+    const env = setupBridge()
+    const page = new EventTarget()
+    Object.assign(window, {
+      addEventListener: page.addEventListener.bind(page),
+      removeEventListener: page.removeEventListener.bind(page)
+    })
+    const pane = (i: number) => makePaneKey(`ask-${i}`, leaf(i))
+    const panes = [0, 1, 2, 3, 4, 5].map(pane)
+    const [answered, unanswered, joined, open, released, lost] = panes
+    const hostOf = (paneKey: string) => (paneKey === lost ? 'ssh:host-1' : null)
+    const ask = (paneKey: string, tool: string) =>
+      env.push({
+        ...makeRow(paneKey, 'waiting', T + 1),
+        connectionId: hostOf(paneKey),
+        interactivePrompt: JSON.stringify({ approval: { tool } })
+      })
+    // The real dispatcher drops a snapshot that the pane's stored row supersedes.
+    const alerted = () =>
+      dispatched
+        .splice(0)
+        .filter(
+          ({ paneKey, snapshot }) =>
+            !isSupersededAgentCompletionSnapshot(
+              useAppStore.getState().agentStatusByPaneKey.get(paneKey),
+              snapshot
+            )
+        )
+        .map((alert) => alert.paneKey)
+    try {
+      setTabs(panes.map((_, i) => `ask-${i}`))
+      for (const key of panes) {
+        env.push({ ...makeRow(key, 'working'), connectionId: hostOf(key) })
+      }
+      for (const key of [answered, unanswered, joined, released, lost]) {
+        ask(key, 'Read')
+      }
+      vi.advanceTimersByTime(400)
+      expect(alerted()).toEqual([])
+      expect(useAppStore.getState().agentStatusByPaneKey.get(answered)?.state).toBe('waiting')
+
+      env.push({ ...makeRow(answered, 'working', T + 400), permissionSettled: true })
+      ask(joined, 'Bash')
+      env.push(makeRow(released, 'working', T + 400))
+      env.clear({ transient: true, connectionId: 'ssh:host-1', clearedAt: T + 400 })
+      vi.advanceTimersByTime(300)
+      expect(alerted().sort()).toEqual([joined, released, lost])
+
+      ask(open, 'Read')
+      vi.advanceTimersByTime(200)
+      expect(alerted()).toEqual([])
+      vi.advanceTimersByTime(200)
+      expect(alerted()).toEqual([unanswered])
+      page.dispatchEvent(new Event('pagehide'))
+      expect(alerted()).toEqual([open])
+      vi.advanceTimersByTime(5_000)
+      expect(alerted()).toEqual([])
+    } finally {
+      env.done()
+    }
+  })
+
   it('waits 1.5s before reading loaded missed panes, honors wait changes, and batches 1,000 panes', async () => {
     const env = setupBridge()
     try {
@@ -383,6 +455,267 @@ describe('agent-status-ipc-bridge missed panes', () => {
       expect(env.getSnapshot).not.toHaveBeenCalled()
     } finally {
       forgetAgentPaneAuthorityAliasesByTabIds(['mw-4', 'mw-4b'])
+      env.done()
+    }
+  })
+
+  it('restores forgotten finished terminal and chat on open with no alert or unread mark', async () => {
+    const env = setupBridge()
+    let emitFeed!: (result: unknown) => void
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test adds the local runtime feed subscription used by installStatusProjection.
+    ;(window.api as Record<string, unknown>).runtime = {
+      subscribe: (
+        _req: unknown,
+        onResponse: (res: { ok: true; result: unknown; _meta: { runtimeId: string } }) => void
+      ) => {
+        emitFeed = (result) => onResponse({ ok: true, result, _meta: { runtimeId: 'rt-local' } })
+        return { unsubscribe: () => {} }
+      }
+    }
+    const stopChat = installStatusProjection()
+    try {
+      await flushMicro()
+      const pTerm = makePaneKey('fo-term', leaf(1))
+      const chatId = 'fo-chat-1'
+      const pChat = chatPaneKey(chatId)
+      const bgKeys = Array.from({ length: 505 }, (_, i) => makePaneKey(`fo-bg-${i}`, leaf(10 + i)))
+      useAppStore.setState({
+        activeWorktreeId: 'wt-bg',
+        tabsByWorktree: {
+          'wt-open': [makeTab({ id: 'fo-term', worktreeId: 'wt-open' })],
+          'wt-bg': bgKeys.map((_, i) => makeTab({ id: `fo-bg-${i}`, worktreeId: 'wt-bg' }))
+        },
+        unifiedTabsByWorktree: {
+          'wt-open': [
+            makeUnifiedTab({
+              id: 'fo-chat-tab',
+              entityId: chatId,
+              groupId: 'g-open',
+              worktreeId: 'wt-open',
+              executionHostId: LOCAL_EXECUTION_HOST_ID,
+              contentType: 'agent-session',
+              agentSessionAgent: 'claude'
+            })
+          ]
+        }
+      })
+      await flushMicro()
+      emitFeed({
+        type: 'snapshot',
+        sessions: [
+          {
+            sessionId: chatId,
+            agent: 'claude',
+            status: 'idle',
+            turnOutcome: 'success',
+            latestPrompt: 'chat prompt',
+            updatedAt: T + 1,
+            hostExecutionOwned: true
+          }
+        ]
+      })
+      const termRow: AgentStatusIpcPayload = { ...makeRow(pTerm, 'done', T), worktreeId: 'wt-open' }
+      env.owner.set(pTerm, termRow)
+      const store = useAppStore.getState()
+      store.transactAgentStatuses((tx) => {
+        tx.apply({
+          paneKey: pTerm,
+          payload: { state: 'done', agentType: 'claude', prompt: 'p' },
+          timing: { updatedAt: T, stateStartedAt: T },
+          routing: { tabId: 'fo-term', worktreeId: 'wt-open' }
+        })
+        bgKeys.forEach((key, i) => {
+          tx.apply({
+            paneKey: key,
+            payload: { state: 'done', agentType: 'claude', prompt: 'bg' },
+            timing: { updatedAt: T + 100 + i, stateStartedAt: T + 100 + i },
+            routing: { tabId: `fo-bg-${i}`, worktreeId: 'wt-bg' }
+          })
+        })
+      })
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pTerm)).toBe(false)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(false)
+      env.getSnapshot.mockClear()
+      dispatched.length = 0
+
+      useAppStore.setState({ activeWorktreeId: 'wt-open' })
+      expect(useAppStore.getState().agentStatusByPaneKey.get(pChat)?.state).toBe('done')
+      expect(env.getSnapshot).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(1_500)
+      await flushMicro()
+      expect(env.getSnapshot).toHaveBeenCalledTimes(1)
+      expect(env.getSnapshot.mock.calls[0]?.[0]).toEqual([pTerm, pTerm])
+      expect(useAppStore.getState().agentStatusByPaneKey.get(pTerm)?.state).toBe('done')
+      expect(dispatched).toEqual([])
+      expect(useAppStore.getState().unreadTerminalTabs).toEqual({})
+      expect(useAppStore.getState().unreadAgentCompletionPanes).toEqual({})
+
+      useAppStore.setState({ activeWorktreeId: 'wt-other' })
+      useAppStore.setState({ activeWorktreeId: 'wt-open' })
+      await vi.advanceTimersByTimeAsync(1_500)
+      await flushMicro()
+      expect(env.getSnapshot).toHaveBeenCalledTimes(1)
+    } finally {
+      stopChat()
+      resetStructuredAgentSessionStatusFeedsForTests()
+      env.done()
+    }
+  })
+
+  it('follows moved terminal panes when opening workspaces', async () => {
+    const env = setupBridge()
+    try {
+      await flushMicro()
+      const pMoved = makePaneKey('cm-move-src', leaf(4))
+      const pMovedTo = makePaneKey('cm-move-dst', leaf(4))
+      const bgKeys = Array.from({ length: 505 }, (_, i) => makePaneKey(`cm-bg-${i}`, leaf(20 + i)))
+      useAppStore.setState({
+        activeWorktreeId: 'wt-bg',
+        tabsByWorktree: {
+          'wt-src': [makeTab({ id: 'cm-move-src', worktreeId: 'wt-src' })],
+          'wt-bg': bgKeys.map((_, i) => makeTab({ id: `cm-bg-${i}`, worktreeId: 'wt-bg' }))
+        }
+      })
+      env.owner.set(pMoved, { ...makeRow(pMoved, 'done', T), worktreeId: 'wt-src' })
+      useAppStore.getState().transactAgentStatuses((tx) => {
+        tx.apply({
+          paneKey: pMoved,
+          payload: { state: 'done', agentType: 'claude', prompt: 'p' },
+          timing: { updatedAt: T, stateStartedAt: T },
+          routing: { tabId: 'cm-move-src', worktreeId: 'wt-src' }
+        })
+        bgKeys.forEach((key, i) => {
+          tx.apply({
+            paneKey: key,
+            payload: { state: 'done', agentType: 'claude', prompt: 'bg' },
+            timing: { updatedAt: T + 100 + i, stateStartedAt: T + 100 + i },
+            routing: { tabId: `cm-bg-${i}`, worktreeId: 'wt-bg' }
+          })
+        })
+      })
+      env.getSnapshot.mockClear()
+
+      transferAgentPaneAuthorityAlias({ fromPaneKey: pMoved, toPaneKey: pMovedTo })
+      useAppStore.setState({
+        tabsByWorktree: {
+          'wt-dst': [makeTab({ id: 'cm-move-dst', worktreeId: 'wt-dst' })],
+          'wt-bg': bgKeys.map((_, i) => makeTab({ id: `cm-bg-${i}`, worktreeId: 'wt-bg' }))
+        }
+      })
+
+      useAppStore.setState({ activeWorktreeId: 'wt-dst' })
+      await vi.advanceTimersByTimeAsync(1_500)
+      await flushMicro()
+      expect(env.getSnapshot).toHaveBeenCalledTimes(1)
+      expect(env.getSnapshot.mock.calls[0]?.[0]).toEqual([pMoved, pMovedTo])
+      expect(useAppStore.getState().agentStatusByPaneKey.get(pMovedTo)?.state).toBe('done')
+    } finally {
+      forgetAgentPaneAuthorityAliasesByTabIds(['cm-move-src', 'cm-move-dst'])
+      env.done()
+    }
+  })
+
+  it('keeps a dismissed chat dismissed after its workspace opens', async () => {
+    const env = setupBridge()
+    let emitFeed!: (result: unknown) => void
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test adds the local runtime feed subscription used by installStatusProjection.
+    ;(window.api as Record<string, unknown>).runtime = {
+      subscribe: (
+        _req: unknown,
+        onResponse: (res: { ok: true; result: unknown; _meta: { runtimeId: string } }) => void
+      ) => {
+        emitFeed = (result) => onResponse({ ok: true, result, _meta: { runtimeId: 'rt-local' } })
+        return { unsubscribe: () => {} }
+      }
+    }
+    const stopChat = installStatusProjection()
+    try {
+      await flushMicro()
+      const chatId = 'dismissed-chat-1'
+      const evictedChatId = 'dismissed-chat-2'
+      const pChat = chatPaneKey(chatId)
+      const pEvictedChat = chatPaneKey(evictedChatId)
+      const bgKeys = Array.from({ length: 505 }, (_, i) => makePaneKey(`dc-bg-${i}`, leaf(10 + i)))
+      useAppStore.setState({
+        activeWorktreeId: 'wt-bg',
+        tabsByWorktree: {
+          'wt-bg': bgKeys.map((_, i) => makeTab({ id: `dc-bg-${i}`, worktreeId: 'wt-bg' }))
+        },
+        unifiedTabsByWorktree: {
+          'wt-open': [
+            makeUnifiedTab({
+              id: 'dismissed-chat-tab',
+              entityId: chatId,
+              groupId: 'g-open',
+              worktreeId: 'wt-open',
+              executionHostId: LOCAL_EXECUTION_HOST_ID,
+              contentType: 'agent-session',
+              agentSessionAgent: 'claude'
+            }),
+            makeUnifiedTab({
+              id: 'dismissed-evicted-chat-tab',
+              entityId: evictedChatId,
+              groupId: 'g-open',
+              worktreeId: 'wt-open',
+              executionHostId: LOCAL_EXECUTION_HOST_ID,
+              contentType: 'agent-session',
+              agentSessionAgent: 'claude'
+            })
+          ]
+        }
+      })
+      await flushMicro()
+      emitFeed({
+        type: 'snapshot',
+        sessions: [
+          {
+            sessionId: chatId,
+            agent: 'claude',
+            status: 'idle',
+            turnOutcome: 'success',
+            latestPrompt: 'done prompt',
+            updatedAt: T,
+            hostExecutionOwned: true
+          },
+          {
+            sessionId: evictedChatId,
+            agent: 'claude',
+            status: 'idle',
+            turnOutcome: 'failure',
+            latestPrompt: 'failed prompt',
+            updatedAt: T + 1,
+            hostExecutionOwned: true
+          }
+        ]
+      })
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(true)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pEvictedChat)).toBe(true)
+
+      useAppStore.getState().dropAgentStatus(pChat)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(false)
+
+      useAppStore.getState().transactAgentStatuses((tx) => {
+        bgKeys.forEach((key, i) => {
+          tx.apply({
+            paneKey: key,
+            payload: { state: 'done', agentType: 'claude', prompt: 'bg' },
+            timing: { updatedAt: T + 100 + i, stateStartedAt: T + 100 + i },
+            routing: { tabId: `dc-bg-${i}`, worktreeId: 'wt-bg' }
+          })
+        })
+      })
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pEvictedChat)).toBe(false)
+
+      useAppStore.getState().dropAgentStatus(pEvictedChat)
+
+      useAppStore.setState({ activeWorktreeId: 'wt-open' })
+      await flushMicro()
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pChat)).toBe(false)
+      expect(useAppStore.getState().agentStatusByPaneKey.has(pEvictedChat)).toBe(false)
+    } finally {
+      stopChat()
+      resetStructuredAgentSessionStatusFeedsForTests()
       env.done()
     }
   })

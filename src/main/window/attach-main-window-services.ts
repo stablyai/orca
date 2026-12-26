@@ -133,7 +133,12 @@ export async function attachMainWindowServices(
     isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight
   })
   // Register after PTY handlers so macOS reactivation reinstalls management IPC.
-  registerLazyDaemonManagementHandlers()
+  registerLazyDaemonManagementHandlers(ipcMain, {
+    resetFolderAccess: async (identity) =>
+      (await import('../daemon/permissions/daemon-folder-access-reset')).resetFolderAccessForDaemon(
+        identity
+      )
+  })
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
     scheduleHistoryGc(async () => {

@@ -10,7 +10,6 @@ import { ExplicitTabClose } from '../../session-tabs/terminal-retirement/explici
 import { ExplicitClosePtyStops } from '../../session-tabs/terminal-retirement/explicit-terminal-close-pty-stops'
 import { PtyTabCloseSurfaces } from '../../session-tabs/terminal-retirement/pty-tab-close-surfaces'
 import { TerminalSurfaceRetirements } from '../../session-tabs/terminal-retirement/terminal-surface-retirements'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type { RendererTerminalClose } from '../../terminal/surface/terminal-surface-close'
 import { HeadlessTabClose } from './headless-tab-close'
 import { ListedDocumentClose } from './listed-document-close'
@@ -195,7 +194,7 @@ function createExplicitTabClose(
       closeHostTab: (selector, tabId, options) =>
         closeTab(selector, tabId, { person: HOST_STATE_PERSON, ...options }),
       getNotifier: () => window.notifier,
-      windowShowsTab: (tabId) => records.tabs.has(tabId),
+      windowShowsTab: (tabId) => records.windowTabs.has(tabId),
       tabWorkspaceOf: (pty) => records.tabWorkspaceOf(pty),
       getPtyIdsOfTab: (...tab) => tabs.getPtyIdsForExplicitTabClose(...tab),
       getPtyIdsByTab: (worktreeId) => tabs.tabTerminals.ptyIdsByTab(worktreeId),
@@ -207,13 +206,14 @@ function createExplicitTabClose(
 }
 
 function createMainLayoutRowClose(
-  { host, sessions, layout, tabs, tabEdits }: SessionTabClosingDeps,
+  { mainSurfaces, ptyHost, sessions, layout, tabs, tabEdits }: SessionTabClosingDeps,
   stops: ExplicitClosePtyStops
 ): MainLayoutRowClose {
   return new MainLayoutRowClose({
-    getMainSurfaces: () => startedMainTerminalSurfaces(host.service),
+    getMainSurfaces: () => mainSurfaces.started,
     applyLayoutCommand: (command) => layout.applyLayoutCommand(command),
     stop: (...stop) => stops.stop(...stop),
+    whileClosing: (ptyIds, close) => ptyHost.closingPtys.hold(stops.captureOwed(ptyIds), close),
     getSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId),
     getRows: (worktreeId) => tabs.mobileSessionTabsByWorktree.get(worktreeId),
     storeRows: (...rows) => tabs.storeMobileSessionSnapshot(...rows),

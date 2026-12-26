@@ -14,6 +14,7 @@ import { findGithubPrWorkspaceAttachment } from '@/lib/work-items/github/github-
 import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -226,15 +227,14 @@ function PullRequestPageItem({
     if (!workItem) {
       return
     }
-    try {
-      // Why: Electron clipboard IPC works even when browser clipboard APIs lose focus/activation in nested overlays.
-      await window.api.ui.writeClipboardText(workItem.url)
-      toast.success(translate('auto.components.PullRequestPage.992e799227', 'GitHub link copied'))
-    } catch {
-      toast.error(
-        translate('auto.components.PullRequestPage.e0b15c793f', 'Failed to copy GitHub link')
-      )
-    }
+    await copyClipboardText({
+      text: workItem.url,
+      failureMessage: translate(
+        'auto.components.PullRequestPage.e0b15c793f',
+        'Failed to copy GitHub link'
+      ),
+      successMessage: translate('auto.components.PullRequestPage.992e799227', 'GitHub link copied')
+    })
   }, [workItem])
 
   const statusItem = displayWorkItem ?? workItem

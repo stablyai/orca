@@ -24,7 +24,7 @@ import {
 } from '../notifications/desktop-presence-reporter'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
-import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
+import { setBunAotRuntimeHealthSink } from '../bun-runtime/bun-aot-runtime-health'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
 import {
   getLastRustPtyHostLaunchStatus,

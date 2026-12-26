@@ -1,6 +1,6 @@
 name: Plan Daemon JIT Runtime
 
-# Called by publish-mac-daemon-jit-runtime.yml and publish-bun-linux-server.yml.
+# Called by publish-mac-daemon-jit-runtime.yml, publish-bun-linux-server.yml and publish-guest-helpers.yml.
 on:
   workflow_call:
     inputs:
@@ -42,6 +42,9 @@ jobs:
             linux-server)
               builder=config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs marker=bunVersionLine
               prefix=orca-server-bun-linux suffix=.tar.zst arches=x64 ;;
+            guest-helpers)
+              builder=config/scripts/remote-host-build/guest-program/build-guest-program.mjs marker=packReleaseAsset
+              prefix=orca-guest-helpers-linux suffix=-glibc.zst arches=x64 ;;
             *) echo "::error::Unknown platform $PLATFORM."; exit 1 ;;
           esac
           # Leaves out drafts, mobile releases and suffixed test builds.

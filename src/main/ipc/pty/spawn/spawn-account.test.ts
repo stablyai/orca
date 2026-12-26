@@ -9,7 +9,7 @@ import {
   recordTerminalPaneAccount,
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
-} from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+} from '../../../pty/pane/terminal-pane-account-registry'
 import {
   PANE_KEY,
   PTY_ID

@@ -1,3 +1,4 @@
+import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
@@ -28,6 +29,7 @@ export type WorkspaceCreations = {
 }
 
 export type WorkspaceCreationsDeps = {
+  commands: RuntimeCommands
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords

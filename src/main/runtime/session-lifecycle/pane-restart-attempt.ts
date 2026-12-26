@@ -1,7 +1,7 @@
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
-import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../../host/host-shutdown-state'
 import type { MobileTerminals } from '../terminal/launch/mobile-terminals-contract'
 import type { PaneRestartWorker } from '../terminal/lifecycle/pane-restart-worker'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'

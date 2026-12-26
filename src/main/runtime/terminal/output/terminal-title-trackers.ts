@@ -42,7 +42,8 @@ export class TerminalTitleTrackers {
       ),
       programActivity: null,
       // The persisted title is already normalized, so it stands for both forms.
-      lastTitle: initialTitle !== null ? { raw: initialTitle, normalized: initialTitle } : null
+      lastTitle: initialTitle !== null ? { raw: initialTitle, normalized: initialTitle } : null,
+      mode2031: null
     }
     output.setTitleTracker(ptyId, entry)
     return entry

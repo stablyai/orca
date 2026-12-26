@@ -21,9 +21,12 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.orcadMigration.stageCatalog(migrationManifest(params), {
-        signal: context.signal
-      })
+      return context.runtime.parts.hostMoves.orcadMigration.stageCatalog(
+        migrationManifest(params),
+        {
+          signal: context.signal
+        }
+      )
     }
   }),
   defineMethod({
@@ -34,10 +37,13 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationCommitCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.orcadMigration.commitCatalog(migrationManifest(params), {
-        signal: context.signal,
-        ...(params.expectedBlobs ? { expectedBlobs: params.expectedBlobs } : {})
-      })
+      return context.runtime.parts.hostMoves.orcadMigration.commitCatalog(
+        migrationManifest(params),
+        {
+          signal: context.signal,
+          ...(params.expectedBlobs ? { expectedBlobs: params.expectedBlobs } : {})
+        }
+      )
     }
   }),
   defineMethod({
@@ -48,7 +54,7 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationSnapshotChunkRequestSchema,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.orcadMigration.stageSnapshotChunk(params)
+      return context.runtime.parts.hostMoves.orcadMigration.stageSnapshotChunk(params)
     }
   }),
   // A separate method, not a field on stageSnapshotChunk: an older host would strip the field and
@@ -61,7 +67,7 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationBlobChunkRequestSchema,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.orcadMigration.stageBlobChunk(params)
+      return context.runtime.parts.hostMoves.orcadMigration.stageBlobChunk(params)
     }
   }),
   defineMethod({
@@ -72,9 +78,12 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.orcadMigration.abortCatalog(migrationManifest(params), {
-        signal: context.signal
-      })
+      return context.runtime.parts.hostMoves.orcadMigration.abortCatalog(
+        migrationManifest(params),
+        {
+          signal: context.signal
+        }
+      )
     }
   }),
   // Why a reference: a source fenced on a manifest no request can carry must still be releasable.
@@ -86,7 +95,7 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationCatalogReferenceParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.orcadMigration.abortCatalogByReference(params, {
+      return context.runtime.parts.hostMoves.orcadMigration.abortCatalogByReference(params, {
         signal: context.signal
       })
     }
@@ -99,7 +108,7 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationStayedTabsParams,
     handler: async ({ migrationId, worktreeId, session }, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.orcadMigration.importStayedTabs(
+      return context.runtime.parts.hostMoves.orcadMigration.importStayedTabs(
         { migrationId, worktreeId, session },
         { signal: context.signal }
       )
@@ -113,7 +122,9 @@ export const ORCAD_MIGRATION_METHODS = [
     params: OrcadMigrationCatalogParams,
     handler: async (params, context) => {
       requireMigrationRuntimeClient(context)
-      return context.runtime.orcadMigration.getCatalogState(migrationManifest(params))
+      return context.runtime.parts.hostMoves.orcadMigration.getCatalogState(
+        migrationManifest(params)
+      )
     }
   })
 ]

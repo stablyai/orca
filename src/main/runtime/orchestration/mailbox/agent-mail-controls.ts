@@ -1,4 +1,4 @@
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { AgentMail, AgentMailDeps } from './agent-mail-contract'
 import { createChatMailDelivery } from './chat-mail-delivery'
 import { createMailRecipients } from './mail-recipients'

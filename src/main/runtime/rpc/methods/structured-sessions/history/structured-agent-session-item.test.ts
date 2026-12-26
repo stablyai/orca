@@ -99,7 +99,7 @@ beforeEach(() => {
   const scope = new JournalSqlScope(db, target.sessionId, target.epoch)
   setStructuredAgentSessionHost(
     Object.assign(hostStub(), {
-      sessionAgent: () => 'claude',
+      reads: { sessionAgent: () => 'claude' },
       historyItem: async (_session: string, itemId: string) => {
         const read = readJournalDomainEntity(scope, { kind: 'item-detail', itemId })
         return read.kind === 'item-detail' ? read.item : null
