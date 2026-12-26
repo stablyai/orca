@@ -10637,7 +10637,9 @@
     "computer": "Ordinateur",
     "enclosingFolder": "Dossier parent",
     "chooseADrive": "Choisissez un lecteur",
-    "selectFolder": "Sélectionner un dossier"
+    "selectFolder": "Sélectionner un dossier",
+    "searchFolders": "Rechercher des dossiers",
+    "noMatch": "Aucun dossier ne correspond à « {{query}} »"
   },
   "projectAdmission": {
     "openFolder": "Ouvrir un dossier",

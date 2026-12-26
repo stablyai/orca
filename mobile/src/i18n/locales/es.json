@@ -10637,7 +10637,9 @@
     "computer": "Equipo",
     "enclosingFolder": "Carpeta superior",
     "chooseADrive": "Elige una unidad",
-    "selectFolder": "Seleccionar carpeta"
+    "selectFolder": "Seleccionar carpeta",
+    "searchFolders": "Buscar carpetas",
+    "noMatch": "Ninguna carpeta coincide con «{{query}}»"
   },
   "projectAdmission": {
     "openFolder": "Abrir carpeta",

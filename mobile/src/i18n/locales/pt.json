@@ -10637,7 +10637,9 @@
     "computer": "Computador",
     "enclosingFolder": "Pasta acima",
     "chooseADrive": "Escolha uma unidade",
-    "selectFolder": "Selecionar pasta"
+    "selectFolder": "Selecionar pasta",
+    "searchFolders": "Pesquisar pastas",
+    "noMatch": "Nenhuma pasta corresponde a “{{query}}”"
   },
   "projectAdmission": {
     "openFolder": "Abrir pasta",

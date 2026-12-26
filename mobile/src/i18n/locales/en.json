@@ -10384,7 +10384,9 @@
     "computer": "Computer",
     "enclosingFolder": "Enclosing folder",
     "chooseADrive": "Choose a drive",
-    "selectFolder": "Select folder"
+    "selectFolder": "Select folder",
+    "searchFolders": "Search folders",
+    "noMatch": "No folders match “{{query}}”"
   },
   "projectAdmission": {
     "openFolder": "Open folder",
