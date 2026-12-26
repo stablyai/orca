@@ -29,8 +29,8 @@ import {
   buildBotAutomationIndex,
   evaluateBotWorkspaceEvidence,
   hasOpenOrUnverifiedReviewHold
-} from './workspace-cleanup-bot-holds'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldHost

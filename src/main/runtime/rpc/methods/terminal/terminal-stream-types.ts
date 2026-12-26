@@ -90,6 +90,8 @@ export type TerminalMultiplexStream = {
   remoteDesktopSubscriptionKey: string
   pendingRemoteDesktopViewport: { cols: number; rows: number } | null
   buffering: boolean
+  /** Exit can replay only a continuous run of output since the snapshot request. */
+  canDrainSnapshotOutput?: boolean
   ackPendingOutput: TerminalOutputFrameChunk[]
   ackPendingOutputBytes: number
   ackPendingOutputOverflowed: boolean
