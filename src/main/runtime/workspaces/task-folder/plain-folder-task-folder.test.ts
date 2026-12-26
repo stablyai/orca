@@ -3,6 +3,8 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
@@ -11,6 +13,7 @@ import {
   materializePlainFolderTaskFolder,
   resolvePlainFolderMemberRelativePath
 } from './plain-folder-task-folder'
+import { maybeMaterializePlainFolderTaskFolder } from './plain-folder-task-folder-plan'
 
 const tempDirs: string[] = []
 
@@ -208,6 +211,85 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it("creates each member's branch in the prefix case its repo already stores", async () => {
+    const parentRoot = await createTempDir('orca-plain-parent-prefix-')
+    const workspaceDir = await createTempDir('orca-plain-task-prefix-')
+    const apiPath = path.join(parentRoot, 'api')
+    const webPath = path.join(parentRoot, 'web')
+    for (const repoPath of [apiPath, webPath]) {
+      await fs.mkdir(repoPath)
+      initGitRepo(repoPath)
+    }
+    execFileSync('git', ['config', 'core.ignorecase', 'true'], { cwd: webPath })
+    execFileSync('git', ['branch', 'neil/old'], { cwd: webPath })
+    const repo: Repo = {
+      id: 'parent',
+      path: parentRoot,
+      displayName: 'parent',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder'
+    }
+    const project: Project = {
+      id: 'proj',
+      displayName: 'proj',
+      badgeColor: '#000000',
+      sourceRepoIds: [repo.id],
+      members: [apiPath, webPath].map((sourcePath) => ({
+        id: path.basename(sourcePath),
+        displayName: path.basename(sourcePath),
+        kind: 'git',
+        sourcePath,
+        sourceHostId: 'local'
+      })),
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const setup: ProjectHostSetup = {
+      id: 'setup',
+      projectId: project.id,
+      hostId: 'local',
+      repoId: repo.id,
+      path: parentRoot,
+      displayName: 'parent',
+      setupState: 'ready',
+      setupMethod: 'legacy-repo',
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const materialized = await maybeMaterializePlainFolderTaskFolder({
+      store: {
+        getProjects: () => [project],
+        getProjectHostSetups: () => [setup],
+        getRepos: () => [repo],
+        getRepo: () => repo
+      },
+      repo,
+      settings: {
+        workspaceDir,
+        nestWorkspaces: false,
+        branchPrefix: 'custom',
+        branchPrefixCustom: 'Neil'
+      },
+      requestedName: 'ui-tweaks',
+      fallbackId: 'abc123'
+    })
+    const listBranches = (cwd: string): string[] =>
+      execFileSync('git', ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], {
+        cwd,
+        encoding: 'utf8'
+      })
+        .trim()
+        .split(/\r?\n/)
+
+    expect(materialized?.members.map((member) => member.branch)).toEqual([
+      'Neil/ui-tweaks',
+      'neil/ui-tweaks'
+    ])
+    expect(listBranches(apiPath)).toEqual(['Neil/ui-tweaks', 'main'])
+    expect(listBranches(webPath)).toEqual(['main', 'neil/old', 'neil/ui-tweaks'])
   })
 
   it('preserves user files in .orca after the last checkout is removed', async () => {
