@@ -53,6 +53,8 @@ export type BotChatTreeActions = {
   /** False for a chat that can't open now: its row shows disabled, as a worker's that can't. */
   opens?: (chat: BotChatTreeChat) => boolean
   openWorker: (worker: BotChatTreeWorker) => void
+  /** Opens the name sheet; absent where the host can't rename. */
+  renameChat?: (chat: BotChatTreeChat) => void
   /** Asks, then deletes the chat; absent where the host can't. */
   deleteChat?: (chat: BotChatTreeChat) => void
 }
@@ -157,7 +159,7 @@ const ChatGroup = memo(function ChatGroup({
   const openRow = () => openChat(chat, actions)
   return (
     <>
-      <MobileBotChatMenu chat={chat} onOpen={openRow} onDelete={actions.deleteChat}>
+      <MobileBotChatMenu chat={chat} onOpen={openRow} actions={actions}>
         {(onLongPress) => (
           <ListRow
             title={title}

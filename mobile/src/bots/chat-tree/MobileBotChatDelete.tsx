@@ -1,8 +1,8 @@
-// Delete chat on a Chats row, as the desktop's row menu (BotChatRowMenu): a long-press opens Open and
-// Delete chat, a confirm beside the drawer asks, then the chat's host deletes it and closes its tabs.
+// Rename and Delete chat on a Chats row, as the desktop's row menu (BotChatRowMenu): a long-press opens Open,
+// Rename and Delete chat; for Delete a confirm beside the drawer asks, then the chat's host deletes it and closes its tabs.
 import { useRef, useState, type ReactNode } from 'react'
 import { View, type HostInstance } from 'react-native'
-import { ArrowUpRight, Trash2 } from 'lucide-react-native'
+import { ArrowUpRight, Pencil, Trash2 } from 'lucide-react-native'
 import {
   AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY,
   orcaChatDeleteRefusalText,
@@ -12,7 +12,9 @@ import {
   botChatOffersDelete,
   type BotChatTreeChat
 } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { botChatOffersRename } from '../../../../src/shared/bots/chats/bot-chat-rename'
 import type { PresentAutomationSheet } from '../../automations/AutomationSheets'
+import type { BotChatTreeActions } from './MobileBotChatTree'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
@@ -75,22 +77,24 @@ export function useMobileBotChatDelete(
     })
 }
 
-/** A chat row with the desktop's row menu on long-press, where the chat can be deleted. */
+/** A chat row with the desktop's row menu on long-press, where the chat can be renamed or deleted. */
 export function MobileBotChatMenu({
   chat,
   onOpen,
-  onDelete,
+  actions: { renameChat: onRename, deleteChat: onDelete },
   children
 }: {
   chat: BotChatTreeChat
   onOpen: () => void
-  onDelete: ((chat: BotChatTreeChat) => void) | undefined
+  actions: Pick<BotChatTreeActions, 'renameChat' | 'deleteChat'>
   children: (onLongPress: (() => void) | undefined) => ReactNode
 }) {
   const t = useMobileTranslation()
   const anchor = useRef<HostInstance>(null)
   const [open, setOpen] = useState(false)
-  if (!onDelete || !botChatOffersDelete(chat)) {
+  const renames = onRename !== undefined && botChatOffersRename(chat)
+  const deletes = onDelete !== undefined && botChatOffersDelete(chat)
+  if (!renames && !deletes) {
     return children(undefined)
   }
   return (
@@ -107,17 +111,31 @@ export function MobileBotChatMenu({
               icon: ArrowUpRight,
               closeBeforePress: true,
               onPress: onOpen
-            }
+            },
+            ...(renames
+              ? [
+                  {
+                    label: t('bots.chats.rename', 'Rename'),
+                    icon: Pencil,
+                    closeBeforePress: true,
+                    onPress: () => onRename(chat)
+                  }
+                ]
+              : [])
           ],
-          [
-            {
-              label: t('bots.chats.delete', 'Delete chat'),
-              icon: Trash2,
-              destructive: true,
-              closeBeforePress: true,
-              onPress: () => onDelete(chat)
-            }
-          ]
+          ...(deletes
+            ? [
+                [
+                  {
+                    label: t('bots.chats.delete', 'Delete chat'),
+                    icon: Trash2,
+                    destructive: true,
+                    closeBeforePress: true,
+                    onPress: () => onDelete(chat)
+                  }
+                ]
+              ]
+            : [])
         ]}
         onClose={() => setOpen(false)}
       />

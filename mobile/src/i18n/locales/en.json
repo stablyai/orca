@@ -7767,7 +7767,8 @@
       "none": "No chats yet",
       "noneBody": "Conversations with {{bot}} will appear here.",
       "refreshFailed": "Couldn’t refresh chats",
-      "lastRead": "Showing the last available chats."
+      "lastRead": "Showing the last available chats.",
+      "rename": "Rename"
     },
     "row": {
       "replyingIn": "Replying in {{place}}",
@@ -10254,6 +10255,9 @@
       "groupRoom": "A group room's chat can't be deleted",
       "home": "A managed agent's Home Chat can't be deleted",
       "workerOwed": "An orchestration still waits on this chat"
+    },
+    "rename": {
+      "failed": "Couldn't rename the chat"
     }
   },
   "mcpServers": {

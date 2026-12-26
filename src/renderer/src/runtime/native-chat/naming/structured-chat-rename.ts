@@ -26,6 +26,15 @@ import {
   type StructuredChatRenameStop
 } from './structured-chat-rename-action'
 
+/** The one write of a chat's name to its host, for a tab's rename and a chat row's alike. */
+export async function saveStructuredChatName(
+  target: RuntimeClientTarget,
+  sessionId: string,
+  name: string
+): Promise<void> {
+  await callRuntimeRpc(target, 'agentSession.rename', { sessionId, name })
+}
+
 type RenameOutcome =
   | 'success'
   | StructuredChatRenameStop
@@ -148,10 +157,7 @@ async function submitRename(
     get().recordFeatureInteraction?.('terminal-tabs')
   }
   try {
-    await callRuntimeRpc(target, 'agentSession.rename', {
-      sessionId: tab.entityId,
-      name
-    })
+    await saveStructuredChatName(target, tab.entityId, name)
   } catch (error) {
     console.warn('[structured-chat-rename] rename failed', error)
     if (!isUserStopped(action.stopped())) {

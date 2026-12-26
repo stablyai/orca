@@ -34422,6 +34422,8 @@
       "loading": "Loading chats…",
       "readFailed": "Couldn't read this bot's chats.",
       "delete": "Delete chat",
+      "rename": "Rename",
+      "renameLabel": "Rename chat",
       "open": "Open",
       "actions": "Chat actions",
       "needsYouCount": "{{count}} needs you",
@@ -36193,6 +36195,9 @@
     }
   },
   "chats": {
+    "rename": {
+      "updateHost": "Update this host to rename chats"
+    },
     "delete": {
       "updateHost": "Update {{host}} to delete chats",
       "failed": "Couldn't delete the chat",

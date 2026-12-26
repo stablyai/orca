@@ -1,5 +1,5 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
-import { Fragment } from 'react'
+import { Fragment, useState } from 'react'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -29,6 +29,9 @@ import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/externa
 import { BotChatStatusSlot, useBotChatLabel } from '../chats/BotChatOriginIcon'
 import { BotChatPaging, BotChatRowEnd } from './BotChatRowControls'
 import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
+import { botChatOffersRename, botChatRenameSessionId } from '#shared/bots/chats/bot-chat-rename'
+import { BotChatTitleEditor } from './BotChatTitleEditor'
+import { renameOrcaChat } from '@/lib/agent-session/chat-rename/orca-chat-rename'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openWorkspaceChatRow } from '../chats/bot-session-open'
 
@@ -214,6 +217,7 @@ export function BotChatTreeGroup({
   const intlLocale = useIntlLocale()
   const t = useTranslate()
   const stopIndex = useBotUsageLimitStopIndex()
+  const [renaming, setRenaming] = useState(false)
   const stop = stopIndex.bySession.get(chat.chatId)
   const status =
     chat.live === 'replying' ? (
@@ -256,6 +260,7 @@ export function BotChatTreeGroup({
         bot={bot}
         chat={chat}
         onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
+        onRename={botChatOffersRename(chat) ? () => setRenaming(true) : undefined}
       >
         <div className="group/bot-chat relative flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent has-focus-visible:bg-accent has-[[data-chat-menu]_[data-state=open]]:bg-accent">
           <button
@@ -285,14 +290,22 @@ export function BotChatTreeGroup({
           )}
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-1.5">
-              <span
-                className={cn(
-                  'min-w-0 truncate text-[13px] font-medium text-foreground',
-                  chat.unread && 'font-semibold'
-                )}
-              >
-                {title}
-              </span>
+              {renaming ? (
+                <BotChatTitleEditor
+                  title={title}
+                  onSave={(next) => renameOrcaChat(bot.hostId, botChatRenameSessionId(chat), next)}
+                  onClose={() => setRenaming(false)}
+                />
+              ) : (
+                <span
+                  className={cn(
+                    'min-w-0 truncate text-[13px] font-medium text-foreground',
+                    chat.unread && 'font-semibold'
+                  )}
+                >
+                  {title}
+                </span>
+              )}
               {chat.unseen ? (
                 <span className="shrink-0 rounded border border-input px-1 text-[10px] leading-[14px] font-semibold text-foreground">
                   {t('bots.chats.newTag', 'New')}
@@ -310,6 +323,7 @@ export function BotChatTreeGroup({
                       bot={bot}
                       chat={chat}
                       onOpen={() => openWorkspaceChatRow(bot, chat, workspaceId)}
+                      onRename={botChatOffersRename(chat) ? () => setRenaming(true) : undefined}
                     />
                   ) : null
                 }
