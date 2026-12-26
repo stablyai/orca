@@ -54,6 +54,7 @@ export class HostSelectionSync {
     if (baseline.isSelfContainedHomeInUse) {
       baseline.leaveSelfContainedHome()
       if (selection.isSystemDefaultRealHomeSelected(launchEnv)) {
+        this.deps.selection.writeSelectionPointer(null)
         return
       }
     }
@@ -61,6 +62,7 @@ export class HostSelectionSync {
       if (!baseline.isSystemDefault) {
         baseline.leaveManagedMirror()
       }
+      this.deps.selection.writeSelectionPointer(null)
       return
     }
     const runtimeAuthExistedBeforeSync = existsSync(layout.getRuntimeAuthPath())
@@ -74,10 +76,13 @@ export class HostSelectionSync {
     if (activeAccount) {
       // Remaining accounts are WSL-local, so host synchronization only drops its baseline.
       baseline.discard()
+      this.deps.selection.writeSelectionPointer(null)
       return
     }
     if (normalizeCodexRuntimeSelection(settings).host) {
       selection.deselect(settings)
+    } else {
+      selection.writeSelectionPointer(null)
     }
     // Restore snapshots only when leaving managed selection; later syncs follow current system auth.
     if (!baseline.isSystemDefault) {
@@ -113,18 +118,54 @@ export class HostSelectionSync {
   private syncSelfContainedAccount(account: CodexManagedAccount): void {
     const resolved = this.deps.selection.resolveHome(account)
     if (resolved.kind === 'indeterminate') {
-      // Transient read failures must preserve selection (#STA-4422).
+      this.retryPointer(account)
       return
     }
     const perAccountHome = resolved.kind === 'owned' ? resolved.homePath : null
     if (perAccountHome) {
       this.deps.baseline.adoptSelfContainedAccount(account.id)
+      this.deps.selection.writeSelectionPointer(perAccountHome)
       // Link history at selection so the next launch finds it done.
       void this.deps.history.prepare(perAccountHome)
       this.deps.history.importInBackground()
       return
     }
     this.deps.selection.clear(account)
+  }
+
+  // Retry once against the current selection so a delayed read cannot republish a former home.
+  private retryPointer(account: CodexManagedAccount): void {
+    setTimeout(() => {
+      try {
+        const current = this.deps.selection.getSelfContainedAccount()
+        if (current?.id === account.id && current.managedHomePath === account.managedHomePath) {
+          this.syncSelectionPointer(false)
+        }
+      } catch (error) {
+        console.warn('[codex-runtime-home] Failed to retry the Codex account pointer:', error)
+      }
+    }, 1000).unref()
+  }
+
+  /** Rewrites the host Codex selection pointer file without touching shared-mirror auth. */
+  syncSelectionPointer(retry = true): void {
+    const selfContainedAccount = this.deps.selection.getSelfContainedAccount()
+    if (selfContainedAccount) {
+      const resolved = this.deps.selection.resolveHome(selfContainedAccount)
+      if (resolved.kind === 'indeterminate') {
+        if (retry) {
+          this.retryPointer(selfContainedAccount)
+        }
+        return
+      }
+      if (resolved.kind === 'untrusted') {
+        this.deps.selection.clear(selfContainedAccount)
+        return
+      }
+      this.deps.selection.writeSelectionPointer(resolved.homePath)
+      return
+    }
+    this.deps.selection.writeSelectionPointer(null)
   }
 
   trySync(): void {

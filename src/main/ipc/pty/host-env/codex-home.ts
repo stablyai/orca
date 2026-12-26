@@ -18,6 +18,9 @@ import {
   isWslCodexHomeForHost
 } from '../../../pty/shell-startup/codex-home-wsl-env'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { CODEX_PROFILE_POINTER_ENV } from '#shared/agent-accounts/codex/codex-profile-routing'
+import { codexHostProfilePointerPath } from '../../../codex-accounts/runtime-home/codex-profile-pointer'
+import type { BuildPtyHostEnvOptions } from '../../../pty/host-env/types'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { isWslTerminalSpawn } from './wsl-terminal-spawn'
 
@@ -248,4 +251,45 @@ export function codexReattachedHomeRouteField(
     return {}
   }
   return { reattachedHomeRoute: routes.get(ptyId) ?? null }
+}
+
+/** Applies PTY-scoped Codex home, launch preflight, and selection pointer variables. */
+export function applyCodexPtyHomeEnv(
+  baseEnv: Record<string, string>,
+  opts: Pick<
+    BuildPtyHostEnvOptions,
+    | 'isWsl'
+    | 'skipCodexHomeEnv'
+    | 'userDataPath'
+    | 'selectedCodexHomePath'
+    | 'stripInheritedOrcaCodexHome'
+  >,
+  preflightCommand: string | null
+): void {
+  if (opts.isWsl || opts.skipCodexHomeEnv) {
+    delete baseEnv[CODEX_PROFILE_POINTER_ENV]
+  } else {
+    baseEnv[CODEX_PROFILE_POINTER_ENV] = codexHostProfilePointerPath(opts.userDataPath)
+  }
+  if (opts.skipCodexHomeEnv) {
+    delete baseEnv.CODEX_HOME
+    delete baseEnv.ORCA_CODEX_HOME
+    delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
+    return
+  }
+  if (opts.selectedCodexHomePath) {
+    baseEnv.CODEX_HOME = opts.selectedCodexHomePath
+    // Startup files may re-export CODEX_HOME; wrappers restore this pane's selected runtime home.
+    baseEnv.ORCA_CODEX_HOME = opts.selectedCodexHomePath
+    if (preflightCommand) {
+      baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT = preflightCommand
+    } else {
+      delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
+    }
+    return
+  }
+  if (opts.stripInheritedOrcaCodexHome) {
+    stripInheritedOrcaCodexHomeOverride(baseEnv)
+  }
+  delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
 }
