@@ -47,6 +47,7 @@ import { extract } from '../../node-runtime/archive-identity/update-node-runtime
 import { computeOrcadFullVersion } from '../server-bundle/orcad-artifact-version.mjs'
 import { assertNotDarkBuild } from '../../../dark-build-switches.cjs'
 import { isDirectInvocation } from '../../tool-invocation/script-entry-detection.mjs'
+import { stageServerAgentBrowser } from './stage-server-agent-browser.mjs'
 
 const root = resolve(import.meta.dirname, '../../../..')
 const SLOT_DIR = 'orcad'
@@ -149,10 +150,17 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
       isOrcadExecutableArtifact(filename)
     )
   }
-  // Hashed like a desktop slot without the optional browser, which this tarball omits.
+  // The tarball ships its own driver and hashes it with the slot, so preflight matches the packed bytes.
+  const agentBrowserFilename = stageServerAgentBrowser({
+    templateDir,
+    target,
+    targetManifest,
+    slotDir,
+    dependencyRoot: root
+  })
   const version = computeOrcadFullVersion(slotDir, {
     target,
-    agentBrowserFilename: null,
+    agentBrowserFilename,
     standalone
   })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
