@@ -219,3 +219,29 @@ it('keeps a hand pick of the same account before reset', async () => {
   expect(read).not.toHaveBeenCalled()
   expect(t.active()).toBe('b')
 })
+
+it.each(['claude', 'codex'] as const)(
+  'keeps a returned %s account available to new work but skips it for a message it refused',
+  async (p) => {
+    const { t, bind, changed, put } = await start(p, 'a', NOW - 1)
+    vi.useRealTimers()
+    vi.spyOn(Date, 'now').mockImplementation(t.now)
+    const end = NOW + HOUR
+    t.enable()
+    await t.stop(HOST_TEST_SESSION, end, NOW, true)
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(1))
+    await t.acceptLast(HOST_TEST_SESSION)
+    t.setClock(NOW + 2000)
+    put('a', 99, t.now())
+    bind()
+    changed()
+    await eventually(() => expect(t.active()).toBe('a'))
+    t.readLive(99, end)
+    t.setClock(NOW + 4000)
+    await t.stop(HOST_TEST_SESSION, end, NOW + 3000, true, 'second', true)
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(2))
+    expect(t.record().launchedAccount?.accountId).toBe('c')
+  }
+)

@@ -43,7 +43,7 @@ export type AutomaticAccountSwitchSettings = {
     Record<'claude' | 'codex', Record<string, { returned: number; reset: number }>>
   >
   accountCooldowns?: AccountCooldowns
-  // The cooldowns Orca guessed because the limit named no reset, each as the value it wrote.
+  // Refusal time + 5h. Older versions treat equality with the end as a guess, so offset exact provider matches by 1ms.
   accountFallbackCooldowns?: AccountCooldowns
   automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
   // When a person last picked the host account or turned switching off; earlier quota stops never switch.

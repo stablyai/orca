@@ -175,7 +175,7 @@ export type SenderNamingSources = {
 /** The host store a sender is named from: its settings and its bots. */
 export type SenderNamingStore = {
   getSettings?: () => Partial<Pick<GlobalSettings, 'tabAutoGenerateTitle' | 'botsEnabled'>>
-  getBots?: () => readonly Pick<Bot, 'name' | 'folderWorkspaceId'>[]
+  getBots?: () => readonly Pick<Bot, 'name' | 'folderWorkspaceId' | 'chatSessionId' | 'shares'>[]
 }
 
 /** The person's "generate tab titles" setting, which decides whether a generated title names a tab. */
@@ -315,11 +315,18 @@ export function orchestrationSenderAgent(
   }
 }
 
-/** A chat's own name (the person's rename, else its saved name) and the label its tab falls back to. */
+/** A chat's own name (the person's rename, else its saved name), the name it signs mail with (in a bot's
+ *  home, the bot's) and the label its tab falls back to. */
 export function structuredChatNaming(
   sessionId: string,
   sources: Pick<SenderNamingSources, 'records' | 'chatTab' | 'store'>
-): { ownName: string | null; fallback: string; agent: AgentType; bot: boolean } | null {
+): {
+  ownName: string | null
+  chatName: string | null
+  fallback: string
+  agent: AgentType
+  bot: boolean
+} | null {
   const running = resolveLineageRunningSession(sources.records, sessionId)
   const record = running.kind === 'here' ? running.record : null
   if (!record) {
@@ -330,6 +337,13 @@ export function structuredChatNaming(
   const fallback = tab?.label.trim() || defaultAgentChatLabel(provider)
   const shown = sources.records ? agentSessionRecordShownName(sources.records, record) : null
   const botName = homeBotName(sources.store, location.workspaceId)
-  const name = structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource)
-  return { ownName: botName || name || null, fallback, agent: provider, bot: Boolean(botName) }
+  const chatName =
+    structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource) || null
+  return {
+    ownName: botName || chatName,
+    chatName,
+    fallback,
+    agent: provider,
+    bot: Boolean(botName)
+  }
 }

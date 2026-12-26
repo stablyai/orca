@@ -54,7 +54,7 @@ export async function removeRuntimeAutomation(
     throw new Error('runtime_unavailable')
   }
   store.deleteAutomation(automation.id, expectedOwner ? { expectedOwner } : undefined)
-  await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+  await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   return { removed: true, id: automation.id }
 }
 

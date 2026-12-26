@@ -1,3 +1,4 @@
+import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
@@ -135,7 +136,7 @@ export function createHostAutomaticSwitchAdapters(
       targetHold,
       liveAccount: targetHold.liveAccount,
       label,
-      after: () => automaticAccountSwitchAfter(deps.settings(), provider),
+      ...managedSwitchHistory(provider, deps.settings, deps.usageRateLimits),
       switching: () => !!inFlightSwitch,
       idle: () => deps.hostAccountSelection(provider)?.accountMutationIdle() ?? true,
       stateKey: (now) => deps.stateKey(provider, now),

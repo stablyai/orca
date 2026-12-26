@@ -1,5 +1,7 @@
+import { standingRefusals } from '../../../providers/accounts/account-refusals'
+import type { HostUsageLimitCut } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
-import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usage-sign-out'
+import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
@@ -72,7 +74,12 @@ export function switchTargetHold(
     const auth = selected ? authById?.get(selected) : undefined
     return { auth, reading }
   }
-  const hold = (account: string | null | undefined, group: Grp, now: number) => {
+  const hold = (
+    account: string | null | undefined,
+    group: Grp,
+    now: number,
+    refused?: HostUsageLimitCut['refused']
+  ) => {
     const [service, s] = [rateLimits(), settings()]
     const raw = s.accountCooldowns?.[provider]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
@@ -110,6 +117,21 @@ export function switchTargetHold(
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
     const { auth, reading } = managedReading(selected, service, s)
+    // A return can open this login to new work before it can retry this message.
+    if (selected && refused?.length && automaticHostPick(provider, s) === selected) {
+      const returned = s.accountReturnChecks?.[provider]?.[selected]?.returned
+      if (
+        returned !== undefined &&
+        refused.some((cut) => cut.id === selected && cut.turnEndedAt <= returned) &&
+        standingRefusals(refused, now, provider, s, observations(service)).has(selected)
+      ) {
+        return Math.max(
+          ...refused
+            .filter((cut) => cut.id === selected)
+            .map((cut) => codec.effectiveCutCooldownResetAt(cut, now))
+        )
+      }
+    }
     return evalHold(
       selected,
       reading,

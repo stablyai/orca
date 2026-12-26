@@ -24,6 +24,9 @@ export class ClaudeLiveSchedules {
   private wakeup = false
   private wakeupDueAt: number | null = null
 
+  /** `unlisted`: a resumed or kept agent may bring schedules only its own list settles. */
+  constructor(private unlisted = false) {}
+
   get any(): boolean {
     return this.wakeup || this.crons.size > 0
   }
@@ -32,6 +35,16 @@ export class ClaudeLiveSchedules {
   dueSoon(now: number): boolean {
     return [this.wakeupDueAt, ...this.crons.values()].some(
       (dueAt) => dueAt !== null && now < dueAt + FIRE_GRACE_MS && dueAt <= now + DUE_SOON_MS
+    )
+  }
+
+  /** Any schedule not known to be over, recurring crons included. */
+  mayStillFire(now: number): boolean {
+    const pending = (dueAt: number | null): boolean => dueAt === null || now < dueAt + FIRE_GRACE_MS
+    return (
+      this.unlisted ||
+      (this.wakeup && pending(this.wakeupDueAt)) ||
+      [...this.crons.values()].some(pending)
     )
   }
 
@@ -67,6 +80,7 @@ export class ClaudeLiveSchedules {
   }
 
   clear(): void {
+    this.unlisted = false
     this.calls.clear()
     this.crons.clear()
     this.wakeup = false
@@ -98,6 +112,7 @@ export class ClaudeLiveSchedules {
       this.wakeup = input?.stop !== true && result?.stopped !== true
       this.wakeupDueAt = this.wakeup ? reportedTime(result?.scheduledFor) : null
     } else if (Array.isArray(result?.jobs)) {
+      this.unlisted = false
       this.crons = new Map(
         result.jobs.map((entry) => {
           const job = claudeRecord(entry)

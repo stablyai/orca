@@ -87,14 +87,14 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         let seq = 1
         write.mockImplementation((_ptyId: string, data: string) => {
           if (isMailboxPointer(data)) {
-            runtime.onPtyData(PTY_ID, paintAgentComposer(agent, data.trim()), ++seq)
+            runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, data.trim()), ++seq)
           } else if (data === '\r') {
-            runtime.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
+            runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
           }
           return true
         })
 
-        runtime.onPtyData(PTY_ID, paintAgentComposer(agent), seq)
+        runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent), seq)
         await runtime.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
 
@@ -111,7 +111,11 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         // User starts typing at t = 150 ms before Enter fires.
         const userText = 'hold on checking logs'
         runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', userText)
-        runtime.onPtyData(PTY_ID, paintAgentComposer(agent, `${staged} ${userText}`), ++seq)
+        runtime.parts.ingestion.onPtyData(
+          PTY_ID,
+          paintAgentComposer(agent, `${staged} ${userText}`),
+          ++seq
+        )
         await runtime.serializeMainTerminalBuffer(PTY_ID)
 
         // At t = 500 ms (and t = 600 ms), Enter must NOT fire on the user's text.
@@ -131,7 +135,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
         expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'draft' })
 
         // Once the user clears or submits their prompt, unread mail stages fresh and submits cleanly.
-        runtime.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
+        runtime.parts.ingestion.onPtyData(PTY_ID, paintAgentComposer(agent, ''), ++seq)
         await runtime.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(6_000)
 

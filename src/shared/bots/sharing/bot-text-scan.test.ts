@@ -155,9 +155,25 @@ describe('flags on bot text', () => {
       'Go to https://docs.example.com/api-keys?lang=en for documentation.',
       'Read https://docs.example.com/tokens?language=python',
       'The API key is in 1Password.',
-      'Search https://example.com/?keyword=tokens'
+      'Search https://example.com/?keyword=tokens',
+      'Configure `https://api.example.com/mcp?api_key=` before sharing.',
+      'See [MCP endpoint](https://api.example.com/mcp?token=).',
+      'Autolink <https://api.example.com/mcp?key=>',
+      '{"url":"https://api.example.com/mcp?api_key="}',
+      'Append your key to https://api.example.com/mcp?api_key=.'
     ]) {
       expect(kindsOn(line), line).toEqual([])
+    }
+  })
+
+  it('still flags wrapped URLs whose secret query parameter has a value', () => {
+    for (const line of [
+      'Configure `https://api.example.com/mcp?api_key=abc123` before sharing.',
+      'See [MCP endpoint](https://api.example.com/mcp?token=abc123).',
+      '{"url":"https://api.example.com/mcp?api_key=abc123"}',
+      'Open https://api.example.com/mcp?password=!#abc123'
+    ]) {
+      expect(kindsOn(line), line).toEqual([['secret', 2]])
     }
   })
 
@@ -210,6 +226,10 @@ describe('flags on bot text', () => {
     }
     expect(kindsOn('curl https://api.example.com/items -d "hello@example.com"')).toEqual([])
     expect(kindsOn('curl https://api.example.com/items -F name=release')).toEqual([])
+  })
+
+  it('treats an @-prefixed curl --data-raw body as literal text', () => {
+    expect(scanBotText('curl --data-raw @notes.txt https://example.com')).toEqual([])
   })
 
   it('flags control, bidi and zero-width characters, not tabs or a CRLF', () => {
