@@ -28,7 +28,7 @@ import {
   type NativeChatEventBadge
 } from '../../../messages/events/NativeChatEventRow'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { ActivityRowButton } from '@/components/bots/ActivityRowButton'
+import { ActivityRowButton } from '@/components/bots/work/ActivityRowButton'
 import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { formatAgentTypeLabel } from '../../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -359,7 +359,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
               ? 'opacity-100 [&>*]:pointer-events-auto'
               : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report
                 // hover: none with a mouse attached, and the action would then be focus-only.
-                'opacity-0 group-[:hover]/worker:opacity-100 group-[:hover]/worker:[&>*:not(svg)]:pointer-events-auto group-focus-within/worker:opacity-100 group-focus-within/worker:[&>*:not(svg)]:pointer-events-auto [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:[&>*:not(svg)]:pointer-events-auto'
+                'opacity-0 group-[:hover]/worker:opacity-100 group-[:hover]/worker:[&>[data-worker-dock-action-box]]:pointer-events-auto group-focus-within/worker:opacity-100 group-focus-within/worker:[&>[data-worker-dock-action-box]]:pointer-events-auto [@media(pointer:coarse)]:opacity-100 [@media(pointer:coarse)]:[&>[data-worker-dock-action-box]]:pointer-events-auto'
           )}
         >
           {row && !expandedDetail ? (

@@ -105,7 +105,7 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     phone.send('first', 'status.get', {}, `runtime:${environmentId}`)
     expect(await phone.next('first')).toMatchObject({
       ok: true,
-      result: { runtimeId: server['runtime'].getRuntimeId() }
+      result: { runtimeId: server['parts'].dispatcher['runtime'].getRuntimeId() }
     })
 
     await removeEnvironment(registry, environmentId)
@@ -204,7 +204,10 @@ describe('a headless hub relays its phones to the servers it saved', () => {
       )
     expect(sync).toBe(`Unknown environment: ${goneId}`)
     expect(
-      namesakeServer['deviceRegistry']!.listDevices().filter((device) => device.parentDeviceId)
+      namesakeServer
+        .getDeviceRegistry()!
+        .listDevices()
+        .filter((device) => device.parentDeviceId)
     ).toEqual([])
   })
 
@@ -254,7 +257,10 @@ describe('a headless hub relays its phones to the servers it saved', () => {
     )
     expect(outcome).not.toBe('synced')
     const children = (server: OrcaRuntimeRpcServer) =>
-      server['deviceRegistry']!.listDevices().filter((device) => device.parentDeviceId)
+      server
+        .getDeviceRegistry()!
+        .listDevices()
+        .filter((device) => device.parentDeviceId)
     expect(children(successor)).toEqual([])
     expect(children(first)).toEqual([])
   })

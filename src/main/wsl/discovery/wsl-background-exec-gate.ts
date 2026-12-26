@@ -31,7 +31,9 @@ async function resolveWslExecDistro(distro: string | null | undefined): Promise<
  * it may. Any `-d`/`--exec` boots a stopped distro; a user act for that distro passes.
  */
 export async function blockedWslDistroForExec(
-  distro: string | null | undefined
+  distro: string | null | undefined,
+  /** `fresh`: only a running list read from now on counts, for a later step of the same work. */
+  options: { fresh?: boolean } = {}
 ): Promise<BlockedWslDistro | null> {
   const target = await resolveWslExecDistro(distro)
   if (target === UNRESOLVED_WSL_DEFAULT) {
@@ -40,7 +42,9 @@ export async function blockedWslDistroForExec(
       ? null
       : { distro: DEFAULT_DISTRO_LABEL, state: 'unverifiable' }
   }
-  return target ? blockedWslDistroForPath('', target) : null
+  return target
+    ? blockedWslDistroForPath('', target, options.fresh ? { leaseMs: 0, fresh: true } : {})
+    : null
 }
 
 /** Throws WslDistroStoppedError/WslDistroUnverifiableError when `blockedWslDistroForExec` refuses. */

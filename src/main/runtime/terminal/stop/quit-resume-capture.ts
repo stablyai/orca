@@ -1,7 +1,7 @@
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import type { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import type { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
 import type { AgentResumeRecords } from './agent-resume-records'

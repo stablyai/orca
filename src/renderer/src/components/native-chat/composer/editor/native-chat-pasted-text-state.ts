@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
-import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   nativeChatPastedTextAdmission,
   nativeChatPastedTextState
