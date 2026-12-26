@@ -33,7 +33,10 @@ function chatWorkerSettledRun(sessionId: string): number | null {
  *  agent, no start under way), and either the host recorded its last owner's death or its relay is
  *  proven gone. A released owner with no death evidence (recovery that couldn't prove it gone) is
  *  unverifiable. */
-async function chatWorkerRunLiveness(sessionId: string): Promise<RunVerdict> {
+export async function chatWorkerRunLiveness(
+  sessionId: string,
+  afterRestart = false
+): Promise<RunVerdict> {
   const host = getStructuredAgentSessionHost()
   const record = readStructuredAgentSessionRecord(sessionId)
   const lease = host?.deps.store.getRecord(sessionId)?.lease
@@ -52,15 +55,20 @@ async function chatWorkerRunLiveness(sessionId: string): Promise<RunVerdict> {
   if (!providerRelayRoute()) {
     return 'unverifiable'
   }
-  // Keyed by run: a newer run of this chat never reads an earlier run's verdict.
-  return sharedRelayVerdict(`${sessionId}:${run}:${placement.fence}:${placement.relayId}`, () =>
+  const ask = () =>
     import('../../../../provider-relay/app-provider-relays')
-      .then(({ providerRelayRunLiveness }) => providerRelayRunLiveness(record, { observe: true }))
+      .then(({ providerRelayRunLiveness }) =>
+        providerRelayRunLiveness(record, { observe: true, batch: afterRestart })
+      )
       .then((relay): RunVerdict =>
         relay === 'gone' ? 'exited' : relay === 'kept' ? 'live' : 'unverifiable'
       )
       .catch((): RunVerdict => 'unverifiable')
-  )
+  // No verdict from before the kept agents finished reattaching, and one ask for all waiting chats.
+  if (afterRestart) {
+    return ask()
+  }
+  return sharedRelayVerdict(`${sessionId}:${run}:${placement.fence}:${placement.relayId}`, ask)
 }
 
 export type ChatWorkerRuntimeEventsHost = {
