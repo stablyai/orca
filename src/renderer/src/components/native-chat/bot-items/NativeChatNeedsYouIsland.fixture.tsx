@@ -1,0 +1,172 @@
+import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+  nativeChatAppearanceStyle
+} from '../appearance/native-chat-appearance-style'
+import { NativeChatMessageList } from '../NativeChatMessageList'
+
+const WORKSPACE_ID = folderWorkspaceKey(fixtureCos.folderWorkspaceId)
+const SESSION = 'chat-cos'
+const QUESTION = 'May I merge PR #4712 for roomier desktop chat code blocks?'
+const owner = { target: { kind: 'local' as const }, sessionId: SESSION, worktreeId: WORKSPACE_ID }
+
+function say(index: number, role: 'user' | 'assistant', text: string): NativeChatMessage {
+  return {
+    id: `m-${index}`,
+    role,
+    source: 'transcript',
+    timestamp: Date.parse('2026-12-04T09:00:00Z') + index * 30_000,
+    blocks: [{ type: 'text', text }]
+  }
+}
+
+function talk(from: number, turns: number): NativeChatMessage[] {
+  return Array.from({ length: turns }, (_, turn) => [
+    say(from + turn * 2, 'user', 'How does the spacing compare with the diffs?'),
+    say(
+      from + turn * 2 + 1,
+      'assistant',
+      'Desktop code spacing now matches diffs. Mobile and the surrounding chat styles stay unchanged, and the preview was checked at three widths.'
+    )
+  ]).flat()
+}
+
+const ask: NativeChatMessage = {
+  ...say(50, 'assistant', ''),
+  id: 'ask',
+  role: 'system',
+  blocks: [],
+  botItemNote: {
+    noteId: 'ask',
+    by: 'bot',
+    entries: [
+      {
+        uid: 'item-7',
+        number: 7,
+        title: 'Code blocks',
+        status: 'needs_you',
+        event: 'commented',
+        text: QUESTION,
+        question: { id: 'e9', text: QUESTION }
+      }
+    ]
+  }
+}
+
+const setup = (waitingAsk: string | undefined) => (): void =>
+  stubBots([fixtureCos], undefined, {
+    results: {
+      'bots.items.owner.show': {
+        item: {
+          uid: 'item-7',
+          status: waitingAsk ? 'needs_you' : 'working',
+          waitingAsk,
+          question: null,
+          snoozedUntil: null,
+          lastEventId: 'e9'
+        },
+        events: []
+      }
+    }
+  })
+
+function Chat({ after = 5 }: { after?: number }): React.JSX.Element {
+  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  return (
+    <NativeChatVisualOwnerContext.Provider value={owner}>
+      <div
+        className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col`}
+        style={{ ...nativeChatAppearanceStyle({ theme }), height: 420 }}
+      >
+        <NativeChatMessageList
+          session={{
+            agent: 'claude',
+            sessionId: SESSION,
+            status: 'ready',
+            readPhase: 'ready',
+            hasMore: false,
+            loadingEarlier: false,
+            olderHistoryGeneration: 0,
+            loadEarlier: async () => 'applied',
+            messages: [...talk(0, 12), ask, ...talk(60, after)]
+          }}
+          isWorking={false}
+          expandSignal={false}
+        />
+      </div>
+    </NativeChatVisualOwnerContext.Provider>
+  )
+}
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Scrolls as a reader does, by the wheel. */
+const scrollBy = (px: number) => async (frame: HTMLElement) => {
+  await wait(300)
+  const scroller = frame.querySelector<HTMLElement>('[data-native-chat-scroll]')!
+  for (let moved = 0; moved < Math.abs(px); moved += 100) {
+    const deltaY = Math.sign(px) * 100
+    scroller.dispatchEvent(new WheelEvent('wheel', { deltaY, bubbles: true }))
+    scroller.scrollTop += deltaY
+    await wait(16)
+  }
+  await wait(400)
+}
+
+async function clickIsland(frame: HTMLElement): Promise<void> {
+  await wait(500)
+  frame.querySelector<HTMLElement>('[data-native-chat-needs-you-island]')?.click()
+  await wait(500)
+}
+
+const store = { workspaceSessionReady: true, activeWorktreeId: WORKSPACE_ID }
+const open = { store, setup: setup('e9') }
+
+export const above = defineFixture({
+  ...open,
+  width: 720,
+  interact: () => wait(500),
+  render: () => <Chat />
+})
+export const besideJump = defineFixture({
+  ...open,
+  width: 720,
+  interact: scrollBy(-300),
+  render: () => <Chat after={9} />
+})
+export const below = defineFixture({
+  ...open,
+  width: 720,
+  interact: scrollBy(-2400),
+  render: () => <Chat />
+})
+export const narrow = defineFixture({
+  ...open,
+  width: 360,
+  interact: scrollBy(-200),
+  render: () => <Chat after={9} />
+})
+export const onScreen = defineFixture({
+  ...open,
+  width: 720,
+  interact: () => wait(500),
+  render: () => <Chat after={1} />
+})
+export const jumped = defineFixture({
+  ...open,
+  width: 720,
+  interact: clickIsland,
+  render: () => <Chat />
+})
+export const answered = defineFixture({
+  store,
+  setup: setup(undefined),
+  width: 720,
+  interact: () => wait(500),
+  render: () => <Chat />
+})

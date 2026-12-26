@@ -25606,7 +25606,9 @@
       },
       "needsYou": {
         "tag": "Needs you",
-        "answered": "Answered"
+        "answered": "Answered",
+        "goToAbove": "Go to the question above",
+        "goToBelow": "Go to the question below"
       },
       "botFold": {
         "count": "{{count}} updates",

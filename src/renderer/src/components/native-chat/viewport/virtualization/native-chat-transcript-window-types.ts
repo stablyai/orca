@@ -6,6 +6,7 @@ import type { NativeChatAlignEdge } from './use-native-chat-viewport-align'
 export type NativeChatTranscriptWindow = {
   newKeys: readonly string[] | null
   virtualItems: VirtualItem[]
+  visibleRange: { startIndex: number; endIndex: number } | null
   totalSize: number
   scrollMargin: number
   sizerRef: (node: HTMLDivElement | null) => void
