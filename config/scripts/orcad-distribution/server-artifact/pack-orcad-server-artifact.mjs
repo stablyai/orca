@@ -156,7 +156,7 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
     standalone
   })
   writeFileSync(join(slotDir, ORCAD_VERSION_FILENAME), `${version}\n`)
-  return { version, standalone }
+  return { version, standalone, bunVersion: manifest.bunVersion ?? null }
 }
 
 // Why sh: it must run before any Node exists on the host. ELECTRON_RUN_AS_NODE=1 is how the packaged
@@ -271,12 +271,11 @@ export async function packOrcaServerArtifact({
   rmSync(stagingRoot, { recursive: true, force: true })
   mkdirSync(staging, { recursive: true })
 
-  const { version: orcadVersion, standalone } = stageSlot(
-    templateDir,
-    target,
-    join(staging, SLOT_DIR),
-    expectedRuntime
-  )
+  const {
+    version: orcadVersion,
+    standalone,
+    bunVersion
+  } = stageSlot(templateDir, target, join(staging, SLOT_DIR), expectedRuntime)
   const launcher = join(staging, ...LAUNCHER.split('/'))
   mkdirSync(dirname(launcher), { recursive: true })
   if (standalone) {
@@ -301,9 +300,11 @@ export async function packOrcaServerArtifact({
   mkdirSync(dirname(selectionEntry), { recursive: true })
   writeFileSync(selectionEntry, selectionEntryScript(standalone))
   const runtimeLine = standalone ? 'runtime standalone-bun' : `node ${NODE_RUNTIME_PIN.version}`
+  // A host that failed on one Bun version is never offered it again, so the client must know it.
+  const bunVersionLine = bunVersion ? `bun ${bunVersion}\n` : ''
   writeFileSync(
     join(staging, 'VERSION'),
-    `orca ${appVersion}\norcad ${orcadVersion}\n${runtimeLine}\ntarget ${target}\n`
+    `orca ${appVersion}\norcad ${orcadVersion}\n${runtimeLine}\ntarget ${target}\n${bunVersionLine}`
   )
   copyFileSync(join(root, 'LICENSE'), join(staging, 'LICENSE'))
   if (!standalone) {
