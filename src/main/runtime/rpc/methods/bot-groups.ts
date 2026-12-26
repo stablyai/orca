@@ -9,14 +9,17 @@ import {
   BotGroupNewThread,
   BotGroupRenameThread,
   BotGroupReorder
-} from '../../../../shared/bots/bot-group'
-import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
+} from '../../../../shared/bots/groups/bot-group'
+import { discoverStoredBotGroups } from '../../../bots/groups/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
+import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
 async function botGroups(runtime: OrcaRuntimeService) {
-  return (await loadBotSubsystems()).runtimeBotGroups(runtime)
+  // Room storage may create the orchestration DB synchronously.
+  const [bots] = await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
+  return bots.runtimeBotGroups(runtime)
 }
 
 /** Rooms are run by their human owner, on the desktop or a paired device. */

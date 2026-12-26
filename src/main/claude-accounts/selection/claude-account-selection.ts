@@ -111,8 +111,7 @@ export class ClaudeAccountSelection {
       .sort((a, b) => b.updatedAt - a.updatedAt)
     const { router } = this.runtimeAuth
     const userConfigDir = router.userConfigDir()
-    const login =
-      !mode && accounts.length ? readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000) : null
+    const login = mode ? null : readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000)
     return {
       accounts,
       activeAccountId: selection.host,

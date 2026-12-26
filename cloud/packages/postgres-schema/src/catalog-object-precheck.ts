@@ -3,10 +3,7 @@ import type { SchemaLockTarget } from './schema-lock-target.js'
 export type SchemaCatalogRow = Record<string, unknown>
 
 // Runs with `$n` placeholders bound to the lock target, on the same connection the DDL would use.
-export type SchemaCatalogQuery = (
-  sql: string,
-  params: unknown[]
-) => Promise<SchemaCatalogRow[]>
+export type SchemaCatalogQuery = (sql: string, params: unknown[]) => Promise<SchemaCatalogRow[]>
 
 // Resolve index in table’s schema and bind indrelid or a sibling’s same-named index permanently suppresses creation.
 // to_regclass returns NULL for absent cold-start tables.
@@ -50,5 +47,7 @@ export async function catalogObjectPresence(
   const params = target.kind === 'index-by-name' ? [target.name] : [target.table, target.name]
   const rows = await query(sql, params)
   const row = rows[0]
-  return row ? { present: true, indisvalid: row.indisvalid } : { present: false, indisvalid: undefined }
+  return row
+    ? { present: true, indisvalid: row.indisvalid }
+    : { present: false, indisvalid: undefined }
 }

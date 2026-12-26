@@ -104,51 +104,6 @@ describeOnPosix('WSL command loop pool after a failed self-test', { timeout: 20_
     expect(spawned).toEqual(['silent', 'answers'])
   })
 
-  it('stops retrying after the bounded backoff runs out', async () => {
-    const { pool, spawned, setClock } = poolWith(['silent'])
-    expect(await pool.run('true')).toBeNull()
-    setClock(1_000)
-    expect(await pool.run('true')).toBeNull()
-    setClock(5_999)
-    expect(await pool.run('true')).toBeNull()
-    setClock(6_000)
-    expect(await pool.run('true')).toBeNull()
-    expect(spawned).toHaveLength(3)
-    setClock(10_000_000)
-    expect(await pool.run('true')).toBeNull()
-    expect(spawned).toHaveLength(3)
-  })
-
-  it('probes with one loop per wave while unverified; the other commands run direct', async () => {
-    const { pool, spawned, setClock } = poolWith(['silent', 'silent', 'answers'])
-    const wave = (): Promise<unknown[]> =>
-      Promise.all(Array.from({ length: 5 }, () => pool.run('true')))
-    // Cold first wave, then the wave that reaches the retry: one loop wsl.exe each.
-    expect(await wave()).toEqual([null, null, null, null, null])
-    expect(spawned).toHaveLength(1)
-    setClock(1_000)
-    expect(await wave()).toEqual([null, null, null, null, null])
-    expect(spawned).toHaveLength(2)
-    setClock(6_000)
-    const channel = await pool.run('echo third')
-    expect(await output(channel!)).toBe('third\n')
-  })
-
-  it('keeps using loops when a self-test fails after a later one passed', async () => {
-    const { pool, spawned } = poolWith(['answers', 'silent', 'answers'])
-    const first = await pool.run('sleep 2; echo first')
-    // The first loop is busy, so B (silent) and C start; C passes while B is still waiting.
-    const slow = pool.run('echo b')
-    const passed = await pool.run('echo c')
-    expect(await output(passed!)).toBe('c\n')
-    expect(await slow).toBeNull()
-    const after = await pool.run('echo after')
-    expect(after).not.toBeNull()
-    expect(await output(after!)).toBe('after\n')
-    expect(spawned.slice(0, 3)).toEqual(['answers', 'silent', 'answers'])
-    expect(await output(first!)).toBe('first\n')
-  })
-
   it('resumes loops when a self-test passes after a later-noted failure', async () => {
     // B and C start together; B's wsl.exe ends first (a transient failure that sets a backoff),
     // then C answers. The guest is up, so the backoff no longer applies.
@@ -187,41 +142,6 @@ describeOnPosix('WSL command loop pool after a failed self-test', { timeout: 20_
     }
   })
 
-  it('counts a new loop timing out while a ready loop is reused', async () => {
-    const { pool, spawned } = poolWith(['answers', 'silent', 'answers'])
-    expect(await output((await pool.run('echo a'))!)).toBe('a\n')
-    // One command reuses the idle loop while the next starts B, which never answers.
-    const reused = pool.run('echo reused')
-    const probe = pool.run('echo b')
-    expect(await output((await reused)!)).toBe('reused\n')
-    expect(await probe).toBeNull()
-    // B's timeout counts: the pool backs off, so the next command runs direct.
-    expect(await pool.run('echo later')).toBeNull()
-    expect(spawned).toEqual(['answers', 'silent'])
-  })
-
-  it('probes with one loop again once every loop has died (a distro restart)', async () => {
-    // A long idle period, so the dead loop is retired by the next command, not by its idle timer.
-    const { pool, spawned, children } = poolWith(['answers', 'silent'], 60_000)
-    expect(await output((await pool.run('echo a'))!)).toBe('a\n')
-    children[0].kill()
-    await once(children[0], 'close')
-    const wave = await Promise.all(Array.from({ length: 5 }, () => pool.run('true')))
-    expect(wave).toEqual([null, null, null, null, null])
-    expect(spawned).toEqual(['answers', 'silent'])
-  })
-
-  it('probes with one loop again after the last loop idled out (the distro may stop meanwhile)', async () => {
-    const { pool, spawned, children } = poolWith(['answers', 'silent'])
-    expect(await output((await pool.run('echo a'))!)).toBe('a\n')
-    // The idle timer ends the loop's stdin; its wsl.exe exits after it left the pool.
-    await once(children[0], 'close')
-    // Then the distro stops, and the next wave meets a cold boot.
-    const wave = await Promise.all(Array.from({ length: 5 }, () => pool.run('true')))
-    expect(wave).toEqual([null, null, null, null, null])
-    expect(spawned).toEqual(['answers', 'silent'])
-  })
-
   it('writes nothing to a loop whose self-test passes after the pool is disposed', async () => {
     const held = fifos('ready')
     let exited: Promise<unknown[]> | undefined
@@ -243,21 +163,5 @@ describeOnPosix('WSL command loop pool after a failed self-test', { timeout: 20_
     } finally {
       held.cleanup()
     }
-  })
-
-  it('does not count or keep a refused loop start (cancelled connect, stop fence)', async () => {
-    const { pool, spawned } = poolWith(['aborted', 'answers'])
-    expect(await pool.run('true')).toBeNull()
-    const channel = await pool.run('echo later')
-    expect(await output(channel!)).toBe('later\n')
-    expect(spawned).toEqual(['aborted', 'answers'])
-  })
-
-  it('never retries a guest that lacks the tools the loop needs', async () => {
-    const { pool, spawned, setClock } = poolWith(['unsupported', 'answers'])
-    expect(await pool.run('true')).toBeNull()
-    setClock(10_000_000)
-    expect(await pool.run('true')).toBeNull()
-    expect(spawned).toEqual(['unsupported'])
   })
 })

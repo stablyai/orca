@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
+
 type IpVersion = 4 | 6
 
 type ParsedIpAddress = {
@@ -26,7 +28,7 @@ export function hasSufficientWindowsFirewallRemoteScope(
 }
 
 function ruleHasSufficientScope(rule: unknown, localSubnet: IpRange | null): boolean {
-  if (!isRecord(rule)) {
+  if (!isPlainRecord(rule)) {
     return false
   }
   const addresses = Array.isArray(rule.remoteAddresses)
@@ -206,8 +208,4 @@ function splitIpv6Half(half: string): string[] | null {
   }
   const groups = half.split(':')
   return groups.every((group) => /^[\da-f]{1,4}$/i.test(group)) ? groups : null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

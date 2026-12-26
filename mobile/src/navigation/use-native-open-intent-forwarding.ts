@@ -8,7 +8,7 @@ import { firstParam } from './route-param-reader'
 
 /**
  * A native screen hosting a page forwards the tap's `openIntent` to it, so that page's first read
- * may wake (E9). The page clears it once applied; clearing never changes the shell's identity.
+ * may wake. The page clears it once applied; clearing never changes the shell's identity.
  */
 export function useNativeOpenIntentForwarding(): {
   openIntentParams: Record<string, string>

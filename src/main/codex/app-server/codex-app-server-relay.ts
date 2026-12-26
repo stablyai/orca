@@ -281,6 +281,7 @@ export function codexConnectionRelay(
       'releaseOutput' | 'attachResult' | 'handedOff' | 'outcomeLost'
     > & {
       relayId?: string
+      holdsOutput?: () => boolean
       stdout?: Partial<Pick<RelayedProviderChild['stdout'], 'relayRecords'>>
     }
     reattached: boolean
@@ -301,6 +302,7 @@ export function codexConnectionRelay(
     ...(launchOutgrown ? { launchOutgrown } : {}),
     ...(settleReplayForOutgrown ? { settleReplayForOutgrown } : {}),
     releaseOutput: () => child.releaseOutput(),
+    holdsOutput: () => child.holdsOutput?.() === true,
     handedOff: () => child.handedOff,
     outcomeLost: () => child.outcomeLost === true,
     endedWork: () => child.attachResult?.endedWork,

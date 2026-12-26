@@ -23,7 +23,9 @@ export class ApnsAuthenticationToken {
 
   value(): string {
     const nowMs = this.now()
-    if (this.cached && nowMs - this.cached.issuedAtMs < this.rotationMs) return this.cached.token
+    if (this.cached && nowMs - this.cached.issuedAtMs < this.rotationMs) {
+      return this.cached.token
+    }
     const header = base64UrlJson({ alg: 'ES256', kid: this.credentials.keyId })
     const payload = base64UrlJson({
       iss: this.credentials.teamId,
