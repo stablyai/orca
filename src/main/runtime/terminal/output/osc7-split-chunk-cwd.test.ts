@@ -43,7 +43,7 @@ it.each([
 it('updates the live cwd when a long percent-encoded OSC 7 is split before BEL', () => {
   const cwd = `/${Array.from({ length: 8 }, () => 'é'.repeat(100)).join('/')}`
   const runtime = new CwdProbeRuntime(null)
-  runtime.registerPty('pty', 'repo::/wt', null)
+  runtime.parts.registry.registerPty('pty', 'repo::/wt', null)
   const scanner = new TerminalOscCwdTitleScanner({ pathFlavor: 'posix' })
   const previous = '\x1b]7;file://localhost/tmp\x07'
   const report = `\x1b]7;file://localhost${encodeURI(cwd)}`
