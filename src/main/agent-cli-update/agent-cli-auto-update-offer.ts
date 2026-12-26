@@ -55,7 +55,7 @@ export async function agentCliAutoUpdateOffer(
   }
   const channel = await claudeUpdateChannel(cli.env)
   return cachedTarget(channel) === targetVersion
-    ? { candidate, cli, targetVersion, settings, installedVersion, channel }
+    ? { candidate, cli, program: cli.program, targetVersion, settings, channel, local: undefined }
     : undefined
 }
 
@@ -66,7 +66,6 @@ export async function localOffer(
   const { program, version } = localHint(agent)
   const optOut = agent === 'codex' ? 'DISABLE_UPDATES' : 'OPENCODE_DISABLE_AUTOUPDATE'
   const wrapper = `${homedir()}/.local/lib/node_modules/@openai/codex/bin/codex.js`
-  const expected = agent === 'codex' ? wrapper : program
   if (
     settings.agentCliUpdateMode !== 'auto' ||
     settings.checkAgentCliUpdates === false ||
@@ -78,7 +77,7 @@ export async function localOffer(
     settings.agentDefaultEnv?.[agent]?.[optOut] ||
     !version ||
     !stable(agent, version) ||
-    (await realpath(program).catch(() => null)) !== expected ||
+    (await realpath(program).catch(() => null)) !== (agent === 'codex' ? wrapper : program) ||
     (await hostShellEnvironment(true))[optOut]
   ) {
     return
@@ -87,16 +86,15 @@ export async function localOffer(
   if (!targetVersion || compareAppVersions(targetVersion, version) <= 0) {
     return
   }
-  const discover = async () => {
-    const cli = await findOwnAgentCli(agent, settings)
+  const discover = async (valid: () => boolean) => {
+    const cli = valid() && (await findOwnAgentCli(agent, settings))
     if (!cli || cli.env[optOut] || (await hostShellEnvironment(true))[optOut]) {
       return
     }
     const local = await bindLocal(agent, cli).catch(() => null)
-    if (!local || (local.version && compareAppVersions(targetVersion, local.version) <= 0)) {
-      return
-    }
-    return { local, cli }
+    return local && (!local.version || compareAppVersions(targetVersion, local.version) > 0)
+      ? { local, cli }
+      : undefined
   }
   return { program, targetVersion, channel: 'latest' as const, discover }
 }

@@ -159,8 +159,7 @@ export function createAgentCliAutoUpdate(
       ) {
         return
       }
-      const { targetVersion, channel } = eligible
-      const program = 'cli' in eligible ? eligible.cli.program : eligible.program
+      const { targetVersion, channel, program } = eligible
       const install = { root: history.root, program, channel }
       const valid = () =>
         !signal.aborted &&
@@ -179,18 +178,14 @@ export function createAgentCliAutoUpdate(
       if (retryAt !== undefined) {
         attempt.attemptedAt = Math.max(attempt.attemptedAt, retryAt + 1)
       }
-      if ('cli' in eligible && !valid()) {
-        return
-      }
       if (!canRecordAgentCliAttempt(previous, attempt, retryAt)) {
-        return row?.retryOfRequestId ? { ...row, outcome: 'manual' as const } : undefined
+        return row?.retryOfRequestId && valid() ? { ...row, outcome: 'manual' as const } : undefined
       }
-      const source = 'discover' in eligible ? valid() && (await eligible.discover()) : eligible
-      if (!source || ('local' in source && !valid())) {
+      const source = 'discover' in eligible ? await eligible.discover(valid) : eligible
+      if (!source || !valid()) {
         return
       }
-      const { cli } = source
-      const local = 'local' in source ? source.local : undefined
+      const { cli, local } = source
       row ??= history.scheduled(targetVersion, agent)
       if (row.outcome === 'deferred') {
         row.installKey = installKey(install)
