@@ -4,6 +4,7 @@ import {
   type ConnectorSource
 } from '../../connectors/external-conversation-link'
 import { isBotGroupMemberSession } from '../groups/bot-group'
+import type { BotItemStatus } from '../items/bot-items'
 
 /** What a chat row's icon shows: Home Chat, an outside thread's mark, an automation or a side chat. */
 export type BotChatOrigin = 'home' | ConnectorSource | 'automation' | 'side'
@@ -50,6 +51,9 @@ export type BotChatTreeWorker = {
   whose?: BotChatWhose
 }
 
+/** One of the bot's items, as a chat row names it. */
+export type BotChatTreeItem = { number: number; title: string; status: BotItemStatus }
+
 /** A teammate the bot is shared with, by Orca account, as their share names them (name, else email). */
 export type BotChatPerson = { accountId: string; name: string }
 
@@ -88,6 +92,8 @@ export type BotChatTreeChat = {
   foldableRunOf?: string
   /** Line 2: the last thing said. */
   preview?: string
+  /** On a search's answer: the item of this chat that the query named. Absent from older hosts. */
+  matchedItem?: BotChatTreeItem
   /** The teammate it acts for, on the owner's list; absent for the owner's own and unrecorded chats. */
   person?: BotChatPerson
   /** Everyone else with a worker under it, by each Run's starter, finished ones the rows leave out

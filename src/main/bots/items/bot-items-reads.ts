@@ -14,6 +14,7 @@ import {
   statusOf,
   text
 } from './bot-items-rows'
+import type { BotChatItem } from '#shared/bots/chats/bot-chat-search'
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
@@ -226,6 +227,20 @@ export class BotItemsReads {
         : []
     return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
   }
+
+  /** Every item of `botId`'s, open or closed, with the chat that owns it; newest activity first. */
+  chatItems = (botId: string): BotChatItem[] =>
+    this.db
+      .prepare(
+        `SELECT chat_id, number, title, status FROM items WHERE owner_bot_id = ? ORDER BY last_activity_at DESC, number DESC`
+      )
+      .all(botId)
+      .map((row) => ({
+        chatId: text(row, 'chat_id'),
+        number: Number(row.number),
+        title: text(row, 'title'),
+        status: statusOf(row.status)
+      }))
 
   /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
   chatsHoldingItems = (botId: string, chatIds: readonly string[]) =>

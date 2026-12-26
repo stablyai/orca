@@ -17,10 +17,13 @@ import {
 import {
   BOT_CHAT_SEARCH_LIMIT,
   matchBotChats,
+  matchedBotChatItem,
+  type BotChatItem,
   type BotChatSearchResult,
   type BotChatSearchWorker
 } from '../../../shared/bots/chats/bot-chat-search'
 import type { Bot } from '../../../shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -42,6 +45,27 @@ export type BotChatSearchHost = BotChatTreeHost & {
   treeParts: (botId: string) => Promise<BotChatTreeParts>
   /** Native chats whose conversation text matches, from the session search index; [] when it is off. */
   contentMatches: (bot: Bot, query: string) => Promise<readonly string[]>
+  /** Every item the bot owns, open or closed. */
+  chatItems: (botId: string) => Promise<readonly BotChatItem[]>
+}
+
+/** Items by the chat that lists them: a group room session's sit under Home Chat, as its workers do. */
+function itemsByListedChat(
+  items: readonly BotChatItem[],
+  chats: readonly BotChatTreeChat[]
+): Map<string, BotChatItem[]> {
+  const home = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
+  const byChat = new Map<string, BotChatItem[]>()
+  for (const item of items) {
+    const chatId = home && isBotGroupMemberSession(item.chatId) ? home : item.chatId
+    const own = byChat.get(chatId)
+    if (own) {
+      own.push(item)
+    } else {
+      byChat.set(chatId, [item])
+    }
+  }
+  return byChat
 }
 
 /** A typing burst searches at each pause; the tree read behind it is the costly part, so one serves this long. */
@@ -168,7 +192,10 @@ function searchIndexOf(parts: BotChatTreeParts, viewer: BotChatTreeViewer): BotC
 }
 
 export async function searchBotChats(
-  host: Pick<BotChatSearchHost, 'bots' | 'treeParts' | 'contentMatches' | 'dispatchWorkers'>,
+  host: Pick<
+    BotChatSearchHost,
+    'bots' | 'treeParts' | 'contentMatches' | 'dispatchWorkers' | 'chatItems'
+  >,
   params: BotChatSearchParams,
   viewer: Omit<BotChatTreeViewer, 'bot'> = { person: 'owner' },
   /** Narrows the chats searched, before the limit counts them. */
@@ -178,15 +205,23 @@ export async function searchBotChats(
   if (!bot) {
     throw new Error('bot_not_found')
   }
-  const [parts, content] = await Promise.all([
+  // Item titles are the owner's: a teammate's search never matches them.
+  const ownerSearch = viewer.person === 'owner' && !viewer.teammateReads
+  const [parts, content, items] = await Promise.all([
     host.treeParts(bot.id),
-    host.contentMatches(bot, params.query).catch(() => [])
+    host.contentMatches(bot, params.query).catch(() => []),
+    ownerSearch ? host.chatItems(bot.id).catch(() => []) : []
   ])
   const { chats, byId, shown, workers, placedByKey, rootOf } = searchIndexOf(parts, {
     ...viewer,
     bot
   })
-  const { matches, more } = matchBotChats(keep(chats), workers, params.query, {
+  const itemsOfChat = itemsByListedChat(items, chats)
+  const searched = keep(chats).map((chat) => {
+    const own = itemsOfChat.get(chat.chatId)
+    return own ? { ...chat, items: own } : chat
+  })
+  const { matches, more } = matchBotChats(searched, workers, params.query, {
     limit: params.limit ?? BOT_CHAT_SEARCH_LIMIT,
     contentChatIds: new Set(content.map(rootOf))
   })
@@ -208,7 +243,15 @@ export async function searchBotChats(
   }
   return {
     chats: matches.flatMap((match) => {
-      const chat = byId.get(match.chatId)
+      const listed = byId.get(match.chatId)
+      const item = matchedBotChatItem(itemsOfChat.get(match.chatId), params.query)
+      const chat =
+        listed && item
+          ? {
+              ...listed,
+              matchedItem: { number: item.number, title: item.title, status: item.status }
+            }
+          : listed
       if (!chat || !match.workerKeys) {
         return chat ? [chat] : []
       }
@@ -288,6 +331,8 @@ export function runtimeBotChatSearchHost(runtime: OrcaRuntimeService): BotChatSe
   return {
     ...runtimeBotChatTreeHost(runtime),
     treeParts,
-    contentMatches: (bot, query) => indexedChatMatches(runtime, bot, query)
+    contentMatches: (bot, query) => indexedChatMatches(runtime, bot, query),
+    chatItems: async (botId) =>
+      (await runtime.botItems.existingStore(false))?.chatItems(botId) ?? []
   }
 }
