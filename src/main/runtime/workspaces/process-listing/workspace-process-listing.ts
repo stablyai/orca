@@ -120,10 +120,12 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChat
         summary.isActive = true
       }
     }
+    const savedSleepPaneKeys = new Set<string>()
     const rowSources = ps.collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
-      hookSnapshots: this.paneAgentStatuses.list(undefined, savedAgentRecords),
+      hookSnapshots: this.paneAgentStatuses.list(undefined, savedAgentRecords, savedSleepPaneKeys),
+      savedSleepPaneKeys,
       readStructuredSummary: chatHost?.readStatusSummary,
       screenMayHoldDialog: (ptyId) => this.restoredAgentDialogs.mayStand(ptyId)
     })
