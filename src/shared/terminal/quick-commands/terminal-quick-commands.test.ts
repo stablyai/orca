@@ -103,6 +103,24 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     ['case $x in', 'start)', 'a', ';;', 'end)', 'b', ';;', 'esac', 'ls'],
     'case $x in start) a; ;; end) b; ;; esac; ls'
   ],
+  [
+    'case block as a condition in an array element',
+    'linux',
+    ['a=(', '$(', 'if ! case x in x) b;; esac; then', 'c', 'd', 'fi', ')', ')', 'ls'],
+    'a=( $( if ! case x in x) b;; esac; then c; d; fi; ) ); ls'
+  ],
+  [
+    'empty array before a subshell',
+    'linux',
+    ['a=()', '(b)', 'c+=()', '{ d; }'],
+    'a=(); (b); c+=(); { d; }'
+  ],
+  [
+    'call that looks like a function header in an open string',
+    'linux',
+    ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
+    'python3 -c "a=1; print(); (b, c) = (1, 2)"; ls'
+  ],
   ['array text in an open string', 'linux', ['echo " a=(', 'b"', 'ls'], 'echo " a=(; b"; ls'],
   [
     'fish blocks',

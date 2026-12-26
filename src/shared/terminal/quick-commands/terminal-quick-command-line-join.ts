@@ -10,20 +10,22 @@ const ENDS_WITH_ELSE_RE = /(?:^|[;&|(])\s*else$/
 const FISH_END_RE = /(?:^|[;&|(])[^\S\n]*end(?=[\s;&|)]|$)/m
 const ESAC_RE = /(?:^|[;&|()])[^\S\n]*esac(?=[\s;&|)`]|$)/m
 const CASE_OR_ESAC_RE =
-  /(?:^|[;&|(){`])\s*(?:(?:then|do|else)\s+)?(case(?=\s)|esac(?=[\s;&|)`]|$))/g
+  /(?:^|[;&|(){`])\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*(case(?=\s)|esac(?=[\s;&|)`]|$))/g
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
 const CASE_PATTERN_RE = /^(?!esac\b)\(?[^()]*\)$/
 // zsh runs `function f` and a `(` below it as two commands.
 const FUNCTION_BODY_ON_NEXT_LINE_RE =
-  /^(?:function\s+[^\s()]+\n\{|(?:function\s+)?[^\s()'"$]+\s*\(\)\n[{(])/
+  /^(?:function\s+[^\s()]+\n\{|(?:function\s+)?[^\s()'"$=]+\s*\(\)\n[{(])/
 // As an argument, `x=(` is text and a command substitution in fish, PowerShell or cmd.
 const BEFORE_ARRAY_RE =
   /(?:^|[;&|(){])\s*(?:(?:then|do|else)\s+)?(?:(?:declare|typeset|local|readonly)\s(?:[^;&|()]*\s)?)?[A-Za-z_]\w*\+?=(?=\()/g
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 
-/** Whether each line ends inside a multi-line array, where the shell takes words and no `;`. */
-function findArrayLines(lines: string[]): boolean[] {
+const QUOTES = new Set<string | undefined>(['"', "'", "$'"])
+
+/** The innermost quote, array, `case` or bracket still open at the end of each line. */
+function findOpenSyntax(lines: string[]): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
   return lines.map((line) => {
@@ -74,7 +76,7 @@ function findArrayLines(lines: string[]): boolean[] {
         open.pop()
       }
     }
-    return open.at(-1) === 'array'
+    return open.at(-1)
   })
 }
 
@@ -108,7 +110,7 @@ export function joinShellLines(
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
-  const arrayLines = findArrayLines(lines)
+  const openSyntax = findOpenSyntax(lines)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {
@@ -119,8 +121,9 @@ export function joinShellLines(
         ENDS_WITH_OPERATOR_RE.test(line) ||
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
-        arrayLines[index] ||
+        openSyntax[index] === 'array' ||
         (!isFish &&
+          !QUOTES.has(openSyntax[index]) &&
           (opensCase[index] ||
             casePatternLines[index] ||
             FUNCTION_BODY_ON_NEXT_LINE_RE.test(`${line}\n${lines[index + 1]}`)))
