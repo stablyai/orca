@@ -1,0 +1,83 @@
+# SCRATCH, never merged: which order of wait and command gives which dialog answer
+name: scratch bun server dialog race
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-arm-race]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  race:
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          [
+            { arch: arm64, n: 1 },
+            { arch: arm64, n: 2 },
+            { arch: arm64, n: 3 },
+            { arch: arm64, n: 4 },
+            { arch: x64, n: 5 }
+          ]
+    env: { TARGET: 'linux-${{ matrix.arch }}-glibc', JOB_N: '${{ matrix.arch }}-${{ matrix.n }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - if: matrix.arch == 'arm64'
+        uses: actions/download-artifact@v8
+        with: { name: lab, path: ~/dl, run-id: 51987576672, github-token: '${{ github.token }}' }
+      - if: matrix.arch == 'arm64'
+        run: tar -C "$HOME" --zstd -xf ~/dl/lab.tar.zst
+      - if: matrix.arch == 'x64'
+        uses: ./.github/actions/build-mobile-web-bundle
+      - if: matrix.arch == 'x64'
+        name: Build the x64 servers the same way
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          n() { node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "$@"; }
+          f() { n "$(git ls-files "*/$1" | head -1)" "${@:2}"; }
+          n config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$TARGET
+          f build-orca-terminal-host.mjs --glibc-floor=server
+          f build-orca-sidecar.mjs --glibc-floor=server
+          f build-journal-file-lock.mjs
+          f build-provider-exec.mjs --target $TARGET --host-compiler
+          pnpm build:orcad-template --targets $TARGET
+          n config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target $TARGET --expected-runtime node --out-dir out/orca-server
+          B=config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs
+          n $B --target $TARGET --aot --out-dir out/orcad-bun
+          git apply lab/arm/keywords.patch
+          n $B --target $TARGET --aot --out-dir out/orcad-bunkw
+          git apply -R lab/arm/keywords.patch
+          cat out/orcad-bun/.aot out/orcad-bunkw/.aot
+          bash lab/arm/slots.sh x64 "$HOME/lab"
+      - name: Force each order, then repeat the measured operation
+        run: |
+          set -euo pipefail
+          sed '/^if (process.env.ONLY)/,$d' lab/arm/perf.mjs > ~/lab/race-run.mjs; cat lab/arm/race.mjs >> ~/lab/race-run.mjs
+          cd ~/lab; ls slots/bun slots/bunkw; REPS=200 timeout 4200 taskset -c 3 node race-run.mjs 60 "race-$JOB_N.jsonl" nodeA,bun,bunkw || [ $? = 124 ]
+          wc -l race-*.jsonl
+      - name: Replay the captured bytes through the server's own code
+        run: |
+          set -euo pipefail
+          build() { bun build --compile --aot lab/arm/replay.ts --outfile "replay-$1"; bun build lab/arm/replay.ts --target node --outfile "replay-$1.mjs"; }
+          build main; git apply lab/arm/keywords.patch; build kw; git apply -R lab/arm/keywords.patch
+          for k in main kw; do node "replay-$k.mjs" ~/lab/cap-*.bin | sed "s/^/$k /"; "./replay-$k" ~/lab/cap-*.bin | sed "s/^/$k /"; done | tee ~/lab/replay-$JOB_N.txt
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: race-${{ matrix.arch }}-${{ matrix.n }}
+          retention-days: 30
+          path: |
+            ~/lab/race-*.jsonl
+            ~/lab/replay-*.txt
+            ~/lab/cap-*.bin
