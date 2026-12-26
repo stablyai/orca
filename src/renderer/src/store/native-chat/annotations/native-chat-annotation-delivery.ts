@@ -11,8 +11,7 @@ import {
   isUnconfirmedPriorNativeChatAnnotationDelivery,
   nativeChatAnnotationDeliveryStorage,
   STALE_CROSS_TAB_DELIVERY_MS,
-  type NativeChatAnnotationDelivery,
-  type NativeChatAnnotationDeliveryOwner
+  type NativeChatAnnotationDelivery
 } from './native-chat-annotation-delivery-records'
 import type {
   NativeChatAnnotation,
@@ -26,8 +25,7 @@ export {
   isUnconfirmedPriorNativeChatAnnotationDelivery,
   nativeChatAnnotationDeliveryStorage,
   STALE_CROSS_TAB_DELIVERY_MS,
-  type NativeChatAnnotationDelivery,
-  type NativeChatAnnotationDeliveryOwner
+  type NativeChatAnnotationDelivery
 }
 
 export function restoreNativeChatAnnotationMessage(

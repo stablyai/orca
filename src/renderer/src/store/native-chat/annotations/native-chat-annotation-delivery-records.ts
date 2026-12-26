@@ -11,7 +11,7 @@ import type {
   NativeChatAnnotationEditor
 } from './native-chat-annotations-store'
 
-export type NativeChatAnnotationDeliveryOwner = {
+type NativeChatAnnotationDeliveryOwner = {
   tabId: string
   bootId: string
   at?: number

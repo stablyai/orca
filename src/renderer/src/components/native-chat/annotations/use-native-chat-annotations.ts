@@ -6,11 +6,7 @@ import {
   type NativeChatAnnotation
 } from '@/store/native-chat/annotations/native-chat-annotations-store'
 
-export type {
-  NativeChatAnnotation,
-  NativeChatAnnotationAnchor,
-  NativeChatAnnotationEditor
-} from '@/store/native-chat/annotations/native-chat-annotations-store'
+export type { NativeChatAnnotation } from '@/store/native-chat/annotations/native-chat-annotations-store'
 
 export function useNativeChatAnnotations(scopeKey: string | undefined) {
   const store = getNativeChatAnnotationsStore(scopeKey)
