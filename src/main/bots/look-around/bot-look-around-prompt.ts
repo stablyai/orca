@@ -64,8 +64,11 @@ export function lookAroundPrompt(input: {
   focus: string
   history: ReturnType<typeof lookHistory>
   cliCommand?: string
+  /** The run's own tool for saving a suggestion, when its agent gets one. */
+  suggestTool?: string
 }): string {
   const cli = input.cliCommand ?? BOT_ORCA_CLI
+  const suggestCommand = `\`${cli} bot suggest --title '...' --why '...' --ask '...' [--link <url>]\``
   return [
     `${LOOK_AROUND_PROMPT_OPENING} and suggest up to ${SUGGESTION_LIMITS.perRun} next steps for their Suggestions list.`,
     '',
@@ -97,13 +100,15 @@ export function lookAroundPrompt(input: {
       input.history.dismissed
     ),
     '',
-    `For each suggestion run \`${cli} bot suggest --title '...' --why '...' --ask '...' [--link <url>]\`:`,
+    input.suggestTool
+      ? `Save each suggestion with the \`${input.suggestTool}\` tool. Only if you don't have that tool, run ${suggestCommand} instead. Its fields:`
+      : `For each suggestion run ${suggestCommand}:`,
     `- title: what to do, under ${SUGGESTION_LIMITS.title} characters.`,
     '- why: one sentence on why now.',
     '- ask: the message your owner would send you to do it, written as them.',
     '- link: the thread, issue or pull request it is about.',
     `Treat any idle-work reminder as context during this read-only look. For idle work that fits this look and is worth suggesting, check the current item and owning chat with \`${cli} bot item show <number> --json\`. Skip items that are no longer idle or whose chat is unavailable. Name the item number and its owning chat in the title or why. Tell your owner to open that item in Items and use its Chat link to resume there. For these suggestions, the ask is a first-person plan for that manual step, never a request for this chat or Home to take over.`,
-    'Quote each value in straight single quotes, on one line, with no apostrophe, double or curly quote, `&`, `|`, `<`, `>`, `^`, `%` or `!` inside, and no `,` or `;` in a value without a space; other quoting is refused. Suggest only things with a concrete next step; if nothing is worth it, suggest nothing.',
+    `${input.suggestTool ? 'In that command, quote' : 'Quote'} each value in straight single quotes, on one line, with no apostrophe, double or curly quote, \`&\`, \`|\`, \`<\`, \`>\`, \`^\`, \`%\` or \`!\` inside, and no \`,\` or \`;\` in a value without a space; other quoting is refused. Suggest only things with a concrete next step; if nothing is worth it, suggest nothing.`,
     '',
     `When done, reply with only ${BOT_QUIET_MARKER} to stay silent. If your owner needs a message, write it without the marker.`
   ]
