@@ -1,0 +1,59 @@
+import importlib.util
+import sys
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+
+def load_runtime():
+    gi = types.ModuleType("gi")
+    repository = types.ModuleType("gi.repository")
+    gi.require_version = lambda *_: None
+    repository.Atspi = types.SimpleNamespace()
+    repository.Gdk = types.SimpleNamespace()
+    repository.GdkPixbuf = types.SimpleNamespace()
+    gi.repository = repository
+    sys.modules["gi"] = gi
+    sys.modules["gi.repository"] = repository
+
+    path = Path(__file__).with_name("runtime.py")
+    spec = importlib.util.spec_from_file_location("orca_linux_runtime_app_match_test", path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+runtime = load_runtime()
+
+
+def node(name, pid=0, windows=()):
+    return types.SimpleNamespace(name=name, pid=pid, windows=[node(title) for title in windows])
+
+
+class AppMatchTest(unittest.TestCase):
+    # An agent types and clicks in the app this returns, so a title that mentions another app must not win.
+    def test_an_app_name_beats_a_window_title_that_mentions_it(self):
+        service = node("budget-sync", 5)
+        browser = node("Example Browser", 10, ["Notes release - Example Browser", "Old budget copy"])
+        notes = node("Notes", 20, ["shopping list"])
+        sheets = node("Sheets", 30, ["Budget"])
+
+        with patch.multiple(
+            runtime,
+            desktop_apps=lambda: iter([service, browser, notes, sheets]),
+            name_of=lambda item: item.name,
+            pid_of=lambda item: item.pid,
+            windows_for=lambda app: list(enumerate(app.windows)),
+        ):
+            self.assertIs(runtime.find_app("notes"), notes)
+            self.assertIs(runtime.find_app("budget"), sheets)
+            self.assertIs(runtime.find_app("notes release"), browser)
+            self.assertIs(runtime.find_app("pid:10"), browser)
+            with self.assertRaises(RuntimeError):
+                runtime.find_app("pid:99")
+
+
+if __name__ == "__main__":
+    unittest.main()

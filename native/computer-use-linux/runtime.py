@@ -508,17 +508,37 @@ def require_idle_keyboard():
     return None if state is None else state[2]
 
 
-def app_matches(app, query):
+def match_app(apps, query):
     needle = str(query or "").strip().lower()
     if not needle:
-        return False
-    if needle.startswith("pid:"):
-        requested_pid = parse_positive_pid(needle[4:])
-        return requested_pid is not None and pid_of(app) == requested_pid
-    if needle.isdigit() and int(needle) > 0 and pid_of(app) == int(needle):
-        return True
-    haystacks = [name_of(app).lower()] + [name_of(window).lower() for _, window in windows_for(app)]
-    return any(value == needle or needle in value for value in haystacks)
+        return None
+    by_pid = needle.startswith("pid:")
+    requested_pid = parse_positive_pid(needle[4:] if by_pid else needle)
+    best, best_rank = None, None
+    for app in apps:
+        if requested_pid is not None and pid_of(app) == requested_pid:
+            return app
+        rank = None if by_pid else match_rank(app, needle)
+        if rank is not None and (best_rank is None or rank < best_rank):
+            best, best_rank = app, rank
+        if best_rank == 0 and requested_pid is None:
+            break
+    return best
+
+
+def match_rank(app, needle):
+    """How well an app fits a name query: lower is better, None is no match."""
+    name = name_of(app).lower()
+    titles = [name_of(window).lower() for _, window in windows_for(app)]
+    # Why: any window title can mention another app, so names go first; an app without windows can't be acted on.
+    steps = (
+        name == needle and titles,
+        needle in titles,
+        needle in name and (titles or name == needle),
+        any(needle in title for title in titles),
+        needle in name,
+    )
+    return next((rank for rank, fits in enumerate(steps) if fits), None)
 
 
 def parse_positive_pid(value):
@@ -526,11 +546,11 @@ def parse_positive_pid(value):
 
 
 def find_app(query):
-    for app in desktop_apps():
-        if app_matches(app, query):
-            reject_blocked_app(app)
-            return app
-    raise RuntimeError(f'appNotFound("{query}")')
+    app = match_app(desktop_apps(), query)
+    if app is None:
+        raise RuntimeError(f'appNotFound("{query}")')
+    reject_blocked_app(app)
+    return app
 
 
 def reject_blocked_app(app):
