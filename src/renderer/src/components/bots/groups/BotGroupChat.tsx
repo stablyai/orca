@@ -55,7 +55,7 @@ import {
   writeNativeChatDraftCache
 } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { nativeChatUploadDeliveryNotice } from '../../native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
-import type { NativeChatComposerHandle } from '../../native-chat/composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 
 const GroupComposer = memo(NativeChatComposer)
 const EMPTY_MESSAGES: BotGroupMessage[] = []
