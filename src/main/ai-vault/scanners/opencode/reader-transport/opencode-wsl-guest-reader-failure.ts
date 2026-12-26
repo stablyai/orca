@@ -14,16 +14,3 @@ export function onGuestReaderFailure(next: (failure: GuestReaderFailure) => void
 export function reportGuestReaderFailure(failure: GuestReaderFailure): void {
   listener?.(failure)
 }
-
-export function isGuestReaderFailure(value: unknown): value is GuestReaderFailure {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'distro' in value &&
-    typeof value.distro === 'string' &&
-    'reason' in value &&
-    (value.reason === 'crashed' || value.reason === 'timed_out') &&
-    'code' in value &&
-    (value.code === null || Number.isInteger(value.code))
-  )
-}

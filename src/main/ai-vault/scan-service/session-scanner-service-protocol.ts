@@ -17,10 +17,7 @@ import type { AiVaultSearchSettings } from '../../../shared/ai-vault/search/ai-v
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
-import {
-  isGuestReaderFailure,
-  type GuestReaderFailure
-} from '../scanners/opencode/reader-transport/opencode-wsl-guest-reader-failure'
+import type { GuestReaderFailure } from '../scanners/opencode/reader-transport/opencode-wsl-guest-reader-failure'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 import type { SessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
 import type { AiVaultScanOptions } from '../session-scanner-types'
@@ -181,6 +178,19 @@ export function isAiVaultServiceRequest(value: unknown): value is AiVaultService
     'operation' in value &&
     typeof value.operation === 'string' &&
     AI_VAULT_SERVICE_OPERATIONS.has(value.operation)
+  )
+}
+
+function isGuestReaderFailure(value: unknown): value is GuestReaderFailure {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'distro' in value &&
+    typeof value.distro === 'string' &&
+    'reason' in value &&
+    (value.reason === 'crashed' || value.reason === 'timed_out') &&
+    'code' in value &&
+    (value.code === null || Number.isInteger(value.code))
   )
 }
 
