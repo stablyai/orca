@@ -108,12 +108,12 @@ it.each(['approval', 'question'] as const)(
   20000
 )
 
-it('refuses an assigned worker before stopping its writer', async () => {
+it('refuses an unidentified worker before stopping its writer', async () => {
   const snapshot = await busy()
   const input = await snapshot()
   expect(await rig.host.moveAccount({ ...input, hasActiveWorkerDispatch: () => true })).toEqual({
     outcome: 'refused',
-    reason: 'active-worker'
+    reason: 'worker-changed'
   })
   expect(rig.host.agentRunning(id)).toBe(true)
   expect(await rig.journal().stopMarks.latest()).toBeNull()

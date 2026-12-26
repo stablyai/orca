@@ -8,7 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { onManagedRuntimeReleasesChanged } from '../../../node-runtime/managed-runtime-installation'
 import { onAgentsRefreshedOnHost } from '../../../preflight/agents-refreshed-on-host'
-import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
+import { ACP_LAUNCH_SPECS } from '../../../agent-acp/acp-launch-registry'
 import {
   observeStructuredAgentLaunch,
   resolveHostStructuredAgentLaunchEnvironment,

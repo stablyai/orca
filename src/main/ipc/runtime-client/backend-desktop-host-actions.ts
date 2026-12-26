@@ -1,6 +1,8 @@
 import { app, BrowserWindow, shell, webContents } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
   BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '../../../shared/backend/backend-control-lane'
@@ -18,6 +20,7 @@ import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-contain
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
+import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
@@ -98,6 +101,40 @@ export function forwardWslSignalsToBackend(
     app.off('browser-window-focus', onFocus)
     stopLaunch()
   }
+}
+
+/** Forwards OS sleep and wake lifecycle transitions from Electron main to the desktop backend. */
+export function forwardSystemPowerSignalsToBackend(
+  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
+  isQuitting: () => boolean
+): () => void {
+  const notify = (
+    channel:
+      | typeof BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
+      | typeof BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL
+  ): void => {
+    if (isQuitting()) {
+      return
+    }
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel,
+        senderId: 0,
+        args: []
+      })
+      .catch(() => {})
+  }
+  let initialized = false
+  const unsubscribe = subscribeSystemPowerLifecycle({
+    onSuspend: () => notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL),
+    onResume: () => {
+      if (initialized) {
+        notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
+      }
+    }
+  })
+  initialized = true
+  return unsubscribe
 }
 
 export async function handleDesktopHostAction(
