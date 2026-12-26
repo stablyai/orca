@@ -36,8 +36,8 @@ function addUnconfirmedBody(key: string, body: string): void {
 
 /** Why: a verdict left without words must not wait, already picked, for the next visit. */
 function discardBlankReviewText(key: string): void {
-  const { body, sending, uploading } = read(key)
-  if (!sending && !uploading && !body.trim()) {
+  const { body, sending, uploading, unconfirmedBodies } = read(key)
+  if (!sending && !uploading && !unconfirmedBodies && !body.trim()) {
     unsentTexts.delete(key)
   }
 }
