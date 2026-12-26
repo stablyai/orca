@@ -132,6 +132,20 @@ describe('rich markdown round trip', () => {
     expect(roundTripMarkdown(once)).toBe(expected)
   })
 
+  it.each([
+    ['1. \n2. x', '1. \n2. x'],
+    ['1. x\n2. \n3. y', '1. x\n2. \n3. y'],
+    ['1. one\n   1. \n2. two', '1. one\n   1. \n2. two'],
+    ['1. \n2. \n3. x', '1. \n2. \n3. x'],
+    ['3. \n4. x', '3. \n4. x'],
+    ['1) \n2) x', '1. \n2. x'],
+    ['1. \n\n2. x', '1. \n2. x']
+  ])('keeps an empty ordered list item in %j across two saves', (source, expected) => {
+    const once = roundTripMarkdown(source)
+    expect(once).toBe(expected)
+    expect(roundTripMarkdown(once)).toBe(expected)
+  })
+
   it('keeps the parent bullet a paragraph when Enter then Tab leaves an empty nested bullet', () => {
     const editor = createTestEditor('- one\n- two\n')
     try {
