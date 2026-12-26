@@ -8053,7 +8053,7 @@
             "open_settings": "Einstellungen öffnen…",
             "server_replaced": "Anderer Server",
             "server_replaced_summary": "Auf diesem Host läuft jetzt ein anderer Orca-Server als der, mit dem dieser Computer gekoppelt wurde",
-            "server_replaced_explanation": "Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne unter Einstellungen › Entfernte Orca-Server das Menü ⋯ dieses Servers und wähle „Vergessen…“. Verbinde dann den SSH-Host, um ihn mit seinem aktuellen Server zu koppeln."
+            "server_replaced_explanation": "Orca verbindet sich als ein anderer SSH-Benutzer mit dem Host oder dessen Server wurde neu installiert. Öffne unter Einstellungen › Entfernte Orca-Server das Menü ⋯ dieses Servers und wähle „Vergessen…“. Verbinde dann den SSH-Host, um diesen Computer mit dem dort laufenden Orca-Server zu koppeln."
           },
           "NativeChatResumeStatusSegment": {
             "resumingProgressLabel": "Agenten werden fortgesetzt: {{value0}}/{{value1}}",
