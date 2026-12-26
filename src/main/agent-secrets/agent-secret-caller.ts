@@ -6,6 +6,9 @@
 import type { MessageBoxOptions } from 'electron'
 import type { RpcCallerIdentity } from '../runtime/rpc/callers/rpc-caller-identity'
 
+// Re-exported so browser-passwords and api-keys, which runtime imports, need no import of runtime.
+export type { RpcCallerIdentity }
+
 export type AgentSecretDecision =
   | { allowed: true; via: 'touch-id' | 'dialog' | 'e2e' }
   | { allowed: false; reason: 'declined' | 'unavailable' }
@@ -30,10 +33,6 @@ export type AgentSecretTranslate = (
   text: string,
   named?: Record<string, string>
 ) => string
-
-/** The English text with its `{{placeholders}}` filled. */
-export const untranslated: AgentSecretTranslate = (_key, text, named) =>
-  text.replace(/\{\{(\w+)\}\}/g, (placeholder, name: string) => named?.[name] ?? placeholder)
 
 /** Who asks, as main knows it. `agentSessionId` is the chat the caller claims: shown, never trusted. */
 export type AgentSecretCallerIdentity = {

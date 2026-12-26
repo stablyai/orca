@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { BrowserPasswordAgentAccess } from '../../shared/browser/passwords/browser-password-agent-access'
+import type { BrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
 import type {
   BrowserPasswordEntrySummary,
   BrowserPasswordImportSummary,
