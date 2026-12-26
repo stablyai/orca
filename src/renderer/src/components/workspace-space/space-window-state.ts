@@ -1,6 +1,7 @@
 import type { AppState } from '@/store/types'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -60,6 +61,19 @@ export function toSpaceWindowMessage(update: SpaceWindowStateUpdate): SpaceWindo
 
 export function fromSpaceWindowMessage(message: SpaceWindowMessage): SpaceWindowStateUpdate {
   return { ...message, agentStatusByPaneKey: acceptedAgentStatuses(message.agentStatusByPaneKey) }
+}
+
+export function mergeSpaceWindowDeleteStates(
+  local: Readonly<Record<string, WorktreeDeleteState>>,
+  incoming: Readonly<Record<string, WorktreeDeleteState>>
+): Record<string, WorktreeDeleteState> {
+  const merged: Record<string, WorktreeDeleteState> = { ...incoming }
+  for (const [key, state] of Object.entries(local)) {
+    if (state.isDeleting && !incoming[key]?.isDeleting) {
+      merged[key] = state
+    }
+  }
+  return merged
 }
 
 export function selectSpaceWindowAnalysis(

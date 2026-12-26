@@ -7,10 +7,12 @@ import {
 } from '../../../../../../shared/worktree/removal/removal'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { RemoveWorktreeOptions } from '@/store/slices/worktrees/teardown/worktree-removal-options'
-import type { RendererRemoveWorktreeResult } from '@/store/slices/worktrees/teardown/renderer-remove-worktree-result'
+import type { WorktreeRemovalOutcome } from '@/store/slices/worktrees/teardown/renderer-remove-worktree-result'
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
+import { useAppStore } from '@/store'
+import { isSupersededRemovalSuppressed } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 
 export function runDialogForceDelete(args: {
   worktreeId: string
@@ -19,7 +21,7 @@ export function runDialogForceDelete(args: {
     target: WorktreeRemovalTarget,
     force?: boolean,
     options?: RemoveWorktreeOptions
-  ) => Promise<({ ok: true } & RendererRemoveWorktreeResult) | { ok: false; error: string }>
+  ) => Promise<WorktreeRemovalOutcome>
   closeModal: () => void
   onDeleted: ((deleted: WorktreeRemovalTarget[]) => void) | null | undefined
   confirmedDiscards: ConfirmedUnsavedDiscards
@@ -43,6 +45,16 @@ export function runDialogForceDelete(args: {
   deletePromise
     .then((result) => {
       if (!result.ok) {
+        // A superseded refusal belongs to an earlier attempt; a newer attempt owns the row's status.
+        if (
+          isSupersededRemovalSuppressed(
+            result,
+            forceTarget,
+            useAppStore.getState().deleteStateByWorktreeId
+          )
+        ) {
+          return
+        }
         toast.error(
           translate(
             'auto.components.sidebar.DeleteWorktreeDialog.42e610d6cf',
