@@ -12166,7 +12166,7 @@
           "dbceaa8840": "Einstellungen suchen",
           "60f8a673a7": "Zur App zurückkehren",
           "6503182299": "Checkliste für den Einstieg",
-          "82db1b7de4": "Einrichtungscheckliste, {{value0}} von {{value1}} erledigt. Einrichtungsanleitung anzeigen.",
+          "82db1b7de4": "Checkliste für den Einstieg, {{value0}} von {{value1}} erledigt. Einrichtungsanleitung anzeigen.",
           "df38d612b7": "Noch keine Projekte hinzugefügt.",
           "progressComplete": "{{value0}}/{{value1}} abgeschlossen"
         },
@@ -12248,7 +12248,7 @@
           "755c6a1a0d": "Bestätigen",
           "a7bcf206b1": "Wird gelöscht",
           "ba9ad2d4cd": "Aktualisierungsdatum unbekannt",
-          "568d7e1e49": "Aktualisiert {{value0}}",
+          "568d7e1e49": "Aktualisiert am {{value0}}",
           "d7b3f0bdc3": "{{value0}} Verzeichnisse",
           "9d3c087fc0": "1 Verzeichnis",
           "8deb7024ab": "Sparse-Vorlagen werden geladen…",
@@ -14868,10 +14868,10 @@
           "wsl": "WSL",
           "loadingWsl": "WSL wird geladen",
           "selectDistro": "Distribution auswählen",
-          "windowsDescription": "Windows verwenden, sofern ein Projekt keine andere Laufzeit festlegt.",
+          "windowsDescription": "Windows verwenden, sofern ein Projekt keine andere Laufzeitumgebung festlegt.",
           "wslUnavailable": "WSL ist auf diesem Computer nicht verfügbar.",
           "distroRequired": "Eine WSL-Distribution auswählen, bevor Projekte WSL übernehmen können.",
-          "wslDescription": "{{value0}} in WSL verwenden, sofern ein Projekt keine andere Laufzeit festlegt."
+          "wslDescription": "{{value0}} in WSL verwenden, sofern ein Projekt keine andere Laufzeitumgebung festlegt."
         },
         "MobileEmulatorSdkStatus": {
           "027cbf668a": "Android SDK",
@@ -30444,7 +30444,7 @@
     "confirm": "Git for Windows verwenden",
     "blocker": {
       "notWsl": "Dieses Projekt führt Git bereits unter Windows aus.",
-      "repair": "Behebe zuerst die WSL-Laufzeit dieses Projekts: Seine Distribution fehlt oder WSL ist nicht verfügbar.",
+      "repair": "Behebe zuerst das Problem mit der WSL-Laufzeitumgebung dieses Projekts: Die WSL-Distribution fehlt oder WSL ist nicht verfügbar.",
       "notWindowsDrive": "Ein Ordner dieses Projekts liegt nicht auf einem Windows-Laufwerk.",
       "gitMissing": "Git for Windows ist nicht installiert. Installiere es von git-scm.com und versuche es dann erneut.",
       "wslWorktrees": "WSL-Git hat diese Arbeitsbereiche erstellt. Git for Windows kann sie nicht lesen: {{paths}}. Wähle „Reparieren“, um sie auf Windows-Pfade umzustellen. Danach kann git in WSL-Terminals sie nicht mehr verwenden, genau wie bei Arbeitsbereichen, die Git for Windows erstellt hat. Alternativ kannst du die Arbeitsbereiche entfernen oder das Projekt weiterhin mit WSL-Git nutzen.",
