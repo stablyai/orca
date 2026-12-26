@@ -5,7 +5,6 @@ import type { DeferredColdRestoreAndSnapshot } from './deferred-cold-restore-and
 import type { FreshSpawnFollowResetSession } from './output/fresh-spawn-follow-reset'
 import type { DeferHiddenAgentResumeSession } from './spawn/hidden-agent-resume-deferral'
 import type { MainResumedSleepPaneSession } from './spawn/main-resumed-sleep-pane'
-import type { RendererOrderedSequence } from './output/renderer-ordered-sequence'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
 
 export type DeferredColdRestoreSession = FreshSpawnStartSession &
@@ -15,7 +14,6 @@ export type DeferredColdRestoreSession = FreshSpawnStartSession &
   FreshSpawnFollowResetSession &
   DeferHiddenAgentResumeSession &
   MainResumedSleepPaneSession &
-  RendererOrderedSequence &
   Pick<
     ConnectPanePtySession,
     | 'shouldDeliverStartupViaTerminalPaste'

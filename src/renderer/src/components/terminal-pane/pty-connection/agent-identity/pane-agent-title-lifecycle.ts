@@ -1,6 +1,5 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-groups'
-import type { TerminalBellCompletionArbitration } from '../notifications/terminal-bell-completion-arbitration'
 import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import {
   idleEdgeSettledAtRest,
@@ -17,7 +16,6 @@ export type PaneAgentTitleLifecycle = {
 type PaneAgentTitleLifecycleSession = PaneSessionBase &
   PaneAgentTurn &
   PaneAgentTitleLifecycle &
-  TerminalBellCompletionArbitration &
   Pick<
     ConnectPanePtySession,
     | 'preserveSuppressedTitleSideEffects'
@@ -55,7 +53,7 @@ export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleS
     if (idleEdgeSettledAtRest(title, meta)) {
       session.setFocusReportSuppressionForAgentCompletion(title, activeHookStatus?.agentType)
     }
-    if (session.syncAgentTaskCompleteTrackingEnabled()) {
+    if (session.bellCompletionArbitration.syncTrackingEnabled()) {
       session.agentCompletionCoordinator.observeClassifiedTitleCompletion(title)
     }
     // Reset cursor style after idle; negotiated keyboard modes remain owned by the live application.
@@ -64,16 +62,14 @@ export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleS
   session.onAgentBecameWorking = (): void => {
     session.suppressNativeWindowsIdleCodexFocusReports = false
     session.clearSuppressedTitleSideEffects()
-    if (session.syncAgentTaskCompleteTrackingEnabled()) {
-      session.requiresFreshWorkingForAgentTaskCompleteNotification = false
+    if (session.bellCompletionArbitration.syncTrackingEnabled()) {
+      session.bellCompletionArbitration.noteFreshWorking()
       session.agentCompletionCoordinator.observeTitleWorking()
     }
     // New API calls refresh cache TTL; restart the countdown only at the next idle transition.
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
-    session.clearPendingAgentTaskCompleteNotification()
-    if (session.pendingTerminalBellNotification) {
-      session.scheduleTerminalBellNotification()
-    }
+    session.bellCompletionArbitration.clearPendingCompletion()
+    session.bellCompletionArbitration.releasePendingBell()
   }
   session.onAgentExited = (): void => {
     // Transient reconnect ineligibility cannot prevent authoritative shell-title exit from native chat.
