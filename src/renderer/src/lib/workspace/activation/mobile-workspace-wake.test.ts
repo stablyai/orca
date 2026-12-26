@@ -276,21 +276,28 @@ it('mounts the requested conversation once when a newer record wins during inven
   expect(takePendingBackgroundTerminalWorktreeMount(worktreeId)?.tabIds).toEqual([id])
 })
 
-it('includes an existing conversation stranded during the phone inventory check', async () => {
-  const { started, firstInventory } = setupWake()
-  placeSleepingTab('placed')
-  const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
-  await started.promise
-  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] } })
-  firstInventory.resolve([])
-  await pending
-  const { pendingStartupByTabId } = useAppStore.getState()
-  const mounted = takePendingBackgroundTerminalWorktreeMount(worktreeId)
-  const sessions = mounted?.tabIds?.map(
-    (id) => pendingStartupByTabId[id]?.resumeProviderSession?.id
-  )
-  expect(sessions?.sort()).toEqual(['mobile-test', 'placed'])
-})
+it.each([false, true])(
+  'includes a conversation stranded during phone inventory (displaced %s)',
+  async (displaced) => {
+    const { started, firstInventory } = setupWake()
+    placeSleepingTab('placed')
+    const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
+    await started.promise
+    useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] } })
+    if (displaced) {
+      await switchAway()
+      returnHome()
+    }
+    firstInventory.resolve([])
+    await pending
+    const { pendingStartupByTabId } = useAppStore.getState()
+    const mounted = takePendingBackgroundTerminalWorktreeMount(worktreeId)
+    const sessions = mounted?.tabIds?.map(
+      (id) => pendingStartupByTabId[id]?.resumeProviderSession?.id
+    )
+    expect(sessions?.sort()).toEqual(['mobile-test', 'placed'])
+  }
+)
 
 it('recovers a newly stranded tab on desktop without adding it to a blocked phone wake', async () => {
   const { started, firstInventory } = setupWake()

@@ -35,6 +35,47 @@ function template(edges: number[]): string {
     .join(' ')
 }
 
+function captureDividerPointer(
+  handle: HTMLDivElement,
+  pointerId: number,
+  stopDrag: () => void
+): () => void {
+  handle.setPointerCapture(pointerId)
+  const releaseGuests = acquireWebviewsDragPassthrough()
+  // A keyboard reset or expansion can replace the split before pointerup.
+  const unsubscribe = useWorkspaceChatSplitStore.subscribe(stopDrag)
+  const cancelOnEscape = (key: KeyboardEvent) => {
+    if (key.key === 'Escape') {
+      key.preventDefault()
+      key.stopPropagation()
+      stopDrag()
+    }
+  }
+  const cancelWhenHidden = () => {
+    if (document.visibilityState === 'hidden') {
+      stopDrag()
+    }
+  }
+  const cleanup = () => {
+    unsubscribe()
+    releaseGuests()
+    window.removeEventListener('blur', stopDrag)
+    window.removeEventListener('keydown', cancelOnEscape, true)
+    document.removeEventListener('visibilitychange', cancelWhenHidden)
+    try {
+      if (handle.hasPointerCapture(pointerId)) {
+        handle.releasePointerCapture(pointerId)
+      }
+    } catch {
+      // Chromium can drop capture before the unmount cleanup runs.
+    }
+  }
+  window.addEventListener('blur', stopDrag)
+  window.addEventListener('keydown', cancelOnEscape, true)
+  document.addEventListener('visibilitychange', cancelWhenHidden)
+  return cleanup
+}
+
 export function WorkspaceChatSplitGrid({
   split,
   children
@@ -46,7 +87,9 @@ export function WorkspaceChatSplitGrid({
   const [drag, setDrag] = useState<Drag | null>(null)
   const releaseDrag = useRef<(() => void) | null>(null)
   const stopDrag = useCallback(() => {
-    releaseDrag.current?.()
+    const release = releaseDrag.current
+    releaseDrag.current = null
+    release?.()
     setDrag(null)
   }, [])
   useEffect(() => () => releaseDrag.current?.(), [])
@@ -140,41 +183,7 @@ export function WorkspaceChatSplitGrid({
             event.preventDefault()
             const handle = event.currentTarget
             const pointerId = event.pointerId
-            handle.setPointerCapture(pointerId)
-            const releaseGuests = acquireWebviewsDragPassthrough()
-            // A keyboard reset or expansion can replace the split before pointerup.
-            const unsubscribe = useWorkspaceChatSplitStore.subscribe(stopDrag)
-            const cancelOnEscape = (key: KeyboardEvent) => {
-              if (key.key === 'Escape') {
-                key.preventDefault()
-                key.stopPropagation()
-                stopDrag()
-              }
-            }
-            const cancelWhenHidden = () => {
-              if (document.visibilityState === 'hidden') {
-                stopDrag()
-              }
-            }
-            const cleanup = () => {
-              releaseDrag.current = null
-              unsubscribe()
-              releaseGuests()
-              window.removeEventListener('blur', stopDrag)
-              window.removeEventListener('keydown', cancelOnEscape, true)
-              document.removeEventListener('visibilitychange', cancelWhenHidden)
-              try {
-                if (handle.hasPointerCapture(pointerId)) {
-                  handle.releasePointerCapture(pointerId)
-                }
-              } catch {
-                // Chromium can drop capture before the unmount cleanup runs.
-              }
-            }
-            window.addEventListener('blur', stopDrag)
-            window.addEventListener('keydown', cancelOnEscape, true)
-            document.addEventListener('visibilitychange', cancelWhenHidden)
-            releaseDrag.current = cleanup
+            releaseDrag.current = captureDividerPointer(handle, pointerId, stopDrag)
             const rect = handle.getBoundingClientRect()
             const start = column ? event.clientX : event.clientY
             const offset = start - (column ? rect.left : rect.top)

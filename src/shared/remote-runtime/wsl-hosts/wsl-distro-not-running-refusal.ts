@@ -44,6 +44,13 @@ const BRIDGE_OFFLINE_REFUSAL = new RegExp(
   `${WSL_BRIDGE_OFFLINE_CODE} '([^']+)'(?: (${escapeMark(DRIVE_MARK)}|${escapeMark(DRIVE_PROJECT_MARK)}))?`
 )
 
+const BRIDGE_OFFLINE_LEAD = new RegExp(`${BRIDGE_OFFLINE_REFUSAL.source}: (.)`)
+
+/** The refusal without its code, for a reader that shows the host's English. */
+export function wslBridgeOfflineSentence(message: string): string {
+  return message.replace(BRIDGE_OFFLINE_LEAD, (...groups) => String(groups[3]).toUpperCase())
+}
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : typeof error === 'string' ? error : ''
 }
