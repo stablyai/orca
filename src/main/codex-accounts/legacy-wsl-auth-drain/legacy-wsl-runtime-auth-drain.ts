@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { posix as pathPosix } from 'node:path'
 import { wslCodexRuntimeHomeForGuestHome } from '../../pty/shell-startup/codex-home-wsl-env'
 import { WSL_SESSION_BRIDGE_TIMEOUT_MS } from '../../codex/history/bridges/wsl-codex-session-bridge-script'
+import { isWslHostFailureExitCode } from '../../wsl/execution/wsl-process-failure'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
   assertSuccessfulDrainStep,
@@ -98,7 +99,7 @@ export function startLegacyWslRuntimeAuthDrain(
       // Another account's launch checks for itself, as it would without the slow start; a repeat
       // takes no ordinary drain's word.
       const checksItself = inFlight.unknownError
-        ? startOptions.codexHome?.() !== inFlight.codexHome
+        ? startOptions.codexHome?.() !== inFlight.askedHome
         : Boolean(startOptions.unknownError)
       const { unknownError } = inFlight
       return checksItself
@@ -107,7 +108,7 @@ export function startLegacyWslRuntimeAuthDrain(
     }
     return inFlight.task.then(shared, shared)
   }
-  const next = drainLegacyWslRuntimeAuth(options).then(
+  const next = drainLegacyWslRuntimeAuth(options, Boolean(startOptions.unknownError)).then(
     (status) => {
       if (status === 'complete') {
         rememberCompletedDistro(key)
@@ -125,9 +126,8 @@ export function startLegacyWslRuntimeAuthDrain(
       throw error
     }
   )
-  const { unknownError } = startOptions
-  const codexHome = unknownError ? startOptions.codexHome?.() : undefined
-  drainQueueByDistro.set(key, { task: next, unknownError, codexHome })
+  const { unknownError, askedHome } = startOptions
+  drainQueueByDistro.set(key, { task: next, unknownError, askedHome })
   const clearQueue = (): void => {
     if (drainQueueByDistro.get(key)?.task === next) {
       drainQueueByDistro.delete(key)
@@ -147,7 +147,8 @@ export function runningLegacyWslRuntimeAuthDrain(
 }
 
 export async function drainLegacyWslRuntimeAuth(
-  options: LegacyWslRuntimeAuthDrainOptions
+  options: LegacyWslRuntimeAuthDrainOptions,
+  isRepeat = false
 ): Promise<LegacyWslAuthDrainStatus> {
   const distroKey = options.distro.trim().toLowerCase()
   const paths = resolveLegacyRuntimePaths(options.guestHomeLinuxPath)
@@ -159,7 +160,7 @@ export async function drainLegacyWslRuntimeAuth(
     timeoutMs: 5_000,
     maxOutputBytes: 2 * 1024 * 1024
   })
-  if (!inspection.timedOut && !inspectNeverStarted(inspection)) {
+  if (!inspection.timedOut && !isWslHostFailureExitCode(inspection.code)) {
     noteWslAnswered(options.distro)
   }
   const note = (outcome: LegacyWslAuthDrainOutcome) =>
@@ -186,7 +187,7 @@ export async function drainLegacyWslRuntimeAuth(
     )
   }
   if (inspection.timedOut && !inspection.stdout.includes(INSPECT_STARTED_MARKER)) {
-    noteKilledWslBoot(options.distro, false)
+    noteKilledWslBoot(options.distro, isRepeat)
     throw new LegacyWslInspectNotStartedError(describeDrainStepFailure('inspect', inspection))
   }
   assertSuccessfulDrainStep('inspect', inspection)

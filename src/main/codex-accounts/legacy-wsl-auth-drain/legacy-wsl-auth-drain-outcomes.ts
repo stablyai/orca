@@ -20,9 +20,11 @@ export type LegacyWslAuthDrainStatus = 'complete' | 'pending' | 'unknown'
 
 export type LegacyWslAuthDrainStartOptions = {
   throwOnFailure?: boolean
-  /** Repeats a drain after a slow WSL start: every launch into its `codexHome` gets this if it ends `unknown`. */
+  /** Repeats a drain after a slow WSL start: every launch into its `askedHome` gets this if it ends `unknown`. */
   unknownError?: unknown
-  /** The home Codex would start in now. */
+  /** The home Codex would have started in when the launch was asked for. */
+  askedHome?: string | null
+  /** The home it would start in now. */
   codexHome?: () => string | null
   /** The pane may wait for a slow WSL start. */
   paneStartWatch?: PaneStartWatch
@@ -32,7 +34,7 @@ export type RunningDrain = {
   task: Promise<LegacyWslAuthDrainStatus>
   /** Set for a repeat after a slow WSL start. */
   unknownError?: unknown
-  codexHome?: string | null
+  askedHome?: string | null
 }
 
 const MAX_DISTROS = 128

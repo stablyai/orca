@@ -188,14 +188,24 @@ const withAccount = (id: string) => {
   })
 }
 
-it('starts a pane of another account whose shared drain refused the first pane', async () => {
+it.each([
+  ['while the first one waits for WSL', 2],
+  ['while the shared check runs', 4]
+])('starts a pane opened after an account switch %s', async (_when, switchedAfter) => {
+  const look = Promise.withResolvers<string>()
   const read = Promise.withResolvers<typeof timedOut>()
   let settings = createSettings()
   const { launch, scripts } = await slowLaunches(
     [Promise.resolve(oldLogin), read.promise, Promise.resolve(oldLogin)],
-    () => settings
+    () => settings,
+    [timedOut, look.promise]
   )
   const first = launch()
+  await vi.waitFor(() => expect(scripts).toHaveLength(2))
+  if (switchedAfter === 2) {
+    settings = withAccount('b')
+  }
+  look.resolve(loginLeft)
   await vi.waitFor(() => expect(scripts).toHaveLength(4))
   settings = withAccount('b')
   const joining = launch('tab:22222222-2222-4222-8222-222222222222')
@@ -205,6 +215,14 @@ it('starts a pane of another account whose shared drain refused the first pane',
   expect(await first.outcome).toContain('inspect failed (timeout)')
   expect(await joining.outcome).toMatch(/starts in .*codex-accounts\\b\\home/)
   expect(scripts[4]).toBe(scripts[0])
+  endLaunches()
+})
+
+it('counts a WSL boot killed by the repeated check as one main never kills', async () => {
+  const { launch } = await slowLaunches([Promise.resolve(timedOut)])
+  expect(await launch().outcome).toContain('inspect failed (timeout)')
+  const { wslBootKilledForLaunch } = await import('./killed-wsl-boot')
+  expect(wslBootKilledForLaunch('d')).toBe(true)
   endLaunches()
 })
 

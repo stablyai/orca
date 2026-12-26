@@ -78,6 +78,7 @@ export class LegacyWslAuthDrains {
           distro,
           guestHomeLinuxPath,
           error,
+          askedHome: options.askedHome,
           codexHome: options.codexHome
         })
       })
@@ -91,6 +92,7 @@ export class LegacyWslAuthDrains {
       distro: string
       guestHomeLinuxPath: string
       error: unknown
+      askedHome?: string | null
       codexHome?: () => string | null
     }
   ): Promise<void> {
@@ -120,6 +122,7 @@ export class LegacyWslAuthDrains {
       await this.start(target, {
         throwOnFailure: true,
         unknownError: failed.error,
+        askedHome: failed.askedHome,
         codexHome: failed.codexHome
       }).finally(() => failed.watch.signal.throwIfAborted())
       if (!isDeepStrictEqual(homes(), homesBefore)) {

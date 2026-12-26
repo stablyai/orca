@@ -112,16 +112,18 @@ export class LaunchHomePreparation {
       // Warm the guest-home cache off the main thread, so the sync reads below skip a 5 s wsl.exe.
       await getWslHomeAsync(distro)
     }
+    const watch = options?.paneStartWatch
     let homePath = wslHomes.getSelectedHomePath(wslTarget)
     // Drain potentially fresher retired-home credentials before the first direct-home spawn.
     await legacyWslDrains.start(wslTarget, {
       throwOnFailure: true,
-      codexHome: () => wslHomes.getSelectedHomePath(wslTarget),
-      paneStartWatch: options?.paneStartWatch
+      askedHome: homePath,
+      codexHome: () => (watch ? wslHomes.getSelectedHomePath(wslTarget) : homePath),
+      paneStartWatch: watch
     })
-    if (options?.paneStartWatch?.waited) {
+    if (watch?.waited) {
       // The account can be switched during a slow WSL start.
-      homePath &&= wslHomes.getSelectedHomePath(wslTarget)
+      homePath = wslHomes.getSelectedHomePath(wslTarget)
     }
     // Codex must start on linked history (and the guest's sqlite_home line) in this home.
     await wslHistory.prepare(wslTarget, homePath)

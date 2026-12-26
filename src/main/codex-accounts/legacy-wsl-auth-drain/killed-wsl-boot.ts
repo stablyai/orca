@@ -5,7 +5,7 @@ const killedByDistro = new Map<string, { byWait: boolean; at: number }>()
 
 const keyOf = (distro: string): string => distro.trim().toLowerCase()
 
-/** `byWait`: by the end of a wait for a slow start, not by the drain's own 5 s limit. */
+/** `byWait`: by a wait for a slow start or the check after it, not by a launch's first check. */
 export function noteKilledWslBoot(distro: string, byWait: boolean): void {
   killedByDistro.delete(keyOf(distro))
   killedByDistro.set(keyOf(distro), { byWait, at: Date.now() })
