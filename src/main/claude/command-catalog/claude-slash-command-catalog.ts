@@ -50,7 +50,10 @@ function rowText(value: unknown, maxLength: number): string | undefined {
   return collapsed.length > 0 && collapsed.length <= maxLength ? collapsed : undefined
 }
 
-function descriptorCatalog(value: unknown): {
+function descriptorCatalog(
+  value: unknown,
+  promptServers?: ReadonlySet<string>
+): {
   names: string[]
   details: Map<string, CommandDetail>
   aliases: Map<string, string>
@@ -71,7 +74,12 @@ function descriptorCatalog(value: unknown): {
     if (entry === null || typeof entry !== 'object') {
       continue
     }
-    const name = commandName(entry.name)
+    // Before the first turn there is no live wire map. Insert the exact spelling Claude executes.
+    const prompt =
+      promptServers && typeof entry.name === 'string' && entry.name.length <= MAX_NAME_LENGTH
+        ? /^([^:\s]+):[^\s\p{Cc}\p{Cf}]+ \(MCP\)$/u.exec(entry.name)
+        : null
+    const name = prompt && promptServers?.has(prompt[1]) ? entry.name : commandName(entry.name)
     if (name === undefined) {
       continue
     }
@@ -162,12 +170,16 @@ export class ClaudeSlashCommandCatalog {
   private aliases = new Map<string, string>()
   private hasDescriptors = false
 
-  constructor(initMessage?: Record<string, unknown>, initialization?: unknown) {
+  constructor(
+    initMessage?: Record<string, unknown>,
+    initialization?: unknown,
+    promptServers?: ReadonlySet<string>
+  ) {
     // SessionStart can prove acquisition before the first stream init exists.
     const commands = initializationCommands(initialization)
     if (commands) {
       this.entries = this.describe(
-        this.applyDescriptors(commands).map((name) => ({
+        this.applyDescriptors(commands, promptServers).map((name) => ({
           name,
           kind: 'command',
           kindUnspecified: true
@@ -205,8 +217,8 @@ export class ClaudeSlashCommandCatalog {
     )
   }
 
-  private applyDescriptors(commands: unknown): string[] {
-    const catalog = descriptorCatalog(commands)
+  private applyDescriptors(commands: unknown, promptServers?: ReadonlySet<string>): string[] {
+    const catalog = descriptorCatalog(commands, promptServers)
     this.hasDescriptors = true
     this.details = catalog.details
     this.aliases = catalog.aliases

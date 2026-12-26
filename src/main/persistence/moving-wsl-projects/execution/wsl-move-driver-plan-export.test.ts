@@ -71,15 +71,19 @@ function setup(
         getSettings: () => state.settings,
         getFolderWorkspaces: () => state.folderWorkspaces,
         getProjectGroups: () => state.projectGroups,
-        inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId, scrollback) =>
-          collectOrcadMigrationSourceDormantState(
-            state,
-            source,
-            catalog,
-            storage,
-            environmentId,
-            scrollback
-          )
+        parts: {
+          orcadSourceExport: {
+            inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId, scrollback) =>
+              collectOrcadMigrationSourceDormantState(
+                state,
+                source,
+                catalog,
+                storage,
+                environmentId,
+                scrollback
+              )
+          }
+        }
       },
       request
     )

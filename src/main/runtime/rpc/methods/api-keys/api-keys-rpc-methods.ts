@@ -44,12 +44,14 @@ async function agentKeys() {
 }
 
 // Not in the desktop-bridge or client-automation lists: a remote host or server page never gets these.
+// Phones and teammates are refused too, as teammate-method-classes.json had them.
 // No answer here ever holds a key's value (api-keys-rpc-methods.test.ts runs each one to check).
 export const API_KEYS_METHODS = [
   defineMethod({
     name: 'apiKeys.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ApiKeysList,
     handler: async (_params, context) => {
       const keys = await agentKeys()
@@ -65,6 +67,7 @@ export const API_KEYS_METHODS = [
     name: 'apiKeys.http',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ApiKeysHttp,
     handler: async ({ botToken, ...params }, context) => {
       const keys = await agentKeys()
@@ -84,6 +87,7 @@ export const API_KEYS_METHODS = [
     name: 'apiKeys.runStart',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ApiKeysRunStart,
     handler: async ({ botToken, ...params }, context) => {
       const keys = await agentKeys()
@@ -97,6 +101,7 @@ export const API_KEYS_METHODS = [
     name: 'apiKeys.runRenew',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ApiKeysRunLease,
     handler: async ({ runId }) => {
       const keys = await agentKeys()
@@ -107,6 +112,7 @@ export const API_KEYS_METHODS = [
     name: 'apiKeys.runEnd',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ApiKeysRunLease,
     handler: async ({ runId }) => {
       const keys = await agentKeys()

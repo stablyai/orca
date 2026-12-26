@@ -1,17 +1,17 @@
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isCaseInsensitiveRuntimeRoot,
   isRuntimePathAbsolute,
   normalizeRelativePath,
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
-} from '../../shared/file-access/cross-platform-path'
-import type { Project, ProjectHostSetup, ProjectMember } from '../../shared/project/project-types'
-import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { normalizeTypedName, stripWrappingQuotes } from '../../shared/text/typed-name-normalization'
+} from '#shared/file-access/cross-platform-path'
+import type { Project, ProjectHostSetup, ProjectMember } from '#shared/project/project-types'
+import type { RuntimeRepoList } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { normalizeTypedName, stripWrappingQuotes } from '#shared/text/typed-name-normalization'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'

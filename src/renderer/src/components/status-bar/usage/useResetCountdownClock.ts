@@ -6,6 +6,9 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 
 // Schedule one wake just after the next label boundary, then reschedule; badge/popover stay live without per-second ticks.
 
+// Why: a timer pauses during sleep and ignores clock changes, so the time is reread each minute.
+const MAX_RECHECK_MS = 60_000
+
 function resetTimesKey(resetTimes: readonly (number | null | undefined)[]): string {
   return resetTimes
     .filter((resetAt): resetAt is number => resetAt != null && Number.isFinite(resetAt))
@@ -49,10 +52,8 @@ export function useResetCountdownClock(
       if (isHidden()) {
         return
       }
-      const delayMs = getResetCountdownNextTickDelay(now, times)
-      if (delayMs !== null) {
-        timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
-      }
+      const delayMs = getResetCountdownNextTickDelay(now, times) ?? MAX_RECHECK_MS
+      timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
     }
     schedule(scheduledNow)
     const onVisibilityChange = (): void => {
@@ -80,9 +81,6 @@ export function useResetCountdownClock(
   return scheduledNow
 }
 
-// Why: a timer pauses during sleep and ignores clock changes, so the time is reread each minute.
-const MAX_RECHECK_MS = 60_000
-
 /** Advance now only when a reset passes, for surfaces that show no countdown. */
 export function useResetExpiryClock(resetTimes: readonly (number | null | undefined)[]): number {
   const [expiryNow, setExpiryNow] = useState(() => Date.now())
@@ -104,10 +102,8 @@ export function useResetExpiryClock(resetTimes: readonly (number | null | undefi
         setExpiryNow(now)
         return
       }
-      const next = times.find((resetAt) => resetAt > now)
-      if (next !== undefined) {
-        timeout = window.setTimeout(() => wake(), Math.min(next - now, MAX_RECHECK_MS))
-      }
+      const next = times.find((resetAt) => resetAt > now) ?? Infinity
+      timeout = window.setTimeout(() => wake(), Math.min(next - now, MAX_RECHECK_MS))
     }
     wake()
     document.addEventListener('visibilitychange', wake)
