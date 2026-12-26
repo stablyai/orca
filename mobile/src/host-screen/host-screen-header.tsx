@@ -172,14 +172,6 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
       closeBeforePress: true,
       onPress: () => actions.navigateFromHostList(`${hostPath}/automations`)
     },
-    {
-      id: 'accounts',
-      label: t('hostScreen.hostScreenHeader.accounts', 'Accounts'),
-      icon: UserCircle,
-      disabled: disconnected,
-      closeBeforePress: true,
-      onPress: () => actions.navigateFromHostList(`${hostPath}/accounts`)
-    },
     ...(mcpServers
       ? [
           {
@@ -245,13 +237,21 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
         subtitle={<HostConnectionStatus controller={controller} withReconnect />}
         refreshing={showRefreshLine}
         trailing={
-          <NavBarButton
-            ref={moreRef}
-            icon={MoreHorizontal}
-            accessibilityLabel={t('hostScreen.hostScreenHeader.moreActions', 'More actions')}
-            onPress={() => setMenuOpen(true)}
-            active={menuOpen}
-          />
+          <>
+            <NavBarButton
+              icon={UserCircle}
+              accessibilityLabel={t('hostScreen.hostScreenHeader.accounts', 'Accounts')}
+              disabled={disconnected}
+              onPress={() => actions.navigateFromHostList(`${hostPath}/accounts`)}
+            />
+            <NavBarButton
+              ref={moreRef}
+              icon={MoreHorizontal}
+              accessibilityLabel={t('hostScreen.hostScreenHeader.moreActions', 'More actions')}
+              onPress={() => setMenuOpen(true)}
+              active={menuOpen}
+            />
+          </>
         }
       />
       {!hidden ? (
