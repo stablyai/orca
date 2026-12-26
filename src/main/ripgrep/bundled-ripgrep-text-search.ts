@@ -15,7 +15,8 @@ import {
   DEFAULT_SEARCH_MAX_RESULTS,
   finalize,
   ingestRgJsonLine,
-  SEARCH_TIMEOUT_MS
+  SEARCH_TIMEOUT_MS,
+  type SearchOptionsLike
 } from '../../shared/file-search/text-search'
 import { singleIncludeFolderSegments } from '../../shared/file-search/text-search-glob-patterns'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -49,15 +50,7 @@ async function isRealFolderInRoot(rootPath: string, segments: string[]): Promise
   return (await realFolderUnderRoot(fsRoot, await realpath(fsRoot), segments)) === 'real'
 }
 
-export async function runBundledRipgrepTextSearch({
-  options,
-  rootPath,
-  resultRootPath,
-  wslDistro,
-  wslDistroForOutput,
-  signal,
-  onSpawn
-}: {
+type BundledTextSearch = {
   options: SearchOptions
   rootPath: string
   resultRootPath: string
@@ -65,13 +58,15 @@ export async function runBundledRipgrepTextSearch({
   wslDistroForOutput?: string
   signal?: AbortSignal
   onSpawn: (child: ChildProcess) => () => void
-}): Promise<SearchResult> {
+}
+
+export async function runBundledRipgrepTextSearch(
+  search: BundledTextSearch
+): Promise<SearchResult> {
+  const { options, rootPath, signal } = search
   throwIfSignalAborted(signal)
-  const maxResults = Math.max(
-    1,
-    Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
-  )
-  const folder = singleIncludeFolderSegments(options.includePattern ?? '')
+  const includePattern = options.includePattern ?? ''
+  const folder = singleIncludeFolderSegments(includePattern)
   // rg lets an include --glob override .gitignore but not a path argument. It follows a link named as a path, so only a real folder qualifies.
   const searchesFolder =
     folder !== null &&
@@ -80,13 +75,39 @@ export async function runBundledRipgrepTextSearch({
       signal
     ))
   throwIfSignalAborted(signal)
+  if (searchesFolder) {
+    const target = `./${folder.join('/')}`
+    const result = await runRipgrepProcess(search, target, {
+      ...options,
+      includePattern: undefined
+    })
+    // Find in Folder writes `/**`; a typed path still finds git-ignored files when nothing else matches.
+    if (result.totalMatches > 0 || result.truncated || includePattern.trim().endsWith('/**')) {
+      return result
+    }
+  }
+  return runRipgrepProcess(search, '.', options)
+}
+
+function runRipgrepProcess(
+  {
+    options,
+    rootPath,
+    resultRootPath,
+    wslDistro,
+    wslDistroForOutput,
+    signal,
+    onSpawn
+  }: BundledTextSearch,
+  target: string,
+  argOptions: SearchOptionsLike
+): Promise<SearchResult> {
+  const maxResults = Math.max(
+    1,
+    Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
+  )
   return new Promise<SearchResult>((resolvePromise, rejectPromise) => {
-    const rgArgs = searchesFolder
-      ? buildRgArgs(options.query, `./${folder.join('/')}`, {
-          ...options,
-          includePattern: undefined
-        })
-      : buildRgArgs(options.query, '.', options)
+    const rgArgs = buildRgArgs(options.query, target, { ...argOptions, maxResults })
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')

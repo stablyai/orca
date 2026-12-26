@@ -67,6 +67,7 @@ export type TerminalMultiplexStream = {
   ackOutput: boolean
   ackInFlightBytes: number
   ackWindowBytes: number
+  exitDrainTimer?: ReturnType<typeof setTimeout>
   supportsOutputPause: boolean
   // Why: lets the client skip the reveal snapshot when a pause discarded nothing.
   supportsOutputPauseDropNotice: boolean
