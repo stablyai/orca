@@ -1,4 +1,5 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
+import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connection'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
@@ -272,7 +273,12 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
         .then((connection) => {
           if (!stale && jiraStatusRequestIdRef.current === jiraRequestId) {
             // Unchanged keeps its identity, so the list read it feeds is not restarted.
-            setJiraConnection((current) => replaceEqualDeep(current, connection))
+            setJiraConnection((current) =>
+              replaceEqualDeep(
+                current,
+                current.sitePicked ? reconcileJiraConnection(current, connection) : connection
+              )
+            )
           }
         })
         .catch(() => {})

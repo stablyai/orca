@@ -9,14 +9,17 @@ import {
   BotGroupNewThread,
   BotGroupRenameThread,
   BotGroupReorder
-} from '../../../../shared/bots/bot-group'
-import { discoverStoredBotGroups } from '../../../bots/bot-group-runtime-registry'
+} from '../../../../shared/bots/groups/bot-group'
+import { discoverStoredBotGroups } from '../../../bots/groups/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../construction/bot-subsystems-slot'
+import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, type RpcContext } from '../core'
 
 async function botGroups(runtime: OrcaRuntimeService) {
-  return (await loadBotSubsystems()).runtimeBotGroups(runtime)
+  // Room storage may create the orchestration DB synchronously.
+  const [bots] = await Promise.all([loadBotSubsystems(), loadOrchestrationDbClass()])
+  return bots.runtimeBotGroups(runtime)
 }
 
 /** Rooms are run by their human owner, on the desktop or a paired device. */
@@ -54,6 +57,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => {
       const groups = runtime.bots.enabled() ? await discoverStoredBotGroups(runtime) : null
@@ -64,6 +68,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.create',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupCreate,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -80,6 +85,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.update',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupUpdate,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -92,6 +98,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.reorder',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupReorder,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -107,6 +114,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupRead,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -119,6 +127,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.turnRows',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupTurnRows,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -133,6 +142,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.send',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupSend,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -148,6 +158,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.stop',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupStop,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -161,6 +172,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.newThread',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupNewThread,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -175,6 +187,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.renameThread',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupRenameThread,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
@@ -187,6 +200,7 @@ export const BOT_GROUP_METHODS = [
     name: 'bots.groups.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupDelete,
     handler: async (params, context) => {
       assertBotGroupOwner(context)

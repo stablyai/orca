@@ -1,6 +1,6 @@
 import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/history-row-ownership-lookup'
-import { admitResumeSpawn } from '../../../../ipc/pty/host-env/saved-resume-admission'
+import { parseResumeInvocations } from '../../../../ai-vault/structured-sessions/resume-invocations'
+import { admitResumeSpawn } from '../../../../pty/host-env/saved-resume-admission'
 import { assertTerminalStartAllowed } from '../../../terminal/launch/terminal-start-ownership'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
@@ -13,14 +13,16 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
   defineLayoutWriteMethod({
     name: 'agentTeams.tmuxCompat',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentTeamsTmuxCompat,
     handler: async (params, { runtime, signal }) => ({
-      tmux: await runtime.handleAgentTeamsTmuxCompat(params, signal)
+      tmux: await runtime.claudeTeamLeads.handleTmuxCompat(params, signal)
     })
   }),
   defineMethod({
     name: 'agentTeams.prepareLaunch',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentTeamsPrepareLaunch,
     handler: async ({ paneKey, env, argv, cwd, prepareAuth }, { runtime, caller }) => {
       // A launcher typed directly into a shell never passes through terminal.send.
@@ -32,7 +34,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         // The shell can outlive its original admission. Check the same saved session again.
         const session =
           saved?.verdict === 'admitted' && saved.agent === 'claude'
-            ? normalizeAgentProviderSession(saved.providerSession)
+            ? normalizeAgentProviderSession(launch?.resumeProviderSession ?? saved.providerSession)
             : null
         const command = ['claude', ...(argv ?? [])]
         const matches =
@@ -65,7 +67,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
         )
       }
       return {
-        launch: await runtime.prepareClaudeAgentTeamsLeader({
+        launch: await runtime.claudeTeamLeads.prepareLeader({
           paneKey,
           baseEnv: env,
           prepareAuth,

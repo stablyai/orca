@@ -13,13 +13,13 @@ import {
   lookAroundSupported,
   LOOK_AROUND_EVERY_LABELS,
   type BotLookAround
-} from '../../../../shared/bots/bot-look-around'
+} from '../../../../shared/bots/look-around/bot-look-around'
 import type { Bot } from '../../../../shared/bot-types'
-import { resolve, suggest } from '../../../bots/bot-look-around-state'
-import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/bot-look-around-seen'
-import { botOfSession } from '../../../bots/bot-session-tabs'
-import { runtimeLookAroundRunner } from '../../../bots/bot-look-around-runtime'
-import { noteInChat } from '../../../bots/bot-chat-status-line'
+import { resolve, suggest } from '../../../bots/look-around/bot-look-around-state'
+import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/look-around/bot-look-around-seen'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { runtimeLookAroundRunner } from '../../../bots/look-around/bot-look-around-runtime'
+import { noteInChat } from '../../../bots/chats/bot-chat-status-line'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */
@@ -91,6 +91,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.suggest',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotSuggest,
     handler: (params, context) => {
       const { runtime } = context
@@ -114,6 +115,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.suggestions.start',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSuggestionAct,
     handler: (params, context) => {
       botById(context, params.botId)
@@ -132,6 +134,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.suggestions.dismiss',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotSuggestionAct,
     handler: (params, context) => {
       botById(context, params.botId)
@@ -149,6 +152,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.lookAround.lookNow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotLookNow,
     handler: (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -163,6 +167,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.upNext.unseen',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     // Each bot's new Up next count, for its sidebar dot and Activity tab.
     handler: (_params, { runtime }) => ({
@@ -173,6 +178,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.upNext.seen',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotUpNextSeen,
     handler: (params, context) => {
       botById(context, params.botId)
@@ -187,6 +193,7 @@ export const BOT_LOOK_AROUND_METHODS = [
     name: 'bots.lookAround.set',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotLookAroundSet,
     handler: setLookAround
   })

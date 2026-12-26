@@ -2,6 +2,7 @@
 import { endOrcadLaunchBlockStreaksOn } from '../activation/orcad-launch-blocked'
 import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { orcadBoundPort } from './orcad-managed-bound-port'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
@@ -166,11 +167,14 @@ async function wakeIfStopped(
     return { state: 'unverifiable', detail }
   } catch (error) {
     console.warn(`[ssh] Could not start the managed Orca server on ${label}:`, error)
-    return { state: 'unverifiable', detail: error instanceof Error ? error.message : String(error) }
+    return { state: 'unverifiable', detail: errorMessage(error) }
   }
 }
 
-async function leaveSilentBunServer(slot: OrcadSlotOptions, label: string): Promise<boolean> {
+export async function leaveSilentBunServer(
+  slot: OrcadSlotOptions,
+  label: string
+): Promise<boolean> {
   try {
     const { leaveFailedBunServer } = await import('./orcad-bun-departure')
     const left = await leaveFailedBunServer(slot, {
@@ -178,11 +182,11 @@ async function leaveSilentBunServer(slot: OrcadSlotOptions, label: string): Prom
       silent: true
     })
     if (left) {
-      console.warn(`[ssh] The Bun server on ${label} stopped answering; running the Node server.`)
+      console.warn(`[orcad] The Bun server on ${label} stopped answering; running the Node server.`)
     }
     return left
   } catch (error) {
-    console.warn(`[ssh] Could not move ${label} to its Node server:`, error)
+    console.warn(`[orcad] Could not move ${label} to its Node server:`, error)
     return false
   }
 }

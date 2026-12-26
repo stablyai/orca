@@ -29,6 +29,7 @@ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-mes
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
 
 export { MOBILE_AI_VAULT_CAPABILITY }
 
@@ -36,7 +37,6 @@ export { MOBILE_AI_VAULT_CAPABILITY }
 const MOBILE_AI_VAULT_SESSION_LIMIT = 500
 const HISTORY_FAMILY = 'aiVault.listSessions'
 const EMPTY_NAMES: AgentSessionConversationNames = new Map()
-const noSubscription = () => () => {}
 const noNames = () => EMPTY_NAMES
 const noRevision = () => 0
 
@@ -163,12 +163,12 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   // Subscribed before the query so the feed's stream opens ahead of the first read, on the page bridge as natively.
   const feed = useMemo(() => (client ? mobileStructuredSessionStatusFeed(client) : null), [client])
   const names = useSyncExternalStore(
-    feed?.subscribe ?? noSubscription,
+    feed?.subscribe ?? subscribeToNothing,
     feed?.getNamingSnapshot ?? noNames,
     noNames
   )
   const associationRevision = useSyncExternalStore(
-    feed?.subscribe ?? noSubscription,
+    feed?.subscribe ?? subscribeToNothing,
     feed?.getAssociationRevision ?? noRevision,
     noRevision
   )
@@ -309,5 +309,3 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     retry
   }
 }
-
-export type MobileAgentHistoryState = ReturnType<typeof useMobileAgentHistoryState>

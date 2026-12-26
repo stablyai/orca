@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto'
 import {
   declaresMcpSkills,
   mcpSkillEntryOf,
-  record,
   verifiedSkillMarkdown,
   type McpSkillEntry
 } from './mcp-skill-entries'
@@ -14,6 +13,8 @@ import {
   type McpSkillsConnection,
   type McpSkillsServer
 } from './mcp-skills-client'
+import { errorMessage } from '../../shared/errors/error-message'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export type McpSkillsListing =
   | { status: 'listed'; skills: readonly McpSkillEntry[] }
@@ -36,7 +37,7 @@ const MCP_SKILL_READ_TIMEOUT_MS = 30_000
 type ConnectionOpener = typeof openMcpSkillsConnection
 
 function ttlOf(result: unknown): number {
-  const ttl = record(result)?.ttlMs
+  const ttl = asPlainRecord(result)?.ttlMs
   return typeof ttl === 'number' && Number.isFinite(ttl)
     ? Math.min(MAX_TTL_MS, Math.max(MIN_TTL_MS, ttl))
     : DEFAULT_TTL_MS
@@ -60,7 +61,7 @@ async function listSkills(
     }
     throw error
   }
-  const versions = record(discovered)?.supportedVersions
+  const versions = asPlainRecord(discovered)?.supportedVersions
   if (
     !Array.isArray(versions) ||
     !versions.includes(MCP_MODERN_PROTOCOL_VERSION) ||
@@ -73,7 +74,7 @@ async function listSkills(
   let cursor: string | undefined
   let ttlMs = ttlOf(discovered)
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const result = record(
+    const result = asPlainRecord(
       await connection.request('skills/list', cursor === undefined ? {} : { cursor }, signal)
     )
     if (typeof result?.ttlMs === 'number') {
@@ -124,7 +125,7 @@ export async function readMcpSkillMarkdown(
   open: ConnectionOpener = openMcpSkillsConnection
 ): Promise<string> {
   const limited = timeoutSignal(signal, MCP_SKILL_READ_TIMEOUT_MS)
-  const result = record(
+  const result = asPlainRecord(
     await withConnection(
       server,
       limited,
@@ -133,7 +134,7 @@ export async function readMcpSkillMarkdown(
     )
   )
   const content = (Array.isArray(result?.contents) ? result.contents : [])
-    .map(record)
+    .map(asPlainRecord)
     .find((item) => item?.uri === entry.uri)
   const bytes =
     typeof content?.text === 'string'
@@ -227,7 +228,7 @@ export class McpSkillsListings {
           // Same request keeps failing auth; re-probing can trip server IP bans.
           return { listing: { status: 'unauthorized' as const }, ttlMs: Infinity }
         }
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         console.warn(`[mcp-skills] ${server.name}: skills could not be listed (${reason})`)
         const timedOut = error instanceof DOMException && error.name === 'TimeoutError'
         // Never respawn a failed/timed-out stdio server on a timer; re-probe only on invalidateServer.

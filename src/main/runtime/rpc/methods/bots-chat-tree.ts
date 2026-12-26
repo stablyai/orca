@@ -1,6 +1,9 @@
 import { BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
-import type { BotChatOrigin, BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
-import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import type {
+  BotChatOrigin,
+  BotChatTreeChat
+} from '../../../../shared/bots/chat-tree/bot-chat-tree'
+import { SHARE_BY_BOT, SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import {
   BotChatAdoptContinuedHome,
   BotChatSearch,
@@ -11,10 +14,10 @@ import {
   readSharedBotChatTreeParts,
   runtimeBotChatTreeHost,
   type BotChatTreeParts
-} from '../../../bots/bot-chat-tree-host'
-import { readBotOwnWork } from '../../../bots/bot-own-chat-panes'
-import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/bot-chat-search-host'
-import { runtimeBotChats } from '../../../bots/bot-chat-session'
+} from '../../../bots/chat-tree/bot-chat-tree-host'
+import { readBotOwnWork } from '../../../bots/chats/bot-own-chat-panes'
+import { runtimeBotChatSearchHost, searchBotChats } from '../../../bots/chats/bot-chat-search-host'
+import { runtimeBotChats } from '../../../bots/chats/bot-chat-session'
 import { defineMethod, notShared } from '../core'
 import {
   botChatsOfPerson,
@@ -26,7 +29,7 @@ import {
   botChatTreeForViewer,
   hostChatId,
   type BotChatTreeViewer
-} from '../../../bots/bot-chat-tree-viewer'
+} from '../../../bots/chat-tree/bot-chat-tree-viewer'
 import type { RpcContext } from '../core'
 import type { BotChatHostWork } from '../../../bots/team-share/bot-share-chats'
 
@@ -104,6 +107,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chatTree',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotChatTreeRead,
     handler: async (params, context) => {
       const { runtime } = context
@@ -129,6 +133,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.own',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: BotChatsOwn,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -145,6 +150,7 @@ export const BOT_CHAT_TREE_METHODS = [
     name: 'bots.chats.search',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotChatSearch,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
@@ -176,6 +182,7 @@ export const BOT_CHAT_TREE_METHODS = [
   defineMethod({
     name: 'bots.chats.adoptContinuedHome',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BotChatAdoptContinuedHome,
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()

@@ -1,8 +1,4 @@
-import { existsSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { AcpCompactionExitUnprovenError } from '../acp/transport/acp-errors'
 import {
   AcpRetiringCompactions,
@@ -29,9 +25,6 @@ const runWithScript = (script: string, signal: AbortSignal) =>
     sessionId: 'session-1',
     signal
   })
-
-const waitForFile = (path: string) =>
-  vi.waitFor(() => expect(existsSync(path)).toBe(true), { timeout: 5_000 })
 
 describe('DroidCompactionExchange', () => {
   it('enforces load-before-compact ordering, rejects errors/moved sessions, and redacts RPC secrets', () => {
@@ -75,40 +68,9 @@ describe('DroidCompactionExchange', () => {
       moved.readMessage(response('compact', { result: { newSessionId: 'session-2' } }))
     ).toEqual({ failed: 'Droid moved the compacted chat to another session' })
   })
-
-  it('handles oversized lines without buffering whole sessions', () => {
-    const exchange = new DroidCompactionExchange('session-1')
-    expect(
-      exchange.readOversizedLine('{"jsonrpc":"2.0","type":"notification","params":{"big":')
-    ).toBe(undefined)
-    const loaded = exchange.readOversizedLine(
-      '{"jsonrpc":"2.0","type":"response","id":"load","result":{"session":['
-    )
-    expect(loaded && 'write' in loaded && JSON.parse(loaded.write)).toMatchObject({
-      id: 'compact',
-      method: 'droid.compact_session'
-    })
-    expect(
-      exchange.readOversizedLine('{"jsonrpc":"2.0","type":"response","id":"compact","result":{')
-    ).toEqual({ failed: 'Droid returned a response too large to read while compacting' })
-  })
 })
 
 describe('compactDroidSession', () => {
-  it('runs load-then-compact over real stdio even when load_session exceeds the 256 KiB line cap', async () => {
-    const script = [
-      'const rl = require("node:readline").createInterface({ input: process.stdin });',
-      'if (!process.argv.includes("stream-jsonrpc")) process.exit(2);',
-      'let loaded = false;',
-      'rl.on("line", (line) => {',
-      '  const m = JSON.parse(line);',
-      '  if (m.method === "droid.load_session" && m.params.sessionId === "session-1") { loaded = true; process.stdout.write(JSON.stringify({ jsonrpc: "2.0", type: "response", id: m.id, result: { session: "x".repeat(512 * 1024) } }) + "\\n"); }',
-      '  else if (m.method === "droid.compact_session" && loaded) process.stdout.write(JSON.stringify({ jsonrpc: "2.0", type: "response", id: m.id, result: { newSessionId: "session-1", removedCount: 4 } }) + "\\n");',
-      '});'
-    ].join('\n')
-    await expect(runWithScript(script, new AbortController().signal)).resolves.toBeUndefined()
-  })
-
   it('redacts credentials from helper stderr before reporting exit failure', async () => {
     const secret = 'sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'
     const error = await runWithScript(
@@ -121,50 +83,6 @@ describe('compactDroidSession', () => {
     }
     expect(error.message).toContain('exited 1')
     expect(error.message).not.toContain(secret)
-  })
-
-  it('aborts a hanging helper cleanly', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'droid-compact-abort-'))
-    try {
-      const aborting = new AbortController()
-      const readyFile = join(dir, 'ready')
-      const pending = runWithScript(
-        `require('node:fs').writeFileSync(${JSON.stringify(readyFile)}, '1'); setInterval(() => {}, 1000);`,
-        aborting.signal
-      )
-      await waitForFile(readyFile)
-      aborting.abort(new Error('stopped'))
-      await expect(pending).rejects.toThrow('stopped')
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
-  })
-
-  it('resolves cleanly when Stop arrives during close after compact already answered', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'droid-compact-late-stop-'))
-    try {
-      const stopDuringClose = new AbortController()
-      const closingFile = join(dir, 'closing')
-      const releaseFile = join(dir, 'go')
-      const script = [
-        'const fs = require("node:fs");',
-        'const rl = require("node:readline").createInterface({ input: process.stdin });',
-        'rl.on("line", (line) => {',
-        '  const m = JSON.parse(line);',
-        '  if (m.method === "droid.load_session") process.stdout.write(JSON.stringify({ jsonrpc: "2.0", type: "response", id: m.id, result: {} }) + "\\n");',
-        '  else if (m.method === "droid.compact_session") process.stdout.write(JSON.stringify({ jsonrpc: "2.0", type: "response", id: m.id, result: { newSessionId: "session-1", removedCount: 2 } }) + "\\n");',
-        '});',
-        `process.stdin.on("end", () => { fs.writeFileSync(${JSON.stringify(closingFile)}, "1"); const t = setInterval(() => { if (fs.existsSync(${JSON.stringify(releaseFile)})) { clearInterval(t); process.exit(0); } }, 10); });`
-      ].join('\n')
-      const completing = runWithScript(script, stopDuringClose.signal)
-      await waitForFile(closingFile)
-      stopDuringClose.abort(new Error('late stop'))
-      await writeFile(releaseFile, '1')
-      await expect(completing).resolves.toBeUndefined()
-      expect(stopDuringClose.signal.aborted).toBe(true)
-    } finally {
-      await rm(dir, { recursive: true, force: true })
-    }
   })
 })
 

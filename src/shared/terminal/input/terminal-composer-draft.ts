@@ -12,6 +12,8 @@ export type TerminalCursorContext = {
   rowsBelowCustomForeground?: boolean[]
   beforeCursor: string
   afterCursor: string
+  /** Every glyph of `afterCursor` has a set, non-bold foreground, as an undimmed placeholder is painted. */
+  afterCursorPlaceholderStyle?: boolean
   rawAfterCursor: string
   cursorHidden: boolean
   cursorViewportRow: number

@@ -15,7 +15,7 @@ import {
   type OrcadManagedDeployResult
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import {
   closeOrcadManagedTunnel,
@@ -126,7 +126,7 @@ export async function createManagedOrcadEnvironment(
         signal: args.signal
       })
       // Adopt before upload: only the paired incumbent can count terminals; redeploy would defer.
-      const localVersion = readLocalFullVersion(localOrcadDir)
+      const localVersion = await readLocalFullVersion(localOrcadDir)
       const adopted = args.force
         ? null
         : await adoptRunningOrcadVersion(slot, context.activationRecord, localVersion)

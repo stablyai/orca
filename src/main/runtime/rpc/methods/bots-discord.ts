@@ -1,4 +1,4 @@
-import { SHARE_SCOPED } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_SCOPED } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views'
 import {
@@ -15,6 +15,8 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
+    // Gated on bots.chat-app-people.v1; older hosts refuse it here.
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: async (_params, context) =>
       viewedAnswer(
@@ -26,6 +28,7 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.install',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: null,
     handler: async (_params, context) =>
       withHostCloudClient(context, (client) => client.startDiscordInstall())
@@ -34,6 +37,7 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.guilds',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: null,
     handler: async (_params, context) =>
       withHostCloudClient(context, (client) => client.discordGuilds())
@@ -42,6 +46,7 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.join',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotDiscordGuild,
     handler: async ({ guildId }, context) =>
       withHostCloudClient(context, (client) => client.joinDiscordGuild(guildId))
@@ -50,6 +55,8 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.people',
     permission: 'accounts-admin',
     share: 'not-shared',
+    // Gated on bots.chat-app-people.v1; older hosts refuse it here.
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotDiscordPeople,
     handler: async ({ guildId, query }, context) =>
       withHostCloudClient(context, (client) => client.discordPeople(guildId, query))
@@ -58,6 +65,7 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.setDefaultBot',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotDiscordDefaultBot,
     handler: async ({ botId, guildId, userId }, context) =>
       withHostCloudClient(context, (client) =>
@@ -68,6 +76,7 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.disconnect',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotDiscordGuild,
     handler: async ({ guildId }, context) =>
       withHostCloudClient(context, (client) => client.disconnectDiscordGuild(guildId))
@@ -76,6 +85,7 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.unlink',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotDiscordUnlink,
     handler: async ({ userId }, context) =>
       withHostCloudClient(context, (client) => client.unlinkDiscord(userId))

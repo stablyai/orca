@@ -8,6 +8,7 @@ import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { resolveHiddenProbeCwd } from '../../../lib/hidden-probe-cwd'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
@@ -23,6 +24,7 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import type { CodexSession } from './codex-structured-session-state'
+import { sleep } from '#shared/timers/sleep'
 
 export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
   resolveLaunchArgs: () => Promise<string[]> | string[]
@@ -32,14 +34,16 @@ export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
 /** The chat's pinned launch directory when it still exists, else the hidden probe directory. */
 export async function codexProviderProbeCwd(
   record: AgentSessionRecord,
-  deps: CodexProviderInvocationDeps
+  deps: CodexProviderInvocationDeps,
+  passive = false
 ): Promise<string> {
   const cwd = resolve(
     agentSessionPinnedLaunchDirectory(record) ??
       (await deps.resolveWorkspacePath(record.location.workspaceId))
   )
   try {
-    if ((await stat(cwd)).isDirectory()) {
+    const asleep = passive && (await blockedWslDistroForPath(cwd)) !== null
+    if (!asleep && (await stat(cwd)).isDirectory()) {
       return cwd
     }
   } catch (error) {
@@ -56,8 +60,6 @@ const RENAME_TIMEOUT_MS = 15_000
 const EMPTY_ROLLOUT = /\brollout at .+ is empty\b/i
 const EMPTY_ROLLOUT_RETRY_DELAYS_MS = [50, 200] as const
 
-const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
 async function setThreadName(
   request: CodexAppServerRpc['request'],
   threadId: string,
@@ -71,7 +73,7 @@ async function setThreadName(
       if (!(error instanceof Error) || !EMPTY_ROLLOUT.test(error.message)) {
         throw error
       }
-      await wait(delay)
+      await sleep(delay)
     }
   }
   await request('thread/name/set', { threadId, name }, { timeoutMs: RENAME_TIMEOUT_MS })
@@ -128,12 +130,17 @@ export async function runCodexProviderAppServer<T>(
     experimentalApi?: boolean
     /** Another home than the chat's, e.g. the source of a mirrored home's config. */
     codexHome?: string
+    /** A read nobody asked for: runs outside the chat's folder rather than boot its distro. */
+    passive?: boolean
   },
   body: (rpc: CodexAppServerRpc, cwd: string) => Promise<T>
 ): Promise<T> {
-  const { codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path, ...session } =
-    options
-  const cwd = await codexProviderProbeCwd(record, invocation)
+  const {
+    codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path,
+    passive,
+    ...session
+  } = options
+  const cwd = await codexProviderProbeCwd(record, invocation, passive)
   const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
     ...invocation,
     ...(options.signal ? { signal: options.signal } : {}),

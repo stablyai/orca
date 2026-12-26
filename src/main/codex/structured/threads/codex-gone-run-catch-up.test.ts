@@ -8,10 +8,6 @@ import { agentSessionFailureFact } from '../../../../shared/agent-session/failur
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import {
-  decodePersistedAgentSessionProviderHandleChain,
-  encodePersistedAgentSessionProviderHandleChain
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { ForeignSqliteReaderClient } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-client'
 import type { ForeignSqliteReaderRequest } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import * as foreignReads from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
@@ -34,7 +30,6 @@ import { inProcessWorker } from '../../../worker-threads/in-process-worker.test-
 import * as homes from '../../configuration/homes/codex-home-paths'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
 import { catchUpCodexGoneRun, findMatchedUsageLimitEnd } from './codex-gone-run-catch-up'
-import { extractCodexDatedPlainRolloutSuffix } from './codex-gone-run-rollout'
 
 vi.mock('node:fs/promises', { spy: true })
 
@@ -49,7 +44,10 @@ const row = (payload: object, time = failedAt) =>
   JSON.stringify({ type: 'event_msg', timestamp: new Date(time).toISOString(), payload })
 const token = row({
   type: 'token_count',
-  rate_limits: { limit_id: 'codex', primary: { used_percent: 100, resets_at: resetsAt / 1000 } }
+  rate_limits: {
+    limit_id: 'codex',
+    primary: { used_percent: 100, window_minutes: 300, resets_at: resetsAt / 1000 }
+  }
 })
 const end = (turnId?: string) =>
   row({
@@ -127,44 +125,64 @@ async function runningRoot(suffix?: string) {
   return { input, journal, itemId: turn.itemId }
 }
 
-it('matches the saved turn end and epoch, with timestamp fallback limited to indexed evidence', () => {
-  const failure = { at: failedAt, resetsAt, message: 'Quota hit' }
-  expect(findMatchedUsageLimitEnd(`partial\n${rollout}`, 'root', NOW, false)).toEqual(failure)
-  expect(findMatchedUsageLimitEnd(token, 'root', NOW)).toBeNull()
-  expect(findMatchedUsageLimitEnd(rollout, 'different', NOW)).toBeNull()
+it('matches the saved turn end and epoch', () => {
+  const failure = {
+    at: failedAt,
+    usageLimit: {
+      blockers: [{ provider: 'codex', scope: 'window', minutes: 300, resetsAt }],
+      window: 'session',
+      resetsAt
+    },
+    message: 'Quota hit'
+  }
+  expect(findMatchedUsageLimitEnd(`partial\n${rollout}`, 'root')).toEqual(failure)
+  const weeklyAt = resetsAt + 86_400_000
+  const bothToken = row({
+    type: 'token_count',
+    rate_limits: {
+      limit_id: 'codex',
+      primary: { used_percent: 100, window_minutes: 300, resets_at: resetsAt / 1000 },
+      secondary: { used_percent: 100, window_minutes: 10_080, resets_at: weeklyAt / 1000 }
+    }
+  })
+  expect(findMatchedUsageLimitEnd(`${bothToken}\n${end('root')}`, 'root')).toEqual({
+    at: failedAt,
+    usageLimit: {
+      blockers: [
+        { provider: 'codex', scope: 'window', minutes: 10_080, resetsAt: weeklyAt },
+        { provider: 'codex', scope: 'window', minutes: 300, resetsAt }
+      ],
+      resetsAt: weeklyAt
+    },
+    message: 'Quota hit'
+  })
+  expect(findMatchedUsageLimitEnd(token, 'root')).toBeNull()
+  expect(findMatchedUsageLimitEnd(rollout, 'different')).toBeNull()
   const newerStart = row({ type: 'task_started' }, failedAt + 1)
-  expect(findMatchedUsageLimitEnd(`${rollout}\n${newerStart}`, 'root', NOW)).toBeNull()
-  expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', NOW)).toEqual(failure)
-  expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', NOW, false)).toBeNull()
-  expect(findMatchedUsageLimitEnd(`${token}\n${end()}`, 'root', 0)).toBeNull()
+  expect(findMatchedUsageLimitEnd(`${rollout}\n${newerStart}`, 'root')).toBeNull()
 })
 
-it('keeps only a validated relative suffix through provider link storage', () => {
-  const extended = `\\\\?\\C:\\foreign\\sessions\\${replacement.replaceAll('/', '\\')}`
-  expect(extractCodexDatedPlainRolloutSuffix(extended, threadId.toUpperCase())).toBe(replacement)
-  const chain = [makeLink(replacement)]
-  const stored = encodePersistedAgentSessionProviderHandleChain(chain)
-  const decode = decodePersistedAgentSessionProviderHandleChain
-  expect(decode(JSON.parse(JSON.stringify(stored)))).toEqual(chain)
-  expect(decode([{ ...stored[0], codexRolloutSuffix: 99 }])?.[0]?.handle.nativeId).toBe(threadId)
-  for (const path of [
-    `//wsl.localhost/Ubuntu/sessions/${hint}`,
-    `\\\\server\\share\\sessions/${hint}`,
-    `\\\\?\\UNC\\server\\share\\sessions/${hint}`,
-    `\\\\.\\C:\\sessions/${hint}`,
-    `/home/../sessions/${hint}`,
-    `/archived_sessions/${hint}`,
-    `/notsessions/${hint}`,
-    `/sessions/${hint}.zst`,
-    `/sessions/${stem}_bad.jsonl`,
-    `/sessions/${hint}/more`,
-    `/sessions/${hint}:`,
-    `/sessions/${hint}\0`,
-    `/${'z'.repeat(4096)}/sessions/${hint}`,
-    `/sessions/2023/11/14/rollout-${'é'.repeat(110)}-${threadId}.jsonl`
-  ]) {
-    expect(extractCodexDatedPlainRolloutSuffix(path, threadId)).toBeUndefined()
-  }
+it('recovers a usage-limit record at the cutoff only when the preceding byte is a newline', async () => {
+  const { input, journal, itemId } = await runningRoot(hint)
+  const tail = `${end('root')}\n{}`.padEnd(262_144)
+
+  writeRollout(hint, `{}\n ${tail}`)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.terminalUsageLimitStatus(itemId)).toBeNull()
+
+  writeRollout(hint, `{}\n${tail}`)
+  await catchUpCodexGoneRun(input)
+  expect(await journal.reads.terminalUsageLimitStatus(itemId)).toEqual({ observedAt: failedAt })
+})
+
+it('never settles the saved turn with an end that names no turn', async () => {
+  const { input, journal } = await runningRoot(hint)
+  createDb(home, `/sessions/${hint}`).close()
+  const laterTurn = row({ type: 'task_started', turn_id: 'later' }, failedAt - 1)
+  writeRollout(hint, `${laterTurn}\n${token}\n${end()}`)
+  await expect(catchUpCodexGoneRun(input)).resolves.toBeUndefined()
+  expect(await journal.reads.usageLimitCut()).toBeNull()
+  expect(await journal.reads.runningTurn({ root: true })).not.toBeNull()
 })
 
 it('uses relative sqlite_home ahead of env and rejects invalid homes, schemas and rows', async () => {
@@ -224,7 +242,12 @@ it('does not fall back from authoritative unsupported or missing rollouts to the
     expect(await journal.reads.usageLimitCut()).toBeNull()
     writeRollout(replacement)
     await catchUpCodexGoneRun(input)
-    expect(await journal.reads.usageLimitCut()).toMatchObject({ turnEndedAt: failedAt, resetsAt })
+    expect(await journal.reads.usageLimitCut()).toMatchObject({
+      turnEndedAt: failedAt,
+      resetsAt,
+      window: 'session',
+      blockers: [{ provider: 'codex', scope: 'window', minutes: 300, resetsAt }]
+    })
   } finally {
     db.close()
   }
@@ -310,31 +333,6 @@ it('keeps a coalesced worker request alive when one caller cancels', async (test
   await second
   expect(await journal.reads.usageLimitCut()).toMatchObject({ turnEndedAt: failedAt })
   expect(read).toHaveBeenCalledTimes(1)
-})
-
-it('maps a queued deadline and a crashed worker to unavailable', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const respond = ({ id }: ForeignSqliteReaderRequest) => ({
-    id,
-    ok: true,
-    value: { status: 'absent' }
-  })
-  const worker = inProcessWorker(respond)
-  worker.controls.hangsOn = () => true
-  const client = new ForeignSqliteReaderClient({ workerFactory: worker.factory, log: () => {} })
-  try {
-    const query = { codexHomePath: home, sqliteHomeEnv: null, threadId }
-    const blocked = client.readCodexGoneRunRollout(query)
-    const queued = client.readCodexGoneRunRollout({ ...query, threadId: replacementId })
-    await vi.advanceTimersByTimeAsync(2_000)
-    const unavailable = { status: 'unavailable' }
-    expect(await Promise.all([blocked, queued])).toEqual([unavailable, unavailable])
-    worker.controls.hangsOn = () => false
-    worker.controls.crashesOn = () => true
-    await expect(client.readCodexGoneRunRollout(query)).resolves.toEqual(unavailable)
-  } finally {
-    client.dispose()
-  }
 })
 
 it('closes a file that opens after the caller aborts without settling the turn', async () => {

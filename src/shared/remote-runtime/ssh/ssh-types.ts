@@ -6,11 +6,11 @@ export const MIN_SSH_RELAY_GRACE_PERIOD_SECONDS = 60
 export const MAX_SSH_RELAY_GRACE_PERIOD_SECONDS = 7 * 24 * 60 * 60
 export const LEGACY_DEFAULT_SSH_RELAY_GRACE_PERIOD_SECONDS = 3 * 60 * 60
 
-/** pinned-node uses uploaded Node/prebuilt addons (D6 ladder/D5 design); opt-in legacy uses host Node/npm native deps. */
+/** pinned-node uses uploaded Node/prebuilt addons; opt-in legacy uses host Node/npm native deps. */
 export const SSH_REMOTE_RUNTIMES = ['legacy', 'pinned-node'] as const
 export type SshRemoteRuntime = (typeof SSH_REMOTE_RUNTIMES)[number]
 
-/** Where the design D6 fallback ladder landed; `legacy` is the opt-in host-npm path outside it. */
+/** Where the Node runtime fallback ladder landed; `legacy` is the opt-in host-npm path outside it. */
 export const SSH_REMOTE_RUNTIME_RUNGS = ['A', 'B', 'C', 'D', 'legacy'] as const
 export type SshRemoteRuntimeRung = (typeof SSH_REMOTE_RUNTIME_RUNGS)[number]
 
@@ -41,6 +41,8 @@ export type SshTarget = {
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
+  /** Every ssh_config key in order when there are several; read it through targetIdentityFiles. */
+  identityFiles?: string[]
   /** True when ssh_config set IdentityFile none with no explicit key path. */
   identityFileNone?: boolean
   /** SSH agent socket path from IdentityAgent, if configured. */
@@ -153,10 +155,7 @@ export type SshTargetAddResult = {
   repoReadoptions: SshRepoReadoption[]
 }
 
-export type SshConfigImportResult = {
-  targets: SshTarget[]
-  repoReadoptions: SshRepoReadoption[]
-}
+export type SshConfigImportResult = { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }
 
 /** Concrete Host entry from ~/.ssh/config, for pickers that prefill the add-host form. */
 export type SshConfigHostSummary = {
@@ -181,6 +180,8 @@ export type SshConfigHostListResult = {
   newHostCount: number
   matchCount: number
   hasMore: boolean
+  /** Every removed alias Restore brings back, never cut off or filtered; absent from older hosts. */
+  removedAliases?: string[]
 }
 
 /** `refresh` re-reads ~/.ssh/config; filter keystrokes reuse the cached parse. */
@@ -256,6 +257,8 @@ export type SshConnectionState = {
   hostNodeRuntime?: boolean
   /** Which server this host runs; optional so older clients simply ignore it. */
   managedServer?: SshManagedServerStatus
+  /** The environment of that server while this computer still holds projects of the host no move took. */
+  unmovedProjectsServerId?: string
 }
 
 export const SSH_MANAGED_SERVER_PHASES = [
@@ -314,8 +317,10 @@ export type SshManagedServerStatus =
       serving?: SshManagedServerServingNote
       /** Set on the connect that moved this host's projects, when some were linked instead. */
       linked?: SshManagedServerLinkedProject[]
-      /** Set on the connect that moved this host's automations, when its server kept some off. */
-      automationsLeftDisabled?: number
+      /** Automations a move took over and this server kept off; each leaves once turned on or deleted. */
+      automationsLeftDisabled?: string[]
+      /** A move brought unsaved edits that the main window, open since before it, does not show yet. */
+      unsavedEditsAfterRestart?: true
       /**
        * macOS 15+: the SSH session that started this server proved exited, so its terminals may
        * have lost Local Network access (#25934). Absent when unknown, e.g. an older launch.
@@ -388,7 +393,7 @@ export function isLiveSshPtyLease(lease: Pick<SshRemotePtyLease, 'state'>): bool
   return lease.state === 'attached' || lease.state === 'detached'
 }
 
-/** Expired means lost client route, never proven remote exit (ssh-execution-boundary.md).
+/** Expired means lost client route, never proven remote exit (docs/agents-md-refs/ssh-execution-boundary.md).
  * Superseded/recycled marks prove this route unusable; unmarked orphans may reattach to discover whether the shell survived. */
 export function sshRemotePtyLeaseAllowsReattach(
   lease: Pick<SshRemotePtyLease, 'state' | 'supersededBy' | 'relayIdRecycled'>
@@ -434,7 +439,5 @@ export type DetectedPort = {
 }
 
 /** Main maps terminal-advertised URLs onto relay scan rows for IPC/UI. */
-export type EnrichedDetectedPort = DetectedPort & {
-  advertisedUrl?: string
-  advertisedProtocol?: 'http' | 'https'
-}
+export type EnrichedDetectedPort = DetectedPort &
+  Pick<PortForwardEntry, 'advertisedUrl' | 'advertisedProtocol'>

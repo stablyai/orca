@@ -13,6 +13,8 @@ type SettingsPageDefinition = {
   titleDefault: string
   /** Existing section ids, in navigation order. The first visible one leads the page. */
   members: readonly string[]
+  /** Members opened from a row on the page instead of stacked on it. */
+  nested?: readonly string[]
 }
 
 export const SETTINGS_PAGE_GROUPS: readonly {
@@ -33,7 +35,15 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     group: 'top',
     titleKey: 'settings.pages.general',
     titleDefault: 'General',
-    members: ['general', 'advanced', 'dev']
+    members: ['general', 'advanced', 'dev'],
+    nested: ['advanced', 'dev']
+  },
+  {
+    id: 'appearance',
+    group: 'top',
+    titleKey: 'settings.pages.appearance',
+    titleDefault: 'Appearance',
+    members: ['appearance']
   },
   {
     id: 'plugins',
@@ -99,6 +109,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['share-skills', 'mcp-servers']
   },
   {
+    id: 'usage',
+    group: 'agents',
+    titleKey: 'auto.hooks.useSettingsNavigationMetadata.d72a58b5b9',
+    titleDefault: 'Stats & Usage',
+    members: ['stats']
+  },
+  {
     id: 'remote-hosts',
     group: 'connections',
     titleKey: 'settings.pages.remoteHosts',
@@ -148,13 +165,6 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['git']
   },
   {
-    id: 'appearance',
-    group: 'app',
-    titleKey: 'settings.pages.appearance',
-    titleDefault: 'Appearance',
-    members: ['appearance']
-  },
-  {
     id: 'notifications',
     group: 'app',
     titleKey: 'settings.pages.notifications',
@@ -183,11 +193,11 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['experimental']
   },
   {
-    id: 'usage-accounts',
+    id: 'orca-account',
     group: 'pinned',
-    titleKey: 'settings.pages.usageAccounts',
-    titleDefault: 'Usage & accounts',
-    members: ['orca-account', 'stats']
+    titleKey: 'auto.components.settings.orcaAccount.title',
+    titleDefault: 'Orca Account',
+    members: ['orca-account']
   }
 ]
 
@@ -197,6 +207,10 @@ const PAGE_BY_MEMBER = new Map<string, SettingsPageDefinition>(
 
 export function getSettingsPageDefinition(sectionId: string): SettingsPageDefinition | undefined {
   return PAGE_BY_MEMBER.get(sectionId)
+}
+
+export function isNestedSettingsSection(sectionId: string): boolean {
+  return PAGE_BY_MEMBER.get(sectionId)?.nested?.includes(sectionId) ?? false
 }
 
 export type SettingsPageRow = {

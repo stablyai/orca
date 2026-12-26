@@ -1,7 +1,7 @@
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { viewedAnswer } from '../../../bots/team-share/bot-share-connector-views'
-import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-methods'
 // `bots.slack.*`: a bot's Slack app and the account's Slack config grants, as this host's own Orca
 // account, for whichever of its clients asks (its own window, a paired desktop or the web client).
 import {
@@ -97,7 +97,8 @@ async function setUpSlackApp(
       const { value } = result
       if ('appId' in value) {
         await recordSlack(runtime, botId, { set: { appId: value.appId, teamId } })
-      } else if (value.state !== 'installed') {
+      } else if (value.state === 'allow' || value.state === 'adding') {
+        // 'busy' started nothing, so nothing waits yet.
         await recordSlack(runtime, botId, {
           pending: teamId,
           accountChanged: () => (cloud?.signedInAccount() ?? null) !== account
@@ -118,6 +119,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.saveGrant',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotSlackGrant,
     handler: async ({ refreshToken }, context) =>
       withHostCloudClient(context, (client) => client.saveSlackGrant(refreshToken))
@@ -126,6 +128,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.forgetGrant',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotSlackTeam,
     handler: async ({ teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
@@ -174,6 +177,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.state',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
@@ -193,6 +197,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.setUpApp',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackSetUp,
     handler: (params, context) => setUpSlackApp(context, params)
   }),
@@ -201,6 +206,7 @@ export const BOT_SLACK_METHODS = [
     name: BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackSetUpForAccount,
     handler: ({ expectedAccountId, ...params }, context) =>
       setUpSlackApp(context, params, expectedAccountId)
@@ -211,6 +217,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.handOff',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackSetUp,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
@@ -224,6 +231,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.adoptApp',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackSetUp,
     handler: async ({ botId, teamId }, context) => {
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
@@ -244,6 +252,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.remove',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
       const cloud = context.runtime.getConnectorCloud()
@@ -297,6 +306,8 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.setPostAs',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    // Gated on bots.slack-post-as.v1; older hosts refuse it here.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackPostAs,
     handler: async ({ botId, ...request }, context) =>
       withHostCloudClient(context, (client) => client.setSlackPostAs(botId, { v: 1, ...request }))
@@ -305,6 +316,7 @@ export const BOT_SLACK_METHODS = [
     name: 'bots.slack.members',
     permission: 'accounts-admin',
     share: SHARE_BY_BOT,
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotSlackMembers,
     handler: async ({ botId, query, teamId }, context) =>
       withHostCloudClient(context, (client) => client.slackMembers(botId, query, teamId))

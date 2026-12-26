@@ -1,4 +1,5 @@
-import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import { useShallow } from '@/store/shallow'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
@@ -28,9 +29,9 @@ import {
   startNativeChatCatalogModelDiscovery,
   usesLocalHostModelCatalog
 } from '../catalog/native-chat-session-option-discovery'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
-const subscribeEmpty = (): (() => void) => () => {}
 const getEmptySnapshot = (): SessionOptionDescriptor[] => EMPTY_SNAPSHOT
 
 // Kept across chat remounts, as on the phone: the same agent session repeating its model is not
@@ -50,11 +51,16 @@ export function useNativeChatSessionOptions(args: {
   snapshot: SessionOptionDescriptor[]
 } {
   const { agent, terminalTabId, targetPtyId, dispatchCommand, onAgentPicker, paneKey } = args
-  const status = useAgentStatus(targetPtyId ? paneKey : null)
-  const reportedModel = status?.model
-  const reportingSessionId = status?.providerSession?.id
-  const reportedEffort = status?.providerSession?.effort
-  const canSwitchOmpModel = status?.modelSwitchCommand === 'orca-model'
+  const { reportedModel, reportingSessionId, reportedEffort, canSwitchOmpModel } =
+    useAgentStatusSelector(
+      targetPtyId ? paneKey : null,
+      useShallow((entry) => ({
+        reportedModel: entry?.model,
+        reportingSessionId: entry?.providerSession?.id,
+        reportedEffort: entry?.providerSession?.effort,
+        canSwitchOmpModel: entry?.modelSwitchCommand === 'orca-model'
+      }))
+    )
   // Host discovery can resolve a reported id the seed families only matched by family.
   const [discoveredModelsRevision, setDiscoveredModelsRevision] = useState(0)
   const discoveryContext = useMemo(
@@ -128,7 +134,7 @@ export function useNativeChatSessionOptions(args: {
   ])
 
   useEffect(() => {
-    if (!surface || !reportedModel || !targetPtyId) {
+    if (!surface || (!reportedModel && !reportedEffort) || !targetPtyId) {
       return
     }
     const catalog = getAgentSessionOptionCatalog(agent)
@@ -183,7 +189,7 @@ export function useNativeChatSessionOptions(args: {
   }, [agent, modelListKey, requestEnrichment, surface])
 
   const snapshot = useSyncExternalStore(
-    surface?.subscribe ?? subscribeEmpty,
+    surface?.subscribe ?? subscribeToNothing,
     surface?.getSnapshot ?? getEmptySnapshot,
     surface?.getSnapshot ?? getEmptySnapshot
   )

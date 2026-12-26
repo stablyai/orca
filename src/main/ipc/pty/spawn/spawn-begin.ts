@@ -6,11 +6,14 @@ import {
   resolveEarlyPaneSpawnReservationKey
 } from '../pane/spawn-pane-coordinates'
 import { consumeExitedPaneOperation } from '../pane/adopt-stable'
-import { codexReattachedHomeRouteField, snapshotCodexPaneHomeRoutes } from '../host-env/codex-home'
-import { allocatePtyLifecycleSequence } from '../host-env/types'
+import {
+  codexReattachedHomeRouteField,
+  snapshotCodexPaneHomeRoutes
+} from '../../../pty/host-env/codex-home'
+import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
-import { getAppPtyId } from '../provider/registry'
-import { ptyOwnership, ptyIncarnationById } from '../provider/ownership-state'
+import { getAppPtyId } from '../../../providers/pty/registry'
+import { ptyOwnership, ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { attachOnlyViewOf } from '../pane/attach-only-view'
 import { pendingRuntimePaneCreatesByOwnerKey } from '../pane/spawn-reservation'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -72,7 +75,7 @@ export async function beginPtySpawn(
     paneKey &&
     args.sessionId
   ) {
-    const replacement = ctx.deps.runtime?.pendingPaneReplacement?.(
+    const replacement = ctx.deps.runtime?.parts.restarts.pendingPaneReplacement(
       args.worktreeId,
       paneKey,
       args.sessionId

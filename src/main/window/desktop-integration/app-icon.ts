@@ -20,6 +20,7 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-icon'
 import { getCustomAppIconPath, getCustomAppIconRevision, hasCustomAppIcon } from './custom-app-icon'
 import { fitAppIconToPlatformShape } from './platform-app-icon-shape'
+import { toError } from '#shared/errors/to-error'
 
 const isMac = process.platform === 'darwin'
 
@@ -144,10 +145,6 @@ type BoundedMacDockIconCommandOptions = {
   onError: (error: Error) => void
   options?: ExecFileOptions
   timeoutWarning: string
-}
-
-function toError(value: unknown): Error {
-  return value instanceof Error ? value : new Error(String(value))
 }
 
 function isMacDockIconChildProcess(value: unknown): value is MacDockIconChildProcess {
@@ -328,7 +325,8 @@ export function applyAppIcon(value: unknown): void {
     return
   }
   if (process.platform === 'darwin') {
-    app.dock?.setIcon(image)
+    // The bundle's layered icon beats the flat classic PNG, so let the Dock draw it.
+    app.dock?.setIcon(app.isPackaged && value === 'classic' ? nativeImage.createEmpty() : image)
   }
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {

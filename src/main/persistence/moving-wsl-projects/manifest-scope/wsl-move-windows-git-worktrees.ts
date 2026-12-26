@@ -18,6 +18,8 @@ import {
 import { isForeignLink } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import type { WslMoveScopeRefusal } from './wsl-move-scope'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 export type WslMoveWindowsGitVerdict =
   | 'ok'
@@ -34,21 +36,13 @@ const RECORD_READS_AT_ONCE = 8
 
 const isWindowsLink = (link: string): boolean => isForeignLink(link, true)
 
-function errorCode(error: unknown): unknown {
-  return error instanceof Error && 'code' in error ? error.code : undefined
-}
-
-function isMissing(error: unknown): boolean {
-  return errorCode(error) === 'ENOENT'
-}
-
 /** A worktree record's link; null for an entry Git itself ignores or prunes (no `gitdir`). */
 async function recordLink(entry: string, signal: AbortSignal | undefined): Promise<string | null> {
   try {
     return (await readFile(join(entry, 'gitdir'), { encoding: 'utf8', signal })).trim()
   } catch (error) {
     // A stray file in `worktrees/` (ENOTDIR) or an entry with no `gitdir` (ENOENT).
-    if (isMissing(error) || errorCode(error) === 'ENOTDIR') {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
@@ -57,7 +51,7 @@ async function recordLink(entry: string, signal: AbortSignal | undefined): Promi
 
 async function statOrNull(path: string): Promise<Stats | null> {
   return stat(path).catch((error: unknown) => {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return null
     }
     throw error
@@ -99,7 +93,7 @@ async function commonDirOf(
     (text) => text.trim(),
     (error: unknown) => {
       // No `commondir`: a separate Git folder, which is its own common directory.
-      if (isMissing(error)) {
+      if (isFileMissing(error)) {
         return ''
       }
       throw error
@@ -125,7 +119,7 @@ export async function windowsGitWorktreeVerdict(
   }
   const admin = join(found.commonDir, 'worktrees')
   const entries = await readdir(admin).catch((error: unknown) => {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return []
     }
     throw error
@@ -163,7 +157,7 @@ export async function windowsGitWorktreeRecords(
   }
   const admin = join(found.commonDir, 'worktrees')
   const ids = await readdir(admin).catch((error: unknown) => {
-    if (isMissing(error)) {
+    if (isFileMissing(error)) {
       return []
     }
     throw error
