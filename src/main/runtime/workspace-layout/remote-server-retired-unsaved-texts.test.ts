@@ -529,6 +529,27 @@ describe('on a server that went back to an older Orca while the file with its te
     await expectOffered(typed, 'typed before')
   })
 
+  it.each(['session:set', 'session:patch'])(
+    'keeps the texts read after the window started when it saves through %s',
+    async (channel) => {
+      settle()
+      unlock()
+      await readAgain()
+      layouts.partitions.onPureClientDowngraded(ENV)
+      const next = {
+        ...saved,
+        unifiedTabs: { [WS]: [] },
+        openFilesByWorktree: { [WS]: Object.values(draft(typed)) }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler arguments as the preload sends them.
+      await sessionHandlers().get(channel)!(
+        ...([{}, next, toRuntimeExecutionHostId(ENV)] as never[])
+      )
+      await restart()
+      await expectOffered(typed, 'typed before')
+    }
+  )
+
   it('keeps the newest text over several starts that could not read the file', async () => {
     /** What this run held goes beside the file, which stays unreadable. */
     const restartLocked = async (copy: string): Promise<void> => {
@@ -591,6 +612,35 @@ it('keeps a text typed while disconnected beside a kept one of the same file', a
   layouts.partitions.onPureClientActivated(ENV)
   settle()
   expect(storedTexts()).toEqual(['typed while disconnected', 'kept'])
+})
+
+it.each([
+  [
+    'kept over a Disconnect',
+    async () => {
+      layouts.partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: draft('kept') })
+      await restart()
+      connection(1).dispose()
+      layouts.partitions.onPureClientActivated(ENV)
+      settle()
+    }
+  ],
+  [
+    'a move handed over',
+    () =>
+      layouts.partitions.overlay.addCommittedMoveDrafts(ENV, {
+        migrationId: 'move',
+        drafts: { [WS]: Object.values(draft('kept')) },
+        hiddenFromWindows: true
+      })
+  ]
+])('keeps a text %s when the server goes back and the window saves without it', async (_, keep) => {
+  await keep()
+  layouts.partitions.onPureClientDowngraded(ENV)
+  saved = { ...saved, unifiedTabs: { [WS]: [] }, openFilesByWorktree: { [WS]: [] } }
+  await layouts.partitions.overlay.noteSavedSession(ENV, 'main', true)
+  await restart()
+  expect(storedTexts()).toEqual(['kept'])
 })
 
 it('gives the text back once when Orca was closed while disconnected', async () => {
