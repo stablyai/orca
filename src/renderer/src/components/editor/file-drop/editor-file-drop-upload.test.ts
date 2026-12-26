@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { getRelativePathInsideWorktree } from '@/runtime/files/runtime-file-routing'
 import { wslDistroWindowsPathAccess } from '../../../../../shared/file-access/windows-path-access'
 import { splitWslHostDropPaths } from './editor-file-drop-upload'
 
@@ -16,7 +15,7 @@ describe('splitWslHostDropPaths', () => {
         '\\\\server\\share\\spec.md'
       ],
       wslDistroWindowsPathAccess('Ubuntu'),
-      (hostPath) => getRelativePathInsideWorktree('/home/me/proj', hostPath) !== null
+      '/home/me/proj'
     )
     expect([...inPlace]).toEqual([
       ['/home/me/proj/src/app.ts', '\\\\wsl.localhost\\Ubuntu\\home\\me\\proj\\src\\app.ts'],
@@ -32,20 +31,9 @@ describe('splitWslHostDropPaths', () => {
 
   it('uploads everything when the destination is not a WSL host', () => {
     const paths = ['\\\\wsl.localhost\\Ubuntu\\home\\me\\proj\\src\\app.ts']
-    expect(splitWslHostDropPaths(paths, null)).toEqual({ inPlace: new Map(), upload: paths })
-  })
-
-  // A chat references a dropped file or folder anywhere, so its agent reads the real one.
-  it('keeps every path the distro holds when nothing limits it', () => {
-    const { inPlace, upload } = splitWslHostDropPaths(
-      [
-        '\\\\wsl.localhost\\Ubuntu\\home\\me\\notes.md',
-        '\\\\wsl.localhost\\Ubuntu\\home\\me\\proj\\src',
-        'C:\\Users\\me\\spec.md'
-      ],
-      wslDistroWindowsPathAccess('Ubuntu')
-    )
-    expect([...inPlace.keys()]).toEqual(['/home/me/notes.md', '/home/me/proj/src'])
-    expect(upload).toEqual(['C:\\Users\\me\\spec.md'])
+    expect(splitWslHostDropPaths(paths, null, '/home/me/proj')).toEqual({
+      inPlace: new Map(),
+      upload: paths
+    })
   })
 })

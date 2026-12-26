@@ -1,5 +1,13 @@
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { getConnectionIdForWorktreeCopy } from '@/lib/workspace/ownership/connection-owner-resolution'
+import { wslDistroWindowsPathAccess } from '#shared/file-access/windows-path-access'
+import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
-import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import {
+  BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
+  nativeChatDraftScopeSupportsStagedRemoteUploads
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
@@ -28,7 +36,6 @@ import {
 import {
   attachNativeChatSessionAttachmentPaths,
   attachNativeChatStagedAgentPaths,
-  attachWslDistroFiles,
   reserveNativeChatAttachmentChips,
   type NativeChatPendingAttachmentChips,
   type NativeChatReservedAttachment
@@ -59,6 +66,29 @@ export type UseNativeChatExternalAttachmentsArgs = {
   /** Chips shown while a file uploads, so Send waits for it. */
   pendingChips: NativeChatPendingAttachmentChips
   setNotice: (notice: string | null) => void
+}
+
+function wslChatAccess(owner: NativeChatAttachmentOwner, worktreeId: string | null) {
+  if (owner.kind !== 'runtime-session' || !worktreeId || !isWindowsDesktopClient()) {
+    return null
+  }
+  const hostId = toRuntimeExecutionHostId(owner.environmentId)
+  // File checks and IME insertion can outlive the original workspace or distro.
+  const currentDistro = () => {
+    const state = useAppStore.getState()
+    const deployment = runtimeEnvironmentById(
+      state.runtimeEnvironments,
+      owner.environmentId
+    )?.orcadDeployment
+    return deployment?.kind === 'wsl' &&
+      getConnectionIdForWorktreeCopy(state, worktreeId, hostId) === null
+      ? deployment.distro.trim()
+      : null
+  }
+  const distro = currentDistro()
+  return distro
+    ? { access: wslDistroWindowsPathAccess(distro), isCurrent: () => currentDistro() === distro }
+    : null
 }
 
 /** Upload client-local files to the owning agent’s store or its worktree's .orca/drops before referencing them. */
@@ -147,6 +177,11 @@ export function useNativeChatExternalAttachments({
           workspaceRef.current.terminalTabId
         )
       const capturedWorktreeId = currentWorktreeId()
+      // Question answers (no draft) and item comments take stored attachments.
+      const distro =
+        draftScopeKey && !draftScopeKey.startsWith(BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX)
+          ? wslChatAccess(owner, capturedWorktreeId)
+          : null
       const ownerStillCurrent = (): boolean =>
         (destination ? destination.active : destinationIsCurrent()) &&
         isSameComposerWorkspace(capturedWorkspace, workspaceRef.current) &&
@@ -177,8 +212,12 @@ export function useNativeChatExternalAttachments({
       const run = (
         picked: NativeChatReservedAttachment[],
         alreadyStoredChatImagePaths?: ReadonlySet<string>
-      ): Promise<void> =>
-        attachConvertingImages(picked, {
+      ): Promise<void> => {
+        const wsl =
+          distro && picked.some(({ path }) => distro.access.fromWindows(path)) ? distro : null
+        return attachConvertingImages(picked, {
+          claimedPaths,
+          wsl: wsl?.access,
           destination:
             owner.kind === 'remote' || (owner.kind === 'runtime-session' && !stagedRemote)
               ? 'temp'
@@ -186,10 +225,17 @@ export function useNativeChatExternalAttachments({
                 ? 'chat-store'
                 : 'paste-folder',
           isAbandoned: abandoned,
-          attach: async (entries, setNotice) => {
-            const common = { chips, options, isAbandoned: abandoned, ownerStillCurrent, setNotice }
-            const reserved = await attachWslDistroFiles(entries, owner, capturedWorktreeId, common)
-            if (owner.kind === 'runtime-session' && !stagedRemote) {
+          attach: (reserved, setNotice) => {
+            const common = {
+              chips,
+              options,
+              isAbandoned: abandoned,
+              setNotice,
+              ownerStillCurrent: wsl
+                ? () => ownerStillCurrent() && wsl.isCurrent()
+                : ownerStillCurrent
+            }
+            if (owner.kind === 'runtime-session' && !stagedRemote && !wsl) {
               return attachNativeChatSessionAttachmentPaths({ pending: reserved, owner, ...common })
             }
             if (owner.kind === 'remote' && owner.staging) {
@@ -203,6 +249,7 @@ export function useNativeChatExternalAttachments({
               reserved,
               owner,
               draftScopeKey,
+              wsl: wsl?.access,
               claimedPaths,
               alreadyStoredChatImagePaths,
               attachResolvedPaths,
@@ -211,6 +258,7 @@ export function useNativeChatExternalAttachments({
           },
           setNotice
         })
+      }
       return {
         chips,
         abandoned,
