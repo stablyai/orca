@@ -40,16 +40,22 @@ function withoutLeadingMarker(message: string): string {
   return prefix ? start.slice(prefix[0].length) : message
 }
 
-const LIST_ITEM_PREFIX = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
+const LIST_ITEM_PREFIX = /^([ \t]*(?:[-*+]|\d{1,9}[.)]))[ \t]+/
 
 const ATX_HEADING = /^#{1,6}(?:[ \t]|$)/
 const SETEXT_UNDERLINE = /^(?:=+|-+)[ \t]*$/
 const THEMATIC_BREAK = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 
-// A spaced thematic break such as "- - -" takes precedence over a list marker.
-function listItemPrefix(line: string): string | undefined {
-  const prefix = LIST_ITEM_PREFIX.exec(line)?.[0]
-  return prefix && !THEMATIC_BREAK.test(line.trimStart()) ? prefix : undefined
+function listItemPrefix(line: string) {
+  const match = LIST_ITEM_PREFIX.exec(line)
+  if (!match || THEMATIC_BREAK.test(line.trimStart())) {
+    return undefined
+  }
+  const indent = columnWidth(match[0])
+  const markerEnd = columnWidth(match[1])
+  // Five or more columns of padding mean one space followed by indented code.
+  const column = indent - markerEnd > 4 ? markerEnd + 1 : indent
+  return { length: match[0].length, column, indent }
 }
 
 function columnWidth(prefix: string): number {
@@ -77,7 +83,7 @@ function isIndentedCodeBlock(message: string, start: number, indent: number): bo
       sawBlank = true
     } else if (sawBlank) {
       const itemPrefix = listItemPrefix(prev)
-      const itemColumn = itemPrefix ? columnWidth(itemPrefix) : 0
+      const itemColumn = itemPrefix?.column ?? 0
       if (itemColumn <= indent && (itemPrefix || indentWidth(prev) === 0)) {
         return indent >= itemColumn + 4
       }
@@ -104,6 +110,7 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
   // The last line's blank-line/list indentation was already decided above. Only a
   // completed block can additionally start code there. Earlier markers need both checks.
   let indentOrigin: 'blank' | 'block' | null = 'blank'
+  let quotedParagraph = false
   let fences = createMarkdownFenceTracker()
   // Text columns of the open list items; a line left of one ends it, and a fence inside it.
   const itemColumns: number[] = []
@@ -118,15 +125,25 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
     const text = message.slice(pos, end)
     if (text.trim()) {
       let indent = indentWidth(text)
-      endItemsRightOf(indent)
       let content = text.trimStart()
-      const itemPrefix =
-        !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
-          ? listItemPrefix(text)
-          : undefined
-      if (itemPrefix) {
-        indent = columnWidth(itemPrefix)
-        itemColumns.push(indent)
+      const itemPrefix = listItemPrefix(text)
+      // A less-indented paragraph continuation still belongs to its list or quote.
+      const continuation: boolean =
+        indentOrigin === null &&
+        !fences.insideFence &&
+        !itemPrefix &&
+        !ATX_HEADING.test(content) &&
+        !THEMATIC_BREAK.test(content) &&
+        !content.startsWith('>') &&
+        !content.startsWith('```') &&
+        !content.startsWith('~~~')
+      if (!continuation) {
+        endItemsRightOf(indent)
+      }
+      const startsItem = itemPrefix && !fences.insideFence && indent < (itemColumns.at(-1) ?? 0) + 4
+      if (startsItem) {
+        indent = itemPrefix.indent
+        itemColumns.push(itemPrefix.column)
         content = text.slice(itemPrefix.length)
       }
       const codeIndent = indent >= (itemColumns.at(-1) ?? 0) + 4
@@ -134,11 +151,16 @@ function lastCodeEnd(message: string, first: number, limit: number): number {
       if (pos >= first && (fences.insideFence || indented)) {
         codeEnd = pos + text.trimEnd().length
       }
-      if (!codeIndent) {
+      if (startsItem && codeIndent) {
+        indentOrigin = 'block'
+      } else if (!codeIndent) {
         const delimiter = fences.consume(content)
+        if (!continuation) {
+          quotedParagraph = content.startsWith('>')
+        }
         const heading: boolean =
           ATX_HEADING.test(content) ||
-          (!itemPrefix && indentOrigin === null && SETEXT_UNDERLINE.test(content))
+          (continuation && !quotedParagraph && SETEXT_UNDERLINE.test(content))
         indentOrigin =
           !fences.insideFence && (delimiter || heading || THEMATIC_BREAK.test(content))
             ? 'block'
