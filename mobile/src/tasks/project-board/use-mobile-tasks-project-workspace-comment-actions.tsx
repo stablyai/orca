@@ -1,7 +1,7 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { WorkspaceCreateActionsModel } from '../workspace-creation/use-mobile-tasks-workspace-create-actions'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type { DetailComment, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import {
@@ -16,6 +16,7 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
+import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
@@ -233,29 +234,43 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     ]
   )
 
+  const postingComment = useRef(false)
   const addProjectRowComment = useCallback(
     async (row: GitHubProjectRow): Promise<void> => {
-      if (!client || projectMutating) {
+      if (!client || projectMutating || postingComment.current) {
         return
       }
-      const slug = splitRepositorySlug(row.content.repository)
+      const { number, repository } = row.content
+      const slug = splitRepositorySlug(repository)
       const body = projectCommentDraft.trim()
-      if (!slug || !row.content.number || !body) {
+      if (!slug || !number || !body) {
         return
       }
+      postingComment.current = true
       setProjectMutating(true)
       setProjectRowDetailError('')
       try {
-        const reply = await githubProjectCommentWrite.request(
+        const options = { timeoutMs: 30_000 }
+        const { reply } = await sendRememberedWrite(
           client,
           {
-            owner: slug.owner,
-            repo: slug.repo,
-            host: activeGitHubProjectHost,
-            number: row.content.number,
-            body
+            method: githubProjectCommentWrite.operation.method,
+            options,
+            reconnectWaitMs: options.timeoutMs
           },
-          { timeoutMs: 30_000 }
+          (host, clientWriteId) =>
+            githubProjectCommentWrite.request(
+              host,
+              {
+                owner: slug.owner,
+                repo: slug.repo,
+                host: activeGitHubProjectHost,
+                number,
+                body,
+                clientWriteId
+              },
+              options
+            )
         )
         const result = githubProjectCommentWrite.interpret(reply)
         if (!result.ok) {
@@ -264,23 +279,31 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
           )
         }
-        setProjectCommentDraft('')
+        setProjectCommentDraft((current) => (current === projectCommentDraft ? '' : current))
         if (result.comment) {
-          patchOpenProjectRowDetail(row, (detail) => ({
-            ...detail,
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the comment's `id` and types its body/author/createdAt; the thread renderer owns the rest of the record, and the recorded reply carries `id` as a NUMBER, which DetailComment permits and a narrower requirement would refuse.
-            comments: [...detail.comments, result.comment as DetailComment]
-          }))
+          const posted = { ...result.comment, body: result.comment.body ?? body }
+          // The thread reloads after a reconnect, so it may already show the comment.
+          patchOpenProjectRowDetail(row, (detail) =>
+            detail.comments.some((comment) => String(comment.id) === String(posted.id))
+              ? detail
+              : { ...detail, comments: [...detail.comments, posted] }
+          )
         }
       } catch (err) {
         triggerError()
         reportProjectRowError(
           row,
-          err instanceof Error
-            ? err.message
-            : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+          isWriteUnconfirmed(err)
+            ? translate(
+                'tasks.commentSend.unconfirmed',
+                'Not confirmed. Check the thread before sending again.'
+              )
+            : err instanceof Error
+              ? err.message
+              : translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
         )
       } finally {
+        postingComment.current = false
         setProjectMutating(false)
       }
     },
