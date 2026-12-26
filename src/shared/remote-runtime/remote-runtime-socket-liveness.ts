@@ -2,6 +2,12 @@
 // so existing close/reconnect paths run. RFC 6455 control pings work with older embedded ws servers too.
 
 export const REMOTE_RUNTIME_SOCKET_PING_INTERVAL_MS = 10_000
+export const REMOTE_RUNTIME_HOST_HEARTBEAT_INTERVAL_MS = 15_000
+// Cellular/Tailscale loss may swallow one pong (STA-3320), so the host reaps on consecutive silent sweeps.
+export const REMOTE_RUNTIME_HOST_MISSED_PROBE_LIMIT = 3
+// Silence this long outlasts the latest sweep phase, so the host has already closed the socket.
+export const REMOTE_RUNTIME_HOST_REAP_SILENCE_MS =
+  (REMOTE_RUNTIME_HOST_MISSED_PROBE_LIMIT + 1) * REMOTE_RUNTIME_HOST_HEARTBEAT_INTERVAL_MS
 // Detect loss just under two server heartbeat periods (15s), aligning with the host reaper.
 export const REMOTE_RUNTIME_SOCKET_LIVENESS_TIMEOUT_MS = 25_000
 
@@ -15,8 +21,11 @@ export const REMOTE_RUNTIME_SOCKET_RESUME_PROBE_DEADLINE_MS = 8_000
 // Why: inbound data this recent suggests the path survived; the regular keepalive still covers a miss.
 export const REMOTE_RUNTIME_SOCKET_RESUME_PROBE_RECENT_ACTIVITY_MS = 3_000
 
-/** Why the monitor gave up: the regular keepalive window, or one a wake/online probe started. */
-export type RemoteRuntimeSocketDeathCause = 'keepalive_timeout' | 'wake_probe_timeout'
+/** Why the monitor gave up: the regular keepalive window, one a wake/online probe started, or silence the host has already reaped. */
+export type RemoteRuntimeSocketDeathCause =
+  | 'keepalive_timeout'
+  | 'wake_probe_timeout'
+  | 'silent_past_host_reap'
 
 export type RemoteRuntimeSocketLivenessMonitor = {
   noteActivity: () => void
@@ -52,7 +61,8 @@ export function startRemoteRuntimeSocketLiveness(args: {
   const pingIntervalMs = args.options?.pingIntervalMs ?? REMOTE_RUNTIME_SOCKET_PING_INTERVAL_MS
   const livenessTimeoutMs =
     args.options?.livenessTimeoutMs ?? REMOTE_RUNTIME_SOCKET_LIVENESS_TIMEOUT_MS
-  let lastTickAt = now()
+  const startedAt = now()
+  let lastTickAt = startedAt
   let probeSentAt: number | null = null
   let activitySinceResumeProbe = false
   let lastActivityAt: number | null = null
@@ -67,6 +77,9 @@ export function startRemoteRuntimeSocketLiveness(args: {
     const tickAt = now()
     const tickElapsedMs = tickAt - lastTickAt
     lastTickAt = tickAt
+    if (declareDeadIfHostReaped(tickAt)) {
+      return
+    }
     // Why: sleep and background throttling age sockets without giving them a chance to answer.
     if (tickElapsedMs < 0 || tickElapsedMs > pingIntervalMs * 1.5) {
       probeSentAt = tickAt
@@ -104,11 +117,24 @@ export function startRemoteRuntimeSocketLiveness(args: {
     activeMonitors.delete(monitor)
   }
 
+  // Why: after a suspend the host has closed a socket this silent; probing it only delays the reconnect.
+  function declareDeadIfHostReaped(atMs: number): boolean {
+    if (atMs - (lastActivityAt ?? startedAt) < REMOTE_RUNTIME_HOST_REAP_SILENCE_MS) {
+      return false
+    }
+    stop()
+    args.onDead('silent_past_host_reap')
+    return true
+  }
+
   function probeNow(deadlineMs = REMOTE_RUNTIME_SOCKET_RESUME_PROBE_DEADLINE_MS): void {
-    if (stopped || resumeProbeTimer !== null) {
+    if (stopped) {
       return
     }
     const probedAt = now()
+    if (declareDeadIfHostReaped(probedAt) || resumeProbeTimer !== null) {
+      return
+    }
     const sinceActivityMs = lastActivityAt === null ? null : probedAt - lastActivityAt
     if (
       sinceActivityMs !== null &&
