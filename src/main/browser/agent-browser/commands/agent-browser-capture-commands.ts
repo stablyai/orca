@@ -27,6 +27,7 @@ import {
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import { claimBrowserPasswordAgentScript } from '../../../browser-passwords/browser-password-agent-page-guard'
 
 export class AgentBrowserCaptureCommands {
   constructor(
@@ -100,6 +101,8 @@ export class AgentBrowserCaptureCommands {
       async (_sessionName, target) => {
         throwIfSignalAborted(signal)
         const wc = this.executor.requireTargetWebContents(target)
+        // Same tick as the CDP send: a saved-password fill and agent script never both pass.
+        claimBrowserPasswordAgentScript(target.webContentsId, 'eval')
         let releaseDebugger = (): void => {}
         try {
           releaseDebugger = acquireElectronDebugger(wc).release

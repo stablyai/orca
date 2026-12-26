@@ -56,6 +56,17 @@ export class AgentBrowserBridge {
     this.parts.lifecycle.onProcessSwap(...args)
   readonly holdsPageNetworkState = (pageId: string) =>
     this.parts.lifecycle.holdsPageNetworkState(pageId)
+  /**
+   * Runs work in the page's command turn, between the agent's commands, without starting an
+   * agent-browser session. A saved-login fill runs here, so a capture, route, screenshot or download
+   * queued before it has ended, and published its state, before the fill checks for one.
+   */
+  readonly runInPageTurn = <T>(
+    worktreeId: string | undefined,
+    pageId: string,
+    work: () => Promise<T>
+  ) =>
+    this.parts.commands.enqueueTargetedCommand(worktreeId, pageId, work, { ensureSession: false })
   readonly sweepOrphanedSessions = () => this.parts.sessions.sweepOrphans()
   readonly destroyAllSessions = (options?: AgentBrowserCleanupOptions) =>
     this.parts.sessions.destroyAll(options)
