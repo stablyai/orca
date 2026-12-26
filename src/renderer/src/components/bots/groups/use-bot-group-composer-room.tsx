@@ -14,13 +14,13 @@ import {
   botGroupSingleRecipient,
   formatBotGroupAudience
 } from '../../../../../shared/bots/groups/bot-group-mentions'
-import { useNativeChatReplyTarget } from '../../native-chat/composer/reply/native-chat-reply-target'
+import { useNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type { NativeChatComposerRoom } from '../../native-chat/composer/native-chat-composer-types'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatHostOutage } from '../../native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '../../native-chat/host-access/use-native-chat-host-outage-notice'
-import { subscribeToNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
-import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotGroupReplyPicker } from './BotGroupReplyPicker'
 

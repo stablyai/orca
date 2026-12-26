@@ -73,6 +73,7 @@ export function createWebRuntimeCredentialSource(args: {
   subtle: SubtleCrypto | null
   /** Durably replace the stored token with a placeholder once the key is active. */
   forgetStoredToken: (deviceId: string) => void
+  onDeviceRevoked: () => void
 }): WebRuntimeCredentialSource {
   const { environment, support, store, subtle } = args
   const recordId = webDeviceKeyId(environment.hostPublicKeyB64, environment.environmentId)
@@ -182,14 +183,19 @@ export function createWebRuntimeCredentialSource(args: {
         sessionKey = null
         return true
       }
-      const record = support === 'persistent' ? await store.get(recordId) : undefined
-      if (!record || record.deviceId !== deviceId) {
+      if (support !== 'persistent') {
         return false
       }
-      // Why only the key: an open page still needs the saved server for its projects and unsaved
-      // files, and pairing again reuses its id.
-      await store.remove(recordId)
-      return true
+      const removed = await store.removeIf(
+        recordId,
+        (record) =>
+          record.deviceId === deviceId &&
+          (record.pairingRevision ?? -Infinity) <= environment.pairingRevision
+      )
+      if (removed) {
+        args.onDeviceRevoked()
+      }
+      return removed
     }
   }
 }

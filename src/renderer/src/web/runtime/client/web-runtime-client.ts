@@ -132,8 +132,8 @@ export class WebRuntimeClient {
               this.call(callMethod, callParams, callOptions),
             teardownRetries: this.fileWatchTeardownRetries
           })
-        : sharedRequest
-          ? this.subscribeOnCurrentConnection(method, params, callbacks, sharedRequest)
+        : sharedRequest || this.state === 'auth-failed'
+          ? this.subscribeOnCurrentConnection(method, params, callbacks, sharedRequest ?? options)
           : this.subscribeDedicated(method, params, callbacks, options)
     } catch (error) {
       return Promise.reject(error)

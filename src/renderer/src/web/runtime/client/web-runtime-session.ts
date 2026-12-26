@@ -17,6 +17,7 @@ import {
   type StoredWebRuntimeEnvironment
 } from '../../pairing/web-runtime-environment'
 import { webRuntimeCredentialFor } from './web-runtime-credentials'
+import { MIGRATED_DEVICE_TOKEN_PREFIX } from '../security/web-runtime-credential-source'
 import { isWebRuntimeUnauthorizedError } from './web-runtime-client-error'
 import { registerActiveWebEnvironmentReader } from './web-active-environment-ref'
 
@@ -139,6 +140,24 @@ function credentialFor(environment: StoredWebRuntimeEnvironment) {
           deviceId
         )
       }
+    },
+    onDeviceRevoked: () => {
+      const active = webRuntimeState.activeEnvironment
+      if (
+        !active ||
+        !isActivePairing(environment) ||
+        active.endpoints.every(({ deviceToken }) =>
+          deviceToken.startsWith(MIGRATED_DEVICE_TOKEN_PREFIX)
+        )
+      ) {
+        return
+      }
+      // Storage rejected the original marker. Retry a shorter one without dropping dirty files.
+      try {
+        webRuntimeState.activeEnvironment = replaceStoredTokenWithDeviceKey(active, '')
+      } catch {
+        clearStoredWebRuntimeEnvironment(active)
+      }
     }
   })
 }
@@ -170,7 +189,7 @@ export function disconnectActiveRuntimeEnvironment(): void {
 
 export function removeActiveRuntimeEnvironment(): void {
   disconnectActiveRuntimeEnvironment()
-  clearStoredWebRuntimeEnvironment()
+  clearStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment)
   webRuntimeState.activeEnvironment = null
 }
 
@@ -248,7 +267,11 @@ export function updateEnvironmentFromResponse(
   response: RuntimeRpcResponse<unknown>
 ): void {
   const active = webRuntimeState.activeEnvironment
-  if (!active || !isActivePairing(environment)) {
+  if (
+    !active ||
+    !isActivePairing(environment) ||
+    (!response.ok && response.error.code === 'unauthorized' && !response._meta?.runtimeId)
+  ) {
     return
   }
   const runtimeId = response.ok ? response._meta.runtimeId : (response._meta?.runtimeId ?? null)

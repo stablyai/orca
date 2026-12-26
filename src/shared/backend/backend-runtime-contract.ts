@@ -3,6 +3,10 @@ import {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS
 } from './backend-filesystem-ipc-channels'
 import {
+  BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
+  NOTEBOOK_IPC_CHANNELS
+} from './backend-notebook-ipc-channels'
+import {
   BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   CATALOG_BROADCASTS
 } from './backend-worktree-ipc-channels'
@@ -14,6 +18,10 @@ import {
   type RuntimeRpcFailure
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
+import {
+  BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
+  BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS
+} from './backend-local-tools-ipc-channels'
 import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
@@ -29,6 +37,7 @@ import {
   BackendWindowHostActionSchema
 } from './backend-window-host-contract'
 import {
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
   BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
@@ -88,8 +97,10 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:getMigrationUnsupportedSnapshot',
   'agentStatus:hasRestartOffers',
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
+  ...BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
   ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
+  ...NOTEBOOK_IPC_CHANNELS,
   ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
 ] as const
@@ -100,6 +111,7 @@ export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNE
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 
@@ -136,7 +148,9 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:awakeLease',
   'preflight:wslDistroRunning',
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
-  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
+  ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS
 ] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]

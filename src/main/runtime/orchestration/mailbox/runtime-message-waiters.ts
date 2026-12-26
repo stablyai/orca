@@ -40,8 +40,12 @@ export class MessageWake {
 /** A notified wait resolves with its notification's wake. */
 export type MessageWaitResult = MessageWake | 'timed_out' | 'cancelled'
 
+type RunCheck = Promise<void>
+
 export type RuntimeMessageWaiter = {
   handle: string
+  /** Settles after delivery, including any audience re-waits. */
+  runCheck?: RunCheck
   questionDispatchId?: string
   /** The check named this mailbox, so moving the caller's default inbox leaves it waiting. */
   named?: boolean
@@ -51,14 +55,27 @@ export type RuntimeMessageWaiter = {
   abortCleanup: (() => void) | null
 }
 
+type WaitEndedListener = (handle: string, notifiedWithoutCheck?: boolean) => void
+
 export class RuntimeMessageWaiters {
   private readonly waitersByHandle = new Map<string, Set<RuntimeMessageWaiter>>()
+  private readonly checkingRuns = new Map<string, Set<RunCheck>>()
   private readonly questionWaitCounts = new Map<string, number>()
 
-  private readonly waitEndedListeners = new Set<(handle: string) => void>()
+  private readonly waitEndedListeners = new Set<WaitEndedListener>()
 
-  /** Hears a handle's last wait end with nothing delivered: it timed out or was cancelled. */
-  onWaitEnded(listener: (handle: string) => void): void {
+  /** A notified Run check can still be taking mail when another Run's wait ends. */
+  waitingRunMailboxes(): ReadonlySet<string> {
+    const mailboxes = new Set(this.checkingRuns.keys())
+    for (const handle of this.waitersByHandle.keys()) {
+      if (handle.startsWith('run:')) {
+        mailboxes.add(handle)
+      }
+    }
+    return mailboxes
+  }
+
+  onWaitEnded(listener: WaitEndedListener): void {
     this.waitEndedListeners.add(listener)
   }
 
@@ -85,6 +102,7 @@ export class RuntimeMessageWaiters {
   wait(
     handle: string,
     options?: {
+      runCheck?: RunCheck
       typeFilter?: string[]
       timeoutMs?: number
       signal?: AbortSignal
@@ -96,6 +114,7 @@ export class RuntimeMessageWaiters {
       const questionDispatchId = options?.questionDispatchId
       const waiter: RuntimeMessageWaiter = {
         handle,
+        runCheck: options?.runCheck,
         questionDispatchId,
         named: options?.named,
         typeFilter: options?.typeFilter,
@@ -216,14 +235,41 @@ export class RuntimeMessageWaiters {
         this.questionWaitCounts.delete(dispatchId)
       }
     }
+    const { handle, runCheck } = waiter
+    if (runCheck && typeof result !== 'string') {
+      this.trackDelivery(handle, runCheck)
+    }
     if (waiters.size === 0) {
-      this.waitersByHandle.delete(waiter.handle)
+      this.waitersByHandle.delete(handle)
       if (typeof result === 'string') {
-        const { handle } = waiter
-        for (const listener of this.waitEndedListeners) {
-          queueMicrotask(() => listener(handle))
-        }
+        queueMicrotask(() => this.endWait(handle))
+      } else if (handle.startsWith('run:')) {
+        this.endWait(handle, true)
       }
+    }
+  }
+
+  private trackDelivery(handle: string, check: RunCheck): void {
+    const checks = this.checkingRuns.get(handle) ?? new Set<RunCheck>()
+    if (checks.has(check)) {
+      return
+    }
+    this.checkingRuns.set(handle, checks.add(check))
+    void check.then(() => {
+      checks.delete(check)
+      if (!checks.size) {
+        this.checkingRuns.delete(handle)
+        this.endWait(handle)
+      }
+    })
+  }
+
+  private endWait(handle: string, notifiedWithoutCheck = false): void {
+    if (this.has(handle) || this.checkingRuns.has(handle)) {
+      return
+    }
+    for (const listener of this.waitEndedListeners) {
+      listener(handle, notifiedWithoutCheck)
     }
   }
 }

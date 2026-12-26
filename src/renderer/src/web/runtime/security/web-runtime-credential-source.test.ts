@@ -1,6 +1,10 @@
 import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryWebDeviceKeyStore, type WebDeviceKeyStore } from './web-device-key-store'
+import {
+  createMemoryWebDeviceKeyStore,
+  webDeviceKeyId,
+  type WebDeviceKeyStore
+} from './web-device-key-store'
 import {
   createWebRuntimeCredentialSource,
   withWebRuntimeAuthPlan,
@@ -27,7 +31,8 @@ function sourceFor(args: {
     support: args.keyInMemory ? 'session-no-ed25519' : 'persistent',
     store: args.store,
     subtle,
-    forgetStoredToken: vi.fn()
+    forgetStoredToken: vi.fn(),
+    onDeviceRevoked: vi.fn()
   })
 }
 
@@ -85,6 +90,20 @@ describe('a migrated pairing whose code is already forgotten', () => {
     const store = createMemoryWebDeviceKeyStore()
     await migrateOnce(store, 1)
     expect(await openWith(sourceFor({ store, ...pairing }))).toBe('device-key')
+  })
+
+  it("keeps another tab's replacement when revocation overlaps re-pairing", async () => {
+    const store = createMemoryWebDeviceKeyStore()
+    await migrateOnce(store, 1)
+    const key = await store.get(webDeviceKeyId('host-key', 'env-1'))
+    if (!key) {
+      throw new Error('Expected a registered device')
+    }
+    const source = sourceFor({ store, ...pairing })
+    const revocation = source.deviceRevoked('keyed-1')
+    await store.put({ ...key, deviceId: 'keyed-2', pairingRevision: 2 })
+    await revocation
+    expect((await store.get(key.id))?.deviceId).toBe('keyed-2')
   })
 
   it('retries when the key store cannot be read, since the key may still exist', async () => {

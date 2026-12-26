@@ -8,6 +8,7 @@ import { IInputHandler, IDisposable, IWindowOptions, IColorEvent, IParseStack, C
 import { IAttributeData, IBuffer } from './buffer/Types';
 import { C0, C1 } from './data/EscapeSequences';
 import { CHARSETS, DEFAULT_CHARSET } from './data/Charsets';
+import { isFastPathOn } from './fast/FastPath';
 import { EscapeSequenceParser } from './parser/EscapeSequenceParser';
 import { Disposable } from './Lifecycle';
 import { StringToUtf32, stringFromCodePoint, Utf8ToUtf32 } from './input/TextDecoder';
@@ -16,14 +17,15 @@ import { IParsingState, IEscapeSequenceParser, IParams, IFunctionIdentifier } fr
 import { NULL_CELL_CODE, NULL_CELL_WIDTH, Attributes, FgFlags, BgFlags, Content, UnderlineStyle } from './buffer/Constants';
 import { CellData } from './buffer/CellData';
 import { AttributeData } from './buffer/AttributeData';
-import { ICoreService, IBufferService, IOptionsService, ILogService, IMouseStateService, ICharsetService, IUnicodeService, LogLevelEnum, IOscLinkService } from './services/Services';
-import { UnicodeService } from './services/UnicodeService';
+import { ICoreService, IBufferService, IOptionsService, ILogService, IMouseStateService, ICharsetService, IUnicodeService, LogLevelEnum, IOscLinkService, UnicodeCharProperties } from './services/Services';
+import { PLAIN_ASCII_PROPERTIES, UnicodeService } from './services/UnicodeService';
 import { OscHandler } from './parser/OscParser';
 import { DcsHandler } from './parser/DcsParser';
 import { ApcHandler } from './parser/ApcParser';
 import { parseColor } from './input/XParseColor';
 import { Emitter } from './Event';
 import { XTERM_VERSION } from './Version';
+import { hasKittyPlaceholder } from './KittyPlaceholder';
 
 /**
  * Map collect to glevel. Used in `selectCharset`.
@@ -102,11 +104,11 @@ export class InputHandler extends Disposable implements IInputHandler {
   private _utf8Decoder: Utf8ToUtf32 = new Utf8ToUtf32();
   private _windowTitle = '';
   private _iconName = '';
-  private _dirtyRowTracker: IDirtyRowTracker;
+  public _dirtyRowTracker: IDirtyRowTracker;
   protected _windowTitleStack: string[] = [];
   protected _iconNameStack: string[] = [];
 
-  private _curAttrData: IAttributeData = DEFAULT_ATTR_DATA.clone();
+  public _curAttrData: IAttributeData = DEFAULT_ATTR_DATA.clone();
   public getAttrData(): IAttributeData { return this._curAttrData; }
   private _eraseAttrDataInternal: IAttributeData = DEFAULT_ATTR_DATA.clone();
 
@@ -116,6 +118,8 @@ export class InputHandler extends Disposable implements IInputHandler {
   public readonly onRequestBell = this._onRequestBell.event;
   private readonly _onRequestRefreshRows = this._register(new Emitter<{ start: number, end: number } | undefined>());
   public readonly onRequestRefreshRows = this._onRequestRefreshRows.event;
+  private readonly _onWillSynchronizeOutput = this._register(new Emitter<void>());
+  public readonly onWillSynchronizeOutput = this._onWillSynchronizeOutput.event;
   private readonly _onRequestReset = this._register(new Emitter<void>());
   public readonly onRequestReset = this._onRequestReset.event;
   private readonly _onRequestSendFocus = this._register(new Emitter<void>());
@@ -159,7 +163,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     private readonly _oscLinkService: IOscLinkService,
     private readonly _mouseStateService: IMouseStateService,
     private readonly _unicodeService: IUnicodeService,
-    private readonly _parser: IEscapeSequenceParser = new EscapeSequenceParser()
+    public readonly _parser: IEscapeSequenceParser = new EscapeSequenceParser()
   ) {
     super();
     this._register(this._parser);
@@ -538,8 +542,24 @@ export class InputHandler extends Disposable implements IInputHandler {
       bufferRow.setCellFromCodepoint(this._activeBuffer.x - 1, 0, 1, curAttr);
     }
 
+    const keepsColor = curAttr.extended.underlineColor !== 0 && !curAttr.hasExtendedAttrs() && hasKittyPlaceholder(data, start, end);
+    if (keepsColor) {
+      curAttr.bg |= BgFlags.HAS_EXTENDED;
+    }
+
+    const linkId = this._getCurrentLinkId();
+    const isPlain = !charset && !insertMode && !screenReaderMode && !linkId && (curAttr.bg & BgFlags.HAS_EXTENDED) === 0;
+
     let precedingJoinState = this._parser.precedingJoinState;
     for (let pos = start; pos < end; ++pos) {
+      // Headless terminals have their own fast path; see "Fast path" in the package README.
+      if (!__HEADLESS_FAST_PATH__ && isPlain) {
+        pos = this._printPlain(bufferRow as BufferLine, data, pos, end, precedingJoinState);
+        precedingJoinState = this._parser.precedingJoinState;
+        if (pos === end) {
+          break;
+        }
+      }
       code = data[pos];
 
       // Soft hyphen's (U+00AD) behavior is ambiguous and differs across terminals. We opt to treat
@@ -567,7 +587,6 @@ export class InputHandler extends Disposable implements IInputHandler {
       if (screenReaderMode) {
         this._onA11yChar.fire(stringFromCodePoint(code));
       }
-      const linkId = this._getCurrentLinkId();
       if (linkId) {
         this._oscLinkService.addLineToLink(linkId, this._activeBuffer.ybase + this._activeBuffer.y);
       }
@@ -663,6 +682,9 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     this._parser.precedingJoinState = precedingJoinState;
+    if (keepsColor) {
+      curAttr.updateExtended();
+    }
 
     // handle wide chars: reset cell to the right if it is second cell of a wide char
     if (this._activeBuffer.x < cols && end - start > 0 && bufferRow.getWidth(this._activeBuffer.x) === 0 && !bufferRow.hasContent(this._activeBuffer.x)) {
@@ -670,6 +692,50 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     this._dirtyRowTracker.markDirty(this._activeBuffer.y);
+  }
+
+  /**
+   * Orca: the part of print() for text that only needs its cells written. Separate so that both stay small enough to
+   * be optimized well. Stops at a character that wraps or changes the width of an earlier one, and returns its index.
+   */
+  private _printPlain(row: BufferLine, data: Uint32Array, start: number, end: number, joinState: UnicodeCharProperties): number {
+    const unicode = this._unicodeService;
+    const cols = this._bufferService.cols;
+    const fg = this._curAttrData.fg;
+    const bg = this._curAttrData.bg;
+    let x = this._activeBuffer.x;
+    let pos = start;
+    while (pos < end && x < cols) {
+      const code = data[pos];
+      if (code >= 0x20 && code <= 0x7E && unicode.hasPlainAscii && (joinState === 0 || joinState === PLAIN_ASCII_PROPERTIES)) {
+        const written = row.setAsciiRun(x, data, pos, Math.min(end, pos + cols - x), fg, bg);
+        x += written;
+        pos += written;
+        joinState = PLAIN_ASCII_PROPERTIES;
+        continue;
+      }
+      if (code === 0xAD) {
+        break;
+      }
+      const info = unicode.charProperties(code, joinState);
+      const width = UnicodeService.extractWidth(info);
+      if (UnicodeService.extractShouldJoin(info) && x > 0 && width === UnicodeService.extractWidth(joinState)) {
+        row.addCodepointToCell(x - (row.getWidth(x - 1) ? 1 : 2), code, width);
+        pos++;
+        joinState = info;
+        continue;
+      }
+      if (width === 0 || x + width > cols || UnicodeService.extractShouldJoin(info)) {
+        break;
+      }
+      row.setPlainCell(x, code, width, fg, bg);
+      x += width;
+      pos++;
+      joinState = info;
+    }
+    this._activeBuffer.x = x;
+    this._parser.precedingJoinState = joinState;
+    return pos;
   }
 
   /**
@@ -1111,7 +1177,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     if (param === 0) {
       delete this._activeBuffer.tabs[this._activeBuffer.x];
     } else if (param === 3) {
-      this._activeBuffer.tabs = {};
+      this._activeBuffer.tabs = __HEADLESS_FAST_PATH__ ? [] : {};
     }
     return true;
   }
@@ -1675,6 +1741,13 @@ export class InputHandler extends Disposable implements IInputHandler {
       data.copyWithin(tlength, 0, idata);
       tlength += idata;
     }
+    if (__HEADLESS_FAST_PATH__ && isFastPathOn && this._parser.groundRun) {
+      const done = this._parser.groundRun(data, 0, tlength);
+      if (done < tlength) {
+        this.print(data, done, tlength);
+      }
+      return true;
+    }
     this.print(data, 0, tlength);
     return true;
   }
@@ -2034,6 +2107,7 @@ export class InputHandler extends Disposable implements IInputHandler {
           this._coreService.decPrivateModes.bracketedPasteMode = true;
           break;
         case 2026: // synchronized output (https://github.com/contour-terminal/vt-extensions/blob/master/synchronized-output.md)
+          this._onWillSynchronizeOutput.fire(); // Orca: lets a finished frame paint before this one holds it back
           this._coreService.decPrivateModes.synchronizedOutput = true;
           break;
         case 2031: // color scheme updates (https://contour-terminal.org/vt-extensions/color-palette-update-notifications/)
@@ -2829,6 +2903,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.savedY = this._activeBuffer.ybase;
     this._activeBuffer.savedCurAttrData.fg = this._curAttrData.fg;
     this._activeBuffer.savedCurAttrData.bg = this._curAttrData.bg;
+    this._activeBuffer.savedCurAttrData.extended = this._curAttrData.extended;
     this._activeBuffer.savedCharset = this._charsetService.charset;
 
     // reset DECOM
@@ -2998,6 +3073,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.savedY = this._activeBuffer.ybase + this._activeBuffer.y;
     this._activeBuffer.savedCurAttrData.fg = this._curAttrData.fg;
     this._activeBuffer.savedCurAttrData.bg = this._curAttrData.bg;
+    this._activeBuffer.savedCurAttrData.extended = this._curAttrData.extended;
     this._activeBuffer.savedCharset = this._charsetService.charset;
     this._activeBuffer.savedCharsets = this._charsetService.charsets.slice();
     this._activeBuffer.savedGlevel = this._charsetService.glevel;
@@ -3020,6 +3096,15 @@ export class InputHandler extends Disposable implements IInputHandler {
     this._activeBuffer.y = Math.max(this._activeBuffer.savedY - this._activeBuffer.ybase, 0);
     this._curAttrData.fg = this._activeBuffer.savedCurAttrData.fg;
     this._curAttrData.bg = this._activeBuffer.savedCurAttrData.bg;
+    // Orca: restore the underline too. A link stays only if it was open when the cursor was saved.
+    const linkId = this._curAttrData.extended.urlId;
+    let extended = this._activeBuffer.savedCurAttrData.extended;
+    if (extended.urlId !== linkId) {
+      extended = extended.clone();
+      extended.urlId = 0;
+    }
+    this._curAttrData.extended = extended;
+    this._curAttrData.updateExtended();
     for (let i = 0; i < this._activeBuffer.savedCharsets.length; i++) {
       this._charsetService.setgCharset(i, this._activeBuffer.savedCharsets[i]);
     }
@@ -3440,7 +3525,7 @@ export class InputHandler extends Disposable implements IInputHandler {
   /**
    * back_color_erase feature for xterm.
    */
-  private _eraseAttrData(): IAttributeData {
+  public _eraseAttrData(): IAttributeData {
     this._eraseAttrDataInternal.bg &= ~(Attributes.CM_MASK | 0xFFFFFF);
     this._eraseAttrDataInternal.bg |= this._curAttrData.bg & ~0xFC000000;
     return this._eraseAttrDataInternal;

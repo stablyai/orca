@@ -1,0 +1,19 @@
+{
+  "name": "@xterm/addon-ligatures",
+  "version": "0.11.0-beta.334",
+  "private": true,
+  "license": "MIT",
+  "main": "lib/addon-ligatures.js",
+  "module": "lib/addon-ligatures.js",
+  "types": "typings/addon-ligatures.d.ts",
+  "exports": {
+    ".": {
+      "types": "./typings/addon-ligatures.d.ts",
+      "import": "./lib/addon-ligatures.js",
+      "default": "./lib/addon-ligatures.js"
+    }
+  },
+  "peerDependencies": {
+    "@xterm/xterm": "workspace:*"
+  }
+}

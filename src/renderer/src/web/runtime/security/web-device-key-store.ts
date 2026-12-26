@@ -17,6 +17,7 @@ export type WebDeviceKeyStore = {
   add(record: WebDeviceKeyRecord): Promise<boolean>
   put(record: WebDeviceKeyRecord): Promise<void>
   remove(id: string): Promise<void>
+  removeIf(id: string, matches: (record: WebDeviceKeyRecord) => boolean): Promise<boolean>
 }
 
 const DB_NAME = 'orca-web-device-keys'
@@ -57,7 +58,8 @@ export function createIndexedDbWebDeviceKeyStore(factory: IDBFactory): WebDevice
       }
       // Why oncomplete: a write is durable only once its transaction commits.
       transaction.oncomplete = () => resolve(result)
-      transaction.onerror = () => reject(transaction.error ?? request.error)
+      transaction.onerror = ({ target }) =>
+        reject(target instanceof IDBRequest ? target.error : (transaction.error ?? request.error))
       transaction.onabort = () => reject(transaction.error ?? request.error)
     })
   }
@@ -79,6 +81,21 @@ export function createIndexedDbWebDeviceKeyStore(factory: IDBFactory): WebDevice
     },
     remove: async (id) => {
       await run('readwrite', (store) => store.delete(id))
+    },
+    removeIf: async (id, matches) => {
+      let removed = false
+      await run('readwrite', (store) => {
+        const read = store.get(id)
+        // Another tab can replace this record between transactions.
+        read.addEventListener('success', () => {
+          if (read.result && matches(read.result)) {
+            store.delete(id)
+            removed = true
+          }
+        })
+        return read
+      })
+      return removed
     }
   }
 }
@@ -112,6 +129,10 @@ export function createMemoryWebDeviceKeyStore(): WebDeviceKeyStore {
     },
     remove: async (id) => {
       records.delete(id)
+    },
+    removeIf: async (id, matches) => {
+      const record = records.get(id)
+      return !!record && matches(record) && records.delete(id)
     }
   }
 }
