@@ -83,7 +83,7 @@ export function parseGitLabIssueOrMRLink(input: string): {
   }
 
   return {
-    slug: { host: url.host, path },
+    slug: { host: url.host === 'www.gitlab.com' ? 'gitlab.com' : url.host, path },
     type: match[2].toLowerCase() === 'merge_requests' ? 'mr' : 'issue',
     number
   }

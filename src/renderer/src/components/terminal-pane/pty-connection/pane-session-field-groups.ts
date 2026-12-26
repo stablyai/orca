@@ -11,7 +11,6 @@ import type { RendererOwnedPaneStatus } from './agent-identity/renderer-owned-pa
 import type { PtyResizeForward } from './geometry/pty-resize-forward'
 import type { PtyResizeGeometry } from './geometry/pty-resize-geometry'
 import type { ReadPaneSize } from './geometry/read-pane-size'
-import type { ForegroundGridDriftProbe } from './geometry/foreground-grid-drift-probe'
 import type { PaneViewportClaim } from './geometry/pane-viewport-claim'
 
 /** Which pane this is, and the transport it owns. */
@@ -27,28 +26,12 @@ export type HiddenOutputRestore = HiddenOutputRestoreState &
   HiddenOutputRestoreChunk &
   HiddenOutputFloodRepaint &
   HiddenOutputRestoreSnapshot &
-  HiddenOutputRestoreRequestMembers &
-  Pick<ConnectPanePtySession, 'hiddenOutputRestoreUnhideSeq'>
+  HiddenOutputRestoreRequestMembers
 
 /** What output paths outside the restore need to know about it. */
 export type HiddenRestoreProgress = Pick<
   ConnectPanePtySession,
-  | 'hiddenOutputRestoreInFlight'
-  | 'hiddenOutputRestoreNeeded'
-  | 'hiddenOutputRestorePtyId'
-  | 'hiddenOutputRestoreFreshSnapshotNeeded'
-  | 'markHiddenOutputRestoreNeeded'
->
-
-/** The last restored snapshot, so later chunks are neither repeated nor lost. */
-export type RestoredSnapshotBaseline = Pick<
-  ConnectPanePtySession,
-  | 'restoredSnapshotBaselineSeq'
-  | 'restoredSnapshotBaselinePtyId'
-  | 'restoredSnapshotExpectedStartSeq'
-  | 'restoredSnapshotDeliveryWindowStartSeq'
-  | 'setRestoredSnapshotBaseline'
-  | 'clearRestoredSnapshotBaseline'
+  'hiddenRestore' | 'markHiddenOutputRestoreNeeded'
 >
 
 /** Title, bell and agent-status facts, whichever side parsed them. */
@@ -60,8 +43,8 @@ export type PaneTerminalEvents = PaneAgentTitleLifecycle &
 export type PtySizing = PtyResizeForward &
   PtyResizeGeometry &
   ReadPaneSize &
-  ForegroundGridDriftProbe &
-  PaneViewportClaim
+  PaneViewportClaim &
+  Pick<ConnectPanePtySession, 'gridDriftProbe'>
 
 /** One attempt to connect this pane to a PTY that already runs. */
 export type PaneAttachAttempt = Pick<
@@ -77,8 +60,7 @@ export type PaneAttachAttempt = Pick<
   | 'reportError'
   | 'cols'
   | 'rows'
-  | 'beginReattachLiveDataDeferral'
-  | 'finishReattachLiveDataDeferral'
+  | 'reattachDeferral'
   | 'transportConnectInFlightSince'
   | 'handleReattachResult'
   | 'runtimeEnvironmentId'
@@ -117,7 +99,7 @@ export type PaneSnapshotReplay = Pick<
   ConnectPanePtySession,
   | 'kittyKeyboardModes'
   | 'applySnapshotKittyKeyboardModes'
-  | 'setRestoredSnapshotBaseline'
+  | 'restoredSnapshot'
   | 'streamPosition'
   | 'recordRendererOrderedSeq'
   | 'isPaneOnAlternateScreen'

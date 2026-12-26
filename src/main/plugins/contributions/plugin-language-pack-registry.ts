@@ -9,14 +9,13 @@ import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-a
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 type LanguagePackContribution = PluginManifest['contributes']['languagePacks'][number]
 
 type EnglishSource = { translatablePaths: ReadonlySet<string>; lookup: EnglishSourceLookup }
 
 type EnglishSourceOutcome = { ok: true; source: EnglishSource } | { ok: false }
-
-let englishSource: Promise<EnglishSource> | null = null
 
 // Why a helper: the decoded catalog string becomes unreachable before any walk allocates.
 function parseEnglishCatalog(raw: string): unknown {
@@ -66,18 +65,7 @@ async function buildEnglishSource(): Promise<EnglishSource> {
 }
 
 // Why lazy: the English catalog only matters once a language pack loads.
-function loadEnglishSource(): Promise<EnglishSource> {
-  if (!englishSource) {
-    const pending = buildEnglishSource().catch((error: unknown) => {
-      if (englishSource === pending) {
-        englishSource = null
-      }
-      throw error
-    })
-    englishSource = pending
-  }
-  return englishSource
-}
+const loadEnglishSource = memoizeSuccessfulLoad(buildEnglishSource)
 
 export class PluginLanguagePackRegistry extends PluginArtifactPackRegistry<
   LanguagePackContribution,

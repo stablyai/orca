@@ -62,6 +62,8 @@ export type QueuedMessageRow = {
   steerIntoTurnItemId?: string
   /** The sender chose no settings: only while joining a running turn does it take that turn's. */
   steerWithRunningTurnOptions?: true
+  /** Nobody chose this message's model: it runs on the chat's at delivery, not the one in `options`. */
+  followsChatModel?: true
   deliveryMode?: 'queue' | 'steer'
   /** Absent only on rows admitted before the single-list format. */
   unattended?: boolean

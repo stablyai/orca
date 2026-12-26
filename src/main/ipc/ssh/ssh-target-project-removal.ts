@@ -73,9 +73,12 @@ export function prepareSshProjectRemoval(
     if (!isCurrentRegistration()) {
       throw new Error('SSH target unavailable')
     }
-    generation ??= store.allocateSshTargetGeneration()
+    generation ??= store.parts.sshTargets.allocateSshTargetGeneration()
     pending = ids.length ? { generation, worktreeIds: ids } : undefined
-    store.updateSshTarget(targetId, { generation, pendingWorkspaceCleanup: pending })
+    store.parts.sshTargets.updateSshTarget(targetId, {
+      generation,
+      pendingWorkspaceCleanup: pending
+    })
     await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   }
   const remove = async () => {
@@ -162,7 +165,7 @@ export function prepareSshProjectRemoval(
       if (displayNames && isCurrentRegistration() && !store.getRepoForHost(repoId, hostId)) {
         for (const [id, displayName] of displayNames) {
           try {
-            store.snapshotAutomationRunWorkspaceDisplayName(
+            store.parts.automations.snapshotAutomationRunWorkspaceDisplayName(
               hostWorktreeTarget({ id, hostId }),
               displayName
             )

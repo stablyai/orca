@@ -1,8 +1,5 @@
 import { useLayoutEffect, type RefObject } from 'react'
-import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 
 export function useIpynbScrollRestoration(
   rootRef: RefObject<HTMLDivElement | null>,

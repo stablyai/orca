@@ -80,3 +80,65 @@ describe('the move path rewriter with mapped drives', () => {
     )
   })
 })
+
+describe('a project with folders outside the distro', () => {
+  const APP = '\\\\wsl.localhost\\Ubuntu\\home\\me\\App'
+  const refusedOf = (extra: Partial<Repo>, unverifiableLetters: string[] = [], path = APP) =>
+    collectWslMoveScope(
+      { repos: [repo('app', path, extra)], folderWorkspaces: [], projectGroups: [] },
+      'Ubuntu',
+      { unverifiableLetters }
+    ).refused
+
+  it('names them, and says where the host can open the project without them', () => {
+    expect(
+      refusedOf({
+        worktreeBasePath: 'C:\\trees',
+        externalWorktreeInboxBaselinePaths: ['D:\\wt\\one', `${APP}-two`],
+        importedExternalWorktreePaths: ['D:\\wt\\one']
+      })
+    ).toEqual([
+      {
+        kind: 'repo',
+        id: 'app',
+        reason: 'mixed-locations',
+        outsideFolders: { folders: ['D:\\wt\\one'] },
+        hostPath: '/home/me/App'
+      }
+    ])
+  })
+
+  it('offers no second project when the Worktree location setting is all that is outside', () => {
+    // Git for Windows makes a mapped-drive project's worktrees, so there the setting counts.
+    const mappedDrives = [{ letter: 'W', share: '\\\\wsl.localhost\\Ubuntu' }]
+    const app = repo('app', 'W:\\home\\me\\App', { worktreeBasePath: 'C:\\trees' })
+    expect(
+      collectWslMoveScope({ repos: [app], folderWorkspaces: [], projectGroups: [] }, 'Ubuntu', {
+        mappedDrives
+      }).refused
+    ).toEqual([
+      {
+        kind: 'repo',
+        id: 'app',
+        reason: 'mixed-locations',
+        outsideFolders: { worktreeLocation: 'C:\\trees', folders: [] }
+      }
+    ])
+  })
+
+  it('never calls a folder outside while its drive did not answer', () => {
+    expect(refusedOf({ importedExternalWorktreePaths: ['W:\\wt'] }, ['W'])).toEqual([
+      { kind: 'repo', id: 'app', reason: 'mapped-drive-unverifiable' }
+    ])
+  })
+
+  it('says a project on a Windows drive is there, whatever its other folders', () => {
+    expect(
+      refusedOf(
+        { importedExternalWorktreePaths: ['C:\\wt'] },
+        [],
+        '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\app'
+      )
+    ).toEqual([{ kind: 'repo', id: 'app', reason: 'windows-drive' }])
+  })
+})

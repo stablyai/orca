@@ -19,11 +19,14 @@ import type {
   BotMemoryHistoryRow,
   BotMemoryHistoryView
 } from '../../../../shared/bots/soul-memory/bot-memory-history'
-import { botHomeFolder } from '../../../bots/bot-home'
+import { botHomeFolder } from '../../../bots/workspaces/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
-import { readBotChats } from './bots-chats'
+import { readBotChats } from './bots-chat-list'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
+
+// Older clients keep a date before U+FF1A in a fact's words, both as sent and as edited.
+const DATE_IN_WORDS = /^\d{4}-\d{2}-\d{2}\uFF1A/
 
 // Requests waiting on one history read share one view: a stalled disk holds no work per request.
 const historyViews = new WeakMap<
@@ -96,11 +99,15 @@ export const BOT_MEMORY_METHODS = [
           }
           const facts = parseBotMemoryFacts(file)
           let fact = facts.find((entry) => entry.text === params.fact)
-          if (!fact) {
-            // Older clients keep a date before U+FF1A in the words, both here and in `params.text`.
-            const asked = botMemoryLineFact(params.fact)
+          if (!fact && DATE_IN_WORDS.test(params.fact)) {
+            const sent = params.fact
+            const asked = botMemoryLineFact(sent)
+            const lines = file.split('\n')
             const dated = facts.find(
-              (entry) => entry.text === asked.text && entry.date === asked.date
+              (entry) =>
+                entry.text === asked.text &&
+                entry.date === asked.date &&
+                lines[entry.line].includes(sent)
             )
             fact = dated && { ...dated, date: null }
           }
