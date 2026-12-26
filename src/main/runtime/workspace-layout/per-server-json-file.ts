@@ -81,9 +81,16 @@ export class PerServerJsonFile<Entry> {
     this.mutatedEnvs.add(environmentId)
   }
 
-  remove(environmentId: string): boolean {
+  get isUnread(): boolean {
+    return this.unread
+  }
+
+  /** `keepsUnread`: what a file that is still unread holds of this server is not removed with it. */
+  remove(environmentId: string, keepsUnread = false): boolean {
     this.mutatedEnvs.add(environmentId)
-    this.removedEnvs.add(environmentId)
+    if (!keepsUnread) {
+      this.removedEnvs.add(environmentId)
+    }
     const removed = this.entries.delete(environmentId)
     if (removed || this.unread) {
       this.scheduleSave()

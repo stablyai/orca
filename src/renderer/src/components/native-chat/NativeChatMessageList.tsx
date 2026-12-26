@@ -237,6 +237,7 @@ export function NativeChatMessageList({
     isWorking: working,
     showsTailRow: tailRow !== null,
     isVisible,
+    expandedTurnIds,
     alignToViewportTop: transcriptWindow.alignToViewportTop,
     isAlignPending: transcriptWindow.isAlignPending,
     scrollToEnd: transcriptWindow.scrollToEnd,
