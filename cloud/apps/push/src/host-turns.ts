@@ -1,6 +1,7 @@
-// Each waiting send holds one of the instance's request slots, so one host's line must stay short.
-// Ordinary hosts do send a hundred or so at once, spread over the instances, and those must fit.
-export const MAX_WAITING_PER_HOST = 40
+// Each waiting send holds one of the instance's request slots, so one host must not take them all.
+// Ordinary hosts put up to about 90 sends on one instance at once, and refusing those loses alerts.
+// Keep this well under the service's request concurrency.
+export const MAX_WAITING_PER_HOST = 120
 
 export class HostTurnsFull extends Error {
   override readonly name = 'HostTurnsFull'
