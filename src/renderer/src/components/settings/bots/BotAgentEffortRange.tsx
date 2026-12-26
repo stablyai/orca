@@ -4,7 +4,7 @@ import {
   SettingsControlsOffContext,
   SettingsInsetGroup
 } from '@/components/bots/settings-view/BotSettingsRows'
-import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
+import { useBotComputerLabel, useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import {
   Select,
   SelectContent,
@@ -42,7 +42,9 @@ export function BotAgentEffortRange({
 }): React.JSX.Element {
   const t = useTranslate()
   const supported = useBotHostHas(bot.hostId, BOTS_AGENT_EFFORT_RANGE_RUNTIME_CAPABILITY)
-  const host = useBotHostLabel(bot.hostId)
+  const pairedServer = useBotComputerLabel(bot.hostId)
+  // The host label alone is null in a paired web window; it stays first as it follows late renames.
+  const host = useBotHostLabel(bot.hostId) ?? pairedServer
   const controlsOff = useContext(SettingsControlsOffContext)
   const { lowest, highest } = bot.agentEffortRange ?? {}
   const save = (next: { lowest?: BotAgentEffortLevel; highest?: BotAgentEffortLevel }): void => {
