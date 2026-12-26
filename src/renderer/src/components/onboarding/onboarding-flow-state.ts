@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
-import { savePairedWebAgentLaunchSettings } from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
+import { trySavePairedWebAgentLaunchSettings } from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   ONBOARDING_FINAL_STEP,
@@ -175,7 +175,7 @@ export async function prepareSkippedOnboardingPreferences({
       const agent = selectedAgent ?? 'blank'
       if (
         currentStepId === 'agent' &&
-        !(await savePairedWebAgentLaunchSettings({ type: 'default', agent }))
+        !(await trySavePairedWebAgentLaunchSettings({ type: 'default', agent }))
       ) {
         updates.defaultTuiAgent = agent
       }

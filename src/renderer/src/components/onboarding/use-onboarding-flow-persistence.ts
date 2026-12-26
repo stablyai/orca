@@ -11,7 +11,7 @@ import type { EventProps } from '../../../../shared/telemetry/telemetry-event-cl
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { savePairedWebAgentLaunchSettings } from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
+import { trySavePairedWebAgentLaunchSettings } from '@/runtime/agent-launch-settings/paired-web-agent-launch-settings'
 import { applyAllAgentsPermission } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -197,7 +197,7 @@ export function usePersistCurrentStep({
         const defaultTuiAgent = selectedAgentOrBlank(selectedAgent)
         // Off adds no flag, as it always has: each agent's own settings apply.
         const choice = yoloPermissions ? 'full-access' : 'own'
-        const savedOnServer = await savePairedWebAgentLaunchSettings(
+        const keptOnServer = await trySavePairedWebAgentLaunchSettings(
           { type: 'default', agent: defaultTuiAgent },
           ...(yoloPermissionsChosen.current ? [{ type: 'permission', choice } as const] : [])
         )
@@ -208,7 +208,7 @@ export function usePersistCurrentStep({
                 notifications: buildCompletedOnboardingNotificationSettings(settings.notifications)
               }
             : {}),
-          ...(savedOnServer
+          ...(keptOnServer
             ? {}
             : {
                 defaultTuiAgent,
