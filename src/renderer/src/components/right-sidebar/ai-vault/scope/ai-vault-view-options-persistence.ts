@@ -24,6 +24,7 @@ export const AI_VAULT_VIEW_OPTIONS_STORAGE_KEY = 'orca.aiVault.viewOptions.v1'
 
 export type AiVaultViewOptions = {
   disabledAgents: AiVaultAgent[]
+  showSelectedAgentsOnly: boolean
   sort: AiVaultSort
   searchSort: AiVaultSearchSort
   group: AiVaultGroup
@@ -40,6 +41,7 @@ type AiVaultViewOptionsStorage = {
 export function createDefaultAiVaultViewOptions(): AiVaultViewOptions {
   return {
     disabledAgents: [],
+    showSelectedAgentsOnly: false,
     sort: DEFAULT_AI_VAULT_SORT,
     searchSort: DEFAULT_AI_VAULT_SEARCH_SORT,
     group: DEFAULT_AI_VAULT_GROUP,
@@ -78,6 +80,7 @@ export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions 
 
   return {
     disabledAgents,
+    showSelectedAgentsOnly: record.showSelectedAgentsOnly === true,
     sort: isAiVaultSort(record.sort) ? record.sort : DEFAULT_AI_VAULT_SORT,
     searchSort: isAiVaultSearchSort(record.searchSort)
       ? record.searchSort

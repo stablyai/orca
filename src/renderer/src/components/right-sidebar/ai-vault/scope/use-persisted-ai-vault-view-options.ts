@@ -131,6 +131,8 @@ function updateDisabledAgents(update: (disabledAgents: AiVaultAgent[]) => AiVaul
 /** `localAgents` gives the panel its own agent filter, starting with those agents; it is never saved. */
 export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAgent[]): {
   agents: AiVaultAgent[]
+  showSelectedAgentsOnly: boolean
+  setShowSelectedAgentsOnly: (selectedOnly: boolean) => void
   sort: AiVaultSort
   searchSort: AiVaultSearchSort
   group: AiVaultGroup
@@ -148,6 +150,15 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   // Build batched menu writes on the updated module copy rather than stale rendered options.
   const options = useSyncExternalStore(subscribe, getOptions)
 
+  const setShowSelectedAgentsOnly = useCallback(
+    (showSelectedAgentsOnly: boolean) =>
+      updateOptions((current) =>
+        current.showSelectedAgentsOnly === showSelectedAgentsOnly
+          ? current
+          : { ...current, showSelectedAgentsOnly }
+      ),
+    []
+  )
   const setSort = useCallback(
     (sort: AiVaultSort) =>
       updateOptions((current) => (current.sort === sort ? current : { ...current, sort })),
@@ -219,6 +230,8 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   const agents = useMemo(() => enabledAiVaultAgents(disabledAgents), [disabledAgents])
   return {
     agents,
+    showSelectedAgentsOnly: options.showSelectedAgentsOnly,
+    setShowSelectedAgentsOnly,
     sort: options.sort,
     searchSort: options.searchSort,
     group: options.group,

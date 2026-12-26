@@ -24,6 +24,8 @@ type AiVaultPanelHeaderProps = {
   executionHostScope: ExecutionHostScope
   hostScopeOptions: readonly AiVaultHostScopeOption[]
   agents: readonly AiVaultAgent[]
+  showSelectedAgentsOnly: boolean
+  onShowSelectedAgentsOnlyChange: (selectedOnly: boolean) => void
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
@@ -56,6 +58,8 @@ export function AiVaultPanelHeader({
   executionHostScope,
   hostScopeOptions,
   agents,
+  showSelectedAgentsOnly,
+  onShowSelectedAgentsOnlyChange,
   group,
   hideEmptySessions,
   sessionLimit,
@@ -109,6 +113,8 @@ export function AiVaultPanelHeader({
           <VaultViewMenu
             searching={searching}
             agents={agents}
+            showSelectedAgentsOnly={showSelectedAgentsOnly}
+            onShowSelectedAgentsOnlyChange={onShowSelectedAgentsOnlyChange}
             group={group}
             hideEmptySessions={hideEmptySessions}
             sessionLimit={sessionLimit}
