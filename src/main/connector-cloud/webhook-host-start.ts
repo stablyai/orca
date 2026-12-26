@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import type { WebhookHostService } from './webhook-host-service'
+import type { WebhookHostService } from '../webhooks/webhook-host-service'
 
 /** Gives the host its webhooks, starts them and keeps them on each change; returns their stop. */
 export function startHostWebhooks(

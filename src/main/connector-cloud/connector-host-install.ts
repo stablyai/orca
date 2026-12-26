@@ -18,7 +18,7 @@ import {
   runtimeBotOwnerNotice
 } from '../bots/automations/bot-could-not-finish'
 import { WebhookHostService } from '../webhooks/webhook-host-service'
-import { startHostWebhooks } from '../webhooks/webhook-host-start'
+import { startHostWebhooks } from './webhook-host-start'
 import {
   LOCAL_WEBHOOKS_ACCOUNT,
   installLocalWebhooks
