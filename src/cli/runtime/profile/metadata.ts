@@ -5,7 +5,7 @@ import {
   findTransport,
   getRuntimeMetadataPath,
   type RuntimeMetadata
-} from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { runtimeAccessDeniedError } from '../connection/runtime-access-denied'
 import { RuntimeClientError } from '../connection/types'
 

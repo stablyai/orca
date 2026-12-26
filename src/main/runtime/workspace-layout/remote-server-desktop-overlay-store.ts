@@ -98,7 +98,7 @@ export class RemoteServerDesktopOverlayStore {
     this.file.initialize(profileDirectory, (environmentIds) => {
       this.mergedCache.clear()
       for (const id of environmentIds) {
-        this.noteRetiredTexts(id)
+        this.moved.noteLoaded(id)
       }
     })
     this.tabSelection.initialize(profileDirectory)
