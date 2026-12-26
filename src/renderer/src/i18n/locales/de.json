@@ -17298,7 +17298,7 @@
             "incompleteTaskIndex": "Die Quellcodeverwaltung kann nicht alle Änderungen anzeigen. Vor dem Commit den Umfang der Änderungen reduzieren und die Ansicht aktualisieren.",
             "createPrIntentReviewStaged": "Vorgemerkte Änderungen prüfen und anschließend „PR erstellen“ erneut versuchen.",
             "conflictsSection": "Konflikte",
-            "cc05b2d088": "Im Datei-Explorer von Orca öffnen",
+            "cc05b2d088": "In der Dateiübersicht öffnen",
             "03194cfff4": "Lokaler Sitzungsstatus, abgeleitet von einem hier geöffneten Konflikt.",
             "27a50fe970": "Konflikte prüfen",
             "f6cb48b6fe": "Mit KI lösen",
