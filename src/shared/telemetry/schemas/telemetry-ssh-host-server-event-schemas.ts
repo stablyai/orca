@@ -207,6 +207,8 @@ export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
   /** The host itself recorded that this Bun version failed there. */
   'failed_on_host',
   'moved_to_node',
+  /** A macOS release the Bun server was not tested on. */
+  'host_not_tested',
   'not_published',
   'host_record_unreadable',
   'download_failed',
@@ -215,13 +217,13 @@ export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
 ] as const
 
 const createRuntimeHost = () => ({
-  /** Absent for an SSH host. */
-  host: z.literal('wsl').optional(),
+  /** Absent for a Linux host over SSH. */
+  host: z.enum(['wsl', 'mac']).optional(),
   /** Absent for x64. */
   arch: z.literal('arm64').optional()
 })
 
-/** Which runtime serves a Linux host while the Bun server rolls out, and what kept a host on Node. */
+/** Which runtime serves a Linux or Mac host while the Bun server rolls out, and what kept a host on Node. */
 export const sshHostServerRuntimeSchema = lazyZodSchema(() =>
   z.discriminatedUnion('phase', [
     z
@@ -233,7 +235,7 @@ export const sshHostServerRuntimeSchema = lazyZodSchema(() =>
         uptime_minutes: z.number().int().nonnegative().optional(),
         /** The server process alone; `terminals` has its daemon. */
         memory_mb: z.number().int().nonnegative().optional(),
-        /** Without program-file pages, which the kernel drops when it needs the room. */
+        /** Without program-file pages, which the kernel drops when it needs the room. On a Mac, its memory footprint. */
         private_memory_mb: z.number().int().nonnegative().optional()
       })
       .strict(),

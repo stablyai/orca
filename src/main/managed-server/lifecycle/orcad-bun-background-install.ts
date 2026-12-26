@@ -9,11 +9,13 @@ import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quo
 import {
   downloadBunLinuxServer,
   findBunLinuxServer,
-  isBunLinuxServerTarget,
   removeBunLinuxServer,
-  type BunLinuxServer,
-  type BunLinuxServerTarget
+  type BunLinuxServer
 } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
+import {
+  isBunLinuxServerTarget,
+  type BunLinuxServerTarget
+} from '../../orcad/bun-linux-server/bun-linux-server-target'
 import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
 import { BunAotDownloadError } from '../../bun-runtime/bun-aot-runtime-stream'
 import { execCommand, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
@@ -22,6 +24,8 @@ import {
   readOrcadRuntimeFallbackState,
   recordOrcadRuntimePair
 } from '../activation/orcad-runtime-fallback-store'
+import { isHostTestedForBunServer } from '../host-state/bun-server-host-support'
+import { MAC_PROCESS_FACTS_SH } from '../host-state/mac-process-facts-shell'
 import { dfAvailableKb } from '../host-state/remote-filesystem-space'
 import {
   PACKED_SLOT_MISMATCH_EXIT,
@@ -94,7 +98,9 @@ async function prepare(host: BunServerHost, context: HostContext): Promise<void>
   if (active !== (await bundledManagedOrcadVersion(context.serverTarget))) {
     return
   }
-  const reason = await installBeside(host, context, serverTarget, active)
+  const reason = (await isHostTestedForBunServer(context.connection, serverTarget))
+    ? await installBeside(host, context, serverTarget, active)
+    : 'host_not_tested'
   if (reason) {
     console.warn(`[orcad] ${context.target.label} keeps its Node server: ${reason}`)
     trackOnce(environmentId, { ...hostKind(context), phase: 'skipped', reason })
@@ -230,10 +236,12 @@ const mayBeStoppedDistro = ({ target }: HostContext, exitCode: number): boolean 
   exitCode !== PACKED_SLOT_REFUSED_EXIT &&
   exitCode !== PACKED_SLOT_MISMATCH_EXIT
 
-const hostArch = ({ serverTarget }: HostContext): { arch?: 'arm64' } =>
-  serverTarget === 'linux-arm64-glibc' ? { arch: 'arm64' } : {}
+const hostArch = ({ serverTarget }: HostContext): { host?: 'mac'; arch?: 'arm64' } => ({
+  ...(serverTarget.startsWith('darwin-') ? { host: 'mac' } : {}),
+  ...(serverTarget.includes('-arm64') ? { arch: 'arm64' } : {})
+})
 
-const hostKind = (context: HostContext): { host?: 'wsl'; arch?: 'arm64' } => ({
+const hostKind = (context: HostContext): { host?: 'wsl' | 'mac'; arch?: 'arm64' } => ({
   ...hostArch(context),
   ...(isWslOrcadHostTarget(context.target) ? { host: 'wsl' } : {})
 })
@@ -253,6 +261,10 @@ async function reportServing(
   active: string
 ): Promise<void> {
   const dir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, context.remoteHome, active)
+  if (context.host.os === 'darwin') {
+    await reportMacServing(context, environmentId, dir)
+    return
+  }
   const command = [
     `cd ${quotePosixShell(dir)} || exit 1; [ -x ./orcad ] && r=bun || r=node; p=$(cat .orcad-pid) || exit 1;`,
     `m=$(awk '/^(Pss|SwapPss):/{s+=$2} /^(Pss_Anon|SwapPss):/{a+=$2} END{if(s)print int(s/1024), int(a/1024)}' "/proc/$p/smaps_rollup"); [ -n "$m" ] || exit 1; s=$(sed 's/^.*) //' "/proc/$p/stat" | cut -d' ' -f20);`,
@@ -270,6 +282,32 @@ async function reportServing(
       private_memory_mb: Number(match[3]),
       start_ms: Number(match[4]),
       uptime_minutes: Number(match[5])
+    })
+  }
+}
+
+/** The launch writes the PID file as the server starts, so the two files' times give how long the start took. */
+async function reportMacServing(
+  context: HostContext,
+  environmentId: string,
+  dir: string
+): Promise<void> {
+  const command = [
+    `cd ${quotePosixShell(dir)} || exit 1; [ -x ./orcad ] && r=bun || r=node; p=$(cat .orcad-pid) || exit 1;`,
+    MAC_PROCESS_FACTS_SH,
+    `s=$(/usr/bin/stat -f %Fm .orcad-pid .orcad-readiness | awk 'NR==1{a=$1} NR==2{printf "%d", ($1-a)*1000}');`,
+    `echo "$r $m $s $u"`
+  ].join(' ')
+  const output = await execCommand(context.connection, command).catch(() => '')
+  const match = /^(bun|node) (\d+) (-?\d+) (\d+)$/u.exec(output.trim())
+  if (match) {
+    trackOnce(environmentId, {
+      ...hostKind(context),
+      phase: 'serving',
+      runtime: match[1] === 'bun' ? 'bun' : 'node',
+      private_memory_mb: Number(match[2]),
+      ...(Number(match[3]) > 0 ? { start_ms: Number(match[3]) } : {}),
+      uptime_minutes: Number(match[4])
     })
   }
 }

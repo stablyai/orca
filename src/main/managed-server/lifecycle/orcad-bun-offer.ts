@@ -10,10 +10,11 @@ import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artif
 import { readOrcadBunTemplate } from '../../orcad/artifact-slots/orcad-bun-template'
 import {
   findBunLinuxServer,
-  isBunLinuxServerTarget,
   type PackedOrcadSlot
 } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
+import { isBunLinuxServerTarget } from '../../orcad/bun-linux-server/bun-linux-server-target'
 import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
+import { canPairBunServer, isHostTestedForBunServer } from '../host-state/bun-server-host-support'
 import type { OrcadActivationRecord } from '../activation/orcad-activation-record'
 import { readOrcadRuntimeFallbackState } from '../activation/orcad-runtime-fallback-store'
 import type { OrcadHostTarget } from '../install/orcad-host-transport'
@@ -106,9 +107,15 @@ export async function orcadForConnect(
   installed: string | null
 ): Promise<OrcadConnectChoice> {
   const keep = { version: installed, switchesRuntime: false }
-  const selection = linuxServerSelection(context.serverTarget)
-  if (selection === 'off' || !bundled || context.host.os !== 'linux') {
+  let selection = linuxServerSelection(context.serverTarget)
+  if (selection === 'off' || !bundled || !canPairBunServer(context.host)) {
     return keep
+  }
+  if (
+    selection === 'on' &&
+    !(await isHostTestedForBunServer(context.connection, context.serverTarget))
+  ) {
+    selection = 'leave'
   }
   const target = { ...context, conn: context.connection }
   if (selection === 'leave') {
