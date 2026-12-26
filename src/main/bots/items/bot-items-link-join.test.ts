@@ -6,10 +6,10 @@ import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import { ownerStatusShouldWake, readOwnerCloseInactiveWorkLinks } from './bot-item-passive-wake'
 import { LinkedWorkerStates } from './bot-items-linked-worker-states'
-import { botItemWorkerRow } from '../../../shared/bots/items/bot-item-link-rows'
-import { BotItemSchema } from '../../../shared/bots/items/bot-item-schema'
-import { makeTestBotItem } from '../../../shared/bots/items/bot-item.test-fixture'
-import { isBotItemLive } from '../../../shared/bots/items/bot-items'
+import { botItemWorkerRow } from '#shared/bots/items/bot-item-link-rows'
+import { BotItemSchema } from '#shared/bots/items/bot-item-schema'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
+import { botItemHasLiveWake, isBotItemLive } from '#shared/bots/items/bot-items'
 import { BotItemLinkJoin } from './bot-items-link-join'
 
 it('preserves a resting follow-up across the item wire without settling its dispatch', () => {
@@ -39,7 +39,8 @@ it('preserves a resting follow-up across the item wire without settling its disp
   )
   const item = BotItemSchema.parse(makeTestBotItem(1, { links: [link] }))
   const [worker] = item.links
-  expect(isBotItemLive(item)).toBe(true)
+  expect(isBotItemLive(item)).toBe(false)
+  expect(botItemHasLiveWake(item)).toBe(true)
   expect(worker?.kind === 'dispatch' && botItemWorkerRow(worker)).toMatchObject({
     dispatchId: 'follow-up',
     state: 'running',
