@@ -1,5 +1,5 @@
-import type { CliStatusResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeRpcSuccess } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { CliStatusResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../client'
 import { RuntimeRestartWait } from '../connection/runtime-restart-wait'
 import { runtimeRestartingError } from '../connection/runtime-restarting-error'
