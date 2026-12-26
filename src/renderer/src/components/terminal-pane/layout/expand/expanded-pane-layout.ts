@@ -71,7 +71,7 @@ export function applyExpandedLayoutTo(
   const snapshots = state.expandedStyleSnapshotRef.current
   let current: HTMLElement | null = targetPane.container
   while (current && current !== root) {
-    const parent = current.parentElement
+    const parent: HTMLElement | null = current.parentElement
     if (!parent) {
       break
     }
@@ -193,7 +193,8 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
     }
   }
 
-  const toggleExpandPane = (paneId: number): void => {
+  const toggleExpandPane = (paneId: number, opts?: { focus?: boolean }): void => {
+    const focus = opts?.focus !== false
     const manager = state.managerRef.current
     if (!manager) {
       return
@@ -207,7 +208,7 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
     if (isAlreadyExpanded) {
       setExpandedPane(null)
       restoreExpandedLayout()
-      refreshPaneSizes(true)
+      refreshPaneSizes(focus)
       state.persistLayoutSnapshot()
       return
     }
@@ -219,8 +220,8 @@ export function createExpandCollapseActions(state: ExpandCollapseState) {
       state.persistLayoutSnapshot()
       return
     }
-    manager.setActivePane(paneId, { focus: true })
-    refreshPaneSizes(true)
+    manager.setActivePane(paneId, { focus })
+    refreshPaneSizes(focus)
     state.persistLayoutSnapshot()
   }
 

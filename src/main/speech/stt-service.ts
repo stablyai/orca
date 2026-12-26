@@ -18,6 +18,7 @@ import { createSttSessionState, sttEngineUsers, type SttSessionState } from './s
 import {
   prepareSttModelForDeletion,
   scheduleSttIdleTeardown,
+  shutDownSttEngine,
   stopSttDictation,
   teardownIdleSttEngine
 } from './stt-session-stop'
@@ -164,5 +165,10 @@ export class SttService {
       return teardownIdleSttEngine(this.state)
     }
     return new Promise((resolve) => engine.onUnloaded.push(resolve))
+  }
+
+  /** For app exit: resolves once the speech process is gone; none starts after it. */
+  shutDown(): Promise<void> {
+    return shutDownSttEngine(this.state)
   }
 }

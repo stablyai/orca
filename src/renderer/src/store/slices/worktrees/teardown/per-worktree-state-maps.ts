@@ -16,6 +16,7 @@ export const DIRECT_PER_WORKTREE_RECORD_KEYS = [
   'gitStatusByWorktree',
   'remoteStatusesByWorktree',
   'gitStatusHeadByWorktree',
+  'gitStatusIgnoreCaseByWorktree',
   'gitRebaseIndexObservationByWorktree',
   'gitOperationRunIdentityByWorktree',
   'gitBranchLineTotalByWorktree',

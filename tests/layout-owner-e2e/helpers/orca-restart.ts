@@ -12,8 +12,8 @@ import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 export { launchOwnedBrowserForE2E } from './browser-sidecar-launch'
-import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
-import { getOrcaElectronLaunchArgs } from './electron-launch-args'
+import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
+import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
 import {
   runWithOracleCleanCheck,
   watchPageForLayoutCacheOracle,
@@ -26,14 +26,14 @@ import {
 } from './main-started-pane-spawn-oracle'
 import { isValidGitRepo } from './seeded-test-repo'
 import { reserveRestartRuntimeWsPort } from './restart-runtime-ws-port'
-import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
+import { retryTransientMainEvaluate } from '../../e2e/desktop/electron-fixtures/electron-main-evaluate-retry'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation,
   type ElectronHomeIsolation
-} from './electron-home-isolation'
-import type { LaunchOptions } from './orca-restart-launch-options'
+} from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
+import type { LaunchOptions } from '../../e2e/desktop/electron-fixtures/orca-restart-launch-options'
 
 type LaunchedOrca = {
   app: ElectronApplication

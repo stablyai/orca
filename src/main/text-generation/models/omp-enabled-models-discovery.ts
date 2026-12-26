@@ -5,7 +5,7 @@ import {
   parseOmpEnabledModels
 } from '../../../shared/agent-session/options/model-catalog/omp-model-list-probe'
 import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
-import { managedGenerationBinary } from '../execution/managed-generation-binary'
+import { resolveGenerationBinary } from '../execution/managed-generation-binary'
 import { runSourceControlPolicyProbe } from '../policies/source-control-policy-probe'
 import type {
   DiscoverCommitMessageModelsResult,
@@ -38,11 +38,18 @@ async function readOmpEnabledModels(workspace: OmpWorkspace): Promise<string[]> 
   const { cwd, env, wslDistro, spawnAgent } = workspace
   const target = { kind: 'local' as const, cwd, env, wslDistro }
   try {
-    const managed = workspace.agentCommandOverride?.trim()
-      ? null
-      : await managedGenerationBinary('omp', plan, target)
+    const binary = await resolveGenerationBinary({
+      agentId: 'omp',
+      agentCommandOverride: workspace.agentCommandOverride,
+      plan,
+      target,
+      useCwdForNative: true
+    })
+    if (binary === null) {
+      return []
+    }
     const { stdout } = await runSourceControlPolicyProbe({
-      plan: { ...plan, binary: managed ?? plan.binary },
+      plan: { ...plan, binary },
       args: [...plan.args.slice(0, -OMP_MODEL_LIST_ARGS.length), ...OMP_ENABLED_MODELS_ARGS],
       target,
       signal: AbortSignal.timeout(ENABLED_MODELS_TIMEOUT_MS),

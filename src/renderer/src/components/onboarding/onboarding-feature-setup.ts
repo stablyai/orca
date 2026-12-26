@@ -19,7 +19,7 @@ import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
   notifyOrchestrationSetupStateChanged
-} from '@/components/orchestration/setup/orchestration-setup-state'
+} from '@/lib/skills/orchestration-setup-state'
 import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
 import type { BundledSkillInstallState } from '@/hooks/skills/installation/use-bundled-skill-install'
 
@@ -50,16 +50,6 @@ const FEATURE_SKILL_NAMES: Record<OnboardingFeatureSetupId, string> = {
   computerUse: COMPUTER_USE_SKILL_NAME,
   orchestration: ORCHESTRATION_SKILL_NAME,
   linearTickets: ORCA_LINEAR_SKILL_NAME
-}
-
-const FEATURE_TELEMETRY_IDS: Record<
-  OnboardingFeatureSetupId,
-  EventProps<'onboarding_feature_setup_toggled'>['feature']
-> = {
-  browserUse: 'browser_use',
-  computerUse: 'computer_use',
-  orchestration: 'orchestration',
-  linearTickets: 'linear_tickets'
 }
 
 export type OnboardingFeatureSetupWarning = {
@@ -100,12 +90,6 @@ export function onboardingFeatureSetupSkillNames(
   selection: OnboardingFeatureSetupSelection
 ): string[] {
   return selectedOnboardingFeatureSetupIds(selection).map((id) => FEATURE_SKILL_NAMES[id])
-}
-
-export function onboardingFeatureSetupTelemetryFeature(
-  id: OnboardingFeatureSetupId
-): EventProps<'onboarding_feature_setup_toggled'>['feature'] {
-  return FEATURE_TELEMETRY_IDS[id]
 }
 
 // Why: Linear ticket setup is a recommended add-on, not onboarding progress.

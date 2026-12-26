@@ -22,6 +22,7 @@ import type {
   WindowBoundsRect,
   WindowDropPoint
 } from '../window-ownership/window-ownership-contracts'
+import { isPlainRecord } from '../validation/plain-record'
 
 /** Main-only control invoke channel for window host callbacks into backend ownership. */
 export const BACKEND_WINDOW_HOST_CORE_CHANNEL = 'windowHost:core' as const
@@ -39,31 +40,30 @@ type OpenReq = {
 const s = () => z.string().min(1)
 const u = () => z.number().int().nonnegative()
 const nn = () => z.number().nonnegative()
-const rec = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v)
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 const strs = (v: unknown): boolean => Array.isArray(v) && v.every(str)
 const snap = (v: unknown): v is WindowOwnershipSnapshot =>
-  rec(v) && Array.isArray(v.claims) && rec(v.ownerByWorkspace)
+  isPlainRecord(v) && Array.isArray(v.claims) && isPlainRecord(v.ownerByWorkspace)
 const rect = (v: unknown): v is WindowBoundsRect =>
-  rec(v) && [v.x, v.y, v.width, v.height].every(Number.isFinite)
+  isPlainRecord(v) && [v.x, v.y, v.width, v.height].every(Number.isFinite)
 const isOpen = (v: unknown): v is OpenReq =>
-  rec(v) &&
+  isPlainRecord(v) &&
   ['project', 'bot', 'workspace', 'tab'].includes(String(v.kind)) &&
   str(v.windowKey) &&
   parseWindowClaim(v.primaryClaim) !== null
 const isRel = (v: unknown): v is OwnershipReleaseRequest =>
-  rec(v) && str(v.transferId) && strs(v.workspaces)
+  isPlainRecord(v) && str(v.transferId) && strs(v.workspaces)
 const isMoved = (v: unknown): v is OwnershipMovedNotice =>
-  rec(v) && str(v.fromWindowKey) && str(v.toWindowKey) && strs(v.workspaces)
+  isPlainRecord(v) && str(v.fromWindowKey) && str(v.toWindowKey) && strs(v.workspaces)
 const isFail = (v: unknown): v is OwnershipMoveFailedNotice =>
-  rec(v) &&
+  isPlainRecord(v) &&
   typeof v.targetWindowKey === 'string' &&
   typeof v.reason === 'string' &&
   strs(v.workspaces)
 const isPay = (v: unknown): v is WindowOwnershipPayload => decodeWindowOwnershipPayload(v) !== null
 const isSegs = (v: unknown): v is HeldPtyInputSegment[] =>
-  Array.isArray(v) && v.every((x) => rec(x) && str(x.data) && isTerminalInputKind(x.inputKind))
+  Array.isArray(v) &&
+  v.every((x) => isPlainRecord(x) && str(x.data) && isTerminalInputKind(x.inputKind))
 const cz = <T>(fn: (v: unknown) => v is T) => z.custom<T>(fn)
 
 const rowZ = () =>

@@ -11,7 +11,7 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-r
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
-import { warmTerminalPaneAccounts } from '../../terminal/identity/terminal-pane-account-registry'
+import { warmTerminalPaneAccounts } from '../../../pty/pane/terminal-pane-account-registry'
 import { detectCodexTerminalUsageLimit } from '../../terminal/recovery/terminal-usage-limit-detect'
 import { readCodexThreadGoalStatusFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 import type {
@@ -131,7 +131,8 @@ export function createCodexAutomaticTerminalAdapter(
         return persisted.accountId
       }
       if (persisted?.hasRecord) {
-        return undefined
+        // CODEX_HOME is fixed when the terminal starts, so /new keeps its account.
+        return persisted.sameTerminal?.accountId
       }
       const record = rt.codexPaneAccount(pane.pty.ptyId)
       return record?.selectionKey === 'host' ? record.accountId : undefined

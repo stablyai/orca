@@ -3,6 +3,7 @@
  * build's refused undo left off turn back on.
  */
 import { openWslHostAutomationApi, type WslHostAutomationApi } from './wsl-host-automation-enable'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** A disable that refused partway and could not turn back on `leftOff`, which stay off. */
 export class WslHostAutomationsLeftOffError extends Error {
@@ -38,9 +39,9 @@ export async function disableWslHostAutomations(
       turnedOff.push(id)
     }
   } catch (error) {
-    // A refused undo leaves the host as it found it (X1), as far as the host lets it.
+    // A refused undo leaves the host as it found it, as far as the host lets it.
     const leftOff = await turnOnEach(request, turnedOff)
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw leftOff.length > 0 ? new WslHostAutomationsLeftOffError(message, leftOff) : error
   }
   return turnedOff

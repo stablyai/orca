@@ -1,5 +1,5 @@
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
+import type { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import type {
   AntigravityAccountSelectResult,
   AntigravityAccountTarget

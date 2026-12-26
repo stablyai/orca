@@ -7,6 +7,11 @@ import { escapeMarkdownAlt, unresolvedMediaPlaceholder } from '../adf-markdown'
 import { escapeMarkdownLinkDestination } from '../adf-media-destination'
 import { loadAttachmentDataUrlWithCache } from './image-cache'
 import {
+  groupJiraAttachmentsByFilename,
+  normalizeJiraAttachmentFilename,
+  pickFromSameNameGroup
+} from './normalize-filename'
+import {
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
   MAX_TOTAL_IMAGE_BYTES,
@@ -176,14 +181,8 @@ export function createMediaMarkdownResolver(
   stats?: MediaResolutionStats
 ): JiraAdfMediaResolver {
   const byId = new Map(images.map((image) => [image.id, image]))
-  const byFilename = new Map<string, JiraImageAttachment[]>()
+  const byFilename = groupJiraAttachmentsByFilename(images)
   const resolvedByMediaId = new Map<string, string>()
-  for (const image of images) {
-    const key = image.filename.toLowerCase()
-    const list = byFilename.get(key) ?? []
-    list.push(image)
-    byFilename.set(key, list)
-  }
 
   // Prefer document-order attachment IDs from rendered HTML, then remaining images.
   const queue: JiraImageAttachment[] = []
@@ -216,6 +215,13 @@ export function createMediaMarkdownResolver(
   }
 
   return (attrs: JiraAdfMediaAttrs): string | null => {
+    if (attrs.href) {
+      const image = byId.get(attrs.id ?? '')
+      if (image && stats) {
+        stats.attachmentResolvedCount += 1
+      }
+      return image ? `![${escapeMarkdownAlt(image.filename)}](${image.dataUrl})` : null
+    }
     if (attrs.id) {
       const cached = resolvedByMediaId.get(attrs.id)
       if (cached) {
@@ -242,9 +248,12 @@ export function createMediaMarkdownResolver(
     let resolved: string | null = null
     // ADF media UUIDs are not attachment IDs; pair by filename or document order.
     if (attrs.alt?.trim()) {
-      const matches = byFilename.get(attrs.alt.trim().toLowerCase())
+      const matches = byFilename.get(normalizeJiraAttachmentFilename(attrs.alt))
       if (matches && matches.length > 0) {
-        const stillQueued = matches.find((image) => queue.some((entry) => entry.id === image.id))
+        const stillQueued = pickFromSameNameGroup(
+          matches.filter((image) => queue.some((entry) => entry.id === image.id)),
+          attrs.alt
+        )
         if (stillQueued) {
           resolved = take(stillQueued)
         }

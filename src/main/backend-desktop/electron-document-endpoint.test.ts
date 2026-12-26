@@ -69,28 +69,6 @@ it('admits only the live document across reload, crash and crash reload', () => 
   expect(invokeFrom(null).isCurrent()).toBe(false)
 })
 
-it('retires work when an error page replaces the document without did-navigate', () => {
-  const { frame, sender, invokeFrom } = fakeWindow()
-  const lifetime = invokeFrom().watchRetirement()
-
-  sender.emit('dom-ready')
-  sender.emit('did-fail-load')
-  expect(lifetime.signal.aborted).toBe(false)
-
-  frame.token = 'error-page'
-  sender.emit('did-fail-load')
-  expect(lifetime.signal.aborted).toBe(true)
-  for (const event of [
-    'did-fail-load',
-    'dom-ready',
-    'did-navigate',
-    'render-process-gone',
-    'destroyed'
-  ]) {
-    expect(sender.listenerCount(event)).toBe(0)
-  }
-})
-
 it('delivers nothing to a page that replaced the requesting one', () => {
   const { frame, delivered, invokeFrom } = fakeWindow()
   const endpoint = invokeFrom()

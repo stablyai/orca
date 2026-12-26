@@ -3,7 +3,27 @@ import { MUSE_ACP_DIALECT } from '../acp/acp-dialects/muse-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import {
+  resumeInvocationFromOptions,
+  titleSearchResumeAsTargetless,
+  type StructuredAgentResumeInvocation
+} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { deliverMuseBotInstructions } from './muse-bot-instructions'
+
+// `muse resume` accepts a UUID or session name; `muse exec --session-id` resumes headlessly.
+function parseMuseResumeArgs(args: readonly string[]): StructuredAgentResumeInvocation | null {
+  if (args[0] === 'resume') {
+    const candidate = args[1] && !args[1].startsWith('-') ? args[1] : null
+    return titleSearchResumeAsTargetless({ target: candidate })
+  }
+  if (args[0] === 'exec') {
+    return resumeInvocationFromOptions(args.slice(1), {
+      targetless: [],
+      markers: ['--session-id']
+    })
+  }
+  return null
+}
 
 export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'muse',
@@ -36,7 +56,6 @@ export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
   sessionHistory: {
     rowAgents: ['muse'],
     rowSessionId: (link) => link.handle.nativeId,
-    parseResumeArgs: (args) =>
-      args[0] === 'resume' ? { target: args[1] && !args[1].startsWith('-') ? args[1] : null } : null
+    parseResumeArgs: parseMuseResumeArgs
   }
 }

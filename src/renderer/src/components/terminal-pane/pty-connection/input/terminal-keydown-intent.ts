@@ -4,7 +4,19 @@ import {
 } from '../../input/keyboard/agent-interrupt-key-event'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
-export function installTerminalKeydownIntent(session: ConnectPanePtySession): void {
+export type TerminalKeydownIntent = {
+  onTerminalKeyDown: (event: KeyboardEvent) => void
+  terminalKeyTarget: HTMLElement
+  terminalKeyTargetSupportsEvents: boolean
+}
+
+type TerminalKeydownIntentSession = TerminalKeydownIntent &
+  Pick<
+    ConnectPanePtySession,
+    'setPendingTerminalInputIntent' | 'pane' | 'sampleVisiblePaneForegroundAgent'
+  >
+
+export function installTerminalKeydownIntent(session: TerminalKeydownIntentSession): void {
   session.onTerminalKeyDown = (event: KeyboardEvent): void => {
     if (isPlainEscapeKeyEvent(event)) {
       session.setPendingTerminalInputIntent('plain-escape')

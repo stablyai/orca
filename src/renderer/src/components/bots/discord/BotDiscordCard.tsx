@@ -1,6 +1,6 @@
 import React from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   useBotSettingsAccounts,
   useBotSettingsComputers
@@ -20,15 +20,15 @@ import {
   BOT_DISCORD_GUILD_IN_USE,
   discordGuildDefaultBot
 } from '../../../../../shared/connector-bot-discord-contract'
-import { connectorAddAccessLabel } from '../bot-connectors'
-import { BotConnectorRow } from '../BotConnectorRow'
-import { BotConnectorSection } from '../bot-connector-people'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import { BotHowToAsk } from '../BotHowToAsk'
-import { botErrorMessage } from '../bot-presentation'
-import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
-import { useConnectorSetup } from '../ConnectorSetupDialogs'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { connectorAddAccessLabel } from '../connectors/bot-connectors'
+import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { BotHowToAsk } from '../connectors/BotHowToAsk'
+import { botErrorMessage } from '../core/bot-presentation'
+import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
+import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botDiscordErrorMessage, discordHowToAsk } from './bot-discord-copy'
 import { DISCORD } from './BotDiscordSetupFlow'
 import { useOwnedDiscordSetup } from './DiscordSetupMount'

@@ -12,7 +12,7 @@ import {
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
 import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
 import { fileExplorerIndent } from '../tree/file-explorer-indent'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerRowDrag } from '../mutations/useFileExplorerRowDrag'
 import { useTranslate } from '@/i18n/use-translate'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
@@ -45,7 +45,6 @@ export type FileExplorerRowProps = {
     paths: readonly string[]
   ) => Omit<WorkspaceFileDragSource, 'workspaceId'> | null
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
-  canOpenInOrcaBrowser: boolean
   canCollapseFolderSubtree: boolean
   targetDir: string
   targetDepth: number
@@ -92,7 +91,6 @@ export function FileExplorerRow({
   sourceWorkspaceId,
   resolveDragSourceOwner,
   runtimeDownloadContext,
-  canOpenInOrcaBrowser,
   canCollapseFolderSubtree,
   targetDir,
   targetDepth,
@@ -312,7 +310,6 @@ export function FileExplorerRow({
           deleteShortcutLabel={deleteShortcutLabel}
           connectionId={connectionId}
           runtimeDownloadContext={runtimeDownloadContext}
-          canOpenInOrcaBrowser={canOpenInOrcaBrowser}
           canCollapseFolderSubtree={canCollapseFolderSubtree}
           targetDir={targetDir}
           targetDepth={targetDepth}

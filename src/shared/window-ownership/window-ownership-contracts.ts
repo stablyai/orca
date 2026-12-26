@@ -19,11 +19,8 @@ export {
   type OwnershipAgentLaunchPayload,
   type OwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult,
-  type OwnershipAgentLaunchRoute,
-  type OwnershipSessionForkLaunchPayload,
   type OwnershipWorkItemDirectLaunchPayload,
   type OwnershipWorktreeCreationComposerDraft,
-  type OwnershipWorktreeCreationComposerDraftImage,
   type OwnershipWorktreeCreationLaunchPayload,
   type OwnershipWorktreeCreationPreparePayload,
   type OwnershipWorktreeCreationQueuedChatMessage
@@ -57,7 +54,7 @@ export type TabClaimItem = {
   readonly tabId: string
 }
 
-/** Tabs of one workspace moved into an existing window of that workspace (S9). */
+/** Tabs of one workspace moved into an existing window of that workspace. */
 export type TabsMoveRequest = {
   readonly hostId: ExecutionHostId
   readonly workspaceKey: string

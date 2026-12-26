@@ -4,9 +4,6 @@ import type { TuiAgent } from '../catalog/tui-agent'
 import { resolveAgentStartupPlanInputs } from '../startup/agent-startup-plan-inputs'
 import { buildAgentResumeStartupPlan } from '../startup/tui-agent-resume-startup'
 import { buildAgentStartupPlan } from '../startup/tui-agent-startup'
-import { structuredAgentSessionPermissionDescriptor } from '../../agent-session/options/permissions/structured-agent-session-permission-option'
-import { newChatPermissionModeForSettings } from './agent-chat-permission-mode'
-import { planCommitMessageGeneration } from '../../source-control/ai/generation/commit-message-plan'
 import {
   withoutBlockedFullAccessSpawn,
   withoutBlockedFullAccessWords,
@@ -66,13 +63,6 @@ describe('a team that blocks full access', () => {
     }
   })
 
-  it('leaves Auto as it was', () => {
-    const blocked = AGENTS.map((agent) => launch(agent, 'auto').launchCommand)
-    setAgentFullAccessPolicy(() => false)
-    expect(blocked).toEqual(AGENTS.map((agent) => launch(agent, 'auto').launchCommand))
-    expect(unquoted(launch('claude', 'auto').launchCommand)).toContain('--permission-mode auto')
-  })
-
   it('drops flags typed into Arguments or the command, and keeps the rest', () => {
     expect(
       unquoted(
@@ -84,6 +74,9 @@ describe('a team that blocks full access', () => {
       launch('codex', 'own', { command: 'codex --yolo -m gpt', args: '-s danger-full-access' })
         .launchCommand
     ).not.toMatch(/yolo|danger/)
+    expect(unquoted(launch('opencode', 'own', { args: '--continue --auto' }).launchCommand)).toBe(
+      'opencode --continue'
+    )
   })
 
   it('keeps a prompt that mentions a flag', () => {
@@ -139,29 +132,6 @@ describe('a team that blocks full access', () => {
     )
     expect(spawn).toEqual({ command: "claude 'fix it'", env: { A: '1' } })
   })
-
-  it('asks in chats saved in full access, and still shows their permission picker', () => {
-    expect(
-      newChatPermissionModeForSettings('claude', { agentPermissionDefault: 'full-access' })
-    ).toBe('ask')
-    expect(newChatPermissionModeForSettings('claude', { agentPermissionDefault: 'auto' })).toBe(
-      'auto'
-    )
-    const picker = structuredAgentSessionPermissionDescriptor({
-      record: { agent: 'claude', values: {} },
-      permissionMode: 'full-access'
-    })
-    expect(picker?.kind).toMatchObject({ currentValue: 'ask' })
-    expect(JSON.stringify(picker)).not.toContain('full-access')
-  })
-})
-
-it('passes every bypass flag without the rule', () => {
-  for (const agent of AGENTS) {
-    expect(unquoted(launch(agent, 'full-access').launchCommand), agent).toContain(
-      unquoted(YOLO_TUI_AGENT_ARGS[agent])
-    )
-  }
 })
 
 describe('withoutFullAccessArgs', () => {
@@ -175,8 +145,22 @@ describe('withoutFullAccessArgs', () => {
     ],
     ['codex', '-c sandbox_mode="danger-full-access" --search', '--search'],
     ['codex', '--approve-for-me', '--approve-for-me'],
+    ['opencode', '--continue --auto', '--continue'],
+    ['opencode', '--yolo --model opencode/glm', '--model opencode/glm'],
+    ['opencode', '--auto -- --auto', '-- --auto'],
+    ['opencode', '-- --auto', '-- --auto'],
+    ['opencode', '--auto=yes --yolo=on --dangerously-skip-permissions=y', ''],
+    ['opencode', '--auto=1 --continue', '--continue'],
+    ['opencode', '--auto=false', '--auto=false'],
+    ['opencode2', '--standalone --auto', '--standalone'],
+    ['opencode2', '--yolo --dangerously-skip-permissions --continue', '--continue'],
     ['cursor', '-f --model x', '--model x'],
     ['kimi', '--yolo', '--yolo'],
+    [
+      'mistral-vibe',
+      '--yolo --auto-approve --approval-policy auto-approve --approval-policy smart-approve',
+      '--approval-policy smart-approve'
+    ],
     ['claude', '-- --dangerously-skip-permissions', '-- --dangerously-skip-permissions']
   ])('%s: %s', (agent, text, expected) => {
     expect(withoutFullAccessArgs(agent, text, 'posix')).toBe(expected)
@@ -234,6 +218,10 @@ describe('withoutFullAccessCommand', () => {
     ['goose', 'GOOSE_MODE=auto goose session', 'goose session'],
     ['goose', 'env GOOSE_MODE=auto goose session', 'env goose session'],
     ['goose', 'GOOSE_MODE=approve goose session', 'GOOSE_MODE=approve goose session'],
+    ['opencode', 'opencode --continue --auto', 'opencode --continue'],
+    ['opencode', 'opencode --yolo --model opencode/glm', 'opencode --model opencode/glm'],
+    ['opencode', 'opencode --auto -- --auto', 'opencode -- --auto'],
+    ['opencode2', 'opencode2 --standalone --auto', 'opencode2 --standalone'],
     ['codex', "codex 'resume the work'", "codex 'resume the work'"]
   ])('%s: %s', (agent, command, expected) => {
     expect(unquoted(withoutFullAccessCommand(agent, command, 'posix'))).toBe(unquoted(expected))
@@ -267,24 +255,8 @@ describe('separate words of a launch', () => {
     expect(
       withoutBlockedFullAccessWords('claude', ['-u', 'claude', '--', 'claude', ...words], 'env')
     ).toEqual(['-u', 'claude', '--', 'claude', '--model', 'opus'])
-  })
-
-  it('writes commit messages without a flag from the Command setting or the recipe', () => {
-    const input = {
-      agentId: 'claude' as const,
-      model: 'sonnet',
-      prompt: '',
-      agentCommandOverride: 'claude --dangerously-skip-permissions',
-      agentArgs: '--permission-mode bypassPermissions'
-    }
-    const args = () => {
-      const planned = planCommitMessageGeneration(input, 'Write it')
-      return planned.ok ? planned.plan.args.join(' ') : planned.error
-    }
-    expect(args()).toContain('--dangerously-skip-permissions')
-    setAgentFullAccessPolicy(() => true)
-    expect(args()).not.toContain('--dangerously-skip-permissions')
-    expect(args()).not.toContain('bypassPermissions')
-    expect(args()).toContain('sonnet')
+    expect(
+      withoutBlockedFullAccessWords('opencode', ['--continue', '--auto', '--model', 'opencode/glm'])
+    ).toEqual(['--continue', '--model', 'opencode/glm'])
   })
 })

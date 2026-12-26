@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../validation/plain-record'
+
 export const CHAT_UI_LAUNCH_TIP_MEMBERSHIPS = ['eligible', 'excluded'] as const
 export type ChatUiLaunchTipMembership = (typeof CHAT_UI_LAUNCH_TIP_MEMBERSHIPS)[number]
 
@@ -40,7 +42,7 @@ export function chatUiLaunchTipVariant(
 }
 
 export function parseChatUiLaunchTipAudience(value: unknown): ChatUiLaunchTipAudience | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const membership = CHAT_UI_LAUNCH_TIP_MEMBERSHIPS.find((entry) => entry === value.membership)
@@ -49,8 +51,4 @@ export function parseChatUiLaunchTipAudience(value: unknown): ChatUiLaunchTipAud
     return null
   }
   return { version: 1, membership, basis }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

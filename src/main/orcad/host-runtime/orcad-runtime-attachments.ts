@@ -1,4 +1,4 @@
-import { loadStoredBotGroups } from '../../bots/bot-group-runtime-registry'
+import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -46,9 +46,6 @@ export async function attachOrcadRuntimeServices(args: {
   const { firstWorkRenameDeps } =
     await import('../../agent-hooks/first-work/first-work-rename-runtime')
   registerCleanup(installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime)))
-  const { installAgentTurnWorktreeActivity } =
-    await import('../../agent-hooks/runtime/agent-turn-worktree-activity')
-  registerCleanup(installAgentTurnWorktreeActivity())
 
   args.attachAccounts()
   // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).
@@ -128,7 +125,7 @@ export async function repairOrcadDuplicatePtyPanes(
   const { repairDuplicatePtyPanesOnStart } =
     await import('../../runtime/terminal/identity/moved-pane-owner-rekey')
   // Wait behind earlier writes and persist repair before reconciliation/RPC admission.
-  await repairDuplicatePtyPanesOnStart(store, runtime)
+  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
 }
 
 /** First RPC clients must see a fully published graph. */
@@ -140,9 +137,11 @@ export async function publishOrcadRuntimeGraph(
     await import('../../runtime/session-graph/headless-runtime-graph')
   publishHeadlessRuntimeGraph(runtime, options)
   // Only the runtime can identify running shells and install deferred migrated history.
-  void runtime.installPendingOrcadMigrationShellHistory().catch((error: unknown) => {
-    console.error('[orcad-migration] installing pending shell history failed:', error)
-  })
+  void runtime.parts.hostMoves.orcadMigration
+    .installPendingShellHistory()
+    .catch((error: unknown) => {
+      console.error('[orcad-migration] installing pending shell history failed:', error)
+    })
 }
 
 export async function startOrcadManagedRuntimeReleases(runtime: OrcaRuntimeService): Promise<void> {

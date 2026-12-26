@@ -1,9 +1,10 @@
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_PARTITION } from '../../../../../shared/browser/browser-session-partition'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { ownedEditorFileId } from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { holdsUnsavedText } from '../../../../../shared/workspace-session/repeated-editor-files'
+import { isHostBoundOpenFile } from '../worktrees/orcad-source-draft-rename'
 import { isOrcadSourceTabHost } from './orcad-source-workspace-session-eligibility'
 import {
   orcadMigrationOwnerMatchesScope,
@@ -217,12 +218,15 @@ function hiddenHostBoundFiles(
       (session.unifiedTabs?.[ownerKey] ?? []).flatMap((tab) => [tab.id, tab.entityId])
     )
     for (const file of files) {
-      const hostBound = file.externalSshTargetId !== undefined || Boolean(file.runtimeEnvironmentId)
       const visible =
         shown.has(file.filePath) ||
         shown.has(ownedEditorFileId(file.filePath, ownerKey, file.runtimeEnvironmentId))
-      const clean = file.dirtyDraftContent === undefined
-      if (hostBound && (clean || (leaveBehind && leaveDrafts)) && (leaveBehind || !visible)) {
+      const clean = !holdsUnsavedText(file)
+      if (
+        isHostBoundOpenFile(file) &&
+        (clean || (leaveBehind && leaveDrafts)) &&
+        (leaveBehind || !visible)
+      ) {
         hidden.set(ownerKey, (hidden.get(ownerKey) ?? new Set()).add(file.filePath))
       }
     }

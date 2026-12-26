@@ -49,6 +49,5 @@ const telegram = createConnectorHostState<BotTelegramView>({
 
 export const readBotTelegram = telegram.read
 export const refreshBotTelegram = telegram.refresh
-export const subscribeBotTelegram = telegram.subscribe
 /** The host's Telegram bots, read when shown and again when one's connection changes. */
 export const useBotTelegram = telegram.useView

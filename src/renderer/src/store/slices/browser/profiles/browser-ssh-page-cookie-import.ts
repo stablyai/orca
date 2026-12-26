@@ -3,13 +3,13 @@ import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type {
   BrowserCookieImportExecutionResult,
-  BrowserSliceGet,
   BrowserSshPageCookieImportRoute
 } from '../browser-slice-contract'
+import type { AppStoreGet } from '../../../types'
 
 /** Settings' import state stays untouched: it describes the profile's jar, which this leaves alone. */
 export async function importSshPageCookies(
-  get: BrowserSliceGet,
+  get: AppStoreGet,
   route: BrowserSshPageCookieImportRoute,
   request: () => Promise<BrowserCookieImportResult>
 ): Promise<BrowserCookieImportExecutionResult> {

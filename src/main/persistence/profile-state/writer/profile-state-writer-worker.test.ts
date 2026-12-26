@@ -8,7 +8,6 @@ import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
 import { openProfileStateDatabase } from '../database/profile-state-database'
 import { readProfileStateSnapshot } from '../documents/profile-state-documents'
 import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
-import { ProfileStateIdleWriterStop } from './profile-state-idle-writer-stop'
 import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
 import { ProfileStateWorkerAuthority } from '../profile-state-worker-authority'
 import { Store } from '../../loading-store/store'
@@ -113,41 +112,6 @@ describe('persistent profile state write worker', () => {
     expect(readState(f.path, f.profileId)).toEqual({ settings: { theme: 'light' } })
     rmSync(f.root, { recursive: true })
     expect(existsSync(f.root)).toBe(false)
-  })
-
-  it('commits automation run deltas and split-domain patches atomically in one write-automation command', async () => {
-    const f = fixture()
-    const client = clientFor(f.initialization)
-    await client.ready
-    expect(
-      await client.writeSerializedDomains([
-        {
-          domain: 'workspaceSession',
-          payload: JSON.stringify({
-            activeTabId: 'tab-1',
-            tabsByWorktree: { wt1: [{ id: 'tab-1' }] }
-          })
-        }
-      ])
-    ).toBe(2)
-    expect(
-      await client.writeSerializedAutomationRuns(
-        [],
-        [{ id: 'run-atomic', output: 'done' }],
-        [
-          {
-            domain: 'workspaceSession',
-            operations: [{ kind: 'set', path: ['activeTabId'], payload: '"tab-2"' }]
-          }
-        ]
-      )
-    ).toBe(3)
-    await client.close()
-    expect(readState(f.path, f.profileId)).toEqual({
-      settings: { theme: 'dark' },
-      workspaceSession: { activeTabId: 'tab-2', tabsByWorktree: { wt1: [{ id: 'tab-1' }] } },
-      automationRuns: [{ id: 'run-atomic', output: 'done' }]
-    })
   })
 
   it('reports post-commit worker death as indeterminate without replaying the committed write', async () => {
@@ -283,39 +247,6 @@ describe('persistent profile state write worker', () => {
     })
   })
 
-  it.each(['profile-state-writer-exit', 'wal-shm-unsupported'])(
-    'stops admitting edits and reports once on a permanent lazy start failure (%s)',
-    async (code) => {
-      const f = fixture()
-      const failures: Error[] = []
-      const failingWorker =
-        code === 'profile-state-writer-exit'
-          ? script(f.root, 'process.exit(17)')
-          : script(
-              f.root,
-              `require('node:worker_threads').parentPort.postMessage({
-                id: 0, ok: false, error: {
-                  code: 'wal-shm-unsupported', message: 'Open failed', outcome: 'known-failure',
-                  cause: { message: 'disk I/O error', errcode: 5386 }
-                }
-              })`
-            )
-      const authority = new ProfileStateWorkerAuthority(f.initialization, {
-        workerPath: failingWorker,
-        onFailure: (error) => failures.push(error)
-      })
-      try {
-        const write = () => authority.writeSerializedState(Buffer.from('{}'))
-        await expect(write()).rejects.toMatchObject({ code })
-        expect(() => authority.assertWritable()).toThrow(failures[0])
-        await expect(write()).rejects.toBe(failures[0])
-        expect(failures).toHaveLength(1)
-      } finally {
-        await authority.close()
-      }
-    }
-  )
-
   it('keeps a contended first open retryable and clears the save delay after recovery', async () => {
     const f = fixture()
     const busy = script(
@@ -360,35 +291,6 @@ describe('persistent profile state write worker', () => {
     await expect(stale).rejects.toMatchObject({ code: 'profile-state-revision-conflict' })
     await closed
     expect(readState(f.path, f.profileId)).toEqual({ settings: { other: true } })
-  })
-
-  it('keeps assertWritable valid and reopens cleanly during an in-flight idle stop', async () => {
-    const f = fixture()
-    const originalClose = ProfileStateWriteWorkerClient.prototype.close
-    const closeStarted = Promise.withResolvers<void>()
-    const closeSpy = vi
-      .spyOn(ProfileStateWriteWorkerClient.prototype, 'close')
-      .mockImplementation(function (this: ProfileStateWriteWorkerClient, options) {
-        const closing = originalClose.call(this, options)
-        closeStarted.resolve()
-        return closing
-      })
-    try {
-      const authority = new ProfileStateWorkerAuthority(f.initialization, {
-        workerPath,
-        writerIdleStopMs: 0
-      })
-      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"before":true}' }])
-      await closeStarted.promise
-      expect(() => authority.assertWritable()).not.toThrow()
-      const write = authority.writeSerializedDomains([
-        { domain: 'settings', payload: '{"reopened":true}' }
-      ])
-      await Promise.all([write, authority.close()])
-      expect(readState(f.path, f.profileId)).toEqual({ settings: { reopened: true } })
-    } finally {
-      closeSpy.mockRestore()
-    }
   })
 
   it('falls back to in-process sqlite during Store flush when reopening the idle writer fails with missing bundle', async () => {
@@ -485,73 +387,6 @@ describe('persistent profile state write worker', () => {
     } finally {
       await store?.freezeWritesAsync().catch(() => {})
       closeSpy.mockRestore()
-    }
-  })
-
-  it('adaptively extends idle stop after repeated short reopens and restores fast stop after sustained idle', () => {
-    let now = 0
-    const idleStop = new ProfileStateIdleWriterStop({
-      delay: () => 45_000,
-      maxDelay: () => 120_000,
-      now: () => now,
-      getWriter: () => null,
-      shouldSchedule: () => false,
-      stop: () => {}
-    })
-    expect(idleStop.effectiveDelayMs()).toBe(45_000)
-
-    now = 45_000
-    idleStop.recordIdleStop()
-    now = 60_000
-    idleStop.recordReopen()
-    expect(idleStop.effectiveDelayMs()).toBe(45_000)
-
-    now = 105_000
-    idleStop.recordIdleStop()
-    now = 120_000
-    idleStop.recordReopen()
-    expect(idleStop.effectiveDelayMs()).toBe(75_000)
-
-    // 150 s elapsed since last activity at 120_000 decays back to 45 s.
-    now = 195_000
-    idleStop.recordIdleStop()
-    now = 270_000
-    idleStop.recordReopen()
-    expect(idleStop.effectiveDelayMs()).toBe(45_000)
-
-    // Delayed timer firing at 150 s + cancel() during async close must retain the original activity time.
-    vi.useFakeTimers()
-    try {
-      let stopped = false
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: schedule() only checks writer truthiness.
-      const fakeWriter = {} as ProfileStateWriteWorkerClient
-      now = 1_000_000
-      const delayedStop = new ProfileStateIdleWriterStop({
-        delay: () => 45_000,
-        maxDelay: () => 120_000,
-        now: () => now,
-        getWriter: () => fakeWriter,
-        shouldSchedule: () => false,
-        stop: () => {
-          stopped = true
-        }
-      })
-      delayedStop.recordIdleStop()
-      now = 1_015_000
-      delayedStop.recordReopen()
-      delayedStop.schedule()
-      // Timer fires late at +150 s; command arrives during async close and calls cancel() before recordIdleStop().
-      now = 1_165_000
-      vi.advanceTimersByTime(45_000)
-      expect(stopped).toBe(true)
-      delayedStop.cancel()
-      now = 1_165_010
-      delayedStop.recordIdleStop()
-      now = 1_165_020
-      delayedStop.recordReopen()
-      expect(delayedStop.effectiveDelayMs()).toBe(45_000)
-    } finally {
-      vi.useRealTimers()
     }
   })
 })

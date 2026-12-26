@@ -17,7 +17,10 @@ import {
   type ReplyDrainers
 } from '../external-conversations/connector-replies-filled'
 import { queueLocalReply } from '../external-conversations/local-connector-replies'
-import { ConnectorActError, localTextOnlyRefusal } from '../runtime/rpc/methods/connector-act-error'
+import {
+  ConnectorActError,
+  localTextOnlyRefusal
+} from '../runtime/rpc/methods/connectors/connector-act-error'
 import type { LocalConnectorSource } from './admission'
 
 export type OutboundFileItem = {
@@ -110,7 +113,7 @@ function refusalFor(
     reason === 'permission'
       ? [
           'connector_refused',
-          `${s} refused ${name}: ask your owner to check the app's file permissions in ${s}.`
+          `${s} refused ${name}${refusalEnding(detail)} Ask your owner to check the app's file permissions in ${s}.`
         ]
       : reason === 'unreachable'
         ? [

@@ -18,6 +18,11 @@ function programName(path: string): string {
   return path.split(/[\\/]/).at(-1) ?? ''
 }
 
+export function isShell(path: string): boolean {
+  const program = programName(path)
+  return SHELL_PROGRAM.test(program) || POWERSHELL_PROGRAM.test(program)
+}
+
 function argvCommand(value: unknown): readonly string[] | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return null

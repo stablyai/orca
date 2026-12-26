@@ -1,0 +1,37 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import { setMainHttpClient } from '../../network/http-client'
+import { createLinearClient } from '../requests/linear-sdk'
+import { updateIssue } from './linear-issue-mutations'
+
+vi.mock('../accounts/linear-account-client', () => ({
+  isAuthError: () => false,
+  getClients: async () => [
+    {
+      workspace: { id: 'workspace-1' },
+      client: createLinearClient({ apiUrl: 'http://127.0.0.1:9/graphql', apiKey: 'lin_api_key' })
+    }
+  ]
+}))
+
+afterEach(() => setMainHttpClient(null))
+
+it('sends only the changed label, which Linear applies without replacing the others', async () => {
+  const sent: unknown[] = []
+  setMainHttpClient({
+    fetch: async (_url, init) => {
+      sent.push(JSON.parse(String(init?.body)).variables.input)
+      return Response.json({ data: { issueUpdate: { success: true } } })
+    },
+    proxySession: () => null
+  })
+
+  await updateIssue('issue-1', { labelIds: ['bug', 'ui'], addedLabelIds: ['ui'] })
+  await updateIssue('issue-1', { labelIds: ['ui'], removedLabelIds: ['bug'] })
+  await updateIssue('issue-1', { labelIds: ['ui'], addedLabelIds: [] })
+
+  expect(sent).toEqual([
+    { addedLabelIds: ['ui'] },
+    { removedLabelIds: ['bug'] },
+    { labelIds: ['ui'] }
+  ])
+})

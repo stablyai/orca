@@ -1,5 +1,7 @@
+import { createListenerSet } from '../../../shared/collections/listener-set'
+
 let version = 0
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 export function getTranslationResourceVersion(): number {
   return version
@@ -7,14 +9,7 @@ export function getTranslationResourceVersion(): number {
 
 export function advanceTranslationResourceVersion(): void {
   version += 1
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
-export function subscribeTranslationResourceVersion(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeTranslationResourceVersion = listeners.subscribe

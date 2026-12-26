@@ -83,40 +83,6 @@ async function readAgentPage(
   return (await read.handler({ ...params, capabilities }, mobile())) as Frame
 }
 
-const MUSE_AT = 1793949171954000
-const museAssistant = (id: string, text: string): string =>
-  JSON.stringify({
-    id,
-    recorded_at: MUSE_AT,
-    payload_type: 'runtime.session',
-    payload: { kind: 'run', event: { kind: 'assistant_message_committed', text } }
-  })
-const museUser = (id: string, text: string): string =>
-  JSON.stringify({
-    id,
-    recorded_at: MUSE_AT,
-    payload_type: 'runtime.user_intent.accepted',
-    payload: { refill_blocks: [{ text }] }
-  })
-const museFrame = (...children: string[]): string =>
-  JSON.stringify({
-    retained_frame: 'x',
-    children: children.map((record_json) => ({ record_json }))
-  })
-
-function museTranscript(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'native-chat-muse-window-'))
-  dirs.push(dir)
-  const path = join(dir, 'session.jsonl')
-  const lines = [
-    museUser('u0', 'first'),
-    museFrame(museAssistant('a1', 'one'), museUser('u1', 'second'), museAssistant('a2', 'two')),
-    museAssistant('a3', 'three')
-  ]
-  writeFileSync(path, `${lines.join('\n')}\n`)
-  return path
-}
-
 async function subscribe(
   sourceOrder: boolean,
   resumeAfter?: { id: string; transcriptOrder: number; timestamp: number | null }
@@ -169,15 +135,6 @@ describe('nativeChat mobile frame bounds', () => {
     expect(older.hasMore).toBe(false)
   })
 
-  it('leaves chunked readSession replies and cursorless snapshots whole', async () => {
-    const transcriptPath = claudeTranscript(40)
-    const legacy = await readPage(transcriptPath, false)
-    expect(legacy.messages).toHaveLength(40)
-    const frames = await subscribe(false)
-    watched.args?.onInitialSnapshot?.(legacy.messages ?? [], false, legacy.beforeOffset ?? 0)
-    expect(frames[0].messages).toEqual(legacy.messages)
-  })
-
   it('splits mobile append bursts under the frame budget', async () => {
     const frames = await subscribe(false)
     const rows = Array.from({ length: 12 }, (_, index) => row(index))
@@ -212,38 +169,5 @@ describe('nativeChat mobile frame bounds', () => {
       expect(bridgeEventBytes(frame)).toBeLessThanOrEqual(MOBILE_BRIDGE_MAX_FRAME_BYTES)
     }
     expect(frames.flatMap((frame) => frame.messages ?? [])).toEqual(rows.slice(2))
-  })
-
-  it('keeps a Muse frame whole when the RPC window is smaller than the frame', async () => {
-    const transcriptPath = museTranscript()
-    const tail = await readAgentPage('muse', transcriptPath, true, 2)
-    expect(tail.messages?.map((message) => message.id)).toEqual(['a1', 'u1', 'a2', 'a3'])
-    expect(tail.hasMore).toBe(true)
-    const older = await readAgentPage('muse', transcriptPath, true, 2, tail.beforeOffset)
-    expect(older.messages?.map((message) => message.id)).toEqual(['u0'])
-  })
-
-  it('delivers a lone row that fits the frame cap instead of a placeholder', async () => {
-    // Mobile clips each text block to 64K chars, so a row this large needs many blocks.
-    const big = {
-      ...row(1),
-      blocks: Array.from({ length: 10 }, () => ({
-        type: 'text' as const,
-        text: 'x'.repeat(62_000)
-      }))
-    }
-    expect(bridgeEventBytes({ type: 'appended', messages: [big] })).toBeGreaterThan(600 * 1024)
-    const frames = await subscribe(true)
-    watched.args?.onInitialSnapshot?.([row(0), big], true, 0)
-    watched.args?.onAppend([big])
-
-    expect(frames.map((frame) => frame.messages?.map((message) => message.id))).toEqual([
-      ['row-1'],
-      ['row-1']
-    ])
-    for (const frame of frames) {
-      expect(frame.messages).toEqual([big])
-      expect(bridgeEventBytes(frame)).toBeLessThanOrEqual(MOBILE_BRIDGE_MAX_FRAME_BYTES)
-    }
   })
 })

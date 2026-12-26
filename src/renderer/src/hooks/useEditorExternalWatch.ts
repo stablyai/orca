@@ -1,14 +1,15 @@
-import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
+import { useSourceControlWatchConsumers } from '@/lib/editor/external-changes/watching/source-control-watch-consumers'
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { subscribeEditorRuntimeFileWatch } from '../components/editor/external-changes/watching/editor-runtime-file-watch'
+import { subscribeEditorRuntimeFileWatch } from '@/lib/editor/external-changes/watching/editor-runtime-file-watch'
 import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getEditorExternalWatchTargetKey,
   selectEditorExternalWatchTargets,
   type EditorExternalWatchTarget
-} from '../components/editor/external-changes/watching/editor-external-watch-targets'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import {
   markWorktreeCatchUpPayload,
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
@@ -26,15 +27,15 @@ import {
   releaseWatchRoot,
   watchTargetRootKey,
   type HeldWatchRoots
-} from '../components/editor/external-changes/watching/editor-external-watch-local-roots'
-import { SymlinkedTabFolderWatches } from '../components/editor/external-changes/watching/editor-external-watch-symlink-folders'
-import { selectLocalTabFoldersKey } from '../components/editor/external-changes/watching/editor-external-watch-tab-folders-key'
-import { SymlinkedTabFiles } from '../components/editor/external-changes/watching/editor-external-watch-symlink-files'
-import { selectVisibleFileWatchTargets } from '../components/editor/external-changes/watching/editor-visible-file-watch-targets'
+} from '@/lib/editor/external-changes/watching/editor-external-watch-local-roots'
+import { SymlinkedTabFolderWatches } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-folders'
+import { selectLocalTabFoldersKey } from '@/lib/editor/external-changes/watching/editor-external-watch-tab-folders-key'
+import { SymlinkedTabFiles } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-files'
+import { selectVisibleFileWatchTargets } from '@/lib/editor/external-changes/watching/editor-visible-file-watch-targets'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { VisibleFileWatches } from '../components/editor/external-changes/watching/editor-visible-file-watches'
-import { parentDirForWatchPath } from '../components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
+import { parentDirForWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 type FsChangedHandler = (
@@ -48,7 +49,7 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
     connectionId: target.connectionId,
-    error: err instanceof Error ? err.message : String(err)
+    error: errorMessage(err)
   })
 }
 
@@ -150,7 +151,7 @@ export function useEditorExternalWatch(): void {
         (worktreePath, error) =>
           console.warn('[filesystem-watch] failed to rewatch worktree after backend restart', {
             worktreePath,
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           }),
         (worktreePath, status) => {
           symlinkedFolders.noteSettled(worktreePath, heldWatchRoots)

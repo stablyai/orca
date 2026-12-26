@@ -46,6 +46,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.consentGet',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliConsentGetParams,
     handler: (_params, context) =>
       readAgentCliConsent(consentOwner(context)).then(async (consent) => {
@@ -63,6 +64,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.consentSet',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliConsentSetParams,
     handler: async ({ mode, expectedRevision }, context) => {
       const owner = consentOwner(context)
@@ -79,6 +81,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.autoPlan',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoPlanParams,
     handler: async (_params, { runtime }) => {
       const fence = captureAgentCliPolicy()
@@ -89,6 +92,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.autoRun',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoRunParams,
     handler: async (params, { runtime }) => {
       const fence = captureAgentCliPolicy()
@@ -99,6 +103,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.autoReceipts',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, context) => {
       consentOwner(context)
@@ -109,6 +114,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.autoResult',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoResultParams,
     handler: async (params, { runtime }) =>
       (await runtime.agentCliAutoUpdate().get()).autoResult(params.requestId)
@@ -117,6 +123,8 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.check',
     permission: 'workspace',
     share: 'not-shared',
+    // Phones gate their agent CLI rows on agent-cli-update.mobile.v1. A run joins one already going.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateCheckParams,
     handler: (
       { agents, refreshModelList },
@@ -166,6 +174,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.run',
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateRunParams,
     handler: ({ agent }, { runtime }) =>
       runAgentCliUpdate(agent, runtime.requireStore().getSettings())
@@ -175,6 +184,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     name: 'agentCliUpdate.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, ctx, emit) => {
       let dispose = (): void => {}

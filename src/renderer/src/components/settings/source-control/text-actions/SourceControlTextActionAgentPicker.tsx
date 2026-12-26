@@ -26,7 +26,8 @@ import {
   getDiscoveredModels,
   getTextGenerationModels,
   readSourceControlAiModelChoiceForHost,
-  resolveThinkingLevel
+  resolveThinkingLevel,
+  withSavedPlainModel
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
@@ -120,6 +121,7 @@ const TextActionPicker = memo(
       props.remoteEnvironmentId,
       source
     )
+    const { hiddenOmpModelIds } = discovery
     const choice = props.draft.modelChoice
     const defaultAgent = props.remoteEnvironmentId
       ? props.hostDefaultTuiAgent
@@ -203,9 +205,12 @@ const TextActionPicker = memo(
         )
         const params = inherited.ok ? inherited.value.params : undefined
         const models = new Map(
-          getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id).map(
-            (model) => [model.id, model]
-          )
+          [readSourceControlAiModelChoiceForHost(choice, hostKey, agent.id), params?.model]
+            .reduce(
+              (listed, savedId) => withSavedPlainModel(listed, agent.id, savedId),
+              getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id)
+            )
+            .map((model) => [model.id, model])
         )
         const effortByModel = Object.fromEntries(
           [...models.values()].map((model) => [
@@ -249,6 +254,9 @@ const TextActionPicker = memo(
                 id: model.id,
                 label: model.label,
                 isDefault: model.id === params?.model,
+                ...(agent.id === 'omp' && hiddenOmpModelIds.has(model.id)
+                  ? { hidden: true as const }
+                  : {}),
                 efforts:
                   model.thinkingLevels?.map((level) => ({
                     value: level.id,
@@ -267,7 +275,7 @@ const TextActionPicker = memo(
           }
         ]
       })
-    }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy])
+    }, [source, repoAi, operation, scope, hostKey, choice, defaultAgent, legacy, hiddenOmpModelIds])
     const agentArgs = props.draft.agentArgs ?? ''
     const ownerKey = JSON.stringify([
       operation,

@@ -1,4 +1,39 @@
+import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+
 export type PosixHookEmptyPayloadPolicy = 'exit' | 'empty-object'
+
+/** Canonical Orca pane identity environment variable. */
+export const ORCA_PANE_ENV = 'ORCA_PANE_KEY' as const
+
+export type PaneGuardOptions = {
+  /** Also admit `ORCA_AGENT_PANE` for callers/hosts that restore the scrub-safe alias. */
+  acceptScrubSafeAlias?: boolean
+  /** Exact neutral stdout line emitted via shell builtins before exiting 0 outside Orca. */
+  fallbackStdout?: string
+}
+
+/** One-line POSIX early exit outside Orca: exits 0 before stdin reads when both canonical and alias pane vars are absent. */
+export function buildPosixPaneEarlyExitCommand(): string {
+  return `[ -n "\${${ORCA_PANE_ENV}-}\${${ORCA_SCRUB_SAFE_PANE_ENV}-}" ] || exit 0`
+}
+
+/** Windows `cmd.exe` condition checking pane identity without expanding values. */
+export function buildWindowsCmdPaneGuardCondition(
+  options: Pick<PaneGuardOptions, 'acceptScrubSafeAlias'> = {}
+): string {
+  return options.acceptScrubSafeAlias
+    ? `if not defined ${ORCA_PANE_ENV} if not defined ${ORCA_SCRUB_SAFE_PANE_ENV}`
+    : `if not defined ${ORCA_PANE_ENV}`
+}
+
+/** Windows `.cmd` early exit outside Orca, placed before endpoint load or stdin reads. */
+export function buildWindowsCmdPaneEarlyExitLine(options: PaneGuardOptions = {}): string {
+  const check = buildWindowsCmdPaneGuardCondition(options)
+  if (options.fallbackStdout === undefined) {
+    return `${check} exit /b 0`
+  }
+  return `${check} (echo ${options.fallbackStdout}& exit /b 0)`
+}
 
 // Use the default PATH to drain stdin on stripped-PATH/NixOS hosts and avoid repo-local cat.
 export const POSIX_HOOK_STDIN_READER = '{ command -p cat 2>/dev/null || cat; }'
@@ -112,14 +147,16 @@ export const POSIX_HOOK_BOUNDED_STDIN: PosixHookStdinReader = {
   prelude: []
 }
 
-// POSIX hooks must drain stdin before any no-op exit to prevent agent-side broken pipes.
+// Exit immediately outside Orca before any reader prelude or stdin read; in-pane callers still capture stdin.
 export function buildPosixHookPayloadCapture(
   emptyPayloadPolicy: PosixHookEmptyPayloadPolicy = 'exit',
-  stdinReader: PosixHookStdinReader = { reader: POSIX_HOOK_STDIN_READER, prelude: [] }
+  stdinReader: PosixHookStdinReader = { reader: POSIX_HOOK_STDIN_READER, prelude: [] },
+  options: { guardPane?: boolean } = {}
 ): string[] {
   const emptyPayloadLines =
     emptyPayloadPolicy === 'empty-object' ? ["  payload='{}'"] : ['  exit 0']
   return [
+    ...(options.guardPane === false ? [] : [buildPosixPaneEarlyExitCommand()]),
     ...stdinReader.prelude,
     `payload=$(${stdinReader.reader})`,
     'if [ -z "$payload" ]; then',
@@ -155,9 +192,6 @@ export function buildPosixHookSpoolLines(
     ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
     : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
       '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac'
-  // Each PreLLMCall repeats the conversation, so spooling it would fill the cap before Muse's Stop.
-  const skipMuseModelCallLine =
-    '  case "$payload" in *\'"hook_event_name":"PreLLMCall"\'*) return 0 ;; esac'
   // Keep 1 MiB of the 5 MiB per-pane spool reserved for non-tool events such as Stop.
   const claudeToolCapLine = eventNameVar
     ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) [ $((spool_size + \${#payload})) -lt 4194304 ] || return 0 ;; esac`
@@ -165,7 +199,6 @@ export function buildPosixHookSpoolLines(
   return [
     'spool_hook_event() {',
     ...(spoolClaudeToolEvents ? [] : [skipToolEventLine]),
-    ...(source === 'muse' ? [skipMuseModelCallLine] : []),
     '  [ -n "${ORCA_AGENT_HOOK_ENDPOINT:-}" ] || return 0',
     // Stale endpoint variables outside Orca must not accumulate unattributed spool records.
     '  [ -n "${ORCA_PANE_KEY:-}" ] || return 0',
@@ -204,13 +237,15 @@ export const WINDOWS_HOOK_STDIN_DRAIN_COMMAND = `${WINDOWS_HOOK_STDIN_READER} >n
 export const WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND =
   'set "ORCA_AGENT_HOOK_CURL_CONFIG="\r\nif defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%%ORCA_AGENT_HOOK_ENDPOINT%%" 2>nul'
 
-const WINDOWS_HOOK_ENVIRONMENT_VARS = [
-  'ORCA_AGENT_HOOK_PORT',
-  'ORCA_AGENT_HOOK_TOKEN',
-  'ORCA_PANE_KEY'
-] as const
+const WINDOWS_HOOK_COORDINATE_VARS = ['ORCA_AGENT_HOOK_PORT', 'ORCA_AGENT_HOOK_TOKEN'] as const
+const WINDOWS_HOOK_ENVIRONMENT_VARS = [...WINDOWS_HOOK_COORDINATE_VARS, ORCA_PANE_ENV] as const
 
-// Windows callers may leave stdin open outside Orca: guard first; POSIX must capture first to avoid EPIPE.
+/** Check listener coordinates after pane admission and endpoint refresh. */
+export function buildWindowsHookCoordinateGuardLines(): string[] {
+  return WINDOWS_HOOK_COORDINATE_VARS.map((name) => `if "%${name}%"=="" exit /b 0`)
+}
+
+// Combined guard kept for callers whose pane admission is not yet split before endpoint refresh.
 export function buildWindowsHookEnvironmentGuardLines(): string[] {
   return WINDOWS_HOOK_ENVIRONMENT_VARS.map((name) => `if "%${name}%"=="" exit /b 0`)
 }

@@ -24,7 +24,11 @@ export function logProviderChildExit(
     generation: child.generation,
     // A close Orca made after its own failure still reads as unexpected to the turn.
     endedBy:
-      end.expected || close || end.exit.closedByOrca || end.failure?.kind === 'hostFault'
+      end.expected ||
+      close ||
+      end.exit.closedByOrca ||
+      end.failure?.kind === 'hostFault' ||
+      end.failure?.kind === 'hostDiskFull'
         ? 'orca'
         : 'agent',
     // The reason can carry the agent's stderr tail; the console line is not redacted downstream.

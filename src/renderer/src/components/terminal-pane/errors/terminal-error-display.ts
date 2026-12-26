@@ -6,7 +6,7 @@ import {
   humanizeFolderWorkspacePathErrors,
   isFolderWorkspacePathError
 } from '../../../lib/workspace/paths/folder-workspace-path-status'
-import { agentLaunchErrorText } from '../launch-outcome/agent-launch-pane-notice-text'
+import { agentLaunchErrorText } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { localizeTerminalSpawnHints } from './terminal-spawn-error-display'
 import { localizeWslDistroHoldText } from '../../../runtime/hosts/wsl/wsl-distro-hold-copy'
@@ -71,6 +71,13 @@ const SOURCE_RESTORE_REQUIRED = tokenPattern(
 
 // The pane's saved session is owned by another host connection, e.g. an older build's relay tab.
 const OWNER_HOST_MISMATCH = tokenPattern('terminal_pane_owner_host_mismatch')
+
+// Worded by legacy-wsl-runtime-auth-inspect-outcome.ts: WSL did not answer a login check step in time.
+const WSL_LOGIN_CHECK_TIMEOUT = /Legacy WSL auth drain \w+ failed \(timeout\)/
+
+export function isWslLoginCheckTimeout(error: string): boolean {
+  return WSL_LOGIN_CHECK_TIMEOUT.test(error)
+}
 
 export type TerminalPaneErrorCode = 'ssh-connect-failed'
 export type TerminalPaneErrorOptions = {

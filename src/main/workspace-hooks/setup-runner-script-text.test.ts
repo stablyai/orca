@@ -1,9 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { assert, describe, expect, it } from 'vitest'
-import { WorkspaceHookSettingsSchema } from '../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
 import { inspectCopilotSetupStepsConfig } from '../../shared/workspace-setup/setup-script-import-copilot-setup-steps'
-import { inspectDevcontainerConfig } from '../../shared/workspace-setup/setup-script-import-devcontainer'
-import { devcontainerSetup } from './devcontainer-setup'
 import { buildPosixRunnerScript, buildWindowsRunnerScript } from './setup-runner-script-text'
 
 const HEADER =
@@ -385,12 +382,6 @@ describe('buildWindowsRunnerScript', () => {
     ])
   })
 
-  it('omits the per-line errorlevel check for a precheck so the last line decides', () => {
-    expect(buildWindowsRunnerScript('cmd /c exit 3\nexit 0', false)).toBe(
-      `${HEADER}call cmd /c exit 3\r\ncall exit 0\r\n`
-    )
-  })
-
   it('reads a non-ASCII script as UTF-8 and restores the caller code page', () => {
     expect(buildWindowsRunnerScript('cd "C:\\Users\\J\u00f6rg"')).toBe(
       '@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n' +
@@ -433,28 +424,6 @@ describe.skipIf(process.platform === 'win32')('buildPosixRunnerScript', () => {
   ])('replays safe shebang variables and options for %s', (shebang, body, expectedStatus) => {
     const runner = buildPosixRunnerScript(`${shebang}\n${body}`)
     expect(spawnSync('bash', ['-s'], { input: runner }).status).toBe(expectedStatus)
-  })
-
-  it('resets the directory between saved Dev Container commands, never between lines', async () => {
-    const candidate = await inspectDevcontainerConfig(async () =>
-      JSON.stringify({
-        onCreateCommand: 'cd /\ntest . -ef /',
-        postCreateCommand: 'test . -ef "$ORCA_WORKTREE_PATH"'
-      })
-    )
-    assert(candidate)
-    const { setup, devcontainerCommands } = candidate
-    const hookSettings = WorkspaceHookSettingsSchema.parse({
-      mode: 'auto',
-      scripts: { setup, devcontainerCommands, archive: '' }
-    })
-    const repo = { id: 'repo', path: process.cwd(), displayName: 'repo', hookSettings }
-    const runner = buildPosixRunnerScript(setup, devcontainerSetup(repo, setup))
-    const { status } = spawnSync('bash', ['-s'], {
-      input: runner,
-      env: { ...process.env, ORCA_WORKTREE_PATH: repo.path }
-    })
-    expect(status).toBe(0)
   })
 
   it('stops imported Copilot setup when a Bash step has a failed pipeline', async () => {

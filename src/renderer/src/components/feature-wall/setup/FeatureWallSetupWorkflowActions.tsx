@@ -110,7 +110,7 @@ export function SetupScriptAction(): React.JSX.Element {
   const updateRepo = appStoreActions.updateRepo
   const repo = getSetupGuideGitRepo(repos, activeRepoId)
   const canConfigure = repo !== null
-  const [setupScript, setSetupScript] = useState('pnpm install')
+  const [setupScript, setSetupScript] = useState('')
 
   const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
   const [saving, setSaving] = useState(false)
@@ -124,7 +124,7 @@ export function SetupScriptAction(): React.JSX.Element {
       seededFromRepo.hookSettings?.scripts?.setup !== repo.hookSettings?.scripts?.setup)
   ) {
     setSeededFromRepo(repo)
-    setSetupScript(repo?.hookSettings?.scripts?.setup?.trim() || 'pnpm install')
+    setSetupScript(repo?.hookSettings?.scripts?.setup?.trim() ?? '')
   }
 
   const openLocalCommandSettings = useCallback(() => {

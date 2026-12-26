@@ -33,16 +33,6 @@ export function loadTaskPageJiraIssueTransitions(
   )
 }
 
-export function findJiraBoardSectionTransition(
-  transitions: readonly JiraTransition[],
-  section: Pick<TaskPageJiraBoardSection, 'label' | 'issues'> &
-    Partial<Pick<TaskPageJiraBoardSection, 'statusIds' | 'fromBoard'>>,
-  siteId?: string
-): JiraTransition | null {
-  const matches = findJiraBoardSectionTransitions(transitions, section, siteId)
-  return matches.length === 1 ? matches[0] : null
-}
-
 export function findJiraBoardSectionTransitions(
   transitions: readonly JiraTransition[],
   section: Pick<TaskPageJiraBoardSection, 'label' | 'issues'> &

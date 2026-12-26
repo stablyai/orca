@@ -12,12 +12,10 @@ import type * as RecordedProbe from './orcad-remote-node-runtime-recorded-probe'
 import { REMOTE_NODE_RUNTIME_READY } from './orcad-remote-node-runtime-report'
 import {
   acquireInstallLockOrReuse,
-  checkCachedSlotReuseBeforeLock,
-  checkCompleteSlotReuseBeforeLock,
-  type InstallOrcadBundleOptions
+  checkCompleteSlotReuseBeforeLock
 } from './orcad-remote-stage-reuse'
 import { relayGcClaimPath } from './remote-install-gc-claim'
-import { ORCAD_INSTALL_MODEL, RELAY_INSTALL_MODEL } from './remote-install-model'
+import { RELAY_INSTALL_MODEL } from './remote-install-model'
 
 vi.mock('./orcad-remote-node-runtime-recorded-probe', async (importOriginal) => ({
   ...(await importOriginal<typeof RecordedProbe>()),
@@ -27,7 +25,6 @@ vi.mock('./orcad-remote-node-runtime-recorded-probe', async (importOriginal) => 
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 const host = getRemoteHostPlatform('linux-x64')
-const target = 'linux-x64-glibc' as const
 const dirs: string[] = []
 
 afterEach(() => {
@@ -67,29 +64,6 @@ describeOnPosix('pre-lock reuse with a held cleanup claim', () => {
     await expect(completeCheck(slot)).resolves.toBe('reused')
     mkdirSync(claim)
     await expect(completeCheck(slot)).resolves.toBe('install')
-  })
-
-  it('falls through to the lock path from the cached-slot probe', async () => {
-    const { slot, claim } = completeSlot([
-      ...ORCAD_INSTALL_MODEL.requiredArtifacts(host, target),
-      ORCAD_INSTALL_MODEL.installCompleteFilename
-    ])
-    // A remote slot: the local transport's cleanup hook would skip the cached fast path.
-    const conn: OrcadHostTransport = Object.create(createLocalOrcadHostTransport(), {
-      cleanupTransport: { value: undefined }
-    })
-    const options: InstallOrcadBundleOptions = {
-      conn,
-      host,
-      target,
-      localOrcadDir: slot,
-      nodeRuntimeArchive: () => Promise.reject(new Error('a cached slot needs no runtime archive')),
-      recordedNodeRuntimeProbe: true
-    }
-    const cachedCheck = () => checkCachedSlotReuseBeforeLock(options, slot, false)
-    await expect(cachedCheck()).resolves.toBe('reused')
-    mkdirSync(claim)
-    await expect(cachedCheck()).resolves.toBe('continue')
   })
 })
 

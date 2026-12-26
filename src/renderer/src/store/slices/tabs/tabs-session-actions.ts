@@ -1,6 +1,6 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabsSlice } from './tabs-slice-contract'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import {
   buildValidWorktreeIdsForSessionHydration,
@@ -21,7 +21,7 @@ import {
   replaceRecordEntries
 } from '../../record-transitions/keyed-record-transitions'
 import { markPatchFullResync } from '../../workspace-layout/seam-record-fields'
-import type { AppState } from '../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import {
   heldEmptyGroupsOf,
   placeHeldEmptyGroups
@@ -154,8 +154,8 @@ function withLiveBrowserRows(
 }
 
 export function createTabsSessionActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'reconcileWorktreeTabModel' | 'hydrateTabsSession'> {
   return {
     reconcileWorktreeTabModel: (worktreeId) => {

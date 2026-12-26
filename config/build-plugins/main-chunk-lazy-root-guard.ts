@@ -4,7 +4,7 @@ import {
   ORCHESTRATION_DB_ROOT_SUFFIXES,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
-  RENDERER_RECOVERY_WATCHDOG_SUFFIX
+  RENDERER_RECOVERY_ROOT_SUFFIXES
 } from './main-chunk-classification-rules'
 import {
   normalizeModulePath,
@@ -18,8 +18,8 @@ type OutputChunk = Rollup.OutputChunk
 const ISOLATED_LAZY_CHUNKS = [
   {
     name: `${PACKED_LAZY_CHUNK_PREFIX}renderer-recovery`,
-    roots: [RENDERER_RECOVERY_WATCHDOG_SUFFIX],
-    rootsName: 'RENDERER_RECOVERY_WATCHDOG_SUFFIX',
+    roots: RENDERER_RECOVERY_ROOT_SUFFIXES,
+    rootsName: 'RENDERER_RECOVERY_ROOT_SUFFIXES',
     allowed: new Set([
       `${PACKED_LAZY_CHUNK_PREFIX}backend-ready`,
       'packed-backend-startup',
@@ -39,6 +39,12 @@ const ISOLATED_LAZY_CHUNKS = [
     roots: ORCHESTRATION_DB_ROOT_SUFFIXES,
     rootsName: 'ORCHESTRATION_DB_ROOT_SUFFIXES',
     why: 'A profile with an orchestration database loads only the database class graph.'
+  },
+  {
+    name: 'packed-backend-deferred',
+    roots: ['/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts'],
+    rootsName: 'DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES',
+    why: 'Every launch loads the relay service; in packed-backend-lazy-misc it loads most lazy domains too.'
   },
   {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-rpc`,

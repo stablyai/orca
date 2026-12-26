@@ -4,6 +4,7 @@ import { SettingsFileSettingView } from './SettingsFileSetting'
 
 const OK: SettingsFileStatus = {
   path: '/home/ada/.orca/settings.json',
+  displayPath: '~/.orca/settings.json',
   state: 'ok',
   pendingCount: 0,
   ignoredKeys: [],
@@ -35,6 +36,6 @@ export const readOnly = fixture({
 })
 
 export const unusedKeys = fixture(
-  { invalidKeys: ['terminalFontSize'], ignoredKeys: ['workspaceDir', 'agentDefaultEnv'] },
+  { invalidKeys: ['terminal.fontSize'], ignoredKeys: ['workspaceDir', 'agentDefaultEnv'] },
   420
 )

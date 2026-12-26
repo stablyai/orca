@@ -11,14 +11,14 @@ import {
   Sparkles,
   type LucideIcon
 } from 'lucide-react-native'
-import type { BotMemoryHistoryView } from '../../../../src/shared/bots/bot-memory-history'
+import type { BotMemoryHistoryView } from '../../../../src/shared/bots/soul-memory/bot-memory-history'
 import {
   botMemoryHistoryAuthor,
   botMemoryHistoryKind,
   botMemoryHistoryLine,
   botMemoryHistorySummary,
   type BotMemoryHistoryKind
-} from '../../../../src/shared/bots/bot-memory-history-copy'
+} from '../../../../src/shared/bots/soul-memory/bot-memory-history-copy'
 import {
   LIST_LEADING_INSET,
   LIST_ROW_PADDING,
@@ -33,7 +33,7 @@ import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botMemoryHistory, botMemoryUndo } from './bot-memory-operations'
 import type { MemoryActions } from './MobileBotMemory'
 

@@ -1,4 +1,3 @@
-import { isRecord } from '../../../../agent-status/child-work/agent-status-child-work-value-guards'
 import { readNodeFileWithinLimit } from '../../../../file-content/node-bounded-file-reader'
 import type { AgentHookEventPayload as HookRow } from '../../../listener-event'
 import type { HookListenerState } from '../../../listener-state'
@@ -8,6 +7,7 @@ import {
 } from '../lifecycle/claude-subagent-label'
 import type { TrackedClaudeSubagent } from '../lifecycle/claude-subagent-roster'
 import { claudeSubagentMetadataPath } from './claude-subagent-transcript-path'
+import { isPlainRecord } from '../../../../validation/plain-record'
 
 const METADATA_MAX_BYTES = 64 * 1024
 
@@ -80,7 +80,7 @@ async function readMetadata(path: string): Promise<Record<string, unknown> | und
       regularFileOnly: true
     })
     const metadata: unknown = JSON.parse(buffer.toString('utf8'))
-    return isRecord(metadata) ? metadata : undefined
+    return isPlainRecord(metadata) ? metadata : undefined
   } catch {
     return undefined
   }

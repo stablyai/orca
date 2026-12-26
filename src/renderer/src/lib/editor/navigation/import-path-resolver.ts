@@ -14,11 +14,7 @@ import { extractRequirePathAtColumn } from './require-path-specifier'
 import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
 import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
 
-export {
-  buildRelativeImportCandidates,
-  isRelativeSpecifier,
-  joinWorktreePath
-} from './import-candidate-paths'
+export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
 export type ImportSpecifierAtCursor = {
   specifier: string
@@ -271,11 +267,32 @@ export async function resolveImportTargetPath(
   packageMode: PackageSubpathMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
+  const findExisting = (relCandidates: string[]) => {
+    // Plain hover skips extensionless candidates, whose directory check costs an extra read.
+    const candidates = passive
+      ? relCandidates
+          .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
+          .slice(0, MAX_PASSIVE_PROBES)
+      : relCandidates
+    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+  }
+  const findTsconfigAliasTarget = async (targetPath: string) => {
+    const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
+    return signal?.aborted ? null : findExisting(buildTsconfigAliasCandidates(targetPath, config))
+  }
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
     if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
       relCandidates = buildRelativeImportCandidates(currentRelativePath, targetPath, family)
     } else if (family === 'ecmascript') {
+      // TypeScript tries `paths` before package imports, whose `#/` target may be unbuilt or null.
+      const isSlashSubpath = targetPath.startsWith('#/')
+      if (isSlashSubpath) {
+        const aliasTarget = await findTsconfigAliasTarget(targetPath)
+        if (aliasTarget || signal?.aborted) {
+          return aliasTarget
+        }
+      }
       if (targetPath.startsWith('#')) {
         const pkgConfig = await loadNearestPackageSubpathImports(
           worktreePath,
@@ -296,21 +313,11 @@ export async function resolveImportTargetPath(
           }
         }
       }
-      if (relCandidates.length === 0) {
-        const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-        relCandidates = buildTsconfigAliasCandidates(targetPath, config)
+      if (relCandidates.length === 0 && !isSlashSubpath) {
+        return findTsconfigAliasTarget(targetPath)
       }
     }
-    if (signal?.aborted || relCandidates.length === 0) {
-      return null
-    }
-    // Plain hover skips extensionless candidates, whose directory check costs an extra read.
-    const candidates = passive
-      ? relCandidates
-          .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
-          .slice(0, MAX_PASSIVE_PROBES)
-      : relCandidates
-    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+    return signal?.aborted ? null : findExisting(relCandidates)
   }
   return resolveLiteralThenStrippedPath(specifier, family, packageMode, resolvePath, signal)
 }

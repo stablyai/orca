@@ -9,7 +9,7 @@ import { asHangObservations } from './hang-observations'
 import type { MainToHangWatchdogWorkerMessage } from './hang-watchdog-worker-protocol'
 import { runWatchdog } from './main-thread-hang-watchdog-entry'
 
-// Perf contract guarding STA-29111 (PR 1): healthy watchdog ticks perform 0 disk writes at N=10
+// Perf contract guarding STA-29111: healthy watchdog ticks perform 0 disk writes at N=10
 // and 10N=100, multi-minute hang ticks stay bounded at <= 1 write per 30 s after the initial 60 s
 // window, failed marker writes back off across write/drain/retry paths, and 0 external probes spawn
 // before the marker write settles.

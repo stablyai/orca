@@ -56,7 +56,7 @@ type Dependencies = {
   /** Stamps blocked text the PTY's throttled scan has not yet judged. */
   flushPendingBlockedStamp(ptyId: string): void
   /** The settled screen when it proves blocked tail text was erased; null keeps the tail. */
-  readScreenClearingBlockedTail(ptyId: string): string | null
+  readScreenClearingBlockedTail(ptyId: string, tailText: string): string | null
 }
 
 export class RuntimeTerminalAgentStatusQuery {
@@ -255,7 +255,7 @@ export class RuntimeTerminalAgentStatusQuery {
     if (detectTerminalWaitBlockedReason(tailText) === null) {
       return tailText
     }
-    return this.deps.readScreenClearingBlockedTail(ptyId) ?? tailText
+    return this.deps.readScreenClearingBlockedTail(ptyId, tailText) ?? tailText
   }
 
   private async terminalHasShellForegroundProcess(handle: string, ptyId: string): Promise<boolean> {

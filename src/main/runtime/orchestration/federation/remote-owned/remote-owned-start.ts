@@ -1,5 +1,5 @@
 import { coordinatorKeepOpenByDefault } from '../../../rpc/methods/orchestration/worker/start/worker-keep-open-default'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { createHash, randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -157,6 +157,7 @@ export async function startRemoteOwnedWorker(
       : {
           spec: params.spec!,
           taskTitle: params.taskTitle,
+          displayName: params.taskDisplayName,
           deps: taskDeps,
           parentId: params.parent,
           createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
@@ -183,7 +184,11 @@ export async function startRemoteOwnedWorker(
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }
-      : { spec: task.spec, ...(task.task_title ? { taskTitle: task.task_title } : {}) }),
+      : {
+          spec: task.spec,
+          ...(task.task_title ? { taskTitle: task.task_title } : {}),
+          ...(task.display_name ? { taskDisplayName: task.display_name } : {})
+        }),
     adoptTaskId: task.id,
     ...remoteLinkage,
     ...lineage

@@ -117,10 +117,6 @@ export function canRedo(doc: MarkupDocument): boolean {
   return doc.future.length > 0
 }
 
-export function isEmptyDocument(doc: MarkupDocument): boolean {
-  return doc.shapes.length === 0
-}
-
 export type NormalizedRect = { x: number; y: number; width: number; height: number }
 
 export function normalizeRect(from: MarkupPoint, to: MarkupPoint): NormalizedRect {

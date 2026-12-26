@@ -6,7 +6,7 @@ import { PAIRED_SERVER_ASKS_METHODS } from '../../../rpc/methods/paired-server-a
 import type { RpcContext } from '../../../rpc/core'
 import type { OrchestrationWorkerServer } from '../environment-transport'
 import { settlePairedServerAsksOnRemoval } from './paired-server-ask-removal'
-import { announcePairedServers } from './paired-server-asks-loop'
+import { announcePairedServers, refreshPairedServerAsks } from './paired-server-asks-loop'
 import { pairedServerAsksFor, readServerAsksSupport } from './paired-server-asks-pull'
 
 type Deferred = { id: string; resolve: (v: unknown) => void; reject: (e: unknown) => void }
@@ -77,8 +77,16 @@ function makeRig(count: number) {
   }
   const announce = (id: string) => announcePairedServers(ctx.runtime, null, () => undefined, id)
   const remove = (id: string) => settlePairedServerAsksOnRemoval(ctx.runtime, id)
+  // What a pull loop awaits before it sends and fetches the server's mail.
+  const pull = (id: string) =>
+    refreshPairedServerAsks(
+      ctx.runtime,
+      { db: ctx.runtime.getOrchestrationDb(), forceOnce: true },
+      servers.get(id)!,
+      null
+    )
   const asks = (id: string) => pairedServerAsksFor(runtime, ctx.runtime.getOrchestrationDb(), id)
-  return { servers, inFlight, stats, list, drain, resolve, scan, announce, remove, asks }
+  return { servers, inFlight, stats, list, drain, resolve, scan, announce, pull, remove, asks }
 }
 
 describe('paired-server-asks support probe concurrency perf contracts', () => {
@@ -86,55 +94,28 @@ describe('paired-server-asks support probe concurrency perf contracts', () => {
   afterEach(() => vi.restoreAllMocks())
   afterAll(() => publishHostDescriptor('rt-local', null))
 
-  it.each([5, 50])(
-    'caps background list and announce bursts at 4, joins duplicates, covers K=%i, and recovers',
-    async (count) => {
-      const r = makeRig(count)
-      const first = await r.list()
-      expect([first.length, first.every((x) => x.supported === null)]).toEqual([count, true])
-      expect([r.stats.active, r.stats.peak, r.stats.started]).toEqual([4, 4, 4])
-      await r.list()
-      expect([r.stats.peak, r.stats.started]).toEqual([4, 4])
-      r.inFlight.shift()!.reject(new Error('transient_timeout'))
-      await flush()
-      await r.drain()
-      expect([r.stats.peak, r.stats.started]).toEqual([4, count])
-      expect((await r.list()).find((x) => x.environmentId === 'env-0')?.supported).toBeNull()
-      expect([r.stats.started, r.inFlight.length]).toEqual([count + 1, 1])
-      await r.drain()
-      expect((await r.list()).every((x) => x.supported)).toBe(true)
-      expect(r.scan('env-4')).toBe(0)
-      r.servers.set('env-0', srv('env-0', 2))
-      expect((await r.list()).find((x) => x.environmentId === 'env-0')?.supported).toBeNull()
-      await r.drain()
-      r.stats.peak = 0
-      const burst = Promise.all([...r.servers.keys()].map(r.announce))
-      await flush()
-      expect([r.stats.active, r.stats.peak]).toEqual([4, 4])
-      await r.drain()
-      await burst
-    }
-  )
-
-  it.each([5, 50])(
-    'admits explicit removal with 0 unrelated waits while K=%i are saturated and clears promote',
+  // Guards STA-32042 (from #76235): four slow servers held back a healthy server's mail.
+  it.each([6, 50])(
+    'starts a pull and an announcement at once while K=%i background reads are saturated',
     async (count) => {
       const r = makeRig(count)
       await r.list()
       expect([r.stats.active, r.stats.started]).toEqual([4, 4])
-      const tail = `env-${count - 1}`
-      const pendingTail = Promise.all([r.remove(tail), r.asks(tail)])
+      const settled: string[] = []
+      const [pulled, announced] = [`env-${count - 1}`, `env-${count - 2}`]
+      void r.pull(pulled).then(() => settled.push('pull'))
+      void r.announce(announced).then(() => settled.push('announce'))
       await flush()
-      expect([r.resolve(tail), r.stats.started]).toEqual([true, 5])
-      expect((await pendingTail)[1]?.serverInstallationId).toBe(`inst-${tail}`)
-      expect([r.inFlight.length, r.stats.started, r.scan(tail)]).toEqual([4, 5, 0])
-      r.servers.set('env-extra', srv('env-extra'))
-      const pendingExtra = r.remove('env-extra')
+      expect([r.stats.active, r.stats.started]).toEqual([6, 6])
+      expect([r.resolve('env-0'), r.stats.active]).toEqual([true, 5])
       await flush()
-      expect(r.resolve('env-extra')).toBe(true)
-      await pendingExtra
+      // The waiting reads hold no background slot, so the next background read takes env-0's.
+      expect(r.stats.started).toBe(Math.min(count, 7))
+      expect([r.resolve(pulled), r.resolve(announced)]).toEqual([true, true])
+      await flush()
+      expect(settled.sort()).toEqual(['announce', 'pull'])
       await r.drain()
-      expect(r.stats.started).toBe(count + 1)
+      expect(r.stats.started).toBe(count)
     }
   )
 })

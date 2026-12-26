@@ -1,4 +1,4 @@
-// Layout-owner build: what a main-started pane shows when main held no terminal for it to attach.
+// What a main-started pane shows when main held no terminal for it to attach.
 
 import { useAppStore } from '@/store/index'
 import {
@@ -12,24 +12,34 @@ import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifec
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
+import { takeRequestedPaneWake } from '../spawn/deferred-spawn-release'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
-import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
+import {
+  holdForNewerDaemon,
+  type NewerDaemonHoldPaneSession
+} from '../spawn/newer-daemon-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+import type { MainPaneStartSession } from '../spawn/main-pane-start-request-session'
 
 type Reattach = () => Promise<boolean>
 
 /** Sessions whose attach-miss startPane already replied ok without binding a terminal: never spin. */
-const attachMissStartPaneSettled = new WeakSet<ConnectPanePtySession>()
+const attachMissStartPaneSettled = new WeakSet<object>()
 
-function boundPtyId(session: ConnectPanePtySession): string | undefined {
+function boundPtyId(session: PaneSessionBase): string | undefined {
   return useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
     session.pane.leafId
   ]
 }
 
+export type MainPaneAttachMissSession = MainPaneStartSession &
+  MainPaneAttachMiss &
+  NewerDaemonHoldPaneSession
+
 /** Main's answer, shown as main's frames show it; none of these is an error or a recovery. */
 export function onPaneAttachMiss(
-  session: ConnectPanePtySession,
+  session: MainPaneAttachMissSession,
   miss: PaneAttachMiss,
   reattach: Reattach
 ): void {
@@ -51,11 +61,7 @@ export function onPaneAttachMiss(
       break
     case 'exited':
       // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
-      if (
-        useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-      ) {
-        showPaneTerminalEnded(session)
-      }
+      showPaneTerminalEnded(session)
       break
     case 'unstarted':
     case 'unknown': {
@@ -91,7 +97,8 @@ export function onPaneAttachMiss(
   }
 }
 
-function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): void {
+function startOnFirstView(session: MainPaneAttachMissSession, reattach: Reattach): void {
+  let requested = takeRequestedPaneWake(session)
   // A paired server's twin no window start asked about: main started nothing, so the window does.
   const today =
     paneStartOwner(session.cacheKey) === undefined
@@ -100,14 +107,28 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
             return
           }
           settlePaneStartOwner(session.cacheKey, 'window')
-          void session.startFreshSpawn()
+          if (requested) {
+            requested.resume()
+          } else {
+            void session.startFreshSpawn()
+          }
         }
       : undefined
   // A tab this window created in a workspace it was not showing starts when its pane mounts, as before.
   const createdHere = takePaneStartAtFirstConnect(session.cacheKey)
   const start = (): void => {
     session.mainPaneStartOnReveal = null
+    requested ??= takeRequestedPaneWake(session)
     const sent = startPaneThroughMain(session, {
+      requested,
+      restoring: !createdHere,
+      refused: () => {
+        if (!requested) {
+          return
+        }
+        requested = undefined
+        session.mainPaneStartOnReveal = start
+      },
       attach: () => {
         attachMissStartPaneSettled.add(session)
         if (createdHere) {
@@ -118,11 +139,7 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
       },
       exited: () => {
         attachMissStartPaneSettled.add(session)
-        if (
-          useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !== 'exited'
-        ) {
-          showPaneTerminalEnded(session)
-        }
+        showPaneTerminalEnded(session)
       },
       ...(today ? { today } : {})
     })
@@ -135,18 +152,26 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
       }
     }
   }
-  if (createdHere || session.deps.isVisibleRef.current) {
+  if (requested || createdHere || session.deps.isVisibleRef.current) {
     start()
   } else {
     session.mainPaneStartOnReveal = start
   }
 }
 
+export type MainPaneAttachMiss = {
+  mainAttachTriedPtyIds?: Set<string>
+}
+
+type ReattachOnBindingSession = PaneSessionBase &
+  MainPaneAttachMiss &
+  Pick<ConnectPanePtySession, 'waitTeardowns'>
+
 /**
  * Attach again to the terminal main binds the pane to, once per terminal: the binding may have
  * landed while this attach was in flight, and a binding already tried never loops.
  */
-function reattachOnBinding(session: ConnectPanePtySession, reattach: Reattach): void {
+function reattachOnBinding(session: ReattachOnBindingSession, reattach: Reattach): void {
   const tried: Set<string> = (session.mainAttachTriedPtyIds ??= new Set<string>())
   const untried = (): string | undefined => {
     const ptyId = boundPtyId(session)
@@ -177,7 +202,7 @@ function reattachOnBinding(session: ConnectPanePtySession, reattach: Reattach): 
 }
 
 function startHeldPaneThroughMain(
-  session: ConnectPanePtySession,
+  session: MainPaneAttachMissSession,
   reattach: Reattach
 ): Promise<{ reopened: boolean; agentResumed: false }> {
   return new Promise((resolve) => {

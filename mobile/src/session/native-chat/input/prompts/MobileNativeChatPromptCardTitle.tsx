@@ -19,9 +19,8 @@ export type MobileNativeChatPromptCardHeader = {
 export const MobileNativeChatPromptCardHeaderContext =
   createContext<MobileNativeChatPromptCardHeader | null>(null)
 
-/** The card's glyph and title, under its asker line when a room passes one. */
+/** The card's title, under its asker line when a room passes one. */
 export function MobileNativeChatPromptCardTitle({
-  icon,
   children,
   trailing,
   flush = false,
@@ -29,7 +28,6 @@ export function MobileNativeChatPromptCardTitle({
   onCancel,
   foldDisabled = false
 }: {
-  icon?: ReactNode
   children: ReactNode
   /** Trailing action beside the title (e.g. an overflow menu button). */
   trailing?: ReactNode
@@ -48,7 +46,6 @@ export function MobileNativeChatPromptCardTitle({
     <>
       <PromptCardAskerLine flush={flush} />
       <View style={[styles.titleRow, flush && styles.titleRowFlush]}>
-        {icon !== undefined && icon !== null ? <View style={styles.titleMark}>{icon}</View> : null}
         <View style={styles.titleText}>{children}</View>
         {trailing}
         {onCancel ? (
@@ -69,7 +66,7 @@ export function MobileNativeChatPromptCardTitle({
             accessibilityRole="button"
             accessibilityLabel={t('chat.promptCard.collapse', 'Collapse')}
             accessibilityState={{ expanded: true, disabled: foldDisabled }}
-            aria-expanded={true}
+            aria-expanded
             disabled={foldDisabled}
             onPress={onFold}
             style={({ pressed }) => [

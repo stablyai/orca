@@ -7,7 +7,7 @@ import {
   readBotChangeScopeWithItems,
   type BotChangeInterest,
   type BotChangeScope
-} from '../../../shared/bots/bot-change-scope'
+} from '../../../shared/bots/core/bot-change-scope'
 
 /** Fans a host's `botsChanged` out to whichever bot views are open; `detail.hostId` names the host,
  *  `detail.scope` the bots and kinds of change it covers (absent from an older host: everything). */

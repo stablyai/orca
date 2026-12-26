@@ -124,6 +124,7 @@ function unboundCallerError(
   caller: OrchestrationCallerIdentity,
   explicit: RunRow | undefined
 ): OrchestrationError {
+  const worked = findCallerWorkerDispatches(db, caller)[0]
   if (explicit) {
     // Why: consumer_fenced, since a reader that lost this Run mid-check must stop, worker or not.
     const holder = mailboxAddressOf(runCoordinatorKey(explicit))
@@ -131,10 +132,15 @@ function unboundCallerError(
       'consumer_fenced',
       holder
         ? `This caller is not bound to Run ${explicit.id}, which is bound to ${holder}. Nothing changed.`
-        : `This caller does not coordinate Run ${explicit.id}, which has no coordinator now. Nothing changed.`
+        : `This caller does not coordinate Run ${explicit.id}, which has no coordinator now. Nothing changed.`,
+      holder || worked
+        ? undefined
+        : {
+            effectsApplied: false,
+            recoveryCommand: `orca orchestration run-use --id ${explicit.id}`
+          }
     )
   }
-  const worked = findCallerWorkerDispatches(db, caller)[0]
   return new OrchestrationError(
     'run_required',
     worked ? unboundWorkerMessage(worked) : `${COORDINATOR_RUN_REQUIRED} No effects were applied.`,
@@ -145,7 +151,7 @@ function unboundCallerError(
 // Why: task and gate mutations must share one Run-binding rule.
 export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopeParams): RunRow {
   const db = runtime.getOrchestrationDb()
-  const explicit = params.runId ? db.getRun(params.runId) : undefined
+  const explicit = params.runId ? db.runs.getRun(params.runId) : undefined
   if (params.runId && (!explicit || explicit.legacy === 1)) {
     throw new OrchestrationError('run_not_found', `Run ${params.runId} was not found.`)
   }
@@ -179,8 +185,8 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
     )
   }
   const run = explicit
-    ? db.getCoordinatedRun(caller, explicit.id)
-    : db.getCurrentRunForCoordinator(caller)
+    ? db.runs.getCoordinatedRun(caller, explicit.id)
+    : db.runs.getCurrentRunForCoordinator(caller)
   if (run) {
     return run
   }
@@ -191,7 +197,7 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
   if (workerRefusal) {
     throw workerRefusal
   }
-  const current = explicit ? db.getCurrentRunForCoordinator(caller) : undefined
+  const current = explicit ? db.runs.getCurrentRunForCoordinator(caller) : undefined
   if (!explicit || !current) {
     throw unboundCallerError(db, caller, explicit)
   }

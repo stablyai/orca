@@ -13,7 +13,7 @@ import {
 import { samePausedAccountIds } from '../../../shared/settings/paused-accounts'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { AntigravityAccountVault } from '../../antigravity/native-account-store'
+import type { AntigravityAccountVault } from '../../antigravity/accounts/native-account-store'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import {
   hasSwitchDestination,
@@ -124,18 +124,6 @@ export function restoreAutomaticSwitchStatePatch(
     }
   }
   return patch
-}
-
-export async function persistRejectedSwitchAccounts(
-  rejected: readonly { id: string; signedOutAt: number }[] | undefined,
-  markSignedOut: ((accountId: string, signedOutAt: number) => Promise<void> | void) | undefined
-): Promise<void> {
-  if (!rejected?.length || !markSignedOut) {
-    return
-  }
-  for (const entry of rejected) {
-    await markSignedOut(entry.id, entry.signedOutAt)
-  }
 }
 
 export const translateAutomaticSwitchText = (

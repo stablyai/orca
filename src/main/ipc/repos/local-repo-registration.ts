@@ -15,7 +15,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
-import { withoutWin32Namespace } from '../../runtime/repositories/win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 export async function addLocalRepoFromPath(
   store: Store,

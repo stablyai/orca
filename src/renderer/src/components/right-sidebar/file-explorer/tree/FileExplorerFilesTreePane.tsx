@@ -5,6 +5,7 @@ import { dirname } from '@/lib/path'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
+import { keepPaneFocusBackgroundPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { FileExplorerStartingWslDistro, FileExplorerTreeStatus } from './FileExplorerTreeStatus'
@@ -15,6 +16,9 @@ import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import type { useFileExplorerTreePaneState } from './use-file-explorer-tree-pane-state'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { wslBridgeOfflineRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { useFileExplorerShownReadError } from './use-file-explorer-shown-read-error'
 import type { WslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
 
@@ -58,12 +62,11 @@ export function FileExplorerFilesTreePane({
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
-  const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  const rootCache = displayRootPath ? tree.shownDirCache[displayRootPath] : undefined
   const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,
@@ -108,7 +111,12 @@ export function FileExplorerFilesTreePane({
   const isEmptyState = visibleRowCount === 0 && !inlineInput
   const isRootLoading = !rootCache || (!!displayRootPath && loadingDirPaths.has(displayRootPath))
   const isLoading = isEmptyState && isRootLoading
-  const treeError = displayRootPath ? (rootCache?.error ?? null) : rootError
+  const shownReadError = useFileExplorerShownReadError()
+  const readError = displayRootPath ? (rootCache?.error ?? null) : rootError
+  const treeError = shownReadError(readError)
+  // Retry cannot succeed while the project is offline; its workspace's strip has the way out.
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
+  const projectOffline = bridgeOffline && wslBridgeOfflineRefusal(readError) !== null
   const hasError = isEmptyState && !isLoading && treeError !== null
   const showTree = !isEmptyState
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
@@ -143,6 +151,8 @@ export function FileExplorerFilesTreePane({
         setDropTargetDir(null)
       }}
       viewportProps={{
+        // A read error's text stays selectable, so its presses are left alone.
+        ...(treeError === null ? keepPaneFocusBackgroundPressProps : {}),
         onContextMenuCapture: handleExplorerBackgroundContextMenuCapture,
         onDoubleClick: handleExplorerBackgroundDoubleClick
       }}
@@ -151,16 +161,19 @@ export function FileExplorerFilesTreePane({
         !isLoading &&
         displayRootPath &&
         !wslHostsTurnedOff &&
-        !wslHostStopped && (
+        !wslHostStopped &&
+        (showTree || !projectOffline) && (
           <div className="px-2 py-1 text-xs text-muted-foreground" role="status">
             {showTree && <p className="wrap-anywhere">{treeError}</p>}
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => void tree.refreshDir(displayRootPath, { wakeWslDistro: true })}
-            >
-              {t('fileExplorer.root.retry', 'Retry')}
-            </Button>
+            {projectOffline ? null : (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => void tree.refreshDir(displayRootPath, { wakeWslDistro: true })}
+              >
+                {t('fileExplorer.root.retry', 'Retry')}
+              </Button>
+            )}
           </div>
         )}
       {showTree && startingWslDistro && (
@@ -203,9 +216,8 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
-          dirCache={tree.dirCache}
+          dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
-          canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}

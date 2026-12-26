@@ -1,11 +1,11 @@
+import type { JiraConnectResult } from '../../../../../shared/rpc-contract/jira/jira-rpc-results'
 import {
-  type JiraConnectResult,
   jiraConnectForTarget,
   jiraDisconnectForTarget,
   jiraTestConnectionForTarget
 } from '@/runtime/jira/runtime-jira-client'
 import { jiraStatusForTarget } from '@/runtime/jira/runtime-jira-project-client'
-import type { LinearConnectResult } from '@/runtime/linear/runtime-linear-client'
+import type { LinearConnectResult } from '../../../../../shared/rpc-contract/linear/linear-rpc-results'
 import {
   linearConnectForTarget,
   linearDisconnectForTarget,
@@ -18,7 +18,7 @@ import {
 } from '@/store/slices/linear/linear-cache'
 import type { JiraConnectArgs, JiraConnectionStatus } from '../../../../../shared/jira/jira-types'
 import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import type { JiraConnectDialogHost } from './jira-connect-dialog'
 import type { LinearApiKeyDialogHost } from './linear-api-key-dialog'
 import {

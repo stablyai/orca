@@ -3,7 +3,7 @@ import type { BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
-import { logStartupMilestone } from '../../startup/diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
 import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import { isReleaseChannel } from '../../../shared/updater/release-channel'
@@ -19,6 +19,7 @@ import {
   pendingUpdaterSetupRegistration
 } from './updater-setup-registration'
 import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -198,10 +199,7 @@ export function setupHeadlessServeAutoUpdater(
         logStartupMilestone('updater-setup-done')
       })
       .catch((error: unknown) => {
-        console.warn(
-          '[serve] updater setup failed:',
-          error instanceof Error ? error.message : String(error)
-        )
+        console.warn('[serve] updater setup failed:', errorMessage(error))
       })
   })
 }

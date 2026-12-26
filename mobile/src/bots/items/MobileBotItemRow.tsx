@@ -9,9 +9,9 @@ import {
   formatBotItemNumber,
   isBotItemLive,
   type BotItem
-} from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import { botItemQuestionLine } from '../../../../src/shared/bots/bot-item-ask'
+} from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
+import { botItemQuestionLine } from '../../../../src/shared/bots/items/bot-item-ask'
 import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { ListRow } from '../../components/list/ListGroup'
 import { useTimeAgo } from '../../hooks/use-time-ago'
@@ -26,7 +26,7 @@ import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { MobileBotItemImageThumb } from './MobileBotItemImageThumb'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
-import { MobileBotAvatar } from '../MobileBotAvatar'
+import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 
 export function MobileBotItemRow({

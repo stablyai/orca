@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { ManagedRuntimeStartError } from './managed-runtime-release'
+import { errorMessage } from '../../shared/errors/error-message'
 
 const VALIDATE_TIMEOUT_MS = 60_000
 
@@ -23,7 +24,7 @@ export async function requireRuntimeAnswersVersion(
       signal
     })
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     throw new ManagedRuntimeStartError(
       message,
       { kind: 'exit', exit: { code: null, signal: null, processless: true }, stderr: '' },

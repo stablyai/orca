@@ -2,7 +2,7 @@
 // sign-in and anyone who can ask the bot can use the app, so the row has no people of its own.
 import React from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ComposioConnection } from '../../../../../shared/composio/composio-apps'
@@ -11,13 +11,17 @@ import {
   composioAppName
 } from '../../../../../shared/composio/composio-curated-apps'
 import { BotToolLogo } from '../apps/BotToolLogo'
-import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
-import { BotConnectorSection } from '../bot-connector-people'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import type { ComposioProblem } from '../bot-connector-entries'
-import { botToolErrorMessage } from '../bot-tools-client'
+import {
+  BotConnectorDetails,
+  BotConnectorRowFrame,
+  type BotConnectorFix
+} from '../connectors/BotConnectorRow'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import type { ComposioProblem } from '../connectors/bot-connector-entries'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { ComposioAppLogo } from './ComposioAppLogo'
-import { composioSlugLine } from '../../../../../shared/bots/bot-app-lines'
+import { composioSlugLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 import {
   connectComposioApp,
   disconnectComposioApp,

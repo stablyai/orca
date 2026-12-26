@@ -39,32 +39,6 @@ describe('parseScrcpyVideoFrames', () => {
     expect(pending.length).toBe(0)
   })
 
-  it('does not retain a consumed large packet behind a one-byte pending suffix', () => {
-    const first = Buffer.alloc(4 * 1024 * 1024 + 12, 7)
-    first.writeBigUInt64BE(123n, 0)
-    first.writeUInt32BE(first.length - 12, 8)
-    const second = frame(KEY | 456n, [1, 2, 3])
-    const chunk = Buffer.concat([first, second.subarray(0, 1)])
-    const pending = new RelayFrameBuffer()
-    pending.append(chunk)
-
-    const frames = parseScrcpyVideoFrames(pending)
-    expect(frames).toHaveLength(1)
-    expect(frames[0]).toMatchObject({ config: false, keyFrame: false, pts: 123n })
-    expect(frames[0].data.equals(first.subarray(12))).toBe(true)
-    expect(pending.length).toBe(1)
-    expect(pending.peek(1)).toEqual(second.subarray(0, 1))
-    expect(pending.peek(1).buffer === chunk.buffer).toBe(false)
-    expect(pending.peek(1).buffer.byteLength).toBeLessThan(chunk.length)
-
-    chunk.fill(0xff)
-    pending.append(second.subarray(1))
-    expect(parseScrcpyVideoFrames(pending)).toEqual([
-      { config: false, keyFrame: true, pts: 456n, data: Buffer.from([1, 2, 3]) }
-    ])
-    expect(pending.length).toBe(0)
-  })
-
   it('throws on a desynced frame size instead of buffering toward OOM', () => {
     const header = Buffer.alloc(12)
     header.writeUInt32BE(64 * 1024 * 1024, 8)

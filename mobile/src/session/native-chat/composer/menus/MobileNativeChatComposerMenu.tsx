@@ -21,7 +21,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { COMPOSER_MENU_MAX_HEIGHT } from './mobile-native-chat-composer-menu-size'
 import { MENU_ROWS_PER_GROUP } from './mobile-native-chat-composer-menu'
-import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
+import type { BotChatRow } from '../../../../../../src/shared/bots/chats/bot-chat-row'
 import type { MentionBot } from './use-mobile-native-chat-mention-bots'
 import { MobileNativeChatComposerBotRow } from './MobileNativeChatComposerBotRows'
 

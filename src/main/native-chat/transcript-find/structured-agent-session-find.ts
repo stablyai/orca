@@ -13,7 +13,7 @@ import {
   JOURNAL_FIND_TEXTS_PAGE,
   type JournalFindRow,
   type JournalSqlFindReads
-} from '../agent-session-journal/journal-find-reads'
+} from '../agent-session-journal/find/journal-find-reads'
 import {
   findCounts,
   findRowKey,

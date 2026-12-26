@@ -9,11 +9,6 @@ export type RecordedPtySurface = Pick<
   'ptyId' | 'tabId' | 'paneKey' | 'surfaceRecordedAtGraphSequence'
 >
 
-/** Allow the one serialized renderer graph already in flight when a spawn names its pane (#7587). */
-export function spawnSurfaceClaimSequence(graphSequence: number): number {
-  return graphSequence + 1
-}
-
 /** Confirm the PTY's worktree binding in main's identity index. */
 type SurfaceWrites = Pick<TerminalIdentitySource, 'confirmPtyWorktree'>
 

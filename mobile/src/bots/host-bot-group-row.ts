@@ -1,7 +1,10 @@
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
-import { botPreviewFacts, botPreviewSignal } from '../../../src/shared/bots/bot-collapsed-preview'
-import { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
-import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import {
+  botPreviewFacts,
+  botPreviewSignal
+} from '../../../src/shared/bots/sidebar/bot-collapsed-preview'
+import { botGroupStatusOf } from '../../../src/shared/bots/groups/bot-group-status'
+import type { BotSidebarEntryActivity } from '../../../src/shared/bots/sidebar/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -9,7 +12,7 @@ import {
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { mobileBotGroupFaces } from './host-bot-row-facts'
-import type { ListedBot } from './host-bots-operations'
+import type { ListedBot } from './core/host-bots-operations'
 
 type AgentRow = NonNullable<Worktree['agents']>[number]
 

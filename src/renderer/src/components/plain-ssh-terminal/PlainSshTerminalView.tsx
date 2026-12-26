@@ -28,6 +28,7 @@ import type {
   PlainSshTerminalEvent,
   PlainSshTerminalOpenResult
 } from '../../../../shared/terminal/runtime/plain-ssh-terminal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type PlainSshTerminalPhase =
   | { kind: 'opening' }
@@ -289,7 +290,7 @@ export function PlainSshTerminalView({
         if (!disposed) {
           finish({
             kind: 'failed',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           })
         }
       })

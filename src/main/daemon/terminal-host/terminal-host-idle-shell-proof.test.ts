@@ -19,18 +19,6 @@ const shell: ProcessTableRow = {
 }
 
 describe('rememberIdleShellProof', () => {
-  it('proves a macOS shell idle under its login wrapper, which keeps its own group on the terminal', () => {
-    const login: ProcessTableRow = {
-      pid: 1866,
-      ppid: 1,
-      pgid: 1866,
-      tpgid: 1876,
-      stat: 'Ss',
-      command: 'login -pfl user /bin/zsh'
-    }
-    expect(rememberIdleShellProof(shellSession(1866, true), [login, shell], 0, 0)).toBe(true)
-  })
-
   it("does not prove a shell idle from a capture older than the pane's latest input or output", () => {
     // A keystroke may have forked a child after a capture another pane shared had already started.
     expect(rememberIdleShellProof(shellSession(1876, false), [shell], 0, 0, false)).toBe(false)

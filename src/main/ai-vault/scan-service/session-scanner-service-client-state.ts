@@ -1,3 +1,4 @@
+import { unwatchBunAotHelperMemory } from '../../bun-runtime/bun-aot-helper-session-health'
 import { recordRelayedSpan } from '../../observability/tracer'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ChildProcess } from 'node:child_process'
@@ -33,6 +34,8 @@ export type AiVaultServiceClientOptions = {
   resolveSessionSearchRoots?: () => Promise<SessionSearchScanRoots>
   idleTimeoutMs?: number
   backgroundReconcileMs?: number
+  /** Asked at each background wake; false leaves the scanner retired until a request needs it. */
+  canWakeInBackground?: () => boolean
   onStderr?: (text: string) => void
 }
 
@@ -101,6 +104,7 @@ export class AiVaultServiceInvalidations {
 }
 
 export function retireAiVaultServiceChild(child: ChildProcess): void {
+  unwatchBunAotHelperMemory(child)
   child.removeAllListeners('message')
   child.removeAllListeners('disconnect')
   child.removeAllListeners('error')
@@ -118,6 +122,7 @@ export function stopAiVaultServiceChild(child: ChildProcess, retire: boolean): v
     retireAiVaultServiceChild(child)
     return
   }
+  unwatchBunAotHelperMemory(child)
   child.removeAllListeners()
   child.kill()
 }
@@ -244,10 +249,6 @@ export function requeueOrRejectAiVaultServiceStart(
   }
   call.startRetried = true
   queue.unshift(call)
-}
-
-export function aiVaultServiceErrorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 export function clearAiVaultServiceCall(call: AiVaultServicePendingCall): void {

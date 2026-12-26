@@ -1,7 +1,7 @@
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export const getReduceVisualEffectsEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -10,21 +10,12 @@ export const getReduceVisualEffectsEntries = createLocalizedCatalog((): Settings
       'settings.appearance.reduceVisualEffects.description',
       'Disable menu and dialog blur to improve performance. Window transparency turns off after restart.'
     ),
-    keywords: [
-      ...translateSearchKeyword('settings.appearance.reduceVisualEffects.keywords.blur', 'blur'),
-      ...translateSearchKeyword(
-        'settings.appearance.reduceVisualEffects.keywords.transparency',
-        'transparency'
-      ),
-      ...translateSearchKeyword(
-        'settings.appearance.reduceVisualEffects.keywords.performance',
-        'performance'
-      ),
-      ...translateSearchKeyword(
-        'settings.appearance.reduceVisualEffects.keywords.remote',
-        'remote'
-      ),
-      ...translateSearchKeyword('settings.appearance.reduceVisualEffects.keywords.gpu', 'gpu')
-    ]
+    keywords: searchKeywords([
+      ['settings.appearance.reduceVisualEffects.keywords.blur', 'blur'],
+      ['settings.appearance.reduceVisualEffects.keywords.transparency', 'transparency'],
+      ['settings.appearance.reduceVisualEffects.keywords.performance', 'performance'],
+      ['settings.appearance.reduceVisualEffects.keywords.remote', 'remote'],
+      ['settings.appearance.reduceVisualEffects.keywords.gpu', 'gpu']
+    ])
   }
 ])

@@ -22,7 +22,6 @@ import type {
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionRefusalReason } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
-import '../providers/structured-agent-session-adapter'
 import { isAgentSessionAttachmentExpiredError } from '../../agent-session-attachments/agent-session-attachment-claims'
 import {
   AgentSessionPromptAnswerRejectedError,

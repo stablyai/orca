@@ -6,7 +6,7 @@ import {
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { AcpTimelineTranslator } from '../../../../acp/timeline/acp-timeline-translator'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../../../acp/acp-dialects/antigravity-dialect'
@@ -123,15 +123,15 @@ export async function createSupervisedHarness(options?: {
   await store.setSessionTabVisibility(sessionId, true)
   setStructuredAgentSessionHost(host)
 
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'finish task',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: COORDINATOR
   })
-  const task = db.createTask({ runId: run.id, spec: 'complete work' })
+  const task = db.tasks.createTask({ runId: run.id, spec: 'complete work' })
   const dispatch = supervised
-    ? db.createDispatchContext({
+    ? db.dispatches.createDispatchContext({
         taskId: task.id,
         assigneeHandle: formatOrcaSessionAddress(sessionId),
         creator: { kind: 'session', orcaSessionId: COORDINATOR },
@@ -230,7 +230,7 @@ export async function createSupervisedHarness(options?: {
     return db.db
       .prepare('SELECT id FROM messages WHERE to_handle = ? ORDER BY sequence ASC')
       .all(`run:${run.id}`)
-      .map((row) => db.getMessageById(String(row.id))!)
+      .map((row) => db.inbox.getMessageById(String(row.id))!)
   }
 
   function coordinatorMailSource() {

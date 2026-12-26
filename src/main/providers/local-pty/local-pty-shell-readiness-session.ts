@@ -10,6 +10,7 @@ import {
   drainShellStartupOutputScanState,
   scanShellStartupOutput
 } from '../../pty/shell-startup/shell-startup-output-scanner'
+import { LaunchPromptCommandMarks } from '../../pty/shell-startup/launch-prompt-command-marks'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import { ptyCleanupCallbacks } from './local-pty-provider-state'
 import {
@@ -21,7 +22,9 @@ import type { PtySpawnOptions } from '../pty/provider-contract'
 export type LocalPtyShellReadinessSession = {
   shellReadyPromise: Promise<ShellReadySignal>
   acceptData(rawData: string): void
+  /** The startup command will be typed, unless `cleanup` runs first. */
   setStartupCommandCleanup(cleanup: () => void): void
+  noteStartupCommandTyped(): void
   prepareForExit(): void
 }
 
@@ -41,6 +44,7 @@ export function createLocalPtyShellReadinessSession(args: {
   let shellStartupOutputScanState = plan.shellReadyLaunch?.supportsReadyMarker
     ? createShellStartupOutputScanState()
     : null
+  const promptMarks = new LaunchPromptCommandMarks()
   const shellReadyPromise = spawn.command
     ? new Promise<ShellReadySignal>((resolve) => {
         resolveShellReady = resolve
@@ -64,7 +68,8 @@ export function createLocalPtyShellReadinessSession(args: {
     if (!shellStartupOutputScanState) {
       return
     }
-    const heldBytes = drainShellStartupOutputScanState(shellStartupOutputScanState)
+    const heldBytes =
+      drainShellStartupOutputScanState(shellStartupOutputScanState) + promptMarks.drain()
     shellStartupOutputScanState = null
     if (heldBytes.length === 0) {
       return
@@ -116,7 +121,7 @@ export function createLocalPtyShellReadinessSession(args: {
   return {
     shellReadyPromise,
     acceptData: (rawData) => {
-      let data = rawData
+      let data = promptMarks.strip(rawData)
       if (shellStartupOutputScanState && resolveShellReady) {
         const scanned = scanShellStartupOutput(shellStartupOutputScanState, data)
         data = scanned.output
@@ -134,7 +139,11 @@ export function createLocalPtyShellReadinessSession(args: {
     },
     setStartupCommandCleanup: (cleanup) => {
       startupCommandCleanup = cleanup
+      if (plan.shellReadyLaunch?.supportsReadyMarker) {
+        promptMarks.launchQueued()
+      }
     },
+    noteStartupCommandTyped: () => promptMarks.launchTyped(false),
     prepareForExit: () => {
       if (shellReadyTimeout) {
         clearTimeout(shellReadyTimeout)

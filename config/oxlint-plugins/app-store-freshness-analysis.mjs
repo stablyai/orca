@@ -71,10 +71,13 @@ function isTupleYieldingMap(rawNode, owner, state, helpers, seen = new Set()) {
       return true
     }
     const def = variable?.defs.length === 1 ? variable.defs[0] : null
-    if (def?.type === 'Parameter' && def.name?.typeAnnotation && state?.sourceCode) {
-      if (MAP_TYPE_NAME.test(state.sourceCode.getText(def.name.typeAnnotation))) {
-        return true
-      }
+    if (
+      def?.type === 'Parameter' &&
+      def.name?.typeAnnotation &&
+      state?.sourceCode &&
+      MAP_TYPE_NAME.test(state.sourceCode.getText(def.name.typeAnnotation))
+    ) {
+      return true
     }
     const init = resolveSelectorLocalConst(node, owner, state, helpers.variableFor)
     if (init) {
@@ -109,10 +112,13 @@ function isKnownArray(rawNode, owner, state, helpers, seen = new Set()) {
       return true
     }
     const def = variable?.defs.length === 1 ? variable.defs[0] : null
-    if (def?.type === 'Parameter' && def.name?.typeAnnotation && state?.sourceCode) {
-      if (ARRAY_TYPE_NAME.test(state.sourceCode.getText(def.name.typeAnnotation))) {
-        return true
-      }
+    if (
+      def?.type === 'Parameter' &&
+      def.name?.typeAnnotation &&
+      state?.sourceCode &&
+      ARRAY_TYPE_NAME.test(state.sourceCode.getText(def.name.typeAnnotation))
+    ) {
+      return true
     }
     const init = resolveSelectorLocalConst(node, owner, state, helpers.variableFor)
     if (init) {

@@ -8,7 +8,7 @@ export type ClaudeLateDispatchOutcome =
   | {
       clientMessageId: string
       providerIdentity: AgentJournalItemIdentity
-      /** The running turn it joined, which another send opened. */
+      /** The running turn it opened or joined. */
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
     }
   /** `unrun`: the CLI reported it removed the send without running it. */
@@ -39,4 +39,12 @@ export type ClaudeDispatchWaiter = {
   renamesSession?: true
   /** Bounded digest/summary for compatibility CLIs that mint UUIDs. */
   replayContentKey: string
+}
+
+export type ClaudeHeldSendState = {
+  dispatchWaiters: ClaudeDispatchWaiter[]
+  /** Sends the frame being handled settled, until their settlements reach the host. */
+  unreportedSettlements?: ReadonlySet<string>
+  /** Called by whatever moves either of them. */
+  noteHeldSendsMoved?: () => void
 }

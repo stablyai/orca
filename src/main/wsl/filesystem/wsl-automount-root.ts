@@ -29,10 +29,8 @@ import {
 } from './wsl-automount-roots'
 
 export {
-  DEFAULT_WSL_AUTOMOUNT_ROOT,
   knownWslAutomountRoots,
   onWslAutomountRootsChanged,
-  parseWslAutomountRoot,
   wslAutomountRootFor,
   wslDrivePathUnderRoots
 } from './wsl-automount-roots'
@@ -41,9 +39,9 @@ const READ_TIMEOUT_MS = 5_000
 // Git's first call may be the one that boots the distro, so its read allows for a cold start.
 const COLD_READ_TIMEOUT_MS = 60_000
 // A wake re-reads at most this often per distro, so terminals opened on a running distro stay free.
-export const WSL_AUTOMOUNT_WAKE_REREAD_INTERVAL_MS = 5 * 60_000
+const WSL_AUTOMOUNT_WAKE_REREAD_INTERVAL_MS = 5 * 60_000
 
-export type WslAutomountRootReader = (distro: string) => Promise<string | null>
+type WslAutomountRootReader = (distro: string) => Promise<string | null>
 
 // Read since its last start, the default `/mnt/` too: one guest launch per start, not per probe.
 const readSinceStart = new Set<string>()
@@ -103,7 +101,7 @@ export function settleWslAutomountRoot(
   distro: string,
   options: {
     signal?: AbortSignal
-    admit?: () => Promise<void> | null
+    admit?: () => Promise<unknown> | null
     read?: WslAutomountRootReader
   } = {}
 ): Promise<void> | null {
@@ -198,7 +196,7 @@ export function followWslAutomountRoots(
 }
 
 /** The effective root from the distro itself: `wslpath` applies `wsl.conf` as WSL does. */
-export async function readWslAutomountRoot(
+async function readWslAutomountRoot(
   distro: string,
   timeoutMs: number = READ_TIMEOUT_MS
 ): Promise<string | null> {

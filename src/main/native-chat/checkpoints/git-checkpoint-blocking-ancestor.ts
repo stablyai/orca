@@ -1,11 +1,12 @@
 import { lstat, stat } from 'node:fs/promises'
-import { fsErrorCode } from './git-checkpoint-attributes-guard'
+import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import {
   buildCheckpointEnv,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 type AncestorKind = 'dir' | 'dirLink' | 'nonDir' | 'missing'
 
@@ -18,7 +19,7 @@ async function ancestorKind(hostPath: string): Promise<AncestorKind> {
   try {
     info = await lstat(hostPath)
   } catch (error) {
-    return fsErrorCode(error) === 'ENOENT' ? 'missing' : 'dir'
+    return isFileMissing(error) ? 'missing' : 'dir'
   }
   if (info.isDirectory()) {
     return 'dir'
@@ -74,15 +75,16 @@ export function createBlockingAncestorFinder(
 }
 
 /**
- * Refuses when Git ignores a blocking ancestor and returns the ones restore would delete. Node
- * cannot tell a junction from a directory symlink, so Git decides: it rejects a path beyond a
- * symlink, and for that path it only unlinks the symlink, leaving the file behind it intact.
- * Paths with one parent share that verdict, so each parent is checked on its own and one rejected
- * path cannot hide another. Any other check-ignore failure still fails closed.
+ * Refuses when Git ignores a blocking ancestor, or did at the checkpoint, and returns the ones
+ * restore would delete. Node cannot tell a junction from a directory symlink, so Git decides: it
+ * rejects a path beyond a symlink, and for that path it only unlinks the symlink, leaving the file
+ * behind it intact. Paths with one parent share that verdict, so each parent is checked on its own
+ * and one rejected path cannot hide another. Any other check-ignore failure still fails closed.
  */
 export async function refuseIgnoredBlockingAncestors(
   target: CheckpointGitTarget,
-  ancestors: readonly BlockingAncestor[]
+  ancestors: readonly BlockingAncestor[],
+  findOlderFiles?: FindOlderFiles
 ): Promise<string[]> {
   const byParent = Map.groupBy(ancestors, ({ path, dirLink }) =>
     dirLink ? path.slice(0, path.lastIndexOf('/')) : ''
@@ -108,7 +110,8 @@ export async function refuseIgnoredBlockingAncestors(
         result.stderr.trim() || 'Could not inspect blocking ancestor files before restore.'
       )
     }
-    const firstIgnored = result.stdout.split('\0').find((entry) => entry.length > 0)
+    const [firstOlder] = (await findOlderFiles?.(paths)) ?? []
+    const firstIgnored = result.stdout.split('\0').find(Boolean) ?? firstOlder
     if (firstIgnored) {
       throw new Error(
         `Cannot restore checkpoint: ignored file "${firstIgnored}" blocks a checkpoint directory and would be permanently deleted.`

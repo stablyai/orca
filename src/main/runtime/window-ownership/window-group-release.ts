@@ -1,4 +1,4 @@
-// Tabs going back to the window that draws their workspace (§6.2): Move back, release, or closing a tab window.
+// Tabs going back to the window that draws their workspace: Move back, release, or closing a tab window.
 
 import { presentArrival, showsArrival, type MoveRequest } from './window-arrival-front'
 import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
@@ -29,7 +29,7 @@ import { groupOfTab } from './window-group-ownership'
 import { tabWindowTabsOf } from './window-tab-window-tabs'
 
 /**
- * §6.2/S8: claimed tabs go back to the workspace's owner: into their origin strip, else a strip it draws.
+ * Claimed tabs go back to the workspace's owner: into their origin strip, else a strip it draws.
  * A group that left as a split of its own, or one of several strips going back together (`asGroups`), stays
  * where it is in the tree and only its claim drops.
  */
@@ -48,7 +48,7 @@ export async function moveBack(
   if (!initial || !claimed) {
     return { ok: false, code: 'commit_failed' }
   }
-  // A window holding several groups returns them where they are (S8); only a lone group goes home.
+  // A window holding several groups returns them where they are; only a lone group goes home.
   const heldAtStart = new Map<string, GroupWindowClaim[]>()
   for (const holder of new Set(claimed.values())) {
     heldAtStart.set(holder, claimedGroupsOf(state, holder))

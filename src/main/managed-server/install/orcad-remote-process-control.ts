@@ -15,7 +15,8 @@ import {
   ORCAD_READINESS_MAX_BYTES,
   ORCAD_PID_FILENAME,
   posixProcessAliveShellFunction,
-  posixProcessArgsShellFunction
+  posixProcessArgsShellFunction,
+  posixSlotPidReusedShellFunction
 } from './orcad-remote-host-support'
 import { posixSlotServerArgsMatchShellFunction } from './orcad-remote-pid-marker'
 import {
@@ -116,7 +117,10 @@ export function stopOrcadCommand(
             `"$orcad_runtime" --orca-internal-child read-readiness-pid ${readiness} 2>/dev/null || { ${aotReadinessFallback}; } || { [ -n "$orcad_legacy_rt" ] && [ -x "$orcad_legacy_rt" ] && "$orcad_legacy_rt" -e ${quotePosixShell(readRuntimePid)} ${readiness} 2>/dev/null; }; ` +
             `else BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(readRuntimePid)} ${readiness} 2>/dev/null; fi) || { echo UNKNOWN; exit 0; };`,
           '[ "$pid" = "${runtime_answer%%:*}" ] || { echo UNKNOWN; exit 0; };',
-          'stop_mode=${runtime_answer#*:};'
+          'stop_mode=${runtime_answer#*:};',
+          posixSlotPidReusedShellFunction(),
+          // Only the slot's own orcad reads a stop request, but a signal would reach whatever reused the PID.
+          '[ "$stop_mode" = request ] || ! orcad_reused "$pid" || { echo ALREADY_EXITED; exit 0; };'
         ]),
     'orcad_alive "$pid" || { echo ALREADY_EXITED; exit 0; };',
     'orcad_used_request=0;',

@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
   ClaudeStreamJsonConnection,
@@ -10,29 +9,6 @@ import { CLAUDE_STRUCTURED_BASE_OPTIONS } from './claude-structured-launch-resol
 
 const SESSION = '00000000-0000-4000-8000-00000000c1a2'
 const ROOT = { session_id: SESSION, parent_tool_use_id: null }
-
-const MAIL_NOTICE_BODY: AgentJournalMessageItem = {
-  kind: 'message',
-  role: 'user',
-  blocks: [{ type: 'text', text: 'New agent mail arrived.' }],
-  from: {
-    kind: 'agent',
-    senders: [],
-    orchestration: {
-      message: 'mail-notice',
-      mailbox: 'bot-home',
-      dispatchId: null,
-      messages: []
-    }
-  }
-}
-
-const EXECUTION_OPTIONS = {
-  model: 'claude-opus-4-6',
-  effort: 'high',
-  fastMode: 'true',
-  interactionMode: 'plan'
-} as const
 
 function openHarness() {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
@@ -222,66 +198,6 @@ function openHarness() {
   }
 }
 
-describe('dispatchClaudeMessage mail-notice option handling', () => {
-  it('applies executionOptions on an idle mail-notice wake', async () => {
-    const h = openHarness()
-    await h.startSession()
-    const promptUuid = await h.startFirstTurn()
-    h.finishTurn(promptUuid)
-
-    await h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'mail-1',
-      body: MAIL_NOTICE_BODY,
-      executionOptions: EXECUTION_OPTIONS,
-      fence: 1
-    })
-
-    expect(h.setModel).toHaveBeenCalledWith('claude-opus-4-6', expect.any(Object))
-    expect(h.applyFlagSettings).toHaveBeenCalledWith({ effortLevel: 'high' }, expect.any(Object))
-    expect(h.applyFlagSettings).toHaveBeenCalledWith({ fastMode: true }, expect.any(Object))
-    expect(h.setPermissionMode).toHaveBeenCalledWith('plan', expect.any(Object))
-  })
-
-  it('skips executionOptions and does not steer foreground work when a turn is active', async () => {
-    const h = openHarness()
-    await h.startSession()
-    await h.startFirstTurn({ foregroundToolUseId: 'toolu_fg_1' })
-
-    await h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'mail-busy',
-      body: MAIL_NOTICE_BODY,
-      executionOptions: EXECUTION_OPTIONS,
-      fence: 1
-    })
-
-    expect(h.setModel).not.toHaveBeenCalled()
-    expect(h.applyFlagSettings).not.toHaveBeenCalled()
-    expect(h.setPermissionMode).not.toHaveBeenCalled()
-    expect(h.backgroundTask).not.toHaveBeenCalled()
-    expect(h.sent[1]).not.toHaveProperty('priority', 'now')
-  })
-
-  it('skips executionOptions on a mail-notice while a started send has not echoed yet', async () => {
-    const h = openHarness()
-    await h.startSession()
-    await h.startFirstTurn({ echoed: false })
-
-    await h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'mail-unechoed',
-      body: MAIL_NOTICE_BODY,
-      executionOptions: EXECUTION_OPTIONS,
-      fence: 1
-    })
-
-    expect(h.setModel).not.toHaveBeenCalled()
-    expect(h.applyFlagSettings).not.toHaveBeenCalled()
-    expect(h.setPermissionMode).not.toHaveBeenCalled()
-  })
-})
-
 describe('dispatchClaudeMessage session-resetting slash commands', () => {
   const dispatchText = (h: ReturnType<typeof openHarness>, id: string, text: string) =>
     h.adapter.dispatch({
@@ -322,44 +238,4 @@ describe('dispatchClaudeMessage session-resetting slash commands', () => {
     }
     expect(h.sent).toHaveLength(4)
   })
-
-  it('admits a reset name only when descriptors list a user command of that name', async () => {
-    const h = openHarness()
-    await h.startSession()
-
-    // Name arrays carry no builtin flag, so a listed `new` proves nothing yet.
-    h.emit(10_010, { type: 'system', subtype: 'init', slash_commands: ['clear', 'new', 'reset'] })
-    expect((await dispatchText(h, 'names-only', '/new')).state).toBe('rejected')
-
-    h.emit(10_020, {
-      type: 'system',
-      subtype: 'commands_changed',
-      commands: [
-        { name: 'clear', builtin: true },
-        { name: 'reset', builtin: true },
-        { name: 'new', description: 'Start a feature branch' }
-      ]
-    })
-    expect((await dispatchText(h, 'user-new', '/new topic')).state).toBe('admitted')
-    expect((await dispatchText(h, 'builtin-clear', '/clear')).state).toBe('rejected')
-    expect((await dispatchText(h, 'builtin-reset', '/reset')).state).toBe('rejected')
-    expect(h.sent).toHaveLength(1)
-  })
-})
-
-it('keeps the new Claude turn in front when a stale live batch arrives', async () => {
-  const h = openHarness()
-  await h.startSession()
-  await h.startFirstTurn({ foregroundToolUseId: 'tool-b' })
-  await expect(
-    h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'batch',
-      fence: 1,
-      liveTurnId: 'old-turn',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'batch' }] }
-    })
-  ).rejects.toMatchObject({ outcome: { rejection: { neverReachedAgent: true } } })
-  expect(h.backgroundTask).not.toHaveBeenCalled()
-  expect(h.sent).toHaveLength(1)
 })

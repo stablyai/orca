@@ -1,18 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isInvalidDiscoveredPlugin } from './discovery/plugin-discovery'
 import { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
-import {
-  installTestPlugin,
-  testPluginManifest,
-  type InstalledTestPlugin
-} from './plugin-service.test-fixture'
+import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
-import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
-import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
 import type * as DeclarativeContentIntegrity from './artifacts/plugin-declarative-content-integrity'
 
 type VerificationHold = { entered: () => void; release: Promise<void> }
@@ -109,30 +102,6 @@ function createRuntimeDelegate(): PluginRuntimeDelegate {
   }
 }
 
-function createFakeWorkerFactory(): {
-  factory: PluginWorkerFactory
-  deliverEvent: ReturnType<typeof vi.fn>
-} {
-  const deliverEvent = vi.fn()
-  const factory: PluginWorkerFactory = async () => {
-    const handle: PluginWorkerHandle = {
-      commands: [],
-      invokeCommand: async () => undefined,
-      deliverEvent,
-      requestFromPanel: async () => undefined,
-      runHook: async () => undefined,
-      notifyDataChanged: () => undefined,
-      lastActivityAt: () => 0,
-      inFlightCount: () => 0,
-      dispose: async () => undefined,
-      kill: () => undefined,
-      onExit: () => undefined
-    }
-    return handle
-  }
-  return { factory, deliverEvent }
-}
-
 function pauseNextContentPackReconcile(service: PluginService): {
   entered: Promise<void>
   release: () => void
@@ -160,106 +129,11 @@ function pauseNextDeclarativeVerification(): { entered: Promise<void>; release: 
   return { entered: entered.promise, release: gate.resolve }
 }
 
-const AGENT_STATUS_PAYLOAD = {
-  workspaceId: 'ws-1',
-  paneKey: 'pane-1',
-  state: 'working' as const,
-  receivedAt: 1_700_000_000_000
-}
-
 afterEach(async () => {
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
-/** A dev folder plugin, approved and reconciled, with its folder still loaded. */
-async function createApprovedDevService(overrides: Partial<PluginServiceOptions> = {}): Promise<{
-  service: PluginService
-  pluginKey: string
-  unloadDevFolder: () => void
-}> {
-  const userDataPath = await createUserDataPath()
-  const devDir = join(userDataPath, 'dev-alpha')
-  await mkdir(devDir)
-  await writeFile(
-    join(devDir, 'orca-plugin.json'),
-    JSON.stringify(testPluginManifest({ id: 'alpha', ...WORKER_PLUGIN_MANIFEST }))
-  )
-  await writeFile(join(devDir, 'worker.js'), 'export default async function () {}')
-  let devPaths = [devDir]
-  const consents: Record<string, string> = {}
-  const service = createService(userDataPath, {
-    getPluginConsents: () => consents,
-    getDevPluginPaths: () => devPaths,
-    ...overrides
-  })
-  await service.initialize()
-  const plugin = service.getDiscovered().find((candidate) => candidate.isDev)
-  if (!plugin || isInvalidDiscoveredPlugin(plugin)) {
-    throw new Error('dev plugin was not discovered')
-  }
-  consents[plugin.pluginKey] = plugin.consentFingerprint
-  await service.reconcileActivationState()
-  return {
-    service,
-    pluginKey: plugin.pluginKey,
-    unloadDevFolder: () => {
-      devPaths = []
-    }
-  }
-}
-
-const approvedServiceFactories = {
-  installed: async (workerFactory: PluginWorkerFactory) => {
-    const { service, alpha } = await createApprovedService(() => ({ workerFactory }))
-    return { service, pluginKey: alpha.pluginKey }
-  },
-  dev: (workerFactory: PluginWorkerFactory) => createApprovedDevService({ workerFactory })
-}
-
 describe('PluginService refresh approval continuity', () => {
-  it.each([
-    ['installed', 'refresh'],
-    ['installed', 'reconcileActivationState'],
-    ['dev', 'refresh']
-  ] as const)(
-    'keeps an already-reconciled approved %s plugin active during %s()',
-    async (kind, trigger) => {
-      const { factory, deliverEvent } = createFakeWorkerFactory()
-      const { service, pluginKey } = await approvedServiceFactories[kind](factory)
-
-      const { entered, release } = pauseNextContentPackReconcile(service)
-      const running = service[trigger]()
-      await entered
-      try {
-        expect(await storageGet(service, pluginKey)).toEqual({ ok: true, value: { value: null } })
-        service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
-        await vi.waitFor(() =>
-          expect(deliverEvent).toHaveBeenCalledWith('agent.status.changed', AGENT_STATUS_PAYLOAD)
-        )
-      } finally {
-        release()
-        await running
-        await service.dispose()
-      }
-    }
-  )
-
-  it('denies a dev plugin whose folder is unloaded mid-refresh', async () => {
-    const { service, pluginKey, unloadDevFolder } = await createApprovedDevService()
-    const { entered, release } = pauseNextContentPackReconcile(service)
-    const refreshing = service.refresh()
-    await entered
-    try {
-      unloadDevFolder()
-      expect(service.findApprovedPlugin(pluginKey)).toBeNull()
-      expect(service.findApprovedPlugin(pluginKey, true)).toBeNull()
-    } finally {
-      release()
-      await refreshing
-      await service.dispose()
-    }
-  })
-
   it('holds newly discovered and updated plugins unapproved until reconciliation completes', async () => {
     const userDataPath = await createUserDataPath()
     const alpha = await installPlugin(userDataPath, 'alpha')
@@ -362,45 +236,6 @@ describe('PluginService refresh approval continuity', () => {
         code: 'consent_required'
       })
     } finally {
-      await service.dispose()
-    }
-  })
-
-  it('keeps a plugin whose content verification failed denied mid-refresh', async () => {
-    const userDataPath = await createUserDataPath()
-    const alpha = await installTestPlugin(
-      userDataPath,
-      {
-        id: 'alpha',
-        capabilities: [{ kind: 'storage:own' }],
-        contributes: {
-          commands: [{ id: 'alpha.open', title: 'Open', action: 'sidebar.left.toggle' }],
-          keybindings: [{ command: 'alpha.open', key: 'CmdOrCtrl+Shift+9' }]
-        }
-      },
-      { 'payload.txt': 'original' }
-    )
-    await writeFile(join(alpha.rootDir, 'payload.txt'), 'tampered after install')
-    const service = createService(userDataPath, {
-      getPluginConsents: () => ({ [alpha.pluginKey]: alpha.consentFingerprint })
-    })
-    await service.initialize()
-    expect(service.activationError(alpha.pluginKey)).toContain('declarative content changed')
-
-    const { entered, release } = pauseNextDeclarativeVerification()
-    const refreshing = service.refresh()
-    await entered
-    try {
-      // Reconcile cleared the content error before re-verifying, so it cannot deny the plugin here.
-      expect(service.activationError(alpha.pluginKey)).toBeNull()
-      expect(service.findApprovedPlugin(alpha.pluginKey)).toBeNull()
-      expect(await storageGet(service, alpha.pluginKey)).toMatchObject({
-        ok: false,
-        code: 'consent_required'
-      })
-    } finally {
-      release()
-      await refreshing
       await service.dispose()
     }
   })

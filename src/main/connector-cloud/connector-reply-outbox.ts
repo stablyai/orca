@@ -1,4 +1,4 @@
-// The reply outbox's sender (design item 125 §3): filled, unsent rows go to the cloud as reply events
+// The reply outbox's sender: filled, unsent rows go to the cloud as reply events
 // under a hello that lists replies.outbox, else through /replies (the kill switch); a row is marked
 // sent only once the cloud accepted it.
 import { createHash } from 'node:crypto'
@@ -39,7 +39,7 @@ export type ConnectorReplyJournal = JournalConnectorReplyReader & {
   sent(keys: readonly JournalConnectorReplyKey[]): Promise<void>
 }
 
-/** The rows' cut and claim writes (Phase 1): what restart and usage-limit recovery change. */
+/** The rows' cut and claim writes: what restart and usage-limit recovery change. */
 export type ConnectorReplyCutJournal = ConnectorReplyJournal & {
   cut(rows: JournalConnectorReplyCutRows): Promise<boolean>
   recut(

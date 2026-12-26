@@ -12,10 +12,15 @@ import {
   getPathDecoration,
   shouldShowIgnoredDecoration
 } from '../../../../../../shared/git/status/git-path-decoration'
-import type { DirCache, FileExplorerOperationOwner, TreeNode } from '../tree/file-explorer-types'
+import type {
+  DirCache,
+  FileExplorerOperationOwner,
+  TreeNode
+} from '@/lib/files/explorer/file-explorer-types'
+import { useFileExplorerShownReadError } from '../tree/use-file-explorer-shown-read-error'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 
 type NodeActions = {
@@ -54,7 +59,6 @@ type FileExplorerVirtualRowsProps = NodeActions & {
   /** Cached ownership for selected paths hidden by collapse or filtering. */
   dirCache?: Record<string, DirCache>
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
-  canOpenInOrcaBrowser?: (filePath: string) => boolean
   onStartNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
@@ -167,6 +171,7 @@ const VirtualFileExplorerRow = React.memo(function VirtualFileExplorerRow(
 })
 
 export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): React.JSX.Element {
+  const shownReadError = useFileExplorerShownReadError()
   const {
     virtualizer,
     inlineInputIndex,
@@ -189,7 +194,6 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     sourceWorkspaceId,
     dirCache,
     runtimeDownloadContext,
-    canOpenInOrcaBrowser = () => false,
     onClick,
     onDoubleClick,
     onViewFile,
@@ -298,7 +302,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               node={n}
               isExpanded={expanded.has(n.path)}
               isLoading={n.isDirectory && loadingDirPaths.has(n.path)}
-              loadError={n.isDirectory ? (dirCache?.[n.path]?.error ?? null) : null}
+              loadError={n.isDirectory ? shownReadError(dirCache?.[n.path]?.error ?? null) : null}
               isSelected={selected || activeFileId === n.path}
               selectedPaths={selected ? selectedPaths : NO_DRAG_SELECTION}
               isFlashing={flashingPath === n.path}
@@ -310,7 +314,6 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               sourceWorkspaceId={sourceWorkspaceId}
               resolveDragSourceOwner={resolveSourceOwner}
               runtimeDownloadContext={runtimeDownloadContext}
-              canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}
               canCollapseFolderSubtree={canCollapseFolderSubtree}
               targetDir={rowParentDir}
               targetDepth={n.isDirectory ? n.depth + 1 : n.depth}

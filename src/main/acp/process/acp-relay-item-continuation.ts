@@ -12,6 +12,7 @@ import {
   acpChildSessionEnded,
   acpSessionUpdateFields
 } from './acp-session-update-fields'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const PROMPT = 'session/prompt'
 
@@ -24,10 +25,6 @@ function safeJson(text: string): unknown {
   } catch {
     return null
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /**
@@ -50,7 +47,8 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
       overflow: boolean,
       savedThrough: number,
       openChildren: readonly string[]
-    ) => void
+    ) => void,
+    private readonly readUpdate = acpSessionUpdateFields
   ) {}
 
   /** The messages this attach's cut split, as the client named them; null: unnamed, so guessed. */
@@ -61,8 +59,8 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
     children: new Set()
   }
 
-  /** The turn running across the attach (the agent's own, or an adopted prompt's) until it ends or
-   *  a prompt is sent: a later prompt's messages are new, so none it streams was moved. */
+  /** The turn running across the attach (the agent's own, or an adopted prompt's) until the agent
+   *  answers a prompt: a later one's messages are new, so none it streams was moved. */
   private agentTurnOpen = true
 
   /** A moved message may still resume: while the turn running at attach goes on. */
@@ -84,7 +82,7 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
   }
 
   item(line: string): { key: string; start: boolean; end: boolean } | null {
-    const update = acpSessionUpdateFields(line)
+    const update = this.readUpdate(line)
     const kind = update?.sessionUpdate
     if (!update || !kind) {
       return null
@@ -116,9 +114,9 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
   rekey(line: string, tag: string): string {
     try {
       const parsed: unknown = JSON.parse(line)
-      const message = isRecord(parsed) ? parsed : null
-      const params = message && isRecord(message.params) ? message.params : null
-      const update = params && isRecord(params.update) ? params.update : null
+      const message = isPlainRecord(parsed) ? parsed : null
+      const params = message && isPlainRecord(message.params) ? message.params : null
+      const update = params && isPlainRecord(params.update) ? params.update : null
       if (!message || !params || !update || typeof update.messageId !== 'string') {
         return line
       }

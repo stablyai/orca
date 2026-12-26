@@ -22,6 +22,8 @@ export type StructuredAgentSessionAdapterAccount = {
   ): Promise<((signal?: AbortSignal) => Promise<boolean>) | undefined>
   /** Drops what reconciling cached for a closed chat. */
   forgetAtRestHistory?(sessionId: string): void
+  /** The title the provider itself saved for a running session; null when it has none. */
+  readOwnTitle?(sessionId: string): Promise<string | null>
 }
 
 /** How a provider stops, changes the permission mode of, and names the account of its children. */

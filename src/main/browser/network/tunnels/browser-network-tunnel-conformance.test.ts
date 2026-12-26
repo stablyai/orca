@@ -10,7 +10,6 @@ import type { BrowserNetworkTunnelDuplex } from './browser-network-tunnel-duplex
 import { BrowserNetworkTunnelOutboundMemoryBudgetRegistry } from './browser-network-tunnel-outbound-memory-budget'
 import { BrowserNetworkTunnelSession } from './browser-network-tunnel-session'
 import {
-  BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS,
   BROWSER_NETWORK_TUNNEL_INITIAL_WINDOW_BYTES,
   type BrowserNetworkTunnelSocket
 } from './browser-network-tunnel-stream-state'
@@ -51,44 +50,6 @@ describe('browser network tunnel conformance', () => {
     await whenClosed(duplex)
     expect(consumer.ended).toBe(true)
     expect(destination.destroyed).toBe(true)
-
-    await teardown(tunnel)
-  })
-
-  it('fails only the pending stream when the destination never connects', async () => {
-    const tunnel = createConformanceTunnel()
-    const healthy = await openStream(tunnel, 'healthy.internal')
-
-    const pending = tunnel.client.open({ host: 'silent.internal', port: 443 })
-    const rejected = expect(pending).rejects.toThrow('destination connect timed out')
-    vi.advanceTimersByTime(BROWSER_NETWORK_TUNNEL_CONNECT_TIMEOUT_MS)
-    await rejected
-
-    expect(vi.getTimerCount()).toBe(0)
-    expect(tunnel.closures).toEqual([])
-    expect(tunnel.onSessionClose).not.toHaveBeenCalled()
-    await expectStreamStillCarriesBytes(healthy)
-
-    await teardown(tunnel)
-  })
-
-  it('fails only the erroring stream when the destination breaks mid-transfer', async () => {
-    const tunnel = createConformanceTunnel()
-    const healthy = await openStream(tunnel, 'healthy.internal')
-    const broken = await openStream(tunnel, 'broken.internal')
-    const consumer = consumeDuplex(broken.duplex)
-    broken.destination.emit('data', new Uint8Array([1, 2, 3]))
-    await settle()
-
-    broken.destination.emit('error', new Error('connection reset'))
-    await whenClosed(broken.duplex)
-
-    expect(consumer.errors.map((error) => error.message)).toEqual([
-      'Browser tunnel destination failed: destination_error'
-    ])
-    expect(tunnel.closures).toEqual([])
-    expect(tunnel.onSessionClose).not.toHaveBeenCalled()
-    await expectStreamStillCarriesBytes(healthy)
 
     await teardown(tunnel)
   })

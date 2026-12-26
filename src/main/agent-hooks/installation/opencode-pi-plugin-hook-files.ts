@@ -14,8 +14,12 @@ import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
-import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import {
+  openCodeServerPluginPaths,
+  openCodeTuiPluginDirName
+} from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
 import {
   findActiveJsonNode,
@@ -64,7 +68,7 @@ async function withMarker(paths: string[], marker: string): Promise<string[]> {
 function openCodeCandidates(configDir: string): string[] {
   const pluginsDir = join(configDir, 'plugins')
   return OPENCODE_PLUGIN_FILES.flatMap((file) => [
-    join(pluginsDir, file),
+    ...Object.values(openCodeServerPluginPaths(pluginsDir, file)),
     join(pluginsDir, openCodeTuiPluginDirName(file), 'tui.js')
   ])
 }
@@ -199,11 +203,9 @@ async function removeFile(path: string): Promise<void> {
     await unregisterOpenCodeTuiEntry(path)
   }
   await unlink(path)
-  if (isTuiEntry) {
-    const dir = dirname(path)
-    if ((await readdir(dir)).length === 0) {
-      await rmdir(dir)
-    }
+  const dir = dirname(path)
+  if (dir.endsWith('-tui') && (await readdir(dir)).length === 0) {
+    await rmdir(dir)
   }
 }
 
@@ -222,7 +224,7 @@ export async function removePluginHookFiles(
         }
         return { ...entry, error: null }
       } catch (error) {
-        return { ...entry, error: error instanceof Error ? error.message : String(error) }
+        return { ...entry, error: errorMessage(error) }
       }
     })
   )

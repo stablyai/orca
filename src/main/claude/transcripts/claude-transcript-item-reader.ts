@@ -6,7 +6,7 @@ import {
 import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import type { AgentSessionJournalReads } from '../../native-chat/agent-session-journal/journal-reads'
-import { createJournalHistoryItems } from '../../native-chat/agent-session-journal/journal-history-items'
+import { createJournalHistoryItems } from '../../native-chat/agent-session-journal/history/journal-history-items'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   claudeRecord,
@@ -21,7 +21,7 @@ import { claudeTranscriptAssistantIdentities } from './claude-reused-message-ids
 import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
 import { isAgentSessionCompactionRow } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
-import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/journal-tool-output-cap'
+import { isWholeOfCutOutput } from '../../native-chat/agent-session-journal/output/journal-tool-output-cap'
 
 /** Prompt UUID candidates for a transcript row; non-user rows never match native user prompts. */
 export function claudeTranscriptPromptUuids(row: Record<string, unknown>): string[] {

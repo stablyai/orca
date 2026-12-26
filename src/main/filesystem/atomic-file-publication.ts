@@ -18,11 +18,12 @@ import { assertGuardedFileCurrent, recordGuardedPublication } from './concurrent
 export function writeFileAtomically(
   targetPath: string,
   contents: string | Uint8Array,
-  options?: { mode?: number }
+  options?: { mode?: number; beforeRename?: () => void }
 ): void {
   // Rechecked before every rename attempt: a Windows retry waits, and another writer can save meanwhile.
   const stillCurrent = (): boolean => {
     assertGuardedFileCurrent(targetPath)
+    options?.beforeRename?.()
     return true
   }
   let firstError: unknown

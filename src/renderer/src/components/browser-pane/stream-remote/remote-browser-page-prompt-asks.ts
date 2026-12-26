@@ -1,4 +1,4 @@
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { javaScriptDialogPrompt } from '../page-prompts/browser-javascript-dialog-prompt'
 import {
   askBrowserPagePrompt,

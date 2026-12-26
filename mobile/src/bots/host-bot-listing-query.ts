@@ -8,7 +8,7 @@ import { hostConnectionEpoch } from '../query/host-status-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import * as refresh from '../worktree/execution-hosts/host-worktree-refresh'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
-import { botRelayFeeds, relayInstall } from './host-bots-read'
+import { botRelayFeeds, relayInstall } from './core/host-bots-read'
 import { mergeHostBotListing, type HostBotListing } from './host-bot-listing'
 import * as reads from './host-bot-listing-read'
 

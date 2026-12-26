@@ -62,7 +62,7 @@ export function AutomationsPageEditorDialog({
         setEditorNoticeHost(null)
         hostCatalog.recover(action, host)
         if (action === 'retry') {
-          void pageRefresh.refresh()
+          void pageRefresh.refresh({ refreshExternalScopeKeys: [] })
         }
       }}
       onNoticeDismiss={() => {

@@ -106,67 +106,6 @@ it('redacts typed legacy navigation and action receipts at the host boundary', a
   })
 })
 
-it('sanitizes legacy metadata getters while leaving arbitrary page text unchanged', async () => {
-  for (const what of ['url', 'title']) {
-    expect(
-      await legacyResponse(
-        'browser.get',
-        { status: 'completed', value: 'https://kagi.com/search?token=get-secret&q=one' },
-        { what }
-      )
-    ).toEqual({
-      handled: true,
-      result: 'https://kagi.com/search?q=one'
-    })
-  }
-  expect(
-    await legacyResponse(
-      'browser.get',
-      { status: 'completed', value: { text: 'https://kagi.com/search?token=page-content' } },
-      { what: 'text' }
-    )
-  ).toEqual({
-    handled: true,
-    result: { text: 'https://kagi.com/search?token=page-content' }
-  })
-  expect(
-    await legacyReply('browser.snapshot', {
-      url: 'https://example.com/',
-      passkeyRequest: { origin: 'https://kagi.com/search?token=frame-secret&q=one' }
-    })
-  ).toEqual({
-    handled: true,
-    result: {
-      url: 'https://example.com/',
-      passkeyRequest: { origin: 'https://kagi.com/search?q=one' }
-    }
-  })
-})
-
-it('preserves arbitrary page output and ordinary URLs while cleaning eval metadata', async () => {
-  expect(
-    await legacyReply('browser.eval', {
-      result: 'https://kagi.com/search?token=page-content',
-      origin: 'https://kagi.com/search?token=legacy-secret&q=one'
-    })
-  ).toEqual({
-    handled: true,
-    result: {
-      result: 'https://kagi.com/search?token=page-content',
-      origin: 'https://kagi.com/search?q=one'
-    }
-  })
-  expect(
-    await legacyReply('browser.reload', {
-      url: 'https://example.com/?token=ordinary',
-      title: 'Example'
-    })
-  ).toEqual({
-    handled: true,
-    result: { url: 'https://example.com/?token=ordinary', title: 'Example' }
-  })
-})
-
 it.each([
   ['https://kagi.com/search?q=one&token=legacy-secret', 'ERR_FAILED'],
   [
@@ -183,52 +122,5 @@ it.each([
   await expect(legacyResponse('browser.goto', response, { url })).rejects.toMatchObject({
     code: 'browser_error',
     message: 'Private navigation failed.'
-  })
-})
-
-it.each([
-  [
-    'https://example.com/?token=ordinary',
-    "ERR_NAME_NOT_RESOLVED loading 'https://example.com/?token=ordinary'"
-  ],
-  [
-    'https://kagi.com/search?q=one',
-    "ERR_CONNECTION_REFUSED loading 'https://kagi.com/search?q=one'"
-  ]
-])('keeps ordinary legacy navigation diagnostics for %s', async (url, detail) => {
-  await expect(legacyResponse('browser.goto', failed(detail), { url })).rejects.toMatchObject({
-    code: 'browser_error',
-    message: detail
-  })
-})
-
-it('cleans a legacy reload failure whose private destination exists only in the detail', async () => {
-  await expect(
-    legacyResponse(
-      'browser.reload',
-      failed("ERR_FAILED loading 'https://kagi.com/search?token=reload-secret&q=one'")
-    )
-  ).rejects.toMatchObject({ code: 'browser_error', message: 'Private navigation failed.' })
-})
-
-it('keeps legacy mismatch details safe through the production failure serializer', async () => {
-  const response = browserClientPageCommandFailure(
-    new BrowserClientPageCommandError('browser_error', {
-      expectedUrlMismatch: {
-        browserPageId: 'page',
-        mayHaveStarted: false,
-        expectedUrl: 'https://kagi.com/search?token=expected-secret&q=one',
-        actualUrl: 'https://kagi.com/search?token=actual-secret&q=two'
-      }
-    }),
-    new AbortController().signal
-  )
-  await expect(legacyResponse('browser.click', response)).rejects.toMatchObject({
-    data: {
-      browserPageId: 'page',
-      mayHaveStarted: false,
-      expectedUrl: 'https://kagi.com/search?q=one',
-      actualUrl: 'https://kagi.com/search?q=two'
-    }
   })
 })

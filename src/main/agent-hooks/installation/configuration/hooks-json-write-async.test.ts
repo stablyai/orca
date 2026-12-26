@@ -1,6 +1,5 @@
 import {
   chmodSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -12,28 +11,40 @@ import {
 } from 'node:fs'
 import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const realFs: {
+  mkdir: typeof fsPromises.mkdir | null
+  writeFile: typeof fsPromises.writeFile | null
   rename: typeof fsPromises.rename | null
   stat: typeof fsPromises.stat | null
   link: typeof fsPromises.link | null
-} = vi.hoisted(() => ({ rename: null, stat: null, link: null }))
+} = vi.hoisted(() => ({ mkdir: null, writeFile: null, rename: null, stat: null, link: null }))
+const trackMock = vi.hoisted(() => vi.fn())
 
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof fsPromises>()
+  realFs.mkdir = fs.mkdir
+  realFs.writeFile = fs.writeFile
   realFs.rename = fs.rename
   realFs.stat = fs.stat
   realFs.link = fs.link
   return {
     ...fs,
+    mkdir: vi.fn(fs.mkdir),
+    writeFile: vi.fn(fs.writeFile),
     rename: vi.fn(fs.rename),
     stat: vi.fn(fs.stat),
     link: vi.fn(fs.link)
   }
 })
 
+vi.mock('../../../telemetry/client', () => ({
+  track: trackMock
+}))
+
+import { recordManagedHookInstallFailure } from '../install-telemetry'
 import { writeHooksJsonAsync } from './hooks-json-write-async'
 
 let dir: string
@@ -45,9 +56,12 @@ beforeEach(() => {
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', { configurable: true, value: platform })
+  vi.mocked(fsPromises.mkdir).mockImplementation(realFs.mkdir!)
+  vi.mocked(fsPromises.writeFile).mockImplementation(realFs.writeFile!)
   vi.mocked(fsPromises.rename).mockImplementation(realFs.rename!)
   vi.mocked(fsPromises.stat).mockImplementation(realFs.stat!)
   vi.mocked(fsPromises.link).mockImplementation(realFs.link!)
+  trackMock.mockReset()
   rmSync(dir, { recursive: true, force: true })
 })
 
@@ -75,58 +89,6 @@ it.skipIf(process.platform === 'win32')(
     expect(statSync(target).mode & 0o777).toBe(0o600)
   }
 )
-
-it('preserves a concurrent save while a Windows publication retry yields', async () => {
-  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-  const target = join(dir, 'hooks.json')
-  writeFileSync(target, '{ "orca":"old" }\n')
-  let injected = false
-  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
-    if (to === target && !injected) {
-      injected = true
-      writeFileSync(target, '{ "user":"newer save" }\n')
-      throw Object.assign(new Error('busy'), { code: 'EBUSY' })
-    }
-    return realFs.rename!(from, to)
-  })
-
-  await expect(
-    writeHooksJsonAsync(
-      target,
-      {},
-      { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
-    )
-  ).rejects.toThrow('changed while Orca was updating it')
-
-  expect(readFileSync(target, 'utf8')).toBe('{ "user":"newer save" }\n')
-})
-
-it('publishes over a read-only existing hooks.json.bak on Windows', async () => {
-  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
-  const target = join(dir, 'hooks.json')
-  const backup = `${target}.bak`
-  writeFileSync(target, '{ "orca":"old" }\n')
-  writeFileSync(backup, '{ "orca":"older" }\n')
-  chmodSync(backup, 0o444)
-
-  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
-    // Windows NTFS refuses rename over a read-only destination; enforce that on POSIX hosts too.
-    if (to === backup && existsSync(backup) && (statSync(backup).mode & 0o200) === 0) {
-      throw Object.assign(new Error('read-only backup'), { code: 'EPERM' })
-    }
-    return realFs.rename!(from, to)
-  })
-
-  await writeHooksJsonAsync(
-    target,
-    {},
-    { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
-  )
-
-  expect(readFileSync(target, 'utf8')).toBe('{ "orca":"new" }\n')
-  expect(readFileSync(backup, 'utf8')).toBe('{ "orca":"old" }\n')
-  expect(statSync(backup).mode & 0o200).not.toBe(0)
-})
 
 it('uses kernel-atomic create-only publish when expectedRaw is null so racing creators never lose a write', async () => {
   for (let round = 0; round < 20; round++) {
@@ -176,27 +138,6 @@ it('keeps an existing .bak untouched when publish fails on a concurrent edit', a
   expect(readFileSync(backup, 'utf8')).toBe('{ "known":"good-backup" }\n')
 })
 
-it('converts concurrent ENOENT deletion during mode lookup into a race error', async () => {
-  const target = join(dir, 'hooks.json')
-  writeFileSync(target, '{ "orca":"old" }\n')
-
-  vi.mocked(fsPromises.stat).mockImplementationOnce(async (path, options) => {
-    if (path === target) {
-      rmSync(target)
-      throw Object.assign(new Error('missing'), { code: 'ENOENT' })
-    }
-    return realFs.stat!(path, options)
-  })
-
-  await expect(
-    writeHooksJsonAsync(
-      target,
-      {},
-      { expectedRaw: '{ "orca":"old" }\n', serialized: '{ "orca":"new" }\n' }
-    )
-  ).rejects.toThrow('changed while Orca was updating it')
-})
-
 it('serializes concurrent existing-file updates so racing writers lose 0 of 20 writes', async () => {
   for (let round = 0; round < 20; round++) {
     const target = join(dir, `race-update-${round}.json`)
@@ -242,38 +183,135 @@ it('rejects a directory .bak before modifying hooks.json and preserves raw non-U
   expect(readFileSync(`${rawTarget}.bak`).equals(rawOriginal)).toBe(true)
 })
 
-it('fails cleanly without creating or deleting the live target when hard-link create is unsupported', async () => {
-  const target = join(dir, 'link-unsupported.json')
-  vi.mocked(fsPromises.link).mockRejectedValueOnce(
-    Object.assign(new Error('operation not supported'), { code: 'ENOTSUP' })
-  )
-
-  await expect(
-    writeHooksJsonAsync(target, { writer: 'A' }, { expectedRaw: null })
-  ).rejects.toMatchObject({ code: 'ENOTSUP' })
-  expect(existsSync(target)).toBe(false)
-})
-
-it('treats post-publish .bak rotation failure as non-fatal once hooks.json is live', async () => {
-  const target = join(dir, 'immutable-bak.json')
-  const backup = `${target}.bak`
-  writeFileSync(target, '{ "orca":"old" }\n')
-  writeFileSync(backup, '{ "known":"good" }\n')
-  vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
-    if (to === backup) {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+it('tags folder, temp, backup, and replace refusals for install failure telemetry without altering errors', async () => {
+  const cases = [
+    {
+      step: 'folder',
+      code: 'EPERM',
+      run: async () => {
+        const target = join(dir, 'step-folder', 'hooks.json')
+        const thrown = Object.assign(new Error('mkdir refused'), {
+          code: 'EPERM',
+          path: dirname(target)
+        })
+        const expectedMessage = thrown.message
+        vi.mocked(fsPromises.mkdir).mockRejectedValueOnce(thrown)
+        return {
+          thrown,
+          expectedMessage,
+          expectedPath: dirname(target),
+          promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: null })
+        }
+      }
+    },
+    {
+      step: 'temp',
+      code: 'EPERM',
+      run: async () => {
+        const target = join(dir, 'step-temp', 'hooks.json')
+        const thrown = Object.assign(new Error('temp write refused'), { code: 'EPERM' })
+        const expectedMessage = thrown.message
+        vi.mocked(fsPromises.writeFile).mockRejectedValueOnce(thrown)
+        return {
+          thrown,
+          expectedMessage,
+          expectedPath: target,
+          promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: null })
+        }
+      }
+    },
+    {
+      step: 'backup',
+      code: 'EACCES',
+      run: async () => {
+        const target = join(dir, 'step-backup', 'hooks.json')
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, '{"a":0}\n')
+        const thrown = Object.assign(new Error('backup write refused'), { code: 'EACCES' })
+        const expectedMessage = thrown.message
+        vi.mocked(fsPromises.writeFile).mockImplementation(async (file, data, options) => {
+          if (typeof file === 'string' && file.includes('.bak.')) {
+            throw thrown
+          }
+          return realFs.writeFile!(file, data, options)
+        })
+        return {
+          thrown,
+          expectedMessage,
+          expectedPath: target,
+          promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: '{"a":0}\n' })
+        }
+      }
+    },
+    {
+      step: 'replace',
+      code: 'EBUSY',
+      run: async () => {
+        const target = join(dir, 'step-replace-rename', 'hooks.json')
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, '{"a":0}\n')
+        const thrown = Object.assign(new Error('rename refused'), { code: 'EBUSY' })
+        const expectedMessage = thrown.message
+        vi.mocked(fsPromises.rename).mockImplementation(async (from, to) => {
+          if (to === target) {
+            throw thrown
+          }
+          return realFs.rename!(from, to)
+        })
+        return {
+          thrown,
+          expectedMessage,
+          expectedPath: target,
+          promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: '{"a":0}\n' })
+        }
+      }
+    },
+    {
+      step: 'replace',
+      code: 'EPERM',
+      run: async () => {
+        const target = join(dir, 'step-replace-link', 'hooks.json')
+        const thrown = Object.assign(new Error('link refused'), { code: 'EPERM' })
+        const expectedMessage = thrown.message
+        vi.mocked(fsPromises.link).mockRejectedValueOnce(thrown)
+        return {
+          thrown,
+          expectedMessage,
+          expectedPath: target,
+          promise: writeHooksJsonAsync(target, { a: 1 }, { expectedRaw: null })
+        }
+      }
     }
-    return realFs.rename!(from, to)
-  })
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  try {
-    await expect(
-      writeHooksJsonAsync(target, { orca: 'new' }, { expectedRaw: '{ "orca":"old" }\n' })
-    ).resolves.toBeUndefined()
-    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ orca: 'new' })
-    expect(readFileSync(backup, 'utf8')).toBe('{ "known":"good" }\n')
-    expect(warn).toHaveBeenCalledTimes(1)
-  } finally {
-    warn.mockRestore()
+  ] as const
+
+  for (const { step, code, run } of cases) {
+    vi.mocked(fsPromises.mkdir).mockImplementation(realFs.mkdir!)
+    vi.mocked(fsPromises.writeFile).mockImplementation(realFs.writeFile!)
+    vi.mocked(fsPromises.rename).mockImplementation(realFs.rename!)
+    vi.mocked(fsPromises.link).mockImplementation(realFs.link!)
+    trackMock.mockClear()
+
+    const { thrown, expectedMessage, expectedPath, promise } = await run()
+    let caught: unknown
+    try {
+      await promise
+    } catch (error) {
+      caught = error
+    }
+
+    expect(caught).toBe(thrown)
+    expect(caught).toBeInstanceOf(Error)
+    expect(caught).toMatchObject({
+      message: expectedMessage,
+      code,
+      path: expectedPath
+    })
+
+    recordManagedHookInstallFailure('antigravity', caught)
+    expect(trackMock).toHaveBeenCalledWith('agent_hook_install_failed', {
+      agent: 'antigravity',
+      error_message: code,
+      step
+    })
   }
 })

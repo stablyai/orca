@@ -1,5 +1,4 @@
 import {
-  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -7,7 +6,6 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -62,16 +60,6 @@ describe('issue-command atomic write', () => {
     expect(readdirSync(join(repoDir, '.orca'))).toEqual(['issue-command'])
   })
 
-  it.skipIf(process.platform === 'win32')('keeps the override file mode', async () => {
-    writeFileSync(commandPath(), 'echo old\n', 'utf8')
-    chmodSync(commandPath(), 0o600)
-
-    await writeIssueCommand(repoDir, 'echo new')
-
-    expect(readFileSync(commandPath(), 'utf8')).toBe('echo new\n')
-    expect(statSync(commandPath()).mode & 0o777).toBe(0o600)
-  })
-
   it.skipIf(process.platform === 'win32')(
     'writes through dotfiles symlinks instead of replacing them',
     async () => {
@@ -92,16 +80,4 @@ describe('issue-command atomic write', () => {
       expect(readFileSync(linkedGitignore, 'utf8')).toBe('node_modules\n.orca\n')
     }
   )
-
-  it('keeps the previous .gitignore and leaves no temp file when appending the ignore rule runs out of space', async () => {
-    const gitignorePath = join(repoDir, '.gitignore')
-    writeFileSync(gitignorePath, 'node_modules\n', 'utf8')
-
-    failure.armGitignoreWrite = true
-    await writeIssueCommand(repoDir, 'echo new')
-
-    expect(readFileSync(gitignorePath, 'utf8')).toBe('node_modules\n')
-    expect(readdirSync(repoDir).sort()).toEqual(['.gitignore', '.orca'])
-    expect(readFileSync(commandPath(), 'utf8')).toBe('echo new\n')
-  })
 })

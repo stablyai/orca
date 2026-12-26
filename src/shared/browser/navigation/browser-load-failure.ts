@@ -193,10 +193,6 @@ export function describeBrowserLoadFailure(
   }
 }
 
-export function isBrowserLoadBlockedByExtension(loadError: BrowserLoadError): boolean {
-  return loadError.code === BLOCKED_BY_EXTENSION
-}
-
 /** Chromium's net errors run from -1 to -999; certificate errors and Orca's own codes have their own pages. */
 export function isBrowserNetworkLoadFailure(loadError: BrowserLoadError): boolean {
   return (

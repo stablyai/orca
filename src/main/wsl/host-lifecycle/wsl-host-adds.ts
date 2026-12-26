@@ -1,10 +1,13 @@
-/** One Add at a time per distro: a second Add of the same distro joins the first. */
+/** One Add at a time per distro: a second Add joins the first, or follows it if the user agreed to more. */
 import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
-import { addOrKeepWslHost } from './wsl-host-registration'
+import { addOrKeepWslHost, type WslHostAddRequest } from './wsl-host-registration'
 
 export class WslHostAdds {
-  private readonly adding = new Map<string, Promise<WslHostAddResult>>()
+  private readonly adding = new Map<
+    string,
+    { args: WslHostAddRequest; result: Promise<WslHostAddResult> }
+  >()
 
   constructor(private readonly context: Parameters<typeof addOrKeepWslHost>[0]) {}
 
@@ -12,20 +15,24 @@ export class WslHostAdds {
     return this.adding.has(wslDistroHolderKey(distro))
   }
 
-  add(args: { distro: string; startIfStopped?: boolean }): Promise<WslHostAddResult> {
+  add(args: WslHostAddRequest): Promise<WslHostAddResult> {
     const key = wslDistroHolderKey(args.distro)
     const pending = this.adding.get(key)
     if (pending) {
-      return pending
+      const agreedToMore =
+        (args.setAsideLeftovers && !pending.args.setAsideLeftovers) ||
+        (args.startIfStopped && !pending.args.startIfStopped)
+      return agreedToMore
+        ? pending.result.then(
+            (result) => (result.ok ? result : this.add(args)),
+            () => this.add(args)
+          )
+        : pending.result
     }
-    const operation = Promise.resolve()
+    const result = Promise.resolve()
       .then(() => addOrKeepWslHost(this.context, args))
-      .finally(() => {
-        if (this.adding.get(key) === operation) {
-          this.adding.delete(key)
-        }
-      })
-    this.adding.set(key, operation)
-    return operation
+      .finally(() => this.adding.delete(key))
+    this.adding.set(key, { args, result })
+    return result
   }
 }

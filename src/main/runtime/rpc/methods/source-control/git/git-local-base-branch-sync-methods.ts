@@ -23,6 +23,7 @@ export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
     name: 'git.syncLocalBaseBranch',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitLocalBaseBranchSync,
     handler: async (
       { localBranch, localOid, remoteOid, remoteTrackingRef, ...operation },
@@ -39,6 +40,7 @@ export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
     name: 'git.localBaseBranchSyncStatus',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitLocalBaseBranchSyncOperation,
     handler: async (operation, context) =>
       context.runtime.readRuntimeLocalBaseBranchSyncStatus(
@@ -49,6 +51,7 @@ export const GIT_LOCAL_BASE_BRANCH_SYNC_METHODS = [
     name: 'git.undoLocalBaseBranchSync',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitLocalBaseBranchSyncOperation,
     handler: async (operation, context) =>
       context.runtime.undoRuntimeLocalBaseBranchSync(localBaseBranchSyncCall(operation, context))

@@ -20,24 +20,21 @@ import {
   readClaudeMacOsPolicyPlist,
   readClaudeWindowsPolicyValues
 } from './claude-os-policy-settings'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const MAX_DROP_IN_FILES = 64
 const MAX_FILE_CACHE_ENTRIES = 64
 const LOOKUP_DEADLINE_MS = 1_500
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Strict boolean parse: returns `true`/`false` only when explicit boolean, else `undefined`. */
 export function parseClaudeSideloadPolicyValue(value: unknown): boolean | undefined {
-  if (!isPlainObject(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   if (typeof value.disableSideloadFlags === 'boolean') {
     return value.disableSideloadFlags
   }
-  if (isPlainObject(value.settings) && typeof value.settings.disableSideloadFlags === 'boolean') {
+  if (isPlainRecord(value.settings) && typeof value.settings.disableSideloadFlags === 'boolean') {
     return value.settings.disableSideloadFlags
   }
   return undefined

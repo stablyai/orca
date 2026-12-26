@@ -13,10 +13,8 @@ import { readApprovedPluginNewFileTemplate } from '../../plugins/contributions/p
 import { readPluginPanelImage } from '../../plugins/panels/panel-lifetime/plugin-panel-image'
 import { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
-import {
-  isAllowedPluginGitUrl,
-  PLUGIN_COMMIT_PATTERN
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
 import { resolvePluginGitSource } from '../../plugins/installation/plugin-git-ref-resolution'
 import { listPluginsForClients } from '../../plugins/discovery/plugin-client-list'
 import type { PluginService } from '../../plugins/plugin-service'
@@ -35,7 +33,7 @@ const installArgsSchema = lazyZodSchema(() =>
     z.object({ kind: z.literal('local-path'), path: z.string().min(1) }),
     z.object({
       kind: z.literal('git'),
-      url: z.string().trim().min(1).refine(isAllowedPluginGitUrl, 'git URL must use HTTPS or SSH'),
+      url: z.string().trim().min(1).refine(isSafePluginGitUrl, 'git URL must use HTTPS or SSH'),
       // Why: installs must stay reproducible even when callers bypass renderer validation.
       ref: z.string().trim().min(1),
       /** The commit the dialog showed; install fails if the ref moved since. */
@@ -46,7 +44,7 @@ const installArgsSchema = lazyZodSchema(() =>
 
 const resolveGitSourceArgsSchema = lazyZodSchema(() =>
   z.object({
-    url: z.string().trim().min(1).refine(isAllowedPluginGitUrl, 'git URL must use HTTPS or SSH'),
+    url: z.string().trim().min(1).refine(isSafePluginGitUrl, 'git URL must use HTTPS or SSH'),
     ref: z.string().trim().max(4096)
   })
 )

@@ -12,6 +12,7 @@ import {
 import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 import { formatFileSize } from '../../shared/text/format-bytes'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
   resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
@@ -253,7 +254,7 @@ export function isFinalInstallFailure(error: unknown): boolean {
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (deadline.aborted) {
     return `Installing ${label} took longer than 45 minutes. Try again.`
   }

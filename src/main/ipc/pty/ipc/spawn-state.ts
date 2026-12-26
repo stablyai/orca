@@ -11,14 +11,15 @@ import type {
   AntigravityTerminalAccountNotice,
   SleepingAgentLaunchConfig
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { ResumeSpawnAdmission } from '../host-env/saved-resume-admission'
+import type { ResumeSpawnAdmission } from '../../../pty/host-env/saved-resume-admission'
+import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { type PtySpawnTiming, createPtySpawnTiming } from '../spawn/pty-spawn-timing'
-import { noCodexResumeLaunch, type CodexResumeLaunch } from '../host-env/codex-resume'
+import { noCodexResumeLaunch, type CodexResumeLaunch } from '../../../pty/host-env/codex-resume'
 import type { StablePaneOwner } from '../pane/stable-owner'
 import type { PaneSpawnReservation } from '../pane/spawn-reservation'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { localProvider } from '../provider/registry'
+import { localProvider } from '../../../providers/pty/registry'
 import type { AdoptStablePaneResult, PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import type { PaneAgentLaunch } from '../../../agent-launch/pane-agent-launch-lifecycle'
 import type { TerminalCreateOptions } from '../../../runtime/terminal/launch/terminal-create-options'
@@ -98,6 +99,7 @@ export type PtyIpcSpawnState = {
   antigravityLaunchSelectionRevision?: number
   /** The host's verdict on the spawn's resume; a refused one starts the pane's plain shell. */
   resumeAdmission: ResumeSpawnAdmission | null
+  startAdmission?: PtyStartAdmission
   launchCommand: string | undefined
   /** What the host's MCP server list gave the pane, recorded at commit. */
   terminalMcp?: TerminalMcpPaneLaunch | null

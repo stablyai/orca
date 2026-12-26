@@ -9,6 +9,7 @@ import {
   type DesktopBrowserBridgeRequest
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { normalizeBrowserNavigationUrl } from '../../../shared/browser/navigation/browser-url'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { RpcResponse } from '../../runtime/rpc/core'
 import { BrowserError } from '../browser-error'
 import { assertTeamAllowsBrowserUse } from '../browser-team-policy'
@@ -129,7 +130,7 @@ export async function executeDesktopBrowserBridgeRequest(
       deps.audit({ ...audit, outcome: 'failed', code: error.code })
       return { ok: false, error: { code: error.code, message: error.message } }
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     deps.audit({ ...audit, outcome: 'failed', code: 'runtime_error' })
     return { ok: false, error: { code: 'runtime_error', message } }
   }

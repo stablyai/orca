@@ -8,12 +8,12 @@ import {
   RuntimeAgentOrchestrationProjection,
   type RuntimeAgentOrchestrationDependencies
 } from '../orchestration/crew/runtime-agent-orchestration-projection'
-import type { RuntimeConstructionServices } from './runtime-construction-services'
+import type { RuntimeOrchestration } from '../orchestration/runtime-orchestration-contract'
 import { environmentStoreWriteCount } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import type { AgentSenderPrincipal } from '../agent-senders/agent-sender-principals'
 
 type SenderHost = Pick<
-  RuntimeConstructionServices,
+  RuntimeOrchestration,
   'getExistingOrchestrationDb' | 'resolveOrchestrationWorkerServer'
 >
 

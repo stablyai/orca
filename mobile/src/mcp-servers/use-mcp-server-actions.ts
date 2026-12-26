@@ -4,6 +4,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { BotToolInput } from '../../../src/shared/bot-tools'
 import { mcpMoveRemovesFrom, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 import type { Translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
@@ -28,7 +29,6 @@ import {
 import { showMcpAppliesToast, type McpToastAction } from './mcp-server-stale-toast'
 
 export { mcpAgentName }
-export type { McpToastAction }
 
 export type McpConfirm = {
   title: string
@@ -38,7 +38,6 @@ export type McpConfirm = {
   onConfirm: () => void
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 const WRITE = { failWhenDisconnected: true } as const
 
 export function useMcpServerActions(args: {
@@ -65,7 +64,7 @@ export function useMcpServerActions(args: {
         return await work(client)
       } catch (error) {
         triggerError()
-        showToast(messageOf(error))
+        showToast(errorMessage(error))
         return null
       }
     },
@@ -116,7 +115,7 @@ export function useMcpServerActions(args: {
           ).server
         }
       } catch (error) {
-        showToast(messageOf(error))
+        showToast(errorMessage(error))
       } finally {
         agentsLocked.current = false
         setAgentsBusy(false)

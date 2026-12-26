@@ -1,4 +1,5 @@
 import { sha256 } from '@noble/hashes/sha256'
+import { encodeBase64Url } from '../../text/base64-url'
 
 // Hash serialized bearer text, not decoded random bytes, to match the relay’s stored credential digest.
 export function hashRelayCredential(token: string): string {
@@ -12,12 +13,4 @@ export function mintRelayCredential(randomBytes: (length: number) => Uint8Array)
 } {
   const token = encodeBase64Url(randomBytes(32))
   return { token, hash: hashRelayCredential(token) }
-}
-
-function encodeBase64Url(value: Uint8Array): string {
-  let binary = ''
-  for (const byte of value) {
-    binary += String.fromCharCode(byte)
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }

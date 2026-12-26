@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute, relative, resolve } from 'node:path'
+import { errorMessage } from '../../../../shared/errors/error-message'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 
 const BASH_CANDIDATES = ['/bin/bash', '/usr/bin/bash']
 
@@ -62,7 +64,13 @@ function servedCommand(deps: ServeInitReaperDeps): ServedCommand | null {
     }
     return { args: [image, ...cliArgs], env }
   }
-  const entry = evaluated ? ['--'] : [deps.argv[1] ?? '']
+  // An AOT program has no script file: its CLI entry puts the program's own path in argv[1].
+  const compiled = deps.argv[1] === deps.execPath
+  const entry = evaluated
+    ? ['--']
+    : compiled
+      ? buildOrcaInternalChildArgs('cli')
+      : [deps.argv[1] ?? '']
   return { args: [deps.execPath, ...deps.execArgv, ...entry, ...cliArgs], env: deps.env }
 }
 
@@ -84,7 +92,7 @@ export function reexecServeUnderInitReaper(deps: ServeInitReaperDeps): ServeInit
       command.env
     )
   } catch (error) {
-    deps.warn(`${NO_REAPER_WARNING} (${error instanceof Error ? error.message : String(error)})`)
+    deps.warn(`${NO_REAPER_WARNING} (${errorMessage(error)})`)
     return 'unavailable'
   }
   return 'reexec'

@@ -94,10 +94,13 @@ function slicePage<L>(
   const end = cut === -1 ? scan.entries.length : cut
   let start = limit > 0 ? Math.max(0, end - limit) : end
   // A page never splits one line's messages, so a cursor at the line offset cannot skip siblings.
-  start = lineGroupStart(
-    scan.entries.map((e) => e.offset),
-    start
-  )
+  while (
+    start > 0 &&
+    start < scan.entries.length &&
+    scan.entries[start - 1].offset === scan.entries[start].offset
+  ) {
+    start--
+  }
   const selected = scan.entries.slice(start, end)
   return {
     messages: selected.map((e) => e.message),

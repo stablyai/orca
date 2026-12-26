@@ -5,9 +5,10 @@ import { parseMobilePushRegistration } from '../../../../../shared/notifications
 import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import { isExchangeDeviceToken } from '../../../../../shared/remote-runtime/pairing/ticket-exchange-contract'
 import { RUNTIME_DEVICE_GRANTS, type RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
-import { isRecord } from '../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { NETWORK_SOURCE_CLASSES } from '../../transports/websocket/source-admission/network-source-class'
 import { isPairingTokenHash } from './device-token-hash'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const GRANTABLE: ReadonlySet<string> = new Set(RUNTIME_DEVICE_GRANTS)
 
@@ -27,7 +28,7 @@ export function validRelayBinding(
   value: unknown,
   deviceId: string
 ): RelayDeviceBinding | undefined {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   return value.relayDeviceId === deviceId &&
@@ -44,14 +45,10 @@ export function validRelayBinding(
     : undefined
 }
 
-function isTimestamp(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
-}
-
 // Damaged, it matches no pass, so the phone stays out rather than counting as paired by QR.
 export function validAccountPhone(value: unknown): AccountPhone {
   const read = (field: unknown): string => (typeof field === 'string' ? field : '')
-  const phone = isRecord(value) ? value : {}
+  const phone = isPlainRecord(value) ? value : {}
   return {
     accountId: read(phone.accountId),
     sessionId: read(phone.sessionId),
@@ -80,11 +77,11 @@ function validOrcaAccount(value: unknown): DeviceOrcaAccount | undefined {
 
 export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
   if (
-    !isRecord(device) ||
+    !isPlainRecord(device) ||
     typeof device.deviceId !== 'string' ||
     !device.deviceId ||
-    !isTimestamp(device.pairedAt) ||
-    !isTimestamp(device.lastSeenAt)
+    !isFiniteNumber(device.pairedAt) ||
+    !isFiniteNumber(device.lastSeenAt)
   ) {
     return null
   }
@@ -127,14 +124,16 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
         ? device.callerFingerprint
         : undefined,
     // Unreadable expiry fails open to today's never-expiring offer.
-    offerExpiresAt: isTimestamp(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
+    offerExpiresAt: isFiniteNumber(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
     ticket: device.ticket === true ? true : undefined,
     bearerRetired: device.bearerRetired === true ? true : undefined,
     exchangeToken: isExchangeDeviceToken(device.exchangeToken) ? device.exchangeToken : undefined,
     exchangeTokenHash: isPairingTokenHash(device.exchangeTokenHash)
       ? device.exchangeTokenHash
       : undefined,
-    ticketFirstSeenAt: isTimestamp(device.ticketFirstSeenAt) ? device.ticketFirstSeenAt : undefined,
+    ticketFirstSeenAt: isFiniteNumber(device.ticketFirstSeenAt)
+      ? device.ticketFirstSeenAt
+      : undefined,
     servesSessionBrowsers: device.servesSessionBrowsers === true ? true : undefined,
     createdByDeviceId:
       typeof device.createdByDeviceId === 'string' ? device.createdByDeviceId : undefined,

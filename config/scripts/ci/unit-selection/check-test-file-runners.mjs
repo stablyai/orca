@@ -8,10 +8,13 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 import { defaultExclude } from 'vitest/config'
+import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
+import { WINDOWS_BOUNDARY_TESTS } from '../../workflow/source-routing/pr-package-test-paths.mjs'
 import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
 
 const VITEST_DEFAULT_INCLUDE = '**/*.{test,spec}.?(c|m)[jt]s?(x)'
 
+const WINDOWS_ONLY_TEST_FILE = /\.(?:windows|win32)\.test\.tsx?$/
 const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
@@ -149,7 +152,7 @@ function collects({ include, within = include, exclude = [] }, file) {
   return include.some(matches) && within.some(matches) && !exclude.some(matches)
 }
 
-// Vite's default resolve.extensions, in its order; the unit config's aliases.
+// Vite's default resolve.extensions, in its order.
 const RESOLVE_EXTENSIONS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json']
 const TS_SOURCE_TWINS = {
   '.js': ['.ts', '.tsx'],
@@ -157,19 +160,9 @@ const TS_SOURCE_TWINS = {
   '.mjs': ['.mts'],
   '.cjs': ['.cts']
 }
-const IMPORT_ALIASES = [
-  ['@renderer/', 'src/renderer/src/'],
-  ['@/', 'src/renderer/src/']
-]
 
-// Why not ci-unit-dependency-graph: it keeps every plausible candidate, which cannot prove a run.
 export function resolveRuntimeImport(importer, specifier, files) {
-  const alias = IMPORT_ALIASES.find(([prefix]) => specifier.startsWith(prefix))
-  const base = alias
-    ? alias[1] + specifier.slice(alias[0].length)
-    : specifier.startsWith('.')
-      ? path.posix.join(path.posix.dirname(importer), specifier)
-      : null
+  const base = sourceImportPath(importer, specifier)
   if (base === null) {
     return null
   }
@@ -269,6 +262,12 @@ function main(root) {
   })
   const sources = trackedCodeSources(root)
   const uncollected = findUncollectedTestFiles(sources, TEST_RUNNERS)
+  const unlistedWindowsTests = [...sources.keys()].filter(
+    (file) => WINDOWS_ONLY_TEST_FILE.test(file) && !WINDOWS_BOUNDARY_TESTS.includes(file)
+  )
+  for (const file of unlistedWindowsTests) {
+    console.error(`No Windows job runs ${file}: add it to WINDOWS_BOUNDARY_TESTS`)
+  }
   for (const problem of drift) {
     console.error(`Runner list is out of date: ${problem}`)
   }
@@ -279,6 +278,9 @@ function main(root) {
     console.error(
       'Rename the file to a collected pattern, import it from a collected entry, or add its runner to TEST_RUNNERS in config/scripts/ci/unit-selection/check-test-file-runners.mjs.'
     )
+    return 1
+  }
+  if (unlistedWindowsTests.length > 0) {
     return 1
   }
   for (const runner of TEST_RUNNERS.filter(({ manual }) => manual)) {

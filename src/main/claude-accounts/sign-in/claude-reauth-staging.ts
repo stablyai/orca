@@ -15,12 +15,12 @@ import type { ClaudeAccountSelectionTarget } from '../selection/runtime-selectio
 import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
 import { claudeStateFileAsync, invalidateClaudeFolderLoginCache } from './claude-account-folder'
 import {
-  isPlainRecord,
   transferStagedClaudeCredentials,
   writeGuestSecretFile,
   writeSecretFileAtomically
 } from './claude-reauth-credentials'
 import { readClaudeStateObjectAsync } from './claude-state-login'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const REAUTH_STAGING_PREFIX = '.reauth-'
 const SETTINGS_FILE = 'settings.json'

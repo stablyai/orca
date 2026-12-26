@@ -6,6 +6,7 @@ import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import { claimPluginReplacedActionRun } from '../../commands/plugin-command-replacement-deadline'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   pluginHostEffect as effect,
   pluginHostRenderer as renderer,
@@ -50,7 +51,7 @@ function failureDetail(error: unknown): string {
   if (error instanceof PluginHostCallError) {
     return error.detail ?? error.message
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {

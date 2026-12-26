@@ -1,7 +1,10 @@
+import { constants as bufferConstants } from 'node:buffer'
 import { lstat } from 'node:fs/promises'
 import { decodeGitCQuotedPath } from '../../../shared/git/paths/git-cquoted-path'
+import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
+import { forEachFile } from './git-checkpoint-file-slices'
 import {
   chunkPathspecs,
   isCaseVariantGitAttributesPath,
@@ -83,7 +86,8 @@ async function listUntrackedFilesInDirectories(
     const result = await runCheckpointGit(
       target,
       [...longPaths, 'ls-files', '--others', '--exclude-standard', '-z', '--', ...chunk],
-      { env, allowNonZeroExit: true, maxBuffer: LIST_MAX_BUFFER }
+      // A rewind must not fail over how many files the agent made.
+      { env, allowNonZeroExit: true, maxBuffer: bufferConstants.MAX_STRING_LENGTH }
     )
     if (result.exitCode !== 0) {
       throw new Error(
@@ -141,7 +145,7 @@ async function listProtectedLfsPaths(
   return combined
 }
 
-/** Discover untracked paths to clean while validating path safety (when moving on host) and preserving LFS-filtered files. */
+/** Discover untracked paths to clean while validating path safety (when moving on host) and preserving LFS-filtered files and files that predate the checkpoint without being in it. */
 export async function discoverCleanTargetsPreservingLfs(input: {
   target: CheckpointGitTarget
   longPaths: readonly string[]
@@ -153,7 +157,14 @@ export async function discoverCleanTargetsPreservingLfs(input: {
   liveAttrsGitArgs?: readonly string[]
   syncLiveAttributes?: (attrPathsFromCwd: readonly string[]) => Promise<void>
   validateHostPaths?: boolean
-}): Promise<{ targets: string[]; skippedLfs: boolean; attrPaths: string[] }> {
+  findOlderFiles?: FindOlderFiles
+}): Promise<{
+  targets: string[]
+  /** Those of `targets` in a folder that stays because of an older or LFS file in it. */
+  keptFolderTargets: ReadonlySet<string>
+  keptFiles: boolean
+  attrPaths: string[]
+}> {
   let candidates = await listCleanDryRunCandidates(
     input.target,
     input.longPaths,
@@ -179,8 +190,12 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     }
   }
   const protectedLfs = input.protectedLfsPaths
-  if (input.lfsFilters.length === 0 && (!protectedLfs || protectedLfs.size === 0)) {
-    return { targets: candidates, skippedLfs: false, attrPaths: [] }
+  if (
+    !(input.findOlderFiles && candidates.length > 0) &&
+    input.lfsFilters.length === 0 &&
+    (!protectedLfs || protectedLfs.size === 0)
+  ) {
+    return { targets: candidates, keptFolderTargets: new Set(), keptFiles: false, attrPaths: [] }
   }
   const fileCandidates: string[] = []
   const dirCandidates: string[] = []
@@ -192,8 +207,9 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     }
   }
   const targets: string[] = []
+  const keptFolderTargets = new Set<string>()
   const attrPaths: string[] = []
-  let skippedLfs = false
+  let keptFiles = false
   const fileAttrs = await collectEffectiveAttrPaths(
     input.target.cwd,
     fileCandidates,
@@ -209,73 +225,88 @@ export async function discoverCleanTargetsPreservingLfs(input: {
     input.liveAttrsGitArgs,
     input.syncLiveAttributes
   )
+  const dirFiles = await listUntrackedFilesInDirectories(
+    input.target,
+    input.longPaths,
+    input.env,
+    dirCandidates
+  )
+  const dirAttrs = await collectEffectiveAttrPaths(input.target.cwd, dirFiles, input.wslDistro)
+  for (const file of dirAttrs) {
+    attrPaths.push(file)
+  }
+  const lfsInDirs = await listProtectedLfsPaths(
+    input.target,
+    dirFiles,
+    input.lfsFilters,
+    input.env,
+    dirAttrs,
+    input.liveAttrsEnv,
+    input.liveAttrsGitArgs,
+    input.syncLiveAttributes
+  )
+  const allProtectedInDirs = new Set(lfsInDirs)
+  if (protectedLfs) {
+    for (const file of dirFiles) {
+      if (!dirAttrs.has(file) && protectedLfs.has(file)) {
+        allProtectedInDirs.add(file)
+      }
+    }
+    for (const file of lfsInDirs) {
+      protectedLfs.add(file)
+    }
+  }
+  // In one call, because Git lists a folder that holds an ignored file one by one.
+  const olderFiles = await input.findOlderFiles?.([
+    ...fileCandidates,
+    ...dirFiles.filter((file) => !allProtectedInDirs.has(file))
+  ])
   for (const file of fileCandidates) {
-    if (fileAttrs.has(file)) {
+    if (olderFiles?.has(file)) {
+      keptFiles = true
+    } else if (fileAttrs.has(file)) {
       attrPaths.push(file)
       targets.push(file)
     } else if (lfsFiles.has(file) || protectedLfs?.has(file)) {
       protectedLfs?.add(file)
-      skippedLfs = true
+      keptFiles = true
     } else {
       targets.push(file)
     }
   }
-  if (dirCandidates.length > 0) {
-    const dirFiles = await listUntrackedFilesInDirectories(
-      input.target,
-      input.longPaths,
-      input.env,
-      dirCandidates
-    )
-    const dirAttrs = await collectEffectiveAttrPaths(input.target.cwd, dirFiles, input.wslDistro)
-    for (const file of dirAttrs) {
-      attrPaths.push(file)
+  await forEachFile(dirFiles, (file) => {
+    if (olderFiles?.has(file)) {
+      allProtectedInDirs.add(file)
     }
-    const lfsInDirs = await listProtectedLfsPaths(
-      input.target,
+  })
+  if (allProtectedInDirs.size === 0) {
+    for (const dir of dirCandidates) {
+      targets.push(dir)
+    }
+  } else {
+    keptFiles = true
+    const { wholeDirs, mixedFiles } = selectCleanDirectoryTargets(
+      dirCandidates,
       dirFiles,
-      input.lfsFilters,
-      input.env,
-      dirAttrs,
-      input.liveAttrsEnv,
-      input.liveAttrsGitArgs,
-      input.syncLiveAttributes
+      allProtectedInDirs
     )
-    const allProtectedInDirs = new Set(lfsInDirs)
-    if (protectedLfs) {
-      for (const file of dirFiles) {
-        if (!dirAttrs.has(file) && protectedLfs.has(file)) {
-          allProtectedInDirs.add(file)
-        }
-      }
-      for (const file of lfsInDirs) {
-        protectedLfs.add(file)
-      }
+    for (const dir of wholeDirs) {
+      targets.push(dir)
     }
-    if (allProtectedInDirs.size === 0) {
-      for (const dir of dirCandidates) {
-        targets.push(dir)
+    for (const file of mixedFiles) {
+      // findOlderFiles has already kept the files whose path cannot be resolved.
+      if (
+        shouldValidate &&
+        !input.findOlderFiles &&
+        !resolveContainedHostTarget(input.target.cwd, file, input.wslDistro)
+      ) {
+        throw new Error(`Could not move untracked path during restore: ${file}`)
       }
-    } else {
-      skippedLfs = true
-      const { wholeDirs, mixedFiles } = selectCleanDirectoryTargets(
-        dirCandidates,
-        dirFiles,
-        allProtectedInDirs
-      )
-      for (const dir of wholeDirs) {
-        targets.push(dir)
-      }
-      for (const file of mixedFiles) {
-        if (
-          shouldValidate &&
-          !resolveContainedHostTarget(input.target.cwd, file, input.wslDistro)
-        ) {
-          throw new Error(`Could not move untracked path during restore: ${file}`)
-        }
-        targets.push(file)
+      targets.push(file)
+      if (input.findOlderFiles) {
+        keptFolderTargets.add(file)
       }
     }
   }
-  return { targets, skippedLfs, attrPaths }
+  return { targets, keptFolderTargets, keptFiles, attrPaths }
 }

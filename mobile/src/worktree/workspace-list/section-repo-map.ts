@@ -13,7 +13,7 @@ export function buildSectionRepoMap(
         id: w.repoId,
         displayName: w.repo || t('common.unknown', 'Unknown'),
         // Why: labels key on host + path, so a shared '' would let one stand-in rename another.
-        path: w.repoId,
+        path: typeof w.repoId === 'string' ? w.repoId : w.worktreeId,
         executionHostId: w.hostId
       })
     }

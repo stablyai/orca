@@ -13,7 +13,7 @@ export const MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT = 50
 const MAX_WORKER_TRANSCRIPT_BLOCKS = 6
 export const MAX_WORKER_TRANSCRIPT_BLOCK_CHARS = 1_200
 const MAX_WORKER_TRANSCRIPT_INPUT_ITEMS = 20
-const MAX_WORKER_TRANSCRIPT_INPUT_NODES = 100
+export const MAX_WORKER_TRANSCRIPT_INPUT_NODES = 100
 // Bound all metadata independently of roster limits so roster tuning cannot silently widen other fields.
 const MAX_WORKER_TRANSCRIPT_METADATA_CHARS = 512
 export const MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES = 512 * 1024
@@ -251,7 +251,7 @@ function clipText(value: string, state: TranscriptBoundState): string {
   return `${sliceAtCodeUnitLimit(redacted, MAX_WORKER_TRANSCRIPT_BLOCK_CHARS)}${TRUNCATION_MARKER}`
 }
 
-function boundToolInput(
+export function boundToolInput(
   value: unknown,
   budget: { remaining: number; nodes: number },
   depth: number,

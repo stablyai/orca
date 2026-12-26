@@ -1,11 +1,12 @@
-import type { BotGroupRoomRow } from '../../../src/shared/bots/bot-group-room-order'
+import type { BotGroupRoomRow } from '../../../src/shared/bots/groups/bot-group-room-order'
 // One post in a group room: the owner's message or a member's request line, the turns it started, and
 // its questions to bots on paired computers.
-import { useMemo } from 'react'
+import { useCallback, useMemo, useSyncExternalStore, type ComponentProps } from 'react'
 import { View } from 'react-native'
-import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/bot-group'
+import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { MobileNativeChatOpenFileContext } from '../session/native-chat/links/mobile-native-chat-open-file-context'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
 import { stylesSheet as messageStylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
@@ -15,7 +16,35 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotGroupPeerRequestLine } from './MobileBotGroupPeerRequestLine'
 import { MobileBotGroupRemoteAsk } from './MobileBotGroupRemoteAsk'
 import { MobileBotGroupTurn } from './MobileBotGroupTurns'
-import type { MobileBotGroupSession } from './MobileBotGroupReader'
+import type { RoomSessionUpdates } from './MobileBotGroupReader'
+
+function MobileBotGroupLiveTurn({
+  updates,
+  onOpenFile,
+  ...props
+}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session'> & {
+  updates: RoomSessionUpdates
+  onOpenFile: (botId: string, path: string) => void
+}) {
+  const id = props.turn.sessionId
+  const subscribe = useCallback(
+    (notify: () => void) => updates.subscribeKey(id, notify),
+    [updates, id]
+  )
+  const read = () => updates.read(id)
+  const session = useSyncExternalStore(subscribe, read, read)
+  const { botId } = props.turn
+  const listed = props.folderId !== undefined
+  const openFile = useMemo(
+    () => (listed ? (path: string) => onOpenFile(botId, path) : undefined),
+    [listed, onOpenFile, botId]
+  )
+  return (
+    <MobileNativeChatOpenFileContext value={openFile}>
+      <MobileBotGroupTurn {...props} session={session} />
+    </MobileNativeChatOpenFileContext>
+  )
+}
 
 export function MobileBotGroupPost({
   message,
@@ -23,20 +52,22 @@ export function MobileBotGroupPost({
   hostKey,
   visible = true,
   botFolderById,
-  sessions,
+  updates,
   fontScale,
   onStop,
-  onReply
+  onReply,
+  onOpenFile
 }: {
   message: BotGroupRoomRow
   client: RpcClient
   hostKey?: string
   visible?: boolean
   botFolderById: ReadonlyMap<string, string | undefined>
-  sessions: ReadonlyMap<string, MobileBotGroupSession>
+  updates: RoomSessionUpdates
   fontScale: number
   onStop: (botId: string) => void
   onReply: (botId: string) => void
+  onOpenFile: (botId: string, path: string) => void
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
@@ -72,7 +103,7 @@ export function MobileBotGroupPost({
         <MobileBotGroupPeerRequestLine message={message} fontScale={fontScale} />
       )}
       {message.turns.map((turn) => (
-        <MobileBotGroupTurn
+        <MobileBotGroupLiveTurn
           key={turn.operationId}
           groupId={message.groupId}
           threadId={message.threadId}
@@ -83,10 +114,11 @@ export function MobileBotGroupPost({
           hostKey={hostKey}
           visible={visible}
           folderId={botFolderById.get(turn.botId)}
-          session={sessions.get(turn.sessionId)}
+          updates={updates}
           fontScale={fontScale}
           onStop={onStop}
           onReply={onReply}
+          onOpenFile={onOpenFile}
         />
       ))}
       {message.remoteAsks?.map((ask) => (

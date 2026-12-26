@@ -22,7 +22,7 @@ import {
   type ProvenOrphanCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
-import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canCleanupUnregisteredOrcaWorktreeDirectory,
@@ -64,13 +64,12 @@ export async function removeRuntimeUnregisteredWorktree(args: {
   let orphanGuard: ProvenOrphanCheckoutGuard | null = null
   if (
     !args.requireMissingCheckout &&
-    canCleanupUnregisteredOrcaWorktreeDirectory({ meta: removedMeta })
+    canCleanupUnregisteredOrcaWorktreeDirectory({ meta: removedMeta }) &&
+    !isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome)
   ) {
-    if (!isDangerousWorktreeRemovalPath(target.path, repo.path, removalHome)) {
-      orphanGuard = await proveOrphanedCheckoutGuard(target.path, args.localOptions, () =>
-        provesLocalOrphanedWorktree(target.path, repo.path, args.localOptions, removalHome)
-      )
-    }
+    orphanGuard = await proveOrphanedCheckoutGuard(target.path, args.localOptions, () =>
+      provesLocalOrphanedWorktree(target.path, repo.path, args.localOptions, removalHome)
+    )
   }
   const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(target.path, args.localOptions)

@@ -3,7 +3,7 @@ import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { recordSubprocessSpawn } from '../../diagnostics/main-thread-churn-probe'
 import { startGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
-import { resolveGitCommand, resolveGitCommandAsync } from './host-routing/git-command-resolution'
+import { resolveGitCommandAsync } from './host-routing/git-command-resolution'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import { baseGitProcessEnv } from './git-environment/git-process-env'
@@ -71,10 +71,7 @@ export async function withGitAdmission(
   spawnChild?: () => ChildProcess
 ): Promise<ChildProcess> {
   const options = routeLocalGitOptions(callerOptions)
-  const admission = admitWslGit(options)
-  if (admission) {
-    await admission
-  }
+  const unlessStopped = await admitWslGit(options)
   const span = startGitSpan({ args, cwd: options.cwd, admissionTier: options.admissionTier })
   let grant: Awaited<ReturnType<typeof acquireGitAdmission>> | null = null
   try {
@@ -107,6 +104,7 @@ export async function withGitAdmission(
     }
     // A WSL read whose distro may have stopped since it began starts no wsl.exe.
     throwIfWslStopTripped()
+    unlessStopped?.()
     const child = runSpawn()
     let finalized = false
     let liveError: Error | null = null
@@ -187,15 +185,4 @@ function spawnResolvedGit(resolved: ResolvedCommand, options: GitSpawnOptions): 
     undefined,
     recordSubprocessSpawn
   )
-}
-
-export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildProcess {
-  const options = routeLocalGitOptions(callerOptions)
-  const resolved = resolveGitCommand(args, {
-    cwd: options.cwd,
-    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-    ...(options.env ? { env: options.env } : {})
-  })
-  return spawnResolvedGit(resolved, options)
 }

@@ -77,8 +77,11 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     getDefaultCreateProjectParent: async () =>
       getRuntimeDefaultCreateProjectParent(requireActiveEnvironment().id, 15_000),
     onCloneProgress: () => noopUnsubscribe,
-    getBaseRefDefault: async ({ repoId }) =>
-      callRuntimeResult('repo.baseRefDefault', { repo: repoId }),
+    getBaseRefDefault: async ({ repoId, wakeWslDistro }) =>
+      callRuntimeResult('repo.baseRefDefault', {
+        repo: repoId,
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+      }),
     searchBaseRefs: async ({ repoId, query, limit }) =>
       (
         await callRuntimeResult<{ refs: string[] }>('repo.searchRefs', {

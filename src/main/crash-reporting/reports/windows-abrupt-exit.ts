@@ -4,12 +4,9 @@ import {
   isWindowsRendererKill,
   MAIN_PROCESS_SURVIVAL_MS
 } from '../process-exits/process-gone-classification'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const TRACE_BYTES = 512 * 1024
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 async function readTraceTail(filePath: string): Promise<{ lines: string[]; clipped: boolean }> {
   const file = await open(filePath, 'r')
@@ -64,10 +61,10 @@ export async function findAbruptExitReports(
     for (let i = lines.length - 1; i >= 0; i--) {
       const span: unknown = JSON.parse(lines[i])
       if (
-        !isRecord(span) ||
+        !isPlainRecord(span) ||
         span.type !== 'effect-span' ||
         typeof span.name !== 'string' ||
-        !isRecord(span.attributes) ||
+        !isPlainRecord(span.attributes) ||
         typeof span.endTimeUnixNano !== 'string'
       ) {
         return []
@@ -75,10 +72,10 @@ export async function findAbruptExitReports(
       const attrs = span.attributes
       const name = span.name === 'crash.breadcrumb' && attrs['breadcrumb.name']
       const data = attrs['breadcrumb.data']
-      if (span.name === 'crash.breadcrumb' && (typeof name !== 'string' || !isRecord(data))) {
+      if (span.name === 'crash.breadcrumb' && (typeof name !== 'string' || !isPlainRecord(data))) {
         return []
       }
-      const launch = isRecord(data) ? data.mainProcessLaunchId : undefined
+      const launch = isPlainRecord(data) ? data.mainProcessLaunchId : undefined
       if (name === 'main_process_lifecycle_started') {
         if (sawCurrent) {
           return matched.filter((report) => report.details.mainProcessLaunchId === launch)

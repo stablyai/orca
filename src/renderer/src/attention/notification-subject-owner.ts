@@ -23,7 +23,6 @@ import {
   findIndexedProjectGroupOwner
 } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
-import '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
 type SubjectOwnerState = WorktreeRuntimeOwnerState &

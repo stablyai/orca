@@ -6,7 +6,7 @@ import {
   getEnvironmentRuntimeIdentityKey,
   useEnvironmentRuntimeContextKey
 } from '@/runtime/hosts/observations/provider-runtime-context'
-import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
@@ -61,12 +61,14 @@ export function useIntegrationProviderStatusRefresh(
     (pickedIdentity === null || !providerRuntimeContextKey.startsWith(`${pickedIdentity}#`))
 
   useEffect(() => {
-    // Reopening re-asks only while a CLI is not signed in, so an outside sign-in shows up and a ready card never re-probes.
+    // Reopening re-asks only while a CLI is not signed in or Gitea was read too early, so an outside sign-in shows up and a ready card never re-probes.
     const status = useAppStore.getState().preflightStatus
     if (
       usesStorePreflight &&
       status &&
-      (!status.gh.authenticated || (status.glab?.installed && !status.glab.authenticated))
+      (!status.gh.authenticated ||
+        (status.glab?.installed && !status.glab.authenticated) ||
+        status.gitea?.loginShellPending)
     ) {
       void refreshPreflightStatus()
     }

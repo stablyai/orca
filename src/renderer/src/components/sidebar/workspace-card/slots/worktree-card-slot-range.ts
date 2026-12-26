@@ -1,8 +1,16 @@
+import {
+  createActivityStampCursor,
+  type WorkspaceActivityStampSlots
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { LineageState } from '../activity/worktree-agent-rows-projection'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { HostScopedWorktreeKey } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getWorktreeIdFromHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { WorktreeLineageTree } from '../../../../../../shared/sidebar-list/worktree-lineage-range'
+import {
+  isLineageRange,
+  type WorktreeLineageSource,
+  type WorktreeLineageTree
+} from '../../../../../../shared/sidebar-list/worktree-lineage-range'
 import {
   createLineageRangeAggregate,
   type LineageRangeAggregate
@@ -20,6 +28,9 @@ import {
 } from './worktree-card-slot-invalidation'
 import { createStaleSlotSet, type StaleSlotSet } from './worktree-card-slot-stale-set'
 
+type SlotTree = WorktreeLineageTree | readonly HostScopedWorktreeKey[]
+type SummaryState = LineageState & WorkspaceActivityStampSlots
+
 export type WorkspaceSlot = {
   targets: SlotTarget[]
   record: LineageSlotRecord
@@ -32,13 +43,20 @@ export type WorkspaceSlot = {
  */
 export function createLineageSlotReader(
   ownSlot: (
-    state: LineageState,
+    state: SummaryState,
     identity: HostScopedWorktreeKey,
     fallback?: Worktree
+  ) => WorkspaceSlot,
+  withLiveStamp: (
+    state: WorkspaceActivityStampSlots,
+    identity: HostScopedWorktreeKey,
+    slot: WorkspaceSlot
   ) => WorkspaceSlot
 ) {
   type SlotAggregate = { record: LineageSlotRecord; latestAt: number | null }
   type TreeSlots = {
+    worktreeChanges: ReturnType<typeof createActivityStampCursor>
+    folderChanges: ReturnType<typeof createActivityStampCursor>
     snapshot: SlotSnapshot
     own: (WorkspaceSlot | undefined)[]
     aggregate: LineageRangeAggregate<SlotAggregate>
@@ -48,7 +66,7 @@ export function createLineageSlotReader(
     /** How many of the tree's in-place row replacements are already marked stale. */
     replacementsSeen: number
   }
-  const treeSlots = new WeakMap<WorktreeLineageTree, TreeSlots>()
+  const treeSlots = new WeakMap<SlotTree, TreeSlots>()
   const emptyAggregate = (): SlotAggregate => ({ record: toLineageSlotRecord([]), latestAt: null })
   function combineSlots(left: SlotAggregate, right: SlotAggregate): SlotAggregate {
     const record = { ...left.record }
@@ -57,18 +75,34 @@ export function createLineageSlotReader(
   }
 
   /** Brings the tree's bookkeeping up to the current snapshot without projecting any slot. */
-  function syncTree(state: LineageState, tree: WorktreeLineageTree): TreeSlots {
+  function syncTree(state: SummaryState, tree: SlotTree): TreeSlots {
     const snapshot = slotSnapshot(state)
     const cached = treeSlots.get(tree)
-    const replacements = tree.replacedRows
+    const identities = 'identities' in tree ? tree.identities : tree
+    const replacements = 'replacedRows' in tree ? tree.replacedRows : undefined
     if (cached && replacements && cached.replacementsSeen < replacements.length) {
       // A reused tree's fallback rows changed; only those slots may project differently.
       for (let step = cached.replacementsSeen; step < replacements.length; step++) {
         for (const index of replacements[step]!) {
+          cached.own[index] = undefined
           cached.stale.mark(index)
         }
       }
       cached.replacementsSeen = replacements.length
+    }
+    if (cached) {
+      const mark = (key: string): void => {
+        for (const index of cached.indicesById.get(getWorktreeIdFromHostIdentity(key)) ?? []) {
+          if (identities[index] === key) {
+            cached.stale.mark(index)
+          }
+        }
+      }
+      const worktrees = cached.worktreeChanges(state.worktreeActivityStamps, mark)
+      const folders = cached.folderChanges(state.folderActivityStamps, mark)
+      if (!worktrees || !folders) {
+        cached.stale.markAll()
+      }
     }
     if (cached?.snapshot === snapshot) {
       return cached
@@ -78,26 +112,30 @@ export function createLineageSlotReader(
       if (changed) {
         for (const id of changed) {
           for (const index of cached.indicesById.get(id) ?? []) {
+            cached.own[index] = undefined
             cached.stale.mark(index)
           }
         }
       } else {
+        cached.own.fill(undefined)
         cached.stale.markAll()
       }
       cached.snapshot = snapshot
       return cached
     }
-    const size = tree.identities.length
+    const size = identities.length
     const stale = createStaleSlotSet(size)
     stale.markAll()
     const indicesById = new Map<string, number[]>()
-    tree.identities.forEach((identity, index) => {
+    identities.forEach((identity, index) => {
       const id = getWorktreeIdFromHostIdentity(identity)
       const indices = indicesById.get(id) ?? []
       indices.push(index)
       indicesById.set(id, indices)
     })
     const result: TreeSlots = {
+      worktreeChanges: createActivityStampCursor(state.worktreeActivityStamps),
+      folderChanges: createActivityStampCursor(state.folderActivityStamps),
       snapshot,
       own: Array.from<WorkspaceSlot | undefined>({ length: size }),
       aggregate: createLineageRangeAggregate(
@@ -107,7 +145,7 @@ export function createLineageSlotReader(
       ),
       stale,
       indicesById,
-      replacementsSeen: tree.replacedRows?.length ?? 0
+      replacementsSeen: replacements?.length ?? 0
     }
     treeSlots.set(tree, result)
     return result
@@ -118,12 +156,13 @@ export function createLineageSlotReader(
    * aggregate update. Finding them costs O(k log N) for k stale slots, independent of range size.
    */
   function refreshRange(
-    state: LineageState,
-    tree: WorktreeLineageTree,
+    state: SummaryState,
+    tree: SlotTree,
     start: number,
     end: number
   ): TreeSlots {
     const slots = syncTree(state, tree)
+    const identities = 'identities' in tree ? tree.identities : tree
     const staleIndices: number[] = []
     slots.stale.forEachStale(start, end, (index) => staleIndices.push(index))
     let runStart = -1
@@ -141,10 +180,14 @@ export function createLineageSlotReader(
       if (run.length === 0) {
         runStart = index
       }
-      const own = ownSlot(state, tree.identities[index]!, tree.worktrees[index])
+      const identity = identities[index]!
+      // Stamp-only changes reuse the structural projection, including its original times.
+      const own =
+        slots.own[index] ??
+        ownSlot(state, identity, 'worktrees' in tree ? tree.worktrees[index] : undefined)
       slots.own[index] = own
       slots.stale.clear(index)
-      run.push(own)
+      run.push(withLiveStamp(state, identity, own))
     }
     flush()
     return slots
@@ -152,7 +195,7 @@ export function createLineageSlotReader(
 
   /** The descendants' own slots, fresh for the current snapshot. */
   function descendantSlots(
-    state: LineageState,
+    state: SummaryState,
     tree: WorktreeLineageTree,
     index: number
   ): WorkspaceSlot[] {
@@ -165,16 +208,15 @@ export function createLineageSlotReader(
   }
 
   /** Range queries and localized updates merge O(log N) records, without reprojecting siblings. */
-  function descendantSlot(
-    state: LineageState,
-    tree: WorktreeLineageTree,
-    index: number
-  ): SlotAggregate {
-    const end = tree.ends[index]!
-    if (end <= index + 1) {
+  function descendantSlot(state: SummaryState, source: WorktreeLineageSource): SlotAggregate {
+    // Attached cards pass a flat list containing just the descendants.
+    const tree = isLineageRange(source) ? source.tree : source
+    const start = isLineageRange(source) ? source.index + 1 : 0
+    const end = start + source.length
+    if (end <= start) {
       return emptyAggregate()
     }
-    return refreshRange(state, tree, index + 1, end).aggregate.read(index + 1, end)
+    return refreshRange(state, tree, start, end).aggregate.read(start, end)
   }
 
   return { descendantSlots, descendantSlot }

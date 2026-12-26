@@ -2,18 +2,21 @@ import { useFieldError, useSubmitAttempt } from '@/components/ui/field-error'
 import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { LinearIssueMarkdownDescriptionEditor } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownDescriptionEditor'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getScreenSubmitShortcutLabel,
   isScreenSubmitShortcut
 } from '@/lib/keyboard/screen-submit-shortcut'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -23,7 +26,14 @@ import {
 } from './linear-issue-text-save-plan'
 import {
   createLinearIssueTextDraftState,
-  resolveLinearIssueTextDraftState
+  endLinearIssueTextSave,
+  forgetRefusedLinearIssueText,
+  isLatestLinearIssueTextSave,
+  keepRefusedLinearIssueText,
+  linearIssueTextDraftKey,
+  resolveLinearIssueTextDraftState,
+  restoreRefusedLinearIssueText,
+  startLinearIssueTextSave
 } from './linear-issue-text-draft-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -45,22 +55,25 @@ export function LinearIssueTextEditor({
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
-  const [draftState, setDraftState] = useState(() => createLinearIssueTextDraftState(issue))
+  const draftKey = linearIssueTextDraftKey(sourceContext, issue.id)
+  const [draftState, setDraftState] = useState(() =>
+    createLinearIssueTextDraftState(draftKey, issue)
+  )
   const [savingField, setSavingField] = useState<LinearIssueTextField | null>(null)
-  const lastIssueIdRef = useRef(issue.id)
+  const isShownDraft = useLatestHandler((key: string) => key === draftKey)
   const mountedRef = useMountedRef()
-  const resolvedDraftState = resolveLinearIssueTextDraftState(draftState, issue)
-  const issueChanged = draftState.issueId !== issue.id
+  const resolvedDraftState = resolveLinearIssueTextDraftState(draftState, draftKey, issue)
+  const draftKeyChanged = draftState.draftKey !== draftKey
   if (resolvedDraftState !== draftState) {
     // Reconcile untouched drafts before paint without clobbering unsaved fields when Linear pushes changes.
     setDraftState(resolvedDraftState)
-    if (issueChanged && savingField !== null) {
+    if (draftKeyChanged && savingField !== null) {
       setSavingField(null)
     }
-    lastIssueIdRef.current = issue.id
   }
+  useEffect(() => forgetRefusedLinearIssueText(draftKey), [draftKey])
   const titleDraft = resolvedDraftState.title
-  const [attempted, setAttempted] = useSubmitAttempt(!issueChanged && !titleDraft.trim())
+  const [attempted, setAttempted] = useSubmitAttempt(!draftKeyChanged && !titleDraft.trim())
   const titleError = useFieldError(
     attempted && t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
   )
@@ -69,20 +82,20 @@ export function LinearIssueTextEditor({
   const updateTitleDraft = useCallback(
     (title: string): void => {
       setDraftState((current) => ({
-        ...resolveLinearIssueTextDraftState(current, issue),
+        ...resolveLinearIssueTextDraftState(current, draftKey, issue),
         title
       }))
     },
-    [issue]
+    [draftKey, issue]
   )
   const updateDescriptionDraft = useCallback(
     (description: string): void => {
       setDraftState((current) => ({
-        ...resolveLinearIssueTextDraftState(current, issue),
+        ...resolveLinearIssueTextDraftState(current, draftKey, issue),
         description
       }))
     },
-    [issue]
+    [draftKey, issue]
   )
 
   const saveField = useCallback(
@@ -102,6 +115,7 @@ export function LinearIssueTextEditor({
       }
 
       const { patch } = savePlan
+      const save = startLinearIssueTextSave(draftKey, field)
       setSavingField(field)
       try {
         const result = await writeLinearIssue(issue, patch, providerSettings, () =>
@@ -111,23 +125,42 @@ export function LinearIssueTextEditor({
           throw new Error(taskProviderErrorMessage(result))
         }
       } catch (error) {
+        const text = field === 'title' ? titleDraft : (descriptionOverride ?? descriptionDraft)
+        if (isLatestLinearIssueTextSave(save)) {
+          if (mountedRef.current && isShownDraft(draftKey)) {
+            setDraftState((current) =>
+              restoreRefusedLinearIssueText(current, draftKey, issue, field, text)
+            )
+          } else {
+            keepRefusedLinearIssueText(draftKey, issue, field, text)
+          }
+        }
         toast.error(
-          error instanceof Error
-            ? error.message
-            : field === 'title'
+          readIpcErrorDetail(error) ??
+            (field === 'title'
               ? translate('taskProviders.linear.titleUpdateFailed', 'Failed to update title')
               : translate(
                   'taskProviders.linear.descriptionUpdateFailed',
                   'Failed to update description'
-                )
+                ))
         )
       } finally {
-        if (mountedRef.current && lastIssueIdRef.current === issue.id) {
+        endLinearIssueTextSave(save)
+        if (mountedRef.current && isShownDraft(draftKey)) {
           setSavingField(null)
         }
       }
     },
-    [descriptionDraft, issue, mountedRef, providerSettings, titleDraft, setAttempted]
+    [
+      descriptionDraft,
+      draftKey,
+      isShownDraft,
+      issue,
+      mountedRef,
+      providerSettings,
+      titleDraft,
+      setAttempted
+    ]
   )
 
   const handleDescriptionKeyDown = useCallback(
@@ -156,9 +189,17 @@ export function LinearIssueTextEditor({
         event.currentTarget.blur()
         return
       }
+      if (event.key === 'Escape') {
+        const field = event.currentTarget
+        event.preventDefault()
+        // Blur saves the draft, so the saved title must be back before it.
+        flushSync(() => updateTitleDraft(issue.title))
+        field.blur()
+        return
+      }
       handleDescriptionKeyDown(event)
     },
-    [handleDescriptionKeyDown]
+    [handleDescriptionKeyDown, issue.title, updateTitleDraft]
   )
 
   const titleClass =
@@ -201,7 +242,7 @@ export function LinearIssueTextEditor({
       {fields !== 'title' ? (
         <div className="relative">
           <LinearIssueMarkdownDescriptionEditor
-            key={issue.id}
+            key={draftKey}
             value={descriptionDraft}
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}
