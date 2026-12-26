@@ -36409,6 +36409,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Starte Orca neu, um ein Fenster zu öffnen. Wenn du „Später“ wählst, läuft Orca ohne Fenster weiter.",
     "title": "Orca wurde auf der Festplatte aktualisiert",
     "message": "Orca wurde auf diesem Computer aktualisiert, während es lief.",
     "detailWithVersions": "Version {{installedVersion}} ist jetzt installiert, aber dieses Fenster führt noch {{runningVersion}} aus. Bis Orca neu gestartet wird, lassen sich manche Bereiche und Dateien möglicherweise nicht öffnen.",
