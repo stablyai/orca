@@ -30,7 +30,7 @@ export const PROJECT_RUNTIME_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: ProjectList,
     handler: (params, { runtime }) => {
-      runtime.enrichMissingRepoGitRemoteIdentities?.()
+      runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       const { rows, ...icons } = projectCatalogIcons(
         runtime.listProjects(),
         params.deferInlineIcons
@@ -72,7 +72,7 @@ export const PROJECT_RUNTIME_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) => {
-      runtime.enrichMissingRepoGitRemoteIdentities?.()
+      runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       return { setups: runtime.listVisibleProjectHostSetups() }
     }
   }),

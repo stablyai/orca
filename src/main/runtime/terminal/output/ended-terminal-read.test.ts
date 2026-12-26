@@ -3,14 +3,14 @@ import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner
 
 async function terminalThatPrinted(output: string) {
   const { runtime, terminals } = await setupTerminals(1)
-  runtime.onPtyData('pty-1', output, 1)
+  runtime.parts.ingestion.onPtyData('pty-1', output, 1)
   return { runtime, handle: terminals[0]!.handle }
 }
 
 it('reads what a terminal printed last after it ended, and only newer lines from a cursor', async () => {
   const { runtime, handle } = await terminalThatPrinted('one\r\n')
   const { nextCursor } = await runtime.readTerminal(handle)
-  runtime.onPtyData('pty-1', 'two\r\nFINAL', 2)
+  runtime.parts.ingestion.onPtyData('pty-1', 'two\r\nFINAL', 2)
   await runtime.onPtyExit('pty-1', 0)
 
   expect(await runtime.readTerminal(handle)).toMatchObject({
