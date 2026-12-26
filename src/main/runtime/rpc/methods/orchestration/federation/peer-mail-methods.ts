@@ -101,6 +101,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: PeerMailDeliverParams,
     handler: async (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
@@ -200,6 +201,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: PeerMailPullParams,
     handler: async (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
@@ -286,6 +288,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: PeerMailAckParams,
     handler: (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)

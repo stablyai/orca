@@ -14,6 +14,7 @@ export const GOOGLE_SETUP_SAVED_KEY_METHODS = [
     name: 'bots.googleSetup.importHostKey',
     permission: 'workspace',
     share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSetupImportHostKey,
     handler: async ({ botId, file, runId }, context) => {
       if (isAgentRpcCaller(context.caller)) {
