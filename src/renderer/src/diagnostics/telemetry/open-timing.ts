@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { isFinalAgentSessionReadRefusal } from '../../../../shared/agent-session/failures/structured-agent-session-read-refusal'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type {
+  ChatOpenFailureReason,
   OpenPerformanceCountInput,
   OpenTimingBand,
   OpenWorkspaceCountBucket
@@ -70,8 +71,20 @@ function isWorkspaceStillActive(
 
 function chatFailureReason(
   refusal: AgentSessionRefusalReference | undefined
-): 'unreadable' | 'refused' | 'read_error' {
-  return isFinalAgentSessionReadRefusal(refusal) ? 'unreadable' : refusal ? 'refused' : 'read_error'
+): Exclude<ChatOpenFailureReason, 'timed_out'> {
+  if (!refusal) {
+    return 'read_error'
+  }
+  const reason = refusal.details?.reason
+  return isFinalAgentSessionReadRefusal(refusal)
+    ? 'unreadable'
+    : refusal.code === 'agent_session_journal_unreadable' && reason === 'journalUnavailable'
+      ? 'journal_unavailable'
+      : refusal.code === 'agent_session_journal_unreadable' && reason === 'journalStorageFull'
+        ? 'disk_full'
+        : refusal.code === 'agent_session_identity_required' && reason === 'recordMissing'
+          ? 'record_missing'
+          : 'refused'
 }
 
 function createOpenPaintWatch(opts: {
@@ -159,28 +172,54 @@ export function beginChatOpen(
   }
   const startedAt = performance.now()
   return () => {
-    const initial = owner.getSnapshot().state
-    if (initial.status === 'error') {
-      // Ignore a carried-over error when a second pane did not start a new load.
-      if (initial !== before && isVisibleWindow()) {
-        send({ kind: 'chat_failed', reason: chatFailureReason(initial.readRefusal) })
-      }
-      return () => {}
-    }
+    let disposed = false
+    let ownsActive = false
     let unsubscribeOwner: (() => void) | null = null
     const stopOwner = (): void => {
       unsubscribeOwner?.()
       unsubscribeOwner = null
     }
+    const release = (): void => {
+      stopOwner()
+      if (ownsActive) {
+        ownsActive = false
+        activeChatOpens.delete(sessionId)
+      }
+    }
+    const recordFailure = (reason: ChatOpenFailureReason): void => {
+      send({ kind: 'chat_failed', reason })
+      if (disposed || owner.getSnapshot().state.status === 'ready') {
+        return
+      }
+      ownsActive = true
+      activeChatOpens.add(sessionId)
+      unsubscribeOwner = owner.subscribe(() => {
+        if (disposed || owner.getSnapshot().state.status !== 'ready') {
+          return
+        }
+        release()
+        if (isVisibleWindow()) {
+          send({ kind: 'chat_failed_recovered' })
+        }
+      })
+    }
+    const initial = owner.getSnapshot().state
+    if (initial.status === 'error') {
+      // Ignore a carried-over error when a second pane did not start a new load.
+      if (initial !== before && isVisibleWindow()) {
+        recordFailure(chatFailureReason(initial.readRefusal))
+      }
+      return () => {
+        disposed = true
+        release()
+      }
+    }
+    ownsActive = true
     activeChatOpens.add(sessionId)
     const watch = createOpenPaintWatch({
       startedAt,
-      onResult: (band) =>
-        send(band ? { kind: 'chat', band } : { kind: 'chat_failed', reason: 'timed_out' }),
-      onDispose: () => {
-        stopOwner()
-        activeChatOpens.delete(sessionId)
-      }
+      onResult: (band) => (band ? send({ kind: 'chat', band }) : recordFailure('timed_out')),
+      onDispose: release
     })
     const inspect = (): void => {
       if (watch.isSettled()) {
@@ -192,9 +231,7 @@ export function beginChatOpen(
         stopOwner()
         watch.schedulePaint()
       } else if (state.status === 'error') {
-        watch.finishIfVisible(() =>
-          send({ kind: 'chat_failed', reason: chatFailureReason(state.readRefusal) })
-        )
+        watch.finishIfVisible(() => recordFailure(chatFailureReason(state.readRefusal)))
       }
     }
     if (initial.status === 'ready') {
@@ -202,7 +239,11 @@ export function beginChatOpen(
     } else {
       unsubscribeOwner = owner.subscribe(inspect)
     }
-    return watch.dispose
+    return () => {
+      disposed = true
+      watch.dispose()
+      release()
+    }
   }
 }
 
