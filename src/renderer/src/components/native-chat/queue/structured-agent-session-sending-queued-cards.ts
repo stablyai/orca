@@ -14,7 +14,7 @@ import {
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionSendResult } from '../../../../../shared/agent-session/agent-session-wire'
-import { agentSessionWriteFailureText } from '../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
