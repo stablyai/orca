@@ -37,6 +37,10 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca automations show <id> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'id'],
     positionalArgs: ['id'],
+    notes: [
+      'A due scheduled automation can start normally up to 4 minutes after nextRunAt: 3 minutes of schedule spread plus the 60-second scheduler tick. Text output marks that window using the CLI clock and does not infer host health.',
+      'A disabled schedule is labeled without evaluating the start window.'
+    ],
     examples: ['orca automations show 2f9e...', 'orca automations show --id 2f9e... --json']
   },
   {
@@ -242,7 +246,8 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'limit', 'cursor'],
     notes: [
       'Without --limit or --cursor, reads the whole history in pages, so a large history from a paired server still fits in its replies.',
-      'With --limit or --cursor, prints one page (newest first, at most 100 runs) and its nextCursor; pass that as --cursor for the next page.'
+      'With --limit or --cursor, prints one page (newest first, at most 100 runs) and its nextCursor; pass that as --cursor for the next page.',
+      'Text output shows startLag from scheduledFor to the recorded startedAt for scheduled runs that actually started, including skipped_precheck. Manual, event-triggered and never-started runs omit it.'
     ],
     examples: [
       'orca automations runs',

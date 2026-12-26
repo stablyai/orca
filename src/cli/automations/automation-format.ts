@@ -7,6 +7,7 @@ import type { AutomationOwnerPrecondition } from '../../shared/automations/owner
 import { getAutomationLegacyRepoId } from '../../shared/automations/history/automation-run-identity'
 import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
 import { formatAutomationSchedule } from '../../shared/automations/scheduling/automation-schedules'
+import { SCHEDULED_START_WINDOW_MS } from '../../shared/automations/scheduling/automation-schedule-spread'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import {
   describeAutomationEventTrigger,
@@ -118,6 +119,36 @@ function formatRunsInChat(automation: Automation): string | null {
 
 const ORPHAN_HOST_LABEL = 'orphan (no host can run this automation)'
 
+function formatElapsed(ms: number): string {
+  const totalSeconds = Math.round(ms / 1000)
+  if (totalSeconds < 60) {
+    return `${totalSeconds}s`
+  }
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  if (minutes < 60) {
+    return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`
+  }
+  const hours = Math.floor(minutes / 60)
+  const restMinutes = minutes % 60
+  return restMinutes === 0 ? `${hours}h` : `${hours}h ${restMinutes}m`
+}
+
+function formatStartWindow(automation: Automation, now: number): string | null {
+  if (!hasAutomationSchedule(automation) || automation.once) {
+    return null
+  }
+  if (!automation.enabled) {
+    return 'not evaluated (automation disabled)'
+  }
+  if (automation.nextRunAt > now) {
+    return null
+  }
+  return now - automation.nextRunAt <= SCHEDULED_START_WINDOW_MS
+    ? `within normal start window (up to ${formatElapsed(SCHEDULED_START_WINDOW_MS)})`
+    : 'past normal start window'
+}
+
 function formatOwnerSelector(selector: AutomationOwnerPrecondition['selector']): string {
   if (selector.kind === 'ssh') {
     return `ssh:${selector.targetId} (generation ${selector.targetGeneration})`
@@ -155,8 +186,9 @@ export function formatAutomationList(result: AutomationListPayload): string {
     .join('\n\n')
 }
 
-export function formatAutomationShow(result: AutomationShowPayload): string {
+export function formatAutomationShow(result: AutomationShowPayload, now = Date.now()): string {
   const automation = result.automation
+  const startWindow = formatStartWindow(automation, now)
   const runContext = automation.runContext ?? null
   const projectLines = runContext
     ? [
@@ -201,6 +233,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     ...(hasAutomationSchedule(automation)
       ? [`nextRunAt: ${new Date(automation.nextRunAt).toISOString()}`]
       : []),
+    ...(startWindow ? [`startWindow: ${startWindow}`] : []),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.
