@@ -128,6 +128,21 @@ cases.held = async (tag, w) => {
     log(`RESULT held ${i}: stop sent ${t0 - at} ms after ready, refused bridges in Orca's log ${n}, started again meanwhile ${ran}, host before the outside start ${before}; reconnected by itself ${back === null ? 'NO, not in 2 minutes' : `after ${back} ms`}${click === null ? '' : `, after one click ${click}`}; terminal answers ${await answers()}`); await q.shot(`held-${i}`); await sleep(20000)
   }
 }
+/** a second Orca profile on a distro whose Orca server an earlier Orca used. how: killed | quit | stopped (distro stopped twice first, then killed) | same (the same profile again) */
+cases.used = async (tag, w, how) => {
+  real = true; const root = (s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', 'root', '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 60000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
+  const host = (t) => log(`HOST ${t}\n` + root(`ps -eo pid,ppid,lstart,tty,stat,args --sort=pid | grep -v -E 'ps -eo|kworker|\\[|grep' | cut -c1-230; for l in $(find /home/u -path '*orca*' -name '*.log' -size +0 2>/dev/null); do echo "== $l"; tail -n 25 "$l" | cut -c1-260; done`))
+  const state = (t) => js(`const o={};for(const [k,v] of Object.entries(g()))if(/driver|lock|floor|owner|lease|readOnly|fit/i.test(k)&&v&&typeof v==='object'&&Object.keys(v).length)o[k]=JSON.stringify(v).slice(0,500);return o`).then((x) => log(`STATE ${t} ${short(x, 5000)}`))
+  let made = await hostProject(tag, w); const a = await answers(); log(`RESULT used ${how}: first Orca, its terminal answers ${a}`); host('first Orca open')
+  if (how === 'stopped') for (let i = 0; i < 2; i++) { q.wsl('--terminate', 'qarun'); await sleep(25000); await hostButton(); log(`connected again ${await ready(90)}`); await q.leaveSettings(); await sleep(5000); log(`RESULT used ${how}: after stop ${i + 1} and a click, terminal answers ${await answers()}`) }
+  if (how === 'quit') await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(5000); q.hold('qarun'); host('first Orca ended')
+  if (how === 'same') { await step('start the same profile', () => q.startApp(tag, OFF)); await sleep(12000); await openIt(made.path) } else { tag += 'b'; w += 'b'; made = await hostProject(tag, w) }
+  const b = await answers(); log(`RESULT used ${how}: second Orca, just-opened terminal answers ${b}`); host('second Orca open'); await state('after typing'); if (b) { const W = await q.win(); await W.press('t', 84, 2); W.close(); await sleep(6000); return log(`RESULT used ${how}: a further new terminal answers ${await answers()}`) }
+  await sleep(120000); log(`RESULT used ${how}: two minutes later the same terminal answers ${await answers()}`)
+  const W = await q.win(); await W.press('t', 84, 2); W.close(); await sleep(6000); log(`RESULT used ${how}: a new terminal beside it answers ${await answers()}`)
+  await js(`const o=Object.values(g().worktreesByRepo).flat().find(x=>x.id!==A.id);if(o)g().setActiveWorktree(o.id);await zz(4000);g().setActiveWorktree(A.id);await zz(5000);return 1`, { id: made.id }); log(`RESULT used ${how}: after switching away and back it answers ${await answers()}`)
+  await q.killApp().catch(() => ''); q.hold('qarun'); await step('restart the second Orca', () => q.startApp(tag, OFF)); await sleep(12000); await openIt(made.path); log(`RESULT used ${how}: after restarting Orca it answers ${await answers()}`); host('at the end')
+}
 /** just-opened terminals, typed into with real keys only */
 cases.fresh = async (tag, w) => { real = true; await hostProject(tag, w); await answers(); for (let i = 1; i <= 3; i++) { const n = await js(`return document.querySelectorAll('[data-tab-id]').length`), W = await q.win(); await W.press('t', 84, 2); W.close(); await sleep(6000); log(`new terminal ${i}: tabs ${n} to ${await js(`return document.querySelectorAll('[data-tab-id]').length`)}`); await answers() } }
 cases.switched = async (tag, w) => { real = true; await cases.starts(tag, w, 'old') }
