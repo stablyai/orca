@@ -31,6 +31,10 @@ import type {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
+import type {
+  WorkerDispatchAwaitingUsage,
+  WorkerDispatchUsage
+} from '../../workers/usage/worker-dispatch-usage-summary'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -92,6 +96,14 @@ export type OrchestrationReads = {
   linkedWorkerPrints: {
     args: { kept: readonly PrintedRows[] }
     value: Map<string, LinkedWorkerPrintEntry>
+  }
+  workerDispatchesAwaitingUsage: {
+    args: { now: number; limit: number; skip?: readonly string[] }
+    value: { dispatches: WorkerDispatchAwaitingUsage[]; settling: boolean }
+  }
+  workerDispatchUsage: {
+    args: { now: number }
+    value: WorkerDispatchUsage[]
   }
   linkedWorkerReportsAndReasons: {
     args: { reportDispatchIds: readonly string[]; reasonDispatchIds: readonly string[] }

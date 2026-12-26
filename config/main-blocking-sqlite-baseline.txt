@@ -324,6 +324,7 @@
 9 src/main/runtime/orchestration/workers/reports/unread-worker-mail-bounce.ts
 4 src/main/runtime/orchestration/workers/turn-stops/chat-request-error-read.ts
 4 src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts
+2 src/main/runtime/orchestration/workers/usage/worker-dispatch-usage-write.ts # one usage UPDATE per settled Dispatch, two when a follow-up shares its session, on main's write connection; the reader thread is read-only
 2 src/main/runtime/rpc/methods/orchestration/access/peer-run-access.ts
 2 src/main/runtime/rpc/methods/orchestration/federation/peer-run-methods.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/agent-question-notices.ts
