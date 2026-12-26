@@ -24,7 +24,7 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
   const eligible = projectRowItem !== null && canCreateWorkspaceFromProjectRow(projectRowItem)
   const presentHosts = target !== null
   const active = presentHosts || model.actionItem !== null || eligible
-  const { hosts, setHosts, offered } = useTaskBotHosts(model, { hostLabel, active, presentHosts })
+  const picker = useTaskBotHosts(model, { hostLabel, active, presentHosts })
   // A send that lands after Tasks was left must not take over the screen.
   const shown = useRef(false)
   useEffect(() => {
@@ -49,28 +49,19 @@ export function useSendTaskToBot(model: ConnectionPresentationModel) {
       )
     )
   }
+  const sheet = { picker, busy, setBusy, onSent: openChat, onClose: () => setTarget(null) }
   return {
-    offered,
-    open: (next: SendTaskTarget) => (!presentHosts && setHosts([]), setTarget(next)),
+    offered: picker.offered,
+    open: (next: SendTaskTarget) => setTarget(next),
     drawer: (
       <KeyedBottomDrawer
         sheet={target}
         sheetKey={() => 'send-to-bot'}
-        onClose={() => setTarget(null)}
+        onClose={sheet.onClose}
         dismissible={!busy}
         zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
       >
-        {(presented) => (
-          <SendTaskToBotSheet
-            target={presented}
-            hosts={hosts}
-            pairedHostId={hostId}
-            busy={busy}
-            setBusy={setBusy}
-            onSent={openChat}
-            onClose={() => setTarget(null)}
-          />
-        )}
+        {(presented) => <SendTaskToBotSheet target={presented} {...sheet} />}
       </KeyedBottomDrawer>
     )
   }

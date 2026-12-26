@@ -7,10 +7,8 @@ import {
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { ActionableTaskItem } from '../../tasks/mobile-tasks-project-workspace-types'
-import type { PhoneBot } from '../core/host-bots-operations'
 import { projectRowSendTarget, taskItemSendTarget } from './send-task-target'
 import { createTaskSend } from './send-task-to-bot'
-import { anyBotCanTakeTask } from './task-bot-hosts'
 
 vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => true }) },
@@ -160,22 +158,6 @@ describe('sending a task to a bot from the phone', () => {
       ok: true,
       sessionId: 'chat-1'
     })
-  })
-})
-
-describe('offering Send to bot', () => {
-  it('needs an unpaused bot on a computer that answers', () => {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `paused` is read.
-    const bots = (...paused: boolean[]) => paused.map((value) => ({ paused: value })) as PhoneBot[]
-    expect(anyBotCanTakeTask([])).toBe(false)
-    expect(anyBotCanTakeTask([{ online: true, bots: bots(true) }])).toBe(false)
-    expect(anyBotCanTakeTask([{ online: false, bots: bots(false) }])).toBe(false)
-    expect(
-      anyBotCanTakeTask([
-        { online: false, bots: bots(false) },
-        { online: true, bots: bots(true, false) }
-      ])
-    ).toBe(true)
   })
 })
 

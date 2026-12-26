@@ -1,6 +1,5 @@
 import * as query from '@tanstack/react-query'
 import type { SendTaskTarget } from './send-task-target'
-import type { TaskBotHost } from './task-bot-hosts'
 import { createElement, type ReactElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
@@ -89,7 +88,7 @@ function detail(size: number, id: string, scenario: Scenario = {}) {
   const cache = new query.QueryClient()
   const rosters: string[] = []
   let picker: ReturnType<typeof useSendTaskToBot>
-  let sheet: ReactElement<{ hosts: TaskBotHost[]; onClose(): void }> | null
+  let sheet: ReactElement<{ onClose(): void }> | null
   type Drawer = { sheet: SendTaskTarget | null; children(t: SendTaskTarget): typeof sheet }
   const listGate = Promise.withResolvers<void>()
   const probes: string[] = []
@@ -178,7 +177,8 @@ function detail(size: number, id: string, scenario: Scenario = {}) {
     probes,
     reconnect: () => generation++,
     renders: () => renders,
-    hosts: () => sheet?.props.hosts ?? result.hosts,
+    summary: () => result.pickerSummary,
+    ids: () => result.hostSlots.map((h) => h.hostId),
     refresh: () => refresh(),
     finish: () => act(async () => listGate.resolve()),
     peak: () => peak,
@@ -214,53 +214,6 @@ for (const size of [10, 100]) {
     }
   })
 
-  it(`projects only changed hosts and skips offline rosters on reopen at ${size}`, async () => {
-    const id = 'equal-' + size
-    const page = detail(size, id)
-    const visits = hostVisits(id)
-    onTestFinished(page.project('ISSUE'))
-    await page.release()
-    query.notifyManager.setScheduler(queueMicrotask)
-    onTestFinished(() => query.notifyManager.setScheduler(query.defaultScheduler))
-    act(() => page.publish('local', 'Desktop'))
-    await page.show()
-    const sort = vi.spyOn(Array.prototype, 'sort')
-    onTestFinished(() => sort.mockRestore())
-    for (const name of ['Bot', 'Edited']) {
-      const start = visits()
-      projections = 0
-      for (const { hostId } of servers.toReversed()) {
-        const before = page.hosts()
-        await act(async () => page.publish(hostId, name))
-        const after = page.hosts()
-        expect(before.every((h) => h.hostId === hostId || after.includes(h))).toBe(true)
-        expect(after.find((h) => h.hostId === hostId)?.bots[0]?.name).toBe(name)
-      }
-      expect.soft(visits() - start).toBeLessThanOrEqual(size)
-      if (name === 'Bot') {
-        expect.soft(projections).toBeLessThanOrEqual(2 * size + 5)
-      } else {
-        expect.soft(projections).toBe(size)
-      }
-    }
-    const before = page.renders()
-    for (const { hostId } of servers) {
-      await act(async () => page.publish(hostId, 'Edited'))
-    }
-    publishHostBots('elsewhere\nlocal', { bots: [], hideBotCreated: false })
-    act(() => forgetHostBots('elsewhere'))
-    expect(page.renders()).toBe(before)
-    expect.soft(sort.mock.contexts.some((a) => Array.isArray(a) && a[0]?.hostKey)).toBe(false)
-    expect(page.rosters).toHaveLength(size + 1)
-    page.hide()
-    servers = servers.map((s) => ({ ...s, relay: 'connecting' }))
-    page.refresh()
-    page.cache.clear()
-    page.rosters.length = 0
-    await page.show()
-    expect(page.rosters).toEqual(['local'])
-  })
-
   it.each([false, true])(`#84908 projections at ${size}, open=%s`, async (open) => {
     const id = 'sparse-' + size + open
     const page = detail(size, id)
@@ -285,7 +238,7 @@ for (const size of [10, 100]) {
       expect(sort.mock.contexts.some((a) => Array.isArray(a) && a[0]?.hostKey)).toBe(false)
       page.options.presentHosts = true
       page.refresh()
-      expect(page.hosts().map((h) => h.hostId)).toEqual(servers.map((s) => s.hostId))
+      expect(page.summary()?.firstPopulatedKey).toBe(id + '\nruntime:0')
       page.options.presentHosts = false
       page.refresh()
       const start = page.renders()
@@ -297,7 +250,7 @@ for (const size of [10, 100]) {
     }
     for (let i = 0; i < size; i++) {
       await act(async () => publish('runtime:0', String(i)))
-      expect(page.hosts()[0]?.bots[0]?.name).toBe(String(i))
+      expect(page.summary()?.soleReadyKey).toBe(id + '\nruntime:0\nbot')
     }
     expect.soft(visits()).toBeLessThanOrEqual(size)
     const before = page.renders()
@@ -310,13 +263,18 @@ for (const size of [10, 100]) {
     })
     expect(visits() - start).toBeLessThanOrEqual(size + 1)
     expect(page.renders() - before).toBe(1)
-    const ids = () => page.hosts().map((h) => h.hostId)
-    const remote = servers.map((s) => s.hostId)
-    expect(ids()).toEqual(['local', ...remote])
-    await act(async () => publish('runtime:0'))
-    expect(ids()).toEqual(['local', ...remote.slice(1)])
+    expect(page.ids()).toEqual(['local', ...servers.map((s) => s.hostId)])
+    await act(async () => publish('local'))
+    expect(page.summary()?.firstPopulatedKey).toBe(id + '\nruntime:0')
     act(() => forgetHostBots(id))
-    expect(page.hosts()).toEqual([])
+    expect(page.offered()).toBe(false)
+    const bots = [{ id: 'bot', paused: true } as PhoneBot]
+    act(() => publishHostBots(id + '\nlocal', { bots, hideBotCreated: false }))
+    expect(page.offered()).toBe(false)
+    servers = servers.map((s) => ({ ...s, relay: 'connecting' }))
+    page.refresh()
+    act(() => publish('runtime:0', 'Offline'))
+    expect(page.offered()).toBe(false)
   })
 
   it(`drops every abandoned waiter behind four held probes at ${size}`, async () => {
@@ -451,3 +409,62 @@ it('retries an unreadable server on reopen but skips unrelated row changes', asy
   leave()
   expect(calls()).toEqual([3, 3])
 })
+it.each([1, 10, 100])(
+  'projects only changed hosts and skips offline rosters at %i',
+  async (size) => {
+    const id = 'equal-' + size
+    const page = detail(size, id)
+    const visits = hostVisits(id)
+    onTestFinished(page.project('ISSUE'))
+    await page.release()
+    query.notifyManager.setScheduler(queueMicrotask)
+    onTestFinished(() => query.notifyManager.setScheduler(query.defaultScheduler))
+    const bots = Array.from(
+      { length: size === 1 ? 100 : 1 },
+      (_, i) => ({ id: String(i) }) as PhoneBot
+    )
+    act(() => publishHostBots(id + '\nlocal', { bots, hideBotCreated: false }))
+    await page.show()
+    const spies = (['sort', 'flatMap', 'slice'] as const).map((k) => vi.spyOn(Array.prototype, k))
+    onTestFinished(() => spies.forEach((spy) => spy.mockRestore()))
+    const map = vi.spyOn(Array.prototype, 'map')
+    onTestFinished(() => map.mockRestore())
+    const hostArray = (a: unknown) => Array.isArray(a) && !!a[0]?.hostKey
+    for (const name of ['Bot', 'Edited']) {
+      map.mockClear()
+      const renders = page.renders()
+      const start = visits()
+      projections = 0
+      for (const { hostId } of servers.toReversed()) {
+        await act(async () => page.publish(hostId, name))
+      }
+      expect.soft(page.renders() - renders).toBe(name === 'Bot' ? 1 : 0)
+      expect.soft(map.mock.contexts.filter(hostArray)).toHaveLength(name === 'Bot' ? 1 : 0)
+      expect.soft(visits() - start).toBeLessThanOrEqual(size)
+      if (name === 'Bot') {
+        expect.soft(projections).toBeLessThanOrEqual(2 * size + (size === 1 ? 100 : 5))
+      } else {
+        expect.soft(projections).toBe(size)
+      }
+    }
+    const before = page.renders()
+    projections = 0
+    for (const { hostId } of servers) {
+      await act(async () => page.publish(hostId, 'Edited'))
+    }
+    publishHostBots('elsewhere\nlocal', { bots: [], hideBotCreated: false })
+    act(() => forgetHostBots('elsewhere'))
+    expect([page.renders(), projections]).toEqual([before, 0])
+    for (const spy of spies) {
+      expect.soft(spy.mock.contexts.some(hostArray)).toBe(false)
+    }
+    expect(page.rosters).toHaveLength(size + 1)
+    page.hide()
+    servers = servers.map((s) => ({ ...s, relay: 'connecting' }))
+    page.refresh()
+    page.cache.clear()
+    page.rosters.length = 0
+    await page.show()
+    expect(page.rosters).toEqual(['local'])
+  }
+)

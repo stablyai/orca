@@ -3,12 +3,9 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 import { PAIRED_READS_AT_ONCE } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
 import { listedHostBotsEpoch, taskBotReads, queuedTaskBotReads } from '../core/host-bot-store'
-import type { PhoneBot as Bot } from '../core/host-bots-operations'
 import { botListEpoch, botRelayFeeds, readHostBots } from '../core/host-bots-read'
 export type TaskBotComputer = { hostId: ExecutionHostId; hostKey: string; client: RpcClient }
-export type TaskBotHost = TaskBotComputer & { label: string; online: boolean; bots: readonly Bot[] }
-export const anyBotCanTakeTask = (hosts: readonly Pick<TaskBotHost, 'online' | 'bots'>[]) =>
-  hosts.some((host) => host.online && host.bots.some((bot) => !bot.paused))
+export type TaskBotHost = TaskBotComputer & { label: string; online: boolean; pairedHostId: string }
 export type TaskReads = Map<string, { epoch: string; release: () => void }>
 let active = 0
 export function readTaskBotsOnce(host: TaskBotComputer, paired: RpcClient, held?: TaskReads) {

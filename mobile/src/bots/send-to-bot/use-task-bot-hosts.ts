@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import type { ConnectionPresentationModel as Model } from '../../tasks/screen-state/use-mobile-tasks-connection-presentation'
@@ -6,10 +6,12 @@ import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/ex
 import { useReachableServerClients } from '../../worktree/execution-hosts/use-reachable-server-clients'
 import { readListedHostBots, subscribeHostBots } from '../core/host-bot-store'
 import { hostBotsKey } from '../core/host-bots-read'
-import type { TaskBotHost } from './task-bot-hosts'
-import { anyBotCanTakeTask, readTaskBotsOnce, type TaskReads } from './task-bot-hosts'
-const identity = ['id', 'name', 'paused', 'folderWorkspaceId', 'chatSessionId', 'hostId', 'role']
-const fields = [...identity, 'avatar', 'avatarColor', 'avatarOutfit', 'createdAt', 'sidebarOrder']
+import { replaceEqualDeep } from '@tanstack/react-query'
+import { readTaskBotsOnce, type TaskBotHost, type TaskReads } from './task-bot-hosts'
+type Summary = { offered: boolean; showHeadings: boolean } & Record<
+  'firstPopulatedKey' | 'soleReadyKey',
+  string | null
+>
 type Source = Pick<Model, 'desktopClient' | 'hostId' | 'connState' | 'hostCapabilities'>
 export function useTaskBotHosts(
   { desktopClient: client, hostId: pairedHostId, connState, hostCapabilities }: Source,
@@ -19,80 +21,78 @@ export function useTaskBotHosts(
   const connected = connState === 'connected'
   const epoch = client && hostConnectionEpoch(client)
   const { servers } = useReachableServerClients(client, hostCapabilities, active)
-  const last = useRef(servers)
-  const [offered, setOffered] = useState(false)
-  const available = useRef(false)
-  const [hosts, setHosts] = useState<TaskBotHost[]>([])
+  const [last, keep] = useState(servers)
+  const [pickerSummary, publish] = useState<Summary>()
   const reads = useRef<TaskReads>(new Map())
+  useLayoutEffect(() => void (servers && keep(servers)), [servers])
+  const routes = servers ?? last
+  const hostSlots = useMemo(() => {
+    const local = { hostId: 'local', label: hostLabel, relay: 'ready' } as const
+    return !active || !client
+      ? []
+      : [local, ...(routes ?? [])].map(({ hostId, label, relay }): TaskBotHost => ({
+          hostId,
+          label,
+          pairedHostId,
+          hostKey: hostBotsKey(pairedHostId, hostId),
+          online: connected && relay === 'ready',
+          client: hostId === 'local' ? client : scopeRpcClientToExecutionHost(client, hostId)
+        }))
+  }, [active, client, routes, hostLabel, pairedHostId, connected])
   useLayoutEffect(() => () => reads.current.forEach((read) => read.release()), [active, client])
   useLayoutEffect(() => {
     if (!active || !client) {
-      return setHosts([])
+      return publish(undefined)
     }
-    last.current = servers ?? last.current
     const stale = new Map(reads.current)
     const computers = new Map<string, () => void>()
-    const ready = new Set<string>()
-    let changed = presentHosts
-    const rows: (TaskBotHost & { order: number })[] = []
-    function position(rank: number, lo = 0, hi = rows.length): number {
-      if (lo === hi || rows[hi - 1].order < rank) {
-        return hi
-      }
-      const mid = (lo + hi) >>> 1
-      return rows[mid].order < rank ? position(rank, mid + 1, hi) : position(rank, lo, mid)
-    }
-    const local = { hostId: 'local', label: hostLabel, relay: 'ready' } as const
-    for (const { hostId, label, relay } of [local, ...(last.current ?? [])]) {
-      const hostKey = hostBotsKey(pairedHostId, hostId)
-      const desktop = hostId === 'local'
-      const rpc = desktop ? client : scopeRpcClientToExecutionHost(client, hostId)
-      const online = connected && relay === 'ready'
-      const host = { hostId, hostKey, label, online, client: rpc, order: computers.size }
-      let index = host.order
-      let old: TaskBotHost['bots'] = []
+    const ready = new Map<string, string | null>()
+    // Fixed 32-bit ranks. Each parent stores the first populated rank in its subtree.
+    const first = new Map<number, number>()
+    let populated = 0
+    hostSlots.forEach((host, rank) => {
+      const { hostKey, online, hostId } = host
       computers.set(hostKey, () => {
         const bots = readListedHostBots(hostKey)
-        void (anyBotCanTakeTask([{ online, bots }]) ? ready.add(hostKey) : ready.delete(hostKey))
-        if (!presentHosts) {
-          return
-        }
-        const matches = () => bots.every((b, i) => fields.every((k) => b[k] === old[i][k]))
-        if (old !== bots && (old.length !== bots.length || !matches())) {
-          changed = true
-          index = rows.length === computers.size ? host.order : index
-          index = rows[index]?.order === host.order ? index : position(host.order)
-          if (bots.length && old.length) {
-            rows[index] = { ...host, bots }
-          } else {
-            void (bots.length ? rows.splice(index, 0, { ...host, bots }) : rows.splice(index, 1))
+        const index = online ? bots.findIndex((b) => !b.paused) : -1
+        const sole = presentHosts && index >= 0 && !bots.some((b, i) => i > index && !b.paused)
+        const key = sole ? hostKey + '\n' + bots[index].id : null
+        void (index < 0 ? ready.delete(hostKey) : ready.set(hostKey, key))
+        let node = 2 ** 32 + rank
+        if (presentHosts && !!bots.length !== (first.get(node) === rank)) {
+          populated += bots.length ? 1 : -1
+          let value = bots.length ? rank : Infinity
+          while (node && first.get(node) !== value) {
+            first.set(node, value)
+            node = Math.floor(node / 2)
+            const left = first.get(2 * node) ?? Infinity
+            value = Math.min(left, first.get(2 * node + 1) ?? Infinity)
           }
-          old = bots
         }
       })
-      if (online && (desktop ? localBots : servers !== null)) {
+      if (online && (hostId === 'local' ? localBots : servers !== null)) {
         stale.delete(hostKey)
         void readTaskBotsOnce(host, client, reads.current)
       }
-    }
+    })
     stale.forEach((read) => read.release())
-    let rev = 0
+    let previous: Summary | undefined
     const update = (key?: string) => {
       void (key ? computers.get(key)?.() : computers.forEach((sync) => sync()))
-      if (available.current !== !!ready.size) {
-        available.current = !!ready.size
-        setOffered(available.current)
+      const next = {
+        offered: !!ready.size,
+        showHeadings: populated > 1,
+        firstPopulatedKey: hostSlots[first.get(1) ?? Infinity]?.hostKey ?? null,
+        soleReadyKey:
+          presentHosts && ready.size === 1 ? (ready.values().next().value ?? null) : null
       }
-      if (changed) {
-        changed = false
-        const next = ++rev
-        const flush = () => next === rev && setHosts(rows.slice())
-        return key ? queueMicrotask(flush) : flush()
+      if (replaceEqualDeep(previous, next) !== previous) {
+        previous = next
+        publish(next)
       }
     }
     update()
-    const unsubscribe = subscribeHostBots(update)
-    return () => void (rev++, unsubscribe())
-  }, [active, client, connected, epoch, hostLabel, pairedHostId, localBots, servers, presentHosts])
-  return { hosts, setHosts, offered: active && !!client && offered }
+    return subscribeHostBots(update)
+  }, [active, client, epoch, hostSlots, localBots, servers, presentHosts])
+  return { hostSlots, pickerSummary, offered: active && !!client && !!pickerSummary?.offered }
 }

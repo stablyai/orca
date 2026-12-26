@@ -1,5 +1,5 @@
-// Pick a bot for a task and, optionally, say what it should do, as the desktop's Send to bot… does.
-import { memo, useCallback, useState } from 'react'
+import { replaceEqualDeep } from '@tanstack/react-query'
+import { memo, useCallback, useMemo, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { botTaskAttachment } from '../../../../src/shared/bots/bot-task-handoff'
 import { BOT_TAKE_OVER_GOAL_MAX } from '../../../../src/shared/bots/work/bot-take-over'
@@ -20,28 +20,31 @@ import { useBotPurposes } from '../create/use-bot-purposes'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { SendTaskTarget } from './send-task-target'
 import { createTaskSend } from './send-task-to-bot'
+import { useListedHostBots } from '../core/host-bot-store'
+import type { useTaskBotHosts } from './use-task-bot-hosts'
 import type { TaskBotHost } from './task-bot-hosts'
-
 const pickKey = (host: TaskBotHost, bot: PhoneBot) => `${host.hostKey}\n${bot.id}`
+function usePickedTaskBot(slots: readonly TaskBotHost[], key?: string | null) {
+  const id = key?.slice(0, key.lastIndexOf('\n'))
+  const host = useMemo(() => id && slots.find((h) => h.hostKey === id), [slots, id])
+  const bots = useListedHostBots(host && host.online ? host.hostKey : null)
+  const bot = useMemo(
+    () => host && bots?.find((b) => !b.paused && pickKey(host, b) === key),
+    [bots, host, key]
+  )
+  return { host, bot }
+}
 
-export function SendTaskToBotSheet({
-  target,
-  hosts,
-  pairedHostId,
-  busy,
-  setBusy,
-  onSent,
-  onClose
-}: {
+export function SendTaskToBotSheet(props: {
   target: SendTaskTarget
-  hosts: readonly TaskBotHost[]
-  pairedHostId: string
-  /** A send is out; its drawer stays open meanwhile. */
+  picker: ReturnType<typeof useTaskBotHosts>
   busy: boolean
   setBusy: (busy: boolean) => void
   onSent: (host: TaskBotHost, bot: PhoneBot, sessionId: string) => void
   onClose: () => void
 }) {
+  const { target, picker, busy, setBusy, onSent, onClose } = props
+  const { hostSlots, pickerSummary: summary } = picker
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [sendTask] = useState(createTaskSend)
@@ -49,31 +52,21 @@ export function SendTaskToBotSheet({
   const [pickedKey, setPickedKey] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
   const onPick = useCallback((key: string) => (setPickedKey(key), setFailure(null)), [])
-  const ready = hosts.flatMap((host) =>
-    host.online ? host.bots.filter((bot) => !bot.paused).map((bot) => ({ host, bot })) : []
-  )
-  // With one bot to send to there is nothing to pick.
-  const picked =
-    pickedKey === null
-      ? ready.length === 1
-        ? ready[0]
-        : undefined
-      : ready.find(({ host, bot }) => pickKey(host, bot) === pickedKey)
-
+  const { host, bot } = usePickedTaskBot(hostSlots, pickedKey ?? summary?.soleReadyKey)
   const send = async () => {
-    if (!picked) {
+    if (!host || !bot) {
       return
     }
     setBusy(true)
     setFailure(null)
     // Two taps can land before `busy` renders; the second gets null.
-    const outcome = await sendTask(picked.host, picked.bot, target.task, note)
+    const outcome = await sendTask(host, bot, target.task, note)
     if (!outcome) {
       return
     }
     setBusy(false)
     if (outcome.ok) {
-      onSent(picked.host, outcome.bot, outcome.sessionId)
+      onSent(host, outcome.bot, outcome.sessionId)
     } else {
       setFailure(outcome.failure)
     }
@@ -88,13 +81,12 @@ export function SendTaskToBotSheet({
         leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
       />
       <ScrollView style={styles.bots} keyboardShouldPersistTaps="handled">
-        {hosts.map((host, index) => (
-          <HostSection
-            key={host.hostKey}
-            first={hosts.length > 1 ? index === 0 : null}
-            host={host}
-            pairedHostId={pairedHostId}
-            pickedId={picked?.host === host ? picked.bot.id : null}
+        {hostSlots.map((slot) => (
+          <HostSlot
+            key={slot.hostKey}
+            first={summary?.showHeadings ? slot.hostKey === summary.firstPopulatedKey : null}
+            host={slot}
+            pickedId={host === slot && bot ? bot.id : null}
             disabled={busy}
             onPick={onPick}
           />
@@ -120,7 +112,7 @@ export function SendTaskToBotSheet({
         <SheetPrimaryButton
           label={t('bots.sendTask.send', 'Send')}
           busy={busy}
-          disabled={!picked}
+          disabled={!bot}
           onPress={() => void send()}
         />
       </View>
@@ -155,50 +147,57 @@ function PickedTask({ target: { task, title } }: { target: SendTaskTarget }) {
   )
 }
 
-const HostSection = memo(function HostSection(props: {
+type SlotProps = {
   host: TaskBotHost
   first: boolean | null
-  pairedHostId: string
   pickedId: string | null
   disabled: boolean
   onPick: (key: string) => void
-}) {
-  const t = useMobileTranslation()
-  const { host, pairedHostId, pickedId, disabled, onPick } = props
-  const purposes = useBotPurposes(host.client, pairedHostId, host.hostId, host.online)
-  return (
-    <>
-      {props.first !== null ? <SectionHeader title={host.label} first={props.first} /> : null}
-      <ListGroup>
-        {sortBotsBySidebarOrder<PhoneBot & { sidebarOrder?: number }>(host.bots).map((bot) => {
-          const off = bot.paused || !host.online
-          return (
-            <ListRow
-              key={bot.id}
-              title={bot.name}
-              subtitle={purposes.get(bot.id)}
-              subtitleLines={1}
-              leading={
-                <MobileBotAvatar avatar={mobileBotAvatarSource(bot, host.hostKey)} size={28} />
-              }
-              value={
-                !off
-                  ? undefined
-                  : bot.paused
-                    ? t('bots.row.paused', 'Paused')
-                    : t('bots.list.offline', 'Offline')
-              }
-              selected={off ? undefined : bot.id === pickedId}
-              accessibilityRole="radio"
-              disabled={off || disabled}
-              onPress={() => onPick(pickKey(host, bot))}
-            />
-          )
-        })}
-      </ListGroup>
-    </>
-  )
+}
+const HostSlot = memo(function HostSlot(props: SlotProps) {
+  const bots = useListedHostBots(props.host.hostKey)
+  return bots?.length ? <HostSectionBody {...props} bots={bots} /> : null
 })
+const HostSectionBody = memo(
+  function HostSectionBody(props: SlotProps & { bots: readonly PhoneBot[] }) {
+    const t = useMobileTranslation()
+    const { host, pickedId, disabled, onPick } = props
+    const purposes = useBotPurposes(host.client, host.pairedHostId, host.hostId, host.online)
+    return (
+      <>
+        {props.first !== null ? <SectionHeader title={host.label} first={props.first} /> : null}
+        <ListGroup>
+          {sortBotsBySidebarOrder<PhoneBot & { sidebarOrder?: number }>(props.bots).map((bot) => {
+            const off = bot.paused || !host.online
+            return (
+              <ListRow
+                key={bot.id}
+                title={bot.name}
+                subtitle={purposes.get(bot.id)}
+                subtitleLines={1}
+                leading={
+                  <MobileBotAvatar avatar={mobileBotAvatarSource(bot, host.hostKey)} size={28} />
+                }
+                value={
+                  !off
+                    ? undefined
+                    : bot.paused
+                      ? t('bots.row.paused', 'Paused')
+                      : t('bots.list.offline', 'Offline')
+                }
+                selected={off ? undefined : bot.id === pickedId}
+                accessibilityRole="radio"
+                disabled={off || disabled}
+                onPress={() => onPick(pickKey(host, bot))}
+              />
+            )
+          })}
+        </ListGroup>
+      </>
+    )
+  },
+  (a, b) => a.host === b.host && replaceEqualDeep(a, b) === a
+)
 
 const stylesSheet = themedStyleSheet((colors) => ({
   bots: { maxHeight: 300 },
