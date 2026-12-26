@@ -23,7 +23,7 @@ import {
 export type BridgeHostRoute = {
   readonly current: () => BridgeInitRoute | null
   readonly openIssue: () => string
-  // Hold the newest same-screen route even if posting fails; the next document’s ready repairs delivery. Track no receipt; the page consumes/clears its own one-shot params (ruling 34).
+  // Hold the newest same-screen route even if posting fails; the next document’s ready repairs delivery. Track no receipt; the page consumes/clears its own one-shot params.
   readonly publish: (next: BridgeInitRoute, deliverable: boolean) => void
   readonly safeAreaInsets: () => BridgeSafeAreaInsets
   // Hold changed insets even when posting fails so the next ready carries them.
@@ -47,7 +47,7 @@ export type BridgeHostRoute = {
 }
 
 // Parse against the page’s route schema before init; interpolated host ids with query/hash/whitespace/dot segments could otherwise leave a blank page asking forever.
-// Only publish changes the held route; delivery is not tracked, and different-screen navigation remounts the shell (rulings 33.1/34).
+// Only publish changes the held route; delivery is not tracked, and different-screen navigation remounts the shell.
 export function createBridgeHostRoute(args: {
   opened: BridgeInitRoute
   refused: boolean

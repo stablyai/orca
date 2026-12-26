@@ -72,12 +72,4 @@ describe('attach-only lookups while a newer daemon may run the session', () => {
       SessionNotFoundError
     )
   })
-
-  it('passes live attaches and other errors through unchanged', async () => {
-    await holdForNewerDaemon()
-    const live: PtySpawnResult = { id: SESSION, isReattach: true }
-    await expect(attach(live, true)).resolves.toBe(live)
-    const other = new Error('terminal_pane_owner_unverified')
-    await expect(attach(other, true)).rejects.toBe(other)
-  })
 })

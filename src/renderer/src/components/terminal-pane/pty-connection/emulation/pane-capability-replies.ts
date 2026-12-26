@@ -1,7 +1,8 @@
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { useAppStore } from '@/store'
-import { isPaneReplaying } from '../../snapshots/replay-guard'
+import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { terminalRendersInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import { CONPTY_DA1_RESPONSE } from '../../../../../../shared/terminal/protocol/queries/conpty-device-attributes'
 import {
@@ -11,8 +12,20 @@ import {
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { PROGRAM_STATUS_RUNTIME_CAPABILITY } from '../../../../../../shared/program-status/protocol'
 import { readCachedRuntimeEnvironmentCapability } from '../../../../runtime/rpc/compatibility/runtime-compatibility-cache'
+import type { IDisposable } from '@xterm/xterm'
 
-export function bindDesktopCapabilityReplyGate(session: ConnectPanePtySession): void {
+export type PaneCapabilityReplies = {
+  canSendDesktopQueryReply: () => boolean
+  sendDesktopQueryReplyImmediate: (data: string) => boolean
+  terminalCapabilityRepliesDisposable: IDisposable & {
+    replyPrimaryDeviceAttributesQuery: () => boolean
+  }
+  respondToDiscardedPixelSizeQueries: (data: string) => void
+}
+
+export function bindDesktopCapabilityReplyGate(
+  session: PaneCapabilityReplies & Pick<ConnectPanePtySession, 'transport'>
+): void {
   session.canSendDesktopQueryReply = (): boolean => {
     const ptyId = session.transport.getPtyId()
     return !ptyId || !isPtyLocked(ptyId)
@@ -22,7 +35,14 @@ export function bindDesktopCapabilityReplyGate(session: ConnectPanePtySession): 
     session.canSendDesktopQueryReply() && session.transport.sendInputImmediate(data)
 }
 
-export function installPaneCapabilityReplies(session: ConnectPanePtySession): void {
+type PaneCapabilityRepliesSession = PaneSessionBase &
+  PaneCapabilityReplies &
+  Pick<
+    ConnectPanePtySession,
+    'shouldAnswerPaneOscColorQueries' | 'runtimeEnvironmentId' | 'isNativeWindowsConpty'
+  >
+
+export function installPaneCapabilityReplies(session: PaneCapabilityRepliesSession): void {
   session.terminalCapabilityRepliesDisposable = installTerminalCapabilityReplyHandlers({
     terminal: session.pane.terminal,
     parser: session.pane.terminal.parser,

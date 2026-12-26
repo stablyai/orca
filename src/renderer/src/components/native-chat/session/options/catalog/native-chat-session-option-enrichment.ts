@@ -2,7 +2,8 @@ import type { AgentType } from '../../../../../../../shared/agent-status/contrac
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
   EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
-  expiresAgentModelListing
+  expiresAgentModelListing,
+  scopesListedModelsByWorkspace
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { structuralValuesEqual } from '../../../../../../../shared/collections/structural-value-equality'
@@ -22,7 +23,7 @@ type CatalogEnrichmentEntry = {
 }
 
 const enrichmentByAgentHost = new Map<string, CatalogEnrichmentEntry>()
-export const NATIVE_CHAT_MODEL_ENRICHMENT_MAX_ENTRIES = 256
+const NATIVE_CHAT_MODEL_ENRICHMENT_MAX_ENTRIES = 256
 
 function retainEnrichmentEntry(key: string, entry: CatalogEnrichmentEntry): void {
   enrichmentByAgentHost.delete(key)
@@ -38,6 +39,17 @@ function retainEnrichmentEntry(key: string, entry: CatalogEnrichmentEntry): void
   }
 }
 
+/** Workspaces on a host share one list, unless the agent scopes its models per workspace. */
+export function nativeChatModelListKey(
+  agent: AgentType,
+  hostKey: string,
+  worktreeId: string | null | undefined
+): string {
+  return scopesListedModelsByWorkspace(agent) && worktreeId
+    ? JSON.stringify([hostKey, worktreeId])
+    : hostKey
+}
+
 function enrichmentKey(agent: AgentType, hostKey: string): string {
   return JSON.stringify([agent, hostKey])
 }
@@ -47,6 +59,10 @@ function shouldRefreshSettledEntry(
   entry: CatalogEnrichmentEntry,
   now: number
 ): boolean {
+  // The user can edit the workspace's config at any time; the host still caches the listing itself.
+  if (scopesListedModelsByWorkspace(args.agent)) {
+    return args.refreshOnDemand === true
+  }
   // Only expiring local host-catalog agents re-read after settling; SSH/WSL and non-expiring agents stay settled.
   if (args.usesHostCatalog !== true || !expiresAgentModelListing(args.agent)) {
     return false
@@ -167,14 +183,4 @@ export function ensureNativeChatModelEnrichment(args: {
   if (entry.activeRun === run) {
     entry.cancel = cancel
   }
-}
-
-export function resetNativeChatModelEnrichmentForTests(): void {
-  for (const entry of enrichmentByAgentHost.values()) {
-    entry.activeRun = null
-    const cancel = entry.cancel
-    entry.cancel = null
-    cancel?.()
-  }
-  enrichmentByAgentHost.clear()
 }
