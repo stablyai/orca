@@ -1,7 +1,7 @@
 // Which ways lead to a terminal that does not take keys: host added by the real dialog or by the direct call (new profile, used distro), ordinary restarts, an update. Real keys only, nothing sent past the window. No agent involved
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
-import { hostProject, answers, onlyRealKeys, connection, ready } from './bridge-drop.mjs'
+import { hostProject, answers, onlyRealKeys, connection, ready, keys, terminal } from './bridge-drop.mjs'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 1200) => JSON.stringify(x)?.slice(0, n), up = () => q.running().split(',').includes('qarun'), OLDROOT = 'D:\\a\\v322', NEWROOT = q.root
 const envs = () => js(`return (g().runtimeEnvironments??[]).map(e=>e.id)`).catch(String), all = []; let started = 0
 const note = async (t) => log(`HOST LIST IN THE WINDOW ${t}, ${Date.now() - started} ms after the app was up: ${short(await envs())}`)
@@ -45,6 +45,19 @@ const cases = {
       await start(tag); await sleep(5000); log(`distro running before Start ${up()}`); await q.shot(`stopped-${i}`); const c = await press(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim())).sort((a,b)=>a.getBoundingClientRect().x-b.getBoundingClientRect().x)[0]`), t = Date.now(); log('Start ' + c); if (!/clicked/.test(String(c))) { log(`SETUP: no Start button in stop ${i}`); continue }
       let ran = null, gone = null; while (Date.now() - t < 60000 && (ran === null || gone === null)) { if (ran === null && up()) ran = Date.now() - t; if (!await js(`return /is stopped|Connecting to/.test([...document.querySelectorAll('.xterm')].map(e=>e.closest('[data-pane-id],[data-leaf-id]')?.innerText??e.parentElement?.parentElement?.parentElement?.innerText??'').join(' '))||[...document.querySelectorAll('button')].some(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim()))`)) gone ??= Date.now() - t; await sleep(300) }
       log(`RESULT stopped ${i}: after Start the distro ran at ${ran} ms, the card was gone at ${gone} ms`); await check(`distro stopped, Start pressed ${i}`)
+    }
+  },
+  /** after Start: when is the host ready, and from which typed line on does the shell get them. Each line makes a file, whose time says when it arrived */
+  async gap(tag, w, n) {
+    await hostProject(tag, w); if (!await answers()) throw new Error('SETUP: the first terminal does not answer')
+    for (let i = 1; i <= n; i++) {
+      await close(); for (let k = 0; k < 4; k++) { await step('stop the distro, 20 s', () => q.stopDistro('qarun')); if (!up()) break } if (up()) throw new Error('SETUP: the distro does not stay stopped')
+      await start(tag); await sleep(5000); const startButton = `[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start$/.test(b.innerText.trim())).sort((a,b)=>a.getBoundingClientRect().x-b.getBoundingClientRect().x)[0]`, c = await press(startButton), t = Date.now(); if (!/clicked/.test(String(c))) { log(`SETUP: no Start button in try ${i}`); await q.shot(`gap-${i}-no-start`); continue }
+      let on = true, readyAt = null; const states = [], poll = (async () => { while (on) { const h = short(await js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.state).join()`).catch(String)); if (h !== states.at(-1)?.[1]) states.push([Date.now() - t, h]); if (/ready/.test(h)) readyAt ??= Date.now() - t; await sleep(100) } })()
+      while (Date.now() - t < 90000 && await js(`return !!${startButton}||!document.querySelector('.xterm')?.offsetParent`)) await sleep(150); const cardGone = Date.now() - t; await terminal(); const typed = [], W = await q.win(), enter = async () => { const e = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }; await W.send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', unmodifiedText: '\r', ...e }); await W.send('Input.dispatchKeyEvent', { type: 'keyUp', ...e }) }
+      for (let k = 1; k <= 60 && (readyAt === null || Date.now() - t - readyAt < 30000) && Date.now() - t < 120000; k++) { const name = `q${i}x${String(k).padStart(2, '0')}`, b = Date.now() - t; await keys(`touch ${name}`); await enter(); typed.push([name, b, Date.now() - t]); await sleep(400) }
+      W.close(); await sleep(4000); on = false; await poll; await q.shot(`gap-${i}`); const files = Object.fromEntries(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ~/${w}/cw && stat -c '%n %.3Y' q${i}x* 2>/dev/null`).split('\n').map((l) => l.trim().split(' ')).filter((l) => l.length === 2).map(([f, s]) => [f, Math.round(Number(s) * 1000) - t])), lost = typed.filter(([f]) => !(f in files))
+      log(`RESULT gap ${i}, ms after Start: host states ${short(states)}, ready ${readyAt}, card gone ${cardGone}; lost ${lost.length} of ${typed.length} lines, the last lost one typed at ${lost.at(-1)?.slice(1) ?? '-'}, the first that arrived typed at ${typed.find(([f]) => f in files)?.slice(1) ?? '-'}`); log('[line, typing began, Enter, file made] ' + short(typed.map(([f, a, b]) => [f, a, b, files[f] ?? 'LOST']), 6000)); log('files not typed that way ' + short(Object.keys(files).filter((f) => !typed.some(([n]) => n === f))))
     }
   },
   /** the released v1.4.323 first, then this build on the same profile; the distro keeps running */
