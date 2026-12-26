@@ -15,7 +15,7 @@ import { removedSshConfigAliases } from '@/components/settings/ssh/targets/remov
 
 type RemovedAliases =
   | { status: 'loading' }
-  | { status: 'ready'; aliases: string[] }
+  | { status: 'ready'; aliases: string[]; complete: boolean }
   | { status: 'unavailable' }
 
 export function SshRestoreRemovedHostsDialog({
@@ -44,8 +44,7 @@ export function SshRestoreRemovedHostsDialog({
       .listConfigHosts({ refresh: true })
       .then((result) => {
         if (!cancelled) {
-          const aliases = removedSshConfigAliases(result)
-          setRemoved(aliases ? { status: 'ready', aliases } : { status: 'unavailable' })
+          setRemoved({ status: 'ready', ...removedSshConfigAliases(result) })
         }
       })
       // The list informs confirmation; unreadability must not block restore.
@@ -56,7 +55,8 @@ export function SshRestoreRemovedHostsDialog({
   }, [open])
 
   const aliases = removed.status === 'ready' ? removed.aliases : []
-  const nothingToRestore = removed.status === 'ready' && aliases.length === 0
+  // A cut-off list with no removed host shown may still hide some, so it is not empty.
+  const nothingToRestore = removed.status === 'ready' && removed.complete && aliases.length === 0
   return (
     <Dialog
       open={open}
@@ -83,7 +83,7 @@ export function SshRestoreRemovedHostsDialog({
       >
         <DialogHeader>
           <DialogTitle>
-            {aliases.length > 0
+            {removed.status === 'ready' && removed.complete && aliases.length > 0
               ? t(
                   'auto.components.settings.SshRestoreRemovedHosts.titleCount',
                   'Restore {{count}} removed hosts?',

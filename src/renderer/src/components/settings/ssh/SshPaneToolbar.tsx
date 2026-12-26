@@ -47,7 +47,10 @@ export function SshHostsHeaderActions({
     }
     window.api.ssh
       .listConfigHosts({ refresh: true })
-      .then((result) => apply(removedSshConfigAliases(result)?.length ?? -1))
+      .then((result) => {
+        const { aliases, complete } = removedSshConfigAliases(result)
+        apply(complete ? aliases.length : -1)
+      })
       // Unreadable config must not block restore; its dialog explains the result.
       .catch(() => apply(-1))
   }
