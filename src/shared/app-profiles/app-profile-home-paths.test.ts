@@ -87,7 +87,7 @@ const ALLOWED: Allowed[] = [
     file: 'src/main/ai-vault/scanners/opencode/reader-transport/opencode-wsl-runtime-preparation.ts',
     reason: WSL
   },
-  { file: 'src/main/antigravity/native-wsl-credentials.ts', reason: WSL },
+  { file: 'src/main/antigravity/credentials/native-wsl-credentials.ts', reason: WSL },
   { file: 'src/main/claude-accounts/profiles/wsl/claude-profile-wsl-router.ts', reason: WSL },
   { file: 'src/main/claude-accounts/runtime-auth-service.ts', reason: WSL },
   { file: 'src/main/codex/hooks/installation/codex-wsl-hook-install-plan.ts', reason: WSL },
@@ -106,11 +106,11 @@ const ALLOWED: Allowed[] = [
   { file: 'src/wsl-guest/plugins/overlays/claude-agent-view-plugin.ts', reason: WSL },
   { file: 'src/main/grok/grok-hook-remote-install.ts', reason: WSL },
   { file: 'src/main/copilot/copilot-remote-hook-install.ts', reason: WSL },
-  { file: 'src/main/antigravity/remote-hook-install.ts', reason: WSL },
+  { file: 'src/main/antigravity/hooks/remote-hook-install.ts', reason: WSL },
   { file: 'src/main/codex/hooks/installation/codex-hook-remote-install.ts', reason: WSL },
   { file: 'src/main/droid/hook-service.ts', line: 'remoteScriptPath', reason: WSL },
   { file: 'src/main/command-code/hook-service.ts', line: 'remoteScriptPath', reason: WSL },
-  { file: 'src/main/antigravity/hook-service.ts', line: 'const remote', reason: WSL },
+  { file: 'src/main/antigravity/hooks/hook-service.ts', line: 'const remote', reason: WSL },
   {
     file: 'src/main/codex-accounts/managed-homes/codex-config-mirror.ts',
     line: 'wslHome',
@@ -166,7 +166,7 @@ const ALLOWED: Allowed[] = [
     reason: ANTIGRAVITY
   },
   {
-    file: 'src/main/antigravity/agy-credential-presence.ts',
+    file: 'src/main/antigravity/login/agy-credential-presence.ts',
     line: 'antigravity-cli',
     reason: "read only: a stat of agy's token file; agy has no folder variable"
   },
@@ -177,25 +177,25 @@ const ALLOWED: Allowed[] = [
   },
   { file: 'src/main/skills/discovery/antigravity-plugin-skill-sources.ts', reason: ANTIGRAVITY },
   {
-    file: 'src/main/antigravity/agy-login-copy.ts',
+    file: 'src/main/antigravity/login/agy-login-copy.ts',
     line: 'antigravity-cli',
     reason: "agy's own login file, which this copy reads; agy has no folder variable"
   },
-  { file: 'src/main/antigravity/antigravity-chat-user-skills.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-host-acp.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/chat/antigravity-chat-user-skills.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/acp/antigravity-host-acp.ts', reason: ANTIGRAVITY },
   {
     file: 'src/main/ai-vault/discovery/ai-vault-scan-roots.ts',
     line: 'antigravityOrigins',
     reason: ANTIGRAVITY
   },
-  { file: 'src/main/antigravity/agy-acp-auth-state.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/agy-login-store-snapshot.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/agy-non-google-auth.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-brain-paths.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-cli-settings.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/hook-command.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/acp/agy-acp-auth-state.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/login/agy-login-store-snapshot.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/login/agy-non-google-auth.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/transcripts/antigravity-brain-paths.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/orca-home/antigravity-cli-settings.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/hooks/hook-command.ts', reason: ANTIGRAVITY },
   {
-    file: 'src/main/antigravity/remote-hook-install.ts',
+    file: 'src/main/antigravity/hooks/remote-hook-install.ts',
     line: '${home}/.gemini/config',
     reason: "a remote host's home, read on that host"
   },
@@ -217,10 +217,13 @@ const ALLOWED: Allowed[] = [
     file: 'src/main/rate-limits/providers/antigravity/antigravity-usage-credential-gate.ts',
     reason: ANTIGRAVITY
   },
-  { file: 'src/main/antigravity/antigravity-transcript-import.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/hook-service.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/native-credential-backend.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/native-windows-credentials.ts', reason: ANTIGRAVITY },
+  {
+    file: 'src/main/antigravity/transcripts/antigravity-transcript-import.ts',
+    reason: ANTIGRAVITY
+  },
+  { file: 'src/main/antigravity/hooks/hook-service.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/credentials/native-credential-backend.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/credentials/native-windows-credentials.ts', reason: ANTIGRAVITY },
   {
     file: 'src/main/codex-accounts/account-management/service-test-harness.ts',
     reason: 'a test harness with its own fake home'
@@ -253,7 +256,7 @@ const ALLOWED: Allowed[] = [
     reason: 'the grok binary folder on PATH, not its config'
   },
   {
-    file: 'src/main/bots/bot-import-sources.ts',
+    file: 'src/main/bots/create/bot-import-sources.ts',
     line: "join(input.home, '.hermes')",
     reason: 'the line before reads HERMES_HOME'
   },
@@ -277,21 +280,21 @@ const ALLOWED: Allowed[] = [
     reason: 'a child env without CODEX_HOME runs Codex in the real home'
   },
   {
-    file: 'src/main/bots/bot-home.ts',
+    file: 'src/main/bots/workspaces/bot-home.ts',
     reason: "the default profile's bots folder; a profile keeps its bots in its userData"
   },
   {
-    file: 'src/main/antigravity/tui-state-settings.ts',
+    file: 'src/main/antigravity/hooks/tui-state-settings.ts',
     line: 'antigravity-cli',
     reason: ANTIGRAVITY
   },
   {
-    file: 'src/main/antigravity/tui-state-settings.ts',
+    file: 'src/main/antigravity/hooks/tui-state-settings.ts',
     line: '${home}/.orca/agent-hooks',
     reason: "a remote host's home, read on that host"
   },
   {
-    file: 'src/main/bots/profile-state-root.ts',
+    file: 'src/main/bots/core/profile-state-root.ts',
     reason: 'the headless default userData; an app profile passes its own userData'
   },
   {
@@ -321,12 +324,12 @@ const ALLOWED: Allowed[] = [
   },
   { file: 'src/main/rate-limits/providers/copilot/copilot-wsl-usage.ts', reason: WSL },
   {
-    file: 'src/main/antigravity/antigravity-session-slot-cleanup.ts',
+    file: 'src/main/antigravity/sessions/antigravity-session-slot-cleanup.ts',
     line: "join(userHome, '.gemini')",
     reason: ANTIGRAVITY
   },
   {
-    file: 'src/main/antigravity/antigravity-session-store-hooks.ts',
+    file: 'src/main/antigravity/sessions/antigravity-session-store-hooks.ts',
     line: "join(userHome, '.gemini')",
     reason: ANTIGRAVITY
   },
@@ -396,16 +399,16 @@ const ALLOWED: Allowed[] = [
     file: 'src/shared/agent-hook-listener/providers/grok/grok-session-paths.ts',
     reason: "reads the agent's variable first"
   },
-  { file: 'src/main/antigravity/agy-login-copy-slot.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/agy-session-model-discovery.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/agy-stranded-login.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/agy-unified-flag-watch.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-acp-launch-spec.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-chat-user-hooks.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-plugin-bin.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/antigravity-session-slot-lookup.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/native-credential-slot.ts', reason: ANTIGRAVITY },
-  { file: 'src/main/antigravity/native-linux-file-fallback.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/login/agy-login-copy-slot.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/acp/agy-session-model-discovery.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/login/agy-stranded-login.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/credentials/agy-unified-flag-watch.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/acp/antigravity-acp-launch-spec.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/chat/antigravity-chat-user-hooks.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/sessions/antigravity-plugin-bin.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/sessions/antigravity-session-slot-lookup.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/credentials/native-credential-slot.ts', reason: ANTIGRAVITY },
+  { file: 'src/main/antigravity/credentials/native-linux-file-fallback.ts', reason: ANTIGRAVITY },
   { file: 'src/main/antigravity/profiles/antigravity-profile-paths.ts', reason: ANTIGRAVITY },
   { file: 'src/main/antigravity/profiles/antigravity-profile-setup.ts', reason: ANTIGRAVITY },
   {

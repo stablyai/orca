@@ -57,11 +57,11 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
-6 src/main/antigravity/hook-service.ts
-1 src/main/antigravity/native-account-host.ts
-2 src/main/antigravity/native-credential-backend.ts
-1 src/main/antigravity/native-file-credentials.ts
-1 src/main/antigravity/native-wsl-credentials.ts
+1 src/main/antigravity/accounts/native-account-host.ts
+2 src/main/antigravity/credentials/native-credential-backend.ts
+1 src/main/antigravity/credentials/native-file-credentials.ts
+1 src/main/antigravity/credentials/native-wsl-credentials.ts
+6 src/main/antigravity/hooks/hook-service.ts
 2 src/main/app-profiles/app-profile-startup.ts # app profiles: once at the start of main, before userData is set: one Info.plist read, one marker read and a marker write when it is missing
 2 src/main/app-profiles/app-profile.ts # app profiles: the Info.plist and marker reads of resolveRunningAppProfile, called once at the start of main
 6 src/main/artifacts/artifact-cloud-auth-context.ts
