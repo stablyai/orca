@@ -6,9 +6,10 @@ import {
   getDisplayPromptLifecycle,
   mapExplicitAgentStateToRuntimeTerminalStatus
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import { showsClaudeDialog } from '../wait/claude-open-dialog-hold'
 import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
 import type { AgentPromptPermissionGuards } from './agent-prompt-permission-guards'
-import type { TerminalInputDeps } from './terminal-input-contract'
+import type { TerminalInput, TerminalInputDeps } from './terminal-input-contract'
 import { isCurrentFirstPartyReport } from './terminal-command-paint-record'
 
 /** What only a person can clear that a prompt typed now would land in. */
@@ -45,29 +46,53 @@ function isAgentQuestionUnanswered(pane: {
   return !title?.status || title.status === 'permission' || title.updatedAt <= latest.updatedAt
 }
 
+/** Claude posts no hook on Esc and rests its title under a question, so only its screen ends one. */
+function isClaudeQuestionGone(
+  { terminalScreens, trustedScreens }: TerminalInputDeps['screens'],
+  ptyId: string
+): boolean {
+  const lines = terminalScreens.readLines(ptyId) ?? trustedScreens.read(ptyId)?.lines
+  return lines !== undefined && !showsClaudeDialog(lines)
+}
+
 /** The open question or unsent draft a person left in the pane, however long it has been there. */
 export async function readTerminalPersonHold(
   { records, screens, agents }: Pick<TerminalInputDeps, 'records' | 'screens' | 'agents'>,
   lifecycles: AgentPromptLifecycles,
   guards: AgentPromptPermissionGuards,
+  inputHolds: Pick<TerminalInput['terminalInputHolds'], 'isAwaitingUserInput'>,
   handle: string
 ): Promise<TerminalPersonHold | null> {
   const ptyId = agents.getTerminalAgentStatusPtyId(handle)
-  const unanswered = isAgentQuestionUnanswered({
-    agent: agents.getPaneAgentForTuiIdle(ptyId),
-    hook: agents.getFreshExplicitAgentStatusForPty(handle, ptyId, { ignoreStaleness: true }),
-    pty: records.ptysById.get(ptyId),
-    title: getDisplayPromptLifecycle(
-      lifecycles.get(ptyId),
-      records.terminalTitles.displayClear(ptyId)
-    )
-  })
-  if (unanswered) {
-    return 'agent-interactive-prompt'
-  }
-  // Why not a provider's screen: the write never refuses on one, and each read is a round trip.
-  if (!screens.prefersProviderSnapshot(ptyId)) {
+  const agent = agents.getPaneAgentForTuiIdle(ptyId)
+  const readHook = () =>
+    agents.getFreshExplicitAgentStatusForPty(handle, ptyId, { ignoreStaleness: true })
+  // Why a provider's screen only then: each read is a round trip, and no other check here needs it.
+  if (
+    !screens.prefersProviderSnapshot(ptyId) ||
+    (agent === 'claude' && readHook()?.status === 'permission')
+  ) {
     await screens.trustedScreens.catchUp(ptyId)
+  }
+  const hook = readHook()
+  const unanswered =
+    agent === 'claude'
+      ? hook?.status === 'permission' && !isClaudeQuestionGone(screens, ptyId)
+      : isAgentQuestionUnanswered({
+          agent,
+          hook,
+          pty: records.ptysById.get(ptyId),
+          title: getDisplayPromptLifecycle(
+            lifecycles.get(ptyId),
+            records.terminalTitles.displayClear(ptyId)
+          )
+        })
+  if (
+    unanswered ||
+    inputHolds.isAwaitingUserInput(ptyId) ||
+    guards.refusesOnPermission(handle, ptyId)
+  ) {
+    return 'agent-interactive-prompt'
   }
   return guards.holdsUnsentDraft(ptyId) ? 'agent-unexpected-composer-text' : null
 }

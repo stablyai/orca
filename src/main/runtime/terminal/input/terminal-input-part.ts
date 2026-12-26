@@ -150,6 +150,7 @@ export class TerminalInputPart implements TerminalInput {
       this.deps,
       this.agentPromptLifecycles,
       this.prompts.permissionGuards,
+      this.terminalInputHolds,
       handle
     )
   }

@@ -31,6 +31,10 @@ const composer = (text: string) => `\x1b[H\x1b[2J\x1b[20;1H╰─ ${text}`
 const report = (state: string) => `\x1b]7501;state=${state}:app=omp\x1b\\`
 const WORKING = composer('') + report('working')
 const QUESTION = report('blocked')
+const CLAUDE_REST_TITLE = '\x1b]0;\u2733 Claude Code\x07'
+const CLAUDE_REST = '\x1b[H\x1b[2J\x1b[20;1H\u276f '
+const CLAUDE_QUESTION =
+  '\x1b[H\x1b[2J  Which color do you prefer?\r\n  \u276f 1. Red\r\n    2. Blue\r\n  Enter to select \u00b7 Esc to cancel'
 const SETUP = {
   requested: 'not_applicable',
   effective: 'not_applicable',
@@ -240,6 +244,10 @@ async function followUp(
   }
 }
 
+function briefsTyped({ write }: Pick<Awaited<ReturnType<typeof followUp>>, 'write'>): number {
+  return write.mock.calls.filter(([, data]) => String(data).includes('next work')).length
+}
+
 it('holds a follow-up behind an open question past the deadline, says so once, then hands it over once', async () => {
   const worker = await followUp(QUESTION)
   await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
@@ -371,9 +379,7 @@ it('waits out a draft left longer than the mail hold, then types the brief once'
   expect(worker.mail()).toHaveLength(1)
   await worker.paint(WORKING)
   await vi.advanceTimersByTimeAsync(5_000)
-  expect(
-    worker.write.mock.calls.filter(([, data]) => String(data).includes('next work'))
-  ).toHaveLength(1)
+  expect(briefsTyped(worker)).toBe(1)
 })
 
 /** A follow-up whose first hand-over was refused over a draft that appeared as it began. */
@@ -416,14 +422,12 @@ it('hands a refused brief over once the draft is cleared, and takes the terminal
   await worker.paint(WORKING)
   await vi.advanceTimersByTimeAsync(5_000)
   expect(worker.handOver).toHaveBeenCalledTimes(2)
-  expect(
-    worker.write.mock.calls.filter(([, data]) => String(data).includes('next work'))
-  ).toHaveLength(1)
+  expect(briefsTyped(worker)).toBe(1)
   expect(worker.custody(worker.dispatchId)?.ownership_state).toBe('owned')
   expect(worker.custody(worker.earlierId)).toBeUndefined()
 })
 
-it('waits on when a draft refuses the brief within the start call, keeping the terminal open', async () => {
+it('waits on when a draft is there as the start call would hand over, keeping the terminal open', async () => {
   const worker = await followUp(
     composer('half a thought') + report('idle'),
     true,
@@ -434,17 +438,77 @@ it('waits on when a draft refuses the brief within the start call, keeping the t
   )
   const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
   await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
-  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.handOver).not.toHaveBeenCalled()
   expect(worker.write).not.toHaveBeenCalled()
   expect(worker.state()).toBe('starting')
   expect(closeTerminal).not.toHaveBeenCalled()
   await worker.paint(WORKING)
   await vi.advanceTimersByTimeAsync(5_000)
   expect(worker.fail).not.toHaveBeenCalled()
-  expect(
-    worker.write.mock.calls.filter(([, data]) => String(data).includes('next work'))
-  ).toHaveLength(1)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(briefsTyped(worker)).toBe(1)
   expect(worker.custody(worker.dispatchId)?.ownership_state).toBe('owned')
+})
+
+it('waits on when a draft appears as the start call hands the brief over', async () => {
+  const worker = await followUp(WORKING, true, 'omp', undefined, true, true)
+  const deliver = worker.handOver.getMockImplementation()
+  worker.handOver.mockImplementationOnce(async () => {
+    await worker.paint(composer('half a thought') + report('working'))
+    await deliver?.()
+  })
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.fail).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('starting')
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.handOver).toHaveBeenCalledTimes(2)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
+it('types the brief once after Esc closes a Claude question, which moves no hook or title', async () => {
+  const worker = await followUp(CLAUDE_REST_TITLE + CLAUDE_QUESTION, true, 'claude', 'waiting')
+  await vi.advanceTimersByTimeAsync(35 * 60_000)
+  expect(worker.write).not.toHaveBeenCalled()
+  await worker.paint(CLAUDE_REST)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(briefsTyped(worker)).toBe(1)
+})
+
+it.each(['can', 'cannot'])(
+  'never types under a Claude question it %s read when the rest title came after its hook',
+  async (reading) => {
+    const worker = await followUp(CLAUDE_QUESTION, true, 'claude', 'waiting')
+    vi.spyOn(worker.runtime.parts.screens, 'prefersProviderSnapshot').mockReturnValue(
+      reading === 'cannot'
+    )
+    await vi.advanceTimersByTimeAsync(1_000)
+    await worker.paint(CLAUDE_REST_TITLE)
+    await vi.advanceTimersByTimeAsync(4 * DEADLINE_MS)
+    expect(worker.write).not.toHaveBeenCalled()
+    expect(worker.state()).toBe('starting')
+    worker.postHook('done')
+    await worker.paint(CLAUDE_REST)
+    await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+    expect(briefsTyped(worker)).toBe(1)
+  }
+)
+
+it('waits on a Claude question already open within the start call, then types the brief once', async () => {
+  const screen = CLAUDE_REST_TITLE + CLAUDE_QUESTION
+  const worker = await followUp(screen, true, 'claude', 'waiting', false, true)
+  await vi.advanceTimersByTimeAsync(DEADLINE_MS)
+  expect(worker.fail).not.toHaveBeenCalled()
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('starting')
+  expect(worker.mail()).toHaveLength(1)
+  worker.postHook('done')
+  await worker.paint(CLAUDE_REST)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(briefsTyped(worker)).toBe(1)
+  expect(worker.mail()).toHaveLength(1)
 })
 
 /** A draft left in a finished worker's terminal before its follow-up could try a hand-over. */

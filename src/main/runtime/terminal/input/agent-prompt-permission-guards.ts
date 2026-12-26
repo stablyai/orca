@@ -111,6 +111,11 @@ export class AgentPromptPermissionGuards {
     }
   }
 
+  /** Whether a prompt written now would be refused with `agent_prompt_blocked`. */
+  refusesOnPermission(handle: string, ptyId: string): boolean {
+    return this.host.getActivity(handle, ptyId).status === 'permission'
+  }
+
   holdsUnsentDraft(ptyId: string): boolean {
     return (
       !this.holdsOwnMailNotice(ptyId) &&

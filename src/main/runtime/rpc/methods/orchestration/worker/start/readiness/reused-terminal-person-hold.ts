@@ -63,6 +63,14 @@ export function isRefusedOverDraft(
   return reusedProcess !== undefined && isComposerOccupiedRefusal(error)
 }
 
+/** The hold a brief typed now into a reused terminal would land in. */
+export async function readHandOverHold(
+  start: ReusedTerminalStart
+): Promise<RuntimeTerminalWaitBlockedReason | null> {
+  const left = await readLeftOpenHold(start)
+  return left && readReusedTerminalPersonHold(start, left)
+}
+
 /** Hands a ready worker its brief, unless it would land in what a person left open: that comes back,
  *  with the start still awaiting its agent. */
 export async function handOverUnlessHeld(
@@ -71,8 +79,7 @@ export async function handOverUnlessHeld(
   awaiting: () => boolean
 ): Promise<RuntimeTerminalWaitBlockedReason | null> {
   const { db, dispatchId } = start
-  const left = await readLeftOpenHold(start)
-  const hold = left && (await readReusedTerminalPersonHold(start, left))
+  const hold = await readHandOverHold(start)
   if (hold || !awaiting()) {
     return hold
   }

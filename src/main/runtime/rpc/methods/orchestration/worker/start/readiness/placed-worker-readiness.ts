@@ -10,7 +10,7 @@ import type { createStructuredWorkerSessionForWorktree } from '../placement/work
 import { persistWorkerSetupWaitOutcome, type WorkerSetupStageArgs } from './worker-setup-gate'
 import { continueWorkerStartInBackground } from './awaiting-worker-start-receipt'
 import { tearDownFailedWorkerStart } from './failed-worker-start-teardown'
-import { isRefusedOverDraft } from './reused-terminal-person-hold'
+import { isRefusedOverDraft, readHandOverHold } from './reused-terminal-person-hold'
 import {
   readinessStillPending,
   workerPanePtyId,
@@ -68,6 +68,15 @@ export async function handOverWhenReady(
     setupEnd?.dispose()
     setupWatch?.dispose()
     throw error
+  }
+  if (!pending) {
+    const hold = await readHandOverHold({
+      runtime: args.runtime,
+      terminalHandle: setupStage.terminalHandle,
+      readiness: args.readiness,
+      reusedProcess: args.reusedProcess
+    })
+    pending = hold && { blockedReason: hold }
   }
   if (!pending) {
     setupEnd?.dispose()
