@@ -29851,7 +29851,9 @@
       "openSome": "{{n}} öffnen",
       "open": "Öffnen",
       "later": "Später",
-      "hide": "Nicht mehr anzeigen"
+      "hide": "Nicht mehr anzeigen",
+      "handedOver_one": "{{count}} Änderung befindet sich jetzt in ihrem eigenen Arbeitsbereich auf dem WSL-Host. Falls sie dort nicht zu sehen ist, Orca neu starten.",
+      "handedOver_other": "{{count}} Änderungen befinden sich jetzt in ihrem eigenen Arbeitsbereich auf dem WSL-Host. Falls sie dort nicht zu sehen sind, Orca neu starten."
     },
     "leftOut": {
       "remove": "Von diesem Computer entfernen",

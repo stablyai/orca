@@ -31065,7 +31065,10 @@
       "openSome": "Abrir {{n}}",
       "open": "Abrir",
       "later": "Mais tarde",
-      "hide": "Não mostrar novamente"
+      "hide": "Não mostrar novamente",
+      "handedOver_one": "{{count}} edição agora está no próprio espaço de trabalho no host WSL. Se ela não aparecer lá, reinicie o Orca.",
+      "handedOver_many": "{{count}} de edições agora estão no próprio espaço de trabalho no host WSL. Se elas não aparecerem lá, reinicie o Orca.",
+      "handedOver_other": "{{count}} edições agora estão no próprio espaço de trabalho no host WSL. Se elas não aparecerem lá, reinicie o Orca."
     }
   },
   "automations": {
