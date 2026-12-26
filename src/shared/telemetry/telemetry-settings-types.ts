@@ -32,6 +32,7 @@ export type ChatUiLaunchTipCohort =
   | 'treatment-center'
 
 export type TelemetrySettings = {
+  sessionMismatchDay?: { day: number; hashes: string[] }
   /** New users: true at install. Existing users: null until they resolve the first-launch banner.
    *  Absent on a profile only a server has opened; anything but true means not sharing. */
   optedIn?: boolean | null

@@ -1,3 +1,4 @@
+import { measureClaudeAccount } from '../../../telemetry/session-account-measurement'
 import { runningAccount } from '../../../telemetry/existing-session-start'
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { claudePermissionPickedWhileStarting } from '../permissions/claude-permission-picks'
@@ -76,7 +77,9 @@ async function openStartingClaudeSession(
       requestTimeoutMs: deps.requestTimeoutMs,
       emit: (event) => emit(session, event)
     })
-  runningAccount(request.sessionId, request.fence, async () => (await facts).initialization)
+  runningAccount(request.sessionId, request.fence, async () =>
+    measureClaudeAccount(session.initialization, await facts)
+  )
   const opened = openClaudeSession({
     session,
     facts,

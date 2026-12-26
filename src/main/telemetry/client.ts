@@ -24,7 +24,12 @@ import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as remote from './remote-outcome-rollup'
-import * as days from './agent-dashboard-active-days'
+import {
+  resolveTrackedDashboardActive,
+  saveDashboardActiveDay,
+  shouldSkipPersistedDashboardActiveDay,
+  trackedDashboardActiveDays
+} from './agent-dashboard-active-days'
 import { flushSessionStarts } from './pending-session-starts'
 import { commonPropsSchema, validate } from './validator'
 import { mergeAppOpenedProps, withAppOpenedSigningProvider } from './signing-provider'
@@ -78,7 +83,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   shuttingDown = false
   // Reset banner/app-open gating each launch, not once per install.
   appOpenedTrackedThisSession = false
-  days.trackedDashboardActiveDays.clear()
+  trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
   bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
@@ -157,7 +162,8 @@ function ensurePostHogClient(): PostHog | null {
   return posthog
 }
 
-export const sessionStartSettings = () => storeRef?.getSettings()
+export const sessionStartStore = (): Pick<Store, 'getSettings' | 'updateSettings'> | null =>
+  storeRef
 export const isTelemetryInitialized = (): boolean => storeRef !== null
 
 export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
@@ -201,9 +207,9 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return false
   }
 
-  const activeDay = days.resolveTrackedDashboardActive(name, props, now)
+  const dashboardActive = resolveTrackedDashboardActive(name, props, now)
   // Drop repeat observations before they can exhaust the session-wide event budget.
-  if (activeDay?.alreadyTracked) {
+  if (dashboardActive?.alreadyTracked) {
     return false
   }
 
@@ -233,8 +239,8 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return false
   }
   if (
-    activeDay &&
-    days.shouldSkipPersistedDashboardActiveDay(settings, activeDay.surface, activeDay.day)
+    dashboardActive &&
+    shouldSkipPersistedDashboardActiveDay(settings, dashboardActive.surface, dashboardActive.day)
   ) {
     return false
   }
@@ -250,8 +256,8 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
   enqueueCapture(name, captureProps)
   sampling.noteTelemetryEventQueued(name, result.props, now, storeRef)
-  if (activeDay) {
-    days.saveDashboardActiveDay(storeRef, settings, activeDay.surface, activeDay.day)
+  if (dashboardActive) {
+    saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
   }
   return true
 }

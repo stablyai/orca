@@ -100,7 +100,10 @@ export function telemetryEventSampleRate(
   props: Readonly<Record<string, unknown>>,
   now: number,
   savedTelemetry: () => TelemetrySettings | undefined
-): 0.1 | 0.01 | 0.001 | 0 | 1 {
+): 0.05 | 0.1 | 0.01 | 0.001 | 0 | 1 {
+  if (name === 'existing_session_started') {
+    return props.wanted === 'own' && props.ran_on === 'other' ? 1 : 0.05
+  }
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
     let day = chatMessageSentDay.get(client)

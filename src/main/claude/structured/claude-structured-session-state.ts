@@ -231,6 +231,7 @@ export type ClaudeSession = ClaudeHeldSendState & {
     /** The launch env's ANTHROPIC_CUSTOM_HEADERS carry a credential Claude sends without a login. */
     launchSendsCustomAuthHeader: boolean
     /** Launch-time non-secret external-auth flags; settings env overrides once read. */
+    customProgram?: boolean
     launchExternalAuth: ClaudeLaunchExternalAuth
     accountRecipe?: ClaudeStructuredLaunch['accountRecipe']
     resumesTranscript: boolean

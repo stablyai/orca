@@ -1,3 +1,4 @@
+import type { ColdRestoreAgentResumeStartup } from '../startup/fresh-spawn-types'
 import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-groups'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -17,6 +18,7 @@ export type DeferredSessionReattachConnectSession = PaneSessionBase &
  * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
  */
 export type ReattachOptions = {
+  resumeWithCommand?: ColdRestoreAgentResumeStartup
   afterMainStart?: true
   startIfGone?: true
   userAct?: true

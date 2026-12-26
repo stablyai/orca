@@ -1,3 +1,4 @@
+import { measureCodexAccount } from '../../../telemetry/session-account-measurement'
 import { runningAccount } from '../../../telemetry/existing-session-start'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexAppServerRpc } from '../../app-server/codex-app-server-session'
@@ -28,7 +29,7 @@ async function readUsage(
 ): Promise<Omit<CodexAccountUsageRead, 'live'>> {
   const accountReply = await request('account/read', {}, { timeoutMs: USAGE_RPC_TIMEOUT_MS })
   if (live) {
-    runningAccount(live.id, live.fence, async () => accountReply)
+    runningAccount(live.id, live.fence, async () => measureCodexAccount(accountReply))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Codex's account/read response owns the account envelope.
   const { account } = (accountReply ?? {}) as Pick<CodexAccountUsageRead, 'account'>

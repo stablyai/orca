@@ -1,9 +1,8 @@
-import { pending, type Observation } from './pending-session-starts'
+import type { Measurement } from './session-account-measurement'
+import { claimMismatch, pending, type Observation } from './pending-session-starts'
 import { agentCliInstallationProblemOf } from '../native-chat/agent-launch/agent-cli-installation-error'
 import { hostSelectionId } from '../providers/accounts/host-account-mutation-queue'
 import { normalizeHostAccountPick } from '../../shared/agent-accounts/managed-account-types'
-import { isPlainRecord } from '../../shared/validation/plain-record'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import {
   resolveClaudePaneFolder,
   claudeConfigFolderKey,
@@ -17,7 +16,7 @@ import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent
 import { provenAccountId } from '../runtime/agent-session/records/agent-session-account-move'
 import { manualAccountMovesEnabled } from '../runtime/agent-session/launch/structured-agent-account-route'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { isTelemetryEnabled, sessionStartSettings, track } from './client'
+import { isTelemetryEnabled, sessionStartStore, track } from './client'
 
 type Event = EventProps<'existing_session_started'>
 type Owner = string | null | undefined
@@ -28,12 +27,13 @@ function observe(
   surface: Event['surface'],
   readOwner: () => Owner,
   key: string,
-  fence?: number
+  fence?: number,
+  conversation = key
 ) {
   if ((provider !== 'claude' && provider !== 'codex') || !isTelemetryEnabled()) {
     return
   }
-  const settings = sessionStartSettings()
+  const settings = sessionStartStore()?.getSettings()
   if (!settings) {
     return
   }
@@ -63,16 +63,22 @@ function observe(
           : saved.signedOutAt !== undefined
             ? 'signed_out'
             : undefined
-  pending.get(key)?.finish('none')
-  const timer = setTimeout(() => finish('none'), 300_000).unref()
+  pending.get(key)?.finish()
+  const timer = setTimeout(
+    () => finish(observation.settled ?? (observation.running ? 'running' : 'none')),
+    300_000
+  ).unref()
   const observation: Observation = { fence, provider, finish }
   pending.set(key, observation)
-  function finish(first_turn: Turn, failure?: Event['reason']) {
+  function finish(first_turn?: Turn, failure?: Event['reason']) {
     if (pending.get(key) !== observation) {
       return
     }
     clearTimeout(timer)
     pending.delete(key)
+    if (!first_turn || !isTelemetryEnabled()) {
+      return
+    }
     const actual = observation.actual
     const ran_on = failure
       ? 'not_started'
@@ -84,11 +90,17 @@ function observe(
             ? 'own'
             : actual === selected
               ? 'current'
-              : 'other'
-    if (wanted === 'current' && ran_on === 'current' && Math.random() >= 0.05) {
-      return
-    }
-    if (isTelemetryEnabled()) {
+              : actual === null
+                ? 'system_default'
+                : 'other'
+    try {
+      if (
+        wanted === 'own' &&
+        ran_on === 'other' &&
+        !claimMismatch(sessionStartStore(), [provider, surface, conversation].join(':'))
+      ) {
+        return
+      }
       track('existing_session_started', {
         provider: observation.provider,
         surface,
@@ -98,9 +110,11 @@ function observe(
         reason:
           failure === 'cannot_check' && reason && reason !== 'unknown_owner'
             ? reason
-            : (failure ?? reason),
+            : (failure ?? (observation.oldCli ? 'old_cli' : reason)),
         first_turn
       })
+    } catch {
+      /* Telemetry must not interrupt a turn. */
     }
   }
   return observation
@@ -132,17 +146,18 @@ export function startRefused(observation: Observation | undefined, error: unknow
     return
   }
   const reason = error instanceof Error && 'reason' in error ? error.reason : undefined
-  observation.finish(
-    'refused',
-    reason === 'removed' || reason === 'signed_out'
-      ? reason
-      : reason === 'notSignedIn'
-        ? 'signed_out'
-        : 'cannot_check'
-  )
+  if (reason === 'removed' || reason === 'signed_out' || reason === 'cannot_check') {
+    observation.finish('refused', reason)
+  } else if (reason === 'notSignedIn') {
+    observation.finish('refused', 'signed_out')
+  } else if (reason === 'claudeAccountFolderMissing' || reason === 'claudeAccountSetupFailed') {
+    observation.finish('refused', 'cannot_check')
+  } else {
+    observation.finish()
+  }
 }
 
-export function runningAccount(id: string, fence: number, reply: () => Promise<unknown>) {
+export function runningAccount(id: string, fence: number, reply: () => Promise<Measurement>) {
   const observation = pending.get(id)
   if (!observation || observation.fence !== fence || !isTelemetryEnabled()) {
     return
@@ -151,22 +166,8 @@ export function runningAccount(id: string, fence: number, reply: () => Promise<u
   void Promise.resolve()
     .then(reply)
     .then((result) => {
-      if (!isPlainRecord(result) || !isPlainRecord(result.account)) {
-        return
-      }
-      const { email } = result.account
-      if (typeof email !== 'string' || !email) {
-        return
-      }
-      const settings = sessionStartSettings()
-      const rows =
-        observation.provider === 'claude'
-          ? settings?.claudeManagedAccounts
-          : settings?.codexManagedAccounts
-      const matches = rows?.filter((a) => a.email.toLowerCase() === email.toLowerCase())
-      if (matches?.length === 1) {
-        observation.actual = matches[0].id
-      }
+      observation.actual = result.actual
+      observation.oldCli = result.oldCli
     })
     .catch(() => {})
     .finally(() => {
@@ -195,6 +196,9 @@ export function chatTurn(id: string, fence: number | undefined, commit: JournalW
       continue
     }
     const { body } = item
+    if (body.kind === 'turn' && body.state === 'running') {
+      observation.running = true
+    }
     if (body.kind === 'turn' && body.state !== 'running' && !body.steered) {
       observation.settled ??= observation.limited
         ? 'limited'
@@ -215,7 +219,7 @@ function transcriptOwner(provider: string, path?: string): Owner {
   if (!path) {
     return
   }
-  const s = sessionStartSettings()
+  const s = sessionStartStore()?.getSettings()
   if (provider === 'claude') {
     const saved = s?.claudeManagedAccounts?.filter(
       (row) => resolveClaudePaneFolder(path, [row], undefined, process.platform)?.kind === 'account'
@@ -230,13 +234,6 @@ function transcriptOwner(provider: string, path?: string): Owner {
     ) {
       return null
     }
-  } else {
-    const saved = s?.codexManagedAccounts?.filter((row) =>
-      isPathInsideOrEqual(row.managedHomePath, path)
-    )
-    if (saved?.length === 1) {
-      return saved[0].id
-    }
   }
   return undefined
 }
@@ -245,13 +242,16 @@ export function terminalStart(
   provider: string | undefined | null,
   path: string | undefined,
   token?: string,
-  error?: unknown
+  error?: unknown,
+  conversation?: string
 ) {
   const observation = observe(
     provider ?? undefined,
     'terminal',
     () => transcriptOwner(provider ?? '', path),
-    `pty:${token}`
+    `pty:${token}`,
+    undefined,
+    conversation
   )
   if (error) {
     startRefused(observation, error)
@@ -272,6 +272,7 @@ export function terminalHook(row: AgentHookEventPayload, livePath?: string) {
     observation.actual = transcriptOwner(observation.provider, livePath)
   }
   const main = row.payload.mainAgent
+  observation.running ||= main?.state === 'working'
   if (!row.payload.sessionBoundary && row.turnEndedAt && main?.state === 'done') {
     observation.finish(
       main.failure?.usageLimit

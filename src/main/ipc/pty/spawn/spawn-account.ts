@@ -39,7 +39,7 @@ export function publishSpawnAccount(
       ? resume.id
       : undefined
   if (resume && !args.connectionId) {
-    terminalStart(provider, resume.transcriptPath, launchToken)
+    terminalStart(provider, resume.transcriptPath, launchToken, undefined, resume.id)
   }
   let accountId: string | null | undefined
   if (
