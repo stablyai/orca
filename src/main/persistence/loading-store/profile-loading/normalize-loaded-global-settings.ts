@@ -4,7 +4,7 @@ import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native
 import { getDefaultVoiceSettings } from '../../../../shared/orca-profiles/constants'
 import { normalizePRBotAuthorOverrides } from '../../../../shared/source-control/review-comments/pr-bot-author-overrides'
 import { normalizeGiteaApiBaseUrlSetting } from '../../../../shared/source-control/gitea-settings'
-import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
+import { normalizeNewTabMenuSettings } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizeTerminalQuickCommands } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import {
   parsePredictiveEchoMode,
@@ -187,10 +187,7 @@ export function normalizeLoadedGlobalSettings(
     terminalScrollbackRows: migratedTerminalScrollback.rows,
     terminalDefaultShell: normalizeTerminalDefaultShell(parsed.settings?.terminalDefaultShell),
     terminalQuickCommands: normalizeTerminalQuickCommands(parsed.settings?.terminalQuickCommands),
-    newTabMenuLayout: normalizeNewTabMenuLayout(parsed.settings?.newTabMenuLayout),
-    floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
-      parsed.settings?.floatingTerminalNewTabMenuLayout
-    ),
+    ...normalizeNewTabMenuSettings(parsed.settings),
     terminalCustomThemes: normalizeTerminalCustomThemes(parsed.settings?.terminalCustomThemes),
     ...pluginOwnedSettings,
     ...syncLegacyMatchTerminalSidebar(

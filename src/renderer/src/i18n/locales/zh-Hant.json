@@ -35632,6 +35632,7 @@
     "rerunUnsuccessful": "重新執行未成功的檢查"
   },
   "agentPicker": {
+    "reorderAgent": "調整 {{agent}} 的順序",
     "refreshModels": "重新整理模型",
     "catalogUnsupportedLaunch": "此主機上無法使用 {{agent}} 模型。目前的選擇仍會套用。",
     "catalogLoadFailed": "無法載入 {{agent}} 模型。",

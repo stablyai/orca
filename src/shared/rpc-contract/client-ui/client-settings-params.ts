@@ -11,7 +11,10 @@ import {
 } from '../../agent-launch/choices/tui-agent-launch-defaults'
 import { MACHINE_NAME_MAX_LENGTH } from '../../remote-runtime/host-metadata/machine-name'
 import { normalizePRBotAuthorOverrides } from '../../source-control/review-comments/pr-bot-author-overrides'
-import { normalizeNewTabMenuLayout } from '../../new-tab-menu/new-tab-menu-layout'
+import {
+  normalizeNewTabMenuIds,
+  normalizeNewTabMenuLayout
+} from '../../new-tab-menu/new-tab-menu-layout'
 import { WorktreeVisibilityDefaultsUpdate } from '../workspaces/worktree-visibility-defaults-params'
 import { WorkspaceCleanupRulesParam } from '../workspace-cleanup/workspace-cleanup-policy-params'
 import { AGENT_CHAT_PERMISSION_MODES } from '../../agent-launch/permissions/agent-chat-permission-mode'
@@ -172,6 +175,7 @@ export const SettingsUpdate = lazyZodSchema(() =>
       workspaceCleanupPolicy: WorkspaceCleanupRulesParam.optional(),
       prAutoRefresh: z.enum(PR_AUTO_REFRESH_CADENCES).optional(),
       newTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional(),
+      installedAgentOrder: z.unknown().transform(normalizeNewTabMenuIds).optional(),
       floatingTerminalNewTabMenuLayout: z.unknown().transform(normalizeNewTabMenuLayout).optional()
     })
     .strict()

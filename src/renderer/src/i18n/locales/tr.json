@@ -35221,6 +35221,7 @@
     }
   },
   "agentPicker": {
+    "reorderAgent": "{{agent}} sırasını değiştir",
     "refreshModels": "Modelleri yenile",
     "catalogUnsupportedLaunch": "{{agent}} modelleri bu sunucuda kullanılamıyor. Geçerli seçimleriniz uygulanmaya devam eder.",
     "catalogEmpty": "{{agent}} için kullanılabilir model yok.",
