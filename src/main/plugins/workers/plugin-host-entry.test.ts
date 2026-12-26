@@ -86,9 +86,29 @@ const execFileAsync = promisify(execFile)
 
 export default async function activate() {
   const seen = []
+  const syncSeen = []
   const channel = tracingChannel('child_process.spawn').start
   const onStart = (message) => {
     seen.push({ file: message.options.file, windowsHide: message.options.windowsHide })
+  }
+  // spawnSync/execSync/execFileSync emit no child_process.spawn tracing event; NODE_DEBUG logs the normalized options.
+  const debugPrefix = \`CHILD_PROCESS \${process.pid}: \`
+  const spawnSyncDebugPrefix = \`\${debugPrefix}spawnSync \`
+  const originalStderrWrite = process.stderr.write.bind(process.stderr)
+  process.stderr.write = (chunk, ...rest) => {
+    const text = String(chunk)
+    if (text.startsWith(debugPrefix)) {
+      if (text.startsWith(spawnSyncDebugPrefix)) {
+        const fileMatch = text.match(/^\\s*file:\\s*(['"])(.*?)\\1,?\\s*$/m)
+        const hideMatch = text.match(/^\\s*windowsHide:\\s*(true|false)\\b/m)
+        syncSeen.push({
+          file: fileMatch?.[2],
+          windowsHide: hideMatch ? hideMatch[1] === 'true' : undefined
+        })
+      }
+      return true
+    }
+    return originalStderrWrite(chunk, ...rest)
   }
   channel.subscribe(onStart)
   try {
@@ -122,11 +142,23 @@ export default async function activate() {
     await new Promise((resolve) => {
       execFile(missing, [], { windowsHide: false }, () => resolve())
     })
+    spawnSync(missing, [], { windowsHide: false })
+    try {
+      execSync('echo ok', { shell: missing, windowsHide: false })
+    } catch {
+      // Expected ENOENT for nonexistent shell probe.
+    }
+    try {
+      execFileSync(missing, [], { windowsHide: false })
+    } catch {
+      // Expected ENOENT for nonexistent binary probe.
+    }
 
     writeFileSync(
       process.env.RESULT_MARKER,
       JSON.stringify({
         seen,
+        syncSeen,
         promisedExec: promisedExec.stdout.trim(),
         promisedExecFile: promisedExecFile.stdout,
         syncSpawnOut,
@@ -135,6 +167,7 @@ export default async function activate() {
       })
     )
   } finally {
+    process.stderr.write = originalStderrWrite
     channel.unsubscribe(onStart)
   }
 }
@@ -167,7 +200,7 @@ describe('plugin host entry after its parent dies', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function startReadyWorker(pluginSource: string) {
+  async function startReadyWorker(pluginSource: string, extraEnv: NodeJS.ProcessEnv = {}) {
     dir = await mkdtemp(join(tmpdir(), 'orca-plugin-host-entry-'))
     await writeFile(join(dir, 'index.mjs'), pluginSource)
     await writeFile(join(dir, 'child.mjs'), 'process.exit(0)\n')
@@ -185,6 +218,7 @@ describe('plugin host entry after its parent dies', () => {
       {
         env: {
           ...process.env,
+          ...extraEnv,
           BLOCKED_MARKER: markers.blocked,
           CLEANUP_MARKER: markers.cleanup,
           EXIT_MARKER: markers.exit,
@@ -274,7 +308,9 @@ describe('plugin host entry after its parent dies', () => {
   it.runIf(process.platform === 'win32')(
     'defaults windowsHide for static ESM, CJS, and promisified child_process calls while preserving explicit false',
     async () => {
-      const { markers } = await startReadyWorker(WINDOWS_HIDE_PLUGIN)
+      const { markers } = await startReadyWorker(WINDOWS_HIDE_PLUGIN, {
+        NODE_DEBUG: 'child_process'
+      })
       const raw = await vi.waitFor(
         async () => {
           const text = await readFile(markers.result, 'utf8')
@@ -287,6 +323,7 @@ describe('plugin host entry after its parent dies', () => {
       )
       const parsed: {
         seen: { file: string; windowsHide: boolean | undefined }[]
+        syncSeen: { file: string | undefined; windowsHide: boolean | undefined }[]
         promisedExec: string
         promisedExecFile: string
         syncSpawnOut: string
@@ -296,11 +333,17 @@ describe('plugin host entry after its parent dies', () => {
       const missing = '__nonexistent_orca_windows_hide_probe__'
       const defaulted = parsed.seen.filter((entry) => entry.file !== missing)
       const explicitFalse = parsed.seen.filter((entry) => entry.file === missing)
+      const syncDefaulted = parsed.syncSeen.filter((entry) => entry.file !== missing)
+      const syncExplicitFalse = parsed.syncSeen.filter((entry) => entry.file === missing)
 
       expect(defaulted).toHaveLength(7)
       expect(defaulted.every((entry) => entry.windowsHide === true)).toBe(true)
       expect(explicitFalse).toHaveLength(2)
       expect(explicitFalse.every((entry) => entry.windowsHide === false)).toBe(true)
+      expect(syncDefaulted).toHaveLength(3)
+      expect(syncDefaulted.every((entry) => entry.windowsHide === true)).toBe(true)
+      expect(syncExplicitFalse).toHaveLength(3)
+      expect(syncExplicitFalse.every((entry) => entry.windowsHide === false)).toBe(true)
       expect(parsed.promisedExec).toBe('ok')
       expect(parsed.promisedExecFile).toBe('ok')
       expect(parsed.syncSpawnOut).toBe('ok')
