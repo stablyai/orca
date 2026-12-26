@@ -18,6 +18,7 @@ export const AGENT_NAMES = [
   'grok',
   'devin',
   'zcode',
+  'oortcodex',
   'jcode'
 ]
 
