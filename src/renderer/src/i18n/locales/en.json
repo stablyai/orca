@@ -25602,7 +25602,12 @@
         "notHeld": "Couldn’t send it again"
       },
       "attachment": {
-        "preview": "Preview attachment"
+        "preview": "Preview attachment",
+        "saveZip": "Save {{count}} files as ZIP",
+        "zipProgress": "Saving {{current}} of {{total}}",
+        "zipFailed": "Couldn’t save the ZIP ({{file}}). {{reason}}",
+        "zipLimit": "Save up to {{limit}} files in one ZIP.",
+        "browserLimit": "These files are too large for one browser download. Save them separately or use the desktop app."
       },
       "needsYou": {
         "tag": "Needs you",

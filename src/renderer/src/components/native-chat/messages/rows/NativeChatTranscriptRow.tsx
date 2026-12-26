@@ -95,7 +95,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   // Offered only on the conversation's own turn-opening prompts (`nativeChatRowOffersRewind`).
   const rewind = useContext(NativeChatRewindContext)
   const fork = useContext(NativeChatForkContext)
-  const { expandSignal, onScrollMessageToTop, runtimeContext } = context
+  const { expandSignal, onScrollMessageToTop, runtimeContext, structuredAttachments } = context
   const renderUpdate = useCallback(
     (update: NativeChatMessage) => (
       <MessageRow
@@ -103,9 +103,10 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
         expandSignal={expandSignal}
         onScrollMessageToTop={onScrollMessageToTop}
         runtimeContext={runtimeContext}
+        structuredAttachments={structuredAttachments}
       />
     ),
-    [expandSignal, onScrollMessageToTop, runtimeContext]
+    [expandSignal, onScrollMessageToTop, runtimeContext, structuredAttachments]
   )
   if (slot.kind === 'subagent') {
     return (

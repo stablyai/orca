@@ -1,4 +1,6 @@
 import { useContext, useState } from 'react'
+import { NativeChatAttachmentZip } from '@/components/native-chat/media/files/NativeChatAttachmentZip'
+import { nativeChatAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { ChevronRight, ListTodo } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -21,6 +23,7 @@ import { BOT_ROW_TILE, FoldedMailSenderGlyph } from './NativeChatFoldedMailIcons
 export function NativeChatFoldedMailMessageRow({
   from,
   item,
+  attachmentTarget,
   worktreeId,
   target,
   fallback,
@@ -29,6 +32,7 @@ export function NativeChatFoldedMailMessageRow({
 }: {
   from: AgentMessageSource
   item: FoldedMailItem
+  attachmentTarget?: RuntimeClientTarget
   worktreeId: string | null
   target?: RuntimeClientTarget
   fallback: string
@@ -153,6 +157,12 @@ export function NativeChatFoldedMailMessageRow({
             className="text-sm"
             renderCodeBlock={NativeChatCodeBlock}
           />
+          {attachmentTarget ? (
+            <NativeChatAttachmentZip
+              paths={nativeChatAttachmentPaths(item.body)}
+              target={attachmentTarget}
+            />
+          ) : null}
         </div>
       ) : null}
     </div>
