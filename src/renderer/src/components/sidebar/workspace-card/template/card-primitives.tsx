@@ -75,9 +75,11 @@ function boxAttrs(
       props.grow === true && 'flex-1',
       props.keep === true && 'shrink-0',
       props.push === true && 'ml-auto',
-      props.push === true &&
-        props.keep === true &&
-        '@max-[260px]/card-body:has-[>[data-worktree-card-host-badge][data-drop-at-narrow]:only-child]:hidden',
+      // Emptied by a dropped host pill: gone, or, after the agent chevron, just the row's end inset.
+      props.keep === true &&
+        (props.push === true
+          ? '@max-[260px]/card-body:has-[>[data-worktree-card-host-badge][data-drop-at-narrow]:only-child]:hidden'
+          : '@max-[260px]/card-body:has-[>[data-worktree-card-host-badge][data-drop-at-narrow]:only-child]:-ml-1.5'),
       props.inset === 'end' && 'pr-1.5',
       props.inset === 'start' && 'pl-1',
       props.inset === 'hair' && 'pr-px',
