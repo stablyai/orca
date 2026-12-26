@@ -180,8 +180,8 @@ export class DomRendererRowFactory {
         isDecorated = true;
       });
 
-      // get chars to render for this cell
-      let chars = cell.getChars() || WHITESPACE_CELL_CHAR;
+      // Orca: measure the space we draw for concealed text, including Kitty image cells.
+      let chars = cell.isInvisible() ? WHITESPACE_CELL_CHAR : cell.getChars() || WHITESPACE_CELL_CHAR;
       if (chars === ' ' && (cell.isUnderline() || cell.isOverline())) {
         chars = '\xa0';
       }
@@ -221,11 +221,7 @@ export class DomRendererRowFactory {
           && isValidJoinRange
         ) {
           // no span alterations, thus only account chars skipping all code below
-          if (cell.isInvisible()) {
-            text += WHITESPACE_CELL_CHAR;
-          } else {
-            text += chars;
-          }
+          text += chars;
           cellAmount++;
           continue;
         } else {
@@ -306,17 +302,10 @@ export class DomRendererRowFactory {
         classes.push(RowCss.DIM_CLASS);
       }
 
-      if (cell.isInvisible()) {
-        text = WHITESPACE_CELL_CHAR;
-      } else {
-        text = cell.getChars() || WHITESPACE_CELL_CHAR;
-      }
+      text = chars;
 
       if (cell.isUnderline()) {
         classes.push(`${RowCss.UNDERLINE_CLASS}-${cell.extended.underlineStyle}`);
-        if (text === ' ') {
-          text = '\xa0'; // = &nbsp;
-        }
         if (!cell.isUnderlineColorDefault()) {
           if (cell.isUnderlineColorRGB()) {
             charElement.style.textDecorationColor = `rgb(${AttributeData.toColorRGB(cell.getUnderlineColor()).join(',')})`;
@@ -332,9 +321,6 @@ export class DomRendererRowFactory {
 
       if (cell.isOverline()) {
         classes.push(RowCss.OVERLINE_CLASS);
-        if (text === ' ') {
-          text = '\xa0'; // = &nbsp;
-        }
       }
 
       if (cell.isStrikethrough()) {
