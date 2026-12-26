@@ -32865,6 +32865,13 @@
     },
     "settingsView": {
       "project": "Proje",
+      "agentsMdCheckout": "Otomatik yükleme için WSL dışında, ana makine veya klasör bağlantısı çakışması olmayan, hazır tek bir yerel Git çalışma kopyası gerekir.",
+      "agentsMdHost": "Otomatik yükleme yalnızca bu botu barındıran bilgisayarda etkinleştirilebilir.",
+      "agentsMdPlatform": "Otomatik yükleme için Windows, Linux veya macOS 12 ya da üzeri ve sembolik bağlantı içermeyen bir çalışma kopyası yolu gerekir.",
+      "agentsMdStale": "Onaylanan çalışma kopyası değişti. Geçerli kopyayı onaylamak için bu seçeneği kapatıp yeniden açın.",
+      "agentsMdTrust": "Bu depo veya tüm aracılar için çalışma alanı güveni kapalı olduğundan otomatik yükleme kullanılamıyor.",
+      "loadProjectAgentsMd": "Projenin AGENTS.md dosyasını yükle",
+      "loadProjectAgentsMdDetail": "Yalnızca sahibin yeni ana sohbetleri tek bir güvenilir yerel deponun kök dizinindeki dosyayı kullanır. Yapılandırılmış talimat yolu önceliklidir.",
       "standaloneBot": "Yok (bağımsız)",
       "secretGrantDetail": "Bot sahibinin onayladığı çalıştırmalarda bu botun bu proje gizli bilgisini kullanmasına izin verin.",
       "backToItems": "Ana sayfaya dön",

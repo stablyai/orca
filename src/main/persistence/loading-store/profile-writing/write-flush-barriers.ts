@@ -8,6 +8,8 @@ export type PendingProfileStateFlushOptions = {
   fullCheckpoint?: boolean
   /** Skip complete-profile escalation when the caller only mutated state through tracked store methods. */
   trackedOnly?: boolean
+  /** Wait for the profile generation without draining unrelated view or cache writes. */
+  profileOnly?: boolean
 }
 
 type WriteFlushBarrierOperationsRuntime = Pick<
@@ -150,6 +152,7 @@ export class WriteFlushBarrierOperations {
       drainToStableGeneration: options.drainToStableGeneration,
       fullCheckpoint: options.fullCheckpoint,
       trackedOnly: options.trackedOnly,
+      profileOnly: options.profileOnly,
       requireInitialGenerationDurable: true
     })
   }
@@ -160,7 +163,8 @@ export class WriteFlushBarrierOperations {
     drainToStableGeneration = true,
     requireInitialGenerationDurable = false,
     fullCheckpoint = final,
-    trackedOnly = false
+    trackedOnly = false,
+    profileOnly = false
   }: {
     final?: boolean
     signal?: AbortSignal
@@ -168,6 +172,7 @@ export class WriteFlushBarrierOperations {
     requireInitialGenerationDurable?: boolean
     fullCheckpoint?: boolean
     trackedOnly?: boolean
+    profileOnly?: boolean
   }): Promise<void> {
     const { runtime, writes } = this
     const { admission, changes } = runtime
@@ -189,11 +194,13 @@ export class WriteFlushBarrierOperations {
               signal
             })
           } finally {
-            await (final
-              ? runtime.activeViewPreference.flushAsync()
-              : runtime.activeViewPreference.flushPendingAsync(signal))
+            if (final || !profileOnly) {
+              await (final
+                ? runtime.activeViewPreference.flushAsync()
+                : runtime.activeViewPreference.flushPendingAsync(signal))
+            }
             // Quit and explicit barriers save the cache now (off main, after any save in flight).
-            if (final || requireInitialGenerationDurable) {
+            if (final || (requireInitialGenerationDurable && !profileOnly)) {
               // A stalled cache commit must not trip the caller's deadline; it finishes in the background.
               await untilAborted(runtime.githubCache.saveNow(), signal)
             } else {

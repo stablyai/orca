@@ -12,7 +12,7 @@ import {
   type BotHomeOf,
   type BotHomePointer
 } from '../../../shared/bots/chats/bot-home-of'
-import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
+import { applyBotUpdates, type BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from '../avatars/bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from '../workspaces/bot-home'
@@ -59,6 +59,53 @@ export function requireBotOfferStore(store: BotStore): asserts store is BotOffer
 // quit or crash inside it would bring back a deleted bot, or lose a new one's record beside its folder.
 export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false, trackedOnly: true })
+}
+
+export function updatedBotRecord(bot: Bot, updates: BotHostUpdates, pictureChoice: boolean): Bot {
+  const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+  // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
+  // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
+  if (pictureChoice) {
+    delete updated.generatedOverMascot
+    updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
+  }
+  return updated
+}
+
+/** Persist only the revocation on the old binding. The rest of the edit must not become
+ * live until its normal controller notifications and RPC lifecycle can follow. */
+export async function persistBotRevocation(
+  store: BotStore,
+  previous: Bot,
+  next: Bot,
+  updates: BotHostUpdates,
+  notify: (catalogChanged: boolean) => void
+): Promise<void> {
+  const removing =
+    previous.loadProjectAgentsMd !== undefined && next.loadProjectAgentsMd === undefined
+  if (updates.loadProjectAgentsMd !== false && !removing) {
+    return
+  }
+  const revoked: Bot = { ...previous, loadProjectAgentsMd: next.loadProjectAgentsMd }
+  store.saveBot(revoked)
+  try {
+    if (!store.flushPendingOrThrowAsync) {
+      throw new Error('runtime_unavailable')
+    }
+    await store.flushPendingOrThrowAsync({
+      drainToStableGeneration: false,
+      trackedOnly: true,
+      profileOnly: true
+    })
+  } catch (error) {
+    // A failed rebind must stay off and a retry must still cross the barrier.
+    if (revoked.loadProjectAgentsMd === undefined) {
+      store.saveBot({ ...revoked, loadProjectAgentsMd: false })
+    }
+    throw error
+  } finally {
+    notify(false)
+  }
 }
 
 function isBotStore(store: RuntimeStore | null): store is RuntimeStore & BotStore {

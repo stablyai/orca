@@ -1,11 +1,10 @@
-import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
 import { noteBotPermissionPicked } from '../../../bots/workspaces/bot-home-permission-sync'
 import type { AdmittedMessage } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import type { SessionEnvLaunch } from '../../agent-session/launch/structured-session-env-resolver'
+import type { SessionEnvResolver } from '../../agent-session/launch/structured-session-env-resolver'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { listeningClients } from '../../orchestration/federation/client-asks/client-ask-listeners'
@@ -26,10 +25,16 @@ export function botChatHostDeps(
     owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
       bots.botItems.owedCommentAttachmentUploads(stateDirectory, root),
     ...wired,
-    resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
-      if (wired.isBotHome(record.location.workspaceId) || wired.readOnlySession(record.sessionId)) {
-        return wired.resolveSessionEnv(record, launch)
+    resolveSessionEnv: async (...args: Parameters<SessionEnvResolver>) => {
+      const [record, , project] = args
+      if (
+        project?.env ||
+        wired.isBotHome(record.location.workspaceId) ||
+        wired.readOnlySession(record.sessionId)
+      ) {
+        return wired.resolveSessionEnv(...args)
       }
+      project?.pin(null)
       const { resolveChatProjectEnv } =
         await import('../../agent-session/environment/chat-project-env')
       return resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {

@@ -34442,6 +34442,13 @@
     },
     "settingsView": {
       "project": "Projekt",
+      "agentsMdCheckout": "Automatisches Laden erfordert genau einen bereiten lokalen Git-Checkout außerhalb von WSL ohne widersprüchliche Host- oder Ordnerbindungen.",
+      "agentsMdHost": "Das automatische Laden lässt sich nur auf dem Computer aktivieren, auf dem dieser Bot läuft.",
+      "agentsMdPlatform": "Das automatische Laden erfordert Windows, Linux oder macOS ab Version 12 und einen Checkout-Pfad ohne symbolische Links.",
+      "agentsMdStale": "Der genehmigte Checkout hat sich geändert. Schalte diese Option aus und wieder ein, um den aktuellen Checkout zu genehmigen.",
+      "agentsMdTrust": "Für dieses Repository oder alle Agenten ist das Arbeitsbereichsvertrauen deaktiviert. Automatisches Laden ist daher nicht verfügbar.",
+      "loadProjectAgentsMd": "AGENTS.md des Projekts laden",
+      "loadProjectAgentsMdDetail": "Nur neue Home-Chats des Besitzers lesen die Datei im Stammverzeichnis eines einzelnen vertrauenswürdigen lokalen Repositorys. Ein festgelegter Anweisungspfad hat Vorrang.",
       "standaloneBot": "Keines (eigenständig)",
       "secretGrantDetail": "Diesem Bot erlauben, dieses Projekt-Secret bei vom Bot-Eigentümer genehmigten Ausführungen zu verwenden.",
       "computerOnHostFoot": "Seine Konnektoren, Werkzeuge und Dateien liegen auf {{host}}. Einstellungen für alle Bots von {{host}} findest du unter Einstellungen › Bots.",

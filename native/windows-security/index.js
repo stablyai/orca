@@ -10,6 +10,8 @@ function getAddon() {
 }
 
 module.exports = {
+  projectAgentsMdBoundAsync: (root, expected) =>
+    getAddon().projectAgentsMdBoundAsync(root, expected),
   currentUserSid: () => getAddon().currentUserSid(),
   getDaclAces: (path) => getAddon().getDaclAces(path),
   setDaclSddl: (path, sddl) => getAddon().setDaclSddl(path, sddl),

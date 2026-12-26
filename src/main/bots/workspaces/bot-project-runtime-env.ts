@@ -1,3 +1,5 @@
+import type { createLaunchProject } from './bot-launch-project'
+import { botMcpScope } from './bot-project-session-context'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { Bot } from '../../../shared/bot-types'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
@@ -82,16 +84,24 @@ const DISABLE_AUTO_MEMORY_ENV = 'CLAUDE_CODE_DISABLE_AUTO_MEMORY'
 /** Resolves a bot session's project envVars, and keeps a Claude bot to Orca's memory unless Claude's
  *  own is in use. Never seals owner secrets into long-lived bot processes. */
 export async function resolveBotSessionEnv(
-  bot: Pick<Bot, 'id' | 'projectId' | 'projectSecretGrants' | 'skillProjects'> | null,
+  bot: Bot | null,
   store: BotProjectRuntimeEnvStore | undefined,
   provider: AgentSessionRecord['provider'],
   launch: SessionEnvLaunch | undefined,
+  project?: ReturnType<typeof createLaunchProject>,
   platform: NodeJS.Platform = process.platform
 ): Promise<Record<string, string>> {
-  if (!bot) {
+  // A prompt already selected its defaults, including an empty set. Otherwise the
+  // environment must agree with any earlier tools (or an account routing probe).
+  if (!project?.env) {
+    project?.pin(bot, bot ? botMcpScope(bot, store).primary : undefined)
+  }
+  const env =
+    project?.env ??
+    (bot ? (await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })).env : undefined)
+  if (!env) {
     return {}
   }
-  const { env } = await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
   if (
     provider !== 'claude' ||
     !launch?.configDir ||

@@ -1410,7 +1410,54 @@ static int cmd_clone_worktree(const char *template_dir, const char *dst_dir,
   return EX_OK;
 }
 
+#if defined(__APPLE__)
+// Keep the verified directory open through openat. Node has no Darwin directory-relative open.
+static int cmd_project_agents_md(const char *root, const char *expected) {
+#if defined(O_NOFOLLOW_ANY)
+  if (root[0] != '/') return EX_ERR;
+  int dir = open(root, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_NONBLOCK | O_CLOEXEC);
+  if (dir < 0) return EX_ERR;
+  int rc = EX_ERR;
+  int file = -1;
+  struct stat st, child;
+  struct statfs volume;
+  char identity[128];
+  char bytes[32768];
+  if (fstat(dir, &st) || !S_ISDIR(st.st_mode) || !st.st_ino || !st.st_dev ||
+      st.st_birthtimespec.tv_sec <= 0 || fstatfs(dir, &volume) || !(volume.f_flags & MNT_LOCAL))
+    goto done;
+  int n = snprintf(identity, sizeof(identity), "mac1-%u-%llu-%lld-%ld", (unsigned)st.st_dev,
+                   (unsigned long long)st.st_ino, (long long)st.st_birthtimespec.tv_sec,
+                   st.st_birthtimespec.tv_nsec);
+  if (n <= 0 || (size_t)n >= sizeof(identity)) goto done;
+  if (!strcmp(expected, "probe")) {
+    if (puts(identity) >= 0 && !fflush(stdout)) rc = EX_OK;
+    goto done;
+  }
+  if (strcmp(expected, identity)) goto done;
+  file = openat(dir, "AGENTS.md", O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC | O_NOCTTY);
+  if (file < 0 || fstat(file, &child) || !S_ISREG(child.st_mode) || !child.st_ino ||
+      child.st_dev != st.st_dev) goto done;
+  ssize_t count = read(file, bytes, sizeof(bytes));
+  if (count >= 0 && fwrite(bytes, 1, (size_t)count, stdout) == (size_t)count && !fflush(stdout))
+    rc = EX_OK;
+done:
+  if (file >= 0) close(file);
+  close(dir);
+  return rc;
+#else
+  (void)root;
+  (void)expected;
+  return EX_ERR;
+#endif
+}
+#endif
+
 int main(int argc, char **argv) {
+#if defined(__APPLE__)
+  if (argc == 4 && strcmp(argv[1], "project-agents-md") == 0)
+    return cmd_project_agents_md(argv[2], argv[3]);
+#endif
   if (argc < 2) {
     return EX_USAGE;
   }

@@ -1,5 +1,5 @@
-import fs from 'node:fs/promises'
-import path from 'node:path'
+import type { NewChatPermissionSettings } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentsMdBinding, matchesAgentsMdBinding } from '../../../shared/bots/bot-project-agents-md'
 import type { Bot } from '../../../shared/bot-types'
 import {
   getRepoExecutionHostId,
@@ -8,19 +8,33 @@ import {
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { isCanonicalPathContained } from '../../runtime/workspaces/task-folder/task-folder-symlink'
+import type { botEffectiveLaunchOptions } from '../chats/bot-start-options'
+import {
+  type HomeLaunch,
+  newOwnerHome,
+  canDiscoverAgentsMd,
+  readBoundedProjectInstructions
+} from './bot-project-agents-md'
+import { projectEnvironmentDefaults } from '../../runtime/project-context/project-runtime-context-resolver'
+import type { PinSessionProject } from './bot-launch-project'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 
-const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
+export type BotSessionStore = BotProjectRuntimeEnvStore & {
+  getBots?: () => readonly Bot[]
+  getRepos: () => readonly Repo[]
+  getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
+    NewChatPermissionSettings & {
+      agentWorkspaceTrustEnabled?: boolean
+    }
+}
 
 function findBoundProject(
   bot: Pick<Bot, 'projectId'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): Project | null {
-  if (!bot.projectId || !store?.getProjects) {
-    return null
-  }
-  return store.getProjects().find((entry) => entry.id === bot.projectId) ?? null
+  return bot.projectId
+    ? (store?.getProjects?.().find((entry) => entry.id === bot.projectId) ?? null)
+    : null
 }
 
 function collectProjectLocalRepos(
@@ -57,16 +71,13 @@ function collectProjectLocalRepos(
   return repos
 }
 
-/** Primary local repo ID of a bot's bound Project (used for project-scoped MCP server lookup). */
-export function getBotPrimaryProjectRepoId(
-  bot: Pick<Bot, 'projectId'>,
+export function botMcpScope(
+  bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'>,
   store: BotProjectRuntimeEnvStore | undefined
-): string | null {
+) {
   const project = findBoundProject(bot, store)
-  if (!project) {
-    return null
-  }
-  return collectProjectLocalRepos(project, store)[0]?.id ?? null
+  const primary = project ? collectProjectLocalRepos(project, store)[0] : undefined
+  return { primary, workspaceKey: primary?.id ?? folderWorkspaceKey(bot.folderWorkspaceId) }
 }
 
 /** Effective host-list MCP workspace key for a bot: its bound project's primary local repo ID, else `folder:<id>`. */
@@ -74,7 +85,7 @@ export function getBotMcpWorkspaceKey(
   bot: Pick<Bot, 'projectId' | 'folderWorkspaceId'>,
   store: BotProjectRuntimeEnvStore | undefined
 ): string {
-  return getBotPrimaryProjectRepoId(bot, store) ?? folderWorkspaceKey(bot.folderWorkspaceId)
+  return botMcpScope(bot, store).workspaceKey
 }
 
 /** Shared resolver for a bot's host-list MCP workspace key across launch, `orca mcp connect`, and MCP tray metadata. */
@@ -176,53 +187,18 @@ function isLocalMemberSource(member: { sourcePath?: string; sourceHostId?: strin
   )
 }
 
-async function readBoundedProjectInstructions(
-  primaryRootPath: string,
-  instructionsPath: string
-): Promise<string | null> {
-  const trimmed = instructionsPath.trim()
-  if (!trimmed || path.isAbsolute(trimmed)) {
-    return null
-  }
-  const canonicalRoot = await fs.realpath(primaryRootPath).catch(() => null)
-  if (!canonicalRoot) {
-    return null
-  }
-  const candidatePath = path.resolve(canonicalRoot, trimmed)
-  const stat = await fs.lstat(candidatePath).catch(() => null)
-  if (!stat || stat.isSymbolicLink() || !stat.isFile()) {
-    return null
-  }
-  const canonicalCandidate = await fs.realpath(candidatePath).catch(() => null)
-  if (!canonicalCandidate || !isCanonicalPathContained(canonicalCandidate, canonicalRoot)) {
-    return null
-  }
-  const fh = await fs.open(canonicalCandidate, 'r').catch(() => null)
-  if (!fh) {
-    return null
-  }
-  try {
-    const buffer = Buffer.allocUnsafe(MAX_PROJECT_INSTRUCTIONS_BYTES)
-    const { bytesRead } = await fh.read(buffer, 0, MAX_PROJECT_INSTRUCTIONS_BYTES, 0)
-    const text = buffer.subarray(0, bytesRead).toString('utf8').trim()
-    return text.length > 0 ? text : null
-  } catch {
-    return null
-  } finally {
-    await fh.close().catch(() => undefined)
-  }
-}
-
-/** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
-export async function buildBotBoundProjectInstructions(
-  bot: Pick<Bot, 'projectId'>,
-  store: BotProjectRuntimeEnvStore | undefined
-): Promise<string | null> {
+export function currentAgentsMdBinding(bot: Pick<Bot, 'projectId'>, store: BotSessionStore) {
   const project = findBoundProject(bot, store)
   if (!project) {
-    return null
+    return undefined
   }
-  const localRepos = collectProjectLocalRepos(project, store)
+  const repos = collectProjectLocalRepos(project, store)
+  return canDiscoverAgentsMd(project, repos, store)
+    ? agentsMdBinding(project.id, repos[0])
+    : undefined
+}
+
+function projectGuidance(project: Project, localRepos: Repo[]): string {
   const repoById = new Map(localRepos.map((repo) => [repo.id, repo]))
 
   const memberLines: string[] = []
@@ -253,31 +229,95 @@ export async function buildBotBoundProjectInstructions(
     sections.push(`Repositories & folders:\n${memberLines.join('\n')}`)
   }
 
-  const instructionsPath = project.config?.instructionsPath?.trim()
-  const primaryRoot =
-    localRepos[0]?.path ??
-    project.members?.find((member) => isLocalMemberSource(member))?.sourcePath ??
-    null
-  if (instructionsPath && primaryRoot) {
-    const content = await readBoundedProjectInstructions(primaryRoot, instructionsPath)
-    if (content) {
-      sections.push(
-        `### Project Instructions (\`${instructionsPath}\`)\n<project-instructions>\n${content}\n</project-instructions>`
-      )
-    }
-  }
-
   return sections.join('\n\n')
+}
+
+function projectContext(bot: Bot, store: BotSessionStore) {
+  const projects = store.getProjects?.().filter((row) => row.id === bot.projectId)
+  if (projects?.length !== 1) {
+    return null
+  }
+  const [project] = projects
+  const repos = collectProjectLocalRepos(project, store)
+  const [primary] = repos
+  return {
+    bot,
+    primary,
+    projectId: project.id,
+    env: store.getRepo && store.getProjectHostSetups ? projectEnvironmentDefaults(project) : {},
+    guidance: projectGuidance(project, repos),
+    root: primary?.path ?? project.members?.find(isLocalMemberSource)?.sourcePath,
+    repoId: primary?.id,
+    addedAt: primary?.addedAt,
+    explicit: project.config?.instructionsPath?.trim() || undefined
+  }
 }
 
 export async function appendBotBoundProjectInstructions(
   base: string | null,
-  bot: Pick<Bot, 'projectId'> | null,
-  store: BotProjectRuntimeEnvStore | undefined
+  snapshot: Pick<Bot, 'id'> | null,
+  getStore: () => BotSessionStore,
+  record: HomeLaunch | null,
+  rootOfSession?: (id: string) => string,
+  pinProject?: PinSessionProject
 ): Promise<string | null> {
-  if (!base || !bot?.projectId) {
+  if ((!base && record) || !snapshot) {
     return base
   }
-  const projectBlock = await buildBotBoundProjectInstructions(bot, store)
-  return projectBlock ? `${base}\n\n${projectBlock}` : base
+  const store = getStore()
+  const bot = store.getBots?.().find((entry) => entry.id === snapshot.id)
+  let context = bot && projectContext(bot, store)
+  if (!bot || !context) {
+    return base
+  }
+  // Pin even an empty environment. A later rebind must not supply another project's defaults.
+  const finish = (selected: NonNullable<ReturnType<typeof projectContext>>, section = '') => {
+    pinProject?.(selected.bot, selected.primary, selected.env)
+    return [base, selected.guidance + section].filter(Boolean).join('\n\n')
+  }
+  const checkoutId = bot.loadProjectAgentsMd ? bot.loadProjectAgentsMd.checkoutId : undefined
+  const source =
+    !context.explicit && checkoutId && record && newOwnerHome(bot, record, rootOfSession)
+      ? currentAgentsMdBinding(bot, store)
+      : undefined
+  let file =
+    context.explicit ??
+    (matchesAgentsMdBinding(bot.loadProjectAgentsMd, source) ? 'AGENTS.md' : undefined)
+  // Rebuild guidance from the current binding after I/O. Follow a changed explicit path at most once.
+  for (let attempt = 0; attempt < 2 && file && context.root; attempt++) {
+    const content = await readBoundedProjectInstructions(
+      context.root,
+      file,
+      !context.explicit,
+      checkoutId
+    )
+    const latest = getStore()
+    const current = latest.getBots?.().find((entry) => entry.id === bot.id)
+    const next = current && projectContext(current, latest)
+    if (!current || !next) {
+      return base
+    }
+    if (
+      context.projectId === next.projectId &&
+      context.repoId === next.repoId &&
+      context.addedAt === next.addedAt &&
+      context.root === next.root &&
+      context.explicit === next.explicit &&
+      (context.explicit ||
+        (current.loadProjectAgentsMd &&
+          current.loadProjectAgentsMd.checkoutId === checkoutId &&
+          record &&
+          newOwnerHome(current, record, rootOfSession) &&
+          matchesAgentsMdBinding(current.loadProjectAgentsMd, source) &&
+          matchesAgentsMdBinding(currentAgentsMdBinding(current, latest), source)))
+    ) {
+      const section = content
+        ? `\n\n### Project Instructions (\`${file}\`)\n<project-instructions>\n${content}\n</project-instructions>`
+        : ''
+      return finish(next, section)
+    }
+    context = next
+    file = next.explicit
+  }
+  return finish(context)
 }

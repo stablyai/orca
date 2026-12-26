@@ -34592,6 +34592,13 @@
     },
     "settingsView": {
       "project": "Projet",
+      "agentsMdCheckout": "Le chargement automatique nécessite une seule copie de travail Git locale prête hors WSL, sans conflit de liaison avec un hôte ou un dossier.",
+      "agentsMdHost": "Le chargement automatique ne peut être activé que sur l’ordinateur qui héberge ce bot.",
+      "agentsMdPlatform": "Le chargement automatique nécessite Windows, Linux ou macOS 12 ou version ultérieure et un chemin de dépôt sans lien symbolique.",
+      "agentsMdStale": "La copie de travail approuvée a changé. Désactivez puis réactivez cette option pour approuver la copie actuelle.",
+      "agentsMdTrust": "Le chargement automatique est indisponible car la confiance dans l’espace de travail est désactivée pour ce dépôt ou pour tous les agents.",
+      "loadProjectAgentsMd": "Charger AGENTS.md du projet",
+      "loadProjectAgentsMdDetail": "Seuls les nouveaux chats d’accueil du propriétaire lisent le fichier à la racine d’un seul dépôt local de confiance. Le chemin d’instructions configuré est prioritaire.",
       "standaloneBot": "Aucun (autonome)",
       "secretGrantDetail": "Autoriser ce bot à utiliser ce secret du projet lors des exécutions approuvées par le propriétaire du bot.",
       "computerOnHostFoot": "Ses connecteurs, outils et fichiers se trouvent sur {{host}}. Les paramètres de tous les bots de {{host}} se trouvent dans Paramètres › Bots.",

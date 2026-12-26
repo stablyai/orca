@@ -23,6 +23,7 @@ import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
+import { BOT_CHECKOUT_STATUS_METHOD } from './bots-checkout-status'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import {
   openEmptyBotChat,
@@ -71,6 +72,7 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
 // Off, nothing creates a bot or opens its Chat; listing, editing and deleting stay.
 export const BOT_METHODS = [
   BOT_LIST_METHOD,
+  BOT_CHECKOUT_STATUS_METHOD,
   defineMethod({
     name: 'bots.roster',
     permission: 'workspace',

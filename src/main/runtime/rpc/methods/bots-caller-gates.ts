@@ -1,4 +1,4 @@
-// Which bot changes an agent's CLI may not make; the owner's Orca and phone make them all.
+// Caller restrictions on changes to a bot.
 import { InvalidArgumentError, type RpcContext } from '../core'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import { teamSharingOn } from '../../../bots/team-share/team-sharing-switch'
@@ -10,6 +10,16 @@ export function ownerOnly(context: RpcContext, refusal: string): void {
   if (isAgentRpcCaller(context.caller)) {
     throw new InvalidArgumentError(refusal)
   }
+}
+
+// Local approval and checkout inspection share the same transport-proven boundary.
+export function isBotOwnerDesktop(context: RpcContext): boolean {
+  return (
+    context.caller?.kind === 'desktop' &&
+    context.pairedDeviceId === undefined &&
+    !context.plugin &&
+    (!context.callerScope || context.callerScope.kind === 'owner')
+  )
 }
 
 /** Refuses team-sharing RPCs while the account's team-sharing switch is off. */

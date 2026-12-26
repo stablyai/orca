@@ -33747,6 +33747,13 @@
     },
     "settingsView": {
       "project": "项目",
+      "agentsMdCheckout": "自动加载需要一个就绪的本机 Git 仓库，且仓库须位于 WSL 之外，主机或文件夹绑定不能有冲突。",
+      "agentsMdHost": "只能在托管此机器人的电脑上启用自动加载。",
+      "agentsMdPlatform": "自动加载需要 Windows、Linux 或 macOS 12 及以上版本，且仓库路径不能包含符号链接。",
+      "agentsMdStale": "已授权的仓库发生变化。请关闭后重新开启，以授权当前仓库。",
+      "agentsMdTrust": "此仓库或所有智能体的工作区信任已关闭，无法自动加载。",
+      "loadProjectAgentsMd": "加载项目 AGENTS.md",
+      "loadProjectAgentsMdDetail": "仅所有者新建的主对话会读取单个受信任本地仓库根目录下的文件。已配置的指令路径优先。",
       "standaloneBot": "无（独立）",
       "secretGrantDetail": "允许此 bot 在所有者批准的运行中使用此项目密钥。",
       "computerOnHostFoot": "它的连接器、工具和文件位于 {{host}} 上。可在设置 › Bots 中找到 {{host}} 上所有 bots 的设置",

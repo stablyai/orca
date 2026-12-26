@@ -12,7 +12,9 @@ import {
   type BotHomeSave,
   saveHomePermissionFollowed,
   requireStoredBot,
-  saveBotHomeChange
+  saveBotHomeChange,
+  persistBotRevocation,
+  updatedBotRecord
 } from './bot-controller-store'
 import { saveClearedHome, type ClearedBotChat } from '../workspaces/bot-home-clear'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
@@ -23,11 +25,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { botFolderName } from '../../../shared/bots/folders/bot-folder-name'
 import { assertBotNameFree, freeBotName } from '../create/bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from '../access/bot-team-policy'
-import {
-  applyBotUpdates,
-  type BotCreateParams,
-  type BotDeleteParams
-} from '../../../shared/rpc-contract/bots-params'
+import type { BotCreateParams, BotDeleteParams } from '../../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { botOfferCreation } from '../requests/bot-offer-creation'
 import {
@@ -222,10 +220,11 @@ export class BotController {
   }
 
   /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotEdit): Promise<Bot> {
+  update(botId: string, edit: BotEdit, validateGrant?: () => void): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const stored = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -242,18 +241,15 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
-      // Any picture, color or outfit choice counts, even one that sets the same value again. Every other edit
-      // keeps the highest revision seen, so rewriting bot.json from a record that lost it can't lower it.
-      if (pictureChoice) {
-        delete updated.generatedOverMascot
-        updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
-      }
+      const updated = updatedBotRecord(bot, updates, pictureChoice)
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      if (home.known || pictureChoice) {
+      await persistBotRevocation(store, stored, next, updates, this.deps.notifyBotsWritten)
+      // A standalone grant changes only the profile. Never publish Home files before it is accepted.
+      if (!validateGrant && (home.known || pictureChoice)) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
         this.specialties.delete(bot.id)
       }
+      validateGrant?.()
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }

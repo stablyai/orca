@@ -34188,6 +34188,13 @@
     },
     "settingsView": {
       "project": "Projeto",
+      "agentsMdCheckout": "O carregamento automático requer um único checkout Git local pronto fora do WSL, sem conflitos de vínculo de host ou pasta.",
+      "agentsMdHost": "O carregamento automático só pode ser ativado no computador que hospeda este bot.",
+      "agentsMdPlatform": "O carregamento automático requer Windows, Linux ou macOS 12 ou posterior e um caminho de checkout sem links simbólicos.",
+      "agentsMdStale": "O checkout aprovado mudou. Desative e reative esta opção para aprovar o checkout atual.",
+      "agentsMdTrust": "O carregamento automático está indisponível porque a confiança no espaço de trabalho foi desativada para este repositório ou para todos os agentes.",
+      "loadProjectAgentsMd": "Carregar AGENTS.md do projeto",
+      "loadProjectAgentsMdDetail": "Somente os novos Home Chats do proprietário usam o arquivo na raiz de um único repositório local confiável. O caminho de instruções configurado tem prioridade.",
       "standaloneBot": "Nenhum (autônomo)",
       "secretGrantDetail": "Permitir que este bot use este segredo do projeto em execuções aprovadas pelo proprietário do bot.",
       "backToItems": "Voltar para Início",

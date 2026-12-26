@@ -14,6 +14,11 @@ import * as visuals from '../../../native-chat/conversation-files/native-chat-vi
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
+import {
+  createLaunchProject,
+  type PinSessionProject
+} from '../../../bots/workspaces/bot-launch-project'
+import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 import type { StructuredAgentAdapterContext } from '../installation/structured-agent-runtime-registration-types'
 import {
   sealStructuredLaunchChildAsync,
@@ -41,14 +46,7 @@ export type StructuredAgentLaunchSources = {
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   prepareVisuals?: visuals.PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
-  resolveInstructions?: (
-    record: AgentSessionRecord,
-    launchDirectory: string,
-    /** How to use the linked projects' skills, as `linkedSkillsSection` writes it; null for none. */
-    linkedSkills: string | null,
-    /** See `StructuredAgentDefinition.instructionsEachStart`. */
-    eachStart: boolean
-  ) => Promise<string | null>
+  resolveInstructions?: StructuredAgentSessionRuntimeDeps['resolveSessionInstructions']
   /** Rereads the base environment after a lookup that started at `askedAt` found no program in
    *  it; absent never retries. */
   refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
@@ -57,13 +55,7 @@ export type StructuredAgentLaunchSources = {
   /** Work every launch of this session waits for, read-only ones too; a rejection stops the launch. */
   prepareLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** The MCP servers Orca adds to the session: a bot's own, and the host's list; absent adds none. */
-  resolveToolServers?: (
-    record: AgentSessionRecord,
-    launchDirectory: string,
-    /** The launch's agent runs under the terminal daemon, so its tools may reach a daemon front. */
-    relays: boolean,
-    spawnToken?: string
-  ) => Promise<SessionMcpTools>
+  resolveToolServers?: StructuredAgentSessionRuntimeDeps['resolveSessionToolServers']
   /** A bot's linked-skills folder and the projects in it, scanned for this launch; absent: none. */
   resolveLinkedSkills?: (record: AgentSessionRecord) => Promise<LinkedSkills>
   /** A bot's own skill folders (skills/<name> in its home), for an agent to load directly; absent: none. */
@@ -164,7 +156,8 @@ async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
-  input: Omit<StructuredLaunchRequest, 'spawnToken'> & { spawnToken?: string }
+  input: Omit<StructuredLaunchRequest, 'spawnToken'> & { spawnToken?: string },
+  pinProject?: PinSessionProject
 ): Promise<
   StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
 > {
@@ -200,26 +193,25 @@ async function composedPart<L>(
       readOnly ? null : ((await sources.prepareVisuals?.(record.sessionId)) ?? null)
     ),
     // A launch asks once; the section is the first call's.
-    instructions: (() => {
-      let read: Promise<string | null> | null = null
-      return (linkedSkills: string | null = null) =>
-        (read ??= (async () =>
-          sources.resolveInstructions
-            ? sources.resolveInstructions(
-                record,
-                await launchDirectory(),
-                linkedSkills,
-                definition.instructionsEachStart
-              )
-            : linkedSkills)())
-    })(),
+    instructions: once(async (linkedSkills: string | null = null) =>
+      sources.resolveInstructions
+        ? sources.resolveInstructions(
+            record,
+            await launchDirectory(),
+            linkedSkills,
+            definition.instructionsEachStart,
+            pinProject
+          )
+        : linkedSkills
+    ),
     // A read-only session gets none: Look around keeps every tool off.
     toolServers: once(async (relays: boolean = false) => {
       const cwd = await launchDirectory()
+      const resolveTools = sources.resolveToolServers
       const tools =
-        readOnly || !sources.resolveToolServers
+        readOnly || !resolveTools
           ? SessionMcpTools.none
-          : await sources.resolveToolServers(record, cwd, relays && mayFront, spawnToken)
+          : await resolveTools(record, cwd, relays && mayFront, spawnToken, pinProject)
       // An agent given a daemon start's tool front may only run under that start.
       pin(tools.front)
       return tools
@@ -271,11 +263,15 @@ export function composeStructuredLaunch<L>(
     if (target && (!['claude', 'codex'].includes(definition.agent) || !target.current())) {
       throw launchAccountFencedError()
     }
-    const sources =
-      target && definition.agent === 'codex' && base.resolveSessionEnv
-        ? { ...base, resolveSessionEnv: once(base.resolveSessionEnv) }
-        : base
-    const resolved = await composedPart(definition, sources, part, input)
+    const project = createLaunchProject()
+    const resolve = base.resolveSessionEnv
+    const env: SessionEnvResolver | undefined =
+      resolve && ((record, launch) => resolve(record, launch, project))
+    const sources = {
+      ...base,
+      resolveSessionEnv: target && definition.agent === 'codex' && env ? once(env) : env
+    }
+    const resolved = await composedPart(definition, sources, part, input, project.pin)
     try {
       const record = admittedRecord(definition, sources.store, identity.sessionId)
       const sessionEnv = (await sources.resolveSessionEnv?.(record, resolved)) ?? null

@@ -357,6 +357,7 @@ function loadNativeModule(moduleName) {
       !security.hasNativeExport('tcpClientOwnerAsync') ||
       !security.hasNativeExport('driveConnectionsAsync') ||
       !security.hasNativeExport('compareAndWriteGenericCredential') ||
+      !security.hasNativeExport('projectAgentsMdBoundAsync') ||
       !security.hasNativeExport('dpapiUnprotectData')
     ) {
       throw new Error('stale build without the newest export; rebuild it')
