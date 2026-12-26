@@ -6,7 +6,10 @@ import { setSecretStore, type SecretSealing } from '../../../shared/secure-stora
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
-import { refreshOrcaCloudCapabilities } from '../cloud-auth/profile-cloud-client'
+import {
+  OrcaCloudRequestError,
+  refreshOrcaCloudCapabilities
+} from '../cloud-auth/profile-cloud-client'
 import type * as ProfileCloudClient from '../cloud-auth/profile-cloud-client'
 import type * as ArtifactCloudCleanup from '../cloud-auth/profile-artifact-cloud-cleanup'
 
@@ -55,6 +58,8 @@ vi.mock('../cloud-auth/profile-artifact-cloud-cleanup', async (importOriginal) =
   }
 })
 
+import { openOrcaCloudConsole } from '../cloud-console/cloud-console-link'
+import { selectCloudOrg } from '../cloud-org/profile-cloud-org-selection'
 import { commitExchangedCloudSession } from './profile-cloud-session-commit'
 import {
   beginCloudConnectAttempt,
@@ -64,18 +69,28 @@ import {
 import { OrcaAccountService } from '../orca-account-service'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
+import {
+  initializeActiveTeamProfile,
+  isTeamFeatureBlocked
+} from '../cloud-auth/active-team-capabilities'
 import {
   readCloudSession,
   signInCloudSession,
   takeCloudSessionTicket,
   commitCloudSessionCapabilities,
   commitCloudSessionRotation,
+  signOutCloudSession,
   signOutRevokedCloudSession,
   sessionFromExchange
 } from './profile-cloud-session-owner'
-import { readFreshOrcaCloudSession } from './profile-cloud-session-refresh'
+import {
+  readFreshOrcaCloudSession,
+  refreshAfterRejectedAccessToken,
+  runWithFreshOrcaCloudSession
+} from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
-import { saveOrcaCloudSession } from './profile-cloud-session-store'
+import { readStoredTeamPolicySession, saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
 import { ensureActiveOrcaProfile, readProfileIndex } from '../profile-index-store'
 import {
@@ -98,10 +113,14 @@ function exchangeFor(userId: string, refreshToken: string): OrcaCloudSessionExch
   }
 }
 
-function installSealing(sealing: SecretSealing, available = sealing.kind !== 'none'): void {
+function installSealing(
+  sealing: SecretSealing,
+  available = sealing.kind !== 'none',
+  encryptString = (value: string) => Buffer.from(`sealed:${value}`)
+): void {
   setSecretStore({
     isEncryptionAvailable: () => available,
-    encryptString: (value) => Buffer.from(`sealed:${value}`),
+    encryptString,
     decryptString: (cipher) => cipher.toString().slice('sealed:'.length),
     describeProtectionGap: () => null,
     describeSealing: () => sealing
@@ -147,6 +166,8 @@ function linkedUserId(): string | undefined {
 
 describe('commitExchangedCloudSession', () => {
   beforeEach(() => {
+    // Keep the fixture on the stubbed fetch path even when a developer has a proxy.
+    vi.stubEnv('no_proxy', 'auth.example.test')
     userDataPath = mkdtempSync(join(tmpdir(), 'orca-session-commit-'))
     installSealing({ kind: 'os-keychain' })
     client.revokeOrcaCloudSession.mockReset()
@@ -452,6 +473,209 @@ describe('commitExchangedCloudSession', () => {
     await expect(commit(exchangeFor('user-a', 'a2-token'), { mayCommit })).resolves.toMatchObject({
       status: 'committed'
     })
+  })
+
+  it('keeps a replacement sign-in when the previous refresh is rejected mid-rotation', async () => {
+    const auth = { ...config, refreshEndpoint: 'https://auth.example.test/refresh' }
+    const old = Promise.withResolvers<Response>()
+    const current = Promise.withResolvers<Response>()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
+    )
+    const refresh = (exchange: OrcaCloudSessionExchangeResponse) =>
+      refreshAfterRejectedAccessToken(
+        auth,
+        ensureActiveOrcaProfile(userDataPath),
+        userDataPath,
+        sessionFromExchange(exchange)
+      )
+    const previous = refresh(exchangeFor('user-a', 'a-token'))
+    const replacement = exchangeFor('user-a', 'replacement')
+    await expect(commit(replacement)).resolves.toMatchObject({ status: 'committed' })
+    const first = refresh(replacement)
+    old.resolve(Response.json({ error: 'invalid_refresh_token' }, { status: 401 }))
+    await previous
+    expect(storedRefreshToken()).toBe('replacement')
+    const joined = refresh(replacement)
+    const lateRejection = refresh(exchangeFor('user-a', 'a-token'))
+    current.resolve(Response.json(exchangeFor('user-a', 'rotated')))
+
+    const results = await Promise.all([first, joined])
+    await expect(lateRejection).resolves.toMatchObject({
+      status: 'found',
+      session: { accessToken: 'access-rotated' }
+    })
+    expect(storedRefreshToken()).toBe('rotated')
+    expect(
+      ensureActiveOrcaProfile(userDataPath).profile.cloud?.unexpectedSignoutEventId
+    ).toBeUndefined()
+    expect(results.map((result) => result.status)).toEqual(['found', 'found'])
+  })
+
+  describe('a team session whose rotation could not be saved', () => {
+    const auth = { ...config, refreshEndpoint: 'https://auth.example.test/refresh' }
+    const reply = () => Response.json(exchangeFor('user-a', 'rotated'))
+
+    function holdRefresh(caller: 'fresh' | 'rejected-access', failingRetries: number) {
+      const response = Promise.withResolvers<Response>()
+      const request = vi.fn<typeof fetch>(() => response.promise)
+      vi.stubGlobal('fetch', request)
+      const unsaved = {
+        ...sessionFromExchange(exchangeFor('user-a', 'unsaved')),
+        expiresAt: 1,
+        capabilities: {
+          flags: { team_settings: true, 'relay.use': false },
+          teamPolicy: { orgIds: ['org_a'] },
+          refreshedAt: 1
+        }
+      }
+      let failures = 1 + failingRetries
+      installSealing({ kind: 'os-keychain' }, true, (value) => {
+        if (failures > 0) {
+          failures--
+          throw new Error('sealing failed')
+        }
+        return Buffer.from(`sealed:${value}`)
+      })
+      const active = ensureActiveOrcaProfile(userDataPath)
+      saveOrcaCloudSession(profileId, userDataPath, unsaved, { spentOnFailure: true })
+      return {
+        request,
+        response,
+        refresh: () =>
+          caller === 'fresh'
+            ? readFreshOrcaCloudSession(auth, active, userDataPath)
+            : refreshAfterRejectedAccessToken(auth, active, userDataPath, unsaved),
+        isBlockedAfterRestart: async () => {
+          const finish = initializeActiveTeamProfile(userDataPath, active.profile)
+          finish(await readStoredTeamPolicySession(profileId, userDataPath))
+          return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.mobileRelay)
+        }
+      }
+    }
+
+    it.each(['fresh', 'rejected-access'] as const)(
+      'is saved by the second try of the %s caller that starts the refresh',
+      async (caller) => {
+        const held = holdRefresh(caller, 1)
+        const first = held.refresh()
+        expect(await held.isBlockedAfterRestart()).toBe(true)
+
+        held.response.resolve(reply())
+        expect((await first).status).toBe('found')
+        expect(held.request).toHaveBeenCalledTimes(1)
+      }
+    )
+
+    it.each(['fresh', 'rejected-access'] as const)(
+      'is saved by a joining %s caller after both tries of the first caller fail',
+      async (caller) => {
+        const held = holdRefresh(caller, 2)
+        const first = held.refresh()
+        expect(await held.isBlockedAfterRestart()).toBe(false)
+        const joined = held.refresh()
+        expect(await held.isBlockedAfterRestart()).toBe(true)
+
+        held.response.resolve(reply())
+        const results = await Promise.all([first, joined])
+        expect(results.map((result) => result.status)).toEqual(['found', 'found'])
+        expect(held.request).toHaveBeenCalledTimes(1)
+        expect(storedRefreshToken()).toBe('rotated')
+      }
+    )
+  })
+
+  it('discards a console ticket returned after signing in again to the same profile', async () => {
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
+    vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'desktop')
+    vi.stubEnv('ORCA_CLOUD_DEV_AUTH', undefined)
+    vi.stubEnv('ORCA_CLOUD_CONSOLE_URL', undefined)
+    const opened: string[] = []
+    const open = async (url: string) => {
+      opened.push(url)
+    }
+    const ticket = 'https://auth.example.test/console/ticket?t=test'
+    const issue = vi.fn<typeof fetch>().mockImplementation(async () => {
+      signInAs(exchangeFor('user-a', 'replacement'))
+      return Response.json({ url: ticket })
+    })
+    await openOrcaCloudConsole(userDataPath, 'home', open, issue)
+    expect(storedRefreshToken()).toBe('replacement')
+    expect(opened).toEqual(['https://auth.example.test/console'])
+    const fresh = 'https://auth.example.test/console/ticket?t=fresh'
+    issue.mockResolvedValueOnce(Response.json({ url: fresh }))
+    await openOrcaCloudConsole(userDataPath, 'home', open, issue)
+    expect(opened.at(-1)).toBe(fresh)
+  })
+
+  it('does not replay a rejected write under a new sign-in to the same cloud profile', async () => {
+    const active = ensureActiveOrcaProfile(userDataPath)
+    const write = runWithFreshOrcaCloudSession(config, active, userDataPath, async (session) => {
+      if (session.accessToken === 'access-a-token') {
+        signInAs(exchangeFor('user-a', 'replacement'))
+        throw new OrcaCloudRequestError(401)
+      }
+      return session.accessToken
+    })
+    await expect(write).rejects.toThrow('stale_cloud_session_mutation')
+    expect(storedRefreshToken()).toBe('replacement')
+  })
+
+  it('does not replay an org change under a new sign-in to the same cloud profile', async () => {
+    const rejected = Promise.withResolvers<Response>()
+    let serverOrg = 'original'
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (new Headers(init.headers).get('authorization') === 'Bearer access-a-token') {
+        return rejected.promise
+      }
+      serverOrg = 'other'
+      const { cloud, capabilities } = exchangeFor('user-a', 'replacement')
+      return Response.json({ cloud: { ...cloud, activeOrgId: serverOrg }, capabilities })
+    })
+    const selection = selectCloudOrg({
+      config: { ...config, orgEndpoint: 'https://auth.example.test/org' },
+      active: ensureActiveOrcaProfile(userDataPath),
+      userDataPath,
+      orgId: 'other'
+    })
+    signInAs(exchangeFor('user-a', 'replacement'))
+    rejected.resolve(Response.json({ error: 'invalid_token' }, { status: 401 }))
+    await expect(selection).rejects.toThrow('stale_cloud_session_mutation')
+    expect(serverOrg).toBe('original')
+    expect(storedRefreshToken()).toBe('replacement')
+  })
+
+  it('does not retry an old operation under a different cloud profile of the same user', async () => {
+    const active = ensureActiveOrcaProfile(userDataPath)
+    const next = exchangeFor('user-a', 'replacement')
+    next.cloud.cloudProfileId = 'another-profile'
+    signInAs(next)
+    await expect(
+      refreshAfterRejectedAccessToken(
+        config,
+        active,
+        userDataPath,
+        sessionFromExchange(exchangeFor('user-a', 'a-token'))
+      )
+    ).rejects.toThrow('stale_cloud_session_mutation')
+    expect(storedRefreshToken()).toBe('replacement')
+  })
+
+  it('asks for a sign-in when a 401 lands after sign-out, without sending the token', async () => {
+    const fetchRefresh = vi.fn<typeof fetch>()
+    vi.stubGlobal('fetch', fetchRefresh)
+    const active = ensureActiveOrcaProfile(userDataPath)
+    signOutCloudSession(profileId, userDataPath)
+    await expect(
+      refreshAfterRejectedAccessToken(
+        config,
+        active,
+        userDataPath,
+        sessionFromExchange(exchangeFor('user-a', 'a-token'))
+      )
+    ).resolves.toEqual({ status: 'reconnect-required' })
+    expect(fetchRefresh).not.toHaveBeenCalled()
   })
 
   it('persists one unexpectedSignoutEventId per revocation, clears it on sign-in, and skips it on explicit sign-out', async () => {
