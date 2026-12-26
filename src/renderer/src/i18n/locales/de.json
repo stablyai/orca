@@ -10983,8 +10983,8 @@
         },
         "BrowserUseExamples": {
           "1188e56af4": "Beispiel-Prompt kopieren",
-          "b84807f228": "„",
-          "59722f31b4": "“",
+          "b84807f228": "“",
+          "59722f31b4": "„",
           "c5325e91f6": "Eines dieser Beispiele in Claude Code, Codex oder einen anderen Agenten in einem Projekt einfügen, in dem der Skill installiert ist.",
           "2a180694f7": "Ausprobieren – Beispiel-Prompts",
           "5ec620ccc4": "Kopieren fehlgeschlagen."
@@ -11521,8 +11521,8 @@
         },
         "MobileEmulatorExamples": {
           "c12b253997": "Beispiel-Prompt kopieren",
-          "d151e25078": "„",
-          "b525ff2b12": "“",
+          "d151e25078": "“",
+          "b525ff2b12": "„",
           "4daa95f25a": "Einen dieser Prompts in Claude Code, Codex oder einen anderen Agenten in einem Projekt einfügen, in dem der Orca-CLI-Skill installiert ist.",
           "0820b3f84f": "Ausprobieren – Beispiel-Prompts",
           "1f608e7d60": "Der Prompt konnte nicht kopiert werden."
@@ -18930,7 +18930,7 @@
             "placeholderSmartWithBranchGitLabLinear": "Namen, #1234, Branch oder URL von GitHub/GitLab, Linear oder Jira eingeben",
             "placeholderSmartGitLabLinear": "Namen, #1234 oder URL von GitHub/GitLab, Linear oder Jira eingeben",
             "placeholderSmartWithBranchGitLab": "Namen, #1234, Branch oder URL von GitHub, GitLab oder Jira eingeben",
-            "placeholderSmartGitLab": "Name, #1234 oder GitHub-, GitLab- oder Jira-URL eingeben",
+            "placeholderSmartGitLab": "Namen, #1234 oder URL von GitHub, GitLab oder Jira eingeben",
             "unavailable": "Nicht verfügbar",
             "searchGitHub": "GitHub-PRs und -Issues suchen",
             "searchGitLab": "GitLab-MRs und -Issues suchen",
@@ -31397,7 +31397,7 @@
     "disabledReason": {
       "needsPermission": "Agent benötigt eine Genehmigung",
       "approvalUnseen": "Agent wartet möglicherweise auf eine Genehmigung",
-      "hostUpdateRequired": "Aktualisiere Orca auf diesem Host, um an diesen Agent zu senden"
+      "hostUpdateRequired": "Aktualisiere Orca auf diesem Host, um an diesen Agenten zu senden"
     }
   },
   "wslDistroHold": {
@@ -35929,8 +35929,8 @@
     "failedChipLabel": "Update fehlgeschlagen: Fehler anzeigen",
     "failedChipTooltip": "Update fehlgeschlagen. Klicken, um Details anzuzeigen.",
     "failedTitle": "{{product}} konnte nicht aktualisiert werden",
-    "failedDescription": "Orca hat <code>{{command}}</code> auf <strong>{{host}}</strong> ausgeführt, um dein {{product}} von <strong>{{installedVersion}}</strong> auf <strong>{{latestVersion}}</strong> zu aktualisieren, und dabei ist ein Fehler aufgetreten.",
-    "failedDescriptionNoCommand": "Orca konnte dein {{product}} auf <strong>{{host}}</strong> nicht aktualisieren.",
+    "failedDescription": "Orca hat <code>{{command}}</code> auf <strong>{{host}}</strong> ausgeführt, um {{product}} von <strong>{{installedVersion}}</strong> auf <strong>{{latestVersion}}</strong> zu aktualisieren, und dabei ist ein Fehler aufgetreten.",
+    "failedDescriptionNoCommand": "Orca konnte {{product}} auf <strong>{{host}}</strong> nicht aktualisieren.",
     "cardLabel": "Updates der Agenten-CLIs",
     "toastUpdating_one": "CLI {{current}} von {{count}} wird aktualisiert",
     "toastUpdating_other": "CLI {{current}} von {{count}} wird aktualisiert",
