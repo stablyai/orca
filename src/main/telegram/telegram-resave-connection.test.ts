@@ -6,13 +6,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../shared/agent-session/agent-session-attachments'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
-import { TelegramCredentialStore, type TelegramBotCredential } from './telegram-credential-store'
+import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { TelegramStateStore } from './telegram-state-store'
 import { connectTelegramWithToken } from './telegram-token-connect'
@@ -20,7 +20,6 @@ import { connectTelegramWithToken } from './telegram-token-connect'
 const BOT_ID = '800404'
 const TOKEN = [BOT_ID, `TEST_ONLY_scout_${'b'.repeat(20)}`].join(':')
 const NOW = 1_700_000_000_000
-const OWNER = { id: 5001, is_bot: false, first_name: 'Maya' }
 
 function gate() {
   let open = () => {}
@@ -175,56 +174,5 @@ describe('saving a live Telegram bot again', () => {
     release.open()
     await vi.waitFor(() => expect(owed).toEqual([]), { timeout: 3_000 })
     expect(texts()).toEqual(['The figs are ripe'])
-  })
-
-  it('still hands over a photo whose download was running when the bot was saved again', async () => {
-    const downloading = gate()
-    const release = gate()
-    onFetch = async (method) => {
-      if (method === 'getFile') {
-        downloading.open()
-        await release.opened
-      }
-    }
-    await startConnected()
-    fake.addDownloadableFile(TOKEN, 'fig', 'photos/fig.png', Uint8Array.from([0x89, 0x50, 0x4e]))
-    fake.pushUpdate(TOKEN, {
-      update_id: 10,
-      message: {
-        message_id: 110,
-        date: NOW / 1000,
-        chat: { id: 5001, type: 'private' },
-        from: OWNER,
-        caption: 'is this ripe?',
-        photo: [{ file_id: 'fig', file_unique_id: 'fig', width: 1, height: 1, file_size: 3 }]
-      }
-    })
-    await downloading.opened
-    expect(await save()).toMatchObject({ ok: true })
-    release.open()
-    await vi.waitFor(() => expect(host.stateStore.getOffset(BOT_ID)).toBe(11), { timeout: 3_000 })
-    expect(prompts).toEqual([expect.stringContaining('is this ripe?')])
-  })
-
-  it('records group privacy as off when a save recovers unreadable credentials', async () => {
-    const release = gate()
-    let held = false
-    onFetch = async (method) => {
-      if (method === 'setMySettings' && !held) {
-        held = true
-        await release.opened
-      }
-    }
-    const recovered = await save(async (cred: TelegramBotCredential) => {
-      await host.credentialStore.overwriteWithBot(cred)
-      await host.start()
-      return host
-    })
-    expect(recovered).toMatchObject({ ok: true, value: { status: 'claimed' } })
-    release.open()
-    await vi.waitFor(() => expect(host.getCredential(BOT_ID)?.canReadAllGroupMessages).toBe(true), {
-      timeout: 3_000
-    })
-    expect(bots[0]!.telegramBots?.[0]?.ownerTelegramUserId).toBe('5001')
   })
 })

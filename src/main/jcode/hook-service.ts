@@ -18,7 +18,9 @@ import {
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
   WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-  buildWindowsHookEnvironmentGuardLines,
+  buildPosixPaneEarlyExitCommand,
+  buildWindowsCmdPaneEarlyExitLine,
+  buildWindowsHookCoordinateGuardLines,
   POSIX_HOOK_STDIN_DRAIN_COMMAND,
   WINDOWS_HOOK_STDIN_DRAIN_COMMAND
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
@@ -46,10 +48,11 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     return [
       '@echo off',
       'setlocal DisableDelayedExpansion',
+      // Exit before endpoint load, pre_tool drain, or temp payload creation outside Orca (#11549).
+      buildWindowsCmdPaneEarlyExitLine(),
       // Refresh endpoint credentials for PTYs surviving an Orca restart.
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      // Guard before reading: abandoned Windows stdin can hang forever outside Orca (#11549).
-      ...buildWindowsHookEnvironmentGuardLines(),
+      ...buildWindowsHookCoordinateGuardLines(),
       // Drain pre_tool input before POST so jcode cannot block writing a payload larger than the pipe.
       `if "%JCODE_HOOK_EVENT%"=="pre_tool" ${WINDOWS_HOOK_STDIN_DRAIN_COMMAND}`,
       `set "ORCA_JCODE_PAYLOAD_FILE=%TEMP%\\orca-jcode-hook-%RANDOM%%RANDOM%.json"`,
@@ -70,6 +73,7 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
 
   return [
     '#!/bin/sh',
+    buildPosixPaneEarlyExitCommand(),
     // Refresh surviving PTYs; silence sourcing failures from endpoint races or CRLF damage.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',

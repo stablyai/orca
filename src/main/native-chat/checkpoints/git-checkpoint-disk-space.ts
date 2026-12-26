@@ -7,12 +7,12 @@ const MAX_CONCURRENT_STATS = 16
 
 export class CheckpointDiskSpaceError extends Error {
   constructor() {
-    super('too little disk space to stage the workspace files')
+    super('too little or unknown free disk space to stage the workspace files')
     this.name = 'CheckpointDiskSpaceError'
   }
 }
 
-/** Rejects when copies of the files about to be hashed, compressed at best, would fill the disk. */
+/** Rejects when copies of the files about to be hashed, compressed at best, would fill the disk or its free space is unknown. */
 export const diskSpaceCheck =
   (objects: string, topLevel: string, signal?: AbortSignal) =>
   async (paths: readonly string[]): Promise<void> => {
@@ -26,7 +26,7 @@ export const diskSpaceCheck =
     const needed = sizes.reduce((total, size) => total + size, 0)
     const volume = await statfs(objects).catch(() => null)
     if (
-      volume &&
+      !volume?.blocks ||
       isDiskAlmostFull({
         freeBytes: volume.bavail * volume.bsize - needed,
         totalBytes: volume.blocks * volume.bsize

@@ -1,9 +1,12 @@
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { readGrokAuthSession } from '../../providers/grok/grok-auth'
 import { providerDisabledUsageSnapshot } from '../disabled-usage-snapshot'
 import { fetchGrokUsageWithCredentialWatch } from '../service-grok-usage-fetch'
 import type { SiblingProviderHost } from './sibling-provider-host'
 
 export class GrokUsage {
+  authConfigured = readGrokAuthSession().status === 'ok'
+
   constructor(
     private readonly host: Pick<
       SiblingProviderHost,
@@ -15,8 +18,7 @@ export class GrokUsage {
       | 'updateState'
       | 'watchHostCredential'
       | 'withFetchingStatus'
-    >,
-    public authConfigured: boolean
+    >
   ) {}
 
   fetch(signal: AbortSignal): Promise<ProviderRateLimits> {

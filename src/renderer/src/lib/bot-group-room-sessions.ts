@@ -1,5 +1,5 @@
 // A room tab shows its members' sessions; each one's attention is keyed by the tab it stands in for.
-import { botGroupRoom, findBotGroupRoom } from '../../../shared/bots/bot-group'
+import { botGroupRoom, findBotGroupRoom } from '../../../shared/bots/groups/bot-group'
 import { structuredAgentSessionTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { readBotGroups } from './bot-group-catalog-snapshot'
 

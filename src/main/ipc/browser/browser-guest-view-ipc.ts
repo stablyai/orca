@@ -156,7 +156,7 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
           return false
         }
       }
-      return browserManager.setViewportOverride(args.browserPageId, args.override, {
+      return browserManager.viewports.setViewportOverride(args.browserPageId, args.override, {
         source: args.reapplyOnLoad === true ? 'load' : 'user'
       })
     }

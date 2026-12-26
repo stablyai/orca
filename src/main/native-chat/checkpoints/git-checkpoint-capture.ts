@@ -30,21 +30,18 @@ import {
   locateCaptureIndex,
   parseGitBool,
   saveCaptureIndex,
-  StaleCaptureIndexError,
-  type CaptureIndexLocation
+  StaleCaptureIndexError
 } from './git-checkpoint-capture-index'
 import { CheckpointDiskSpaceError, diskSpaceCheck } from './git-checkpoint-disk-space'
-import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
+import {
+  attributesChangedBetweenTrees,
+  type CaptureIndexLocation
+} from './git-checkpoint-index-staleness'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { exists, publishPrivateGitObjects } from './git-checkpoint-objects'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
-import {
-  captureHeadCheckpoint,
-  resolveCleanHead,
-  seedFromHead,
-  seedFromUserIndex
-} from './git-checkpoint-seed'
+import { captureHeadCheckpoint, resolveCleanHead, seedCaptureIndex } from './git-checkpoint-seed'
 import { commitCheckpointTree, writeCheckpointTree } from './git-checkpoint-tree'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
@@ -55,6 +52,8 @@ type CaptureOptions = {
   includeSubmodules?: boolean
   /** Keep the staged index and its objects for the next capture, but publish no checkpoint. */
   indexOnly?: boolean
+  /** Skips looking for a clean tree; a stale `true` only costs the general capture. */
+  differsFromHead?: boolean
 }
 
 export type CaptureGitCheckpointResult = {
@@ -80,7 +79,8 @@ async function capturePopulatedSubmodules(
   for (const subCwd of await listPopulatedSubmodules(target)) {
     await captureWorkingTree({ ...target, cwd: subCwd }, checkpointRef, {
       ...options,
-      includeSubmodules: false
+      includeSubmodules: false,
+      differsFromHead: false
     })
   }
 }
@@ -149,21 +149,16 @@ async function captureOnce(
           })
     claimed = previousTree === undefined ? undefined : captureIndex?.location
     if (headExists && previousTree === undefined) {
-      // Skip copying the user's index when core.autocrlf is active: its cached stat entries point to LF blobs while disk may hold CRLF.
-      const reused = autocrlfActive
-        ? false
-        : await seedFromUserIndex({
-            target,
-            indexPath,
-            tempIndexPath,
-            sparseCheckout,
-            lfsFilters,
-            env: commitEnv
-          })
-      if (!reused) {
-        await rm(tempIndexPath, { force: true }).catch(() => {})
-        await seedFromHead({ target, sparseCheckout, lfsStorageConfig, lfsFilters, env: commitEnv })
-      }
+      await seedCaptureIndex({
+        target,
+        indexPath,
+        tempIndexPath,
+        sparseCheckout,
+        autocrlfActive,
+        lfsStorageConfig,
+        lfsFilters,
+        env: commitEnv
+      })
     }
     const stageFiles = (exclusions: readonly string[]) =>
       stageCheckpointFilesLfsSafe({
@@ -271,7 +266,7 @@ async function captureWorkingTree(
     await capturePopulatedSubmodules(target, checkpointRef, undefined, options)
     return captured
   }
-  const cleanHead = await resolveCleanHead(target)
+  const cleanHead = options.differsFromHead ? null : await resolveCleanHead(target)
   if (cleanHead !== null) {
     const commitOid = options.indexOnly
       ? null
@@ -293,9 +288,10 @@ async function captureWorkingTree(
 /** Snapshot the working tree to a hidden Git ref without mutating the user's index or HEAD. */
 export async function captureGitCheckpoint(
   target: CheckpointGitTarget,
-  checkpointRef: string
+  checkpointRef: string,
+  options: Pick<CaptureOptions, 'differsFromHead'> = {}
 ): Promise<CaptureGitCheckpointResult> {
-  const captured = await captureWorkingTree(target, checkpointRef, {})
+  const captured = await captureWorkingTree(target, checkpointRef, options)
   if (!captured) {
     throw new Error('checkpoint capture published no commit')
   }

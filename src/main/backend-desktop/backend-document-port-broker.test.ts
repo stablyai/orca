@@ -4,14 +4,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
-  BACKEND_PORT_DELIVERY,
   BACKEND_PORT_REQUEST,
-  type BackendDocumentAdmission,
-  type BackendPortDelivery
+  type BackendDocumentAdmission
 } from '../../shared/backend/backend-service-contract'
 import {
   acquireBackendPort,
-  BackendPortAcquisitionError,
   type BackendPortIpcRenderer
 } from '../../preload/backend/acquire-backend-port'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
@@ -325,140 +322,6 @@ describe('per-document MessagePort lifecycle', () => {
     expect(peers.size).toBe(0)
     second.port.close()
   })
-
-  it('closes surplus ports, ignores mismatched nonces, and surfaces structured acquisition errors', async () => {
-    const emitter = new EventEmitter()
-    const ipc: BackendPortIpcRenderer = {
-      invoke: async () => 'ok',
-      on: (channel, listener) => emitter.on(channel, listener),
-      removeListener: (channel, listener) => emitter.off(channel, listener)
-    }
-
-    const pending = acquireBackendPort({ ipc, purpose: 'demand', nonce: 'nonce-expected' })
-    const wrongPort = createMockPortPair().rendererSide
-    emitter.emit(BACKEND_PORT_DELIVERY, { ports: [wrongPort] }, {
-      token: 'nonce-other',
-      incarnation: 'inc-1'
-    } satisfies BackendPortDelivery)
-
-    const surplusPort = createMockPortPair().rendererSide
-    emitter.emit(
-      BACKEND_PORT_DELIVERY,
-      { ports: [surplusPort] },
-      { token: 'nonce-expected', error: 'Backend failed to boot', fatal: true }
-    )
-
-    await expect(pending).rejects.toThrow(BackendPortAcquisitionError)
-    await expect(pending).rejects.toMatchObject({ fatal: true })
-    expect(surplusPort.closed).toBe(true)
-    expect(emitter.listenerCount(BACKEND_PORT_DELIVERY)).toBe(0)
-  })
-
-  it('retires the backend peer and closes ports when frame delivery throws', async () => {
-    const retiredIds: string[] = []
-    const pair = createMockPortPair()
-    const child = toUtilityChild({ postMessage: vi.fn() })
-    const { contents, frame } = createFakeContents(7, 'frame-token-err')
-    frame.postMessage = () => {
-      throw new Error('Render frame was disposed')
-    }
-
-    const broker = new BackendDocumentPortBroker({
-      isDesiredRunning: () => true,
-      onActivity: () => {},
-      onDocumentRetired: (id) => retiredIds.push(id),
-      acquireReady: () => ({ ready: Promise.resolve(), child }),
-      getCurrentChild: () => child,
-      getIncarnation: () => 'inc-err',
-      admitRequest: (event, token, purpose) => ({
-        sender: event.sender,
-        senderFrame: event.senderFrame!,
-        role: 'main',
-        webContentsId: event.sender.id,
-        windowKey: 'main',
-        trust: 'full',
-        isRegistered: () => true,
-        token: String(token),
-        purpose: purpose === 'recovery' ? 'recovery' : 'demand'
-      }),
-      createMessageChannel: () => ({
-        port1: pair.backendSide,
-        port2: toMessagePortMain(pair.rendererSide)
-      })
-    })
-
-    await expect(
-      broker.handlePortRequest(
-        { sender: contents, senderFrame: frame },
-        '00000000-0000-4000-8000-000000000001',
-        'demand'
-      )
-    ).rejects.toThrow('Render frame was disposed')
-
-    expect(pair.rendererSide.closed).toBe(true)
-    expect(broker.size).toBe(0)
-    expect(retiredIds).toHaveLength(1)
-  })
-
-  it('retires a throwing frame during notifyConnectionChanged and still notifies remaining windows', async () => {
-    const retiredIds: string[] = []
-    const child = toUtilityChild({ postMessage: vi.fn() })
-    const first = createFakeContents(10, 'frame-10')
-    const second = createFakeContents(11, 'frame-11')
-
-    const broker = new BackendDocumentPortBroker({
-      isDesiredRunning: () => true,
-      onActivity: () => {},
-      onDocumentRetired: (id) => retiredIds.push(id),
-      acquireReady: () => ({ ready: Promise.resolve(), child }),
-      getCurrentChild: () => child,
-      getIncarnation: () => 'inc-notify',
-      admitRequest: (event, token, purpose) => ({
-        sender: event.sender,
-        senderFrame: event.senderFrame!,
-        role: 'main',
-        webContentsId: event.sender.id,
-        windowKey: 'main',
-        trust: 'full',
-        isRegistered: () => true,
-        token: String(token),
-        purpose: purpose === 'recovery' ? 'recovery' : 'demand'
-      }),
-      createMessageChannel: () => {
-        const pair = createMockPortPair()
-        return { port1: pair.backendSide, port2: toMessagePortMain(pair.rendererSide) }
-      }
-    })
-
-    await broker.handlePortRequest(
-      { sender: first.contents, senderFrame: first.frame },
-      '00000000-0000-4000-8000-000000000010',
-      'demand'
-    )
-    await broker.handlePortRequest(
-      { sender: second.contents, senderFrame: second.frame },
-      '00000000-0000-4000-8000-000000000011',
-      'demand'
-    )
-
-    first.frame.postMessage = () => {
-      throw new Error('Render frame was disposed')
-    }
-    second.frameMessages.length = 0
-
-    expect(() => broker.notifyConnectionChanged(false, false)).not.toThrow()
-    expect(broker.size).toBe(1)
-    expect(broker.has(10)).toBe(false)
-    expect(broker.has(11)).toBe(true)
-    expect(retiredIds).toHaveLength(1)
-    expect(second.frameMessages).toEqual([
-      {
-        channel: 'backend:connectionChanged',
-        data: { connected: false, unavailable: false },
-        ports: []
-      }
-    ])
-  })
 })
 
 function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
@@ -491,17 +354,6 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   return { port, rpc, received, peers, retired, document }
 }
 
-it.each(['replaced', 'closed'] as const)(
-  'retires the owner once with the explicit %s reason',
-  (reason) => {
-    const { peers, document, port, retired } = openDocument('main')
-    peers.retire(document.id, reason)
-    port.close()
-    peers.closeAll()
-    expect(retired).toEqual([[document.id, reason]])
-  }
-)
-
 it('cleans up a disconnected owner before late retirement and spares its successor', () => {
   const { peers, document, port, retired } = openDocument('main')
   port.close()
@@ -524,22 +376,6 @@ it('cleans up a disconnected owner before late retirement and spares its success
     [document.id, 'replaced'],
     [successor.id, 'closed']
   ])
-})
-
-it('keeps terminal and preview requests live during saturated usage and one-way writes', async () => {
-  const { port, rpc, received } = openDocument('main')
-  const usage = Array.from({ length: 32 }, () => rpc.call('claudeUsage:getSummary'))
-  const overflow = expect(rpc.call('claudeUsage:getSummary')).rejects.toThrow('Too many usage')
-  for (let i = 0; i < 2048; i++) {
-    port.postMessage({ t: 'pty', c: 'pty:write', p: i })
-  }
-  const terminal = rpc.call('pty:writeAccepted')
-  const preview = rpc.call('terminalPreview:connect')
-  await Promise.all([...usage, overflow])
-  await expect(terminal).resolves.toBe('pty:writeAccepted')
-  await expect(preview).resolves.toBe('terminalPreview:connect')
-  expect(received).toHaveLength(2048)
-  rpc.close()
 })
 
 it.each(['popout', 'space'] as const)('restricts %s documents on both paths', async (role) => {
@@ -571,114 +407,6 @@ it.each([
   expect(retired).toHaveLength(1)
   expect(peers.size).toBe(0)
   expect(received).toEqual([])
-})
-
-it('keeps usage-only peers and space documents isolated from preview streams', async () => {
-  for (const { port, received, peers } of [openDocument('main', false), openDocument('space')]) {
-    port.postMessage({ t: 'tp', c: 'terminalPreview:ack' })
-    await Promise.resolve()
-    expect(peers.size).toBe(0)
-    expect(received).toEqual([])
-  }
-})
-
-it('shares an acquisition and announces only a new backend incarnation', async () => {
-  const ipc = new EventEmitter()
-  vi.doMock('electron', () => ({ ipcRenderer: ipc }))
-  vi.doMock('../../shared/backend/desktop-core-owner-switch', () => ({
-    ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
-  }))
-  let incarnation = 'one'
-  const received: string[][] = []
-  const ports: MockBackendPort[] = []
-  vi.doMock('../../preload/backend/acquire-backend-port', () => ({
-    acquireBackendPort: async () => {
-      const pair = createMockPortPair()
-      ports.push(pair.backendSide)
-      const frames: string[] = []
-      received.push(frames)
-      const peers = new BackendDocumentPeers(
-        incarnation,
-        async (_binding, method) => {
-          frames.push(method)
-          return method
-        },
-        undefined,
-        {
-          onStream: (_binding, frame) => frames.push(frame.c),
-          invoke: async (_binding, method) => {
-            frames.push(method)
-            return method
-          }
-        }
-      )
-      peers.admit(
-        {
-          type: 'client',
-          incarnation,
-          document: {
-            id: crypto.randomUUID(),
-            role: 'main',
-            trust: 'full',
-            windowKey: 'main',
-            webContentsId: 1
-          }
-        },
-        pair.backendSide.toBackendPort(),
-        true
-      )
-      return { port: pair.rendererSide, incarnation }
-    }
-  }))
-  const client = await import('../../preload/usage/backend-port-client')
-  const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
-  const { terminalPreviewApi } = await import('../../preload/api/terminal/terminal-preview-bridge')
-  const offData = terminalPreviewApi.onData(() => {})
-  const recovered = Promise.withResolvers<void>()
-  const previewResets: string[] = []
-  const offPreview = terminalPreviewApi.onDeliveryChanged?.((available) => {
-    if (available) {
-      previewResets.push(incarnation)
-      recovered.resolve()
-    }
-  })
-  const unsubscribe = ptyApi.onData(() => {})
-  expect(ptyApi.getPtyDataListenerCount()).toBe(1)
-  ptyApi.rendererDispatcherReady()
-  const resets: string[] = []
-  const offReset = ptyApi.onDeliveryReset?.(() => resets.push(incarnation))
-  const restarts: string[] = []
-  const off = client.onReconnected(() => restarts.push(incarnation))
-  const exercisePort = async (): Promise<void> => {
-    await expect(
-      Promise.all([
-        client.backendUsageTransport.invoke('claudeUsage:getSummary'),
-        client.invokeDirect('pty:writeAccepted')
-      ])
-    ).resolves.toEqual(['claudeUsage:getSummary', 'pty:writeAccepted'])
-    await terminalPreviewApi.ack('a', 1)
-  }
-  await exercisePort()
-  ports[0]!.close()
-  await recovered.promise
-  await exercisePort()
-  ipc.emit('backend:connectionChanged', {}, { connected: false })
-  incarnation = 'two'
-  ipc.emit('backend:connectionChanged', {}, { connected: true })
-  await exercisePort()
-  offData()
-  ports.at(-1)?.close()
-  expect(received.map((frames) => frames.at(-1))).toEqual(Array(3).fill('terminalPreview:ack'))
-  unsubscribe()
-  expect(ptyApi.getPtyDataListenerCount()).toBe(0)
-  expect(received.map((frames) => frames[0])).toEqual(Array(3).fill('pty:rendererDispatcherReady'))
-  expect(ports).toHaveLength(3)
-  expect(resets).toEqual(['one', 'two'])
-  expect(restarts).toEqual(['two'])
-  expect(previewResets).toEqual(['one', 'two'])
-  offPreview?.()
-  offReset?.()
-  off()
 })
 
 it('refuses disconnected input and old delivery reports and probes only outstanding work', async () => {

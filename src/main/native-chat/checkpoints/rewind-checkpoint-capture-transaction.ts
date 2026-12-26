@@ -18,6 +18,7 @@ import {
   type WorkspaceLockMap,
   type WorkspaceScope
 } from './rewind-checkpoint-budget'
+import { readRewindCheckpointFolderTarget } from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
@@ -188,6 +189,7 @@ export async function executeRewindCheckpointCapture(input: {
     await saveRow({ ...baseRow, status: 'missing' }, input.signal)
     return
   }
+  baseRow.folderTarget = (await readRewindCheckpointFolderTarget(cwd)) ?? null
   baseRow.gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
   // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
@@ -196,12 +198,20 @@ export async function executeRewindCheckpointCapture(input: {
   const latest = await storage
     .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, input.signal)
     .catch(() => null)
+  let differsFromHead = false
   if (
     latest &&
     latest.checkpointRef !== checkpointRef &&
-    (await copyGitCheckpointRefIfUnchanged(target, latest.checkpointRef, checkpointRef).catch(
-      () => false
-    ))
+    latest.folderTarget === baseRow.folderTarget &&
+    (await copyGitCheckpointRefIfUnchanged(
+      target,
+      latest.checkpointRef,
+      checkpointRef,
+      true,
+      () => {
+        differsFromHead = true
+      }
+    ).catch(() => false))
   ) {
     timeouts.clear(lockKey)
     input.indexWarmer.noteCaptured(sessionId, lockKey)
@@ -217,7 +227,7 @@ export async function executeRewindCheckpointCapture(input: {
   }
   let captured: CaptureGitCheckpointResult
   try {
-    captured = await captureGitCheckpoint(target, checkpointRef)
+    captured = await captureGitCheckpoint(target, checkpointRef, { differsFromHead })
   } catch (error) {
     if (
       error instanceof GitCommandTimeoutError ||

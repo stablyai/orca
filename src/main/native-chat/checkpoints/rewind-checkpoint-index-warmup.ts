@@ -4,6 +4,7 @@ import { warmGitCheckpointIndex } from './git-checkpoint-capture'
 import { CheckpointDiskSpaceError } from './git-checkpoint-disk-space'
 import { checkpointWslDistro } from './git-checkpoint-env'
 import { combineCheckpointSignals, type CheckpointTimeoutTracker } from './rewind-checkpoint-budget'
+import { resolveWorkspaceScope, workspaceScopesOverlap } from './rewind-checkpoint-workspace-scope'
 
 /** Stays below the scratch sweep age, so a running warm-up never loses its files. */
 const INDEX_WARMUP_BUDGET_MS = 5 * 60_000
@@ -21,7 +22,7 @@ type WarmUpTarget = {
 
 type ChatPasses = { left: number; pauseLifted: boolean }
 
-type WarmUpRun = WarmUpTarget & { abort: AbortController; captured: boolean; done: Promise<void> }
+type WarmUpRun = WarmUpTarget & { abort: AbortController; done: Promise<void> }
 
 const passesKey = (target: Pick<WarmUpTarget, 'sessionId' | 'lockKey'>): string =>
   `${target.sessionId}\0${target.lockKey}`
@@ -56,7 +57,6 @@ export class RewindCheckpointIndexWarmer {
     const run: WarmUpRun = {
       ...target,
       abort: new AbortController(),
-      captured: false,
       done: Promise.resolve()
     }
     this.running = run
@@ -67,17 +67,37 @@ export class RewindCheckpointIndexWarmer {
   noteCaptured(sessionId: string, lockKey: string): void {
     this.passes.delete(passesKey({ sessionId, lockKey }))
     this.tooSlow.delete(lockKey)
+    // The capture kept its own index, which an older one from the pass would replace.
     if (this.running?.lockKey === lockKey && this.running.sessionId === sessionId) {
-      this.running.captured = true
+      this.running.abort.abort()
     }
   }
 
   /** Resolves once a pass of these chats can no longer write an index and its Git child has exited. */
   async stopSessions(sessionIds: readonly string[]): Promise<void> {
     if (this.running && sessionIds.includes(this.running.sessionId)) {
-      this.running.abort.abort()
-      await this.running.done
+      await this.stop(this.running)
     }
+  }
+
+  /** Like `stopSessions`, for any chat's pass that reads files of this workspace. */
+  async stopInWorkspace(cwd: string, wslDistro: string | null): Promise<void> {
+    const run = this.running
+    if (!run) {
+      return
+    }
+    const [scope, hashed] = await Promise.all([
+      resolveWorkspaceScope(cwd, wslDistro),
+      resolveWorkspaceScope(run.cwd, run.wslDistro)
+    ])
+    if (workspaceScopesOverlap(scope, hashed)) {
+      await this.stop(run)
+    }
+  }
+
+  private stop(run: WarmUpRun): Promise<void> {
+    run.abort.abort()
+    return run.done
   }
 
   /** Does not wait: Git deleting gigabytes of temporary objects must not hold up a quit. */
@@ -108,17 +128,15 @@ export class RewindCheckpointIndexWarmer {
       if (!passes.pauseLifted) {
         this.timeouts.clear(lockKey)
       }
-      this.notePass(run, { left: passes.left - 1, pauseLifted: true })
+      this.passes.set(passesKey(run), { left: passes.left - 1, pauseLifted: true })
     } catch (error) {
       if (run.abort.signal.aborted) {
         return
       }
       if (budget.timedOut()) {
-        if (!run.captured) {
-          this.tooSlow.set(lockKey, true)
-        }
+        this.tooSlow.set(lockKey, true)
       } else if (!(error instanceof CheckpointDiskSpaceError)) {
-        this.notePass(run, { ...passes, left: passes.left - 1 })
+        this.passes.set(passesKey(run), { ...passes, left: passes.left - 1 })
       }
       this.logger.warn('warming the rewind checkpoint index failed', {
         scope: 'rewind-checkpoint-index-warmup',
@@ -130,13 +148,6 @@ export class RewindCheckpointIndexWarmer {
     } finally {
       budget.cleanup()
       this.running = null
-    }
-  }
-
-  private notePass(run: WarmUpRun, passes: ChatPasses): void {
-    // A capture that succeeded meanwhile starts the chat afresh.
-    if (!run.captured) {
-      this.passes.set(passesKey(run), passes)
     }
   }
 }

@@ -4,7 +4,7 @@ import type { WorkspaceSessionState } from '../../../../../../shared/workspace-s
 import type { AppState } from '../../../types'
 import {
   restorableEditorFiles,
-  type StrandedEditorDrafts
+  withoutDraftsOfWorkspaces
 } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { unsavedDraftFiles } from '../../../../../../shared/workspace-session/repeated-editor-files'
 import { isMarkdownPreviewTab } from '../../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
@@ -99,8 +99,8 @@ export function buildHydratedEditorSessionState(
         Object.entries(scoped!.current.editorDrafts).filter(([id]) => keptFileIds.has(id))
       )
     : {}
-  const strandedEditorDrafts: StrandedEditorDrafts = replaceKeys
-    ? { ...scoped!.current.strandedEditorDrafts }
+  const strandedEditorDrafts = replaceKeys
+    ? withoutDraftsOfWorkspaces(scoped!.current.strandedEditorDrafts, replaceKeys)
     : {}
   const usedOpenFileIds = new Set<string>(keptFileIds)
   const legacyFileIndex = new LegacyHydratedEditorFileIndex()

@@ -276,3 +276,26 @@ it('refuses other Git actions during a capture, but not during the background pa
   await t.release()
   expect((await t.keptIndex()).files).toContain('big.slow')
 })
+
+it('stops hashing the workspace before a file rewind writes to it', async () => {
+  const t = await setUp()
+  await t.capture('turn-1')
+  await writeFile(path.join(t.repo, 'more.slow'), 'more\n')
+  await t.hold()
+  await t.captureUntilTimeout('turn-1', 'other-chat')
+
+  const restored = await t.service.restoreForRewind({
+    sessionId: 'chat',
+    itemId: 'turn-1',
+    operationId: 'rewind',
+    isWorkspaceBusy: async () => {
+      expect(await readdir(path.join(t.repo, '.git', 'objects'))).not.toContainEqual(
+        expect.stringMatching(/^tmp_objdir-/)
+      )
+      await t.release()
+      return false
+    }
+  })
+  expect(restored).toEqual({ ok: true })
+  expect(await readdir(t.repo)).not.toContain('more.slow')
+})

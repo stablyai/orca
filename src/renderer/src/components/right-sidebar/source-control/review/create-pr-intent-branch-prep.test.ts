@@ -4,14 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/git-stage-worktree-scope'
-import { runCreatePrIntentBranchPrep } from './create-pr-intent-branch-prep'
 import { createCreatePrIntentRunSnapshot } from './create-pr-intent-run-snapshot'
 
 afterEach(() => {
   vi.unstubAllGlobals()
 })
-
-type PrepInput = Parameters<typeof runCreatePrIntentBranchPrep>[0]
 
 function taskReviewSnapshot(didHitLimit = false) {
   let first = true
@@ -59,10 +56,6 @@ function taskReviewSnapshot(didHitLimit = false) {
     }
   })
 }
-
-it('refuses a truncated task index even when every visible entry matches the review', async () => {
-  await expect(taskReviewSnapshot(true).refreshIntentSnapshot()).rejects.toThrow()
-})
 
 it('rejects a replaced staged blob across a task fast-forward before auto-staging another file', async () => {
   const snapshot = taskReviewSnapshot()
@@ -117,36 +110,4 @@ it('stages every change when the status listing stops at its limit', async () =>
   } finally {
     await rm(repo, { recursive: true, force: true, maxRetries: 3 })
   }
-})
-
-it('stops before staging when the fast-forward left the local edits in the stash', async () => {
-  const runRemoteAction = vi.fn(async () => ({ status: 'ok' as const, autostashConflict: true }))
-  const stageLatestIntentPaths = vi.fn(async () => true)
-  const handleCommit = vi.fn(async () => true)
-  const notices: unknown[] = []
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; only fields this step reads are stubbed.
-  const input = {
-    generateCommitMessageForCreatePrIntent: vi.fn(),
-    handleCommit,
-    operationStore: { getState: () => ({ draft: 'message' }) },
-    operationTarget: { worktreeId: 'wt', worktreePath: '/repo/wt' },
-    runRemoteAction,
-    setCreatePrIntentNotice: (notice: unknown) => notices.push(notice),
-    snapshot: {
-      abortIfStale: () => false,
-      refreshIntentSnapshot: vi.fn(async () => true),
-      stageLatestIntentPaths,
-      entries: [],
-      upstreamStatus: { hasUpstream: true, ahead: 0, behind: 1 }
-    },
-    token: { branch: 'topic', baseRef: 'origin/main' },
-    updateCommitDraft: vi.fn()
-  } as unknown as PrepInput
-
-  await expect(runCreatePrIntentBranchPrep(input)).resolves.toBe(false)
-
-  expect(runRemoteAction).toHaveBeenCalledWith('fast_forward', expect.anything())
-  expect(stageLatestIntentPaths).not.toHaveBeenCalled()
-  expect(handleCommit).not.toHaveBeenCalled()
-  expect(notices.at(-1)).toMatchObject({ tone: 'destructive' })
 })

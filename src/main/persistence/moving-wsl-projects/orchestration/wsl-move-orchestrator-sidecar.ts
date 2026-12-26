@@ -3,7 +3,7 @@ import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
-import { readWslMoveFinishedMove } from './wsl-move-orchestrator-step'
+import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
 import {
   newWslMoveOrchestratorRecord,
   withWslMoveOrchestratorState

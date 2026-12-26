@@ -23,6 +23,9 @@ export type AgentHookEventPayload = {
   /** Who runs the conversation: a server that outlives the pane (tmux, an OpenCode attach) is
    *  shared; it follows the conversation's binding, and only shared survives a restart. */
   executionHost?: 'pane-owned' | 'shared' | 'unverifiable'
+  /** What the pane held before its client attached to a shared host's conversation: restored when
+   *  that client ends. Follows the binding like executionHost; host-only, never published. */
+  attachedFrom?: Pick<AgentHookEventPayload, 'providerSession' | 'agentPresence'>
   /** Ephemeral Orca launch identity stamped into the PTY env for this process. */
   launchToken?: string
   /** Host-minted live turn revision for guarded interrupt commands; never persisted. */

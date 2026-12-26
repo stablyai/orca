@@ -120,7 +120,7 @@ export async function captureHeadCheckpoint(
 }
 
 /** Seed a temporary capture index from the user's index while preserving racy-git mtime and clearing flags. */
-export async function seedFromUserIndex(input: {
+async function seedFromUserIndex(input: {
   target: CheckpointGitTarget
   indexPath: string | undefined
   tempIndexPath: string
@@ -251,7 +251,7 @@ export async function seedFromUserIndex(input: {
   }
 }
 
-export async function seedFromHead(input: {
+async function seedFromHead(input: {
   target: CheckpointGitTarget
   sparseCheckout: boolean
   lfsStorageConfig: readonly string[]
@@ -270,4 +270,17 @@ export async function seedFromHead(input: {
     ],
     { env: input.env }
   )
+}
+
+/** Seed the capture index from the user's index, or from HEAD when that one cannot be reused. */
+export async function seedCaptureIndex(
+  input: Parameters<typeof seedFromUserIndex>[0] &
+    Parameters<typeof seedFromHead>[0] & { autocrlfActive: boolean }
+): Promise<void> {
+  // Skip copying the user's index when core.autocrlf is active: its cached stat entries point to LF blobs while disk may hold CRLF.
+  if (!input.autocrlfActive && (await seedFromUserIndex(input))) {
+    return
+  }
+  await rm(input.tempIndexPath, { force: true }).catch(() => {})
+  await seedFromHead(input)
 }

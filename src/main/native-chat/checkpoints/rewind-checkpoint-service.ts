@@ -25,14 +25,13 @@ import {
 import { RewindCheckpointCleaner } from './rewind-checkpoint-cleaner'
 import { RewindCheckpointIndexWarmer } from './rewind-checkpoint-index-warmup'
 import { executeRewindCheckpointRestore } from './rewind-checkpoint-restore-transaction'
+import {
+  readRewindCheckpointFolderTarget,
+  rewindCheckpointFolderRefusal
+} from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-storage'
 
-export {
-  checkpointScopeRefPrefix,
-  turnCheckpointRef,
-  type RewindCheckpointWorkspaceBusyCheck,
-  type RewindFileRestoreOutcome
-}
+export { checkpointScopeRefPrefix, turnCheckpointRef, type RewindFileRestoreOutcome }
 
 export class RewindCheckpointService {
   private readonly workspaceLocks = new WorkspaceLockMap()
@@ -94,6 +93,7 @@ export class RewindCheckpointService {
       cwd,
       wslDistro,
       gitCommonDir: null,
+      folderTarget: null,
       capturedAt: now
     }
     try {
@@ -204,8 +204,14 @@ export class RewindCheckpointService {
     if (row.status !== 'ready') {
       return { canRestoreFiles: false, reason: unavailableReasonForCheckpointStatus(row.status) }
     }
+    // First: a moved chat's checkpoint on a letter is refused for good, wherever the letter leads.
     if (input.checkpointFolderHolds?.(input.sessionId, row.cwd) === false) {
       return { canRestoreFiles: false, reason: 'checkpoint-unavailable' }
+    }
+    const target = await readRewindCheckpointFolderTarget(row.cwd)
+    const refusal = rewindCheckpointFolderRefusal(row.cwd, row.folderTarget, target)
+    if (refusal) {
+      return { canRestoreFiles: false, reason: refusal }
     }
     if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId, input.signal)) {
       return { canRestoreFiles: false, reason: 'workspace-busy' }
@@ -237,8 +243,10 @@ export class RewindCheckpointService {
     const availability = await this.checkRewindCheckpoint(input)
     return availability.canRestoreFiles
       ? null
-      : availability.reason === 'workspace-busy'
-        ? 'workspace-busy'
+      : availability.reason === 'workspace-busy' ||
+          availability.reason === 'folder-changed' ||
+          availability.reason === 'folder-unverified'
+        ? availability.reason
         : 'checkpoint-unavailable'
   }
 
@@ -287,7 +295,11 @@ export class RewindCheckpointService {
     return this.workspaceLocks.runRestore(
       row.cwd,
       row.wslDistro,
-      () => executeRewindCheckpointRestore({ ...input, row, logger: this.logger }),
+      async () => {
+        // Windows cannot shorten a file Git is hashing; no capture can start another pass under this lock.
+        await this.indexWarmer.stopInWorkspace(row.cwd, row.wslDistro)
+        return executeRewindCheckpointRestore({ ...input, row, logger: this.logger })
+      },
       {
         sessionId: input.sessionId,
         ...(input.workspaceId !== undefined ? { workspaceId: input.workspaceId } : {})
