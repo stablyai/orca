@@ -1265,6 +1265,7 @@
         "restartAdministrator": "Restart as administrator",
         "administratorLabel": "Administrator mode",
         "administratorScope": "Permissions for the Orca app. Existing terminals may differ.",
+        "wslHostNote": "To work in WSL, use a project on a WSL host.",
         "administratorDialogScope": "This changes permissions for the whole app. SSH and WSL keep their own permissions.",
         "closeLocalSessions": "Save your work, close all local terminal sessions, then exit Orca.",
         "launchStandard": "Open Orca normally from the Windows Start menu.",

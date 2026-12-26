@@ -9,6 +9,7 @@ import { getDefaultSettings } from '../../shared/orca-profiles/constants'
 import { noteLocalWslTerminalSpawn } from '../ipc/pty/spawn/spawn-wsl-distro-notes'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
 import { listRunningWslDistrosAsync } from '../wsl/discovery/distro-catalog'
+import { noteWslDistroMayHaveStopped } from '../wsl/discovery/wsl-background-distro-gate'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
 import type { WslSpec } from '../wsl/execution/wsl-runner'
 import { ClaudeRuntimeAuthService } from './runtime-auth-service'
@@ -76,12 +77,12 @@ const startService = () =>
     })
   })
 /** As Orca notes it, before any list names the distro that the terminal is starting. */
-const openTerminal = () =>
+const openTerminal = (spawnStartedAt = performance.now()) =>
   noteLocalWslTerminalSpawn({
     ptyId: 'made-up-pty',
     wslDistro: wsl.distro,
     reattach: false,
-    spawnStartedAt: performance.now(),
+    spawnStartedAt,
     connectionId: null,
     shellOverride: 'wsl.exe',
     cwd: undefined
@@ -160,6 +161,23 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     await select('b')
     expect(pointer()).toBe(homeOf('a'))
     openTerminal()
+    await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')), 10_000)
+  })
+
+  it('is not written into a distro stopped while its terminal was starting', async () => {
+    wsl.running = []
+    await select('b')
+    wsl.run.mockClear()
+    const spawnStartedAt = performance.now()
+    noteWslDistroMayHaveStopped(wsl.distro, { seen: true })
+    openTerminal(spawnStartedAt)
+    await listRunningWslDistrosAsync()
+    await vi.dynamicImportSettled()
+    expect(wsl.run).not.toHaveBeenCalled()
+
+    // Another start, or a wrong stop note: a list that names it again releases the write.
+    wsl.running = [wsl.distro]
+    openTerminal(spawnStartedAt)
     await vi.waitFor(() => expect(pointer()).toBe(homeOf('b')), 10_000)
   })
 
