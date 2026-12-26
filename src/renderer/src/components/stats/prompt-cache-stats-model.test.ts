@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { promptCacheProviderViews, promptCacheUnmeasuredRuns } from './prompt-cache-stats-model'
+import {
+  promptCacheOverviewTotal,
+  promptCacheProviderViews,
+  promptCacheUnmeasuredRuns
+} from './prompt-cache-stats-model'
 import type { PromptCacheBreakdown } from '#shared/agent-usage/prompt-cache/prompt-cache-breakdown'
 
 const bucket = (runs: number) => ({
@@ -33,5 +37,11 @@ describe('prompt cache provider rows', () => {
 
   it('counts runs from other agents', () => {
     expect(promptCacheUnmeasuredRuns(rows)).toBe(6)
+  })
+
+  it('counts other agents as unknown in the overview total without changing measured runs', () => {
+    const total = promptCacheOverviewTotal(rows)
+    expect(total.unknownRuns).toBe(6)
+    expect(total.first.runs).toBe(2)
   })
 })

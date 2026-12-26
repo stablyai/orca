@@ -126,8 +126,18 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     whenOrchestrationDbClassLoads(() => write(this.getOrchestrationDb()))
   }
 
-  /** Null until the automation service starts; it owns this host's usage stores. */
+  private hostUsageClients: AgentUsageClients | null = null
+
+  /** The host's usage stores, available while the automation service is still deferred. */
+  setAgentUsageClients(clients: AgentUsageClients): void {
+    this.hostUsageClients = clients
+  }
+
+  /** Null only until the desktop hands over its usage stores. */
   agentUsageClients(): AgentUsageClients | null {
+    if (this.hostUsageClients) {
+      return this.hostUsageClients
+    }
     const opts = this.deps.host.service.parts.commands.automation.service?.opts
     return opts
       ? { claudeUsage: opts.claudeUsage ?? null, codexUsage: opts.codexUsage ?? null }
