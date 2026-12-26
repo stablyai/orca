@@ -34,11 +34,18 @@ export function followAgentChanges(parts: RuntimeParts): void {
     service,
     () => orchestration.openedDb
   )
-  inputs.subscribeAgentProviderSessionChanges?.((sessions) => {
+  const saveWorkerSessions: typeof saveMovedWorkerSessions = (panes) => {
     try {
-      saveMovedWorkerSessions(sessions)
+      saveMovedWorkerSessions(panes)
     } catch (error) {
       console.warn('[orchestration] a worker conversation change was not saved', error)
+    }
+  }
+  inputs.subscribeAgentProviderSessionChanges?.(saveWorkerSessions)
+  // An agent that was open before its Task reports no conversation change, so its turn saves it.
+  agentTransitions.subscribe((change) => {
+    if (change.kind === 'moved' && change.to === 'working') {
+      saveWorkerSessions([change])
     }
   })
 

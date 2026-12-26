@@ -38,14 +38,14 @@ export function captureReportedWorkerResumeSession(
   }
 }
 
-/** A `/clear` or resumed session in a worker's pane: keep its newest conversation as it moves. */
+/** A new turn, `/clear` or resumed session in a worker's pane: keep its newest conversation. */
 export function watchMovedWorkerResumeSessions(
   runtime: Pick<OrcaRuntimeService, 'getExactWorkerProviderSession'>,
   getDb: () => OrchestrationDb | null
-): (sessions: readonly { paneKey: string; sessionId: string }[]) => void {
-  return (sessions) => {
+): (panes: readonly { paneKey: string }[]) => void {
+  return (panes) => {
     const db = getDb()
-    for (const { paneKey } of db ? sessions : []) {
+    for (const { paneKey } of db ? panes : []) {
       const owner = db && findHeldWorkerResourceForPane(db, paneKey)?.owner_dispatch_id
       if (db && owner) {
         captureReportedWorkerResumeSession(runtime, db, owner)
