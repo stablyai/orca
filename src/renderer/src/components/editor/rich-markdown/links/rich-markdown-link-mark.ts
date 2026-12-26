@@ -7,6 +7,7 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
+import { createBareLinkSyncPlugin } from './rich-markdown-bare-link-sync'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -83,9 +84,10 @@ export const RichMarkdownLink = Link.extend({
   },
   addProseMirrorPlugins() {
     const { editor, type } = this
-    const { defaultProtocol } = this.options
+    const { defaultProtocol, shouldAutoLink } = this.options
     return [
       ...(this.parent?.() ?? []),
+      createBareLinkSyncPlugin({ type, defaultProtocol, shouldAutoLink }),
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {
