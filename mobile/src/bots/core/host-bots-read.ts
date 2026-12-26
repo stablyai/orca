@@ -180,6 +180,19 @@ function roomSenders(response: RpcResponse, missing: Set<string>): RpcResponse |
   return { ...response, result: { bots, botsEnabled, hideBotCreatedWorkspaces } }
 }
 
+function readBotListing(response: RpcResponse, senders?: ReadonlySet<string>) {
+  const missingSenders = senders && new Set(senders)
+  const list = missingSenders ? roomSenders(response, missingSenders) : response
+  if (!list) {
+    return
+  }
+  const reply = botsListRead.interpret(list)
+  if (!reply.accepted || (missingSenders && !reply.value.enabled)) {
+    return
+  }
+  return missingSenders ? { ...reply.value, missingSenders } : reply.value
+}
+
 /** The phone's one read of a host's bots, behind the connection's capability check; every reader
  *  shares its flights and its last answer. Never rejects: one host cannot stall the others. */
 export async function readHostBots(
@@ -191,10 +204,10 @@ export async function readHostBots(
 ): Promise<HostBotsRead> {
   const source = botListSource(client)
   let owner = pendingHostBotReads.get(key)
-  if (relay?.roomCheck && owner && owner.source !== source) {
-    return { kind: 'unreadable' }
-  }
   if (owner?.source !== source) {
+    if (owner && relay?.roomCheck) {
+      return { kind: 'unreadable' }
+    }
     owner = { source, readers: 0 }
     pendingHostBotReads.set(key, owner)
   }
@@ -237,16 +250,11 @@ export async function readHostBots(
     const response = await (options && Object.keys(options).some((field) => field !== 'beforeSend')
       ? botsListRead.request(client, undefined, options)
       : joinBotsList(client, owner, epoch))
-    const missingSenders = relay?.roomCheck && new Set(relay.roomCheck)
-    const list = missingSenders ? roomSenders(response, missingSenders) : response
-    if (!list) {
-      return { kind: 'unreadable' }
-    }
-    const reply = botsListRead.interpret(list)
+    const listing = readBotListing(response, relay?.roomCheck)
     const statusRuntime = statusReply._meta?.runtimeId ?? status?.runtimeId
     const listRuntime = response._meta?.runtimeId
     if (
-      !reply.accepted ||
+      !listing ||
       epoch !== generation() ||
       ((relay || options?.signal) && statusRuntime && listRuntime && statusRuntime !== listRuntime)
     ) {
@@ -254,7 +262,7 @@ export async function readHostBots(
     }
     const read: HostBotsRead = {
       kind: 'bots',
-      ...reply.value,
+      ...listing,
       ...(capabilities.includes(BOTS_SESSION_LINKS_RUNTIME_CAPABILITY)
         ? { sessionItemLinks: true as const }
         : {}),
@@ -268,12 +276,8 @@ export async function readHostBots(
       return { kind: 'unreadable' }
     }
     // A room can check a former sender without changing the host-wide folder catalog.
-    if (missingSenders) {
-      if (!read.enabled) {
-        return { kind: 'unreadable' }
-      }
+    if (read.missingSenders) {
       setBotHostKeys(key, read.bots)
-      read.missingSenders = missingSenders
       return read
     }
     options?.beforeSend?.()
