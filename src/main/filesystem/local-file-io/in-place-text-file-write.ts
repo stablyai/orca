@@ -1,5 +1,5 @@
 import { constants, type Stats } from 'node:fs'
-import { open, writeFile, type FileHandle } from 'node:fs/promises'
+import { open, statfs, writeFile, type FileHandle } from 'node:fs/promises'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { lstat, rm } from '../asar-transparent-fs'
 import { isSameIdentity } from './filesystem-path-containment'
@@ -74,6 +74,19 @@ async function flush(handle: FileHandle): Promise<void> {
   }
 }
 
+// A full disk can still report a little free space.
+const FREE_SPACE_MARGIN_BYTES = 16 * 1024 * 1024
+
+/** A disk that copies on write can take overwritten text and refuse it only at the flush. */
+async function isNearlyFull(filePath: string, byteLength: number): Promise<boolean> {
+  try {
+    const { bavail, bsize } = await statfs(filePath)
+    return bavail * bsize < byteLength + FREE_SPACE_MARGIN_BYTES
+  } catch {
+    return false
+  }
+}
+
 /** Keeps links, owner and mode. False when the file is missing, or intact on a mount that needs a plain write. */
 async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<boolean> {
   let handle: FileHandle
@@ -95,11 +108,15 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
       while (oldText.length + added < bytes.length) {
         added += await writeSomeAt(handle, bytes, oldText.length + added, bytes.length)
       }
+      const flushesFirst = size > bytes.length && (await isNearlyFull(filePath, bytes.length))
       while (replaced < oldText.length) {
         replaced += await writeSomeAt(handle, bytes, replaced, oldText.length)
       }
       if (size > bytes.length) {
-        // No flush before this: file watchers would read the new text with the old end.
+        // Any wait here lets file watchers read the new text with the old end.
+        if (flushesFirst) {
+          await flush(handle)
+        }
         await handle.truncate(bytes.length)
         shortened = true
       }
@@ -132,12 +149,12 @@ async function restoreOldText(
   size: number
 ): Promise<boolean> {
   try {
-    if (added > 0) {
-      await handle.truncate(size)
-    }
     let restored = 0
     while (restored < replacedText.length) {
       restored += await writeSomeAt(handle, replacedText, restored, replacedText.length)
+    }
+    if (added > 0) {
+      await handle.truncate(size)
     }
     return true
   } catch {
