@@ -27,7 +27,7 @@ import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
 import { permissionNeedText, SessionNeedRow, type ReportApproval } from './BotSessionNeedRow'
 import { connectorNeed } from '../connectors/bot-connector-need'
-import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../items/bot-group-face-pictures'
+import { BotGroupFacePicturesContext, BotItemFaceFolded } from '../groups/bot-group-face-pictures'
 import { botItemGroupName } from '../../../../../shared/bots/items/bot-item-status-name'
 
 /** Orca's asks as the group lists them, beside the items. */

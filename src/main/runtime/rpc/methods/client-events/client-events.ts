@@ -34,7 +34,7 @@ import {
 } from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
 import type { BotNeedsYouCounts } from '../../../../../shared/bots/core/bot-change-scope'
-import { needsLegacyBotCounts } from '../bots-list-facts'
+import { needsLegacyBotCounts } from '../bots/roster/list-facts'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {
   return ctx.clientKind === 'runtime' &&

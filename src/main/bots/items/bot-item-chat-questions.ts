@@ -1,5 +1,5 @@
 // A bot chat's open async question rides the item ask the chat makes; the owner's answer that leaves
-// that ask, or a later one that replaced it, no open line settles it in the chat (bots-items-mail.ts).
+// that ask, or a later one that replaced it, no open line settles it in the chat (rpc/methods/bots/items/items-mail.ts).
 import { parseBotItemEventId } from '../../../shared/bots/items/bot-items'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { askOnceAnswered } from './bot-item-waiting-ask-keep'

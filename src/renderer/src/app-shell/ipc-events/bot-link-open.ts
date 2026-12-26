@@ -12,7 +12,10 @@ import {
   type BotLinkHostAnswer,
   type BotLinkResolution
 } from '../../../../shared/bots/links/bot-link-resolution'
-import { openBotItemNumber, runBotItemLinkOpen } from '@/components/bots/items/bot-item-open'
+import {
+  openBotItemNumber,
+  runBotItemLinkOpen
+} from '@/components/bots/items/opening/bot-item-open'
 import type { BotAccessRedeemOutcome } from '../../../../shared/connector-bot-access-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
