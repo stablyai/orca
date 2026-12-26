@@ -192,7 +192,9 @@ function hostVersion({ hostMajor }, minor) {
 function signature({ typeText }, spec) {
   const { REFERENCE_TYPE_TEXT, zodTypeText } = typeText
   const omittable = spec.params.safeParse(undefined).success
-  return `(params${omittable ? '?' : ''}: ${zodTypeText(spec.params, 'input', REFERENCE_TYPE_TEXT)}) => ${zodTypeText(spec.result, 'output', REFERENCE_TYPE_TEXT)}`
+  const input = zodTypeText(spec.params, 'input', REFERENCE_TYPE_TEXT)
+  const params = omittable && input === '{}' ? '' : `params${omittable ? '?' : ''}: ${input}`
+  return `(${params}) => ${zodTypeText(spec.result, 'output', REFERENCE_TYPE_TEXT)}`
 }
 
 /** Each hook's event, what `next` may change and what stops the chain. */
@@ -207,25 +209,35 @@ function hookLines({ hooks, hookContribution, typeText }) {
   })
 }
 
+function methodLine(sources, name, spec, surfaces) {
+  const facts = [
+    spec.capability ? `capability ${code(spec.capability)}` : 'no capability',
+    ...Object.entries(spec.paramCapabilities ?? {}).map(
+      ([param, kind]) => `${code(param)} also needs ${code(kind)}`
+    ),
+    surfaces.join(', '),
+    `since ${hostVersion(sources, spec.since)}`,
+    ...Object.entries(spec.paramsSince ?? {}).map(
+      ([param, minor]) =>
+        `${code(param)} since ${hostVersion(sources, minor)} (check ${code(`orca.api.minor >= ${minor}`)})`
+    ),
+    ...(spec.deprecatedSince === undefined
+      ? []
+      : [`deprecated ${hostVersion(sources, spec.deprecatedSince)}`]),
+    ...(spec.userActivation ? ['needs a user gesture'] : [])
+  ]
+  return `- ${code(name)} (${facts.join('; ')}): ${spec.summary}\n  ${code(signature(sources, spec))}`
+}
+
 function renderHostApi(sources, { frame, worker }) {
   const { hostApi, hostDoc, capabilities } = sources
   const names = hostApi.PLUGIN_STABLE_HOST_METHOD_NAMES
   const methodsFor = (surface) => hostApi.pluginHostMethodsFor(surface).map(code).join(', ')
-  const methods = names.map((name) => {
-    const spec = hostApi.PLUGIN_HOST_API[name]
-    const facts = [
-      spec.capability ? `capability ${code(spec.capability)}` : 'no capability',
-      ...Object.entries(spec.paramCapabilities ?? {}).map(
-        ([param, kind]) => `${code(param)} also needs ${code(kind)}`
-      ),
-      spec.surfaces.join(', '),
-      `since ${hostVersion(sources, spec.since)}`,
-      ...(spec.deprecatedSince === undefined
-        ? []
-        : [`deprecated ${hostVersion(sources, spec.deprecatedSince)}`]),
-      ...(spec.userActivation ? ['needs a user gesture'] : [])
-    ]
-    return `- ${code(name)} (${facts.join('; ')}): ${spec.summary}\n  ${code(signature(sources, spec))}`
+  const methods = names.flatMap((name) => {
+    const specs = Map.groupBy(hostApi.PLUGIN_HOST_API[name].surfaces, (surface) =>
+      hostApi.pluginHostMethodForSurface(name, surface)
+    )
+    return Array.from(specs, ([spec, surfaces]) => methodLine(sources, name, spec, surfaces))
   })
   const surfaceNotes = {
     worker: 'Worker (`trusted-worker`, `main`): `orca` passed to `activate(orca)`',
