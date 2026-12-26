@@ -46,17 +46,14 @@ export function deadline(ms: number, message: string): { expired: Promise<never>
 }
 
 export async function terminateSessionWithTimeout(
-  upstream: UpstreamTransport,
-  timeoutMs: number,
-  opening?: Promise<unknown>
+  terminate: () => Promise<void>,
+  timeoutMs: number
 ): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([
-      // Without its id the DELETE would be skipped; the answer to the handshake brings it.
-      Promise.resolve(upstream.sessionId ? undefined : opening)
-        .catch(() => {})
-        .then(() => upstream.terminateSession())
+      Promise.resolve()
+        .then(terminate)
         .catch(() => {}),
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, timeoutMs)

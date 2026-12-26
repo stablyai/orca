@@ -106,11 +106,18 @@ export class HttpBridge {
     if (running) {
       return running
     }
-    const ended = terminateSessionWithTimeout(
-      upstream,
-      this.terminateSessionTimeoutMs,
-      this.opening.get(upstream)
-    )
+    const terminate = async (): Promise<void> => {
+      if (!upstream.sessionId) {
+        // Without its id the DELETE would be skipped; the answer to the handshake brings it.
+        await this.opening.get(upstream)?.catch(() => {})
+      }
+      // Some servers give every session the same id: a DELETE would end the live one too.
+      if (upstream.sessionId && upstream.sessionId === this.upstream?.sessionId) {
+        return
+      }
+      await upstream.terminateSession()
+    }
+    const ended = terminateSessionWithTimeout(terminate, this.terminateSessionTimeoutMs)
       .then(() => upstream.close())
       .catch(() => {})
       .finally(() => this.ending.delete(upstream))

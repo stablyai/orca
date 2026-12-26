@@ -15,6 +15,7 @@ describe('HttpBridge sessions left on the server', () => {
   const open = new Set<string>()
   let opened = 0
   let refuse: (method: string) => number | null = () => null
+  let fixedSessionId: string | null = null
   let holdInitializeAnswer = false
   let beforeInitializeAnswer: Promise<void> | null = null
   let bridge: Promise<void>
@@ -55,7 +56,7 @@ describe('HttpBridge sessions left on the server', () => {
       res.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: {} }))
       return
     }
-    const created = randomUUID()
+    const created = fixedSessionId ?? randomUUID()
     opened += 1
     open.add(created)
     await beforeInitializeAnswer
@@ -83,6 +84,7 @@ describe('HttpBridge sessions left on the server', () => {
     opened = 0
     answers = []
     refuse = () => null
+    fixedSessionId = null
     holdInitializeAnswer = false
     beforeInitializeAnswer = null
     server.listen(0, '127.0.0.1')
@@ -129,6 +131,18 @@ describe('HttpBridge sessions left on the server', () => {
     }
     expect(opened).toBe(6)
     await vi.waitFor(() => expect(open.size).toBe(1))
+  })
+
+  it('keeps the live session on a server that gives every session the same id', async () => {
+    fixedSessionId = 'fixed'
+    // The first refusal moves the bridge from its unique id to the fixed one.
+    refuse = (method) => (method === 'tools/call' ? 403 : null)
+    for (let call = 0; call < 5; call += 1) {
+      expect(await ask('tools/call')).toHaveProperty('error')
+      expect(await ask('ping')).toHaveProperty('result')
+    }
+    expect(opened).toBe(6)
+    expect(open).toContain('fixed')
   })
 
   it('ends a session that is still opening at shutdown', async () => {
