@@ -75,7 +75,7 @@ const checked = () => new Promise((resolve) => setImmediate(resolve))
 
 /** `dev` outlived the latest turn; `old` is from an earlier turn, so only its id was carried. */
 async function reattach(
-  answer: () => unknown,
+  answer: (prompts: CodexPromptRegistry) => unknown,
   {
     status = 'completed',
     approvalFor,
@@ -108,7 +108,7 @@ async function reattach(
     prompts.register({
       id: 1,
       method: CODEX_COMMAND_APPROVAL_METHOD,
-      params: { threadId: THREAD, turnId: 'turn-0', itemId: approvalFor }
+      params: { threadId: THREAD, turnId: 'turn-0', itemId: approvalFor, approvalId: 'approval-1' }
     })
   }
   const backgroundTasks = new CodexBackgroundTaskTracker(THREAD)
@@ -129,7 +129,7 @@ async function reattach(
     backgroundTasks,
     translator,
     prompts,
-    connection: { request: async () => answer() }
+    connection: { request: async () => answer(prompts) }
   } as unknown as CodexSession
   settleCodexUnprovenCommands(new Map([[SESSION, session]]), SESSION, session, {})
   await checked()
@@ -297,11 +297,19 @@ it('keeps every restated command the answer cannot prove gone', async () => {
     'listed without items by an older Codex': list([{ processId: 'p-dev' }]),
     'timed out': fail(new CodexAppServerTimeoutError('timeout')),
     unsupported: fail(new CodexAppServerUnsupportedError('method not found')),
-    failed: fail(new Error('pipe closed'))
+    failed: fail(new Error('pipe closed')),
+    'sent without a list': () => ({ nextCursor: null }),
+    'missing a process': list([{ itemId: 'other' }]),
+    'cut off by an unreadable cursor': () => ({ data: [], nextCursor: 7 })
   }
   for (const [name, answer] of Object.entries(answers)) {
     expect([name, (await reattach(answer)).open()]).toEqual([name, ['old', 'dev']])
   }
   expect((await reattach(list([]), { status: 'inProgress' })).open()).toEqual(['old', 'dev'])
   expect((await reattach(list([]), { approvalFor: 'old' })).open()).toEqual(['old'])
+  const approvedMeanwhile = (prompts: CodexPromptRegistry) => {
+    prompts.clear()
+    return list([])()
+  }
+  expect((await reattach(approvedMeanwhile, { approvalFor: 'old' })).open()).toEqual(['old'])
 })

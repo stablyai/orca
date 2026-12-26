@@ -76,16 +76,25 @@ async function readBackgroundTerminals(
         { timeoutMs }
       )
     )
-    for (const terminal of Array.isArray(reply.data) ? reply.data : []) {
-      const { processId, itemId } = readRecord(terminal)
-      if (typeof processId === 'string') {
-        terminals.push({ threadId, processId, ...(typeof itemId === 'string' ? { itemId } : {}) })
-      }
+    // A partial list would read as proof that the terminals it leaves out have ended.
+    if (!Array.isArray(reply.data)) {
+      throw new Error('codex app-server answered without a background terminal list')
     }
-    cursor = typeof reply.nextCursor === 'string' ? reply.nextCursor : null
-    if (cursor === null) {
+    for (const terminal of reply.data) {
+      const { processId, itemId } = readRecord(terminal)
+      if (typeof processId !== 'string') {
+        throw new Error('codex app-server listed a background terminal without its process')
+      }
+      terminals.push({ threadId, processId, ...(typeof itemId === 'string' ? { itemId } : {}) })
+    }
+    const next = reply.nextCursor ?? null
+    if (next === null) {
       return terminals
     }
+    if (typeof next !== 'string') {
+      throw new Error('codex app-server sent an unreadable background terminal cursor')
+    }
+    cursor = next
   }
   throw new Error('codex app-server listed more background terminals than Orca reads')
 }
@@ -229,7 +238,13 @@ export function settleCodexUnprovenCommands(
   ) {
     return
   }
-  for (const [threadId, itemIds] of session.backgroundTasks.takeUnprovenCommands()) {
+  for (const [threadId, unproven] of session.backgroundTasks.takeUnprovenCommands()) {
+    // Awaiting approval, now or when the list lands, a command may have no process to list yet.
+    const mayHaveProcess = (itemId: string) => !session.prompts.awaitsAnswer(threadId, itemId)
+    const itemIds = unproven.filter(mayHaveProcess)
+    if (itemIds.length === 0) {
+      continue
+    }
     void listCodexThreadBackgroundTerminals(session.connection, threadId, deps.requestTimeoutMs)
       .then((terminals) => {
         // A Codex that can't list terminals can't prove any command ended.
@@ -238,9 +253,11 @@ export function settleCodexUnprovenCommands(
             itemIds: new Set(terminals.flatMap(({ itemId }) => itemId ?? [])),
             processIds: new Set(terminals.map(({ processId }) => processId))
           }
-          // A command still awaiting approval has no process to list yet.
-          const started = itemIds.filter((itemId) => !session.prompts.find(itemId))
-          const ended = session.backgroundTasks.endUnlisted(threadId, started, listed)
+          const ended = session.backgroundTasks.endUnlisted(
+            threadId,
+            itemIds.filter(mayHaveProcess),
+            listed
+          )
           const admission = session.translator?.settleGoneCommands(session, threadId, ended)
           if (admission && !admission.accepted) {
             deps.logger?.warn('Codex commands that ended unseen could not be settled in the chat', {
