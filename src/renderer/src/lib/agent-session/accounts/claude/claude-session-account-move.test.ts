@@ -1,8 +1,12 @@
 import { expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { ClaudeRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
-import type { AgentProviderSessionMetadata } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type {
+  ClaudeManagedAccount,
+  ClaudeRateLimitAccountsState
+} from '#shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { buildPaneAccountRestartStartup } from '../agent-account-restart-startup'
 import { findClaudeSwitchSessions } from './claude-session-account-move'
 
@@ -10,12 +14,36 @@ vi.mock('@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspecti
   inspectRuntimeTerminalProcess: async () => ({ foregroundProcess: 'claude' })
 }))
 
-const managed = [
-  { id: 'acct-a', email: 'a@example.test', managedAuthPath: '/tmp/claude-acct-a' },
-  { id: 'acct-b', email: 'b@example.test', managedAuthPath: '/tmp/claude-acct-b' }
+function makeManagedAccount(
+  id: string,
+  email: string,
+  managedAuthPath: string
+): ClaudeManagedAccount {
+  return {
+    id,
+    email,
+    managedAuthPath,
+    authMethod: 'subscription-oauth',
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  }
+}
+
+const managed: ClaudeManagedAccount[] = [
+  makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
+  makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b')
 ]
 const host: ClaudeRateLimitAccountsState = {
-  accounts: managed.map((m) => ({ id: m.id, email: m.email, home: m.managedAuthPath })) as never,
+  accounts: managed.map((m) => ({
+    id: m.id,
+    email: m.email,
+    authMethod: m.authMethod,
+    createdAt: m.createdAt,
+    updatedAt: m.updatedAt,
+    lastAuthenticatedAt: m.lastAuthenticatedAt,
+    home: m.managedAuthPath
+  })),
   activeAccountId: 'acct-b',
   activeAccountIdsByRuntime: { host: 'acct-b', wsl: {} }
 }
@@ -36,22 +64,35 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
     { n: '06', ptyId: 'pty-codex', agent: 'codex' as const, shared: true, session: sess('s-codex') }
   ]
   useAppStore.setState(useAppStore.getInitialState(), true)
-  const { settings, setAgentStatus } = useAppStore.getState()
+  const { setAgentStatus } = useAppStore.getState()
   useAppStore.setState({
     settings: {
-      ...settings,
+      ...getDefaultSettings('/tmp'),
       agentStatusHooksEnabled: true,
       claudeManagedAccounts: managed
-    } as never,
+    },
     tabsByWorktree: {
-      'wt-1': [{ id: 't1', worktreeId: 'wt-1', ptyId: 'pty-shared', title: 'Claude' } as never]
+      'wt-1': [
+        {
+          id: 't1',
+          worktreeId: 'wt-1',
+          ptyId: 'pty-shared',
+          title: 'Claude',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0
+        }
+      ]
     },
     ptyIdsByTabId: { t1: specs.map((s) => s.ptyId) },
     terminalLayoutsByTabId: {
       t1: {
         root: { type: 'leaf', leafId: leaf('01') },
+        activeLeafId: leaf('01'),
+        expandedLeafId: null,
         ptyIdsByLeafId: Object.fromEntries(specs.map((s) => [leaf(s.n), s.ptyId]))
-      } as never
+      }
     }
   })
   for (const s of specs) {
@@ -91,10 +132,20 @@ it('excludes shared Claude viewers from switch moves and stranded notices while 
   ])
   expect(stranded).toEqual(['pty-unresolved'])
 
+  const savedPaneKey = makePaneKey('t1', leaf('03'))
   useAppStore.setState({
     sleepingAgentSessionsByPaneKey: {
-      [makePaneKey('t1', leaf('03'))]: { agent: 'claude', providerSession: sess('s-saved', true) }
-    } as never
+      [savedPaneKey]: {
+        paneKey: savedPaneKey,
+        worktreeId: 'wt-1',
+        agent: 'claude',
+        providerSession: sess('s-saved', true),
+        prompt: '',
+        state: 'done',
+        capturedAt: 1,
+        updatedAt: 1
+      }
+    }
   })
   expect(startup('claude', '03')).toBeNull()
 })

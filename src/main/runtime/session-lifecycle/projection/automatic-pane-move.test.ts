@@ -1,7 +1,11 @@
 import { expect, it } from 'vitest'
-import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
+import type {
+  ClaudeManagedAccount,
+  ClaudeRateLimitAccountsState
+} from '#shared/agent-accounts/managed-account-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -12,7 +16,10 @@ import {
 } from '../../terminal/output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { AutomaticPaneMover, UNSENT_INPUT } from './automatic-pane-move'
-import { createClaudeAutomaticTerminalAdapter } from './automatic-terminal-adapters'
+import {
+  createClaudeAutomaticTerminalAdapter,
+  type AutomaticTerminalRuntime
+} from './automatic-terminal-adapters'
 import { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
 
 function makePty(ptyId: string): RuntimePtyWorktreeRecord {
@@ -189,13 +196,37 @@ it.each([
   expect(held).toEqual(['t1:l1'])
 })
 
+function makeManagedAccount(
+  id: string,
+  email: string,
+  managedAuthPath: string
+): ClaudeManagedAccount {
+  return {
+    id,
+    email,
+    managedAuthPath,
+    authMethod: 'subscription-oauth',
+    createdAt: 0,
+    updatedAt: 0,
+    lastAuthenticatedAt: 0
+  }
+}
+
 it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
-  const managed = [
-    { id: 'acct-a', email: 'a@example.test', managedAuthPath: '/tmp/claude-acct-a' },
-    { id: 'acct-b', email: 'b@example.test', managedAuthPath: '/tmp/claude-acct-b' }
+  const managed: ClaudeManagedAccount[] = [
+    makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
+    makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b')
   ]
   const accts = (id: string): ClaudeRateLimitAccountsState => ({
-    accounts: managed.map((m) => ({ id: m.id, email: m.email, home: m.managedAuthPath })) as never,
+    accounts: managed.map((m) => ({
+      id: m.id,
+      email: m.email,
+      authMethod: m.authMethod,
+      createdAt: m.createdAt,
+      updatedAt: m.updatedAt,
+      lastAuthenticatedAt: m.lastAuthenticatedAt,
+      home: m.managedAuthPath
+    })),
     activeAccountId: id,
     activeAccountIdsByRuntime: { host: id, wsl: {} }
   })
@@ -213,13 +244,13 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
         connectionId: null,
         receivedAt: 1,
         stateStartedAt: 1,
-        ...(shared && { executionHost: 'shared' as const }),
+        ...(shared ? { executionHost: 'shared' as const } : {}),
         providerSession: {
           key: 'session_id',
           id,
           transcriptPath: `/tmp/claude-acct-a/projects/repo/${id}.jsonl`
         }
-      } as AgentStatusIpcPayload
+      } satisfies AgentStatusIpcPayload
     }))
     const ptys = new Map(entries.map((e) => [e.ptyId, e.pty]))
     const restarted: string[] = []
@@ -245,18 +276,36 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
         composerHoldsUnsentText: () => false
       },
       {
-        getSettings: () => ({ claudeManagedAccounts: managed }) as never,
+        getSettings: () => ({ ...getDefaultSettings('/tmp'), claudeManagedAccounts: managed }),
         getAccounts: () => accts('acct-b'),
         tellWindowPaneHeld: () => {}
       }
     )
-    const adapter = createClaudeAutomaticTerminalAdapter({
+    const runtime: AutomaticTerminalRuntime = {
       ptysById: ptys,
+      ptyController: () => null,
+      restartedClaudePanes: moves.restartedPanes,
+      getClaudeSelectionEpoch: () => moves.selectionEpoch,
+      agyTerminalNotes: new Map(),
+      agyPanePlans: async () => undefined,
       handleByPtyId: new Map(),
       claudeAgentTeams: { holdsHandle: () => false },
-      getPtyRecordForPaneKey: (k: string) => entries.find((e) => e.paneKey === k)?.pty,
-      claudePaneOf: (r: RuntimePtyWorktreeRecord) => moves.paneOf(r)
-    } as never)
+      accounts: { getClaudeAccountsSnapshot: () => accts('acct-b') },
+      store: () => undefined,
+      isReattachedPty: () => false,
+      getPtyRecordForPaneKey: (k) => entries.find((e) => e.paneKey === k)?.pty,
+      paneOfPty: (pty) => ({
+        paneKey: pty ? (entries.find((e) => e.ptyId === pty.ptyId)?.paneKey ?? null) : null
+      }),
+      listClaudePanes: () => moves.listPanes(),
+      snapshotAgyHostPtys: () => [],
+      claudePaneOf: (r) => moves.paneOf(r),
+      getAgentStatusRowsForPane: (k) => entries.filter((e) => e.paneKey === k).map((e) => e.row),
+      agyTerminalOf: () => null,
+      agyInFront: async () => false,
+      forgetAgyInvocation: () => {}
+    }
+    const adapter = createClaudeAutomaticTerminalAdapter(runtime)
     return { moves, adapter, restarted, wait: () => new Promise<void>((r) => (onRestart = r)) }
   }
   const change = (runningSessions: 'restart' | 'ask') => ({
