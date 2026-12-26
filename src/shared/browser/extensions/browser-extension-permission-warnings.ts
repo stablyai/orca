@@ -78,14 +78,13 @@ export function browserExtensionHostLabel(pattern: string): string | null {
     return null
   }
   // Why: Chromium treats `file:///*`, `file://*` and `file://*/*` as local files only, not every website.
-  if (match[1].toLowerCase() === 'file') {
+  if (match[1] === 'file') {
     return 'file://'
   }
-  const host = match[2].toLowerCase()
-  if (host === '*' || host === '') {
+  if (match[2] === '*' || match[2] === '') {
     return null
   }
-  return host
+  return match[2]
 }
 
 /** `*.example.com` covers `example.com`; any other subdomain asks again. */

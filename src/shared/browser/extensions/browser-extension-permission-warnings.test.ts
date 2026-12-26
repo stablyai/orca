@@ -42,9 +42,11 @@ describe('newBrowserExtensionWarnings', () => {
     expect(newBrowserExtensionWarnings(candidate, granted)).toEqual(candidate)
   })
 
-  it('covers only the apex, in any letter case, under a granted wildcard', () => {
-    const granted = { permissions: [], hostPermissions: ['https://*.example.com/*'] }
+  it('covers only the apex in the same letter case under a granted wildcard', () => {
+    const granted = { permissions: [], hostPermissions: ['https://*.example.com/*', 'file:///*'] }
     const held = [
+      'http://EXAMPLE.COM/*',
+      'FILE:///*',
       'http://docs.example.com/*',
       'https://*.sub.example.com/*',
       'https://notexample.com/*'
@@ -53,7 +55,7 @@ describe('newBrowserExtensionWarnings', () => {
       newBrowserExtensionWarnings(
         {
           permissions: [],
-          hostPermissions: ['https://example.com/*', 'https://EXAMPLE.COM/*', ...held]
+          hostPermissions: ['https://example.com/*', ...held]
         },
         granted
       ).hostPermissions
