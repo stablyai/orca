@@ -216,11 +216,7 @@ export function AntigravityAccountsSection({
               : await callAntigravityAccounts(owner, target, action, accountId)
           apply(next, startedAt)
           if (action === 'Remove' && accountId && mounted.current) {
-            focusNearestCard(
-              ACCOUNTS_SECTION_IDS.antigravity,
-              state?.accounts.map(({ id }) => id) ?? [],
-              accountId
-            )
+            focusNearestCard(ACCOUNTS_SECTION_IDS.antigravity, accountId, state?.accounts)
           }
         } catch (cause) {
           if (action === 'Select') {

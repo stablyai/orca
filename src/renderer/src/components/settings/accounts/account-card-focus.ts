@@ -17,11 +17,11 @@ export function returnFocusToCard(control: HTMLElement): void {
 /** When removing a card dropped focus, moves it to the nearest card still shown, else to its section. */
 export function focusNearestCard(
   sectionId: string,
-  accountIds: readonly string[],
-  removedId: string
+  removedId: string,
+  accounts: readonly { id: string }[] = []
 ): void {
-  const index = accountIds.indexOf(removedId)
-  const nearestIds = [...accountIds.slice(index + 1), ...accountIds.slice(0, index).reverse()]
+  const index = accounts.findIndex(({ id }) => id === removedId)
+  const nearest = [...accounts.slice(index + 1), ...accounts.slice(0, index).toReversed()]
   requestAnimationFrame(() => {
     const section = document.getElementById(sectionId)
     const active = document.activeElement
@@ -35,7 +35,7 @@ export function focusNearestCard(
       ])
     )
     const targets = [
-      ...nearestIds.map((id) => cards.get(id)),
+      ...nearest.map(({ id }) => cards.get(id)),
       section.querySelector<HTMLElement>('button:enabled'),
       // A search that matched only the removed account hides the whole section.
       document.querySelector<HTMLElement>('[data-account-search]')
