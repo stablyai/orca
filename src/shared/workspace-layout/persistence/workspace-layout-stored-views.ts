@@ -5,6 +5,7 @@ import type {
   PersistedOpenFile,
   WorkspaceSessionState
 } from '../../workspace-session/workspace-session-state-types'
+import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import { restoresSavedContentTab } from '../editor-tabs/saved-editor-tab-restore'
 import type { Tab, TabGroup } from '../tab-groups/tab-types'
 import {
@@ -23,7 +24,7 @@ import {
   type PaneScrollback,
   type TerminalRowFacts
 } from './workspace-layout-beside'
-import { duplicateEditorTabAliases } from './workspace-layout-load-tabs'
+import { foldDuplicateEditorTabs } from './workspace-layout-load-tabs'
 import type { WorkspaceLayoutLoadContext } from './workspace-layout-load-types'
 
 const ownEntry = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
@@ -98,6 +99,58 @@ export type ResolvedStoredWorkspaceTabs = {
   prunedTransientTabs: boolean
 }
 
+const EMPTY_SAVED_EDIT_PATHS: ReadonlySet<string> = new Set()
+
+function selectRetainableEntries(
+  entries: readonly Tab[],
+  rowByEntity: ReadonlyMap<string, TerminalTab> | null,
+  excluded?: ReadonlySet<Tab>
+): Tab[] {
+  const seenIds = new Set<string>()
+  const mergedRows = new Set<string>()
+  const kept: Tab[] = []
+  for (const entry of entries) {
+    if (excluded?.has(entry) || seenIds.has(entry.id)) {
+      continue
+    }
+    if (entry.contentType === 'terminal' && rowByEntity) {
+      const row = rowByEntity.get(entry.entityId)
+      if (!row || mergedRows.has(row.id)) {
+        continue
+      }
+      mergedRows.add(row.id)
+    }
+    seenIds.add(entry.id)
+    kept.push(entry)
+  }
+  return kept
+}
+
+/** What a load with main's views drops: transient tabs without a held view, then copies of a kept tab. */
+export function resolveViewedEditorTabs(
+  entries: readonly Tab[],
+  views: Readonly<Record<string, LayoutEditorView>> | undefined,
+  rows?: readonly TerminalTab[]
+): {
+  pruned: ReadonlySet<Tab>
+  retained: Tab[]
+  aliases: Map<string, string>
+  aliasedEntries: ReadonlySet<Tab>
+} {
+  const hasView = (tab: Tab): boolean => ownEntry(views, tab.id) !== undefined
+  const pruned = new Set(
+    entries.filter(
+      (entry) =>
+        entry.contentType !== 'terminal' &&
+        !restoresSavedContentTab(entry, EMPTY_SAVED_EDIT_PATHS, () => hasView(entry))
+    )
+  )
+  const rowByEntity = rows ? new Map(rows.map((row) => [row.id, row])) : null
+  const retained = selectRetainableEntries(entries, rowByEntity, pruned)
+  const { aliases, aliasedEntries } = foldDuplicateEditorTabs(retained, hasView)
+  return { pruned, retained, aliases, aliasedEntries }
+}
+
 /**
  * Single source of truth for resolving one workspace's stored tab-bar entries, orphaned browser records,
  * and unmerged/subsumed terminal rows. Used by both `loadTabs` and renderer view-record extraction.
@@ -109,7 +162,6 @@ export function resolveStoredWorkspaceTabs(
   options: Pick<WorkspaceLayoutLoadContext, 'mintId' | 'editorViewsOf'>
 ): ResolvedStoredWorkspaceTabs {
   const unifiedEntries = ownEntry(session.unifiedTabs, key) ?? []
-  const aliases = duplicateEditorTabAliases(unifiedEntries)
   const rowByEntity = new Map(rows.map((row) => [row.id, row]))
   const merged = new Set<string>()
   const tabIds = new Set<string>()
@@ -118,35 +170,27 @@ export function resolveStoredWorkspaceTabs(
 
   // Prune transient tabs only when loading with main’s views; loads without views retain all stored tabs.
   const viewsOf = options.editorViewsOf
-  const savedEditFilePaths = viewsOf
-    ? new Set((ownEntry(session.openFilesByWorktree, key) ?? []).map((file) => file.filePath))
-    : null
-  const viewedEntities = viewsOf
-    ? new Set(
-        unifiedEntries.flatMap((entry) => ((viewsOf(key) ?? {})[entry.id] ? [entry.entityId] : []))
-      )
-    : null
+  let pruned: ReadonlySet<Tab> | null = null
+  let retained: Tab[]
+  let aliases: Map<string, string>
+  let aliasedEntries: ReadonlySet<Tab>
+  if (viewsOf) {
+    ;({ pruned, retained, aliases, aliasedEntries } = resolveViewedEditorTabs(
+      unifiedEntries,
+      viewsOf(key),
+      rows
+    ))
+  } else {
+    retained = selectRetainableEntries(unifiedEntries, rowByEntity)
+    ;({ aliases, aliasedEntries } = foldDuplicateEditorTabs(retained))
+  }
 
-  let prunedTransientTabs = false
-  for (const entry of unifiedEntries) {
-    if (tabIds.has(entry.id) || aliases.has(entry.id)) {
-      continue
-    }
-    if (
-      viewsOf &&
-      entry.contentType !== 'terminal' &&
-      !restoresSavedContentTab(entry, savedEditFilePaths!, () =>
-        viewedEntities!.has(entry.entityId)
-      )
-    ) {
-      prunedTransientTabs = true
+  for (const entry of retained) {
+    if (aliasedEntries.has(entry)) {
       continue
     }
     if (entry.contentType === 'terminal') {
-      const row = rowByEntity.get(entry.entityId)
-      if (!row || merged.has(row.id)) {
-        continue
-      }
+      const row = rowByEntity.get(entry.entityId)!
       merged.add(row.id)
       tabIds.add(entry.id)
       unified.push({ kind: 'terminal', row, entry })
@@ -189,5 +233,12 @@ export function resolveStoredWorkspaceTabs(
     }
   }
 
-  return { aliases, unified, orphanBrowsers, unmergedTerminals, subsumed, prunedTransientTabs }
+  return {
+    aliases,
+    unified,
+    orphanBrowsers,
+    unmergedTerminals,
+    subsumed,
+    prunedTransientTabs: (pruned?.size ?? 0) > 0
+  }
 }

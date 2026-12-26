@@ -8,6 +8,7 @@ import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
 import { openFileIndex } from '../tabs/workspace-editor-files'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { selectActiveTabInGroup } from '../../tabs/active-tab-selection'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { endsPreviewHere } from '../../tabs/preview-tab-promotion'
@@ -133,7 +134,14 @@ export function createOpenFileMutations(
       if (!groupId) {
         return
       }
+      const activeTab = selectActiveTabInGroup(state, worktreeId, groupId)
+      // Another tab of the same file may come first; keep the one the user picked.
       const item =
+        (activeTab?.groupId === groupId &&
+        activeTab.entityId === fileId &&
+        isEditorTabContentType(activeTab.contentType)
+          ? activeTab
+          : null) ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'editor') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'diff') ??
         state.findTabForEntityInGroup?.(worktreeId, groupId, fileId, 'conflict-review')
