@@ -24,6 +24,7 @@ let rowMenuList: OrderHoldList | null = null
 let rowMenuObserver: MutationObserver | null = null
 /** Where the pointer is while a row menu holds; null once it leaves the window. */
 let menuPointer: { x: number; y: number } | null = null
+let cardCrossing: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<() => void>()
 
 export function orderHoldListOf(target: EventTarget | null): OrderHoldList | null {
@@ -46,6 +47,10 @@ function update(next: Partial<Engagement>): void {
   pressedList = next.pressed === undefined ? pressedList : next.pressed
   dragList = next.drag === undefined ? dragList : next.drag
   rowMenuList = next.rowMenu === undefined ? rowMenuList : next.rowMenu
+  if (next.pointer !== undefined && cardCrossing !== null) {
+    clearTimeout(cardCrossing)
+    cardCrossing = null
+  }
   if (rowMenuList === null) {
     rowMenuObserver?.disconnect()
     rowMenuObserver = null
@@ -99,23 +104,47 @@ function observeRowMenuClose(menu: HTMLElement): void {
   rowMenuObserver.observe(document.body, { childList: true })
 }
 
-/** A row's details card is portaled too; it closes when the pointer leaves it, so being on it is being on the row. */
+const OPEN_ROW_CARD_TRIGGER =
+  '[data-worktree-sidebar-container] [data-slot="hover-card-trigger"][data-state="open"]'
+
+/** Outlasts the card's 120 ms close delay, in which the pointer can still reach it by way of the editor. */
+const CARD_CROSSING_MS = 150
+
+function isRowCardOpen(): boolean {
+  return document.querySelector(OPEN_ROW_CARD_TRIGGER) !== null
+}
+
+/** Cards the pointer reached from a row; bots and other surfaces use the same card element. */
+const rowCards = new WeakSet<Element>()
+
+/** A row's details card is portaled too, so being on it is being on the row. */
+function isOnRowCard(target: Element): boolean {
+  const card = target.closest('[data-slot="hover-card-content"]')
+  if (card && pointerList === 'projects' && isRowCardOpen()) {
+    rowCards.add(card)
+  }
+  return card !== null && rowCards.has(card)
+}
+
 function pointerListAt(target: EventTarget | null): OrderHoldList | null {
-  const staysOnRow =
-    pointerList === 'projects' &&
+  const onRow =
     target instanceof Element &&
     // While a menu unmounts, the pointer is briefly over the bare body.
     (target === document.body
-      ? isMenuPointerOverProjects()
-      : target.closest('[data-slot="hover-card-content"]') !== null)
-  return staysOnRow ? 'projects' : orderHoldListOf(target)
+      ? pointerList === 'projects' && isMenuPointerOverProjects()
+      : isOnRowCard(target))
+  return onRow ? 'projects' : orderHoldListOf(target)
 }
 
 function movePointerTo(pointer: OrderHoldList | null): void {
-  const rowMenu = pointerList === 'projects' && pointer !== 'projects' ? findOpenRowMenu() : null
+  const leaves = pointerList === 'projects' && pointer !== 'projects'
+  const rowMenu = leaves ? findOpenRowMenu() : null
   if (rowMenu) {
     observeRowMenuClose(rowMenu)
     update({ pointer, rowMenu: 'projects' })
+  } else if (leaves && pointer === null && isRowCardOpen()) {
+    // Not until the card closes: one kept open for a link would freeze the order.
+    cardCrossing ??= setTimeout(() => update({ pointer: null }), CARD_CROSSING_MS)
   } else {
     update({ pointer })
   }
