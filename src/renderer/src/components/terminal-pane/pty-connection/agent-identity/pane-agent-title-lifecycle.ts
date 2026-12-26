@@ -6,6 +6,13 @@ import {
   idleEdgeSettledAtRest,
   isClaudeIdleEdge
 } from '@/components/terminal-pane/agent-status/agent-idle-edge'
+import { isClaudeAgent as isClaudeAgentDefault } from '../../../../../../shared/agent-status/title/agent-title-identity'
+import {
+  canStartPromptCacheCountdown,
+  getClaudeHookRestStartedAt,
+  isLeadTurnEndedUnderChildWork,
+  shouldMarkPromptCacheRequestedOnWorkingTitle
+} from '@/store/terminals/prompt-cache-timer'
 import { useAppStore } from '@/store/index'
 
 export type PaneAgentTitleLifecycle = {
@@ -25,6 +32,8 @@ type PaneAgentTitleLifecycleSession = PaneSessionBase &
     | 'clearCommandInferredPaneAgent'
     | 'requestKnownWindowsShiftEnterReconfirmation'
     | 'clearTitleOnlyInterruptTimer'
+    | 'getLivePaneAgentTitle'
+    | 'lastObservedRawTitle'
   >
 
 export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleSession): void {
@@ -38,19 +47,33 @@ export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleS
     const currentState = useAppStore.getState()
     const activeHookStatus = currentState.agentStatusByPaneKey.get(session.cacheKey)
     if (session.shouldSuppressTitleCompletionForFreshHook(title, activeHookStatus)) {
-      // Idle titles can appear mid-tool while hooks still own an active turn.
+      // Idle titles can appear mid-tool while hooks still own an active turn, except when only child work holds the row open.
+      if (
+        isClaudeIdleEdge(title, activeHookStatus) &&
+        isLeadTurnEndedUnderChildWork(activeHookStatus) &&
+        canStartPromptCacheCountdown(
+          currentState.cacheTimerByKey[session.cacheKey],
+          activeHookStatus
+        )
+      ) {
+        session.deps.setCacheTimerStartedAt(
+          session.cacheKey,
+          getClaudeHookRestStartedAt(activeHookStatus) ?? Date.now()
+        )
+      }
       if (activeHookStatus) {
         session.preserveSuppressedTitleSideEffects(title, activeHookStatus)
       }
       return
     }
-    // Only Claude uses this cache timer; allow pre-hydration timestamps so restored idle transitions are not lost before settings arrive.
-    const settings = currentState.settings
     if (
       isClaudeIdleEdge(title, activeHookStatus) &&
-      (settings === null || settings.promptCacheTimerEnabled)
+      canStartPromptCacheCountdown(currentState.cacheTimerByKey[session.cacheKey], activeHookStatus)
     ) {
-      session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
+      session.deps.setCacheTimerStartedAt(
+        session.cacheKey,
+        getClaudeHookRestStartedAt(activeHookStatus) ?? Date.now()
+      )
     }
     if (idleEdgeSettledAtRest(title, meta)) {
       session.setFocusReportSuppressionForAgentCompletion(title, activeHookStatus?.agentType)
@@ -68,8 +91,17 @@ export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleS
       session.requiresFreshWorkingForAgentTaskCompleteNotification = false
       session.agentCompletionCoordinator.observeTitleWorking()
     }
-    // New API calls refresh cache TTL; restart the countdown only at the next idle transition.
-    session.deps.setCacheTimerStartedAt(session.cacheKey, null)
+    // New API calls refresh cache TTL; record request evidence only for eligible Claude panes.
+    const currentState = useAppStore.getState()
+    if (
+      shouldMarkPromptCacheRequestedOnWorkingTitle({
+        title: session.lastObservedRawTitle ?? session.getLivePaneAgentTitle(),
+        activeHookStatus: currentState.agentStatusByPaneKey.get(session.cacheKey),
+        isClaudeTitle: session.deps.isClaudeAgent ?? isClaudeAgentDefault
+      })
+    ) {
+      session.deps.setCacheTimerStartedAt(session.cacheKey, 'requested')
+    }
     session.clearPendingAgentTaskCompleteNotification()
     if (session.pendingTerminalBellNotification) {
       session.scheduleTerminalBellNotification()
@@ -82,6 +114,7 @@ export function installPaneAgentTitleLifecycle(session: PaneAgentTitleLifecycleS
     session.clearCommandInferredPaneAgent()
     session.requestKnownWindowsShiftEnterReconfirmation({ retainPending: false })
     // Clear cache countdown when title returns to shell; process/PTY lifecycle owns actual agent-row removal.
+    session.lastObservedRawTitle = null
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
     session.clearTitleOnlyInterruptTimer()
     // Why: title reversion alone is not process death. The process/PTY tracker

@@ -4,6 +4,7 @@ import type { isClaudeAgent } from '../../../../../shared/agent-status/title/age
 import type { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
 import type { TerminalLaunchInputAttemptOwner } from './startup/terminal-launch-input-attempt'
 import type { WorkspaceAttentionSlice } from '../../../store/slices/workspace-attention/workspace-attention-contract'
+import type { PromptCacheTimerEntry } from '../../../store/terminals/prompt-cache-timer'
 import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
 import type { PtyTransport, PtyTransportRecoveryState } from '../pty-transport/pty-transport-types'
 import type { SessionRestoredBannerReason } from '../session-restore/session-restored-banner-pane-state'
@@ -92,7 +93,7 @@ export type PtyConnectionDeps = {
     paneKey?: string
     agentStatusSnapshot?: AgentCompletionStatusSnapshot
   }) => void
-  setCacheTimerStartedAt: (key: string, ts: number | null) => void
+  setCacheTimerStartedAt: (key: string, ts: PromptCacheTimerEntry | null) => void
   syncPanePtyLayoutBinding: (paneId: number, ptyId: string | null) => void
   /** Stable-leaf variant for async callbacks that may outlive a PaneManager instance. */
   syncPanePtyLayoutBindingForLeaf?: (

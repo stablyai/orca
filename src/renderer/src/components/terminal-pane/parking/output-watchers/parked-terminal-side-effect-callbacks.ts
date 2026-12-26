@@ -1,4 +1,12 @@
+import { isClaudeAgent } from '../../../../../../shared/agent-status/title/agent-title-identity'
 import { isClaudeIdleEdge } from '@/components/terminal-pane/agent-status/agent-idle-edge'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
+import {
+  canStartPromptCacheCountdown,
+  getClaudeHookRestStartedAt,
+  isLeadTurnEndedUnderChildWork,
+  shouldMarkPromptCacheRequestedOnWorkingTitle
+} from '@/store/terminals/prompt-cache-timer'
 import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
 import { useAppStore } from '@/store/index'
@@ -52,6 +60,7 @@ export function createParkedTerminalSideEffectCallbacks(args: {
   let bellNotificationTimer: ReturnType<typeof setTimeout> | null = null
   let agentTaskCompleteTimer: ReturnType<typeof setTimeout> | null = null
   let ownedIdleTimer: ReturnType<typeof setTimeout> | null = null
+  let lastObservedRawTitle: string | null = null
 
   const clearBellNotificationTimer = (): void => {
     if (bellNotificationTimer !== null) {
@@ -113,6 +122,7 @@ export function createParkedTerminalSideEffectCallbacks(args: {
         return
       }
       markRuntimeTitleWritten()
+      lastObservedRawTitle = rawTitle ?? title
       useAppStore.getState().setRuntimePaneTitle(tabId, paneId, title, {
         alsoTabTitle: drivesTabTitle,
         ...(rawTitle !== undefined ? { rawTitle } : {})
@@ -139,12 +149,20 @@ export function createParkedTerminalSideEffectCallbacks(args: {
         return
       }
       const currentState = useAppStore.getState()
-      // Why: null settings means "not hydrated yet"; a spurious timestamp is harmless while a dropped one loses the timer.
+      const activeHookStatus = currentState.agentStatusByPaneKey.get(paneKey)
+      const hookOwnsActiveLeadTurn =
+        activeHookStatus?.agentType === 'claude' &&
+        activeHookStatus.state !== 'done' &&
+        !isLeadTurnEndedUnderChildWork(activeHookStatus)
       if (
-        isClaudeIdleEdge(title, currentState.agentStatusByPaneKey.get(paneKey)) &&
-        (currentState.settings === null || currentState.settings.promptCacheTimerEnabled)
+        !hookOwnsActiveLeadTurn &&
+        isClaudeIdleEdge(title, activeHookStatus) &&
+        canStartPromptCacheCountdown(currentState.cacheTimerByKey[paneKey], activeHookStatus)
       ) {
-        currentState.setCacheTimerStartedAt(paneKey, Date.now())
+        currentState.setCacheTimerStartedAt(
+          paneKey,
+          getClaudeHookRestStartedAt(activeHookStatus) ?? Date.now()
+        )
       }
       if (!isAgentTaskCompleteTrackingEnabled(currentState)) {
         return
@@ -188,8 +206,19 @@ export function createParkedTerminalSideEffectCallbacks(args: {
       if (!isCycleActive()) {
         return
       }
-      // Why: a new API call refreshes the prompt-cache TTL, so clear the running countdown; it restarts when the agent next becomes idle.
-      useAppStore.getState().setCacheTimerStartedAt(paneKey, null)
+      // Record request evidence only for eligible Claude panes.
+      const currentState = useAppStore.getState()
+      if (
+        shouldMarkPromptCacheRequestedOnWorkingTitle({
+          title:
+            lastObservedRawTitle ??
+            readLiveRuntimePaneTitle(currentState.runtimePaneTitlesByTabId, tabId, paneId),
+          activeHookStatus: currentState.agentStatusByPaneKey.get(paneKey),
+          isClaudeTitle: isClaudeAgent
+        })
+      ) {
+        currentState.setCacheTimerStartedAt(paneKey, 'requested')
+      }
       clearAgentTaskCompleteTimer()
       if (pendingBellNotification) {
         scheduleTerminalBellNotification()
@@ -200,6 +229,7 @@ export function createParkedTerminalSideEffectCallbacks(args: {
         return
       }
       // Why: title reverting to a plain shell means the agent session ended; clear the countdown so it doesn't survive in the sidebar while parked.
+      lastObservedRawTitle = null
       useAppStore.getState().setCacheTimerStartedAt(paneKey, null)
     }
   }

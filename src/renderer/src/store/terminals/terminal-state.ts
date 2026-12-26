@@ -32,6 +32,7 @@ import type {
 import type { TerminalActions } from './terminal-actions'
 import type { AgentPaneLaunchRequest } from '../../../../shared/agent-launch/contracts/agent-pane-launch-request'
 import type { PairedTerminalTabCloseIntentSlice } from './retirement/paired-terminal-tab-close-intent-actions'
+import type { PromptCacheTimerEntry } from './prompt-cache-timer'
 
 export type TerminalState = {
   tabsByWorktree: Record<string, TerminalTab[]>
@@ -146,7 +147,7 @@ export type TerminalState = {
       cwd: string
     }
   >
-  cacheTimerByKey: Record<string, number | null>
+  cacheTimerByKey: Record<string, PromptCacheTimerEntry>
   lastTerminalInputAtByPaneKey: Record<string, number>
   deferredSshReconnectTargets: string[]
   deferredSshSessionIdsByTabId: Record<string, string>

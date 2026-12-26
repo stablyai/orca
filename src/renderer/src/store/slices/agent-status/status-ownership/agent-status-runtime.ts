@@ -22,6 +22,7 @@ import type {
 import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { GeneratedTabTitleUpdate } from '../../../terminals/tabs/presentation/terminal-tab-title-batch'
 import { createFreshnessScheduler } from './agent-status-freshness-scheduler'
+import { withPromptCacheTimers } from '../../../terminals/prompt-cache-timer'
 
 export type AgentStatusStateUpdate =
   | AppState
@@ -105,7 +106,7 @@ export function createAgentStatusRuntime(
     committing++
     pendingChanges.push(changes)
     try {
-      storeSet(patch, false)
+      storeSet(withPromptCacheTimers(patch, before, paneKeys), false)
       if (storeGet() !== before) {
         freshness.noteChanges(changes)
       }

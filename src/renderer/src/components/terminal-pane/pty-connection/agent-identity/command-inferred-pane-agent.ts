@@ -17,6 +17,10 @@ import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/
 import { recognizeAgentLaunchCommand } from '../../../../../../shared/agent-launch/startup/agent-command-line-intent'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import {
+  canStartPromptCacheCountdown,
+  getClaudeHookRestStartedAt
+} from '@/store/terminals/prompt-cache-timer'
 
 import { MANUAL_AGENT_COMMAND_MAX_CHARS } from './agent-command-inference-limit'
 
@@ -220,12 +224,16 @@ export function installCommandInferredPaneAgent(session: CommandInferredPaneAgen
     title: string,
     agentType: AgentType | undefined
   ): void => {
-    const settings = useAppStore.getState().settings
+    const currentState = useAppStore.getState()
+    const activeHookStatus = currentState.agentStatusByPaneKey.get(session.cacheKey)
     if (
       (agentType === 'claude' || isClaudeAgent(title)) &&
-      (settings === null || settings.promptCacheTimerEnabled)
+      canStartPromptCacheCountdown(currentState.cacheTimerByKey[session.cacheKey], activeHookStatus)
     ) {
-      session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
+      session.deps.setCacheTimerStartedAt(
+        session.cacheKey,
+        getClaudeHookRestStartedAt(activeHookStatus) ?? Date.now()
+      )
     }
     session.setFocusReportSuppressionForAgentCompletion(title, agentType)
     session.queueAgentIdleTerminalModeReset()

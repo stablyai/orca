@@ -1,6 +1,7 @@
 import type { TerminalPaneErrorOptions } from '../errors/terminal-error-display'
 import type { HttpLinkRoutingPreferenceRequester as TerminalLinkRoutingPreferenceRequester } from '@/lib/browser/navigation/http-link-destinations'
 import type { WorkspaceAttentionSlice } from '@/store/slices/workspace-attention/workspace-attention-contract'
+import type { PromptCacheTimerEntry } from '@/store/terminals/prompt-cache-timer'
 import type { NotificationWorkspaceOwner } from '../../../../../shared/notifications/notification-source'
 import type { PanePtyBinding } from '../pty-connection/pane-pty-binding'
 import type { IDisposable } from '@xterm/xterm'
@@ -100,7 +101,7 @@ export type UseTerminalPaneLifecycleDeps = {
     paneKey?: string
     agentStatusSnapshot?: ParsedAgentStatusPayload
   }) => void
-  setCacheTimerStartedAt: (key: string, ts: number | null) => void
+  setCacheTimerStartedAt: (key: string, ts: PromptCacheTimerEntry | null) => void
   syncPanePtyLayoutBinding: (paneId: number, ptyId: string | null) => void
   syncPanePtyLayoutBindingForLeaf?: (
     leafId: string,

@@ -4,6 +4,7 @@ import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/vie
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { mainAgentDoneAt } from '../../../../../../shared/agent-status/lifecycle/main-agent-status'
+import type { PromptCacheTimerEntry } from '@/store/terminals/prompt-cache-timer'
 
 export type PromptCacheCountdownSelection = {
   startedAt: number
@@ -45,12 +46,12 @@ function getCacheTimerTabId(key: string): string | null {
 
 // Index earliest startedAt per tab once per immutable cacheTimerByKey snapshot so N sidebar cards do O(tabs_in_worktree) lookups instead of N full scans.
 const earliestStartedAtByTabCache = new WeakMap<
-  Record<string, number | null>,
+  Record<string, PromptCacheTimerEntry | null>,
   Map<string, number>
 >()
 
 function getEarliestStartedAtByTab(
-  cacheTimerByKey: Record<string, number | null>
+  cacheTimerByKey: Record<string, PromptCacheTimerEntry | null>
 ): Map<string, number> {
   let byTab = earliestStartedAtByTabCache.get(cacheTimerByKey)
   if (byTab) {
@@ -62,7 +63,7 @@ function getEarliestStartedAtByTab(
       continue
     }
     const startedAt = cacheTimerByKey[key]
-    if (startedAt == null) {
+    if (typeof startedAt !== 'number') {
       continue
     }
     const tabId = getCacheTimerTabId(key)
@@ -80,7 +81,7 @@ function getEarliestStartedAtByTab(
 
 export function getMostUrgentPromptCacheStartedAt(
   tabs: readonly Pick<TerminalTab, 'id'>[] | undefined,
-  cacheTimerByKey: Record<string, number | null>
+  cacheTimerByKey: Record<string, PromptCacheTimerEntry | null>
 ): number | null {
   if (!tabs || tabs.length === 0) {
     return null
@@ -101,12 +102,12 @@ export function getMostUrgentPromptCacheStartedAt(
 
 export function getPromptCacheCountdownForPane(
   paneKey: string,
-  cacheTimerByKey: Record<string, number | null>,
+  cacheTimerByKey: Record<string, PromptCacheTimerEntry | null>,
   ttlMs: number
 ): PromptCacheCountdownSelection | null {
   if (ttlMs <= 0 || parsePaneKey(paneKey) === null) {
     return null
   }
   const startedAt = cacheTimerByKey[paneKey]
-  return startedAt == null ? null : { startedAt, ttlMs }
+  return typeof startedAt === 'number' ? { startedAt, ttlMs } : null
 }

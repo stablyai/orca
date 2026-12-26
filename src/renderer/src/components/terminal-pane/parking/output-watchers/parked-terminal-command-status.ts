@@ -66,6 +66,7 @@ export function createParkedTerminalCommandStatusPolicy(options: {
 }): ParkedTerminalCommandStatusPolicy {
   const { ptyId, worktreeId, tabId, paneId, paneKey } = options
   let disposed = false
+  let commandFinishGeneration = 0
   const clearCommandCodeOutputDoneTimer = (): void => cancelCommandCodeDoneSettle(paneKey)
 
   const resolveRouting = (): ReturnType<typeof resolveLiveAgentStatusConnectionRouting> => {
@@ -101,11 +102,13 @@ export function createParkedTerminalCommandStatusPolicy(options: {
     if (!entry) {
       // An agent can exit before its first hook; clear launch identity on command exit like mounted panes.
       state.clearAgentLaunchConfig(paneKey)
+      state.setCacheTimerStartedAt(paneKey, null)
       return
     }
     const current = state.agentStatusByPaneKey.get(paneKey)
     if (!current) {
       state.clearAgentLaunchConfig(paneKey)
+      state.setCacheTimerStartedAt(paneKey, null)
       return
     }
     const unchanged =
@@ -171,10 +174,14 @@ export function createParkedTerminalCommandStatusPolicy(options: {
 
   // Confirm nested-shell 133;D once before retiring identity; mounted panes own the retry ladder.
   const retireForegroundAgentUnlessConfirmed = async (): Promise<void> => {
-    const entry = useAppStore.getState().paneForegroundAgentByPaneKey[paneKey]
-    if (!entry?.agent) {
+    const stateBefore = useAppStore.getState()
+    const entry = stateBefore.paneForegroundAgentByPaneKey[paneKey]
+    const timerBefore = stateBefore.cacheTimerByKey[paneKey]
+    const statusSeqBefore = stateBefore.agentStatusByPaneKey.get(paneKey)?.acceptedStatusSeq
+    if (!entry?.agent && timerBefore === undefined) {
       return
     }
+    const generation = ++commandFinishGeneration
     // Why: a parked pane holds no remote incarnation to fence host evidence with, so it has no answer.
     const remote = isRemoteExecutionHostPtyId(ptyId)
     let processName: string | null = null
@@ -186,11 +193,23 @@ export function createParkedTerminalCommandStatusPolicy(options: {
       }
     }
     const state = useAppStore.getState()
-    if (disposed || state.paneForegroundAgentByPaneKey[paneKey] !== entry) {
+    if (disposed || generation !== commandFinishGeneration) {
       return
     }
     if (processName === null || isShellProcess(processName)) {
-      state.setPaneForegroundAgent(paneKey, { agent: null, shellForeground: false })
+      if (entry?.agent && state.paneForegroundAgentByPaneKey[paneKey] === entry) {
+        state.setPaneForegroundAgent(paneKey, { agent: null, shellForeground: false })
+      }
+      if (
+        !remote &&
+        processName !== null &&
+        isShellProcess(processName) &&
+        timerBefore !== undefined &&
+        state.cacheTimerByKey[paneKey] === timerBefore &&
+        state.agentStatusByPaneKey.get(paneKey)?.acceptedStatusSeq === statusSeqBefore
+      ) {
+        state.setCacheTimerStartedAt(paneKey, null)
+      }
     }
   }
 

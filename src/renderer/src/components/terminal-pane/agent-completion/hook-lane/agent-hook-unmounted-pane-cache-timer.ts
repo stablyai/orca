@@ -1,27 +1,19 @@
 import { useAppStore } from '@/store'
+import { resolveTerminalPromptCacheTimerFromAgentStatus } from '@/store/terminals/prompt-cache-timer'
 import type { AgentCompletionStatusSnapshot } from '../agent-completion-coordinator-types'
 
 // Why: a pane no window mounted (a remote pane never opened here) has no titles to watch, so its accepted hooks drive the timer.
 export function applyUnmountedPaneCacheTimer(
   paneKey: string,
-  payload: AgentCompletionStatusSnapshot
+  _payload: AgentCompletionStatusSnapshot
 ): void {
   const state = useAppStore.getState()
-  if (payload.state === 'working') {
-    if (state.cacheTimerByKey[paneKey] != null) {
-      state.setCacheTimerStartedAt(paneKey, null)
-    }
-    return
-  }
-  // Why: a parked pane's title watcher may already have started this turn's countdown, and a
-  // quieted Done can land after the host dropped the agent.
-  if (
-    payload.state === 'done' &&
-    payload.agentType === 'claude' &&
-    state.cacheTimerByKey[paneKey] == null &&
-    state.agentStatusByPaneKey.has(paneKey) &&
-    (state.settings === null || state.settings.promptCacheTimerEnabled)
-  ) {
-    state.setCacheTimerStartedAt(paneKey, Date.now())
+  const next = resolveTerminalPromptCacheTimerFromAgentStatus({
+    paneKey,
+    entry: state.agentStatusByPaneKey.get(paneKey),
+    current: state.cacheTimerByKey[paneKey]
+  })
+  if (next !== 'unchanged') {
+    state.setCacheTimerStartedAt(paneKey, next)
   }
 }

@@ -1,6 +1,9 @@
 import { getTerminalNoticeLifetime } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { prepareAcceptedTerminalNoticeExit } from '../../pty-transport/delivery/pty-notice-exit'
-import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import {
+  isTerminalLeafId,
+  makePaneKey
+} from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
@@ -70,7 +73,9 @@ export function startParkedPtyWatcher(args: {
     }
     // Negative codes prove lost contact, not process death; preserve the tab through host shutdown/reconnect.
     const provenExit = isProvenProcessExit(code)
-    if (!provenExit) {
+    if (provenExit) {
+      useAppStore.getState().setCacheTimerStartedAt(makePaneKey(tab.id, pane.leafId), null)
+    } else {
       useAppStore.getState().markUnverifiedPtyLoss(tab.id)
     }
     const retireNotice = provenExit ? prepareAcceptedTerminalNoticeExit(notice) : () => {}

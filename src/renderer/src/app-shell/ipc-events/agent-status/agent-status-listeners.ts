@@ -162,6 +162,13 @@ export function registerAgentStatusListeners(args: {
         return
       }
       clearAgentHookCompletionCoordinator(data.paneKey)
+      if (
+        !store.agentStatusByPaneKey.has(data.paneKey) &&
+        data.programStatusRemoved !== true &&
+        data.paneKey in store.cacheTimerByKey
+      ) {
+        store.setCacheTimerStartedAt(data.paneKey, null)
+      }
       store.removeAgentStatus(data.paneKey)
     }
   )

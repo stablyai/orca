@@ -38,6 +38,7 @@ export function settlePaneShellForeground(
   session.clearStaleAgentTabTitleOnConfirmedShell()
   session.writeInputModeGround(CONFIRMED_SHELL_MODE_RESET)
   if (!isHibernationWakeRecord) {
+    session.deps.setCacheTimerStartedAt(session.cacheKey, null)
     session.deps.onAgentExitedRef.current(session.pane.leafId)
   }
   if (reason === 'process-exit') {
