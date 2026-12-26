@@ -107,11 +107,11 @@ export async function runRekeyStores(
  * its folder (checkpoint, output log) follows the id, so wake restores its scrollback and folder.
  * The folder holds no id of its own (meta.json is cwd, size and times).
  */
-function renameTerminalSessions(
+async function renameTerminalSessions(
   dir: string,
   ids: ReadonlyMap<string, string>,
   movedFolders: MovedFolders | undefined
-): void {
+): Promise<void> {
   if (!existsSync(dir)) {
     return
   }
@@ -144,7 +144,7 @@ function renameTerminalSessions(
       }
     ]
   })
-  moveHistoryFolders(moves)
+  await moveHistoryFolders(moves)
 }
 
 /** Checkpoint, log and meta each name the shell's folder, so the reader maps whichever it takes. */
@@ -164,7 +164,10 @@ function noteMovedFolders(dir: string, oldFolder: string, folders: MovedFolders)
 }
 
 /** Bash and zsh history follows the hashed id; fish keeps its own file by session name. */
-function renameShellHistories(roots: readonly string[], ids: ReadonlyMap<string, string>): void {
+async function renameShellHistories(
+  roots: readonly string[],
+  ids: ReadonlyMap<string, string>
+): Promise<void> {
   const moves = roots.flatMap((root) =>
     [...ids].map(([oldId, newId]): HistoryFolderMove => ({
       from: join(root, hashWorktreeId(oldId)),
@@ -173,7 +176,7 @@ function renameShellHistories(roots: readonly string[], ids: ReadonlyMap<string,
       edit: (folder) => rewriteShellHistoryMeta(folder, oldId, newId)
     }))
   )
-  moveHistoryFolders(moves)
+  await moveHistoryFolders(moves)
 }
 
 function rewriteShellHistoryMeta(dir: string, oldId: string, newId: string): void {

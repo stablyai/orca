@@ -65,11 +65,13 @@ vi.mock('#shared/file-write/windows-retry-file-operations', async (importOrigina
   const real = await importOriginal<typeof renames>()
   return {
     ...real,
-    renameFileWithWindowsRetry: (...args: Parameters<typeof real.renameFileWithWindowsRetry>) => {
+    renameFileWithWindowsRetryAsync: async (
+      ...args: Parameters<typeof real.renameFileWithWindowsRetryAsync>
+    ) => {
       if (args.slice(0, 2).some((path) => lockedRenames.has(String(path)))) {
         throw new Error('EPERM')
       }
-      return real.renameFileWithWindowsRetry(...args)
+      return real.renameFileWithWindowsRetryAsync(...args)
     }
   }
 })
