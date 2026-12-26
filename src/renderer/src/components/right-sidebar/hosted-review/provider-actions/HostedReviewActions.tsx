@@ -51,6 +51,7 @@ export default function HostedReviewActions({
   githubPR,
   repo,
   worktree,
+  unpushedCount,
   actionState,
   onRefreshReview
 }: {
@@ -58,6 +59,7 @@ export default function HostedReviewActions({
   githubPR?: PRInfo | null
   repo: Repo
   worktree: Worktree
+  unpushedCount: number
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<void>
 }): React.JSX.Element | null {
@@ -171,6 +173,7 @@ export default function HostedReviewActions({
     reviewLabel,
     defaultMergeMethod: mergeMethods.defaultMethod,
     autoMergeAction: mergePresentation.autoMergeAction,
+    unpushedCount,
     actionState,
     onRefreshReview
   })

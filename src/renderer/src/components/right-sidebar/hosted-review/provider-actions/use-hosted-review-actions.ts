@@ -18,6 +18,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-copy'
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
+import { confirmMerge } from './unpushed-commits-merge-confirmation'
 import { useReadyHostedReviewAction } from './use-ready-hosted-review-action'
 import type { HostedReviewActionState } from './use-hosted-review-action-state'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
@@ -50,6 +51,7 @@ export function useHostedReviewActions({
   reviewLabel,
   defaultMergeMethod,
   autoMergeAction,
+  unpushedCount,
   actionState,
   onRefreshReview
 }: {
@@ -61,6 +63,7 @@ export function useHostedReviewActions({
   reviewLabel: string
   defaultMergeMethod: GitHubPRMergeMethod
   autoMergeAction: GitHubPRAutoMergeAction | null
+  unpushedCount: number
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<void>
 }): {
@@ -84,22 +87,22 @@ export function useHostedReviewActions({
     actionState
   })
 
+  const reviewRef = `${shortLabel} ${isGitLab ? '!' : '#'}${review.number}`
+
   const handleMerge = useCallback(
     async (method: GitHubPRMergeMethod = defaultMergeMethod) => {
-      if (!isGitLab && githubPR?.stack) {
-        const usesMergeQueue =
-          review.mergeQueueRequired === true || githubPR.mergeQueueRequired === true
-        const confirmed = await confirm(
-          buildGitHubPRStackMergeConfirmation({
-            stack: githubPR.stack,
-            currentPRNumber: review.number,
-            method,
-            usesMergeQueue
-          })
-        )
-        if (!confirmed) {
-          return
-        }
+      const stackConfirmation =
+        !isGitLab && githubPR?.stack
+          ? buildGitHubPRStackMergeConfirmation({
+              stack: githubPR.stack,
+              currentPRNumber: review.number,
+              method,
+              usesMergeQueue:
+                review.mergeQueueRequired === true || githubPR.mergeQueueRequired === true
+            })
+          : null
+      if (!(await confirmMerge(confirm, { stackConfirmation, unpushedCount, reviewRef }))) {
+        return
       }
       setMerging(true)
       setActionError(null)
@@ -147,8 +150,10 @@ export function useHostedReviewActions({
       review.headSha,
       review.mergeQueueRequired,
       review.number,
+      reviewRef,
       setActionError,
-      setMerging
+      setMerging,
+      unpushedCount
     ]
   )
 
@@ -157,6 +162,10 @@ export function useHostedReviewActions({
       return
     }
     const enabled = autoMergeAction.kind === 'enable'
+    const confirmLabel = autoMergeAction.label
+    if (enabled && !(await confirmMerge(confirm, { unpushedCount, reviewRef, confirmLabel }))) {
+      return
+    }
     setMerging(true)
     setActionError(null)
     try {
@@ -177,6 +186,7 @@ export function useHostedReviewActions({
       await onRefreshReview().catch(() => {})
     }
   }, [
+    confirm,
     githubPR?.prRepo,
     isGitLab,
     autoMergeAction,
@@ -184,8 +194,10 @@ export function useHostedReviewActions({
     onRefreshReview,
     repo,
     review.number,
+    reviewRef,
     setActionError,
-    setMerging
+    setMerging,
+    unpushedCount
   ])
 
   const handleReviewStateChange = useCallback(
@@ -194,7 +206,6 @@ export function useHostedReviewActions({
         return
       }
       const isClosing = nextState === 'closed'
-      const reviewRef = `${shortLabel} ${isGitLab ? '!' : '#'}${review.number}`
       const copy = getHostedReviewStateChangeCopy(isClosing, reviewRef, reviewLabel)
       const confirmed = await confirm({
         title: copy.title,
@@ -271,6 +282,7 @@ export function useHostedReviewActions({
       review.gitlabProject,
       review.number,
       reviewLabel,
+      reviewRef,
       setActionError,
       setStateUpdating,
       shortLabel,
