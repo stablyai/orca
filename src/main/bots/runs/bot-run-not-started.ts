@@ -5,7 +5,7 @@ import type { AgentJournalAutomationRunNotStartedItem } from '../../../shared/ag
 import type { BotRunChat } from '../../automations/bot-automation-launch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appendOrcaChatCard } from '../../runtime/orca-chat-card'
-import { botChatTakingMail } from '../../runtime/rpc/methods/bots-chat-reach'
+import { botChatTakingMail } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 import { requireStructuredHost, type botChatSessions } from '../chats/bot-chat-session'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 

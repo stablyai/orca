@@ -1,5 +1,5 @@
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { openBotHome, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { useAppStore } from '@/store/index'

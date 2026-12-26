@@ -136,6 +136,28 @@ it('does not share attribution between worktrees with different ignore settings'
   })
 })
 
+it('keeps concurrent blame reads at the same HEAD separate when worktrees map authors differently', async () => {
+  const other = join(root, 'other')
+  await git(repo, ['worktree', 'add', '--detach', '-q', other, 'HEAD'])
+  await writeFile(
+    join(other, '.mailmap'),
+    'Casey <casey@example.invalid> <fixture@example.invalid>\n'
+  )
+
+  const [original, mapped] = await Promise.all([
+    getBlame(repo, 'code.js'),
+    getBlame(other, 'code.js')
+  ])
+  expect(original).toMatchObject({
+    kind: 'ready',
+    commits: [{ author: 'Formatter Two', authorEmail: 'fixture@example.invalid' }]
+  })
+  expect(mapped).toMatchObject({
+    kind: 'ready',
+    commits: [{ author: 'Casey', authorEmail: 'casey@example.invalid' }]
+  })
+})
+
 it('reuses blame by commit, still ignoring revisions, where the host cannot see the config (WSL)', async () => {
   vi.spyOn(stampedGitConfig, 'readStampedGitConfig').mockResolvedValue(null)
   await writeFile(join(repo, 'ignore-revisions'), `${firstFormat}\n${secondFormat}\n`)

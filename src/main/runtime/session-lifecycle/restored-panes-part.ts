@@ -99,7 +99,7 @@ export class RestoredPanesPart implements RestoredPanes {
     return storedPaneBindingForTab(
       pane,
       (worktreeId, tabId) => sessions.sessionHostIdsOfTab(worktreeId, tabId),
-      (hostId) => host.store?.getWorkspaceSession?.(hostId),
+      (hostId) => host.store?.getWorkspaceSession(hostId),
       (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId)
     )
   }

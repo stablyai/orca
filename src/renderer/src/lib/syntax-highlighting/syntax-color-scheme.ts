@@ -1,4 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type SyntaxColorScheme = 'light' | 'dark'
 
@@ -59,12 +60,10 @@ export function subscribeDocumentColorScheme(listener: () => void): () => void {
   }
 }
 
-const noopSubscribe = (): (() => void) => () => {}
-
 export function useSyntaxColorScheme(): SyntaxColorScheme {
   const pinned = useContext(SyntaxColorSchemeContext)
   const documentScheme = useSyncExternalStore<SyntaxColorScheme>(
-    pinned !== null ? noopSubscribe : subscribeDocumentColorScheme,
+    pinned !== null ? subscribeToNothing : subscribeDocumentColorScheme,
     pinned !== null ? () => pinned : readDocumentColorScheme,
     () => pinned ?? 'light'
   )
