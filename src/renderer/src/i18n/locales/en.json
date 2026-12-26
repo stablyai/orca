@@ -25892,6 +25892,7 @@
           "uncommittedFiles_one": "{{count}} uncommitted file",
           "uncommittedFiles_other": "{{count}} uncommitted files",
           "couldntCheck": "Couldn't check for changes",
+          "wslNotRunning": "{{distro}} isn't running, so its Git state wasn't checked.",
           "wslStopped": "Can't check its Git state while its WSL distro is unavailable."
         },
         "group": {
@@ -26600,6 +26601,7 @@
           "unpushedCommits": "Unpushed commits",
           "ignoredFiles": "Ignored files",
           "gitUnknown": "Couldn't read Git status",
+          "wslStopped": "WSL distro isn't running",
           "archiveUnavailable": "Archive not available",
           "archiveScript": "Has an archive script",
           "removing": "Already being removed",

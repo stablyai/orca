@@ -30,7 +30,7 @@ import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
 import {
   findClaudeAccount,
-  getSelectedClaudeAccountIdForTarget,
+  findSelectedClaudeAccount,
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
 import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
@@ -128,8 +128,8 @@ export class ClaudeProfileRouter {
   }
 
   selectedProfile(): ClaudeProfileDescriptor | null {
-    const id = getSelectedClaudeAccountIdForTarget(this.args.getSettings(), { runtime: 'host' })
-    return id ? this.describe(id) : null
+    const account = findSelectedClaudeAccount(this.args.getSettings(), { runtime: 'host' })
+    return account ? this.describe(account.id) : null
   }
 
   private routedProfile(): ClaudeProfileDescriptor | null {

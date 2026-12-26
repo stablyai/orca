@@ -25706,6 +25706,7 @@
           "uncommittedFiles_other": "{{count}} commit edilmemiş dosya",
           "couldntCheck": "Değişiklikler kontrol edilemedi",
           "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın.",
+          "wslNotRunning": "{{distro}} çalışmadığı için Git durumu kontrol edilmedi.",
           "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez."
         },
         "group": {
@@ -26401,6 +26402,7 @@
           "unpushedCommits": "Push edilmemiş commit'ler",
           "ignoredFiles": "Yok sayılan dosyalar",
           "gitUnknown": "Git durumu okunamadı",
+          "wslStopped": "WSL dağıtımı çalışmıyor",
           "archiveUnavailable": "Arşivleme kullanılamıyor",
           "archiveScript": "Arşivleme betiği var",
           "removing": "Kaldırma işlemi zaten sürüyor",
