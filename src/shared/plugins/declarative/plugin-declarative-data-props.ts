@@ -146,7 +146,10 @@ function parseTreeItems(raw: unknown[]): PluginDeclarativeTreeItem[] | string {
       level.out.push(item)
       if (children) {
         item.children = []
-        pending.push({ raw: children, out: item.children, depth: level.depth + 1 })
+        // An empty array is a loaded, childless item, not one more level.
+        if (children.length > 0) {
+          pending.push({ raw: children, out: item.children, depth: level.depth + 1 })
+        }
       }
     }
   }
