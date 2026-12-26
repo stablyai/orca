@@ -134,12 +134,11 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       if (result.prompt === 'unconfirmed') {
         return 'unconfirmed'
       }
-      if (
-        result.stage !== 'moved' ||
-        result.keptOldAccount ||
-        result.reason ||
-        result.prompt === 'refused'
-      ) {
+      // A later pick can be the reason, but this terminal's work was already interrupted.
+      if (result.stage === 'stopped' || result.prompt === 'refused') {
+        return 'failed'
+      }
+      if (result.stage !== 'moved' || result.keptOldAccount || result.reason) {
         return paneFailure(result.reason)
       }
       return undefined
