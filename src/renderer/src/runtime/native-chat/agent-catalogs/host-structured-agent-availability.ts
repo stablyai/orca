@@ -1,5 +1,6 @@
 import {
   AGENT_SESSION_AVAILABILITY_METHOD,
+  agentSessionAvailabilityVersionsPending,
   decodeAgentSessionAvailabilityFrame,
   type AgentSessionAgentAvailability
 } from '../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
@@ -52,8 +53,15 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
   }
   // Only this open's stream, while its entry is current, may publish or be lost.
   const live = (): boolean => resources.get(key) === resource && resource.close === close
-  const settle = (byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>): void => {
-    settled()
+  const settle = (
+    byAgent: ReadonlyMap<string, AgentSessionAgentAvailability>,
+    versionsPending: boolean
+  ): void => {
+    // An early snapshot shows the installed agents, but callers waiting for the version-checked
+    // answer keep waiting for the settled one.
+    if (!versionsPending) {
+      settled()
+    }
     resource.model = { state: 'received', byAgent }
     listeners.notify()
   }
@@ -75,7 +83,7 @@ function open(key: string, resource: Resource, target: RuntimeClientTarget): voi
       onEvent: (frame) => {
         const byAgent = live() ? decodeAgentSessionAvailabilityFrame(frame) : null
         if (byAgent) {
-          settle(byAgent)
+          settle(byAgent, agentSessionAvailabilityVersionsPending(frame))
         }
       },
       onError: lose,
