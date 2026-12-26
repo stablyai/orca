@@ -7529,7 +7529,7 @@
           "connectHost": "SSH ホストに接続してください"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca のコピーに置き換える（バックアップを保持）"
+          "replaceWithOrca": "このバージョンの Orca のコピーに置き換える（バックアップを保持）"
         },
         "host": {
           "local": "このマシン",
@@ -14676,8 +14676,8 @@
           }
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "クリーンアップを停止しますか？",
-          "description": "VM は実行されたままになり、料金が発生する可能性があります。後でクリーンアップを再試行できます。",
+          "title": "{{name}} のクリーンアップを停止しますか？",
+          "description": "VM は実行されたままになり、料金が発生する可能性があります。後で再試行できます。",
           "cancel": "クリーンアップを続ける",
           "stopping": "停止中…",
           "confirm": "クリーンアップを停止"
@@ -15159,7 +15159,10 @@
           "title": "削除したホストを復元しますか？",
           "description": "削除した ~/.ssh/config のホストを、設定とすべてのホスト選択メニューに戻します。",
           "none": "~/.ssh/config から削除したホストはありません。",
-          "confirm": "復元"
+          "confirm": "復元",
+          "showHosts": "ホストを表示",
+          "titleCount_one": "削除した {{count}} 件のホストを復元しますか？",
+          "titleCount_other": "削除した {{count}} 件のホストを復元しますか？"
         },
         "SshTargetList": {
           "addedInOrca": "Orca で追加",
