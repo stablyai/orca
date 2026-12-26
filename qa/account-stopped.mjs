@@ -1,0 +1,56 @@
+// #83378: choosing an account for a WSL distro must not start a stopped distro. Stand-in claude, made-up accounts, no sign-in. The choice is made with the call the account menu makes
+import { createHash } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import * as q from './lib.mjs'
+import { app } from './repoint.mjs'
+import { openIt } from './drafts.mjs'
+import { hostButton, ready } from './bridge-drop.mjs'
+import { bash, home } from './account-switch.mjs'
+const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, tag = 'accst', w = 'accst1', LOG = '/opt/qa-agent/claude-stand-in.jsonl.turns.log'
+const ids = { A: 'qa-acct-a', B: 'qa-acct-b' }, cx = { A: 'qa-codex-a', B: 'qa-codex-b' }, cxHome = (id) => `/home/u/.local/share/orca/codex-accounts/${id}/home`, DIR = '/home/u/.local/share/orca/claude-profiles'
+const wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`, up = () => q.running().split(',').includes('qarun'), sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
+const appLog = () => readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}`)).sort().map((f) => readFileSync(join(q.out, f), 'utf8')).join('\n')
+const errors = () => appLog().split('\n').filter((l) => /cannot stat|\.tmp\b|Could not update the Claude account|codex-wsl-auth-drain/.test(l)).map((l) => l.slice(0, 300))
+const file = () => bash('u', `cd ${DIR} && ls -A | grep selected-wsl; for f in selected-wsl-*; do case $f in *.tmp) ;; *) echo "holds:$(cat $f)";; esac; done`).replaceAll('\n', ' ; ')
+const holds = () => { const f = file(); return f.includes(`holds:${home(ids.A)}`) ? 'A' : f.includes(`holds:${home(ids.B)}`) ? 'B' : `? ${f}` }
+function plant() {
+  const db = new DatabaseSync(q.stateFiles(tag).find((f) => /profile-state\.db$/.test(f))), v = JSON.parse(db.prepare("select payload from profile_state_documents where domain='settings'").get().payload)
+  v.claudeManagedAccounts = Object.entries(ids).map(([k, id]) => ({ id, email: `${k.toLowerCase()}@example.invalid`, managedAuthPath: home(id), managedAuthRuntime: 'wsl', wslDistro: 'qarun', wslLinuxAuthPath: home(id), authMethod: 'subscription-oauth', organizationUuid: `qa-org-${k.toLowerCase()}`, createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }))
+  v.codexManagedAccounts = Object.entries(cx).map(([k, id]) => ({ id, email: `codex-${k.toLowerCase()}@example.invalid`, managedHomePath: `\\\\wsl.localhost\\qarun${cxHome(id).replaceAll('/', '\\')}`, managedHomeRuntime: 'wsl', wslDistro: 'qarun', wslLinuxHomePath: cxHome(id), createdAt: 1, updatedAt: 1, lastAuthenticatedAt: 1 }))
+  const text = JSON.stringify(v), rev = Number(db.prepare("select value from profile_state_meta where key='revision'").get().value) + 1
+  db.exec('begin'); db.prepare("update profile_state_meta set value=? where key='revision'").run(String(rev)); db.prepare("update profile_state_documents set payload=?,revision=?,content_hash=?,updated_at=? where domain='settings'").run(text, rev, sha(text), Date.now()); db.exec('commit; pragma wal_checkpoint(truncate)'); db.close()
+}
+const pick = async (kind, k) => { const t = Date.now(), r = await js(`const r=await window.api[A.kind].select({accountId:A.id,runtime:'wsl',wslDistro:'qarun'}).then(r=>['ok',r?.activeAccountIdsByRuntime],e=>['ERR',e.message]);return r`, { kind, id: (kind === 'claudeAccounts' ? ids : cx)[k] }).catch(String); log(`select ${kind} ${k} ${JSON.stringify(r)?.slice(0, 250)} in ${Date.now() - t} ms`) }
+// stopped for 45 s in a row before anything is chosen, so a later start belongs to the choice
+const stay = async (ms = 45000) => { for (let i = 0; i < 4; i++) { q.wsl('--terminate', 'qarun'); let since = Date.now(); for (const t = Date.now(); Date.now() - t < 150000; await sleep(500)) { if (up()) since = Date.now(); if (Date.now() - since > ms) return true } log(`the distro came back by itself, try ${i + 1}`) } return false }
+const watch = async (ms) => { for (const t = Date.now(); Date.now() - t < ms; await sleep(500)) if (up()) return Date.now() - t; return null }
+const lines = () => bash('u', `cat ${LOG} 2>/dev/null`).split('\n').filter(Boolean)
+const connect = async () => { if (await ready(3)) return true; log('host button ' + JSON.stringify(await hostButton())?.slice(0, 400)); const ok = await ready(120); await q.leaveSettings(); return ok }
+const stoppedCase = async (n, kind, picks) => {
+  if (!await stay()) { log(`RESULT case ${n}: SETUP, the distro does not stay stopped`); await q.shot(`case-${n}-setup`); return false }
+  const t = Date.now(); let on = null; for (const k of picks) { await pick(kind, k); const s = await watch(3000); if (on === null && s !== null) on = [k, Date.now() - t] }
+  const later = await watch(60000); log(`RESULT case ${n}: ${kind} ${picks.join(', ')} chosen while stopped (45 s before it): ${on === null && later === null ? 'the distro is still stopped after 60 s' : `THE DISTRO STARTED, ${on ? `after choice ${on[0]}, ${on[1]} ms after the first one` : `${later} ms after the last choice`}`}`); await q.shot(`case-${n}-stopped`); return true
+}
+const until = async (k, ms) => { const t = Date.now(); let h; do { h = holds(); if (h === k) return { holds: h, ms: Date.now() - t }; await sleep(1500) } while (Date.now() - t < ms); return { holds: h, ms: `not in ${ms}` } }
+export async function run() {
+  try {
+    app(); q.hold('qarun'); q.buildAgent(); const out = join(q.bin, 'claude-linux')
+    log('build ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', '--target=bun-linux-x64', join(import.meta.dirname, 'stand-in-claude.cjs'), '--outfile', out], 240000).slice(-200))
+    log('install ' + bash('root', `mkdir -p /opt/qa-agent && cp '${wp(out)}' /opt/qa-agent/claude && chmod 755 /opt/qa-agent/claude && chown -R u /opt/qa-agent && ln -sf /opt/qa-agent/claude /usr/local/bin/claude; ls -l /usr/local/bin`)); log(q.guest('qarun', 'guest-811.sh', w, 'unusedst', '', ''))
+    for (const [k, id] of Object.entries(ids)) { const l = k.toLowerCase(); log(`account ${k} ` + bash('u', `mkdir -p ${home(id)} ${cxHome(cx[k])} && printf '%s' '{"oauthAccount":{"emailAddress":"${l}@example.invalid","accountUuid":"qa-${l}","organizationUuid":"qa-org-${l}"}}' > ${home(id)}/.claude.json; echo ${cx[k]} > ${cxHome(cx[k])}/.orca-managed-home; ls -A ${home(id)} ${cxHome(cx[k])}`)) }
+    await step('start app', () => q.startApp(tag, OFF)); await step('settings', q.basics); await step('add host', () => q.addHost('qarun'), 300)
+    await step('add project on the host', () => js(`const r=await g().addRepoPath(A.p,'git',{runtimeEnvironmentId:'wsl:qarun'});await zz(4000);return r&&[r.path,r.executionHostId]`, { p: `/home/u/${w}/cw` })); await sleep(3000); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); plant(); q.hold('qarun')
+    await step('start with the accounts', () => q.startApp(tag, OFF)); await sleep(12000); log('accounts known to the app ' + JSON.stringify(await js(`return [g().settings.claudeManagedAccounts?.map(a=>[a.id,a.wslDistro]),g().settings.codexManagedAccounts?.map(a=>[a.id,a.wslDistro])]`)))
+    if (!await connect()) throw new Error('SETUP: host not connected'); const made = await step('open it', () => openIt(`/home/u/${w}/cw`)); if (!made?.id) throw new Error('SETUP: the project is not listed')
+    let at = 0; const chat = async (t) => { at = lines().length; for (let i = 0; i < 4; i++) { const r = await step('new chat', () => q.newChat(t), 500); if (!/NOCARD|NOCHAT/.test(JSON.stringify(r))) break; await q.shot(`no-card-${i}`); await q.esc(); await sleep(4000) } await sleep(8000); const l = lines().slice(at); return Object.keys(ids).filter((k) => l.some((x) => x.includes(home(ids[k])))).join('+') || `none ${l.join(' / ').slice(0, 300)}` }
+    await pick('claudeAccounts', 'A'); log('file after choosing A ' + JSON.stringify(await until('A', 60000)) + ' ' + file()); const c0 = await chat('turn-1 first'); log(`RESULT setup: the chat runs on account ${c0}`); await q.shot('setup'); if (c0 !== 'A') throw new Error('SETUP: the chat does not run on account A')
+    if (await stoppedCase(1, 'claudeAccounts', ['B', 'A', 'B'])) { const ok = await connect(); const f = await until('B', 90000); log(`RESULT case 1, after Start: host ready ${ok}, file ${JSON.stringify(f)} ${file()}`); await openIt(`/home/u/${w}/cw`); log(`RESULT case 1, a new chat runs on account ${await chat('turn-1 second')} (B expected)`); await q.shot('case-1-chat') }
+    if (await stoppedCase(2, 'claudeAccounts', ['A'])) { q.hold('qarun'); const t = Date.now(), seen = []; let last = null; while (Date.now() - t < 240000) { const h = holds(); if (h !== last) { seen.push([h, Date.now() - t]); last = h } if (h === 'A' && Date.now() - t > 62000) break; await sleep(1500) } log(`RESULT case 2, distro started outside Orca: file over time ${JSON.stringify(seen)} (A expected), ${file()}`) }
+    { const ok = await connect(); q.hold('qarun'); await sleep(8000); const n0 = errors().length; for (let i = 0; i < 10; i++) { await pick('claudeAccounts', i % 2 ? 'A' : 'B'); await sleep(3000) } await sleep(10000); log(`RESULT case 3, ten choices 3 s apart, host ready ${ok}: file ${file()} (A expected), new error lines ${JSON.stringify(errors().slice(n0))}`)
+      const n1 = errors().length; await js(`await Promise.all([A.b,A.a,A.b,A.a,A.b].map((id,i)=>zz(i*150).then(()=>window.api.claudeAccounts.select({accountId:id,runtime:'wsl',wslDistro:'qarun'}))));return 1`, { a: ids.A, b: ids.B }).catch((e) => log(String(e))); await sleep(15000); log(`RESULT case 3 extra, five choices 150 ms apart: file ${file()} (B expected), new error lines ${JSON.stringify(errors().slice(n1))}`) }
+    await pick('codexAccounts', 'A'); await sleep(5000); await stoppedCase(4, 'codexAccounts', ['B', 'A', 'B'])
+  } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { log('RESULT all error lines ' + JSON.stringify(errors()).slice(0, 3000)); try { await q.killApp() } catch {} process.exit(0) }
+}

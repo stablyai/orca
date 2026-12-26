@@ -7,8 +7,8 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, wp = (p) => `/mnt/${p[0].toLowerCase()}${p.slice(2).replaceAll('\\', '/')}`, LOG = '/opt/qa-agent/claude-stand-in.jsonl.turns.log'
-const bash = (user, s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', user, '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 60000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
-const home = (id) => `/home/u/.local/share/orca/claude-profiles/${id}/home`, ids = { A: 'qa-acct-a', B: 'qa-acct-b' }, sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
+export const bash = (user, s) => { const r = spawnSync('wsl.exe', ['-d', 'qarun', '-u', user, '--', 'bash', '-s'], { input: s + '\n', encoding: 'utf8', timeout: 60000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
+export const home = (id) => `/home/u/.local/share/orca/claude-profiles/${id}/home`, ids = { A: 'qa-acct-a', B: 'qa-acct-b' }, sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 const up = () => q.running().split(',').includes('qarun')
 function plant(tag) {
   const db = new DatabaseSync(q.stateFiles(tag).find((f) => /profile-state\.db$/.test(f))), row = db.prepare("select * from profile_state_documents where domain='settings'").get(), v = JSON.parse(row.payload)
