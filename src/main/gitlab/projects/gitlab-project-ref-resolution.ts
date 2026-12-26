@@ -12,6 +12,7 @@ import {
   getGlabHostWebLocation,
   getGlabPartialHosts,
   isGlabHostKnownUnauthenticated,
+  knownHostsExecutionKey,
   parseGlabAuthStatusHosts,
   rememberGlabHostUnauthenticated,
   rememberGlabHostWebLocations,
@@ -160,8 +161,11 @@ async function resolveProjectRefForRemote(
         ? getGlabHostsForSshHost(remoteCandidate.host, connectionId, localGitOptions)
         : []
     if (remoteCandidate && mappedHosts.length > 0) {
-      const { project, settled } = await resolveSshProject(remoteCandidate, mappedHosts, (host) =>
-        glabProjectExecOptions(repoPath, { host }, connectionId, localGitOptions)
+      const { project, settled } = await resolveSshProject(
+        remoteCandidate,
+        mappedHosts,
+        knownHostsExecutionKey(connectionId, localGitOptions),
+        (host) => glabProjectExecOptions(repoPath, { host }, connectionId, localGitOptions)
       )
       if (project && settled) {
         publish(project)

@@ -10,6 +10,7 @@ import {
   parseGlabHostWebLocations,
   type GlabHostWebLocation
 } from './glab-auth-status-parsing'
+import { clearSshProjectResolutions } from './ssh-project-resolution-cache'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
 export type LocalGitExecOptions = {
@@ -37,7 +38,7 @@ const hostWebLocationsByExecutionContext = new BoundedMap<
 })
 const unauthenticatedHostExpiries = new Map<string, number>()
 
-function knownHostsExecutionKey(
+export function knownHostsExecutionKey(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): string {
@@ -54,6 +55,7 @@ export function _resetKnownHostsCache(): void {
   knownHostsFailureBackoff.clear()
   hostWebLocationsByExecutionContext.clear()
   unauthenticatedHostExpiries.clear()
+  clearSshProjectResolutions()
 }
 
 function trimKnownHostsCache(): void {
@@ -121,7 +123,7 @@ export function getGlabHostWebLocation(
     ?.get(normalizeGitLabHost(host))
 }
 
-/** API hosts whose glab `ssh_host` serves remotes on this SSH host. */
+/** API hosts whose glab `ssh_host` serves remotes on this SSH host, except gitlab.com: glab ignores it as GITLAB_HOST. */
 export function getGlabHostsForSshHost(
   sshHost: string,
   connectionId?: string | null,
@@ -131,6 +133,7 @@ export function getGlabHostsForSshHost(
   return [...(hostWebLocationsByExecutionContext.get(key) ?? [])]
     .filter(([, location]) => location.sshHost === normalizeGitLabHost(sshHost))
     .map(([host]) => host)
+    .filter((host) => !DEFAULT_GITLAB_HOSTS.some((defaultHost) => defaultHost === host))
 }
 
 export function rememberGlabHostWebLocations(

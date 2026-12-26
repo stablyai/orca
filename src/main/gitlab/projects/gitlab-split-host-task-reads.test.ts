@@ -17,7 +17,8 @@ import {
 } from '../merge-requests/mr-reviewers-and-approvals'
 import { retryJob } from '../pipelines/pipeline-job-mutations'
 import { getWorkItemDetails } from '../work-items/work-item-details'
-import { _resetKnownHostsCache } from './gitlab-known-host-probe'
+import { _resetKnownHostsCache, getGlabKnownHosts } from './gitlab-known-host-probe'
+import { getProjectRef } from './gitlab-project-ref-resolution'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: vi.fn()
@@ -47,6 +48,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   await rm(repoPath, { recursive: true, force: true })
 })
 
@@ -76,7 +78,9 @@ function mockGlab(fixture: GlabFixture): void {
           .join('\n')
       )
     }
-    const target = options?.env?.GITLAB_HOST ?? 'cwd'
+    // glab ignores gitlab.com as an override and infers the host from the checkout's remote.
+    const pinnedHost = options?.env?.GITLAB_HOST
+    const target = !pinnedHost || pinnedHost === 'gitlab.com' ? 'cwd' : pinnedHost
     const endpoint = args.find((arg) => arg.startsWith('projects/')) ?? args.at(-1) ?? ''
     const method = args.includes('-X') ? `${args[args.indexOf('-X') + 1]} ` : ''
     const projectPath = endpoint.match(/^projects\/([^/?:]+)$/)?.[1]
@@ -91,7 +95,8 @@ function mockGlab(fixture: GlabFixture): void {
     }
     if (projectPath) {
       const path = decodeURIComponent(projectPath)
-      if (!fixture.projects[target]?.includes(path)) {
+      const servingHost = target === 'cwd' ? apiHost : target
+      if (!fixture.projects[servingHost]?.includes(path)) {
         throw new Error('glab: 404 Project Not Found (HTTP 404)')
       }
       return reply(
@@ -114,7 +119,10 @@ function mockGlab(fixture: GlabFixture): void {
 
 it.each([
   ['glab ssh_host config', { [apiHost]: sshHost, [otherApiHost]: '' }],
-  ['GITLAB_SSH_HOST applied to every host', { [apiHost]: sshHost, [otherApiHost]: sshHost }]
+  [
+    'GITLAB_SSH_HOST applied to every host',
+    { 'gitlab.com': sshHost, [apiHost]: sshHost, [otherApiHost]: sshHost }
+  ]
 ])('lists and opens tasks from the verified API host (%s)', async (_, sshHosts) => {
   addRemote('origin', remote('demo/sample'))
   mockGlab({ sshHosts, projects: { [apiHost]: ['demo/sample'] } })
@@ -221,7 +229,21 @@ it('confirms a mapped API host with a port once', async () => {
   ])
 })
 
-it('keeps the single verified host while another mapped host is unreachable, without caching it', async () => {
+it('confirms a WSL project once, although its repo has no git config signature', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({ sshHosts: { [apiHost]: sshHost }, projects: { [apiHost]: ['demo/sample'] } })
+  const knownHosts = await getGlabKnownHosts(null, { wslDistro: 'Ubuntu' })
+  const resolve = () => getProjectRef(repoPath, knownHosts, null, { wslDistro: 'Ubuntu' })
+
+  const refs = [await resolve(), await resolve(), await resolve()]
+
+  const projectRef = { host: apiHost, path: 'demo/sample' }
+  expect(refs).toEqual([projectRef, projectRef, projectRef])
+  expect(calls).toEqual([`project @${apiHost}`])
+})
+
+it('keeps the single verified host while another mapped host is unreachable, and checks again after 15 seconds', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
   addRemote('origin', remote('demo/sample'))
   const fixture: GlabFixture = {
     sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
@@ -234,6 +256,7 @@ it('keeps the single verified host while another mapped host is unreachable, wit
 
   fixture.unreachableHosts = []
   fixture.projects[otherApiHost] = ['demo/sample']
+  vi.setSystemTime(Date.now() + 15_000)
   expect((await listIssues(repoPath)).error?.type).toBe('not_found')
 })
 

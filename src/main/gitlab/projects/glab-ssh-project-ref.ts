@@ -5,15 +5,50 @@ import {
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { runCoalescedProbe } from '../../git/remotes/coalesced-probe'
+import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
+import { KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS } from './gitlab-known-host-probe'
 import { encodedProject } from './project-path-encoding'
 import { parseGitLabProjectRefCandidate, type ProjectRef } from './project-ref-parser'
+import {
+  sshProjectResolutions,
+  sshProjectsInFlight,
+  type SshProjectResolution
+} from './ssh-project-resolution-cache'
 
-/** Accept a mapped API host only when it alone confirms the project; unsettled answers must not be cached. */
+/** Shares one confirmation across every checkout of a project in the same execution context. */
 export async function resolveSshProject(
   candidate: ProjectRef,
   mappedHosts: readonly string[],
+  executionKey: string,
   execOptionsForHost: (host: string) => GlabExecOptions
-): Promise<{ project: ProjectRef | null; settled: boolean }> {
+): Promise<SshProjectResolution> {
+  const key = [
+    executionKey,
+    candidate.host,
+    candidate.path.toLowerCase(),
+    mappedHosts.join(',')
+  ].join('\0')
+  const cached = sshProjectResolutions.get(key)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.result
+  }
+  return runCoalescedProbe(sshProjectsInFlight, key, async (ownsKey) => {
+    const result = await confirmSshProject(candidate, mappedHosts, execOptionsForHost)
+    if (ownsKey()) {
+      const ttlMs = result.settled ? NEGATIVE_ENTRY_TTL_MS : KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS
+      sshProjectResolutions.set(key, { result, expiresAt: Date.now() + ttlMs })
+    }
+    return result
+  })
+}
+
+/** Accept a mapped API host only when it alone confirms the project. */
+async function confirmSshProject(
+  candidate: ProjectRef,
+  mappedHosts: readonly string[],
+  execOptionsForHost: (host: string) => GlabExecOptions
+): Promise<SshProjectResolution> {
   // GITLAB_SSH_HOST and CI_SERVER_SHELL_SSH_HOST map every host, so only the project read tells them apart.
   const probes = await Promise.allSettled(
     mappedHosts.map((host) => probeSshProject(host, candidate, execOptionsForHost(host)))
@@ -40,7 +75,6 @@ async function probeSshProject(
   await acquire()
   let stdout: string
   try {
-    // The host is pinned through GITLAB_HOST, because glab rejects a port in --hostname.
     ;({ stdout } = await glabExecFileAsync(
       ['api', `projects/${encodedProject(candidate.path)}`],
       execOptions
