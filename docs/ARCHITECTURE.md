@@ -103,7 +103,9 @@ To let a part use another one:
 
 1. Add it to the `Deps` type in the part's contract. Name one that is built later as `Late<Part, 'member'>`, with only the members you call.
 2. Pass it where the part is built, in the `<stage>-parts.ts` file: the part itself, or `later.<part>`.
-3. If no earlier part has called back into it before, add it to [`late.ts`](../src/main/runtime/parts/late.ts) and to `later` in `runtime-parts.ts`.
+3. If no earlier part has called back into it before, take it off the `NeverLate` list in [`late.ts`](../src/main/runtime/parts/late.ts) and add it to `later` in `runtime-parts.ts`.
+
+A part has no way to the whole runtime except `host.service`, kept for code that still takes the whole runtime; do not add uses. To look up something kept per runtime, pass `host.key`.
 
 To add a part, write its two files, build it in the `<stage>-parts.ts` file where its dependencies exist, add it to `runtime-part-list.ts`, and add its `_API` list to `runtime-api.ts`.
 
