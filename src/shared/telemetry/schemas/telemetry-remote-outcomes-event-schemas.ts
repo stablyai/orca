@@ -81,7 +81,6 @@ export type RemoteServerUpdateSource = (typeof SOURCES)[number]
 export type RemoteServerUpdateReason = (typeof UPDATE_REASONS)[number]
 export type RemoteUploadFailureCategory = (typeof UPLOAD_FAILS)[number]
 export type RemoteOutcomeHostCounterKey = (typeof HOST_KEYS)[number]
-export type RemoteOutcomeStagedReplyCounterKey = (typeof STAGED_REPLY_KEYS)[number]
 export type RemoteOutcomeRendererCounterKey = (typeof RENDERER_KEYS)[number]
 export const REMOTE_OUTCOME_COUNTER_KEYS = [
   ...HOST_KEYS,
