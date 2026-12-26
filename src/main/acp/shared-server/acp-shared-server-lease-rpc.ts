@@ -17,7 +17,7 @@ import {
   type SetSessionModelRequest,
   type SetSessionModelResponse
 } from '../generated/acp-protocol.generated'
-import type { AcpPromptRequest } from '../protocol/acp-prompt-request'
+import type { AcpPromptRequest, AcpPromptRequestObserver } from '../protocol/acp-prompt-request'
 import type { AcpSessionCallOptions } from '../protocol/acp-session-call'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 import { AcpConnectionClosedError } from '../transport/acp-errors'
@@ -104,28 +104,31 @@ export function sendLeasePrompt(
   prompt: PromptRequest['prompt'],
   meta: AcpMeta,
   received?: (response: PromptResponse) => void,
-  rejected?: (error: unknown) => void
+  rejected?: (error: unknown) => void,
+  busyObserver?: AcpPromptRequestObserver
 ): Promise<PromptResponse> {
   const params: PromptRequest = { sessionId, prompt, ...withAcpMeta(meta) }
-  return prompts.run((release) =>
-    invoke(
-      'session/prompt',
-      params,
-      PromptResponseSchema,
-      (res) => {
-        release()
-        received?.(res)
-      },
-      null,
-      {
-        rejected: (err) => {
-          if (!prompts.willRetry(err)) {
-            release()
-            rejected?.(err)
+  return prompts.run(
+    (release) =>
+      invoke(
+        'session/prompt',
+        params,
+        PromptResponseSchema,
+        (res) => {
+          release()
+          received?.(res)
+        },
+        null,
+        {
+          rejected: (err) => {
+            if (!prompts.willRetry(err)) {
+              release()
+              rejected?.(err)
+            }
           }
         }
-      }
-    )
+      ),
+    busyObserver
   )
 }
 

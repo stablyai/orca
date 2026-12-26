@@ -3,7 +3,7 @@ import type {
   RemoveWorktreeResult,
   ForceDeleteWorktreeBranchResult
 } from '../../../../shared/worktree/create-types'
-import { parseWorktreeId } from '../paths/worktree-logic'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   getRepoExecutionHostId,
@@ -11,35 +11,35 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
-import { rememberForgottenWorktreePaths } from './forgotten-worktree-paths'
+import { rememberForgottenWorktreePaths } from '../../../workspaces/removal/forgotten-worktree-paths'
 
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { getLocalPtyProvider } from '../../pty/provider/registry'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
-import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import { FOLDER_WORKSPACE_MESSAGE } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
-import { cleanupUnusedWorktreePushTargetRemote } from '../worktree-remote'
-import { notifyWorktreesChanged } from '../worktree-change-notifications'
+import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
+import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { forceDeleteLocalBranch } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
-import { getWorktreeRemovalInFlightKey } from './worktree-removal-coordinator'
-import { getFolderWorkspaceRootId } from '../folder-workspace-model'
+import type { RemoveWorktreeArgs } from '../../../workspaces/removal/execution/worktree-removal-request'
+import { getWorktreeRemovalInFlightKey } from '../../../workspaces/removal/execution/worktree-removal-coordinator'
+import { getFolderWorkspaceRootId } from '../../../workspaces/catalog/folder-workspace-model'
 import {
   removeWorktreeMetadataAndTransientState,
   resolveWorktreeRemovalOwnerHostId
-} from './worktree-removal-ownership'
-import { resolveRepoForExecutionHost } from '../repo-host-ownership'
+} from '../../../workspaces/removal/execution/worktree-removal-ownership'
+import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import {
   getPreservedBranchCleanupTarget,
   preservedBranchCleanupByScope
-} from './preserved-branch-cleanup'
+} from '../../../workspaces/removal/execution/preserved-branch-cleanup'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
   assertWslMoveProjectWritable,
@@ -222,9 +222,10 @@ export function registerWorktreeForgetHandlers(
       await cleanupUnusedWorktreePushTargetRemote(
         repo.path,
         args.worktreeId,
-        cleanupTarget.pushTarget,
+        cleanupTarget,
         store,
-        localWorktreeGitOptions
+        localWorktreeGitOptions,
+        cleanupTarget.hostId
       )
 
       preservedBranchCleanupByScope.delete(

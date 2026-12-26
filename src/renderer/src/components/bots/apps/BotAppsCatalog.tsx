@@ -9,10 +9,10 @@ import { useBotTelegram } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
 import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
-import { localConnectorStartupError } from '../bot-connector-status'
-import { type BotConnector, useBotConnectorState } from '../bot-connectors'
-import { botToolErrorMessage } from '../bot-tools-client'
-import { useBotTools } from '../bot-tool-checks'
+import { localConnectorStartupError } from '../connectors/bot-connector-status'
+import { type BotConnector, useBotConnectorState } from '../connectors/bot-connectors'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
+import { useBotTools } from '../tools/bot-tool-checks'
 import {
   addComposioTool,
   connectComposioApp,
@@ -41,9 +41,9 @@ import { BotAppsChips, type BotAppsView } from './BotAppsChips'
 import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
 import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
-import { botMcpAppUrlTag } from '../../../../../shared/bots/bot-mcp-apps'
+import { botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 /** Where Add leads when it isn't Orca's own connector setup, which opens in its own dialog. */
 export type BotAppsStep =

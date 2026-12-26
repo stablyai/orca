@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { resolveMuseSessionsDir } from '../../shared/agent-hook-listener/providers/muse/muse-session-log'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const YEAR_DIR = /^\d{4}$/
 const MONTH_OR_DAY_DIR = /^\d{2}$/
@@ -16,10 +17,6 @@ export type MuseSessionLogRef = {
   isSubagent: boolean
 }
 
-function isMissingPathError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 async function listSubdirectories(
   dirPath: string,
   pattern?: RegExp,
@@ -32,7 +29,7 @@ async function listSubdirectories(
       .map((entry) => entry.name)
   } catch (error) {
     // Missing roots mean no data; other unreadable roots must surface scan errors.
-    if (options.reportUnreadable && !isMissingPathError(error)) {
+    if (options.reportUnreadable && !isFileMissing(error)) {
       throw error
     }
     return []

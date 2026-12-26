@@ -5,7 +5,7 @@ import type { StructuredAgentSessionDeadGenerationInput } from './structured-age
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import { structuredAgentSessionLiveFence } from '../observations/structured-agent-session-work-policy'
 
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionWorkEvidence } from '../observations/structured-agent-session-work-evidence'
 // Settle ended generations atomically at the current fence. Death/replacement proof interrupts;
 // absent proof marks unverifiable, revisable by later proof. Failed settlement holds no live work.

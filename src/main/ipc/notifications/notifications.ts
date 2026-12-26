@@ -1,4 +1,4 @@
-import { Notification, ipcMain, powerMonitor } from 'electron'
+import { BaseWindow, Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
@@ -189,8 +189,8 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
         import('./notification-permission-probe'),
         import('./native-notification-delivery'),
         import('../../external-conversations/external-conversation-links'),
-        import('../../../shared/bots/bot-lookup-index'),
-        import('../../../shared/bots/bot-group'),
+        import('../../../shared/bots/core/bot-lookup-index'),
+        import('../../../shared/bots/groups/bot-group'),
         import('../../../shared/agent-session/view/chat-pane-address'),
         import('../../../shared/workspace/identity/person-workspace-key')
       ]).then(
@@ -210,6 +210,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             readNotificationSettings: () => store.getSettings().notifications,
             findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
             isWindowVisible: isMainWindowVisible,
+            isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
             setTrayAttention,
             isNotificationSupported: () => Notification.isSupported(),
             dispatchMobileNotification: runtime

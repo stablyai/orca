@@ -1,3 +1,4 @@
+import type { ClaudeAccountOverrideNotice } from '../startup/claude-account-override-notice'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
 import type { ClaudeTaskInvocations } from '../../background-tasks/claude-task-invocations'
@@ -47,6 +48,8 @@ export type ClaudeJournalTranslatorDeps = {
   steerAwaitingEcho?: () => boolean
   /** The Full access refusal warning this chat is due and has not had yet, else null. */
   fullAccessRefusalNotice?: () => ClaudeFullAccessRefusalNotice | null
+  /** The account notice this start owes, handed over once. */
+  takeAccountOverrideNotice?: () => ClaudeAccountOverrideNotice | null
   /** Live sessions only: an imported transcript has no agent to read an app's document from. */
   mcpApps?: ClaudeMcpAppCapture
 }
@@ -67,7 +70,11 @@ export type ClaudeJournalTranslator = {
   commandInterruptRequested: (turnId: string) => void
   readonly turnCycle: Pick<
     ClaudeOpenTurn,
-    'openedInLiveProviderCycle' | 'ownsLiveProviderCycle' | 'confirmProviderCycle' | 'identity'
+    | 'openedInLiveProviderCycle'
+    | 'ownsLiveProviderCycle'
+    | 'confirmProviderCycle'
+    | 'identity'
+    | 'userItemId'
   >
   readonly openTurnHasInputWork: boolean
   flush: () => void

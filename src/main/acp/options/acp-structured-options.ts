@@ -1,6 +1,7 @@
 import { acpEffortOption, acpSelectByCategory } from './acp-select-choices'
 import { AcpSessionModes } from './acp-session-modes'
 import * as menu from './acp-model-menu'
+import { AcpSessionModelListing } from './acp-session-model-listing'
 export type { AcpOptionWrite } from './acp-model-menu'
 import { acpInitializeForkSupport } from '../capabilities/acp-fork-support'
 import { acpSessionSlashCommand, isAcpWithheldCommand } from './acp-session-slash-command'
@@ -10,9 +11,7 @@ import type { AgentSessionOptionsResult } from '../../../shared/agent-session/op
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import {
   unpickedSessionConfiguredChoice,
-  withLiveCatalogListing,
-  type AgentModelCatalogConfiguredChoice,
-  type AgentModelCatalogLiveListing
+  type AgentModelCatalogConfiguredChoice
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 
 import type {
@@ -101,7 +100,7 @@ export class AcpStructuredOptions {
     this.models = response.models ?? null
     this.sessionModes.adopt(response.modes)
     this.resolvesConfig = origin === 'new'
-    this.needsModelPin = this.resolvesConfig && this.dialect.pinInitialModel === true
+    this.needsModelPin = this.dialect.pinInitialModel === true
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
@@ -127,13 +126,16 @@ export class AcpStructuredOptions {
     }
   }
 
+  private needsModelWrite = (): boolean =>
+    this.needsModelPin || this.dialect.requiresModelWrite === true
+
   matchesNativeRestoredOption(key: 'model' | 'effort', value: string): boolean {
     if (
       !value ||
       this.resolvesConfig ||
       this.picked.has(key) ||
       this.unobservedCurrent.has(key) ||
-      (key === 'model' && this.dialect.requiresModelWrite)
+      (key === 'model' && this.needsModelWrite())
     ) {
       return false
     }
@@ -153,10 +155,9 @@ export class AcpStructuredOptions {
   }
 
   adoptSatisfiedWrite(key: string, value: string, write: menu.AcpOptionWrite): boolean {
-    const needsModelWrite = this.needsModelPin || this.dialect.requiresModelWrite
     if (
       key === 'interactionMode' ||
-      (key === 'model' && needsModelWrite && this.appliedInput.get(key) !== value) ||
+      (key === 'model' && this.needsModelWrite() && this.appliedInput.get(key) !== value) ||
       write.method !== 'config' ||
       this.writing > 0 ||
       this.unsettled.size > 0 ||
@@ -281,6 +282,9 @@ export class AcpStructuredOptions {
   write = (key: string, value: string): menu.AcpOptionWrite | null =>
     menu.resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
 
+  groupedSelection = (model: string, effort?: string) =>
+    menu.acpGroupedSelection(this.dialect, this.configOptions, this.models, model, effort)
+
   /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
   needsInteractionMode(value: string): boolean {
     const write = this.write('interactionMode', value)
@@ -305,9 +309,7 @@ export class AcpStructuredOptions {
     })
   }
 
-  startListing(): AgentModelCatalogLiveListing {
-    return withLiveCatalogListing(this.read(), this.configuredDefault()).catalogListing
-  }
+  readonly modelListing = new AcpSessionModelListing(this)
 
   reported(): Readonly<Record<string, string>> {
     const { current } = this.read()

@@ -1,3 +1,4 @@
+import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -33,6 +34,8 @@ export async function attachOrcadRuntimeServices(args: {
   attachAccounts: () => void
 }): Promise<OrcadRelay> {
   const { runtime, store, userDataPath, registerCleanup } = args
+  // Open existing assignments before attaching the status store can restart a limited worker.
+  await loadStoredBotGroups(runtime)
   // Agent detection answers RPC before release reclaim, and must count Orca's copies then too.
   const { provideManagedAgentDetection } =
     await import('../../runtime/rpc/methods/host-management/managed-copy-detection')
@@ -43,9 +46,6 @@ export async function attachOrcadRuntimeServices(args: {
   const { firstWorkRenameDeps } =
     await import('../../agent-hooks/first-work/first-work-rename-runtime')
   registerCleanup(installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime)))
-  const { installAgentTurnWorktreeActivity } =
-    await import('../../agent-hooks/runtime/agent-turn-worktree-activity')
-  registerCleanup(installAgentTurnWorktreeActivity())
 
   args.attachAccounts()
   // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).
@@ -71,9 +71,19 @@ export async function attachOrcadRuntimeServices(args: {
     isPackaged: getAppEnvironment().isPackaged(),
     getSettings: () => store.getSettings()
   })
-  // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
+  // Agents here set Google up through a paired desktop's browser or this host's engine; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
-  registerCleanup(installGoogleSetupHostWatch(runtime))
+  const { runtimeBrowserEngineWorktreeIdForTab } =
+    await import('../../runtime/browser/installation/runtime-browser-commands-factory')
+  const { onRuntimeBrowserEngineTabsChanged } =
+    await import('../../runtime/browser/installation/runtime-browser-engine-tab-events')
+  registerCleanup(
+    installGoogleSetupHostWatch(runtime, {
+      getWorktreeIdForTab: runtimeBrowserEngineWorktreeIdForTab,
+      onTabsChanged: onRuntimeBrowserEngineTabsChanged,
+      engineDownloadsDir: () => getAppEnvironment().getPath('downloads')
+    })
+  )
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
@@ -115,16 +125,19 @@ export async function repairOrcadDuplicatePtyPanes(
   const { repairDuplicatePtyPanesOnStart } =
     await import('../../runtime/terminal/identity/moved-pane-owner-rekey')
   // Wait behind earlier writes and persist repair before reconciliation/RPC admission.
-  await repairDuplicatePtyPanesOnStart(store, runtime)
+  await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime)
 }
 
 /** First RPC clients must see a fully published graph. */
-export async function publishOrcadRuntimeGraph(runtime: OrcaRuntimeService): Promise<void> {
+export async function publishOrcadRuntimeGraph(
+  runtime: OrcaRuntimeService,
+  options?: { permanentHeadless?: boolean }
+): Promise<void> {
   const { publishHeadlessRuntimeGraph } =
     await import('../../runtime/session-graph/headless-runtime-graph')
-  publishHeadlessRuntimeGraph(runtime)
+  publishHeadlessRuntimeGraph(runtime, options)
   // Only the runtime can identify running shells and install deferred migrated history.
-  void runtime.installPendingOrcadMigrationShellHistory().catch((error: unknown) => {
+  void runtime.orcadMigration.installPendingShellHistory().catch((error: unknown) => {
     console.error('[orcad-migration] installing pending shell history failed:', error)
   })
 }
@@ -142,6 +155,19 @@ export async function maintainOrcadOrchestrationDbAtQuit(
   const { maintainOrchestrationDbAtQuit } =
     await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
   await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+}
+
+export function sweepOrcadWorktreeTrash(store: Store, signal: AbortSignal): void {
+  void import('../../workspaces/removal/worktree-trash')
+    .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
+      sweepStaleWorktreeTrash(
+        await collectWorktreeTrashSweepRoots(store.getRepos(), store.getSettings(), { signal }),
+        { signal }
+      )
+    )
+    .catch((error) => {
+      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
+    })
 }
 
 export function registerOrcadRuntimeShutdownSteps(
