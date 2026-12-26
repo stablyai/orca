@@ -57,8 +57,13 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       wsl_hosts_moved_projects: z.enum(['keep', 'bring-back']).optional(),
       /** Stage 2 auto-move for this run; a percent rollout says whether it reaches this install. */
       wsl_move_auto_move: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
-      /** The bridge offline for this run; a percent rollout says whether it reaches this install. */
-      wsl_bridge_offline: z.enum(['off', 'on', 'rollout_in', 'rollout_out']).optional(),
+      /**
+       * The bridge offline for this run; a percent rollout says whether it reaches this install.
+       * `phone_hold`: it does, but a phone holds automatic moves, so the bridge stays online.
+       */
+      wsl_bridge_offline: z
+        .enum(['off', 'on', 'rollout_in', 'rollout_out', 'phone_hold'])
+        .optional(),
       /**
        * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`, and
        * from builds that send `bridge_projects_unknown_drive`, drives mapped to one).

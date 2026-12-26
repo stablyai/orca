@@ -1,18 +1,21 @@
 import { join } from 'node:path'
 import { configuredAdditionalCodexHomePaths } from '../../../ai-vault/discovery/ai-vault-scan-roots'
+import { codexArchivedDirForSessionsDir } from '../../../ai-vault/scanners/codex/session-scanner-codex-paths'
 import {
   directoryTranscriptImport,
   resumeInvocationAfterMarker,
   type StructuredAgentCliConversations,
-  type StructuredAgentSessionHistory
+  type StructuredAgentSessionHistory,
+  type StructuredAgentTranscriptImport
 } from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import {
   getOrcaManagedCodexHomePath,
   getSystemCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
+import { isArchivedCodexRolloutName } from '../resume/codex-rollout-layout'
 import { findCodexThreadRollout } from '../rollouts/codex-store-rollout'
 
-const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
+const CODEX_DIRECTORIES: Parameters<typeof directoryTranscriptImport>[0] = {
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
   accountHomeCandidates: ({ settings, selectedAccountHomePath }) => [
     selectedAccountHomePath,
@@ -23,7 +26,23 @@ const CODEX_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   ],
   findTranscript: ({ providerSessionId, store, launchEnv, strictErrors }) =>
     findCodexThreadRollout(store, providerSessionId, { launchEnv, strictErrors })
+}
+
+const LIVE_TRANSCRIPT_IMPORT = directoryTranscriptImport(CODEX_DIRECTORIES)
+const ARCHIVED_TRANSCRIPT_IMPORT = directoryTranscriptImport({
+  ...CODEX_DIRECTORIES,
+  admitsRelativePath: isArchivedCodexRolloutName
 })
+
+const CODEX_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
+  ...LIVE_TRANSCRIPT_IMPORT,
+  admitTranscriptPath: async ({ store, transcriptPath }) =>
+    (await LIVE_TRANSCRIPT_IMPORT.admitTranscriptPath({ store, transcriptPath })) ??
+    ARCHIVED_TRANSCRIPT_IMPORT.admitTranscriptPath({
+      store: codexArchivedDirForSessionsDir(store),
+      transcriptPath
+    })
+}
 
 const CODEX_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: ['codex'],

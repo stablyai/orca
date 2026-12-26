@@ -402,7 +402,20 @@
       "certificateChallengeChanged": "인증서 요청이 변경되었습니다. 페이지를 다시 시도하고 새 경고를 확인하세요.",
       "certificateProceedFailed": "Orca가 이 인증서 요청을 승인하지 못했습니다. ‘다시 시도’를 눌러 페이지를 다시 열고 승인을 다시 시도하세요.",
       "certificateChallengeUnavailable": "이 인증서 요청은 더 이상 사용할 수 없습니다. 페이지를 다시 시도해 새로 요청하세요.",
-      "thisAddress": "이 주소"
+      "thisAddress": "이 주소",
+      "cantReachHost": "{{value0}}에 연결할 수 없습니다",
+      "cantLoadPage": "이 페이지를 불러올 수 없습니다",
+      "blockedTitle": "{{host}}이(가) 차단되었습니다",
+      "blockedDescription": "확장 프로그램이 이 페이지를 차단했습니다. 열려면 확장 프로그램에서 이 사이트를 허용한 다음 다시 시도하세요.",
+      "notRunningTitle": "{{host}}에서 아직 실행 중인 것이 없습니다",
+      "notRunningDescription": "이 주소의 개발 서버를 시작하세요.",
+      "refusedTitle": "{{host}}에서 연결을 거부했습니다",
+      "refusedDescription": "사이트가 중단되었거나 주소가 잘못되었을 수 있습니다.",
+      "dnsTitle": "{{host}}을(를) 찾을 수 없습니다",
+      "dnsDescription": "주소에 오타가 없는지 확인하세요.",
+      "offlineTitle": "오프라인 상태입니다",
+      "timeoutTitle": "{{host}}의 응답이 너무 오래 걸립니다",
+      "resetTitle": "{{host}} 연결이 중단되었습니다"
     },
     "pagePrompt": {
       "downloadStarted": "호스트의 {{path}}에 다운로드하는 중",
@@ -3123,7 +3136,11 @@
     },
     "filePreviewShare": {
       "preparing": "공유할 파일 준비 중…",
-      "retry": "공유 다시 시도"
+      "retry": "공유 다시 시도",
+      "savingVideo": "동영상 저장 중…",
+      "saveVideoFailed": "동영상을 저장할 수 없습니다",
+      "videoTooLarge": "256MB보다 큰 동영상은 휴대폰에 저장할 수 없습니다",
+      "videoHostOutdated": "동영상을 저장하려면 이 워크스페이스가 실행되는 곳의 Orca를 업데이트하세요"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 편집기"
@@ -3207,7 +3224,9 @@
     },
     "filePreviewActions": {
       "openInSession": "세션에서 열기",
-      "saveFirst": "먼저 변경 사항을 저장하세요"
+      "saveFirst": "먼저 변경 사항을 저장하세요",
+      "saveVideo": "동영상 저장",
+      "videoSaved": "동영상을 저장했습니다"
     },
     "markdownFileLink": {
       "openFailed": "{{path}}을(를) 열 수 없습니다",
@@ -4378,6 +4397,7 @@
       "interactiveAgentNotSignedIn": "이 채팅을 실행하는 컴퓨터에서 `{{loginCommand}}` 명령을 실행하고 `{{slashCommand}}`을 사용해 {{agent}}에 로그인하세요.",
       "launchFolderMissing": "이 채팅이 실행되던 폴더가 더 이상 존재하지 않습니다. 이 채팅을 계속하려면 폴더를 복원하세요.",
       "launchPreparationFailed": "Orca가 이 채팅을 실행하는 컴퓨터에서 {{agent}} 시작을 준비하지 못했습니다.",
+      "wslDriveWorkspaceOffline": "이 워크스페이스는 {{distro}} 안에 있으며, Orca는 더 이상 Windows에서 이를 열지 않습니다. 컴퓨터의 Orca에서 제거하거나(파일은 {{distro}}에 남습니다) WSL 터미널에서 여세요.",
       "managedAccountEnvOverride": "이 Claude 실행은 자체 Anthropic 로그인 변수를 설정합니다. 관리되는 Claude 계정을 사용하려면 해당 변수를 제거하세요.",
       "managedAccountUnsupported": "WSL에 Claude 계정이 추가되어 있는 동안에는 Claude 채팅에 Windows Claude 계정이 필요합니다.",
       "modelUnavailable": "{{agent}}이(가) {{detail}}을(를) 사용하지 못했습니다. 다른 모델을 선택하고 다시 보내세요.",
@@ -4485,6 +4505,7 @@
     },
     "header": {
       "backToWorktrees": "워크트리로 돌아가기",
+      "backToChat": "채팅으로 돌아가기",
       "moreActions": "세션 작업 더 보기",
       "reconnectToDesktop": "데스크톱에 다시 연결",
       "showSidebar": "사이드바 표시",
@@ -6171,6 +6192,7 @@
       "items": "항목",
       "moreFields_one": "필드 +{{count}}개",
       "moreFields_other": "필드 +{{count}}개",
+      "noField": "{{field}} 없음",
       "noItems": "프로젝트 항목이 없습니다.",
       "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}}개 더",
@@ -6897,6 +6919,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. 컴퓨터에서 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. {{distro}}에서 WSL 1을 사용한다면 먼저 컴퓨터에서 변환하세요: {{command}}",
+      "wslBridgeOfflineDrive": "{{distro}}을(를) 통해 연 Windows 드라이브 프로젝트는 오프라인입니다. 컴퓨터에서 Windows 드라이브 경로로 열거나 Orca에서 제거하세요.",
       "allAutomations": "모든 자동화",
       "schedule": "일정",
       "agent": "에이전트",
@@ -7092,8 +7116,6 @@
         "unsupported": "선택한 자동화 호스트가 이 프로젝트를 지원하지 않습니다."
       },
       "wslDistroStopped": "WSL 배포판 {{distro}}이(가) 중지되어 있어 이 예약 실행에서 시작하지 않았습니다. 배포판을 시작하거나 지금 실행을 사용하세요. 실행 중인 동안에는 이후 실행이 진행됩니다.",
-      "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. {{distro}} 호스트로 옮기거나 Orca에서 제거하세요.",
-      "wslBridgeOfflineDrive": "{{distro}}을(를) 통해 연 Windows 드라이브 프로젝트는 오프라인입니다. Windows 드라이브 경로에서 열거나 Orca에서 제거하세요.",
       "botsOff": "설정에서 봇이 꺼져 있어 Orca가 이 실행을 건너뛰었습니다.",
       "botsOffByTeam": "팀에서 봇을 꺼 두어 Orca가 이 실행을 건너뛰었습니다.",
       "botMissing": "이 자동화를 실행하는 봇이 더 이상 존재하지 않습니다.",
@@ -8959,6 +8981,7 @@
         "links": "링크",
         "activity": "활동",
         "showEarlier": "이전 활동 보기",
+        "earlierFailed": "이전 활동을 표시하지 못했습니다.",
         "showLess": "접기",
         "showMore": "더 보기",
         "placeOf": "{{total}}개 중 {{index}}번째",

@@ -38,7 +38,8 @@ import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../../terminal/lifecycle/pty-registry-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
-import type { mainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
+import type { MainTerminalSurfacesHost } from '../../terminal/surface/main-terminal-surfaces-host'
 import type { MobileTerminalSurfaces } from '../../terminal/view/mobile-terminal-surfaces'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
@@ -136,7 +137,8 @@ export type SessionTabLists = {
   /** Main's rows of the workspaces it owns, after a window graph or a client's view report. */
   refreshMainOwnedRows(only?: Iterable<string>): void
   mainRowsEpoch(previous: string | undefined): string
-  mainSurfaces(): ReturnType<typeof mainTerminalSurfaces>
+  /** What main's panes and rows are built from; read once, as their publisher is made. */
+  mainSurfacesHost(): MainTerminalSurfacesHost
   hydrateHeadlessMobileSessionTabsFromWorkspaceSession: HeadlessTabHydration['hydrate']
   touchMobileSessionSnapshotsForPty(
     ptyId: string,
@@ -213,6 +215,7 @@ export type SessionTabLists = {
 }
 
 export type SessionTabListsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords

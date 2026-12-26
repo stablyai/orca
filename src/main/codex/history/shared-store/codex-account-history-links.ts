@@ -47,6 +47,7 @@ import {
   holdsRolloutTwins,
   isRolloutTwinKeptFromStore
 } from '../rollouts/codex-rollout-compressed-twin'
+import { ensureDirectory } from '../../../filesystem/ensure-directory'
 
 function recordSharedPass(
   args: CodexAccountHistoryShareArgs,
@@ -104,6 +105,10 @@ export async function shareCodexAccountHistory(
     // Linking the store into itself would park its history in a pending folder.
     return 'private'
   }
+  if (!(await lstatIfPresent(args.accountHome))) {
+    // The account was removed while this pass was queued: linking would create its home again.
+    return 'private'
+  }
   if (
     await isCodexAccountHistoryCleanlyLinked({
       accountHome: args.accountHome,
@@ -129,9 +134,7 @@ export async function shareCodexAccountHistory(
   const accountLocks = join(args.accountHome, WRITER_LOCKS)
   const storeLocks = join(args.storeHome, WRITER_LOCKS)
   await Promise.all(
-    [WRITER_LOCKS, ...STORE_DIRECTORIES].map((name) =>
-      mkdir(join(args.storeHome, name), { recursive: true })
-    )
+    [WRITER_LOCKS, ...STORE_DIRECTORIES].map((name) => ensureDirectory(join(args.storeHome, name)))
   )
   if (args.platform === 'win32') {
     const refusal = await junctionRefusal(args.accountHome, storeLocks)

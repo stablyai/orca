@@ -130,6 +130,8 @@ export type RuntimePtyController = {
     launcherColorQueryReplies?: { foreground?: string; background?: string }
     /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
     launcherViewAttributes?: TerminalViewAttributes
+    /** The launcher's paired device id, whose current theme the PTY's owner answers with. */
+    launcherColorKey?: string
     agentSessionEnsure?: {
       claim: AgentSessionExecutionClaim
       surface: AgentSessionSurfaceBinding
@@ -218,7 +220,7 @@ export type RuntimePtyController = {
       targetOwnerOnly?: boolean
     }
   ): Promise<PtyProcessInfo[]>
-  /** Local inventory from the provider that owns local PTYs, after startup; `inProcessOwner` marks this process's own provider. */
+  /** Local inventory from the provider that owns local PTYs, after startup; `inProcessOwner` marks an answer that cannot rule out terminals in a daemon. */
   listLocalProcessesForExitProof?(): Promise<{
     processes: PtyProcessInfo[]
     inProcessOwner: boolean

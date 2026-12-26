@@ -290,12 +290,13 @@ describe('sliced session-tabs frame collection', () => {
       },
       (event) => {
         const parsed = toStreamEvent(event)
+        const title = firstTabTitle(parsed.tabs)
         if (
           parsed.type === 'updated' &&
           typeof parsed.worktree === 'string' &&
-          typeof parsed.tabs?.[0]?.title === 'string'
+          typeof title === 'string'
         ) {
-          receivedUpdates.set(parsed.worktree, parsed.tabs[0].title)
+          receivedUpdates.set(parsed.worktree, title)
         }
       }
     )

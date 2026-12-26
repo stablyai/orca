@@ -100,6 +100,14 @@ describe.skipIf(process.platform === 'win32')('shared link excludes', () => {
     expect(readFileSync(excludePath).equals(latin1)).toBe(true)
   })
 
+  it('drops its rules after an editor saved the file with CRLF', async () => {
+    const worktree = addWorktreeWithLink('crlf', 'node_modules')
+    await excludeSharedDirectoryLinks(primary, worktree, ['node_modules'])
+    writeFileSync(excludePath, readFileSync(excludePath, 'utf8').replaceAll('\n', '\r\n'))
+    await removeWorktree(primary, worktree, true)
+    expect(readFileSync(excludePath, 'utf8')).toBe('# mine\r\nlocal-notes.txt\r\n')
+  })
+
   it('never swallows user lines written into a damaged block', async () => {
     const damaged = '# >>> Orca shared directory links >>>\n/old\nuser-rule\n'
     writeFileSync(excludePath, damaged)

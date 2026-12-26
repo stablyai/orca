@@ -13,7 +13,6 @@ import type { AgentWorkers } from '../../orchestration/workers/agent-workers-con
 import type { Late } from '../../parts/late'
 import type { SleptLeafHandles } from '../../session-graph/slept-leaf-handles'
 import type { StructuredChatHost } from '../../session-tabs/chat/structured-chat-host-contract'
-import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 import type { TerminalSurfaceIdentity } from '../../workspaces/persisted-surfaces/terminal-surface-identity'
@@ -43,6 +42,7 @@ import type {
 import type { TerminalListHostScope } from '../query/terminal-list-host-scope'
 import type { TerminalQueries } from '../query/terminal-queries-contract'
 import type { TerminalIntentionalStops } from '../stop/terminal-intentional-stops'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { PaneStartFacts } from '../surface/pane-start-facts'
 import type { PtyPane, PtyPaneOf, PtyPaneSource } from '../surface/pty-pane-query'
 import type { RemotePaneHandleResolution } from '../surface/remote-pane-handles'
@@ -82,7 +82,8 @@ export type TerminalRecords = {
   readonly terminalHandles: TerminalHandles
   readonly providerTerminalHandles: ProviderTerminalHandles
   readonly leaves: ReadonlyMap<string, RuntimeLeafRecord>
-  readonly tabs: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>
+  /** The tabs the window last published, not the tab lists clients see. */
+  readonly windowTabs: ReadonlyMap<string, Readonly<RuntimeSyncedTab>>
   readonly graphSequence: number
   readonly terminalCwds: TerminalCwdTracker
   readonly terminalSurfaceIdentity: TerminalSurfaceIdentity
@@ -142,8 +143,6 @@ export type TerminalRecords = {
   getLiveTerminalPaneKey(handle: string, context?: TerminalIdentityReadContext): string | null
   getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
   getTerminalTopologyRevision(worktreeId: string): number
-  /** A pane main owns is no proof its terminal runs: its record decides. */
-  mainDecidesLiveness(worktreeId: string): boolean
   /** An inventory's connection verdict; main's panes that bind the terminal re-compose. */
   setPtyConnected(pty: RuntimePtyWorktreeRecord, connected: boolean): void
   /** Moves agent status keyed by a re-homed terminal's exported pane key to the pane it is in. */
@@ -194,6 +193,7 @@ export type TerminalRecords = {
 }
 
 export type TerminalRecordsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -210,7 +210,6 @@ export type TerminalRecordsDeps = {
   input: Late<TerminalInput, 'handlePtyId'>
   mail: Late<AgentMail, 'deliverPendingMessagesForPty'>
   layout: Late<WorkspaceLayouts, 'markPaneLiveTitlesDirty'>
-  tabs: Late<SessionTabLists, 'mainSurfaces'>
   queries: Late<TerminalQueries, 'resolveTerminalPane'>
   chatHost: Late<StructuredChatHost, 'ensureStructuredAgentSessionHost'>
   resume: Late<AgentResume, 'sleepingMailRecord' | 'sleptAgents'>
@@ -222,8 +221,6 @@ export type TerminalRecordsDeps = {
 export const TERMINAL_RECORDS_API = [
   'continueSavedPaneLineCursors',
   'createPreAllocatedTerminalHandle',
-  'createTerminalIdentityRawInputs',
-  'createTerminalIdentityReadContext',
   'getLivePtyIdForPaneKey',
   'getLiveTerminalPaneKey',
   'getSpawnHostTerminalUsage',
@@ -233,10 +230,8 @@ export const TERMINAL_RECORDS_API = [
   'getTerminalPtyIdForHandle',
   'getTerminalWorktreeIdForHandle',
   'getTerminalWorktreeIdForPaneKey',
-  'handles',
   'hasLiveTerminalForPaneKey',
   'intentionalPtyStops',
-  'isOwnerPtyId',
   'isTerminalLaunchStarting',
   'noteTerminalSpawnCommand',
   'noteTerminalSpawnCommit',
@@ -244,7 +239,6 @@ export const TERMINAL_RECORDS_API = [
   'preAllocateHandleForPty',
   'ptyOfStatusPane',
   'ptyRecordOf',
-  'ptysVisibleTo',
   'registerPreAllocatedHandleForPty',
   'resolveLeafForHandle',
   'resolveLiveLeafForHandle',

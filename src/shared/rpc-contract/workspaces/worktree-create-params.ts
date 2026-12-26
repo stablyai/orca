@@ -171,6 +171,11 @@ export const WorktreeCreate = lazyZodSchema(() =>
         .unknown()
         .transform((value) => (isTuiAgent(value) ? value : undefined))
         .optional(),
+      // The agent the client starts after the create; only checked before it, so the host still opens the first terminal.
+      agentStartedLater: z
+        .unknown()
+        .transform((value) => (isTuiAgent(value) ? value : undefined))
+        .optional(),
       // Reuse the mutation key after connection migration so retries cannot create duplicate worktrees.
       clientMutationId: z.string().min(1).max(128).optional(),
       // Replay-only retries join/replay clientMutationId and refuse if absent so expired keys never duplicate.

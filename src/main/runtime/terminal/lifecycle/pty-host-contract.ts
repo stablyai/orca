@@ -7,6 +7,7 @@ import type { AgentWorkers } from '../../orchestration/workers/agent-workers-con
 import type { Late } from '../../parts/late'
 import type { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { SessionPtyOwnership } from '../../session-lifecycle/projection/session-pty-ownership'
+import type { ClosingPtyFence } from '../../session-tabs/terminal-retirement/closing-pty-fence'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { SidebarInputs } from '../../sidebar-inputs/sidebar-inputs-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
@@ -20,6 +21,7 @@ import type { TerminalQueries } from '../query/terminal-queries-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { ProjectTerminalSpawnAdmission } from '../stop/project-terminal-spawn-admission'
 import type { WorktreeTerminalLeases } from '../stop/worktree-terminal-leases'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { DaemonLaunchNotes } from './daemon-launch-note'
 import type { EndpointReattachWait } from './endpoint-reattach-wait'
 import type { MainDaemonAttachments } from './main-daemon-attachments'
@@ -41,6 +43,7 @@ export type PtyHost = {
   readonly ptyController: RuntimePtyController | null
   readonly ptyLiveness: PtyLiveness
   readonly ptyRegistrationClaims: PtyRegistrationClaims
+  readonly closingPtys: ClosingPtyFence
   readonly mainDaemonAttachments: MainDaemonAttachments
   readonly expiredSshPaneLeases: ExpiredSshPaneLeases
   readonly ptyExitListeners: PtyExitListeners
@@ -84,6 +87,7 @@ export type PtyHost = {
 }
 
 export type PtyHostDeps = {
+  mainSurfaces: MainSurfaces
   host: RuntimeHost
   orchestration: RuntimeOrchestration
   records: TerminalRecords
@@ -101,7 +105,7 @@ export type PtyHostDeps = {
   startupPrompts: Late<StartupPrompts, 'watchLaunchComposer'>
   workers: Late<AgentWorkers, 'recheckHookAgentPresenceForPty' | 'workerExitProof'>
   sidebar: Late<SidebarInputs, 'sidebarFacts'>
-  pruning: Late<PtyPruning, 'pruneDisconnectedPtyRecords'>
+  pruning: Late<PtyPruning, 'pruneDisconnectedPtyRecords' | 'resetStateLeftByExitedProcess'>
   registry: Late<
     PtyRegistry,
     'recordPtyWorktree' | 'refreshFloatingWorkspacePtyLiveness' | 'refreshRecordsWithInventory'

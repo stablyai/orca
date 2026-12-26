@@ -7,6 +7,7 @@ const MAIN_REPUBLISH = { includeAgentSenders: false, republishedByMain: true } a
 
 export type MainSurfacesHostDeps = Pick<
   SessionTabListsDeps,
+  | 'mainSurfaces'
   | 'window'
   | 'host'
   | 'records'

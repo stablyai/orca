@@ -6,7 +6,7 @@ import { isValidTerminalTabId } from '../../../../shared/workspace-layout/termin
 import {
   routesFreshSpawnsToLocalProvider,
   beginPtySpawnForWorktree
-} from '../host-env/fresh-spawn-routing'
+} from '../../../pty/host-env/fresh-spawn-routing'
 import { makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import { assemblePtySpawnLaunchOptions } from '../spawn/spawn-options-assembly'
 import { seedPtySpawnSize } from '../spawn/spawn-size-seed'

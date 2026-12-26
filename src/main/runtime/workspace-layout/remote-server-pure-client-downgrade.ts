@@ -1,16 +1,8 @@
 // Deferred downgrade coordination and stale-transition guards for pure-client paired servers.
 
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { RemoteServerDesktopOverlayStore } from './remote-server-desktop-overlay-store'
-import type {
-  LastSeenProjectionResult,
-  RemoteServerLastSeenStore
-} from './remote-server-last-seen-store'
+import type { RemoteServerLastSeenStore } from './remote-server-last-seen-store'
 import { hasRemoteClientCapability, statusIdentityOf } from './remote-server-layout-ownership-port'
 import {
   snapshotMapFromRemoteCache,
@@ -116,26 +108,6 @@ export class DeferredDowngradeCoordinator {
     this.afterLoad.length = 0
     this.deferredCommits.clear()
   }
-}
-
-export function handBackOnDowngrade(options: {
-  environmentId: string
-  handBack: LastSeenProjectionResult | null
-  hasSaved: boolean
-  onHandBackToStore?: (hostId: ExecutionHostId, session: WorkspaceSessionState) => void
-}): boolean {
-  const { environmentId, handBack, hasSaved, onHandBackToStore } = options
-  if (handBack?.incomplete) {
-    console.warn(
-      `[pure-client-partitions] skipping downgrade handback for ${environmentId}: last-seen projection is incomplete`
-    )
-    return false
-  }
-  if (handBack && onHandBackToStore) {
-    onHandBackToStore(toRuntimeExecutionHostId(environmentId), handBack.session)
-    return true
-  }
-  return !hasSaved
 }
 
 export function disposePartitionStores(

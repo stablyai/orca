@@ -1,7 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { exitingPtyIdsOf } from '../../adoption/unshown-live-terminal-placement'
-import { buildControllerTerminalIdentities } from '../orca-runtime-build-controller-terminal-identities'
+import { buildControllerTerminalIdentities } from '../build-controller-terminal-identities'
 import type { PtyControllerListings } from '../pty-controller-listings'
 import type { PtyHost, PtyHostDeps } from '../pty-host-contract'
 import type { PtyControllerInventory } from '../runtime-pty-controller-contract'
@@ -45,7 +45,7 @@ export class PtyInventoryReader {
     for (const session of sessions) {
       filing.file(session)
     }
-    new AbsentPtySettlement(this.deps.records, this.ptyHost, census).settleAll()
+    new AbsentPtySettlement(this.deps, this.ptyHost, census).settleAll()
     // Why: runs after the hasPty rescue so a still-addressable pane keeps its receipt.
     this.deps.orchestration.retireAuthorityAbsentFromInventory({
       queriedHostIds: census.queriedHostIds,

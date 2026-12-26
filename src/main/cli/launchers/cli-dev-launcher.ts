@@ -84,12 +84,14 @@ exec ${quotePosixShellDoubleQuotedApostrophe(execPathValue)} --orca-internal-chi
     const bunModeLine = runtime === 'bun-compiled' ? '\nexport BUN_BE_BUN=1' : ''
     // Prevent BUN_BE_BUN interpreter mode from autoloading cwd bunfig.toml preloads or .env files.
     const bunSecurityFlags = runtime === 'bun-compiled' ? ' --config=/dev/null --no-env-file' : ''
+    const cacheDir = quotePosixShellDoubleQuotedApostrophe(nodeCompileCacheDir ?? '')
     // The CLI clears a cache marked internal, so an operator's own cache must stay unmarked.
+    // Node would recreate a deleted folder with the user's umask, which the server then refuses.
     const compileCacheLines =
       runtime === 'node' && nodeCompileCacheDir
         ? `
-if [ -z "\${NODE_COMPILE_CACHE:-}" ]; then
-  export NODE_COMPILE_CACHE=${quotePosixShellDoubleQuotedApostrophe(nodeCompileCacheDir)}
+if [ -z "\${NODE_COMPILE_CACHE:-}" ] && [ -d ${cacheDir} ]; then
+  export NODE_COMPILE_CACHE=${cacheDir}
   export ${INTERNAL_COMPILE_CACHE_SENTINEL}=1
 fi`
         : ''

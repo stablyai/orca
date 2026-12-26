@@ -66,10 +66,18 @@ export function registerSessionHandlers(
   const isFenced = (hostId?: string | null): boolean =>
     isSessionPartitionFenced(store, runtime, hostId)
 
-  const noteSaved = (hostId: string | null | undefined, windowKey: string): void => {
+  const noteSaved = (
+    hostId: string | null | undefined,
+    windowKey: string,
+    save: WorkspaceSessionPatch
+  ): void => {
     const environmentId = runtimeEnvIdOf(hostId)
     if (environmentId) {
-      runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(environmentId, windowKey)
+      void runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(
+        environmentId,
+        windowKey,
+        save.openFilesByWorktree !== undefined
+      )
     }
   }
 
@@ -150,7 +158,7 @@ export function registerSessionHandlers(
       runWithDraftWriteWindow(senderWindowKey, () => {
         store.parts.sessionSnapshots.setWorkspaceSession(next, hostId)
       })
-      noteSaved(hostId, senderWindowKey)
+      noteSaved(hostId, senderWindowKey, own)
       recordSessionWriteTrace({
         op: 'set',
         hostId,
@@ -189,12 +197,13 @@ export function registerSessionHandlers(
     const partitionAdvance = textOnly ? undefined : whole.partitionAdvance
     if (Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)) {
       noteWindowSessionSaveUnchangedIfLoaded(hostId)
+      noteSaved(hostId, senderWindowKey, own)
       return { status: 'unchanged', ...(unkept ? { unkept } : {}) }
     }
     runWithDraftWriteWindow(senderWindowKey, () => {
       store.parts.sessionSnapshots.patchWorkspaceSession(save, hostId, written)
     })
-    noteSaved(hostId, senderWindowKey)
+    noteSaved(hostId, senderWindowKey, own)
     if (partitionAdvance) {
       advanceSavedPartitionForViewWrite({
         hostId: normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,

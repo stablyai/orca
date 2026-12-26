@@ -230,7 +230,11 @@ export function nativeChatNoticeLook(
     if (denial) {
       return { kind: 'auto-review-denied', agent: 'Codex', denial }
     }
-    if (frame?.provider === 'codex' && frame.kind === 'notification:configWarning') {
+    if (
+      frame?.provider === 'codex' &&
+      (frame.kind === 'notification:configWarning' ||
+        (frame.kind === 'notification:warning' && isCodexIgnoredHookOptionWarning(block.text)))
+    ) {
       return { kind: 'codex-notice', label: 'configuration', agent: 'Codex', tone: 'warning' }
     }
     if (frame?.provider === 'codex' && frame.kind === 'notification:deprecationNotice') {
@@ -255,6 +259,13 @@ export function nativeChatNoticeLook(
     kind: 'line',
     tone: tone === 'warning' || tone === 'error' || tone === 'notice' ? tone : null
   }
+}
+
+/** Codex reports an ignored hook option as a thread warning, not a configWarning. */
+function isCodexIgnoredHookOptionWarning(text: string): boolean {
+  return /^ignoring additionalContextLimit for \S+ hook in .+: this event cannot emit additionalContext$/u.test(
+    text.trim()
+  )
 }
 
 /** The host writes "Forked from <name>"; the name is what links to the source. */

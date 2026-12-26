@@ -71,6 +71,8 @@ export type MobileSourceControlLoaders = {
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   // Shown rows are being re-read; feeds the header's refresh line.
   refreshing: boolean
+  statusReadAt: number
+  focused: boolean
   settings: MobileSourceControlSettings
   baseReview: SourceControlReviewBase | null
   // Desktop's rebase target; kept apart from the compare so a failed or unsupported compare keeps it.
@@ -290,6 +292,8 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     setRootRef,
     loadStatus,
     refreshing: statusQuery.isRefetching,
+    statusReadAt: statusQuery.dataUpdatedAt,
+    focused,
     settings,
     baseReview,
     rebaseBaseRef: effectiveBaseRef ?? null

@@ -20,7 +20,7 @@ import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests
 import { RUNTIME_METADATA_OWNERSHIP_POLL_MS } from './runtime-metadata-ownership-watch'
 import { RuntimeMetadataPublication } from './runtime-metadata-publication'
 import { RuntimeRpcLifecycle } from './runtime-rpc-lifecycle'
-import { KEEPALIVE_INTERVAL_MS, LONG_POLL_CAP } from './runtime-rpc-long-poll'
+import { KEEPALIVE_INTERVAL_MS } from './runtime-rpc-long-poll'
 import { DEFAULT_WS_PORT, type OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 import { RuntimeRpcStagedReplies } from './runtime-rpc-staged-replies'
 import { ShareDeviceRequests } from './share-device-requests'
@@ -49,7 +49,6 @@ export function createRuntimeRpcParts({
   onRemoteRuntimeClientReady,
   webClientRoot,
   keepaliveIntervalMs = KEEPALIVE_INTERVAL_MS,
-  longPollCap = LONG_POLL_CAP,
   metadataOwnershipPollMs = RUNTIME_METADATA_OWNERSHIP_POLL_MS,
   fenceUntilCommitted = false,
   methods
@@ -71,7 +70,7 @@ export function createRuntimeRpcParts({
     runtimeId: () => runtime.getRuntimeId(),
     isStreamingMethod: (method) => streamingMethods.has(method)
   })
-  const longPolls = new LongPollAdmission(longPollCap)
+  const longPolls = new LongPollAdmission()
   const transports = new LiveTransports()
   const metadata = new RuntimeMetadataPublication(
     { userDataPath, pid, authToken, pollIntervalMs: metadataOwnershipPollMs },

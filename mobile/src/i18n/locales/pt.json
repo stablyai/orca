@@ -409,7 +409,20 @@
       "certificateChallengeChanged": "A solicitação de certificado foi alterada. Tente novamente a página e revise o novo aviso.",
       "certificateProceedFailed": "O Orca não conseguiu aprovar esta solicitação de certificado. Tente novamente a página.",
       "certificateChallengeUnavailable": "Esta solicitação de certificado não está mais disponível. Tente novamente a página para solicitar uma nova.",
-      "thisAddress": "este endereço"
+      "thisAddress": "este endereço",
+      "cantReachHost": "Não é possível acessar {{value0}}",
+      "cantLoadPage": "Não é possível carregar esta página",
+      "blockedTitle": "{{host}} está bloqueado",
+      "blockedDescription": "Uma extensão bloqueou esta página. Para abri-la, permita este site na extensão e tente novamente.",
+      "notRunningTitle": "Ainda não há nada em execução em {{host}}",
+      "notRunningDescription": "Inicie o servidor de desenvolvimento deste endereço.",
+      "refusedTitle": "{{host}} recusou a conexão",
+      "refusedDescription": "O site pode estar fora do ar ou o endereço pode estar errado.",
+      "dnsTitle": "Não foi possível encontrar {{host}}",
+      "dnsDescription": "Verifique se há erros de digitação no endereço.",
+      "offlineTitle": "Você está offline",
+      "timeoutTitle": "{{host}} demorou demais para responder",
+      "resetTitle": "A conexão com {{host}} foi interrompida"
     },
     "pagePrompt": {
       "downloadStarted": "Baixando para {{path}} no host",
@@ -3210,7 +3223,11 @@
     },
     "filePreviewShare": {
       "preparing": "Preparando o arquivo para compartilhar…",
-      "retry": "Tentar compartilhar novamente"
+      "retry": "Tentar compartilhar novamente",
+      "savingVideo": "Salvando vídeo…",
+      "saveVideoFailed": "Não foi possível salvar o vídeo",
+      "videoTooLarge": "Vídeos maiores que 256 MB não podem ser salvos no celular",
+      "videoHostOutdated": "Atualize o Orca onde este workspace é executado para salvar vídeos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Editor de {{title}}"
@@ -3294,7 +3311,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Abrir na sessão",
-      "saveFirst": "Salve suas alterações primeiro"
+      "saveFirst": "Salve suas alterações primeiro",
+      "saveVideo": "Salvar vídeo",
+      "videoSaved": "Vídeo salvo"
     },
     "markdownFileLink": {
       "openFailed": "Não foi possível abrir {{path}}",
@@ -4504,6 +4523,7 @@
       "interactiveAgentNotSignedIn": "Entre na conta de {{agent}} executando `{{loginCommand}}` e usando `{{slashCommand}}` no computador que executa este chat.",
       "launchFolderMissing": "A pasta em que este chat foi executado não existe mais. Restaure-a para continuar este chat.",
       "launchPreparationFailed": "O Orca não conseguiu preparar a inicialização de {{agent}} no computador que executa este chat.",
+      "wslDriveWorkspaceOffline": "Este workspace está dentro de {{distro}}, que o Orca não abre mais pelo Windows. No computador, remova-o do Orca (os arquivos ficam em {{distro}}) ou abra-o em um terminal WSL.",
       "managedAccountEnvOverride": "Esta inicialização do Claude define suas próprias variáveis de login da Anthropic. Remova-as para usar uma conta gerenciada do Claude.",
       "managedAccountUnsupported": "Embora uma conta do Claude tenha sido adicionada no WSL, os chats do Claude precisam de uma conta do Claude no Windows.",
       "modelUnavailable": "{{agent}} não conseguiu usar {{detail}}. Selecione outro modelo e envie novamente.",
@@ -4606,6 +4626,7 @@
     },
     "header": {
       "backToWorktrees": "Voltar às worktrees",
+      "backToChat": "Voltar ao chat",
       "moreActions": "Mais ações da sessão",
       "reconnectToDesktop": "Reconectar ao desktop",
       "showSidebar": "Mostrar barra lateral",
@@ -6220,6 +6241,7 @@
       "moreFields_many": "+{{count}} campos",
       "moreFields_one": "+{{count}} campo",
       "moreFields_other": "+{{count}} campos",
+      "noField": "Sem {{field}}",
       "noItems": "Nenhum item no projeto",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} mais",
@@ -7063,6 +7085,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. No seu computador, mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a lá primeiro: {{command}}",
+      "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. No seu computador, abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "allAutomations": "Todas as automações",
       "schedule": "Programação",
       "agent": "Agente",
@@ -7259,8 +7283,6 @@
         "unsupported": "O host selecionado para a automação não oferece suporte a este projeto."
       },
       "wslDistroStopped": "A distribuição WSL {{distro}} está parada, então esta execução agendada não a iniciou. Inicie a distribuição ou use Executar agora; as próximas execuções acontecem enquanto ela estiver em execução.",
-      "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. Mova-os para o host {{distro}} ou remova-os do Orca.",
-      "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. Abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
       "botsOff": "Os bots estão desativados nas Configurações, então o Orca pulou esta execução.",
       "botsOffByTeam": "Os bots foram desativados pela sua equipe, então o Orca ignorou esta execução.",
       "botMissing": "O bot com que esta automação é executada não existe mais.",
@@ -8648,6 +8670,7 @@
         "links": "Links",
         "activity": "Atividade",
         "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "Não foi possível mostrar os anteriores.",
         "showLess": "Mostrar menos",
         "showMore": "Mostrar mais",
         "placeOf": "{{index}} de {{total}}",

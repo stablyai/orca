@@ -29,10 +29,11 @@ export function folderRowToMark(
     getFolderWorkspaceHostId(row, state.projectGroups)
   const rows = selectFolderWorkspaces(state).filter((row) => row.id === folderWorkspaceId)
   const listed = visibleHosts ? rows.filter((row) => visibleHosts.has(hostOf(row))) : rows
-  const row = listed[0] ?? rows[0]
+  const candidates = listed.length > 0 ? listed : rows
+  const row = candidates[0]
   const directHostId =
     row && directHostByRelayedWslHost(state, state.runtimeStatusByEnvironmentId).get(hostOf(row))
-  return listed.find((candidate) => hostOf(candidate) === directHostId) ?? row
+  return candidates.find((candidate) => hostOf(candidate) === directHostId) ?? row
 }
 
 /** The host of the one row a raise marks, so its marker and its flag name the same row. */

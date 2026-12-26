@@ -1,8 +1,8 @@
 // Which texts an older WSL move left on this computer are worth offering, and opening them.
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import { strandedDraftWorkspace } from '@/components/editor/model-lifetime/retention/stranded-draft-workspace'
-import { recoveredDraftPlace } from '@/components/editor/model-lifetime/retention/gone-workspace-drafts'
+import { strandedDraftWorkspace } from '@/lib/editor/unsaved-files/stranded-draft-workspace'
+import { recoveredDraftPlace } from '@/lib/editor/unsaved-files/gone-workspace-drafts'
 import { reopenClosedUnsavedFiles } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'

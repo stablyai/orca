@@ -50,20 +50,36 @@ const answer = (read: number, content: string | Error) =>
     await vi.advanceTimersByTimeAsync(0)
   })
 
-async function restoreFile() {
-  const view = renderHook(() => {
-    const openFiles = useAppStore((state) => state.openFiles)
-    return useEditorPanelContentState({
-      activeFile: openFiles[0] ?? null,
-      isChangesMode: false,
-      openFiles,
-      gitStatusEntries: undefined,
-      editorViewMode: {}
+const wslHost = (state: WslHostStatus['state']) =>
+  act(async () =>
+    useAppStore.setState({
+      wslHostStatuses: {
+        server: { environmentId: 'server', distro: 'Ubuntu', state, detail: null }
+      }
     })
-  })
+  )
+
+async function restoreFile() {
+  const view = renderHook(
+    ({ isVisible, activeId }: { isVisible: boolean; activeId: string }) => {
+      const openFiles = useAppStore((state) => state.openFiles)
+      return useEditorPanelContentState({
+        activeFile: openFiles.find(({ id }) => id === activeId) ?? null,
+        isVisible,
+        isChangesMode: false,
+        openFiles,
+        gitStatusEntries: undefined,
+        editorViewMode: {}
+      })
+    },
+    { initialProps: { isVisible: true, activeId: fileId } }
+  )
   await act(() => vi.advanceTimersByTimeAsync(0))
   expect(reads).toHaveLength(1)
-  return () => view.result.current.fileContents[fileId]
+  return Object.assign((id = fileId) => view.result.current.fileContents[id], {
+    show: (isVisible: boolean, activeId = fileId) =>
+      act(async () => view.rerender({ isVisible, activeId }))
+  })
 }
 
 beforeEach(() => {
@@ -152,14 +168,6 @@ it('reads again once a new pairing is proven to be the same host, after the retr
 })
 
 it('waits for a starting WSL host to be ready, although it is paired anew before that', async () => {
-  const wslHost = (state: WslHostStatus['state']) =>
-    act(async () =>
-      useAppStore.setState({
-        wslHostStatuses: {
-          server: { environmentId: 'server', distro: 'Ubuntu', state, detail: null }
-        }
-      })
-    )
   await wslHost('distro-stopped')
   const content = await restoreFile()
   await answer(0, new Error('Ubuntu is stopped'))
@@ -181,6 +189,71 @@ it('waits for a starting WSL host to be ready, although it is paired anew before
   await answer(before, 'on disk')
   expect(content()?.content).toBe('on disk')
 })
+
+it('reads a failed file once when shown again, if its host became ready while hidden', async () => {
+  await wslHost('distro-stopped')
+  const content = await restoreFile()
+  for (let read = 0; read < reads.length; read++) {
+    await answer(read, new Error('Ubuntu is stopped'))
+    await act(() => vi.advanceTimersByTimeAsync(LATER))
+  }
+  const before = reads.length
+  await content.show(false)
+  await wslHost('reconnecting')
+  await wslHost('ready')
+  await wslHost('distro-stopped')
+  await content.show(true)
+  await act(() => vi.advanceTimersByTimeAsync(LATER))
+  expect(reads).toHaveLength(before)
+
+  await content.show(false)
+  await wslHost('ready')
+  expect(reads).toHaveLength(before)
+  await content.show(true)
+  await act(() => vi.advanceTimersByTimeAsync(LATER))
+  expect(reads).toHaveLength(before + 1)
+  await answer(before, 'on disk')
+  await content.show(false)
+  await content.show(true)
+  expect(reads).toHaveLength(before + 1)
+  expect(content()?.content).toBe('on disk')
+  expect(useAppStore.getState().editorDrafts[fileId]).toBe('typed')
+})
+
+it.each([
+  ['failed too', new Error('Ubuntu is stopped')],
+  ['is loaded', 'on disk']
+])(
+  'reads another failed file opened from a hidden editor whose active file %s',
+  async (_, active) => {
+    await wslHost('distro-stopped')
+    const other = `${fileId}-other`
+    useAppStore.setState(({ openFiles }) => ({
+      openFiles: [
+        ...openFiles,
+        { ...openFiles[0]!, id: other, filePath: '/srv/b.txt', relativePath: 'b.txt' }
+      ]
+    }))
+    const content = await restoreFile()
+    await answer(0, active)
+    await content.show(true, other)
+    for (let read = 1; read < reads.length; read++) {
+      await answer(read, new Error('Ubuntu is stopped'))
+      await act(() => vi.advanceTimersByTimeAsync(LATER))
+    }
+    const before = reads.length
+    await content.show(true)
+    await content.show(false)
+    await wslHost('ready')
+    expect(reads).toHaveLength(before)
+
+    await content.show(true, other)
+    await act(() => vi.advanceTimersByTimeAsync(LATER))
+    expect(reads).toHaveLength(before + 1)
+    await answer(before, 'on disk')
+    expect(content(other)?.content).toBe('on disk')
+  }
+)
 
 it.each([
   ['its tab', () => useAppStore.getState().setActiveFile(fileId)],

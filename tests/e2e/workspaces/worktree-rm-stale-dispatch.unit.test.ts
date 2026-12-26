@@ -18,7 +18,7 @@ import {
 } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { IpcHandleRegistrar } from '../../../src/main/ipc/lazy-ipc-handle-group'
 import { registerWorktreeRemovalHandlers } from '../../../src/main/ipc/worktrees/removal/register-worktree-removal-handlers'
-import { createWorktreeRemovalRegistry } from '../../../src/main/ipc/worktrees/worktree-ipc-context'
+import { createWorktreeRemovalRegistry } from '../../../src/main/workspaces/removal/execution/worktree-removal-coordinator'
 import { createSenderScopedRequestCancellations } from '../../../src/main/ipc/renderer-requests/sender-scoped-request-cancellation'
 import { deleteLostContact } from '../../../src/main/runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { LiveChildWorkerRemovalRefusalError } from '../../../src/main/runtime/workspaces/removal/live-child-worker-refusal'
@@ -364,7 +364,9 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
       { path: outer.path, head: outer.head, branch: outer.branch }
     ]
     await expect(
-      runtime.removeManagedWorktreeWithNested(`id:${outer.id}`, approved, { force: true })
+      runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(`id:${outer.id}`, approved, {
+        force: true
+      })
     ).rejects.toThrow(
       'Cannot remove nested-b: child workspace nested-c has a running worker (task task-nested).'
     )

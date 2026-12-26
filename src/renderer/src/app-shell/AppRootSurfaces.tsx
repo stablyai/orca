@@ -156,7 +156,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       <Suspense fallback={null}>
         {shouldMountAddRepoDialog ? (
           <ModalBoundary boundaryId="modal.add-repo" resetKey={activeModal === 'add-repo'}>
-            <AddRepoDialog />
+            <AddRepoDialog fallback={null} recoveryEnabled={activeModal === 'add-repo'} />
           </ModalBoundary>
         ) : null}
         {/* Settings can add projects without Sidebar; host its handoff dialogs here too. */}

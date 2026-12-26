@@ -1,3 +1,4 @@
+import { setSshHostUnmovedProjectsCheck } from '../../providers/ssh-host-not-served-error'
 import type { SshConnectionStore } from './ssh-connection-store'
 import type { SshConnectionManager } from '../connection/ssh-connection-manager'
 import type {
@@ -32,6 +33,9 @@ let registeredGetSshState: ((targetId: string) => SshConnectionState | undefined
 
 export function setSshTargetRegistryStore(store: SshConnectionStore | null): void {
   sshStore = store
+  setSshHostUnmovedProjectsCheck((targetId) =>
+    Boolean(store?.getTarget(targetId)?.orcadFence?.sourceChangedAt)
+  )
 }
 
 export function getSshTargetRegistryStore(): SshConnectionStore | null {

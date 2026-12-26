@@ -118,6 +118,9 @@ export const ORCAD_EMOJI_SHORTCODE_DATASET =
 export const ORCAD_VERSION = '0.1.0'
 export const ORCAD_LAUNCHER_FILENAME = 'orcad.js'
 export const ORCAD_SERVER_ENTRY_FILENAME = 'orcad-server.js'
+export const ORCAD_BOOT_FILENAME = 'orcad-boot.js'
+/** Set by the launcher on the server it starts and stays attached to. */
+export const ORCAD_BUNDLED_LAUNCHER_ENV = 'ORCA_BUNDLED_LAUNCHER_CHANNEL'
 
 // Equals FOREIGN_SQLITE_READER_ENTRY_FILENAME; that module is not loadable under type stripping.
 export const ORCAD_FOREIGN_SQLITE_READER_ENTRY = 'foreign-sqlite-reader-entry.js'
@@ -188,6 +191,23 @@ export const ORCAD_RIPGREP_LICENSE_ARTIFACTS = [
   'ripgrep/licenses/UNLICENSE'
 ] as const
 
+/** `orca plugin types|test|check` read these from the CLI's app root, at their checkout paths. */
+export const ORCAD_PLUGIN_AUTHORING_ARTIFACTS = [
+  'declarative/orca.d.ts',
+  'declarative/orca-components.d.ts',
+  'declarative/orca-components-layout.d.ts',
+  'declarative/orca-components-data.d.ts',
+  'declarative/orca-runtime.mjs',
+  'declarative/orca-testing.mjs',
+  'declarative/orca-test-hooks.mjs',
+  'declarative/orca-test-register.mjs',
+  'types/orca-host.d.ts',
+  'types/orca-frame.d.ts',
+  'types/orca-worker.d.ts',
+  'types/orca-services.d.ts',
+  'types/orca-testing.d.ts'
+].map((file) => `resources/plugins/${file}`)
+
 /** The skill plugin native-chat agents load by path; mirrors resources/native-chat-visuals. */
 export const ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
   'native-chat-visuals/.claude-plugin/plugin.json',
@@ -252,6 +272,8 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: ORCAD_CLI_ENTRY_FILENAME },
   { filename: ORCAD_CLI_PACKAGE_FILENAME },
   { filename: ORCAD_LAUNCHER_FILENAME },
+  // Loaded by the launcher on the pinned Node; it verifies and starts the server.
+  { filename: ORCAD_BOOT_FILENAME },
   { filename: ORCAD_SERVER_ENTRY_FILENAME },
   // Forked so a native @parcel/watcher fault kills the child, not the server.
   { filename: 'parcel-watcher-process-entry.js' },
@@ -314,6 +336,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   ...ORCAD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_PLUGIN_AUTHORING_ARTIFACTS.map((filename) => ({ filename })),
   // Missing page suppresses mobileWeb.bundle.v1, leaving paired phones without a page.
   { filename: ORCAD_MOBILE_WEB_MANIFEST }
 ]
@@ -322,23 +345,6 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
 export const ORCAD_VERSION_FILENAME = '.version'
 export const ORCAD_TEMPLATE_MANIFEST_FILENAME = 'orcad-template.json'
 export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
-
-const PACKAGED_COMMON_ALLOWED_PREFIXES = [
-  'app.asar.unpacked/out/mobile-web/',
-  'app.asar.unpacked/out/cli/',
-  'node_modules/'
-] as const
-
-/** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
-export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
-  if (typeof value !== 'string' || !value || /[\\\0:]/.test(value)) {
-    return false
-  }
-  return (
-    PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix)) &&
-    value.split('/').every((s) => s !== '' && !/[. ]$/.test(s))
-  )
-}
 
 /** Written last by the installer; its absence means a torn install. */
 export const ORCAD_INSTALL_COMPLETE_FILENAME = '.install-complete'

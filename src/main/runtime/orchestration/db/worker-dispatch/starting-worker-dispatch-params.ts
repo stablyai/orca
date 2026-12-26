@@ -43,6 +43,8 @@ export type StartingWorkerDispatchParams = {
   acceptedBy?: { callerFingerprint: string; requestId: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check, moved to it in the claim. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up; the claim refuses once a newer attempt replaced it. */
+  answersDispatch?: string
   /** What the creator started it for; a retry or follow-up without one keeps its earlier start's. */
   originRef?: string
   /** The question it was started to answer; a retry or follow-up without one keeps its earlier start's. */

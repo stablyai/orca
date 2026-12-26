@@ -1,4 +1,4 @@
-// Keep a WSL host's project list from the catalog answers the window already asks for; never ask the host itself.
+// Keep a runtime host's project list from the catalog answers the window already asks for; never ask the host itself.
 
 import {
   hostFolderWorkspacesFromList,
@@ -24,7 +24,7 @@ type SavedEnvironment = { id: string; orcadDeployment?: OrcadDeploymentLink | nu
 // An unchanged answer refreshes its stamp at most this often, so catalog polls don't each save.
 const ANSWER_STAMP_REFRESH_MS = 24 * 60 * 60 * 1000
 
-/** Paired servers and recipe VMs are out of scope: only a WSL host is routinely stopped while saved. */
+/** Folder workspaces are kept for WSL hosts only: just the WSL move cleanup reads them. */
 export function recordHostRepoCatalogAnswer(
   store: HostRepoCatalogSnapshotStore,
   environment: SavedEnvironment,
@@ -33,9 +33,9 @@ export function recordHostRepoCatalogAnswer(
   now: () => Date = () => new Date()
 ): void {
   if (
-    (method !== 'repo.list' && method !== 'folderWorkspace.list') ||
     !response.ok ||
-    !isWslHostRuntimeEnvironment(environment)
+    (method !== 'repo.list' &&
+      (method !== 'folderWorkspace.list' || !isWslHostRuntimeEnvironment(environment)))
   ) {
     return
   }
@@ -43,7 +43,9 @@ export function recordHostRepoCatalogAnswer(
   const stamp = (previous: HostCatalogAnswerStamp | undefined, sameList: boolean) => {
     const next = {
       runtimeId: response._meta.runtimeId,
-      distroId: environment.orcadDeployment.distroId ?? null,
+      distroId: isWslHostRuntimeEnvironment(environment)
+        ? (environment.orcadDeployment.distroId ?? null)
+        : null,
       at: now().toISOString()
     }
     const fresh =
@@ -78,12 +80,16 @@ export function recordHostRepoCatalogAnswer(
   }
 }
 
-/** Saved snapshots of hosts still saved; a host removed outside Settings must not list again. */
+/** Saved snapshots of WSL hosts still saved; a host removed outside Settings must not list again. */
 export function listHostRepoCatalogSnapshots(
   store: Pick<HostRepoCatalogSnapshotStore, 'getHostRepoCatalogSnapshots'>,
   savedEnvironments: readonly SavedEnvironment[]
 ): Record<string, HostRepoCatalogSnapshot> {
-  return readSavedWslHostCatalogs(store, savedEnvironments, savedHostRepoCatalogSnapshot)
+  return readSavedHostCatalogs(
+    store,
+    savedEnvironments.filter(isWslHostRuntimeEnvironment),
+    savedHostRepoCatalogSnapshot
+  )
 }
 
 /** Only what a window seeds from; the folder workspaces and stamps serve main's move cleanup. */
@@ -91,21 +97,24 @@ export function listHostRepoCatalogSeeds(
   store: Pick<HostRepoCatalogSnapshotStore, 'getHostRepoCatalogSnapshots'>,
   savedEnvironments: readonly SavedEnvironment[]
 ): Record<string, HostRepoCatalogSeed> {
-  return readSavedWslHostCatalogs(store, savedEnvironments, hostRepoCatalogSnapshotFromRepoList)
+  return readSavedHostCatalogs(store, savedEnvironments, (saved, environment) => {
+    const seed = hostRepoCatalogSnapshotFromRepoList(saved)
+    return seed && !isWslHostRuntimeEnvironment(environment)
+      ? { ...seed, openWorkspacesOnly: true }
+      : seed
+  })
 }
 
-function readSavedWslHostCatalogs<Catalog>(
+function readSavedHostCatalogs<Catalog>(
   store: Pick<HostRepoCatalogSnapshotStore, 'getHostRepoCatalogSnapshots'>,
   savedEnvironments: readonly SavedEnvironment[],
-  read: (saved: unknown) => Catalog | null
+  read: (saved: unknown, environment: SavedEnvironment) => Catalog | null
 ): Record<string, Catalog> {
   const saved = store.getHostRepoCatalogSnapshots()
   const result: Record<string, Catalog> = {}
   for (const environment of savedEnvironments) {
-    const snapshot = isWslHostRuntimeEnvironment(environment)
-      ? // Re-validated: the saved shape is the answer shape, and a damaged profile must not seed bad rows.
-        read(saved[environment.id])
-      : null
+    // Re-validated: the saved shape is the answer shape, and a damaged profile must not seed bad rows.
+    const snapshot = read(saved[environment.id], environment)
     if (snapshot) {
       result[environment.id] = snapshot
     }
@@ -113,7 +122,7 @@ function readSavedWslHostCatalogs<Catalog>(
   return result
 }
 
-/** A stopped WSL host lists its projects from this saved answer, so a removed one must leave it too. */
+/** An unreached host's projects come from this saved answer, so a removed one must leave it too. */
 export function forgetHostRepoCatalogRepo(
   store: HostRepoCatalogSnapshotStore,
   environmentId: string,

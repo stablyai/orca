@@ -194,11 +194,7 @@ export function useFileExplorerInlineInput({
       }
       const run = async (): Promise<void> => {
         if (inlineInput.type === 'rename' && inlineInput.existingPath) {
-          // A click elsewhere also submits, and Undo then belongs there.
-          if (scrollRef.current?.contains(document.activeElement)) {
-            awaitUndoAfterFileOperation()
-          }
-          await renameFileOnDisk({
+          const renamed = renameFileOnDisk({
             oldPath: inlineInput.existingPath,
             newName: name,
             worktreeId: activeWorktreeId,
@@ -206,6 +202,11 @@ export function useFileExplorerInlineInput({
             operationOwner: inlineInput.operationOwner,
             refreshDir
           })
+          // A click elsewhere also submits, and Undo then belongs there.
+          if (scrollRef.current?.contains(document.activeElement)) {
+            awaitUndoAfterFileOperation()
+          }
+          await renamed
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
           const historyMark = getFileExplorerHistoryMark()

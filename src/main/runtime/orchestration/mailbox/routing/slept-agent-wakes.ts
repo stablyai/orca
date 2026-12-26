@@ -1,3 +1,4 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   RuntimeTerminalWait,
   RuntimeTerminalWaitCondition
@@ -40,7 +41,7 @@ export type SleptAgentWakesHost = {
 /** An Agent-slept pane answers orchestration as an idle agent: terminal acts wake it in place. */
 export class SleptAgentWakes {
   /** One wake per slept handle, held until its agent is idle, so every act arriving meanwhile joins it. */
-  private readonly wakes = new Map<string, { paneKey: string; woken: Promise<void> }>()
+  private readonly wakes = new Map<string, { agent: TuiAgent | null; woken: Promise<void> }>()
 
   /** Explicit wakes in progress per pane, so pane membership is a lookup. */
   private readonly wakesByPane = new Map<string, number>()
@@ -67,6 +68,7 @@ export class SleptAgentWakes {
       if (bounds.signal?.aborted) {
         return Promise.reject(bounds.signal.reason ?? new Error('request_aborted'))
       }
+      const agent = this.host.sleepRecordOf(pane.paneKey)?.agent ?? null
       const woken = this.wakePane(handle, pane).finally(() => {
         this.wakes.delete(handle)
         const count = (this.wakesByPane.get(pane.paneKey) ?? 1) - 1
@@ -76,11 +78,16 @@ export class SleptAgentWakes {
           this.wakesByPane.delete(pane.paneKey)
         }
       })
-      wake = { paneKey: pane.paneKey, woken }
+      wake = { agent, woken }
       this.wakes.set(handle, wake)
       this.wakesByPane.set(pane.paneKey, (this.wakesByPane.get(pane.paneKey) ?? 0) + 1)
     }
     return joinWithin(wake.woken, bounds).then(() => handle)
+  }
+
+  /** The agent a wake in progress resumes under this handle. */
+  agentOf(handle: string): TuiAgent | null {
+    return this.wakes.get(handle)?.agent ?? null
   }
 
   /** A pane this runtime is waking keeps the resume custody its window stamped until the agent is idle. */

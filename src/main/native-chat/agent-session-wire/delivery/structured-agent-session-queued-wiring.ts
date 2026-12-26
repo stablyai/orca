@@ -69,8 +69,12 @@ export function wireStructuredAgentSessionQueuedMessages(
       const record = ctx.deps.store.getRecord(sessionId)
       const released =
         ctx.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
-      const queueBoundary = ctx.deps.adapter.queueBoundaryState?.(sessionId)
       const live = captureQueuedLiveSelection(ctx, sessionId, journal, stopping, record)
+      // Handing a card over after an approval mode pick would cancel the running turn.
+      const queueBoundary =
+        live.steering.kind === 'codex' && live.steering.approvalModeDiffers
+          ? undefined
+          : ctx.deps.adapter.queueBoundaryState?.(sessionId)
       return {
         ...live,
         // A provider that takes input mid-turn only by cancelling its prompt gets mail after the turn.

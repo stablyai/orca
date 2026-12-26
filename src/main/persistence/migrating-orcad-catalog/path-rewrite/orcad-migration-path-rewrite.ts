@@ -18,6 +18,8 @@ import { isPlainRecord } from '../../../../shared/validation/plain-record'
 export type OrcadMigrationPathRewriter = {
   /** Must return anything it does not recognise as a source path unchanged. */
   path: (value: string, form: OrcadMigrationPathForm) => string
+  /** The path in a worktree id, where that differs from `path`. */
+  worktree?: (path: string) => string
 }
 
 export const IDENTITY_ORCAD_MIGRATION_PATH_REWRITER: OrcadMigrationPathRewriter = {
@@ -166,7 +168,10 @@ export function rewriteOrcadMigrationWorktreeId(
   value: string,
   rewriter: OrcadMigrationPathRewriter
 ): string {
-  return rewriteWorktreeIdPath(value, (path) => rewriter.path(path, 'absolute'))
+  return rewriteWorktreeIdPath(
+    value,
+    rewriter.worktree ?? ((path) => rewriter.path(path, 'absolute'))
+  )
 }
 
 function rewriteOwnerKey(value: string, rewriter: OrcadMigrationPathRewriter): string {

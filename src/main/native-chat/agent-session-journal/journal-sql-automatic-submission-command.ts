@@ -1,13 +1,11 @@
 import { checkpointJournalRequestEvents } from './request-failures/journal-writer-request-events'
 import type Database from '../../sqlite/sync-database'
-import {
-  codexRunningTurnOptions,
-  structuredMessageSteeringOptionsDiffer
-} from '../../../shared/agent-session/options/codex-message-compiler'
-import { queuedCardTurnOptions } from '../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalAutomaticSubmissionResult } from './journal-automatic-submission'
-import { selectJournalAutomaticSubmission } from './submissions/journal-domain-automatic-selection'
+import {
+  queuedCardSteerSettings,
+  selectJournalAutomaticSubmission
+} from './submissions/journal-domain-automatic-selection'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import { journalDomainEditLeaseDeadline } from './queued-messages/journal-domain-edit-leases'
@@ -72,11 +70,6 @@ export function applyJournalSqlAutomaticSubmissionCommand(
     )
   }
   const { card, steer } = selected
-  // Read with the card in this one transaction, never captured before it: a pick lands wholly
-  // before the claim, which runs on it, or after, for the next message.
-  const effectiveCardOptions = card
-    ? queuedCardTurnOptions(card, selection.cardPicksApply === true, selected.chat ?? undefined)
-    : undefined
   if (
     !card ||
     (steer &&
@@ -89,19 +82,16 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   ) {
     return empty({ kind: 'waiting' })
   }
-  const settingsDiffer =
-    steer && structuredMessageSteeringOptionsDiffer(selection.steering, effectiveCardOptions)
-  // Decided at the claim, not admission: a held card may open its own turn on its own settings.
-  const joinedOptions =
-    settingsDiffer && card.steerWithRunningTurnOptions
-      ? codexRunningTurnOptions(selection.steering, effectiveCardOptions)
-      : null
+  // Read with the card in this one transaction, never captured before it: a pick lands wholly
+  // before the claim, which runs on it, or after, for the next message.
+  const settings = queuedCardSteerSettings(selection, card, selected.chat)
   // Kept a steer, it would be drawn as sent and hold later steers; its queue change wakes the drain.
-  if (settingsDiffer && !joinedOptions) {
+  if (steer && !settings.joinsTurn) {
     return card.deliveryMode === 'steer'
       ? queueChange({ kind: 'queue-unsteer', messageId: card.messageId }, { kind: 'waiting' })
       : empty({ kind: 'waiting' })
   }
+  const joinedOptions = steer ? settings.joinedOptions : null
   // A guarded host passed exactly this card; any other, or an edited one, goes back to its guard.
   const { admitted } = automatic
   if (
@@ -116,7 +106,7 @@ export function applyJournalSqlAutomaticSubmissionCommand(
       ...(card.targetSelection ? { targetSelection: card.targetSelection } : {})
     })
   }
-  const submissionOptions = joinedOptions ?? effectiveCardOptions
+  const submissionOptions = joinedOptions ?? settings.options
   // A staged same-agent pick would bring back the settings this steer sets aside.
   const targetSelection = joinedOptions ? undefined : card.targetSelection
   const restoreRequestEvents = checkpointJournalRequestEvents(db)

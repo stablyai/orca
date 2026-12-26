@@ -12,6 +12,8 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { subscribeSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { strandTextsOfWorkspacesWithoutTabs } from '@/runtime/workspace-layout/server/workspace-without-tabs-texts'
+import { subscribeAwaitedServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
 import {
   reopenClosedUnsavedFiles,
   withdrawClosedUnsavedFiles
@@ -21,11 +23,18 @@ import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { recoveredDraftPlace } from './gone-workspace-drafts'
+import { offerTextsWaitingForServers } from '@/lib/editor/unsaved-files/text-waiting-for-server-notice'
+import {
+  isClosedAgain,
+  noteRecoveredFile,
+  offerTextsClosedAgain
+} from '@/lib/editor/unsaved-files/text-closed-again-notice'
+import { showTextsOpenedOutOfView } from '@/lib/editor/unsaved-files/text-opened-out-of-view-notice'
+import { recoveredDraftPlace } from '@/lib/editor/unsaved-files/gone-workspace-drafts'
 import {
   noteDraftsFromBeforeWindowChange,
   strandedDraftWorkspace
-} from './stranded-draft-workspace'
+} from '@/lib/editor/unsaved-files/stranded-draft-workspace'
 
 let moving = false
 let rerunRequested = false
@@ -44,9 +53,12 @@ export function recoverStrandedEditorDrafts(): void {
       getWindowOwnershipSnapshot()
     )
   }
+  // A server's first frame can come before the saved texts are read.
+  strandTextsOfWorkspacesWithoutTabs()
   void moveStrandedDrafts()
   if (!subscribed) {
     subscribed = true
+    offerTextsWaitingForServers()
     let ownership = getWindowOwnershipSnapshot()
     subscribeWindowOwnershipSnapshot(() => {
       const state = useAppStore.getState()
@@ -57,10 +69,15 @@ export function recoverStrandedEditorDrafts(): void {
         void moveStrandedDrafts()
       }
     })
-    subscribeSharedBotHosts(() => {
+    const moveIfPlacesChanged = (): void => {
       if (draftWorkspaces(useAppStore.getState()) !== lastWorkspaces) {
         void moveStrandedDrafts()
       }
+    }
+    subscribeSharedBotHosts(moveIfPlacesChanged)
+    subscribeAwaitedServerFrames(() => {
+      strandTextsOfWorkspacesWithoutTabs()
+      moveIfPlacesChanged()
     })
     useAppStore.subscribe((state, prev) => {
       if (Object.keys(state.strandedEditorDrafts).length === 0) {
@@ -75,6 +92,8 @@ export function recoverStrandedEditorDrafts(): void {
         ((selectWorktreesByRepo(state) !== selectWorktreesByRepo(prev) ||
           selectDetectedWorktreesByRepo(state) !== selectDetectedWorktreesByRepo(prev) ||
           state.repos !== prev.repos ||
+          state.startupLocalProjectsRead !== prev.startupLocalProjectsRead ||
+          state.startupWorktreeRefreshCompleted !== prev.startupWorktreeRefreshCompleted ||
           selectFolderWorkspaces(state) !== selectFolderWorkspaces(prev) ||
           state.floatingWorkspacePath !== prev.floatingWorkspacePath ||
           state.repoCatalogByHost !== prev.repoCatalogByHost ||
@@ -97,6 +116,8 @@ type RecoverableDrafts = {
   toReopen: Map<ClosedUnsavedFile, StrandedDraft>
   /** The open file of each text that the tab of its own file holds by now. */
   inOwnTab: Map<PersistedOpenFile, string>
+  /** Of recovered files another client closed: only the user opens them again. */
+  closedAgain: PersistedOpenFile[]
 }
 
 /** The server's layout can bring a file's tab, with its stored text, after that text was set aside. */
@@ -126,7 +147,10 @@ function draftWorkspaces(state: AppState, found?: RecoverableDrafts): string {
   }
   for (const [worktreeId, drafts] of Object.entries(state.strandedEditorDrafts)) {
     for (const draft of drafts) {
-      const workspace = strandedDraftWorkspace(state, worktreeId, draft, validWorktrees)
+      const closedAgain = isClosedAgain(draft)
+      const workspace = closedAgain
+        ? 'wait'
+        : strandedDraftWorkspace(state, worktreeId, draft, validWorktrees)
       workspaces.push(workspace)
       if (!found || draft.dirtyDraftContent === undefined || isReopened(draft)) {
         continue
@@ -136,6 +160,9 @@ function draftWorkspaces(state: AppState, found?: RecoverableDrafts): string {
       if (ownTab) {
         found.inOwnTab.set(draft, ownTab.id)
         continue
+      }
+      if (closedAgain) {
+        found.closedAgain.push(draft)
       }
       if (workspace === 'wait') {
         continue
@@ -164,6 +191,7 @@ async function reopenDraftsInTheirWorkspaces(
         const stranded = files.get(file)
         if (stranded) {
           openedIn.set(stranded.draft, openFileId)
+          noteRecoveredFile(useAppStore.getState().openFiles.find((open) => open.id === openFileId))
         }
       }
     })
@@ -220,11 +248,14 @@ async function moveStrandedDrafts(): Promise<void> {
   moving = true
   rerunRequested = false
   try {
-    const found: RecoverableDrafts = { toReopen: new Map(), inOwnTab: new Map() }
+    const found: RecoverableDrafts = { toReopen: new Map(), inOwnTab: new Map(), closedAgain: [] }
     lastWorkspaces = draftWorkspaces(state, found)
+    offerTextsClosedAgain(found.closedAgain)
     // Before anything is awaited: these tabs can close while the other texts open.
     const letGo = letGoOfRecovered(found.inOwnTab)
-    await letGoOfRecovered(await reopenDraftsInTheirWorkspaces(found.toReopen))
+    const openedIn = await reopenDraftsInTheirWorkspaces(found.toReopen)
+    showTextsOpenedOutOfView([...found.toReopen.values()], openedIn)
+    await letGoOfRecovered(openedIn)
     await letGo
   } finally {
     moving = false

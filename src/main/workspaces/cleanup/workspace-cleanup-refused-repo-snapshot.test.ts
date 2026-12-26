@@ -6,7 +6,10 @@ import {
   canQueueWorkspaceCleanupCandidate,
   type WorkspaceCleanupCandidate
 } from '../../../shared/workspace-cleanup/workspace-cleanup'
-import { wslDistroStoppedMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  wslDistroStoppedMessage,
+  wslDistroUnverifiableMessage
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { persistWorkspaceCleanupScanReply } from './workspace-cleanup-scan-reply'
 import { persistWorkspaceCleanupScanResult } from './workspace-cleanup-scan-snapshot'
 
@@ -76,4 +79,18 @@ it("keeps a refused repo's row unremovable, since its Git state is unverified", 
     reply.candidates.map((row) => [row.worktreeId, canQueueWorkspaceCleanupCandidate(row)])
   )
   expect(queueable).toEqual({ 'home-wt': true, 'wsl-wt': false })
+})
+
+it('names the distro only while WSL says it is not running', async () => {
+  const directory = await snapshotDirectory()
+  const distroAfter = async (message: string) => {
+    const { candidates } = await persistWorkspaceCleanupScanReply(
+      directory,
+      { includeAllWorkspaces: true },
+      { scannedAt: 2, candidates: [], errors: [{ ...refusedWslRepo, message }] }
+    )
+    return candidates.map((row) => row.git.stoppedWslDistro)
+  }
+  expect(await distroAfter(refusedWslRepo.message)).toEqual(['Ubuntu'])
+  expect(await distroAfter(wslDistroUnverifiableMessage('Ubuntu'))).toEqual([undefined])
 })

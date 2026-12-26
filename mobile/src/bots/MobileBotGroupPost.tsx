@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { botGroupOwnerMessageBlocks } from '../../../src/shared/bots/groups/bot-group'
 import type { NativeChatMessage } from '../../../src/shared/native-chat/native-chat-types'
 import { stripSentImagePromptMarkers } from '../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { MobileNativeChatOpenFileContext } from '../session/native-chat/links/mobile-native-chat-open-file-context'
 import { MobileNativeChatMessage } from '../session/native-chat/transcript/messages/MobileNativeChatMessage'
 import { MobileNativeChatMessageTime } from '../session/native-chat/transcript/messages/MobileNativeChatMessageTime'
 import { stylesSheet as messageStylesSheet } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
@@ -19,8 +20,12 @@ import type { RoomSessionUpdates } from './MobileBotGroupReader'
 
 function MobileBotGroupLiveTurn({
   updates,
+  onOpenFile,
   ...props
-}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session'> & { updates: RoomSessionUpdates }) {
+}: Omit<ComponentProps<typeof MobileBotGroupTurn>, 'session'> & {
+  updates: RoomSessionUpdates
+  onOpenFile: (botId: string, path: string) => void
+}) {
   const id = props.turn.sessionId
   const subscribe = useCallback(
     (notify: () => void) => updates.subscribeKey(id, notify),
@@ -28,7 +33,17 @@ function MobileBotGroupLiveTurn({
   )
   const read = () => updates.read(id)
   const session = useSyncExternalStore(subscribe, read, read)
-  return <MobileBotGroupTurn {...props} session={session} />
+  const { botId } = props.turn
+  const listed = props.folderId !== undefined
+  const openFile = useMemo(
+    () => (listed ? (path: string) => onOpenFile(botId, path) : undefined),
+    [listed, onOpenFile, botId]
+  )
+  return (
+    <MobileNativeChatOpenFileContext value={openFile}>
+      <MobileBotGroupTurn {...props} session={session} />
+    </MobileNativeChatOpenFileContext>
+  )
 }
 
 export function MobileBotGroupPost({
@@ -40,7 +55,8 @@ export function MobileBotGroupPost({
   updates,
   fontScale,
   onStop,
-  onReply
+  onReply,
+  onOpenFile
 }: {
   message: BotGroupRoomRow
   client: RpcClient
@@ -51,6 +67,7 @@ export function MobileBotGroupPost({
   fontScale: number
   onStop: (botId: string) => void
   onReply: (botId: string) => void
+  onOpenFile: (botId: string, path: string) => void
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
@@ -101,6 +118,7 @@ export function MobileBotGroupPost({
           fontScale={fontScale}
           onStop={onStop}
           onReply={onReply}
+          onOpenFile={onOpenFile}
         />
       ))}
       {message.remoteAsks?.map((ask) => (

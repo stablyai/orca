@@ -11,6 +11,7 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveFinishedMove } from '../quiescence/wsl-move-moved-distro-check'
 import type { WslMovedDistroVerdict } from './wsl-move-orchestrator-external-transitions'
 
 /** The sidecar's read; `unreadable` may hide a decline, so nothing moves on its own or saves. */
@@ -53,9 +54,6 @@ export type WslMoveOrchestratorEvent =
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
 export type WslMoveStartResult = WslMoveResult & { paused?: true }
-
-/** The newest finished move of a distro, as the check for a gone or replaced distro needs it. */
-export type WslMoveFinishedMove = { migrationId: string; distroGuid?: string }
 
 /**
  * The newest move, when unfinished: `in-doubt`, its host must say whether it committed;
@@ -133,8 +131,11 @@ export type WslMoveOrchestratorPorts = {
   unsettledMove: (distro: string) => WslMoveUnsettledMove | null
   /** Settles an in-doubt move and starts none; null once it is back to zero. */
   settleMove: (distro: string) => Promise<WslMoveRefusal | null>
-  /** Reads the registry; never boots the distro. */
-  checkMovedDistro: (distro: string, move: WslMoveFinishedMove) => Promise<WslMovedDistroVerdict>
+  /** Reads the registry now; never boots the distro. Null: no move finished, only the host's saved id counts. */
+  checkMovedDistro: (
+    distro: string,
+    move: WslMoveFinishedMove | null
+  ) => Promise<WslMovedDistroVerdict>
   /** Distros with a finished move in the journal, for the startup check for a replaced distro. */
   movedDistros: () => readonly string[]
   /** Move to a replaced distro's host: drops the old moves its host doesn't hold (user act). */

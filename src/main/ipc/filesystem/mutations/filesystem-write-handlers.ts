@@ -9,7 +9,7 @@ import type { LocalFileAccess } from '../../../../shared/file-access/local-file-
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalWriteRequestPath
-} from '../access/local-file-access-resolution'
+} from '../../../filesystem/access/local-file-access-resolution'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { registerFilesystemMutationHandlers } from './filesystem-mutations'
 import { registerAgentSessionAttachmentUploadHandlers } from '../../agent-attachments/agent-session-attachment-upload-ipc'

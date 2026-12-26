@@ -131,6 +131,7 @@ patchedDependencies:
   ws@8.23.2: config/patches/ws@8.23.2.patch
   monaco-editor@0.55.1: config/patches/monaco-editor@0.55.1.patch
   sprintf-js@1.1.3: config/patches/sprintf-js@1.1.3.patch
+  '@tiptap/core@3.31.3': config/patches/@tiptap__core@3.31.3.patch
   '@tiptap/extension-details@3.31.3': config/patches/@tiptap__extension-details@3.31.3.patch
   '@tiptap/extension-list@3.31.3': config/patches/@tiptap__extension-list@3.31.3.patch
   '@tiptap/markdown@3.31.3': config/patches/@tiptap__markdown@3.31.3.patch
@@ -145,8 +146,10 @@ patchedDependencies:
   electron-updater@6.8.12: config/patches/electron-updater@6.8.12.patch
   tar@8.0.2: config/patches/tar@8.0.2.patch
   marked@17.0.6: config/patches/marked@17.0.6.patch
+  micromark@4.0.2: config/patches/micromark@4.0.2.patch
   micromark-core-commonmark@2.0.3: config/patches/micromark-core-commonmark@2.0.3.patch
   micromark-extension-gfm-footnote@2.1.0: config/patches/micromark-extension-gfm-footnote@2.1.0.patch
+  micromark-extension-gfm-autolink-literal@2.1.0: config/patches/micromark-extension-gfm-autolink-literal@2.1.0.patch
 permissions:
   agent-browser:
     skills: false

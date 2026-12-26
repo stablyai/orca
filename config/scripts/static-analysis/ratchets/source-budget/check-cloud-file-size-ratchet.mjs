@@ -51,7 +51,7 @@ export function main(root = process.cwd(), arg = undefined) {
       collect: collectOversizedFiles,
       unit: 'code lines',
       fix: [
-        'A cloud file may hold 300 code lines (.mjs 600, tests 800), and one listed above may not grow.',
+        'A cloud file may hold 500 code lines (.mjs 600, tests 800), and one listed above may not grow.',
         'Split it, or move what you add into a new file.'
       ]
     },

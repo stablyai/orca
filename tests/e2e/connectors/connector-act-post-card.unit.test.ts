@@ -9,7 +9,7 @@ import type { StructuredAgentSessionHost } from '../../../src/main/native-chat/a
 import { setStructuredAgentSessionHost } from '../../../src/main/native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../../src/main/runtime/orca-runtime'
 import { RpcDispatcher } from '../../../src/main/runtime/rpc/dispatcher'
-import { CONNECTOR_ACT_METHOD } from '../../../src/main/runtime/rpc/methods/connector-act'
+import { CONNECTOR_ACT_METHOD } from '../../../src/main/runtime/rpc/methods/connectors/connector-act'
 
 const { callRuntime } = vi.hoisted(() => ({ callRuntime: vi.fn() }))
 vi.mock('../../../src/cli/runtime/client', () => ({

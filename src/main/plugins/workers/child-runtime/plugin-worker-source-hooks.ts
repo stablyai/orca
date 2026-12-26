@@ -129,7 +129,7 @@ type BunPluginApi = {
 }
 
 function getBunPluginApi(): BunPluginApi | null {
-  const globalBun = 'Bun' in globalThis ? globalThis.Bun : undefined
+  const globalBun: unknown = 'Bun' in globalThis ? Reflect.get(globalThis, 'Bun') : undefined
   if (typeof globalBun === 'object' && globalBun !== null && 'plugin' in globalBun) {
     const pluginFn = globalBun.plugin
     if (typeof pluginFn === 'function') {

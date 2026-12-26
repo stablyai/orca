@@ -12,4 +12,5 @@ export type HiddenOutputRestoreRequestSession = PaneSessionBase &
     | 'serializeHiddenOutputSnapshot'
     | 'noteHiddenOutputRestoreFloodBackpressure'
     | 'syncHiddenRendererPtyDelivery'
+    | 'requestRemoteProgramRedraw'
   >

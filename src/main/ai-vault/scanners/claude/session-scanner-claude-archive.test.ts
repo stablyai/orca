@@ -85,7 +85,12 @@ it.each(['all sessions', 'project sessions'])(
       const rearchivedAt = '2026-01-01T03:00:00.000Z'
       await writeFile(marker, JSON.stringify({ archived: true, at: rearchivedAt, by: 'sdk' }))
       expect(await list()).toEqual(['Active conversation'])
-      const sdkTurn = { ...userTurn, timestamp: '2026-01-01T04:00:00.000Z', turnOrigin: 'sdk' }
+      const sdkTurn = {
+        ...userTurn,
+        timestamp: '2026-01-01T04:00:00.000Z',
+        turnOrigin: 'sdk',
+        message: { role: 'user', content: '<div>fix this</div>' }
+      }
       await appendFile(transcript, `${jsonLines([sdkTurn])}\n`)
       expect(await list()).toEqual(['A real prompt', 'Active conversation'])
     } finally {

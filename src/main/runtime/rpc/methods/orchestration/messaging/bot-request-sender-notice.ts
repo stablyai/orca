@@ -215,6 +215,7 @@ function deliverNotice(
     return db.messages.insertMessage({
       from: request.to_handle,
       to: sender.to,
+      redirectedDispatchId: sender.redirectedDispatchId,
       subject,
       body: notice.body,
       // A word that is not the request's end names no thread, so nothing keyed on it reads it.

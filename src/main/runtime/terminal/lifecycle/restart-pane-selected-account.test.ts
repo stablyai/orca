@@ -16,9 +16,9 @@ import {
   prepareCodexResumeHome,
   reconcileSharedRuntimeResumeHome,
   resolveCodexResumeLaunch
-} from '../../../ipc/pty/host-env/codex-resume'
-import { takeRuntimeCodexAccountRestart } from '../../../ipc/pty/host-env/codex-restart-runtime'
-import { ptySpawnPaneFromIds } from '../../../ipc/pty/host-env/spawn-pane-env'
+} from '../../../pty/host-env/codex-resume'
+import { takeRuntimeCodexAccountRestart } from '../../../pty/host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds } from '../../../pty/host-env/spawn-pane-env'
 import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
 import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
@@ -211,8 +211,7 @@ async function runningCodexPane(
       getRepos: () => [repo],
       getRepo: (id: string) => (id === repo.id ? repo : undefined),
       getAllWorktreeMeta: () => ({}),
-      setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates,
-      flushOrThrow: () => undefined
+      setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates
     })
   )
   const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({

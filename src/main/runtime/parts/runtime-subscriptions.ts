@@ -4,7 +4,7 @@ import { announceCodexHistorySizeChanges } from '../../codex/history/disk-usage/
 import { installGitHubProjectAccounts } from '../../github/accounts/github-project-account'
 import { setPRConflictSummaryRemoteFetches } from '../../github/pull-requests/conflicts/conflict-summary'
 import { syncPRAutoRefreshCadence } from '../../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-import { registerDetectedWorktreeScanInvalidation } from '../../ipc/worktrees/listing/register-detected-worktree-scan-invalidation'
+import { registerDetectedWorktreeScanInvalidation } from '../../workspaces/catalog/register-detected-worktree-scan-invalidation'
 import { configureHostReadableTranscriptPathSources } from '../../native-chat/transcript-discovery/host-readable-transcript-path'
 import { onWorktreeCatalogHeadsPatched } from '../../workspaces/catalog/repo-worktree-catalog-owner'
 import { registerWorktreeChangeInvalidator } from '../../workspaces/catalog/worktree-change-invalidators'
@@ -16,7 +16,7 @@ import { publishWorkspaceViewChanges } from '../client/settings/runtime-workspac
 import * as BotHosts from '../construction/lazy-bot-runtime-hosts'
 import { installRuntimeTerminalViewAttributes } from '../construction/runtime-terminal-view-attributes'
 import { watchPairedServerAskListening } from '../orchestration/federation/paired-server-asks/paired-server-ask-listening'
-import { botChatTakingMail } from '../rpc/methods/bots-chats'
+import { botChatTakingMail } from '../rpc/methods/bots/chats/chat-reach'
 import { registerConptyDa1OverrideInstaller } from '../terminal/output/terminal-model-query-authority'
 import { connectWindowOwnership } from '../window-ownership/connect-window-ownership'
 import { createBotHomeTabGuard } from '../window-ownership/window-bot-home-tab-lock'
@@ -55,7 +55,7 @@ function connectHost({
   host.machineName.start()
   // Host start: drop what a crashed run's staged saves left in the staging folder.
   commands.files.stagedSaves.sweepOrphans()
-  tabs.wireSessionTabLists(store?.parts?.mobileTabSelections?.getMobileClientTabSelections?.())
+  tabs.wireSessionTabLists(store?.parts.mobileTabSelections?.getMobileClientTabSelections?.())
   subscribeAgentStatusRowChanges((paneKey) => agents.onAgentStatusRowChanged(paneKey))
   // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
   configureRuntimeAiVaultSessionSources(store, getAdditionalAiVaultCodexHomePaths ?? undefined)

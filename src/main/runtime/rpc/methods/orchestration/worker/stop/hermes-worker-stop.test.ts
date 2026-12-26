@@ -242,7 +242,7 @@ it('does not confirm the stop of a worker in a process Orca attached to', async 
 })
 
 it.each([true, false])(
-  'types no mail into the worker while its stop waits (pane kept open: %s)',
+  'types no mail into the worker once its stop began (pane kept open: %s)',
   async (keptOpen) => {
     const { db, runtime } = fixture
     const write = vi.fn((_ptyId: string, _data: string) => true)
@@ -279,8 +279,8 @@ it.each([true, false])(
     report('done')
     await expect(stopping).resolves.toMatchObject({ state: keptOpen ? 'stop_unknown' : 'stopped' })
     await vi.advanceTimersByTimeAsync(5_000)
-    expect(pointers()).toHaveLength(keptOpen ? 1 : 0)
-    expect(bouncedMail()).toHaveLength(keptOpen ? 0 : 1)
+    expect(pointers()).toHaveLength(0)
+    expect(bouncedMail()).toHaveLength(1)
   }
 )
 
@@ -416,6 +416,7 @@ it('settles an unproven stop when the agent later quits in its open pane', async
   const { db } = fixture
   leaveUnreadMail()
   await stopWithoutKillingPane()
+  expect(bouncedMail()).toHaveLength(1)
   agentExits(false)
 
   expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
@@ -431,7 +432,7 @@ it('settles an unproven stop when the agent later quits in its open pane', async
     ownership_state: 'owned',
     release_state: 'not_requested'
   })
-  expect(bouncedMail()).toHaveLength(1)
+  expect(bouncedMail()).toHaveLength(2)
 
   paneExits()
   expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
