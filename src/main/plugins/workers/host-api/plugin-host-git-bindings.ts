@@ -1,13 +1,19 @@
 import type { z } from 'zod'
+import { posix } from 'node:path'
 import { stripCredentialsFromMessage } from '../../../../shared/git/remotes/git-remote-error'
+import type { GitBranchChangeStatus } from '../../../../shared/git/status/git-status-types'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import {
-  PLUGIN_GIT_AUTHOR_MAX_LENGTH,
-  PLUGIN_GIT_SUBJECT_MAX_LENGTH
-} from '../../../../shared/plugins/workers/plugin-host-api-git'
+  projectGitHistoryAnswer,
+  projectGitRefsAnswer,
+  projectGitStatusAnswer,
+  type RuntimeHistoryAnswer,
+  type RuntimeRefsAnswer,
+  type RuntimeStatusAnswer
+} from './plugin-host-git-projections'
 import { bind } from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
-import { pluginHostRpc } from './plugin-host-runtime-call'
+import { pluginHostRenderer, pluginHostRpc } from './plugin-host-runtime-call'
 import { callGitOnWorkspace, type PluginGitHostDeps } from './plugin-git-host-router'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-relay/paired-worktree-lookup'
@@ -19,114 +25,28 @@ type RuntimeScanAnswer = {
   repos: { relPath: string; name: string; branch: string | null; head: string | null }[]
   revision: string
 }
-type RuntimeHistoryAnswer = {
-  items: {
-    id: string
-    parentIds: string[]
-    subject: string
-    author?: string
-    timestamp?: number
-    statistics?: { files: number; insertions: number; deletions: number }
-    references?: { name?: string }[]
-  }[]
-  hasMore: boolean
-}
-type RuntimeRefsAnswer = {
-  id?: string
-  name: string
-  revision?: string
-  category?: string
-  worktreePath?: string
-}[]
 type RuntimeRemotesAnswer = { name: string; url: string }[]
-type RuntimeStatusAnswer = {
+type RuntimeCompareAnswer = {
+  /** The commit pair the entries were read against; `git.commitFiles` ignores it. */
+  summary: {
+    commitOid: string
+    parentOid: string | null
+    compareRef: string
+    baseRef: string
+    status: string
+  }
   entries: {
     path: string
-    status: string
-    area: string
+    status: GitBranchChangeStatus
     oldPath?: string
     added?: number
     removed?: number
   }[]
-  head?: string
-  branch?: string
-  upstreamStatus?: {
-    hasUpstream: boolean
-    upstreamName?: string
-    ahead: number
-    behind: number
-  }
-}
-type RuntimeCompareAnswer = {
-  summary: { commitOid: string; parentOid: string | null; status: string }
-  entries: { path: string; status: string; oldPath?: string; added?: number; removed?: number }[]
 }
 type RuntimeDiffAnswer = {
   kind: 'text' | 'binary'
   originalContent: string
   modifiedContent: string
-}
-
-/**
- * The refs a plugin sees: a `worktree` flag instead of the checkout's path, so a plugin learns
- * that some worktree holds the ref without learning where it lives on the host.
- */
-export function projectGitRefsAnswer(answer: RuntimeRefsAnswer) {
-  return {
-    refs: answer.map((ref) => ({
-      id: ref.id ?? ref.name,
-      name: ref.name,
-      revision: ref.revision ?? null,
-      category: ref.category ?? null,
-      worktree: (ref.worktreePath ?? null) !== null
-    }))
-  }
-}
-
-/** Maps one runtime history page to the plugin answer; statistics are null when the host read none. */
-export function projectGitHistoryAnswer(answer: RuntimeHistoryAnswer) {
-  return {
-    commits: answer.items.map((item) => ({
-      sha: item.id,
-      parents: item.parentIds,
-      // An author longer than the result accepts would fail the whole page's check, so it is cut here.
-      author:
-        typeof item.author === 'string' ? item.author.slice(0, PLUGIN_GIT_AUTHOR_MAX_LENGTH) : null,
-      timestamp: item.timestamp ?? null,
-      // A subject longer than the result accepts would fail the whole page's check, so it is cut here.
-      subject: item.subject.slice(0, PLUGIN_GIT_SUBJECT_MAX_LENGTH),
-      refs: (item.references ?? []).flatMap((ref) => (ref.name ? [ref.name] : [])),
-      statistics: item.statistics ?? null
-    })),
-    hasMore: answer.hasMore
-  }
-}
-
-/**
- * Maps one runtime status answer to the plugin answer. The runtime names the branch as
- * `refs/heads/<name>`; plugins read the short name their other calls return (workspace repos, refs).
- */
-export function projectGitStatusAnswer(answer: RuntimeStatusAnswer) {
-  return {
-    entries: answer.entries.map((entry) => ({
-      path: entry.path,
-      status: entry.status,
-      area: entry.area,
-      oldPath: entry.oldPath ?? null,
-      added: entry.added ?? null,
-      removed: entry.removed ?? null
-    })),
-    head: answer.head ?? null,
-    branch: answer.branch ? answer.branch.replace(/^refs\/heads\//, '') : null,
-    upstream: answer.upstreamStatus
-      ? {
-          hasUpstream: answer.upstreamStatus.hasUpstream,
-          upstreamName: answer.upstreamStatus.upstreamName ?? null,
-          ahead: answer.upstreamStatus.ahead,
-          behind: answer.upstreamStatus.behind
-        }
-      : null
-  }
 }
 
 /** The paired-server half of the route: absent where no relay runs (headless serve, tests). */
@@ -255,6 +175,65 @@ export const PLUGIN_GIT_HOST_HANDLERS = {
         removed: entry.removed ?? null
       }))
     }
+  }),
+  'editor.openDiff': bind(api['editor.openDiff'], async (params, ctx) => {
+    ctx.scope.assertActive()
+    // Why normalise first: Git lists entries by canonical path, and the renderer opens the tab by
+    // the same path, so `src//a.ts` and `src/./a.ts` must reach it as `src/a.ts`.
+    const path = posix.normalize(params.path)
+    if (params.target === 'WIP') {
+      // Why no Git read: the plugin already knows the row's staged side from `git.status`.
+      await pluginHostRenderer(ctx.services).openDiff({
+        kind: 'open-diff',
+        workspaceId: params.workspaceId,
+        repo: params.repo,
+        path,
+        source: {
+          kind: 'worktree',
+          staged: params.staged === true,
+          // A staged rename's original lives under the old path; the renderer reads it there.
+          ...(params.oldPath ? { oldPath: params.oldPath } : {})
+        }
+      })
+      return { opened: true as const }
+    }
+    const answer = await callGitOnWorkspace<RuntimeCompareAnswer>(gitHostDeps(ctx), {
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      method: 'git.commitCompare',
+      params: { commitId: params.target },
+      ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+    })
+    // A root commit has no parent to compare against; its diff is the empty tree, not this commit.
+    if (answer.summary.status !== 'ready' || answer.summary.parentOid === null) {
+      throw new PluginHostCallError('action_failed', `commit ${params.target} cannot be compared`)
+    }
+    const entry = answer.entries.find((item) => item.path === path)
+    if (!entry) {
+      throw new PluginHostCallError(
+        'action_failed',
+        `${path} is not part of commit ${params.target}`
+      )
+    }
+    // The plugin may have lost approval while the commit was read.
+    ctx.scope.assertActive()
+    await pluginHostRenderer(ctx.services).openDiff({
+      kind: 'open-diff',
+      workspaceId: params.workspaceId,
+      repo: params.repo,
+      path,
+      source: {
+        kind: 'commit',
+        compare: {
+          commitOid: answer.summary.commitOid,
+          parentOid: answer.summary.parentOid,
+          compareRef: answer.summary.compareRef,
+          baseRef: answer.summary.baseRef
+        },
+        entry
+      }
+    })
+    return { opened: true as const }
   }),
   'git.diff': bind(api['git.diff'], async (params, ctx) => {
     const signal = ctx.scope.signal
