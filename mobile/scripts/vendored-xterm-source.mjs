@@ -25,6 +25,30 @@ const stampVersionPlugin = {
   }
 }
 
+/** The headless fast path needs Node, so no browser build may contain it. Its imports resolve to unused names. */
+const hideFastPathPlugin = {
+  name: 'orca-xterm-hide-fast-path',
+  setup(build) {
+    build.onLoad({ filter: /[\\/]src[\\/]common[\\/]fast[\\/]/ }, async (args) => {
+      const source = await readFile(args.path, 'utf8')
+      const names = [...source.matchAll(/^export (?:function|let|class) (\w+)/gm)]
+      return { contents: names.map(([, name]) => `export let ${name};`).join('\n') }
+    })
+    build.onEnd(({ metafile }) => {
+      const inputs = Object.values(metafile?.outputs ?? {}).flatMap((output) =>
+        Object.entries(output.inputs)
+      )
+      if (
+        inputs.length === 0 ||
+        inputs.some(([file, { bytesInOutput }]) => file.includes('/common/fast/') && bytesInOutput)
+      ) {
+        return { errors: [{ text: 'src/common/fast is used outside __HEADLESS_FAST_PATH__' }] }
+      }
+      return undefined
+    })
+  }
+}
+
 /** esbuild options that bundle the terminal's `@xterm` packages from the repo's TypeScript. */
 export function vendoredXtermBuildOptions() {
   return {
@@ -38,10 +62,12 @@ export function vendoredXtermBuildOptions() {
       common: path.join(XTERM_ROOT, 'src/common'),
       browser: path.join(XTERM_ROOT, 'src/browser')
     },
+    define: { __HEADLESS_FAST_PATH__: 'false' },
+    metafile: true,
     // Set here so the result does not depend on which tsconfig esbuild finds above each file.
     tsconfigRaw: {
       compilerOptions: { experimentalDecorators: true, useDefineForClassFields: false }
     },
-    plugins: [stampVersionPlugin]
+    plugins: [stampVersionPlugin, hideFastPathPlugin]
   }
 }
