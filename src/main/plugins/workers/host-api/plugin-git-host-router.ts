@@ -12,6 +12,14 @@ import type { PairedWorktreeResolution } from '../../../runtime/mobile-desktop-r
  * nothing ever falls back to this machine.
  */
 
+/** 只操作工作区根仓的写方法，不接收仓库相对路径。 */
+export const PLUGIN_GIT_ROOT_WRITE_METHODS: ReadonlySet<string> = new Set([
+  'git.fetch',
+  'git.pull',
+  'git.createBranch',
+  'git.switchBranch'
+])
+
 /** A workspace id this module understands: what `workspace.readContext` and `workspace.list` give. */
 export type PluginWorkspaceAddress =
   | { kind: 'local'; selector: string }
@@ -40,13 +48,15 @@ export type PluginGitHostDeps = {
   /**
    * A runtime method on a paired server (`callRuntimeEnvironment`). The pairing revision, when
    * known, pins the call so a re-paired server refuses it instead of running it on a replacement.
+   * The plugin identity is carried so the paired runtime can record who asked.
    */
   callRuntimeEnvironment?(
     environmentId: string,
     method: string,
     params: unknown,
     signal?: AbortSignal,
-    pairingRevision?: number
+    pairingRevision?: number,
+    plugin?: { key: string; name: string }
   ): Promise<unknown>
 }
 
@@ -166,12 +176,18 @@ export async function callGitOnWorkspace<T = unknown>(
     method: string
     /** Method params beyond the worktree selector. */
     params?: Record<string, unknown>
+    /** The calling plugin's identity, forwarded with a paired call so its server can record who asked. */
+    plugin?: { key: string; name: string }
     signal?: AbortSignal
     /** Accept a `folder:` workspace, for a method that scans its contents instead of reading a repo. */
     allowFolderWorkspace?: boolean
   }
 ): Promise<T> {
   try {
+    const rootWrite = PLUGIN_GIT_ROOT_WRITE_METHODS.has(input.method)
+    if (rootWrite && input.repo !== '') {
+      throw new PluginHostCallError('invalid_params', 'this action requires the workspace root')
+    }
     if (!isWorkspaceRelativeRepo(input.repo)) {
       throw new PluginHostCallError('invalid_params', 'repo must be a path inside the workspace')
     }
@@ -182,7 +198,7 @@ export async function callGitOnWorkspace<T = unknown>(
     // the runtime never has to resolve a path that is not a registered workspace (REQ-001).
     // 插件显式选择根仓也须校验仓库归属；发现仓库时工作区本身可以是普通目录。
     const repoParams =
-      input.method === 'worktree.scanGitRepos' ? {} : { repoPath: input.repo || '.' }
+      rootWrite || input.method === 'worktree.scanGitRepos' ? {} : { repoPath: input.repo || '.' }
     const params = { worktree: address.selector, ...repoParams, ...input.params }
     if (address.kind === 'local') {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T names the fields the caller reads; the binding re-validates the projected result against the method schema.
@@ -197,7 +213,8 @@ export async function callGitOnWorkspace<T = unknown>(
       input.method,
       params,
       input.signal,
-      address.pairingRevision
+      address.pairingRevision,
+      input.plugin
     )) as T
   } catch (error) {
     throw pluginRuntimeFailure(error)

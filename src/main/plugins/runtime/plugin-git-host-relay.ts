@@ -1,11 +1,15 @@
+import { PLUGIN_GIT_ROOT_WRITE_METHODS } from '../workers/host-api/plugin-git-host-router'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import { pluginRuntimeFailure } from '../workers/host-api/plugin-host-runtime-call'
 import type { PluginGitHostRelay } from '../workers/host-api/plugin-host-git-bindings'
 import type { PairedWorktreeResolution } from '../../runtime/mobile-desktop-relay/paired-worktree-lookup'
+import { BRANCH_SWITCH_REFUSED_CODE } from '../../../shared/git/branch-switch-target'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 /** A git read of a paired server: long enough for a cold history walk, short enough to fail. */
 export const PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS = 15_000
+/** A git write of a paired server: a fetch or pull may transfer a repository's worth of objects. */
+export const PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS = 120_000
 
 export type PluginGitHostRelayDeps = {
   userDataPath: string
@@ -40,7 +44,7 @@ export type PluginGitHostRelayDeps = {
 }
 
 /**
- * The real paired-server half of the read-only git route (plan DP-20261129-09 §6.3).
+ * 配对主机的 Git 读写转发。
  *
  * A call runs the same runtime method on the server that owns the workspace and stops there: a
  * server this desktop cannot reach is refused, and nothing here ever runs git on this machine in
@@ -51,15 +55,19 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
     resolvePairedWorktreeId: (environmentId, instanceId) =>
       deps.resolvePairedWorktreeId(environmentId, instanceId),
     async callRuntimeEnvironment(environmentId, method, params, signal, pairingRevision, plugin) {
+      const write = PLUGIN_GIT_ROOT_WRITE_METHODS.has(method)
       const response = await deps.callRuntimeEnvironment(
         deps.userDataPath,
         environmentId,
         method,
         params,
-        PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
+        write ? PLUGIN_GIT_HOST_RELAY_WRITE_TIMEOUT_MS : PLUGIN_GIT_HOST_RELAY_TIMEOUT_MS,
         pairingRevision,
         undefined,
-        { ...(signal ? { signal } : {}), responseTimeoutMs: 60_000 },
+        {
+          ...(signal ? { signal } : {}),
+          ...(write ? {} : { responseTimeoutMs: 60_000 })
+        },
         plugin
       )
       if (!response.ok) {
@@ -69,13 +77,20 @@ export function createPluginGitHostRelay(deps: PluginGitHostRelayDeps): PluginGi
             'The paired server does not support worktree.scanGitRepos. Update Orca on that server.'
           )
         }
-        // The server's wording names its own paths (a GITDIR error carries the checkout path);
-        // map it like a local refusal so the plugin gets fixed text and the detail only reaches the log.
-        throw pluginRuntimeFailure(
-          Object.assign(new Error(response.error.message), { code: response.error.code })
-        )
+        // A branch refusal keeps the wording the person who asked must see; every other failure
+        // takes the same projection as a local runtime error, so its message (which can name the
+        // server's own paths) stays in the log.
+        if (response.error.code === BRANCH_SWITCH_REFUSED_CODE) {
+          throw new PluginHostCallError('action_failed', response.error.message)
+        }
+        throw pluginRuntimeFailure(serverFailure(response.error.code, response.error.message))
       }
       return response.result
     }
   }
+}
+
+/** The server's failure in the shape the local projection reads: its code decides, not its wording. */
+function serverFailure(code: string, message: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code })
 }
