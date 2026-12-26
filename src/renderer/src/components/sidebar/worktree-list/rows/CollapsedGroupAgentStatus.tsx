@@ -15,8 +15,9 @@ import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle
 } from './header-event-guards'
+import { useUnreadWorktreeRefs } from './use-unread-worktree-refs'
 
-/** How many workspaces a collapsed project group hides that need the user, failed or are working.
+/** How many workspaces a collapsed project group hides that need the user, failed, are unread or are working.
  *  Each count opens the group at one of its workspaces. */
 export function CollapsedGroupAgentStatus({
   worktreeRefs
@@ -25,8 +26,10 @@ export function CollapsedGroupAgentStatus({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const statuses = useHostScopedWorktreeActivityStatuses(worktreeRefs)
+  const unreadRefs = new Set(useUnreadWorktreeRefs(worktreeRefs))
   const needsYou: LineageChildRef[] = []
   const failed: LineageChildRef[] = []
+  const unread: LineageChildRef[] = []
   const working: LineageChildRef[] = []
   for (const ref of worktreeRefs) {
     const status = statuses.get(worktreeActivityKey(ref))
@@ -34,8 +37,13 @@ export function CollapsedGroupAgentStatus({
       needsYou.push(ref)
     } else if (status === 'failed') {
       failed.push(ref)
-    } else if (status === 'working' || status === 'monitoring') {
-      working.push(ref)
+    } else {
+      if (unreadRefs.has(ref)) {
+        unread.push(ref)
+      }
+      if (status === 'working' || status === 'monitoring') {
+        working.push(ref)
+      }
     }
   }
   const parts = [
@@ -56,6 +64,20 @@ export function CollapsedGroupAgentStatus({
       }),
       className: 'text-destructive',
       icon: <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
+    },
+    {
+      kind: 'unread',
+      refs: unread,
+      label: t(
+        'auto.components.activity.ActivityTitlebarControls.unreadCount',
+        '{{count}} unread',
+        {
+          count: unread.length,
+          defaultValue_one: '{{count}} unread'
+        }
+      ),
+      className: 'text-unread',
+      icon: <span className="size-1.5 shrink-0 rounded-full bg-unread" />
     },
     {
       kind: 'working',
