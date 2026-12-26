@@ -38,6 +38,29 @@ describe('parseGitHubOwnerRepo', () => {
     })
   })
 
+  it('reads www.github.com as github.com without folding any other www or look-alike host', () => {
+    for (const remote of [
+      'https://www.github.com/o/r.git',
+      'http://www.github.com/o/r.git',
+      'git@www.github.com:o/r.git',
+      'ssh://git@www.github.com/o/r.git'
+    ]) {
+      expect(parseGitHubRemoteIdentity(remote)).toEqual({
+        host: 'github.com',
+        owner: 'o',
+        repo: 'r'
+      })
+    }
+    for (const host of [
+      'www.github.acme.internal',
+      'www.github.com:8443',
+      'evilgithub.com',
+      'www.github.com.evil.com'
+    ]) {
+      expect(parseGitHubRemoteIdentity(`https://${host}/o/r.git`)?.host).toBe(host)
+    }
+  })
+
   it('rejects SCP-style remotes with nested paths or empty repo names', () => {
     expect(parseGitHubRemoteIdentity('git@github.com:group/sub/repo.git')).toBeNull()
     expect(parseGitHubRemoteIdentity('git@github.com:stablyai/.git')).toBeNull()

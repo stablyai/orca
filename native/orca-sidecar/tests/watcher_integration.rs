@@ -527,3 +527,58 @@ fn file_mode_follows_replacement_and_reports_deletion() {
     sidecar.shutdown();
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn unsubscribe_on_idle_watch_returns() {
+    let root = unique_temp_dir("idle-unsub");
+    let rec_dir = root.join("recursive");
+    let git_dir = root.join("shallow");
+    fs::create_dir_all(&rec_dir).unwrap();
+    fs::create_dir_all(&git_dir).unwrap();
+
+    let mut sidecar = TestSidecar::spawn();
+    let t = Duration::from_secs(5);
+    sidecar.wait_for("ready", t, |m| m["op"] == "delivery-health");
+
+    sidecar.send(json!({
+        "op": "subscribe",
+        "id": 1,
+        "dir": rec_dir.to_string_lossy(),
+        "opts": {},
+        "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
+    }));
+    sidecar.send(json!({
+        "op": "subscribe",
+        "id": 2,
+        "dir": git_dir.to_string_lossy(),
+        "opts": { "mode": "shallow", "include": ["HEAD", "index"] },
+        "delivery": { "includeDirectoryMetadata": false, "maxEventsPerBatch": 512 }
+    }));
+    let mut sub1 = false;
+    let mut sub2 = false;
+    while !sub1 || !sub2 {
+        let msg = sidecar.wait_for("subscribed", t, |m| m["op"] == "subscribed");
+        if msg["id"] == 1 {
+            sub1 = true;
+        } else if msg["id"] == 2 {
+            sub2 = true;
+        }
+    }
+
+    // Let both coalescer threads park in idle recv().
+    thread::sleep(Duration::from_millis(300));
+
+    sidecar.send(json!({ "op": "unsubscribe", "id": 1 }));
+    sidecar.wait_for("unsub-1", Duration::from_secs(3), |m| {
+        m["op"] == "unsubscribed" && m["id"] == 1
+    });
+    sidecar.send(json!({ "op": "unsubscribe", "id": 2 }));
+    sidecar.wait_for("unsub-2", Duration::from_secs(3), |m| {
+        m["op"] == "unsubscribed" && m["id"] == 2
+    });
+
+    fs::remove_dir_all(&rec_dir).expect("rmdir rec_dir after idle unsubscribe");
+    fs::remove_dir_all(&git_dir).expect("rmdir git_dir after idle unsubscribe");
+    sidecar.shutdown();
+    let _ = fs::remove_dir_all(&root);
+}

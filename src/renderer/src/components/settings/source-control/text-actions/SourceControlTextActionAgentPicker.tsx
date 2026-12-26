@@ -26,7 +26,8 @@ import {
   getDiscoveredModels,
   getTextGenerationModels,
   readSourceControlAiModelChoiceForHost,
-  resolveThinkingLevel
+  resolveThinkingLevel,
+  withSavedPlainModel
 } from '../../../../../../shared/source-control/ai/settings/source-control-ai-model-selection'
 import { normalizeSourceControlAiSettings } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { projectSourceControlAiToLegacyCommitMessageAi } from '../../../../../../shared/source-control/ai/settings/source-control-ai-legacy-projection'
@@ -203,9 +204,12 @@ const TextActionPicker = memo(
         )
         const params = inherited.ok ? inherited.value.params : undefined
         const models = new Map(
-          getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id).map(
-            (model) => [model.id, model]
-          )
+          [readSourceControlAiModelChoiceForHost(choice, hostKey, agent.id), params?.model]
+            .reduce(
+              (listed, savedId) => withSavedPlainModel(listed, agent.id, savedId),
+              getTextGenerationModels(capability.models, source, legacy, hostKey, agent.id)
+            )
+            .map((model) => [model.id, model])
         )
         const effortByModel = Object.fromEntries(
           [...models.values()].map((model) => [
