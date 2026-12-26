@@ -48,6 +48,7 @@ export function ProjectGroupDeleteDialog({
   const mountedRef = useRef(true)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const removeProjectsId = useId()
+  const unsavedWarningId = useId()
   const removeContainedProjectCopy = t(
     'auto.components.sidebar.ProjectGroupDeleteDialog.removeContainedProjects',
     'Remove {{count}} contained projects',
@@ -108,7 +109,10 @@ export function ProjectGroupDeleteDialog({
         ref={handleDialogContentRef}
         size="confirm"
         scrollable
-        aria-describedby={undefined}
+        // The disk note and the unsaved-files warning, without the project and file lists.
+        aria-describedby={
+          projectCount > 0 ? `${removeProjectsId}-description ${unsavedWarningId}` : undefined
+        }
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmButtonRef.current?.focus()
@@ -171,7 +175,11 @@ export function ProjectGroupDeleteDialog({
         )}
         {/* Out of flow while empty, so it adds no gap yet still announces the files when they appear. */}
         <div role="status" className="empty:absolute">
-          <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={open} />
+          <RemovalUnsavedFilesNotice
+            targets={unsavedTargets}
+            enabled={open}
+            warningId={unsavedWarningId}
+          />
         </div>
         <DialogFooter>
           <Button
