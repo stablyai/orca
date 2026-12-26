@@ -22,6 +22,7 @@ import type { TerminalRecords } from '../terminal/records/terminal-records-contr
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
 import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
+import type { WorkspaceCreations } from '../workspaces/creation/workspace-creations-contract'
 import type { SavedSessions } from '../workspaces/session-hosts/saved-sessions-contract'
 import type { ClientHostedBrowserPageSaves } from './client-pages/client-hosted-browser-page-saves'
 import type { ClientHostedBrowserRowPublisher } from './client-pages/client-hosted-browser-row-publication'
@@ -94,6 +95,7 @@ export type RuntimeBrowserDeps = {
     | 'createdBrowserTabSelection'
     | 'markHeadlessBrowserSessionTabActive'
   >
+  workspaceCreation: Late<WorkspaceCreations, 'forgetWorktreeCreate'>
 }
 
 /** What the runtime service offers its callers from here. */
