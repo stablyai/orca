@@ -14,6 +14,9 @@ import {
   ProjectSettingsOverviewPane
 } from '../repository/project/ProjectSettingsOverviewPane'
 import { SettingsSection } from '../section-layout/SettingsSection'
+import { SettingsWslCheckoutBadges } from '../host-scope/SettingsProjectHostPicker'
+import { resolveWslCheckoutRuntimeSummary } from '../host-scope/wsl-checkout-runtime-summary'
+import { hasCachedWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import {
   getSettingsEntryHostSelection,
@@ -110,6 +113,23 @@ export function renderProjectSettingsSections(
         const project = navigation.projectByRepoId.get(repo.id) ?? settingsProject.project
 
         const projectTitle = project.displayName
+        const wslCapabilities = terminal.localWindowsRuntimeCapabilities
+        const wslSummary = resolveWslCheckoutRuntimeSummary({
+          isLocalWindowsHost: terminal.localWslSupportedPlatform,
+          hostId: getRepoExecutionHostId(repo),
+          checkoutPath: repo.path,
+          project,
+          settings: model.settings,
+          capabilities: wslCapabilities
+            ? {
+                wslAvailable: wslCapabilities.wslAvailable,
+                wslDistros: wslCapabilities.wslDistros,
+                hostPlatform: wslCapabilities.hostPlatform ?? null,
+                isLoading: wslCapabilities.isLoading,
+                hasCached: hasCachedWindowsTerminalCapabilities('local')
+              }
+            : null
+        })
 
         return (
           <SettingsSection
@@ -141,6 +161,13 @@ export function renderProjectSettingsSections(
               )
             }
             description={formatProjectHeaderSummary(project, repo, t)}
+            headerAction={
+              wslSummary ? (
+                <div className="pt-1.5">
+                  <SettingsWslCheckoutBadges summary={wslSummary} />
+                </div>
+              ) : undefined
+            }
             searchEntries={navigation.getSectionSearchEntries(repoSectionId)}
           >
             {view.isSectionMounted(repoSectionId) ? (

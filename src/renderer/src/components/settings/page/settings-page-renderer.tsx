@@ -43,6 +43,7 @@ import {
   SettingsProjectHostPicker,
   SettingsSingleHostBadge
 } from '../host-scope/SettingsProjectHostPicker'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 
 export function renderSettingsLoading(
   interactions: SettingsInteractionController,
@@ -104,8 +105,14 @@ function renderSettingsHeaderHostPicker(context: SettingsRenderContext): React.R
         />
       )
     }
+    const checkoutHostId = getSettingsCheckoutHostId(view.activeCheckout)
+    const isLocalWslCheckout =
+      context.terminal?.localWslSupportedPlatform === true &&
+      checkoutHostId === LOCAL_EXECUTION_HOST_ID &&
+      isWslUncPath(view.activeCheckout.path)
     return showMultiHostContext ||
-      getSettingsCheckoutHostId(view.activeCheckout) !== LOCAL_EXECUTION_HOST_ID ? (
+      checkoutHostId !== LOCAL_EXECUTION_HOST_ID ||
+      isLocalWslCheckout ? (
       <SettingsSingleHostBadge setup={view.activeCheckout} />
     ) : null
   }

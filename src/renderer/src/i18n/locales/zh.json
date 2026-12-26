@@ -25650,7 +25650,11 @@
         "updateHostToChange": "请更新 {{host}} 上的 Orca 以在那里更改此设置",
         "updateFailed": "无法更新 {{host}} 上的设置",
         "thisComputer": "本机",
-        "aRemoteServer": "远程服务器"
+        "aRemoteServer": "远程服务器",
+        "wslDistroBadge": "WSL：{{distro}}",
+        "wslRuntimeBadge": "运行时：WSL ({{distro}})",
+        "wslRuntimeCheckingBadge": "运行时：检查中…",
+        "wslRuntimeUnknownBadge": "运行时：未知"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} 上的 Git 用户名"

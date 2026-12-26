@@ -25354,7 +25354,11 @@
         "updateHostToChange": "この設定を変更するには、{{host}} の Orca を更新してください。",
         "updateFailed": "{{host}} の設定を更新できませんでした。",
         "thisComputer": "このコンピュータ",
-        "aRemoteServer": "リモートサーバー"
+        "aRemoteServer": "リモートサーバー",
+        "wslDistroBadge": "WSL: {{distro}}",
+        "wslRuntimeBadge": "ランタイム: WSL ({{distro}})",
+        "wslRuntimeCheckingBadge": "ランタイム: 確認中…",
+        "wslRuntimeUnknownBadge": "ランタイム: 不明"
       },
       "git": {
         "branchPrefixHostGitUsername": "{{host}} の Git ユーザー名"
