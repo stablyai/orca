@@ -35,7 +35,7 @@ export function useSlackLinkCopy(
       if ((now.kind !== 'ready' && now.kind !== 'waiting') || now.link !== step.link) {
         return null
       }
-      wait(step.teamId, step.link, copied)
+      wait(step.teamId, step.link, true)
       return copied
     },
     [step, wait]
