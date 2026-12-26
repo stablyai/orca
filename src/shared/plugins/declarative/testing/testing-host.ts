@@ -134,7 +134,7 @@ export function createMockHost(
   }
 
   async function check(method: string, params: unknown, surface: Surface): Promise<unknown> {
-    const spec = getPluginHostMethodSpec(method)
+    const spec = getPluginHostMethodSpec(method, surface)
     if (!spec) {
       return refuse('unknown_method', `${method} does not exist in this Orca`)
     }
@@ -175,7 +175,7 @@ export function createMockHost(
       }
       throw error
     }
-    const spec = getPluginHostMethodSpec(method)
+    const spec = getPluginHostMethodSpec(method, surface)
     if (!spec) {
       throw hostError('unknown_method', method)
     }
@@ -212,7 +212,10 @@ export function createMockHost(
   }
 
   const surfaceOf = (surface: Surface): MockHostSurface => ({
-    api: { major: PLUGIN_HOST_API_MAJOR, minor: pluginHostApiMinorFor(surfaceMethods[surface]) },
+    api: {
+      major: PLUGIN_HOST_API_MAJOR,
+      minor: pluginHostApiMinorFor(surfaceMethods[surface], surface)
+    },
     call(method, params) {
       calls.push({ method, params })
       const result = answer(method, params, surface)
