@@ -6,7 +6,7 @@ import type { OrchestrationWorkerReadTranscriptResult } from '../../../../../../
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { WorkerStructuredJournalArchive } from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
+import * as archive from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
 import type { WorkerTerminalReleaseState } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import {
   readStructuredLineageJournalPage,
@@ -17,7 +17,7 @@ import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../orchestration/workers/transcripts/worker-output-cursor'
-import { pageWorkerTranscriptMessages } from '../../../../orchestration/workers/transcripts/worker-transcript-payload'
+import * as transcript from '../../../../orchestration/workers/transcripts/worker-transcript-payload'
 import {
   projectStructuredItemToNativeChat,
   projectStructuredItemsToNativeChat
@@ -197,9 +197,9 @@ export async function readStructuredWorkerJournal(args: {
   }
   return pageMessages({
     messages,
-    alreadyBounded: false,
+    items: page.items,
     warnings: page.hasOlder ? ['Older journal items were omitted from this page.'] : [],
-    limited: page.hasOlder,
+    clipping: page.hasOlder ? ['journal_window'] : [],
     dispatchId: args.dispatchId,
     workerState: args.workerState,
     agent: args.agent,
@@ -249,7 +249,7 @@ export function readArchivedStructuredJournal(args: {
   createdAt: string
   /** Only a SETTLED release proves the session is gone; `releasing` and `unknown` never do. */
   releaseState: WorkerTerminalReleaseState
-  archive: WorkerStructuredJournalArchive
+  archive: archive.WorkerStructuredJournalArchive
   cursor?: string | number
   limit?: number
 }): OrchestrationWorkerReadTranscriptResult {
@@ -275,7 +275,7 @@ export function readArchivedStructuredJournal(args: {
     messages: args.archive.messages,
     alreadyBounded: true,
     warnings: args.archive.warnings,
-    limited: args.archive.limited,
+    clipping: args.archive.limited ? ['archive_message_limit'] : [],
     dispatchId: args.dispatchId,
     workerState: args.workerState,
     agent: args.archive.agent,
@@ -291,10 +291,11 @@ export function readArchivedStructuredJournal(args: {
 
 function pageMessages(input: {
   messages: readonly NativeChatMessage[]
-  alreadyBounded: boolean
+  alreadyBounded?: boolean
+  items?: StructuredLineageJournalPage['items']
   /** Source-level omissions, independent of this page. */
   warnings: string[]
-  limited: boolean
+  clipping: string[]
   dispatchId: string
   workerState: string
   agent: AgentType
@@ -305,8 +306,9 @@ function pageMessages(input: {
   archived: boolean
   liveness: StructuredWorkerObservation['status']
 }): OrchestrationWorkerReadTranscriptResult {
-  const page = pageWorkerTranscriptMessages(input)
-  const end = page.end
+  const { end, ...page } = transcript.pageWorkerTranscriptMessages(input)
+  const source = archive.journalSourceClipping(input)
+  const clipping = [...new Set([...input.clipping, ...page.clipping, ...source])]
   // Stamp the prefix through end so later revisions below it invalidate the next cursor.
   const sourceIdentity = input.identityAt(end)
   const nextCursor = encodeWorkerOutputCursor(input.dispatchId, 'transcript', sourceIdentity, end)
@@ -318,7 +320,7 @@ function pageMessages(input: {
     transcript: {
       messages: page.messages,
       nextCursor,
-      limited: input.limited || page.limited,
+      limited: input.clipping.length > 0 || page.limited,
       returnedMessageCount: page.messages.length
     },
     cursor: nextCursor,
@@ -328,6 +330,8 @@ function pageMessages(input: {
       liveness: input.liveness
     },
     fallbackReason: null,
+    contentComplete: clipping.length === 0,
+    ...(clipping.length > 0 ? { clipping } : {}),
     warnings: [...page.warnings, ...input.warnings],
     ...(input.archived ? { archived: true } : {})
   }
