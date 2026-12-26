@@ -32,6 +32,8 @@ const FOLD_CHARS = 1600
 const openTabs = new Set<string>()
 // The reply that a {} link asked the tab's panel to mark. A new object for each click.
 const focusedTabs = new Map<string, { messageId: string }>()
+// The {} clicks that already moved keyboard focus; a panel that comes back must not take it again.
+const focusTaken = new WeakSet<object>()
 // The journal row ids of each open chat, so a {} link redraws only when its own answer changes.
 const tabItemIds = new Map<string, ReadonlySet<string>>()
 const listeners = new Set<() => void>()
@@ -193,7 +195,7 @@ const RawEntry = memo(
           </time>
           <span className={sent ? 'font-medium text-chat-foreground-strong' : undefined}>
             {sent
-              ? t('components.native-chat.rawPanel.sent', 'Sent to agent')
+              ? t('components.native-chat.rawPanel.sent', 'Message to agent')
               : body.kind === 'message'
                 ? `${body.kind} · ${body.role}`
                 : body.kind}
@@ -241,11 +243,14 @@ const RawEntry = memo(
 /** Read only: the journal rows the chat already holds, with no live announcements. */
 export function NativeChatRawPanel({
   items,
-  focus
+  focus,
+  clearing
 }: {
   items: readonly AgentJournalRenderItem[]
   /** The reply to mark and scroll to. */
   focus?: { messageId: string }
+  /** A /clear hides these rows with the transcript's. */
+  clearing: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const ordered = items.toSorted(
@@ -256,6 +261,7 @@ export function NativeChatRawPanel({
   const followingRef = useRef(true)
   // Where the focus effect's own scroll landed; its scroll event must not start the follow again.
   const markedTopRef = useRef<number | null>(null)
+  const shownFocusRef = useRef<object>(undefined)
   useLayoutEffect(() => {
     const panel = scrollRef.current
     if (panel && followingRef.current) {
@@ -270,9 +276,14 @@ export function NativeChatRawPanel({
   // The panel takes focus, so a screen reader names it and Space pages it.
   useLayoutEffect(() => {
     const panel = scrollRef.current
-    if (focus && panel) {
+    // Once per click: a chat shown again reruns this effect, and the reader may have moved on.
+    if (focus && panel && shownFocusRef.current !== focus) {
+      shownFocusRef.current = focus
       followingRef.current = false
-      panel.focus({ preventScroll: true })
+      if (!focusTaken.has(focus)) {
+        focusTaken.add(focus)
+        panel.focus({ preventScroll: true })
+      }
       panel.querySelector('[data-current]')?.scrollIntoView({ block: 'start' })
       markedTopRef.current = panel.scrollTop
     }
@@ -289,9 +300,11 @@ export function NativeChatRawPanel({
         }
       }}
       data-native-chat-raw-panel
+      data-clearing={clearing}
+      inert={clearing}
       tabIndex={0}
       aria-label={t('components.native-chat.rawPanel.label', 'Raw messages')}
-      className="scrollbar-sleek w-2/5 max-w-2xl shrink-0 overflow-auto border-l border-border p-2 font-mono text-xs"
+      className="scrollbar-sleek w-2/5 max-w-2xl shrink-0 overflow-auto border-l border-border p-2 font-mono text-xs transition-opacity duration-150 ease-out data-[clearing=true]:opacity-0"
     >
       <ol className="flex flex-col gap-3">
         {ordered.map((item) => (
@@ -306,11 +319,13 @@ export function NativeChatRawPanel({
 export function NativeChatRawFrame({
   tabId,
   items,
+  clearing = false,
   enabled = true,
   children
 }: {
   tabId: string
   items: readonly AgentJournalRenderItem[]
+  clearing?: boolean
   /** False where the pane has no title bar, so no toggle: then no {} links and no panel. */
   enabled?: boolean
   children: React.ReactNode
@@ -330,7 +345,9 @@ export function NativeChatRawFrame({
       <NativeChatRawLinkContext.Provider value={enabled ? tabId : undefined}>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">{children}</div>
       </NativeChatRawLinkContext.Provider>
-      {enabled && open ? <NativeChatRawPanel key={tabId} items={items} focus={focus} /> : null}
+      {enabled && open ? (
+        <NativeChatRawPanel key={tabId} items={items} focus={focus} clearing={clearing} />
+      ) : null}
     </div>
   )
 }
@@ -338,16 +355,22 @@ export function NativeChatRawFrame({
 /** The chat's dock transcript with the raw panel beside it. A pane without a title bar gets neither. */
 export function NativeChatRawDockTranscript({
   pane,
-  items,
+  clear,
   children
 }: {
-  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'contextMenuActions'>
-  items: readonly AgentJournalRenderItem[]
+  pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'groupId' | 'contextMenuActions'>
+  clear: { rows: readonly AgentJournalRenderItem[]; clearing: boolean }
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <NativeChatDockTranscript>
-      <NativeChatRawFrame tabId={pane.tabId} items={items} enabled={!pane.contextMenuActions}>
+      <NativeChatRawFrame
+        tabId={pane.tabId}
+        items={clear.rows}
+        clearing={clear.clearing}
+        // The title bar's own condition, in nativeChatPaneHeader.
+        enabled={Boolean(pane.groupId) && !pane.contextMenuActions}
+      >
         {children}
       </NativeChatRawFrame>
     </NativeChatDockTranscript>
