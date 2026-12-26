@@ -4,6 +4,7 @@ import { compareFileNames } from '../../../../../../shared/file-listing/file-nam
 import {
   createFileNameFilterMatcher,
   isFileNameFilterQueryTooLarge,
+  matchFileNameInitials,
   prepareFileNameFilterPaths,
   splitFileNameFilterTokens
 } from '../../../../../../shared/file-listing/file-name-filter-tokens'
@@ -92,7 +93,9 @@ export function getNameMatchRanges(
     const start = offsetsAlign ? lower.indexOf(token) : -1
     if (start !== -1 && token.length > 0) {
       ranges.push([start, start + token.length])
-    } else if (!offsetsAlign || NON_ASCII.test(token)) {
+    } else if (offsetsAlign && !NON_ASCII.test(token)) {
+      matchFileNameInitials(name, lower, token, ranges)
+    } else {
       // Like the matcher, retry composed for decomposed (NFD) names, then map back onto `name`.
       const composed = composeQuickOpenText(token)
       // Fold `lower` so case rules that read context (final sigma) agree with the matcher.
@@ -144,7 +147,7 @@ export function findNameMatches({
   let total = 0
   const kept: RankedPath[] = []
   for (const { path: relativePath, lowerPath, composedPath } of candidates) {
-    if (!matches(lowerPath, composedPath)) {
+    if (!matches(lowerPath, composedPath, relativePath)) {
       continue
     }
     if (
@@ -174,6 +177,7 @@ export function findNameMatches({
     const candidate = {
       relativePath,
       nameStart,
+      // Preserve the existing preference for literal basename hits.
       nameHit: matches(lowerName)
     }
     if (limit === null) {
