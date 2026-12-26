@@ -34,33 +34,36 @@ export type QueuedMessageEditResult =
   | { ok: true; body: AgentJournalMessageItem }
   | { ok: false; reason: 'not-editable' | 'empty' | 'too-large' | 'too-many-blocks' }
 
-const ORCA_ORIGINS = ['bot-created', 'card-answer', 'took-over'] as const
 export const ORCA_SENDER = 'Orca'
-/** Orca's own message, which only it may drop: a card offers Send, never Edit or Delete. */
-export type OrcaQueuedMessage = { origin: (typeof ORCA_ORIGINS)[number]; workspace?: string }
+export const ORCA_SENDS: ReadonlySet<unknown> = new Set([
+  'bot-created',
+  'card-answer',
+  'took-over',
+  'automation-run'
+])
 
-/** What a card shows in place of text the person never wrote; the message itself is unchanged. */
-export function queuedMessageStandIn(body: AgentJournalMessageItem): {
-  text?: string
-  automationRun?: true
-  orca?: OrcaQueuedMessage
-} {
-  if (body.origin === 'automation-run') {
-    const name = readAutomationRunMessage(body.automationRun)?.automation.name
-    return { text: name ?? '', automationRun: true }
+/** What a card shows for a send of Orca's, never its internal text; undefined for any other. */
+export function orcaSendText(body: AgentJournalMessageItem): string | undefined {
+  if (!ORCA_SENDS.has(body.origin)) {
+    return undefined
   }
-  const origin = ORCA_ORIGINS.find((candidate) => candidate === body.origin)
-  const workspace = readTookOverNotice(body.tookOver)?.workspace
-  return origin ? { text: '', orca: { origin, ...(workspace ? { workspace } : {}) } } : {}
+  const run = readAutomationRunMessage(body.automationRun)
+  return run?.automation.name ?? readTookOverNotice(body.tookOver)?.workspace ?? ''
+}
+
+/** Clear all takes the person's cards and automation runs, never another agent's or Orca's own. */
+export function clearAllTakes(card: { hold: string; from?: unknown; orca?: unknown }): boolean {
+  const orcas = card.orca !== undefined && card.orca !== 'automation-run'
+  return card.hold !== 'sending' && !card.from && !orcas
 }
 
 /** The text an in-place edit starts from, or null when the card is not editable: a command is
  *  not a draft, and a block this edit cannot carry over unchanged refuses rather than drops. */
 export function queuedMessageEditableText(body: AgentJournalMessageItem): string | null {
-  // An automation's run and Orca's own messages are not the person's words.
+  // Orca's sends, an automation's run included, are not the person's words.
   if (
     body.command ||
-    queuedMessageStandIn(body).text !== undefined ||
+    ORCA_SENDS.has(body.origin) ||
     body.blocks.some((b) => b.type !== 'text' && b.type !== 'image-ref')
   ) {
     return null

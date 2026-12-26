@@ -33,10 +33,8 @@ import type {
   CaptureStructuredAgentSessionPresentation,
   StructuredAgentSessionMutate
 } from '../session/structured/writes/use-structured-agent-session-mutate'
-import {
-  createQueueBatchCardSource,
-  queueClearIds
-} from '#shared/agent-session/view/structured-agent-session-queue-batch'
+import { createQueueBatchCardSource } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useStructuredAgentSessionQueueBatch } from './use-structured-agent-session-queue-actions'
 
 type QueueController = ReturnType<typeof useStructuredAgentSessionQueuedMessages>
@@ -88,8 +86,9 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   capturePresentation: CaptureStructuredAgentSessionPresentation
   editTransport: QueuedEditTransport
 }) {
-  const { enabled, mutate, submissions, admit, capturePresentation, isWorking } = args
-  const { queuePause, steerInterrupts, chatAgent, nextWhileMonitoring, sending = NO_SENDS } = args
+  const { composerScopeKey, enabled, hasPendingPrompt, mutate, submissions } = args
+  const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
+  const { chatAgent, nextWhileMonitoring, sending = NO_SENDS } = args
   const { sessionId, sendFingerprintCapable = false } = args.editTransport
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
@@ -122,8 +121,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     messages: queuedMessages,
     cards: allCards,
     submissions,
-    composerScopeKey: args.composerScopeKey,
-    promptOpen: args.hasPendingPrompt
+    composerScopeKey,
+    promptOpen: hasPendingPrompt
   })
   const editingMessageId = editing.editor?.messageId
   const mail = useStructuredAgentSessionWaitingAgentMail({
@@ -258,7 +257,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     )
   })
   const clear = useCallback(async (): Promise<boolean> => {
-    const messageIds = queueClearIds(mail.cards)
+    const messageIds = mail.cards.filter(clearAllTakes).map((card) => card.messageId)
     if (!clearCapable || messageIds.length === 0) {
       return false
     }

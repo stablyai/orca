@@ -36,9 +36,9 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileStructuredQueuedEdit } from './use-mobile-structured-queued-edit'
 import { useMobileWaitingAgentMailArrivalAnnouncement } from '../../transcript/agent-messages/use-mobile-waiting-agent-mail-arrival-announcement'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
+import { clearAllTakes } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   createQueueBatchCardSource,
-  queueClearIds,
   type QueueBatchControl
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 
@@ -297,7 +297,10 @@ export function useMobileStructuredQueuedMessageControls(args: {
     (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
     [allCards]
   )
-  const clearIds = useMemo(() => queueClearIds(allCards), [allCards])
+  const clearIds = useMemo(
+    () => allCards.filter(clearAllTakes).map((card) => card.messageId),
+    [allCards]
+  )
 
   return {
     cards: allCards,

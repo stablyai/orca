@@ -4,6 +4,8 @@ import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { nativeChatNoticeCopy } from '../../transcript/notices/native-chat-notice-copy'
+import { ORCA_SENDER } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { tookOverLabel } from '../../../../../../src/shared/native-chat/took-over-notice'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -21,14 +23,12 @@ import {
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { tookOverLabel } from '../../../../../../src/shared/native-chat/took-over-notice'
-import { ORCA_SENDER } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 // The shared projection decides each card's hold; this layer words it for the phone.
 
 export type MobileQueuedMessageCard = QueuedMessageCard & {
   /** The text, or for a card of images alone, the image's name or their count. */
   line: string
-  /** Orca or an automation, above the line; with no words to show, the line itself names it. */
+  /** Orca or an automation, above the line; empty when the line itself says it. */
   sender?: string
   needsAttention: boolean
   // Leave plain waits uncaptioned; the question or queue-pause row already explains the hold.
@@ -90,18 +90,12 @@ function queuedMessageCardCaption(
   }
 }
 
-function queuedMessageCardWords(
-  card: QueuedMessageCard,
-  t: Translate
-): Pick<MobileQueuedMessageCard, 'line' | 'sender'> {
-  const sender = card.orca
-    ? ORCA_SENDER
-    : card.automationRun && t('session.queuedMessageCardRow.automation', 'Automation')
-  const words =
-    card.orca?.origin === 'bot-created'
+function queuedMessageCardWords(card: QueuedMessageCard, t: Translate) {
+  const line =
+    card.orca === 'bot-created'
       ? nativeChatNoticeCopy(t).botCreated
-      : card.orca?.workspace
-        ? tookOverLabel(card.orca.workspace)
+      : card.orca === 'took-over' && card.text
+        ? tookOverLabel(card.text)
         : queuedMessageCardLine({
             ...card,
             displayText: stripSentImagePromptMarkers(
@@ -109,7 +103,12 @@ function queuedMessageCardWords(
               card.images?.length ?? 0
             )
           })
-  return sender ? { line: words || sender, ...(words ? { sender } : {}) } : { line: words }
+  const sender = card.automationRun
+    ? t('session.queuedMessageCardRow.automation', 'Automation')
+    : card.orca
+      ? ORCA_SENDER
+      : ''
+  return { line: line || sender, sender: line && sender }
 }
 
 export function mobileQueuedMessageCards(

@@ -26,11 +26,13 @@ import {
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { projectQueuedMessageCards } from '#shared/agent-session/view/structured-agent-session-queued-cards'
-import { queuedMessageWithEdit } from '#shared/native-chat/input/queued-messages/queued-message-edit'
+import {
+  clearAllTakes,
+  queuedMessageWithEdit
+} from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   createQueueBatchCardSource,
-  queueBatchOffer,
-  queueClearIds
+  queueBatchOffer
 } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
@@ -219,7 +221,10 @@ async function publishedQueue(host: QueuedMessageTestRig['host'], sessionId: str
       queuePaused: queuePause != null
     })
   const cards = draw(messages)
-  return { messages, cards, draw, shown: cards.map(({ messageId }) => messageId) }
+  // An older app ignores the limit's mark.
+  const older = messages.map((message) => ({ ...message, limitHeld: undefined }))
+  const shown = cards.map(({ messageId }) => messageId)
+  return { messages, cards, shown, older, olderCards: draw(older) }
 }
 
 /** Queue mutations as any client sends them; a usage-limit refusal comes back as its message. */
@@ -267,8 +272,9 @@ function queueActions({ current, fence, host, journal }: Relaunched) {
         })
       ),
     sendAll: async () => {
-      const { messages, shown } = await publishedQueue(host)
-      const batch = { revision: messages[0]!.batchRevision!, messageIds: shown }
+      const { older, olderCards } = await publishedQueue(host)
+      const messageIds = olderCards.map(({ messageId }) => messageId)
+      const batch = { revision: older[0]!.batchRevision!, messageIds }
       return outcome(
         host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
           envelope: envelope('queuedMessagesSendAll', { batch }),
@@ -428,21 +434,14 @@ it('shows every Orca message the limit holds and never offers a Send all that is
   const second = await actions.queue('second')
   await pass(60_000, null)
   expect(await current.queuePause()).toBeNull()
-  const { cards, draw, messages, shown } = await publishedQueue(host)
+  const { cards, messages, older, olderCards, shown } = await publishedQueue(host)
   expect(shown).toEqual([first, run, answer, second])
   expect(queueBatchOffer(messages, cards, undefined).block).toBe('separate')
-  // An older client ignores the limit's mark and draws only the person's cards.
-  const older = messages.map((message) => ({ ...message, limitHeld: undefined }))
-  const olderCards = draw(older)
   expect(olderCards.map(({ messageId }) => messageId)).toEqual([first, second])
-  expect(queueBatchOffer(older, olderCards, undefined).block).toBe('separate')
-
-  const before = current.dispatch.mock.calls.length
-  expect(await actions.sendAll()).toBe('A queued message must be delivered separately.')
-  expect(current.dispatch.mock.calls).toHaveLength(before)
+  expect(queueBatchOffer(older, olderCards, undefined).block).toBeUndefined()
 })
 
-it('sends every shown card after the reset once no automation run is among them', async () => {
+it('sends every shown card after the reset from an app that cannot see the automation run', async () => {
   const chat = await relaunchedChat()
   const { dispatch } = chat.current
   const actions = queueActions(chat)
@@ -451,13 +450,15 @@ it('sends every shown card after the reset once no automation run is among them'
   const run = await actions.queue('nightly run', { origin: 'automation-run' })
   await actions.queue('second')
   await chat.pass(60_000, null)
-  await chat.journal.queuedMessages.withdraw([run])
+  expect(await chat.current.queuePause()).toBeNull()
   const before = dispatch.mock.calls.length
   expect(await actions.sendAll()).toBe('done')
   await eventually(() => expect(dispatch.mock.calls).toHaveLength(before + 1))
   const sent = JSON.stringify(dispatch.mock.calls[before]![0].body.blocks)
   expect(sent).toContain('first')
   expect(sent).toContain('second')
+  expect(sent).not.toContain('nightly run')
+  expect(await chat.journal.queuedMessages.get(run)).toMatchObject({ state: 'waiting' })
 })
 
 it.each(['bot-created', 'card-answer', 'took-over'] as const)(
@@ -478,11 +479,11 @@ it.each(['bot-created', 'card-answer', 'took-over'] as const)(
     const stopped = messages.map((message) => ({ ...message, limitHeld: undefined }))
     for (const drawn of [cards, projectQueuedMessageCards(stopped, [], { queuePaused: true })]) {
       expect(JSON.stringify(drawn)).not.toContain('INTERNAL')
-      expect(drawn.map(({ orca }) => orca?.origin)).toEqual([
+      expect(drawn.map(({ orca }) => orca)).toEqual([
         undefined,
         undefined,
         origin,
-        undefined
+        'automation-run'
       ])
       expect(drawn.map(({ notEditable }) => notEditable === true)).toEqual([
         false,
@@ -490,7 +491,7 @@ it.each(['bot-created', 'card-answer', 'took-over'] as const)(
         true,
         true
       ])
-      expect(queueClearIds(drawn)).toEqual([mine, run])
+      expect(drawn.filter(clearAllTakes).map(({ messageId }) => messageId)).toEqual([mine, run])
       const hold = drawn === cards ? 'turn' : 'queue-paused'
       expect(drawn.map((card) => card.hold)).toEqual([hold, hold, hold, hold])
     }

@@ -15,6 +15,8 @@ import {
   readJournalDomainQueuePauses
 } from './queued-messages/journal-domain-queue-reads'
 import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { activeUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import {
   insertJournalDomainQueueRow,
   journalDomainAdmittedPersonal as isPersonalCard,
@@ -27,7 +29,7 @@ import type { JournalWriterOperation, JournalWriterTarget } from './writing/jour
 import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
 import { writeJournalDomainQueueReopenMark } from './queued-messages/journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
-import { queuePauseHolding } from './queued-messages/queued-message-pause'
+import { pausesAtUsageLimit, queuePauseHolding } from './queued-messages/queued-message-pause'
 import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
 import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
@@ -129,10 +131,18 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  // The published pause or limit; read only for a card it alone would show.
+  // The published pause leaves out a standing limit's own; read only for a card it alone would show.
   let paused: boolean | undefined
-  const queuePaused = (): boolean =>
-    (paused ??= visibleResumableQueuePause(pauses, liveCards) !== null)
+  const queuePaused = (): boolean => {
+    if (paused === undefined) {
+      const limited =
+        pausesAtUsageLimit(pauses) &&
+        activeUsageLimitCut(work.record, readJournalSqlUsageLimitCut(work.context)) !== null
+      const shown = limited ? pauses.filter((pause) => !pause.usageLimit) : pauses
+      paused = visibleResumableQueuePause(shown, liveCards) !== null
+    }
+    return paused
+  }
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
     const message = {

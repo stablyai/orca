@@ -127,35 +127,6 @@ function QueuedMessageCardContents({
     headLight?.subscribe ?? subscribeNever,
     () => headLight?.get() === true
   )
-  const sender = card.sender ? (
-    <Text style={styles.metaText} numberOfLines={1}>
-      {card.sender}
-    </Text>
-  ) : null
-  const who = card.orca ? (
-    sender
-  ) : card.from ? (
-    <View style={styles.metaSenders}>
-      <MobileAgentMessageSenders queued bare from={card.from} />
-    </View>
-  ) : card.itemOwner && resolveBotItemOwnerName(card.itemOwner) ? (
-    <>
-      <Text style={styles.metaText} numberOfLines={1}>
-        {t('bots.items.chat.forBot', 'For {{name}}', {
-          name: resolveBotItemOwnerName(card.itemOwner)
-        })}
-      </Text>
-      {typist ? <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} /> : null}
-    </>
-  ) : typist ? (
-    <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
-  ) : card.automationRun ? (
-    sender
-  ) : (
-    <Text style={styles.metaText} numberOfLines={1}>
-      {t('session.queuedMessageCardRow.you', 'You')}
-    </Text>
-  )
   return (
     <View
       testID="queued-card-row"
@@ -165,31 +136,52 @@ function QueuedMessageCardContents({
       <View style={[styles.row, dragHandle ? styles.rowWithHandle : null]}>
         {dragHandle}
         <View style={styles.textColumn}>
-          {who || card.needsAttention || card.images ? (
-            <View style={styles.metaLine}>
-              {card.needsAttention ? (
-                <AlertCircle size={12} color={colors.statusRed} strokeWidth={2} />
-              ) : null}
-              {card.from && !card.orca ? <QueuedSenderMark from={card.from} /> : null}
-              {who}
-              {card.images ? (
-                <View
-                  style={[styles.metaLine, styles.metaFixed]}
-                  accessible
-                  accessibilityLabel={
-                    count === 1
-                      ? t('session.queuedMessageCardRow.images_one', '{{count}} image', { count })
-                      : t('session.queuedMessageCardRow.images_other', '{{count}} images', {
-                          count
-                        })
-                  }
-                >
-                  <ImageIcon size={12} color={colors.textSecondary} strokeWidth={2} />
-                  <Text style={styles.metaText}>{count}</Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
+          <View style={styles.metaLine}>
+            {card.needsAttention ? (
+              <AlertCircle size={12} color={colors.statusRed} strokeWidth={2} />
+            ) : null}
+            {card.from ? <QueuedSenderMark from={card.from} /> : null}
+            {card.from ? (
+              <View style={styles.metaSenders}>
+                <MobileAgentMessageSenders queued bare from={card.from} />
+              </View>
+            ) : card.itemOwner && resolveBotItemOwnerName(card.itemOwner) ? (
+              <>
+                <Text style={styles.metaText} numberOfLines={1}>
+                  {t('bots.items.chat.forBot', 'For {{name}}', {
+                    name: resolveBotItemOwnerName(card.itemOwner)
+                  })}
+                </Text>
+                {typist ? (
+                  <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
+                ) : null}
+              </>
+            ) : typist ? (
+              <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
+            ) : card.sender ? (
+              <Text style={styles.metaText} numberOfLines={1}>
+                {card.sender}
+              </Text>
+            ) : card.orca ? null : (
+              <Text style={styles.metaText} numberOfLines={1}>
+                {t('session.queuedMessageCardRow.you', 'You')}
+              </Text>
+            )}
+            {card.images ? (
+              <View
+                style={[styles.metaLine, styles.metaFixed]}
+                accessible
+                accessibilityLabel={
+                  count === 1
+                    ? t('session.queuedMessageCardRow.images_one', '{{count}} image', { count })
+                    : t('session.queuedMessageCardRow.images_other', '{{count}} images', { count })
+                }
+              >
+                <ImageIcon size={12} color={colors.textSecondary} strokeWidth={2} />
+                <Text style={styles.metaText}>{count}</Text>
+              </View>
+            ) : null}
+          </View>
           <MobileQueuedCardText
             text={card.line}
             lines={1}
@@ -263,26 +255,18 @@ function QueuedMessageCardContents({
               onPress={onSend}
             />
           )}
-          {card.orca ? (
-            <View style={styles.moreButton} />
-          ) : (
-            <MobilePendingButton
-              label={t('session.queuedMessageCardRow.moreActions', 'More actions')}
-              iconOnly
-              icon={
-                <MoreHorizontal
-                  size={QUEUE_ICON_SIZE}
-                  color={colors.textSecondary}
-                  strokeWidth={2}
-                />
-              }
-              style={styles.moreButton}
-              spinnerColor={colors.textSecondary}
-              pending={busyControl === 'more'}
-              disabled={busy}
-              onPress={onMore}
-            />
-          )}
+          <MobilePendingButton
+            label={t('session.queuedMessageCardRow.moreActions', 'More actions')}
+            iconOnly
+            icon={
+              <MoreHorizontal size={QUEUE_ICON_SIZE} color={colors.textSecondary} strokeWidth={2} />
+            }
+            style={styles.moreButton}
+            spinnerColor={colors.textSecondary}
+            pending={busyControl === 'more'}
+            disabled={busy}
+            onPress={onMore}
+          />
         </View>
       </View>
       {returned && card.caption ? (

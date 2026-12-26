@@ -4,9 +4,9 @@ import { acpSteerCommandText } from '../requests/acp-command-text'
 import { personTypistOf, type PersonTypist } from '../journal/agent-journal-typed-by'
 import { agentMessageDisplayText } from './messages/agent-message-display-text'
 import {
-  queuedMessageEditableText,
-  queuedMessageStandIn,
-  type OrcaQueuedMessage
+  ORCA_SENDS,
+  orcaSendText,
+  queuedMessageEditableText
 } from '../../native-chat/input/queued-messages/queued-message-edit'
 import {
   readWholeAgentSessionFailureFact,
@@ -72,8 +72,8 @@ export type QueuedMessageCard = Pick<
   from?: AgentMessageSource
   /** An automation's run, never the viewer's own message. */
   automationRun?: true
-  /** Orca's own message: clients name it and offer Send only. */
-  orca?: OrcaQueuedMessage
+  /** A send of Orca's own, automation runs included; `text` is only what it names. */
+  orca?: AgentSessionQueuedMessage['body']['origin']
   /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
   typist?: PersonTypist
   /** The agent this card will run on, when it differs from the one running before it. */
@@ -185,17 +185,17 @@ export function projectQueuedMessageCards(
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
-    const standIn = queuedMessageStandIn(message.body)
+    const orcaText = orcaSendText(message.body)
     const content = queuedMessageCardContent(message.body, session.chatAgent)
     return {
       messageId: message.messageId,
       position: message.position,
       ...content,
-      ...standIn,
+      ...(orcaText === undefined ? {} : { text: orcaText, orca: message.body.origin }),
       // Waiting agent mail may go straight to the transcript without rendering a queue card.
       get displayText() {
-        return from && standIn.text === undefined
-          ? (agentMessageDisplayText(message.body.blocks, from) ?? undefined)
+        return from && orcaText === undefined
+          ? (agentMessageDisplayText(message.body.blocks, from) ?? content.text)
           : undefined
       },
       state: message.state,
@@ -219,6 +219,7 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
+      ...(message.body.origin === 'automation-run' ? { automationRun: true as const } : {}),
       ...(typist ? { typist } : {})
     }
   })
@@ -231,13 +232,11 @@ export function queuedMessageShowsAsCard(
 ): boolean {
   return (
     message.state === 'returned' ||
-    !!(message.paused || message.limitHeld) ||
-    queuedMessageShowsQueuePause(message, queuePaused) ||
+    !!message.paused ||
+    queuedMessageShowsQueuePause(message, queuePaused || message.limitHeld) ||
     !ORCA_SENDS.has(message.body.origin)
   )
 }
-
-const ORCA_SENDS = new Set<unknown>(['bot-created', 'card-answer', 'took-over', 'automation-run'])
 
 /** Later sends queue behind commands even with follow-ups off; individually held cards do not block them. */
 function commandCardWaiting(

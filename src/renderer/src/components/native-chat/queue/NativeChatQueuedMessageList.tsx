@@ -20,7 +20,7 @@ import {
   headSendableQueuedMessageCard,
   queuedMessageCardNeedsAttention
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { queueClearIds } from '#shared/agent-session/view/structured-agent-session-queue-batch'
+import { clearAllTakes } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import type { QueuedEditAttachTarget } from './editing/NativeChatQueuedMessageComposer'
 import { invalidateNativeChatDockFit } from '../pane/dock/native-chat-dock-fit'
 import { useNativeChatDockFitToken } from '../pane/dock/use-native-chat-dock-fit'
@@ -65,7 +65,7 @@ export function NativeChatQueuedMessageList({
   const limitHeld = useUsageLimitHoldsQueue()
   const limit = useQueueLimitLabel(limitHeld, controller)
   const held = Boolean(pause || limit)
-  const clearable = useMemo(() => held && queueClearIds(cards).length > 0, [cards, held])
+  const clearable = useMemo(() => held && cards.some(clearAllTakes), [cards, held])
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
