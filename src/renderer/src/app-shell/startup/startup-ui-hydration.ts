@@ -8,7 +8,7 @@ import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-b
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../../../../shared/worktree/row-display/card-properties'
 import { isMainWindow, isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { DONE_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-status-defaults'
+import { DONE_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-status-defaults'
 
 export function hydratePersistedUIAfterStartupRead({
   persistedUI,

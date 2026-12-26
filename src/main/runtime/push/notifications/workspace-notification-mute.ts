@@ -15,11 +15,11 @@ import {
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
-import { NO_WORKSPACE_ROW_FILTERS } from '../../../../shared/workspace-view/workspace-row-filters'
+import { NO_WORKSPACE_ROW_FILTERS } from '#shared/workspace-view/workspace-row-filters'
 import {
   getWorkspaceStatus,
   normalizeWorkspaceStatuses
-} from '../../../../shared/workspace/status/workspace-statuses'
+} from '#shared/workspace/status/workspace-statuses'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 export type WorkspaceNotificationMuteDeps = {

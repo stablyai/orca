@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import type { Worktree } from '../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
@@ -8,13 +8,13 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { sidebarHasActiveFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { computeVisibleWorktrees } from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { NO_HIDDEN_PROJECTS } from '../../../shared/project/catalog/hidden-projects'
-import { selectVisibleSidebarFolderWorkspaces } from '../../../shared/sidebar-list/hosts/visible-folder-workspaces'
+import { selectVisibleSidebarFolderWorkspaces } from '#shared/sidebar-list/hosts/visible-folder-workspaces'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo

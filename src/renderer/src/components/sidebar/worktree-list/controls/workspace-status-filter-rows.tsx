@@ -8,7 +8,7 @@ import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentatio
 import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { FilterToggleRow } from './FilterToggleRow'
-import { workspaceStatusFilterChoices } from '../../../../../../shared/workspace-view/workspace-row-filters'
+import { workspaceStatusFilterChoices } from '#shared/workspace-view/workspace-row-filters'
 
 /** "Hide by status", then one switch per board status and per hidden id no column lists, while it is on. */
 export function WorkspaceStatusFilterRows(): React.JSX.Element {
