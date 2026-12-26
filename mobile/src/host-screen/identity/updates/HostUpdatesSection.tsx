@@ -20,7 +20,7 @@ import { useRpcClientContext } from '../../../transport/connection/client-contex
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
 import { OrcaLogo } from '../../../components/icons/OrcaLogo'
-import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { MobileBotTextButton } from '../../../bots/core/MobileBotTextButton'
 import { hostManualUpdateSteps } from '../../../host-descriptors/host-manual-update-steps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileCopyFeedback } from '../../../platform/clipboard/use-mobile-copy-feedback'

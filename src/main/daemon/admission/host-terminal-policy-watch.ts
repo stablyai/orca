@@ -1,5 +1,6 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { basename, dirname } from 'node:path'
+import { watchedDirectoryDeletionCheck } from '../../../shared/file-watch/windows-deleted-directory-watch'
 
 const DEBOUNCE_MS = 100
 const RECONCILE_POLL_MS = 60_000
@@ -100,9 +101,16 @@ export function watchHostTerminalPolicy(
       : dir === parentDir
         ? basename(targetDir)
         : basename(parentDir)
+    const isDirDeleted = watchedDirectoryDeletionCheck(dir)
     try {
-      const next = watch(dir, { persistent: false }, (_eventType, filename) => {
+      const next = watch(dir, { persistent: false }, (eventType, filename) => {
         if (disposed) {
+          return
+        }
+        if (isDirDeleted(eventType, filename)) {
+          // Closing ends libuv's re-arm loop; the refresh re-attaches to a surviving ancestor.
+          closeWatcher()
+          scheduleRefresh()
           return
         }
         if (filename && !namesMatch(filename, expectedChild)) {

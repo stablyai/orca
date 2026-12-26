@@ -25,6 +25,7 @@ import {
 import { RemovalUnsavedFilesNotice } from '../workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { projectRemovalTargets } from '../workspace-actions/deletion/removal-unsaved-files'
+import { ServerUnsavedTextsNotice } from './ServerUnsavedTextsNotice'
 import { clearHostRename } from './host-rename-remove'
 import type { HostRemovalTarget } from './host-rename-remove'
 import { resolveSshHostRemoval } from './ssh-host-remove-resolution'
@@ -308,6 +309,9 @@ function HostRemoveDialogBody({
       ) : null}
 
       <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={open} />
+      {target.kind === 'wsl' ? (
+        <ServerUnsavedTextsNotice environmentId={target.environmentId} />
+      ) : null}
 
       <DialogFooter className="gap-2 sm:gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>

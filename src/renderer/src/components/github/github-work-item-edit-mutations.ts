@@ -1,5 +1,4 @@
 import { getGitHubMutationTarget } from './github-work-item-mutation-target'
-export { getGitHubMutationTarget } from './github-work-item-mutation-target'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -215,7 +214,7 @@ export async function runPullRequestStateUpdate(args: {
   }
   const res =
     target.kind === 'environment'
-      ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.updatePRState>>>(
+      ? await callRuntimeRpc(
           target,
           'github.updatePRState',
           {

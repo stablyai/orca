@@ -24,8 +24,8 @@ import {
   getStructuredAgentSessionSendNotice,
   structuredAgentSessionSendsHeld,
   subscribeToStructuredAgentSessionPendingSends
-} from './structured-agent-session-pending-sends'
-import { noteStructuredAgentSessionFence } from './structured-agent-session-send-attempt'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { recoverLegacyStructuredAgentSessionOutbox } from './structured-agent-session-legacy-outbox'
 import { pendingSendsOutsideQueuedCards } from '../../../queue/structured-agent-session-sending-queued-cards'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'

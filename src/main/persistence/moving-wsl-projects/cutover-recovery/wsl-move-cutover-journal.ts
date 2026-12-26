@@ -60,6 +60,14 @@ export function scanWslMoveCutovers(userDataPath: string): readonly Readonly<Wsl
   return journals.list(userDataPath)
 }
 
+/** A distro's moves, oldest first, from the shared cache; never mutate. */
+export function scanWslMoveCutoverChain(
+  userDataPath: string,
+  journalKey: string
+): readonly Readonly<WslMoveCutover>[] {
+  return orderWslMoveCutoverChain(scanWslMoveCutovers(userDataPath), journalKey)
+}
+
 /** Recompute the manifest digest to reject scope edits. */
 function parseVerifiedWslMoveCutover(value: unknown): WslMoveCutover {
   const cutover = parseWslMoveCutover(value)
@@ -79,12 +87,30 @@ function orderWslMoveCutoverChain<T extends Readonly<WslMoveCutover>>(
   )
 }
 
+/** Return only detached metadata. Registration can yield, so settlement reads the head again. */
+export function readWslMoveChainSummary(
+  userDataPath: string,
+  journalKey: string
+): {
+  headPhase: WslMoveCutover['phase'] | undefined
+  finished: { migrationId: string; distroGuid?: string } | null
+} {
+  const chain = orderWslMoveCutoverChain(scanWslMoveCutovers(userDataPath), journalKey)
+  const committed = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
+  const move = chain.findLast((entry) => WSL_MOVE_CUTOVER_PHASES.indexOf(entry.phase) >= committed)
+  const distroGuid = move?.manifest.source.distroGuid
+  return {
+    headPhase: chain.at(-1)?.phase,
+    finished: move ? { migrationId: move.migrationId, ...(distroGuid ? { distroGuid } : {}) } : null
+  }
+}
+
 /** Oldest-first delta chain; forks and gaps fail closed. */
 export function listWslMoveCutoverChain(
   userDataPath: string,
   journalKey: string
 ): WslMoveCutover[] {
-  return orderWslMoveCutoverChain(scanWslMoveCutovers(userDataPath), journalKey).map((cutover) =>
+  return scanWslMoveCutoverChain(userDataPath, journalKey).map((cutover) =>
     structuredClone(cutover)
   )
 }
@@ -148,7 +174,9 @@ function assertWslMoveUpdate(
     next.manifestSha256 !== existing.manifestSha256 ||
     next.supersedesMigrationId !== existing.supersedesMigrationId ||
     // Recovery maps the moved paths with these, so they never change after `prepared`.
-    JSON.stringify(next.mappedDrives) !== JSON.stringify(existing.mappedDrives)
+    JSON.stringify(next.mappedDrives) !== JSON.stringify(existing.mappedDrives) ||
+    JSON.stringify(next.driveFolders) !== JSON.stringify(existing.driveFolders) ||
+    JSON.stringify(next.unmovedWorktreePaths) !== JSON.stringify(existing.unmovedWorktreePaths)
   ) {
     throw new Error('wsl_move_binding_changed')
   }

@@ -28,7 +28,10 @@ export type BunAotRolloutDecision = {
 export const BUN_AOT_STAGED_HELPERS = [
   'macos-daemon',
   'macos-computer-sidecar',
-  'terminal-daemon'
+  'terminal-daemon',
+  'linux-daemon-v3',
+  'macos-daemon-v3',
+  'windows-daemon-v3'
 ] as const
 
 export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
@@ -36,7 +39,10 @@ export type BunAotStagedHelper = (typeof BUN_AOT_STAGED_HELPERS)[number]
 /** Without a policy entry these are off even for people who opted in. */
 export const BUN_AOT_HELPERS_OFF_WITHOUT_POLICY: ReadonlySet<BunAotStagedHelper> = new Set([
   'macos-daemon',
-  'terminal-daemon'
+  'terminal-daemon',
+  'linux-daemon-v3',
+  'macos-daemon-v3',
+  'windows-daemon-v3'
 ])
 
 export type BunAotStagedHelperPolicy = {
