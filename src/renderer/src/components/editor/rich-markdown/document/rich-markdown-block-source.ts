@@ -3,7 +3,7 @@ import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { diffArrays } from 'diff'
+import { diffArrays, type ChangeObject } from 'diff'
 import { joinsParagraphs } from './rich-markdown-paragraph-joins'
 import {
   parse,
@@ -89,6 +89,78 @@ type BlockProof =
       proves: (candidate: string) => boolean
     }
 
+type CanonicalProof = {
+  canonical: string | null
+  /** Null when only the assembled document is proved. */
+  roundTrip: ((source: string) => string | null) | null
+}
+
+/** The edited blocks, each with as much of the source of the block it replaces as its edit leaves. */
+function mergeChangedBlocks(
+  changes: ChangeObject<SourceBlock[]>[],
+  originals: SourceBlock[],
+  readCanonical: (block: SourceBlock, index: number) => CanonicalProof
+): { blocks: SourceBlock[]; canonicalSources: Map<number, string> } {
+  const blocks: SourceBlock[] = []
+  const canonicalSources = new Map<number, string>()
+  let originalIndex = 0
+  let removed: SourceBlock[] = []
+  for (const [changeIndex, change] of changes.entries()) {
+    if (change.added) {
+      for (const [index, block] of change.value.entries()) {
+        const previous = removed.length === change.count ? removed[index] : undefined
+        const source = previous
+          ? reconcileBlock(
+              previous,
+              block,
+              readCanonical(previous, originalIndex - removed.length + index)
+            )
+          : block.source
+        canonicalSources.set(blocks.length, block.source)
+        const before = blocks.at(-1)
+        const replaced = removed.slice(Math.min(index, removed.length - 1))
+        const separator = replaced.length
+          ? widestSeparator(index === change.count - 1 ? replaced : replaced.slice(0, 1))
+          : before?.node.type.name === 'paragraph'
+            ? before.separator
+            : block.separator
+        blocks.push({ ...block, source, separator })
+      }
+      removed = []
+    } else if (change.removed) {
+      removed = originals.slice(originalIndex, originalIndex + change.count)
+      originalIndex += change.count
+      const before = blocks.pop()
+      if (before) {
+        const replaced = changes[changeIndex + 1]?.added
+        blocks.push(
+          replaced ? before : { ...before, separator: widestSeparator([before, ...removed]) }
+        )
+      }
+    } else {
+      removed = []
+      blocks.push(...originals.slice(originalIndex, originalIndex + change.count))
+      originalIndex += change.count
+    }
+  }
+  return { blocks, canonicalSources }
+}
+
+function reconcileBlock(
+  previous: SourceBlock,
+  block: SourceBlock,
+  { canonical, roundTrip }: CanonicalProof
+): string {
+  return canonical === null
+    ? block.source
+    : reconcileSerializedMarkdown({
+        originalSource: previous.source,
+        baseCanonical: canonical,
+        edited: block.source,
+        roundTrip: roundTrip ?? (() => block.source)
+      })
+}
+
 /** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */
 export function reconcileRichMarkdownBlockSource(
   editor: Editor,
@@ -136,8 +208,6 @@ export function reconcileRichMarkdownBlockSource(
     const originals = baseline.blocks.map((block, index) =>
       index === baseline.blocks.length - 1 ? { ...block, separator: '' } : block
     )
-    const blocks: SourceBlock[] = []
-    const canonicalSources = new Map<number, string>()
     const canonicalBlocks =
       'proves' in proof
         ? readCanonicalBlocks(
@@ -147,53 +217,13 @@ export function reconcileRichMarkdownBlockSource(
             document.copy(Fragment.from(originals.map((block) => block.node)))
           )
         : null
-    let originalIndex = 0
-    let removed: SourceBlock[] = []
-    for (const [changeIndex, change] of changes.entries()) {
-      if (change.added) {
-        for (const [index, block] of change.value.entries()) {
-          const previous = removed.length === change.count ? removed[index] : undefined
-          const canonical =
-            previous &&
-            ('proves' in proof
-              ? canonicalBlocks?.[originalIndex - removed.length + index].source
-              : proof.roundTrip(previous.source))
-          const source =
-            previous && typeof canonical === 'string'
-              ? reconcileSerializedMarkdown({
-                  originalSource: previous.source,
-                  baseCanonical: canonical,
-                  edited: block.source,
-                  roundTrip: 'proves' in proof ? () => block.source : proof.roundTrip
-                })
-              : block.source
-          canonicalSources.set(blocks.length, block.source)
-          const before = blocks.at(-1)
-          const replaced = removed.slice(Math.min(index, removed.length - 1))
-          const separator = replaced.length
-            ? widestSeparator(index === change.count - 1 ? replaced : replaced.slice(0, 1))
-            : before?.node.type.name === 'paragraph'
-              ? before.separator
-              : block.separator
-          blocks.push({ ...block, source, separator })
-        }
-        removed = []
-      } else if (change.removed) {
-        removed = originals.slice(originalIndex, originalIndex + change.count)
-        originalIndex += change.count
-        const before = blocks.pop()
-        if (before) {
-          const replaced = changes[changeIndex + 1]?.added
-          blocks.push(
-            replaced ? before : { ...before, separator: widestSeparator([before, ...removed]) }
-          )
-        }
-      } else {
-        removed = []
-        blocks.push(...originals.slice(originalIndex, originalIndex + change.count))
-        originalIndex += change.count
+    const { blocks, canonicalSources } = mergeChangedBlocks(changes, originals, (block, index) => {
+      const roundTrip = 'proves' in proof ? null : proof.roundTrip
+      return {
+        canonical: canonicalBlocks?.[index].source ?? roundTrip?.(block.source) ?? null,
+        roundTrip
       }
-    }
+    })
     // A moved EOF block needs a separator before the next block.
     for (let index = 0; index < blocks.length; index++) {
       const separator = index === blocks.length - 1 ? endOfFile : blocks[index].separator || '\n\n'
