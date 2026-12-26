@@ -112,6 +112,12 @@ describe('rich markdown round trip', () => {
     ).toBe('<details>\n<summary>Switch ![i](x.png)</summary>\n\nBody\n\n</details>')
   })
 
+  it('keeps tags inside code when a collapsible section is edited', () => {
+    const section = (body: string) =>
+      `<details>\n<summary>Toggle</summary>\n\n${body}\n\n\`a<br>b\`\n\n\`\`\`html\n<p>one<br>two</p>\n\`\`\`\n\n</details>`
+    expect(markdownAfterTextReplace(section('Body'), 'Body', 'Text')).toBe(section('Text'))
+  })
+
   it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
     const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
     expect(roundTripMarkdown(source)).toBe(

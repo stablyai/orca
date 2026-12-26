@@ -4,6 +4,7 @@ import {
   isInsideMarkdownFenceRange,
   type MarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import { maskMarkdownCodeTags } from '#shared/markdown/markdown-code-mask'
 
 // Match the slash menu and toolbar’s heading scales.
 export type ToggleHeadingVariant =
@@ -69,11 +70,14 @@ export function parseDetailsAttributes(rawAttributes: string): Record<string, un
 }
 
 export function detailsBodyHtmlToMarkdown(body: string): string {
-  return body
-    .replace(/<p\b[^>]*>/gi, '')
-    .replace(/<\/p>/gi, '\n\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .trim()
+  let markdown = ''
+  let copied = 0
+  for (const tag of maskMarkdownCodeTags(body).matchAll(/<p\b[^>]*>|<\/p>|<br\s*\/?>/gi)) {
+    markdown += body.slice(copied, tag.index)
+    markdown += /^<p/i.test(tag[0]) ? '' : tag[0].startsWith('</') ? '\n\n' : '\n'
+    copied = tag.index + tag[0].length
+  }
+  return (markdown + body.slice(copied)).trim()
 }
 
 export function renderDetailsOpeningTag(attrs: Record<string, unknown> | undefined): string {
@@ -248,17 +252,18 @@ function isHtmlTagNamePart(code: number): boolean {
 // Bound recursive rescanning to avoid stack exhaustion and quadratic work on pathological nesting.
 const MAX_DETAILS_NESTING_LEVELS = 16
 
-// Remove editable nested toggles before scanning this body’s raw tags; null means a nested toggle is unsupported.
+// Remove editable nested toggles and code before scanning this body’s raw tags; null means a nested toggle is unsupported.
 function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): string | null {
+  const tagSource = maskMarkdownCodeTags(bodyHtml)
   let result = ''
   let index = 0
   // Share fence ranges so sibling toggles cannot rescan the entire body per sibling.
   let fenceRanges: MarkdownFenceRanges | null = null
 
   for (;;) {
-    const nestedStart = indexOfAsciiIgnoreCase(bodyHtml, '<details', index)
+    const nestedStart = indexOfAsciiIgnoreCase(tagSource, '<details', index)
     if (nestedStart === -1) {
-      return result + bodyHtml.slice(index)
+      return result + tagSource.slice(index)
     }
 
     if (nestingLevel >= MAX_DETAILS_NESTING_LEVELS) {
@@ -271,7 +276,7 @@ function stripEditableNestedDetails(bodyHtml: string, nestingLevel: number): str
       return null
     }
 
-    result += bodyHtml.slice(index, nestedStart)
+    result += tagSource.slice(index, nestedStart)
     index = nestedStart + nested.raw.length
   }
 }
@@ -290,7 +295,7 @@ export function isEditableDetailsHtmlBlock(block: DetailsHtmlBlock, nestingLevel
     return false
   }
 
-  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(summary.content)) {
+  if (/<\/?[A-Za-z][\w.:-]*(?:\s[^<>]*?)?\/?>/.test(maskMarkdownCodeTags(summary.content))) {
     return false
   }
 
