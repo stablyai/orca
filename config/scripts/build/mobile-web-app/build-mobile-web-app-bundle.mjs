@@ -27,6 +27,7 @@ import {
 import { MOBILE_WEB_PAGE_ROUTES } from './mobile-web-page-routes.mjs'
 import { readMobileIosMinimum } from './mobile-web-ios-minimum.mjs'
 import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
+import { webNativeAdaptersPlugin } from './web-native-adapters-plugin.mjs'
 import { packageBuildPlugin } from './one-package-build-plugin.mjs'
 import {
   catalogKeyFilter,
@@ -208,8 +209,34 @@ const expoTypeGlobalsPlugin = {
   }
 }
 
+// react-native-web exports no PlatformColor (iOS-only in native RN); the vendored A2UI catalog's Icon
+// reaches it through expo-symbols' SymbolView, so the web bundle gets the missing named export.
+const reactNativeWebPlatformColorPlugin = {
+  name: 'react-native-web-platform-color',
+  setup(build) {
+    build.onLoad(
+      { filter: /react-native-web[\\/](dist[\\/](cjs[\\/])?)?index\.js$/ },
+      async (args) => {
+        const source = await readFile(args.path, 'utf8')
+        if (/\bPlatformColor\b/.test(source)) {
+          return { contents: source, loader: 'js' }
+        }
+        const polyfill = /^export /m.test(source)
+          ? 'export const PlatformColor = (name) => name;'
+          : 'exports.PlatformColor = (name) => name;'
+        return { contents: `${source}\n${polyfill}\n`, loader: 'js' }
+      }
+    )
+  }
+}
+
 // Render checks bundle components on their own; share the page's module shims so they resolve alike.
-export const mobileWebRenderCheckPlugins = [lucideBarrelPlugin, reactNativeSvgWebPlugin]
+export const mobileWebRenderCheckPlugins = [
+  lucideBarrelPlugin,
+  reactNativeSvgWebPlugin,
+  webNativeAdaptersPlugin,
+  reactNativeWebPlatformColorPlugin
+]
 
 // react-native-web's own assignment, matched whole so an upgrade that moves it fails the build.
 const RNW_HAIRLINE_ASSIGNMENT = 'StyleSheet.hairlineWidth = 1;'
@@ -285,6 +312,8 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
       lucideBarrelPlugin,
       expoTypeGlobalsPlugin,
       reactNativeSvgWebPlugin,
+      webNativeAdaptersPlugin,
+      reactNativeWebPlatformColorPlugin,
       hairlineDevicePixelPlugin,
       packageBuildPlugin,
       mobileReactCompilerPlugin
@@ -298,6 +327,12 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
       '.ts',
       '.jsx',
       '.js',
+      // The vendored A2UI catalog's platform-split components resolve like Metro does; the generic
+      // extensions stay ahead so mobile's own .ios twins keep winning on the web shell.
+      '.ios.tsx',
+      '.android.tsx',
+      '.ios.ts',
+      '.android.ts',
       '.json'
     ],
     // Emit hashed same-origin images/font for reproducible IDs without base64 overhead in chunks; runtime previews may still use data URLs.
@@ -309,7 +344,8 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
       '.gif': 'file',
       '.webp': 'file',
       '.svg': 'file',
-      '.woff2': 'file'
+      '.woff2': 'file',
+      '.ttf': 'file'
     },
     assetNames: '[hash]',
     // Root-absolute asset URLs remain correct at nested page routes.

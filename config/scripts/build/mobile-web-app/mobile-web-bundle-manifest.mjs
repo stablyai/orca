@@ -27,7 +27,8 @@ const CONTENT_TYPE_BY_EXTENSION = {
   gif: 'image/gif',
   webp: 'image/webp',
   svg: 'image/svg+xml',
-  woff2: 'font/woff2'
+  woff2: 'font/woff2',
+  ttf: 'font/ttf'
 }
 
 // Keep canonical key/path order byte-identical to src/shared/mobile-web-bundle serializer; buildId must depend only on content.
