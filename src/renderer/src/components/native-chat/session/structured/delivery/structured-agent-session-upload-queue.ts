@@ -1,10 +1,10 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { uploadFailureReasonFromError } from '../../../drafts/native-chat-staged-upload-failure'
+import { uploadFailureReasonFromError } from '@/store/native-chat/drafts/native-chat-staged-upload-failure'
 import {
   findStructuredAgentSessionPendingSend,
   structuredAgentSessionSendOut,
   updateStructuredAgentSessionPendingSend
-} from './structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type { StructuredAgentSessionSendInput } from './structured-agent-session-send-slot'
 import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
 

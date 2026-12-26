@@ -4,6 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { wslMoveHostUpdateRequiredMessage } from './wsl-move-host-copy'
 import { wslMovePauseFailedMessage } from './wsl-move-pause-failed-copy'
 import {
+  WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
   WSL_MOVE_MAPPED_DRIVE_UNVERIFIABLE_DETAIL,
   type WslMoveProgressStep,
   type WslMoveRefusal
@@ -28,6 +29,14 @@ export function wslMoveBrowserLoginsNotCarried(reason: string, t: Translate = tr
         'wslMove.preview.browserLoginsNotCarried',
         'Browser sign-ins won’t carry over to this host. Sign in again in its browser tabs after the move.'
       )
+}
+
+/** The preview's note for phones another computer connects; it can't show them this one's WSL hosts. */
+export function wslMoveRelayedPhonesCopy(t: Translate = translate): string {
+  return t(
+    'wslMove.preview.relayedPhones',
+    'Phones connected through another computer won’t see these projects after the move.'
+  )
 }
 
 export function wslMoveRefusalMessage(
@@ -134,12 +143,30 @@ export function wslMoveRefusalMessage(
     case 'wsl_move_pause_failed':
       return wslMovePauseFailedMessage(refusal, t)
     case 'wsl_move_scope_changed':
+      if (refusal.detail === WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL) {
+        return t(
+          'wslMove.refusal.earlierMoveWaitsForText',
+          'This move did not start. Orca is still finishing an earlier move into {{distro}}, which waits for unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes. Restarting Orca also finishes the earlier move, but can discard these changes.',
+          { distro }
+        )
+      }
+      if (refusal.detail === 'unsaved-text-not-kept') {
+        return t(
+          'wslMove.refusal.unsavedTextNotKept',
+          'Nothing was moved, because the move could not keep the unsaved changes in the files below. Save or undo those changes, then try again. If a file is not open, reopen the changes view where you edited it, such as All Changes. Restarting Orca also lets the move start, but can discard these changes.'
+        )
+      }
       return t(
         'wslMove.refusal.scopeChanged',
         'A project changed while the move was getting ready, so nothing was moved. Check the projects and try again.'
       )
     case 'wsl_move_cancelled':
-      return t('wslMove.refusal.cancelled', 'Move cancelled. Nothing was moved.')
+      return refusal.afterPause
+        ? t(
+            'wslMove.refusal.cancelledAfterPause',
+            'Move cancelled. Nothing was moved. Paused terminals start again when you open them.'
+          )
+        : t('wslMove.refusal.cancelled', 'Move cancelled. Nothing was moved.')
     case 'wsl_move_finished_earlier_move':
       return t(
         'wslMove.refusal.finishedEarlierMove',

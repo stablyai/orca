@@ -24,6 +24,7 @@ import {
   wslMoveStepRecordChanged
 } from './orchestration/wsl-move-orchestrator-record-compare'
 import { turnOnDroppedWslMoveRetake } from './orchestration/wsl-move-orchestrator-retake'
+import { adoptWslMoveRecord } from './orchestration/wsl-move-orchestrator-settle'
 import { WslMoveOrchestratorQueuedWakes } from './orchestration/wsl-move-orchestrator-queued-wakes'
 import { WslMoveOrchestratorTimers } from './orchestration/wsl-move-orchestrator-timers'
 import { trackWslMoveCommit, trackWslMoveSeen } from './orchestration/wsl-move-orchestrator-notice'
@@ -51,6 +52,7 @@ export class WslMoveOrchestrator {
   private readonly projectOpened = new WslMoveProjectOpenedThrottle()
   /** A wake that arrived while the distro was busy, run once the current step ends. */
   private readonly queued = new WslMoveOrchestratorQueuedWakes()
+  private readonly toldOverADay = new Set<string>()
   private readonly inFlight = new Set<Promise<void>>()
   private disposed = false
 
@@ -66,15 +68,10 @@ export class WslMoveOrchestrator {
 
   /** Merges the sidecar in once it is readable; false while it is not. */
   private adopt(): boolean {
-    const now = this.ports.now()
     // An unreadable journal says nothing about whether a move is finished: keep the record.
     const finished = (distro: string) => readWslMoveFinishedMove(this.ports, distro) !== null
     const adopted = this.sidecar.tryAdopt(this.records, (record) =>
-      turnOnDroppedWslMoveRetake(
-        this.ports,
-        record,
-        settleWslMoveOrchestratorRecord(record, now, finished(record.distro))
-      )
+      adoptWslMoveRecord(this.ports, record, finished(record.distro))
     )
     // Every record, not only the file's: a timer that fired while held must run again.
     for (const [key, record] of adopted ? this.records : []) {
@@ -118,7 +115,10 @@ export class WslMoveOrchestrator {
       this.queued.add(key, distro, trigger)
       return
     }
-    if (trigger === 'project-opened' && !this.projectOpened.take(key, this.ports.now())) {
+    if (
+      (trigger === 'project-opened' || trigger === 'project-restored') &&
+      !this.projectOpened.take(key, trigger, this.ports.now())
+    ) {
       return
     }
     await this.run(key, distro, trigger)
@@ -362,7 +362,7 @@ export class WslMoveOrchestrator {
     // Saved first: a telemetry throw must never leave the sidecar behind memory.
     this.saveAndPublish()
     this.timers.scheduleFor(key, next, this.disposed)
-    trackWslMoveCommit(this.ports, trigger, previous, next, cause)
+    trackWslMoveCommit(this.ports, trigger, previous, next, cause, this.toldOverADay)
     return next
   }
 

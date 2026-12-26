@@ -8,7 +8,7 @@ import {
   type AutomationEventTrigger
 } from '../../../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../../../shared/automation-google-triggers'
-import { eventLabel } from '../../bots/bot-automation-when'
+import { eventLabel } from '../../bots/automations/bot-automation-when'
 import {
   googleTriggerPhrases,
   exceptPhrase,
@@ -16,7 +16,7 @@ import {
   placesPhrase,
   projectPhrase,
   subjectPhrase
-} from '../../bots/bot-automation-event-places'
+} from '../../bots/automations/bot-automation-event-places'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 
 /** "On a Slack message · in a thread in #orca · from Nora · containing “deploy”": one event, by name. */

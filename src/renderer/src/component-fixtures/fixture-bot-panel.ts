@@ -4,12 +4,12 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import type { AppState } from '@/store/types'
 import { mascotAvatar } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotActivity, BotWorkerRow } from '../../../shared/bots/bot-activity-model'
-import type { BotAutomationRow } from '../../../shared/bots/bot-automation-rows'
-import { suggestionSource, type Suggestion } from '../../../shared/bots/bot-look-around'
+import type { BotActivity, BotWorkerRow } from '../../../shared/bots/work/bot-activity-model'
+import type { BotAutomationRow } from '../../../shared/bots/automations/bot-automation-rows'
+import { suggestionSource, type Suggestion } from '../../../shared/bots/look-around/bot-look-around'
 import type { AgentDotState } from '../../../shared/agent-dot-state'
-import type { BotChatTreeChat } from '../../../shared/bots/bot-chat-tree'
-import type { BotItem } from '../../../shared/bots/bot-items'
+import type { BotChatTreeChat } from '../../../shared/bots/chat-tree/bot-chat-tree'
+import type { BotItem } from '../../../shared/bots/items/bot-items'
 import type {
   AgentStatusEntry,
   AgentStatusState

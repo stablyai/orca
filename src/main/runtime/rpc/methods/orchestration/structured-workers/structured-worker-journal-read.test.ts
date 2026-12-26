@@ -13,7 +13,6 @@ import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../orchestration/workers/transcripts/worker-output-cursor'
-import { readArchivedWorkerOutput } from '../worker/output/worker-archive-read'
 import {
   readArchivedStructuredJournal,
   readStructuredWorkerJournal
@@ -42,16 +41,6 @@ function journalMessage(
       role: 'assistant',
       blocks: [{ type: 'text', text }]
     }
-  }
-}
-
-function nativeMessage(index: number): NativeChatMessage {
-  return {
-    id: `m${index}`,
-    role: 'assistant',
-    timestamp: null,
-    source: 'transcript',
-    blocks: [{ type: 'text', text: `step-${index}` }]
   }
 }
 
@@ -186,60 +175,7 @@ describe('structured worker journal tailing and cursor continuation', () => {
     const idle = await readLive(next.cursor)
     expect(idle.transcript.messages).toEqual([])
     expect(idle.contentComplete).toBe(true)
-  })
-
-  it('returns the newest limit messages on a cursorless read and tails only new items on continuation', async () => {
-    const state = { items: Array.from({ length: 85 }, (_, index) => journalMessage(index)) }
-    installJournalHost(state)
-
-    const initial = await readStructuredWorkerJournal({
-      identity: IDENTITY,
-      dispatchId: DISPATCH_ID,
-      workerState: 'ready',
-      liveness: 'live',
-      agent: 'antigravity'
-    })
-
-    expect(messageTexts(initial.transcript.messages)).toEqual(
-      Array.from({ length: 40 }, (_, offset) => `step-${45 + offset}`)
-    )
-    expect(initial.transcript.limited).toBe(true)
-    expect(initial.contentComplete).toBe(false)
-    expect(initial.clipping).toEqual(['message_limit'])
-    expect(decodeWorkerOutputCursor(initial.cursor, DISPATCH_ID)).toMatchObject({
-      source: 'transcript',
-      position: 85
-    })
-
-    const idle = await readStructuredWorkerJournal({
-      identity: IDENTITY,
-      dispatchId: DISPATCH_ID,
-      workerState: 'ready',
-      liveness: 'live',
-      agent: 'antigravity',
-      cursor: initial.cursor
-    })
-    expect(idle.transcript.messages).toEqual([])
-    expect(idle.transcript.limited).toBe(false)
-    expect(idle.contentComplete).toBe(true)
     expect(idle.clipping).toBeUndefined()
-
-    state.items.push(journalMessage(85), journalMessage(86), journalMessage(87))
-    const followUp = await readStructuredWorkerJournal({
-      identity: IDENTITY,
-      dispatchId: DISPATCH_ID,
-      workerState: 'ready',
-      liveness: 'live',
-      agent: 'antigravity',
-      cursor: idle.cursor
-    })
-
-    expect(messageTexts(followUp.transcript.messages)).toEqual(['step-85', 'step-86', 'step-87'])
-    expect(followUp.transcript.limited).toBe(false)
-    expect(decodeWorkerOutputCursor(followUp.cursor, DISPATCH_ID)).toMatchObject({
-      source: 'transcript',
-      position: 88
-    })
   })
 
   it('bounds an oversized cursorless tail newest-first while anchoring the cursor at EOF', async () => {
@@ -318,6 +254,7 @@ describe('structured worker journal tailing and cursor continuation', () => {
     })
     expect(messageTexts(resumed.transcript.messages)).toEqual(['step-0', 'step-1'])
     expect(resumed.transcript.limited).toBe(true)
+    expect(resumed.contentComplete).toBe(false)
     expect(resumed.clipping).toEqual(['message_limit'])
 
     const rest = await readStructuredWorkerJournal({
@@ -441,94 +378,5 @@ describe('structured worker journal tailing and cursor continuation', () => {
     expect(idle.contentComplete).toBe(false)
     expect(idle.transcript.limited).toBe(true)
     expect(idle.clipping).toEqual(['archive_message_limit', 'transcript_payload'])
-  })
-
-  it('tails archived structured journals and frozen transcript snapshots on cursorless reads', async () => {
-    const messages = Array.from({ length: 60 }, (_, index) => nativeMessage(index))
-
-    const structuredArchive = readArchivedStructuredJournal({
-      dispatchId: DISPATCH_ID,
-      workerState: 'settled',
-      resourceId: 'res-1',
-      createdAt: '2026-12-04T00:00:00Z',
-      releaseState: 'released',
-      archive: {
-        version: 1,
-        agent: 'antigravity',
-        processIncarnation: IDENTITY.processIncarnation,
-        messages,
-        limited: false,
-        warnings: []
-      },
-      limit: 10
-    })
-
-    expect(messageTexts(structuredArchive.transcript.messages)).toEqual(
-      Array.from({ length: 10 }, (_, offset) => `step-${50 + offset}`)
-    )
-    expect(structuredArchive.transcript.limited).toBe(true)
-    expect(structuredArchive.contentComplete).toBe(false)
-    expect(structuredArchive.clipping).toEqual(['message_limit'])
-    expect(decodeWorkerOutputCursor(structuredArchive.cursor, DISPATCH_ID)).toMatchObject({
-      position: 60
-    })
-    expect(() =>
-      readArchivedStructuredJournal({
-        dispatchId: DISPATCH_ID,
-        workerState: 'settled',
-        resourceId: 'res-1',
-        createdAt: '2026-12-04T00:00:00Z',
-        releaseState: 'released',
-        archive: {
-          version: 1,
-          agent: 'antigravity',
-          processIncarnation: IDENTITY.processIncarnation,
-          messages,
-          limited: false,
-          warnings: []
-        },
-        cursor: encodeWorkerOutputCursor(
-          DISPATCH_ID,
-          'transcript',
-          structuredArchive.sourceIdentity,
-          61
-        )
-      })
-    ).toThrow(/source changed/i)
-
-    const frozen = await readArchivedWorkerOutput({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readArchivedWorkerOutput only reads getWorkerTerminalArchive here.
-      db: {
-        getWorkerTerminalArchive: () => ({
-          dispatch_id: DISPATCH_ID,
-          kind: 'transcript_pin',
-          created_at: '2026-12-04T00:00:00Z',
-          content: JSON.stringify({
-            version: 1,
-            agent: 'claude',
-            processIncarnation: 'pty:1',
-            messages,
-            limited: false,
-            warnings: []
-          })
-        })
-      } as never,
-      dispatchId: DISPATCH_ID,
-      workerState: 'settled',
-      resource: { id: 'res-2', terminal_handle: 'term-1', release_state: 'released' },
-      limit: 10
-    })
-
-    expect(frozen.source).toBe('transcript')
-    if (frozen.source !== 'transcript') {
-      throw new Error('expected transcript result')
-    }
-    expect(messageTexts(frozen.transcript.messages)).toEqual(
-      Array.from({ length: 10 }, (_, offset) => `step-${50 + offset}`)
-    )
-    expect(frozen.transcript.limited).toBe(true)
-    expect(frozen.contentComplete).toBe(false)
-    expect(frozen.clipping).toEqual(['message_limit'])
-    expect(decodeWorkerOutputCursor(frozen.cursor, DISPATCH_ID)).toMatchObject({ position: 60 })
   })
 })

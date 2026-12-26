@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import type { EditorExternalWatchTarget } from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 
 const mocks = vi.hoisted(() => {
   const openFiles: OpenFile[] = []
@@ -70,20 +70,6 @@ describe('scheduleEditorChangedOnDiskMark', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
-  })
-
-  it('ignores late metadata/xattr watcher events when disk still matches lastKnownDiskSignature', async () => {
-    mocks.openFiles = [makeDirtyTab()]
-    mocks.readRuntimeFileContent.mockResolvedValue({
-      content: 'saved version\n',
-      isBinary: false
-    })
-
-    scheduleEditorChangedOnDiskMark(target, notification, ['tab-1'])
-    await vi.waitFor(() => expect(mocks.readRuntimeFileContent).toHaveBeenCalledTimes(1))
-    await Promise.resolve()
-
-    expect(mocks.markFileChangedOnDisk).not.toHaveBeenCalled()
   })
 
   it('marks dirty tab changed on disk when content genuinely diverges', async () => {

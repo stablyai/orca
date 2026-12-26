@@ -94,7 +94,17 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
     `instr(rows.session, '"agent":"antigravity"') > 0 AND instr(rows.session, '"title":"Antigravity ') > 0`
   ],
   // OpenCode rows whose previews held text OpenCode adds for the model only.
-  ['opencode_synthetic_text_rows_version', `instr(rows.session, '"agent":"opencode"') > 0`]
+  ['opencode_synthetic_text_rows_version', `instr(rows.session, '"agent":"opencode"') > 0`],
+  // Handed-off sessions titled with the opening of Orca's hand-off prompt.
+  [
+    'handed_off_title_rows_version',
+    `instr(rows.session, '"title":"Continue work from the prior Orca session') > 0 OR instr(rows.session, '"title":"The saved chat history below provides context') > 0`
+  ],
+  // Claude editor context and Codex `!` commands cached as titles or previews.
+  [
+    'injected_block_title_rows_version',
+    `(instr(rows.session, '"agent":"claude"') > 0 AND (instr(rows.session, '"<ide_') > 0 OR instr(rows.session, '"<terminal name=') > 0 OR instr(rows.session, '"<browser') > 0)) OR (instr(rows.session, '"agent":"codex"') > 0 AND instr(rows.session, '"<user_shell_command>') > 0)`
+  ]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

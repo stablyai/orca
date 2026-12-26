@@ -22,6 +22,7 @@ import type { AgentType } from '../../../../../shared/agent-status/contracts/age
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
 
 import { shouldWritePtyOutputForeground } from './output/foreground-output-visibility'
+import { initializeHiddenOutputRestoreState } from './output-restore/hidden-output-restore-state'
 import { exposeE2eTerminalPtyOutputDebug } from './instrumentation/e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
@@ -108,9 +109,7 @@ export function connectPanePty(
   session.pendingHiddenSnapshotFit = null
   session.pendingReattachFit = null
   session.cancelFreshSpawnFollowReset = (): void => {}
-  session.cleanupHiddenOutputRestoreDeferredRetry = (): void => {}
-  session.cleanupHiddenOutputRestoreForegroundDeadline = (): void => {}
-  session.cleanupHiddenOutputRestoreFloodRepaint = (): void => {}
+  initializeHiddenOutputRestoreState(session)
   session.flushRemoteProgramRedraw = (): void => {}
   session.resetRendererOrderedSeqForPtyExit = () => {}
   session.cleanupStartupDraftPasteTimers = (): void => {}

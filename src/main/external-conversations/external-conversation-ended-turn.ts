@@ -25,7 +25,7 @@ import {
   readEndedChatTurnOpener
 } from './external-conversation-turn-opener'
 import { journalTurnAnsweredMessages } from '../../shared/agent-session/journal/journal-turn-answered-messages'
-import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
+import { typedOnAnotherDevice } from '../bots/turns/bot-typed-in-orca'
 
 // A chat's ended turn, read from its journal as of the turn's end.
 
@@ -217,14 +217,14 @@ function outboxTurn(
     opener,
     turnItemId
   )
-  const emptyCandidate = !prose.trim() || !botProse.trim()
-  const supersededEmpty = emptyCandidate
+  const mayYield = lifecycle?.steered === true || !prose.trim() || !botProse.trim()
+  const supersededEmpty = mayYield
     ? supersededEmptyConversations(fullJournal, turnItemId, opener?.itemId)
     : undefined
-  const nonLiveMessageIds = emptyCandidate
+  const nonLiveMessageIds = mayYield
     ? nonLiveSubmissionMessageIds(fullJournal.submissions)
     : undefined
-  const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(fullJournal) : undefined
+  const startedMessageIds = mayYield ? startedSubmissionMessageIds(fullJournal) : undefined
   const hasLocalSteer = answered.some(
     ({ itemId, body }) =>
       itemId !== opener?.itemId &&
