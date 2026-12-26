@@ -33,7 +33,10 @@ export function NativeChatTranscriptScope({
   value: NativeChatTranscriptScopeValue
   children: ReactNode
 }): React.JSX.Element {
-  const projectRepos = useProjectGitHubRepos(value.image.isVisible)
+  const projectRepos = useProjectGitHubRepos(
+    value.image.isVisible,
+    value.image.fileLinkContext?.worktreeId
+  )
   return (
     <NativeChatVisualOwnerContext.Provider value={value.visualOwner}>
       <NativeChatFileLinkExistenceContext.Provider value={value.existence}>

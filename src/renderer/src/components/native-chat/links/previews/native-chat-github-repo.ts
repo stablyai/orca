@@ -60,7 +60,7 @@ type ReferenceSourceLookup = {
 export const ISSUE_SOURCE_TTL_MS = 30_000
 const issueSourceLookups = new WeakMap<Repo, ReferenceSourceLookup>()
 
-export function resolveReferenceSource(
+function requestIssueSource(
   repo: Repo,
   originKey: string | null
 ): Promise<string | null | undefined> {
@@ -80,25 +80,30 @@ export function resolveReferenceSource(
     { background: true, timeoutMs: 30_000 }
   )
     .then((source) => (source ? githubRepoIdentityKey(source) : null))
-    .catch((error: unknown) => {
-      // Older mobile peers may deny an unknown method at their allowlist.
-      if (
-        originKey &&
-        error instanceof RuntimeRpcCallError &&
-        (error.code === 'method_not_found' || error.code === 'forbidden')
-      ) {
-        return repo.issueSourcePreference === 'origin'
-          ? originKey
-          : (repoUpstreamIdentityKey(repo, originKey) ?? originKey)
-      }
-      return undefined
-    })
     .finally(() => {
       entry.expiresAt = Date.now() + ISSUE_SOURCE_TTL_MS
     })
   const entry = { originKey, expiresAt: Infinity, request }
   issueSourceLookups.set(repo, entry)
   return request
+}
+
+// A short link may use only the owning runtime's verified answer, never preview aliases.
+export function verifiedProjectSource(repo: Repo) {
+  return requestIssueSource(repo, readCachedOriginKey(repo)).catch(() => undefined)
+}
+
+function resolveReferenceSource(repo: Repo, originKey: string) {
+  return requestIssueSource(repo, originKey).catch((error: unknown) => {
+    // Older mobile peers may deny an unknown method at their allowlist.
+    if (
+      error instanceof RuntimeRpcCallError &&
+      (error.code === 'method_not_found' || error.code === 'forbidden')
+    ) {
+      return repoUpstreamIdentityKey(repo, originKey) ?? originKey
+    }
+    return undefined
+  })
 }
 
 type NativeChatRepoState = Pick<

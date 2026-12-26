@@ -9,8 +9,8 @@ import {
 } from 'react'
 import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { resolveRepoSlug } from '@/lib/workspace/catalog/repo-slug-index'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../actions/native-chat-file-link-context'
 import {
   getRepoSlugCacheVersion,
   REPO_SLUG_FAILURE_TTL_MS,
@@ -23,34 +23,35 @@ import {
 import { githubHostFromIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type { Repo } from '#shared/repository/repo-types'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
-import { resolveReferenceSource, ISSUE_SOURCE_TTL_MS } from './native-chat-github-repo'
+import {
+  createNativeChatRepoSelector,
+  verifiedProjectSource,
+  ISSUE_SOURCE_TTL_MS
+} from './native-chat-github-repo'
 
 export const ProjectGitHubReposContext = createContext<{
   projects?: GitHubProjectReferences
-  owners?: ReadonlyMap<Repo, string>
   retain?: () => () => void
 }>({})
-
-async function issueSource(repo: Repo) {
-  const origin = await resolveRepoSlug(repo)
-  // The verified issue-source RPC distinguishes a missing remote (null) from a failed lookup.
-  return resolveReferenceSource(repo, origin)
-}
 
 type Snapshot = {
   repos: readonly Repo[]
   version: number
   sources: string
+  chat: Repo | null
+  owner: string | null
   complete: boolean
 }
 
-export function useProjectGitHubRepos(isVisible: boolean) {
+export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
   const [readers, setReaders] = useState(0)
   const retain = useCallback(() => {
     setReaders((n) => n + 1)
     return () => setReaders((n) => n - 1)
   }, [])
   const active = isVisible && readers > 0
+  const selectChat = useMemo(() => createNativeChatRepoSelector(worktreeId), [worktreeId])
+  const chat = useAppStoreFieldsWhen(active, FILE_LINK_CONTEXT_INPUT_KEYS, selectChat, null)
   const repos = useAppStoreKey('repos')
   const visible = useMemo(
     () => repos.filter((repo) => isGitRepoKind(repo) && !isRepoHiddenFromProjects(repo)),
@@ -66,19 +67,27 @@ export function useProjectGitHubRepos(isVisible: boolean) {
       return
     }
     let cancelled = false
-    void Promise.all(visible.map(issueSource)).then((keys) => {
+    void Promise.all([
+      chat ? verifiedProjectSource(chat) : null,
+      Promise.all(visible.map(verifiedProjectSource))
+    ]).then(([source, keys]) => {
       if (!cancelled) {
-        const sources = keys.join('\n')
-        setSnapshot({ repos, version, sources, complete: keys.every((key) => key !== undefined) })
+        const owner = githubReferenceRepo(source ?? null)?.owner ?? null
+        const complete = source !== undefined && keys.every((key) => key !== undefined)
+        const sources = [...new Set(keys.filter(Boolean))].sort().join('\n')
+        setSnapshot({ repos, chat, version, owner, sources, complete })
       }
     })
     return () => {
       cancelled = true
     }
-  }, [repos, visible, version, active, attempt])
+  }, [repos, chat, visible, version, active, attempt])
 
   // An old snapshot cannot establish uniqueness after a project or remote changes.
-  const current = snapshot?.repos === repos && snapshot.version === version ? snapshot : undefined
+  const current =
+    snapshot?.repos === repos && snapshot.chat === chat && snapshot.version === version
+      ? snapshot
+      : undefined
   useEffect(() => {
     if (!active || !current) {
       return
@@ -90,44 +99,33 @@ export function useProjectGitHubRepos(isVisible: boolean) {
 
   const sources = active ? current?.sources : undefined
   const complete = current?.complete === true
+  const owner = current?.owner ?? null
   return useMemo(() => {
     if (!sources) {
       return { retain }
     }
-    const owners = new Map<Repo, string>()
-    const candidates = sources.split('\n').flatMap((key, index) => {
+    const candidates = sources.split('\n').flatMap((key) => {
       const host = githubHostFromIdentityKey(key)
       const ref = githubReferenceRepo(host ? key.slice(host.length + 1) : key)
-      if (!ref) {
-        return []
-      }
-      if (!host) {
-        owners.set(visible[index], ref.owner)
-      }
-      return [{ ...ref, host }]
+      return ref ? [{ ...ref, host }] : []
     })
-    return { projects: { repos: candidates, complete }, owners, retain }
-  }, [sources, complete, visible, retain])
+    return { projects: { repos: candidates, complete, owner }, retain }
+  }, [sources, complete, owner, retain])
 }
 
 const PROJECT_REFERENCE = /[a-zA-Z0-9_.-]#[1-9]/
 
 export function useChatGitHubReferences(isDocument: boolean, content: string) {
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
-  const { projects, owners, retain } = useContext(ProjectGitHubReposContext)
-  const referenceOwner = githubRepo ? (owners?.get(githubRepo.repo) ?? null) : null
+  const { projects, retain } = useContext(ProjectGitHubReposContext)
   const wantsProjects = isDocument && PROJECT_REFERENCE.test(content)
   useEffect(() => (wantsProjects ? retain?.() : undefined), [wantsProjects, retain])
-  const projectGitHubRepos = useMemo(
-    () => (wantsProjects && projects ? { ...projects, owner: referenceOwner } : undefined),
-    [wantsProjects, projects, referenceOwner]
-  )
   if (!isDocument) {
     return {}
   }
   return {
     githubRepo: githubRepo?.referenceRepo,
     linkQualifiedGitHubReferences: githubRepo?.linkQualifiedGitHubReferences,
-    projectGitHubRepos
+    projectGitHubRepos: wantsProjects ? projects : undefined
   }
 }
