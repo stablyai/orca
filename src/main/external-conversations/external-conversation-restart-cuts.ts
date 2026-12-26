@@ -196,7 +196,7 @@ export function endRestartCutTurns(
         }
       },
       linksFor: (sessionId) => findLinksForSession(store, sessionId),
-      open: (sessionId) => host.revealSession(sessionId).catch(() => null),
+      open: (sessionId) => host.reads.revealSession(sessionId).catch(() => null),
       offeredCuts: () => host.restartResume.offeredCuts(),
       cutOf: (sessionId, offered) => host.restartResume.cutOf(sessionId, offered),
       openerOf: (sessionId, turnId) => turnOpenerOf(host, sessionId, turnId),
