@@ -265,7 +265,8 @@ function isHeldPastedContentDraft(
 export function isHeldAgentPromptDraft(
   draft: string | undefined,
   prompt: string,
-  absorbedEnters: number
+  absorbedEnters: number,
+  agent?: TerminalAgent | null
 ): boolean {
   if (!draft) {
     return false
@@ -275,7 +276,8 @@ export function isHeldAgentPromptDraft(
   if (openCodeLines !== undefined) {
     return Number(openCodeLines) === countAgentTuiInputLines(openCodePasteText(prompt))
   }
-  if (isClaudePastedTextChipDraft(trimmedDraft, prompt)) {
+  // Why not Cursor: its chip counts lines, so Claude's break count would match a paste one line shorter.
+  if (agent !== 'cursor' && isClaudePastedTextChipDraft(trimmedDraft, prompt)) {
     return true
   }
   const expected = sanitizeAgentPromptText(prompt).replace(/\r\n?/g, '\n')
@@ -285,6 +287,10 @@ export function isHeldAgentPromptDraft(
   if (pastedLines !== undefined) {
     const shownLines = Number(pastedLines)
     const rawLines = countAgentTuiInputLines(expected)
+    // Why: Cursor keeps trailing newlines, so a lower count is another paste.
+    if (agent === 'cursor') {
+      return shownLines === rawLines
+    }
     const trimmedLines = countAgentTuiInputLines(expected.replace(/\n+$/, ''))
     return shownLines >= trimmedLines && shownLines <= rawLines
   }
