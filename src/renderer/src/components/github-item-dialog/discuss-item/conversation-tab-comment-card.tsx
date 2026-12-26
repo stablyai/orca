@@ -3,6 +3,7 @@ import { ExternalLink, MessageSquarePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { cn } from '@/lib/class-names'
 import {
   PR_COMMENT_OPEN_AUTHOR_CLASS,
@@ -34,7 +35,7 @@ export type ConversationCommentCardContext = {
   headSha: string | undefined
   baseSha: string | undefined
   markdownGitHubRepo: GitHubOwnerRepo | null
-  resolvedReplyingTo: number | null
+  isReplying: boolean
   setReplyingTo: React.Dispatch<React.SetStateAction<number | null>>
   handleReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }
@@ -86,7 +87,7 @@ export function renderCommentCard(
               : ''}
           </span>
         )}
-        {comment.isResolved && (
+        {comment.isResolved && !comment.hiddenReason && (
           <span className="rounded-full border border-border/60 bg-muted/40 px-1.5 py-0.5 text-[11px] text-muted-foreground">
             {t('auto.components.GitHubItemDialog.68cb993d61', 'resolved')}
           </span>
@@ -152,11 +153,13 @@ export function renderCommentCard(
           bodyImageUrls={comment.bodyImageUrls}
           variant="document"
           githubRepo={ctx.markdownGitHubRepo}
+          extension={gitHubEmojiMarkdown}
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        {ctx.resolvedReplyingTo === comment.id && (
+        {ctx.isReplying && (
           <CommentReplyForm
+            commentId={comment.id}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: ctx.repoPath ?? '',
               repoId: ctx.repoId,
@@ -194,13 +197,13 @@ export type ConversationTabCommentCardProps = {
   headSha: string | undefined
   baseSha: string | undefined
   markdownGitHubRepo: GitHubOwnerRepo | null
-  resolvedReplyingTo: number | null
+  isReplying: boolean
   onToggleReply: (commentId: number) => void
   onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
   onCancelReply: () => void
 }
 
-export function ConversationTabCommentCard({
+export const ConversationTabCommentCard = React.memo(function ConversationTabCommentCard({
   comment,
   isReply = false,
   onToggleReply,
@@ -229,4 +232,4 @@ export function ConversationTabCommentCard({
     t,
     intlLocale
   )
-}
+})

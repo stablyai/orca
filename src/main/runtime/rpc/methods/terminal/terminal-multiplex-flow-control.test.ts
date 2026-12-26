@@ -1,0 +1,420 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import {
+  type TerminalStreamFrame,
+  TerminalStreamOpcode,
+  decodeTerminalInputAck,
+  decodeTerminalStreamFrame,
+  decodeTerminalStreamText,
+  encodeTerminalStreamJson,
+  encodeTerminalStreamText
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import {
+  _resetHiddenRendererPtyDeliveryGateForTest,
+  markHiddenRendererPty
+} from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
+import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import { installMultiplexCleanup } from './terminal-multiplex-cleanup'
+import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
+import { installMultiplexFrameDelivery } from './terminal-multiplex-frame-delivery'
+import { installMultiplexSlotFrames } from './terminal-multiplex-slot-frames'
+import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
+import type { TerminalMultiplexStream } from './terminal-stream-types'
+
+afterEach(() => {
+  vi.useRealTimers()
+  _resetHiddenRendererPtyDeliveryGateForTest()
+})
+
+function connectionWithSixBytesOfCredit() {
+  const events: unknown[] = []
+  const outputSeqs: number[] = []
+  const inputAck = Promise.withResolvers<TerminalStreamFrame>()
+  const runtime = new OrcaRuntimeService(partialRuntimeStore({ getSettings: () => ({}) }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installers populate the connection before any frames arrive.
+  const state = {
+    runtime,
+    streams: new Map(),
+    pendingPtyWaitControllers: new Map(),
+    registerBinaryStreamHandler: () => () => {},
+    ackTotalWindowBytes: 6,
+    ackTotalInFlightBytes: 0,
+    ackTotalHoldbackBytes: 0,
+    linkEstimate: { enabled: false },
+    cursor: 1,
+    emit: (event: unknown) => events.push(event),
+    sendBinary: (bytes: Uint8Array) => {
+      const frame = decodeTerminalStreamFrame(bytes)!
+      if (frame.opcode === TerminalStreamOpcode.InputAck) {
+        inputAck.resolve(frame)
+        return true
+      }
+      outputSeqs.push(frame.seq)
+      events.push([frame.streamId, decodeTerminalStreamText(frame.payload)])
+      return true
+    }
+  } as unknown as TerminalMultiplexConnection
+  installMultiplexFrameDelivery(state)
+  installMultiplexFlowControl(state)
+  installMultiplexCleanup(state)
+  installMultiplexSlotFrames(state)
+
+  async function open(streamId: number) {
+    const terminal = `term-${streamId}`
+    const request = {
+      streamId,
+      terminal,
+      client: { id: 'desktop', type: 'desktop' },
+      inputSessionId: 'desktop-input',
+      capabilities: { ackOutput: 1, outputPause: 1, inputAck: 1 }
+    } as const
+    const stream = await initializeMultiplexStream(state, request, terminal, () => {})
+    if (!stream) {
+      throw new Error('stream did not attach')
+    }
+    stream.buffering = false
+    return stream
+  }
+
+  function receive(
+    stream: TerminalMultiplexStream,
+    opcode: TerminalStreamOpcode,
+    payload: unknown
+  ) {
+    state.handleSlotFrame(stream, {
+      streamId: stream.streamId,
+      opcode,
+      seq: 0,
+      payload: encodeTerminalStreamJson(payload)
+    })
+  }
+
+  function exitWithTail(stream: TerminalMultiplexStream) {
+    stream.outputBatcher.push('abcdef')
+    stream.outputBatcher.flush()
+    stream.outputBatcher.push('tail')
+    state.detachStream(stream.streamId, 'exited')
+  }
+  return {
+    state,
+    events,
+    outputSeqs,
+    open,
+    receive,
+    exitWithTail,
+    runtime,
+    inputAck: inputAck.promise
+  }
+}
+
+it('keeps the final output through a late pause and drains on the next ACK', async () => {
+  const { receive, events, open, exitWithTail } = connectionWithSixBytesOfCredit()
+  const stream = await open(1)
+  exitWithTail(stream)
+
+  receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused: true })
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 6 })
+  await Promise.resolve()
+  expect(events).toEqual([
+    [1, 'abcdef'],
+    [1, 'tail'],
+    { type: 'end', streamId: 1, verdict: 'exited' }
+  ])
+})
+
+it('drains output held for a snapshot without publishing the late image after PTY exit', async () => {
+  const { state, runtime, events, open, receive } = connectionWithSixBytesOfCredit()
+  const stream = await open(1)
+  stream.outputBatcher.push('abcdef')
+  const snapshot = state.sendRequestedSnapshot(stream, { requestId: 7 })
+  runtime.onPtyData(stream.ptyId, 'tail', Date.now())
+  state.detachStream(1, 'exited')
+
+  await snapshot
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 6 })
+  await Promise.resolve()
+  expect(events).toEqual([
+    [1, 'abcdef'],
+    [1, 'tail'],
+    { type: 'end', streamId: 1, verdict: 'exited' }
+  ])
+})
+
+it('sends the final batch before end when another pane releases shared credit', async () => {
+  const { state, events, open, receive } = connectionWithSixBytesOfCredit()
+  const busy = await open(1)
+  const exiting = await open(2)
+  busy.outputBatcher.push('abcdef')
+  busy.outputBatcher.flush()
+  exiting.outputBatcher.push('tail')
+  state.detachStream(2, 'exited')
+  expect(events).toEqual([[1, 'abcdef']])
+
+  receive(busy, TerminalStreamOpcode.Ack, { bytes: 6 })
+  await Promise.resolve()
+  expect(events).toEqual([
+    [1, 'abcdef'],
+    [2, 'tail'],
+    { type: 'end', streamId: 2, verdict: 'exited' }
+  ])
+})
+
+it('sends the final output and frees shared credit if the exiting peer never acknowledges', async () => {
+  vi.useFakeTimers()
+  const { events, open, exitWithTail } = connectionWithSixBytesOfCredit()
+  const exiting = await open(1)
+  const waiting = await open(2)
+  exitWithTail(exiting)
+  waiting.outputBatcher.push('next')
+  waiting.outputBatcher.flush()
+  expect(events).toEqual([[1, 'abcdef']])
+  vi.runAllTimers()
+  expect(events).toEqual([
+    [1, 'abcdef'],
+    [1, 'tail'],
+    [2, 'next'],
+    { type: 'end', streamId: 1, verdict: 'exited' }
+  ])
+})
+
+const END = { type: 'end', streamId: 1, verdict: 'exited' }
+
+function numberedLines(from: number, to: number): string {
+  let text = ''
+  for (let line = from; line < to; line++) {
+    text += `${`line ${line} `.padEnd(98, '.')}\r\n`
+  }
+  return text
+}
+
+/** A stream whose PTY belongs to a daemon, which alone keeps the history. */
+async function openDaemonStream(serializeProviderBuffer = async () => null) {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, events, open } = connection
+  state.ackTotalWindowBytes = 2 * 1024 * 1024
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => ({ cols: 100, rows: 24 }),
+    canProvideAuthoritativeBufferSnapshot: () => true,
+    serializeProviderBuffer
+  })
+  const stream = await open(1)
+  const exit = () => {
+    runtime.onPtyExit(stream.ptyId, 0)
+    state.detachStream(1, 'exited')
+  }
+  const paint = async () => {
+    const client = new HeadlessEmulator({ cols: 100, rows: 24, scrollback: 1000 })
+    for (const event of events) {
+      if (Array.isArray(event)) {
+        await client.write(event[1])
+      }
+    }
+    return client
+  }
+  return { ...connection, stream, exit, paint }
+}
+
+it.each([true, false])(
+  'ends an overflowed stream with the final screen and scrollback, peer acknowledging: %s',
+  async (acknowledges) => {
+    const { runtime, receive, events, stream, exit, paint } = await openDaemonStream()
+    const status = '\x1b[24;1HBUILD STATUS\x1b[1;23r\x1b[1;1H'
+    runtime.onPtyData(stream.ptyId, numberedLines(0, 6_500), Date.now())
+    // Sets up the screen inside the part the full queue drops.
+    runtime.onPtyData(stream.ptyId, status, Date.now())
+    runtime.onPtyData(stream.ptyId, numberedLines(6_500, 10_500), Date.now())
+    exit()
+    if (acknowledges) {
+      receive(stream, TerminalStreamOpcode.Ack, { bytes: 512 * 1024 })
+    }
+    await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+
+    expect(events.filter((event) => !Array.isArray(event))).toEqual([END])
+    expect(events.at(-1)).toEqual(END)
+    const client = await paint()
+    const screen = client.getVisibleLines()
+    expect(screen[21]).toContain('line 10499 ')
+    expect(screen[23]).toContain('BUILD STATUS')
+    expect(client.getBufferTailLines(1_000).join('\n')).toContain('line 9600 ')
+  }
+)
+
+it('waits for a busy host to finish the final screen, and only for a bounded time', async () => {
+  vi.useFakeTimers()
+  const { runtime, events, stream, exit } = await openDaemonStream()
+  const screen = Promise.withResolvers<{ data: string; cols: number; rows: number }>()
+  vi.spyOn(runtime, 'serializeMainTerminalBuffer').mockReturnValue(screen.promise)
+  runtime.onPtyData(stream.ptyId, numberedLines(0, 10_500), Date.now())
+  exit()
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(events).not.toContainEqual(END)
+  screen.resolve({ data: 'FINAL SCREEN', cols: 100, rows: 24 })
+  await vi.advanceTimersByTimeAsync(1_000)
+  // CAN first, or the client would run a control string the exit cut off.
+  expect(events.at(-2)).toEqual([1, expect.stringContaining('\x18\x1b[?2026l')])
+  expect(events.at(-2)).toEqual([1, expect.stringContaining('FINAL SCREEN')])
+  expect(events.at(-1)).toEqual(END)
+
+  const stuck = await openDaemonStream()
+  vi.spyOn(stuck.runtime, 'serializeMainTerminalBuffer').mockReturnValue(new Promise(() => {}))
+  stuck.runtime.onPtyData(stuck.stream.ptyId, numberedLines(0, 10_500), Date.now())
+  stuck.exit()
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(stuck.events.at(-2)).toEqual([1, expect.stringContaining('line 10499 ')])
+  expect(stuck.events.at(-1)).toEqual(END)
+})
+
+it('never paints a new process reusing the PTY ID into the exited stream', async () => {
+  const { runtime, events, stream, exit, paint } = await openDaemonStream()
+  runtime.onPtyData(stream.ptyId, numberedLines(0, 10_500), Date.now())
+  exit()
+  runtime.onPtyData(stream.ptyId, '\x1b[2J\x1b[Hnew shell', Date.now())
+  await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+  const screen = (await paint()).getVisibleLines().join('\n')
+  expect(screen).toContain('line 10499 ')
+  expect(screen).not.toContain('new shell')
+})
+
+it('reports exited, not an error, when the PTY exits during an overflow recovery', async () => {
+  const providerRead = Promise.withResolvers<null>()
+  const { runtime, receive, events, stream, exit } = await openDaemonStream(
+    () => providerRead.promise
+  )
+  runtime.onPtyData(stream.ptyId, numberedLines(0, 10_500), Date.now())
+  stream.outputBatcher.flush()
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 512 * 1024 })
+  expect(stream.ackRecoverySnapshotInFlight).toBe(true)
+  exit()
+  providerRead.resolve(null)
+  await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+  expect(events.filter((event) => !Array.isArray(event))).toEqual([END])
+  expect(events.join()).toContain('line 10499 ')
+})
+
+it('sends every part of an overflowed tail without a sequence number', async () => {
+  const { events, outputSeqs, stream, exit } = await openDaemonStream()
+  stream.ackWindowBytes = 0
+  stream.outputBatcher.push(numberedLines(0, 5_000), { seq: 500_000, rawLength: 500_000 })
+  stream.outputBatcher.push('REWRITTEN', { seq: 500_020, rawLength: 20, transformed: true })
+  exit()
+  await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+  expect(events.join()).toContain('REWRITTEN')
+  expect(new Set(outputSeqs)).toEqual(new Set([0]))
+})
+
+it.each(['first', 'second'])(
+  'recovers the end of output that overflowed behind a snapshot, exiting during its %s read',
+  async (exitDuring) => {
+    let read = Promise.withResolvers<null>()
+    const { state, runtime, events, stream, exit, paint } = await openDaemonStream(
+      () => read.promise
+    )
+    const snapshot = state.sendRequestedSnapshot(stream, { requestId: 7 })
+    runtime.onPtyData(stream.ptyId, numberedLines(0, 10_000), Date.now())
+    if (exitDuring === 'second') {
+      const firstRead = read
+      read = Promise.withResolvers<null>()
+      firstRead.resolve(null)
+      await vi.waitFor(() => expect(stream.pendingOutput).toEqual([]))
+    }
+    runtime.onPtyData(stream.ptyId, numberedLines(10_000, 10_500), Date.now())
+    exit()
+    read.resolve(null)
+    await snapshot
+    await vi.waitFor(() => expect(events).toContainEqual(END), { timeout: 3_000 })
+
+    expect(events.filter((event) => !Array.isArray(event))).toEqual([END])
+    expect(events.at(-1)).toEqual(END)
+    const client = await paint()
+    expect(client.getVisibleLines()[22]).toContain('line 10499 ')
+    expect(client.getBufferTailLines(1_000).join('\n')).toContain('line 10010 ')
+  }
+)
+
+it('does not end a replacement stream when the previous drain completes', async () => {
+  const { state, events, open, exitWithTail } = connectionWithSixBytesOfCredit()
+  const exiting = await open(1)
+  exitWithTail(exiting)
+  state.acknowledgeOutput(exiting, 6)
+  state.detachStream(1, null)
+  const replacement = await open(1)
+  replacement.outputBatcher.push('new')
+  replacement.outputBatcher.flush()
+  expect(events).toEqual([
+    [1, 'abcdef'],
+    [1, 'tail'],
+    [1, 'new']
+  ])
+})
+
+it.each(['Resize', 'ClaimViewport'] as const)(
+  'does not restore a retired viewport from a queued %s during drain',
+  async (opcode) => {
+    const { receive, runtime, open, exitWithTail } = connectionWithSixBytesOfCredit()
+    const stream = await open(1)
+    const floor = runtime.parts.views.remoteDesktopFloor
+    const prior = Promise.withResolvers<boolean>()
+    stream.desktopClaimTail = prior.promise
+    receive(stream, TerminalStreamOpcode[opcode], { cols: 120, rows: 30 })
+    floor.clearPty(stream.ptyId)
+    exitWithTail(stream)
+    prior.resolve(true)
+    await stream.desktopClaimTail
+    const registered = floor.hasViewers(stream.ptyId)
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: 6 })
+    await Promise.resolve()
+    expect(registered).toBe(false)
+    expect(floor.hasLayoutState(stream.ptyId)).toBe(false)
+  }
+)
+
+it('keeps input retryable when a queued viewport claim outlives the PTY', async () => {
+  const { state, open, receive, exitWithTail, inputAck } = connectionWithSixBytesOfCredit()
+  const stream = await open(1)
+  const prior = Promise.withResolvers<boolean>()
+  stream.desktopClaimTail = prior.promise
+  receive(stream, TerminalStreamOpcode.ClaimViewport, { cols: 120, rows: 30 })
+  state.handleSlotFrame(stream, {
+    streamId: 1,
+    opcode: TerminalStreamOpcode.Input,
+    seq: 1,
+    payload: encodeTerminalStreamText('k')
+  })
+  await Promise.resolve()
+  exitWithTail(stream)
+  prior.resolve(true)
+  const ack = await inputAck
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 6 })
+  expect([ack.seq, decodeTerminalInputAck(ack.payload)]).toEqual([0, 'resend'])
+})
+
+it('does not answer an undelivered query on a new PTY reusing the ID after exit', async () => {
+  const { state, runtime, open } = connectionWithSixBytesOfCredit()
+  const replies: string[] = []
+  runtime.setPtyController({
+    write: (_id, data) => {
+      replies.push(data)
+      return true
+    },
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => ({ cols: 80, rows: 24 })
+  })
+  const stream = await open(1)
+  const { ptyId } = stream
+  markHiddenRendererPty(ptyId)
+  stream.outputBatcher.push('abcdef')
+  stream.outputBatcher.flush()
+  runtime.onPtyData(ptyId, '\x1b[c', Date.now())
+  runtime.onPtyExit(ptyId, 0)
+  state.detachStream(1, 'exited')
+  runtime.onPtyData(ptyId, 'new shell', Date.now())
+  state.detachStream(1, null)
+  await runtime.serializeMainTerminalBuffer(ptyId)
+  expect(replies).toEqual([])
+})

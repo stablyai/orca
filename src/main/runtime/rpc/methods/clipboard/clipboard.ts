@@ -106,6 +106,8 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.saveImageAsTempFile',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: SaveImageAsTempFile,
     handler: async (params, ctx) => {
       const clientId = mobileClientId(ctx)
@@ -124,6 +126,9 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.startImageUpload',
     permission: 'workspace',
+    share: 'not-shared',
+    // Pasted images must land on the host whose terminal reads the path.
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: StartImageUpload,
     handler: (params, ctx) => {
       pruneExpiredUploads()
@@ -147,6 +152,8 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.appendImageUploadChunk',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AppendImageUploadChunk,
     handler: (params, ctx) => {
       const upload = getUpload(params.uploadId)
@@ -167,6 +174,8 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.commitImageUpload',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: CommitImageUpload,
     handler: async (params, ctx) => {
       const upload = getUpload(params.uploadId)
@@ -195,6 +204,8 @@ export const CLIPBOARD_METHODS = [
   defineMethod({
     name: 'clipboard.abortImageUpload',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AbortImageUpload,
     handler: (params, ctx) => {
       pruneExpiredUploads()

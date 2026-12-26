@@ -3,9 +3,10 @@ import { useAppStore } from '../../../store/index'
 import { captureWorkspaceEmptiedReaction } from '../../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { useBulkTabCloseConfirmation } from '../../terminal/tab-lifecycle/use-bulk-tab-close-confirmation'
-import { displayedTabOrder } from '../../bots/bot-home-tab-order'
+import { displayedTabOrder } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import { directionalCloseIds } from './directional-close-ids'
 import type { BulkTabCloseScope } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
+import { appStoreActions } from '@/store/actions'
 
 export function useTabGroupCloseScopeCommands({
   groupId,
@@ -18,7 +19,7 @@ export function useTabGroupCloseScopeCommands({
   closeItem: (itemId: string, opts?: { skipEmptyCheck?: boolean }) => void
   closeMany: (itemIds: string[]) => void
 }) {
-  const closeEmptyGroup = useAppStore((state) => state.closeEmptyGroup)
+  const closeEmptyGroup = appStoreActions.closeEmptyGroup
   const confirmBulkClose = useBulkTabCloseConfirmation()
   const selectTabIds = useCallback(
     (scope: BulkTabCloseScope, itemId?: string): string[] => {

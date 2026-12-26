@@ -3,8 +3,8 @@
 // anything else (a bubble, the agent's words, a turn's bar or diff, a boxed card) keeps the
 // transcript's row gap. This is the one place that says which rows are one-line rows.
 import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat-types'
-import { botItemNoteIsQuiet } from '../../../bots/bot-item-note-lines'
-import { rowDrawsNothing } from '../../../bots/bot-item-note-runs'
+import { botItemNoteIsQuiet } from '../../../bots/items/bot-item-note-lines'
+import { rowDrawsNothing } from '../../../bots/items/bot-item-note-runs'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf,
@@ -12,6 +12,8 @@ import {
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../notices/native-chat-pull-request-event'
+import { PI_GOAL_EVENT_PRESENTATION } from '../notices/pi-goal-event'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../agent-session/journal/codex-browser-completion'
 
 export type NativeChatActivityEdges = { top: boolean; bottom: boolean }
 
@@ -27,17 +29,18 @@ export function nativeChatActivityEdges(message: NativeChatMessage): NativeChatA
       ? BOTH_EDGES
       : { top: note.entries.some((entry) => entry.event === 'status'), bottom: false }
   }
-  return drawsOneLineRow(message) ? BOTH_EDGES : NO_EDGES
+  return nativeChatMessageDrawsOneLineRow(message) ? BOTH_EDGES : NO_EDGES
 }
 
 /** Cards drawn as one line; the other kinds are boxed cards. */
 const ONE_LINE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set([
   'memoryUpdated',
   'botRequest',
+  'sentSessionRequest',
   'toolAdded'
 ])
 
-function drawsOneLineRow(message: NativeChatMessage): boolean {
+export function nativeChatMessageDrawsOneLineRow(message: NativeChatMessage): boolean {
   if (
     message.automationSaved ||
     message.automationRunNotStarted ||
@@ -69,37 +72,7 @@ function noticeDrawsOneLine(notice: NativeChatTextBlock): boolean {
     : notice.automationResult !== undefined ||
         notice.botContext !== undefined ||
         notice.tidyUp !== undefined ||
-        notice.presentation === PULL_REQUEST_EVENT_PRESENTATION
-}
-
-export type NativeChatActivityJoin = 'above' | 'below' | 'both'
-
-/** Which sides of each activity row touch another, so the two sit close: the nearest row that draws,
- *  past folded and hidden ones (`hidden`: what this surface folded away). `apart`: what the row draws
- *  above or below itself (a turn's bar or diff), which keeps that side apart. */
-export function nativeChatActivityRowJoins(
-  messages: readonly NativeChatMessage[],
-  hidden: (index: number) => boolean,
-  apart: (index: number) => { above?: boolean; below?: boolean } = () => ({})
-): Map<number, NativeChatActivityJoin> {
-  const marks = messages.map((_, index) => apart(index))
-  // A row whose turn bar or diff draws counts even when it draws nothing else, so rows don't join across it.
-  const drawn = messages.flatMap((message, index) =>
-    marks[index]!.above || marks[index]!.below || (!hidden(index) && !rowDrawsNothing(message))
-      ? [index]
-      : []
-  )
-  const edges = drawn.map((index) => {
-    const own = nativeChatActivityEdges(messages[index]!)
-    return { top: own.top && !marks[index]!.above, bottom: own.bottom && !marks[index]!.below }
-  })
-  const joins = new Map<number, NativeChatActivityJoin>()
-  drawn.forEach((index, at) => {
-    const above = edges[at]!.top && edges[at - 1]?.bottom === true
-    const below = edges[at]!.bottom && edges[at + 1]?.top === true
-    if (above || below) {
-      joins.set(index, above && below ? 'both' : above ? 'above' : 'below')
-    }
-  })
-  return joins
+        notice.presentation === PULL_REQUEST_EVENT_PRESENTATION ||
+        notice.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION ||
+        notice.presentation === PI_GOAL_EVENT_PRESENTATION
 }

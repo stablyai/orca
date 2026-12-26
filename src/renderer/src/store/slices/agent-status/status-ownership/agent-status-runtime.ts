@@ -1,3 +1,4 @@
+import { createDraftOverlay } from '../../../status-transaction/draft-overlay'
 import {
   recordDraft,
   replaceRecordEntries,
@@ -11,8 +12,7 @@ import {
 } from './agent-status-batch-update'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type {
   AgentStatusBatchTransaction,
   AgentStatusBatchUpdate,
@@ -30,6 +30,7 @@ export type AgentStatusStateUpdate =
 
 export type AgentStatusRuntime = {
   projectConversation: typeof projectAgentPaneConversation
+  storeOwner: { getState: () => AppState }
   get: () => AppState
   subscribeAgentStatusChanges: (listener: AgentStatusChangeListener) => () => void
   set: (update: AgentStatusStateUpdate) => void
@@ -44,8 +45,8 @@ export type AgentStatusRuntime = {
 }
 
 export function createAgentStatusRuntime(
-  storeSet: Parameters<StateCreator<AppState>>[0],
-  storeGet: Parameters<StateCreator<AppState>>[1],
+  storeSet: AppStoreSet,
+  storeGet: AppStoreGet,
   getActions: () => Pick<
     AgentStatusSlice,
     'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus'
@@ -128,29 +129,28 @@ export function createAgentStatusRuntime(
 
   let conversationDraft: RecordDraft<AgentPaneConversationIdentity> | null = null
   let conversationBuilt: AppState['agentConversationsByPaneKey'] | null = null
+  const writeConversationEntry = (
+    entries: AppState['agentConversationsByPaneKey'],
+    key: string,
+    value: AgentPaneConversationIdentity
+  ): AppState['agentConversationsByPaneKey'] => {
+    if (!batchedAgentStatusState) {
+      return replaceRecordEntries(entries, [[key, value]])
+    }
+    if (!conversationDraft || entries !== conversationBuilt) {
+      conversationDraft?.finish()
+      conversationDraft = recordDraft(entries)
+    }
+    conversationDraft.set(key, value)
+    conversationBuilt = conversationDraft.view()
+    return conversationBuilt
+  }
   const projectConversation: typeof projectAgentPaneConversation = (
     state,
     entry,
     _write,
-    ...sourceArgs
-  ) =>
-    projectAgentPaneConversation(
-      state,
-      entry,
-      (entries, key, value) => {
-        if (!batchedAgentStatusState) {
-          return replaceRecordEntries(entries, [[key, value]])
-        }
-        if (!conversationDraft || entries !== conversationBuilt) {
-          conversationDraft?.finish()
-          conversationDraft = recordDraft(entries)
-        }
-        conversationDraft.set(key, value)
-        conversationBuilt = conversationDraft.view()
-        return conversationBuilt
-      },
-      ...sourceArgs
-    )
+    ...args
+  ) => projectAgentPaneConversation(state, entry, writeConversationEntry, ...args)
 
   const set = (update: AgentStatusStateUpdate): void => {
     const staged = batchedAgentStatusState
@@ -167,8 +167,10 @@ export function createAgentStatusRuntime(
     batchedAgentStatusRevision += 1
     const touched = batchedAgentStatusTouchedKeys
     if (touched) {
-      for (const key of Object.keys(nextState)) {
-        touched.add(key as keyof AppState)
+      for (const key in nextState) {
+        if (Object.hasOwn(nextState, key)) {
+          touched.add(key as keyof AppState)
+        }
       }
     }
     Object.assign(staged, nextState)
@@ -228,18 +230,11 @@ export function createAgentStatusRuntime(
     const paneKeys = new Set<string>()
     batchedPaneKeys = paneKeys
     const revisionAtStart = batchedAgentStatusRevision
-    batchedAgentStatusState = { ...initialState }
+    batchedAgentStatusState = createDraftOverlay(initialState, Object.create(null))
     batchedAgentStatusTouchedKeys = touchedKeys
     batchedAgentStatusEffects = []
     batchedGeneratedTabTitleUpdates = []
-    try {
-      const result = operation(batchTransaction)
-      const nextState = batchedAgentStatusState
-      const effects = batchedAgentStatusEffects
-      const generatedTabTitleUpdates = batchedGeneratedTabTitleUpdates
-      const freshnessRequested = batchedAgentStatusFreshnessRequested
-      const hasStagedWrites = batchedAgentStatusRevision !== revisionAtStart
-      conversationDraft?.finish()
+    const clearBatchState = (): void => {
       conversationDraft = null
       conversationBuilt = null
       batchedPaneKeys = null
@@ -248,6 +243,16 @@ export function createAgentStatusRuntime(
       batchedAgentStatusEffects = null
       batchedGeneratedTabTitleUpdates = null
       batchedAgentStatusFreshnessRequested = false
+    }
+    try {
+      const result = operation(batchTransaction)
+      const nextState = batchedAgentStatusState
+      const effects = batchedAgentStatusEffects
+      const generatedTabTitleUpdates = batchedGeneratedTabTitleUpdates
+      const freshnessRequested = batchedAgentStatusFreshnessRequested
+      const hasStagedWrites = batchedAgentStatusRevision !== revisionAtStart
+      conversationDraft?.finish()
+      clearBatchState()
       if (hasStagedWrites) {
         commit(
           buildAgentStatusBatchPatch(initialState, nextState, touchedKeys),
@@ -266,14 +271,7 @@ export function createAgentStatusRuntime(
       }
       return result
     } finally {
-      conversationDraft = null
-      conversationBuilt = null
-      batchedPaneKeys = null
-      batchedAgentStatusState = null
-      batchedAgentStatusTouchedKeys = null
-      batchedAgentStatusEffects = null
-      batchedGeneratedTabTitleUpdates = null
-      batchedAgentStatusFreshnessRequested = false
+      clearBatchState()
     }
   }
 
@@ -306,6 +304,7 @@ export function createAgentStatusRuntime(
   return {
     projectConversation,
     subscribeAgentStatusChanges,
+    storeOwner: { getState: storeGet },
     get,
     set,
     runAfterCommit,

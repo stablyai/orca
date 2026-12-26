@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { LoaderCircle, Pencil } from 'lucide-react'
 import { toast } from 'sonner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -14,12 +14,14 @@ import {
   resolvePullRequestRepo,
   type GitHubWorkItemProjectOrigin
 } from '@/components/github/github-work-item-identity'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../shared/github/work-items/work-item-target'
 import { runIssueUpdate } from '@/components/github/github-work-item-edit-mutations'
 import { ReviewerAvatar } from '@/components/github/work-item-state-presentation'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
 import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import { appStoreActions } from '@/store/actions'
 
 export function PRAssigneesPanel({
   item,
@@ -44,8 +46,8 @@ export function PRAssigneesPanel({
     repoId: item.repoId,
     assignees: item.assignees
   }))
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? null, sourceContext))
   )
@@ -106,6 +108,7 @@ export function PRAssigneesPanel({
         : [...prevAssignees, candidate]
       const nextLogins = nextAssignees.map((user) => user.login)
       const prevLogins = prevAssignees.map((user) => user.login)
+      const ownerRepo = parseGitHubIssueOrPRLink(item.url)?.slug ?? prRepo
 
       run('assignees', {
         mutate: () =>
@@ -123,16 +126,18 @@ export function PRAssigneesPanel({
           setLocalAssignees(nextAssignees)
           patchWorkItem(item.id, { assignees: nextAssignees }, item.repoId, {
             sourceContext,
-            ownerRepo: prRepo
+            ownerRepo
           })
           patchProjectRowIfNeeded(nextLogins)
         },
         onRevert: () => {
           setLocalAssignees(prevAssignees)
-          patchWorkItem(item.id, { assignees: prevAssignees }, item.repoId, {
-            sourceContext,
-            ownerRepo: prRepo
-          })
+          patchWorkItem(
+            item.id,
+            (row) => (row.assignees === nextAssignees ? { assignees: prevAssignees } : {}),
+            item.repoId,
+            { sourceContext, ownerRepo }
+          )
           patchProjectRowIfNeeded(prevLogins)
         },
         onSuccess: () => {
@@ -150,6 +155,7 @@ export function PRAssigneesPanel({
       item.id,
       item.number,
       item.repoId,
+      item.url,
       localAssignees,
       onMutated,
       patchProjectRowIfNeeded,
@@ -195,7 +201,7 @@ export function PRAssigneesPanel({
           </PopoverTrigger>
           <PopoverContent className="popover-scroll-content scrollbar-sleek w-60 p-1" align="end">
             {repoAssignees.error ? (
-              <div className="px-2 py-3 text-center text-[12px] text-destructive">
+              <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
                 {repoAssignees.error}
               </div>
             ) : (

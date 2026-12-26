@@ -16,7 +16,10 @@ export function orchestrationMigrationFence(
   let reason: OrchestrationMigrationReason | undefined
   // Before the read and legacy routes: replay-only is admitted for its one producer, nothing else.
   if (isReplayOnlyRequest(request)) {
-    reason = isKeyedWorkerDone(request) ? undefined : 'client_contract_unsupported'
+    reason =
+      isKeyedWorkerDone(request) || isKeyedAgentSend(request)
+        ? undefined
+        : 'client_contract_unsupported'
   } else if (!isOrchestrationMutation(request.method, request.params)) {
     return undefined
   } else if (isRetiredOrchestrationMethod(request.method)) {
@@ -38,7 +41,16 @@ export function orchestrationMigrationFence(
   )
 }
 
-/** The only replay-only request a client sends: a worker_done send under its original request id. */
+/** An `agent send --retry-request`, which may only replay the receipt of its original request. */
+function isKeyedAgentSend(request: RpcRequest): boolean {
+  return (
+    request.method === 'agent.send' &&
+    typeof request.orchestrationRequestId === 'string' &&
+    request.orchestrationRequestId.length > 0
+  )
+}
+
+/** The replay-only worker_done send under its original request id. */
 function isKeyedWorkerDone(request: RpcRequest): boolean {
   const params: unknown = request.params
   return (

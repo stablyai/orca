@@ -1,6 +1,10 @@
 import { z } from 'zod'
+import { ORCAD_BUN_DAEMON_FAILURE_REASONS } from '../../remote-runtime/orcad-distribution/orcad-bun-daemon-switch'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
+import {
+  SSH_RUNTIME_DURATION_BUCKETS,
+  SSH_RUNTIME_HOST_NODE_MAJOR_VALUES
+} from './telemetry-ssh-runtime-event-schemas'
 
 // Measure relay retirement with closed enums; hostnames, users, paths, logs and raw errors would identify machines.
 
@@ -14,6 +18,7 @@ const UNAVAILABLE_REASONS = [
   'artifacts_unavailable',
   'libc_unidentified',
   'runtime_self_test',
+  'runtime_missing_library',
   'runtime_noexec',
   'windows_build_unsupported',
   'windows_no_extractor',
@@ -80,15 +85,40 @@ export const SSH_HOST_SERVER_FAILURE_VALUES = [
   'update_terminals_running',
   'windows_launch_refused',
   'windows_command_line_unsafe',
+  'ssh_session_start',
+  'ssh_exec_timeout',
+  'ssh_session_limit',
+  'contact_lost',
+  'node_download_blocked',
+  'windows_launch_failed',
+  'disk_full',
+  'install_lock_failed',
+  'readiness_failed',
+  'launch_blocked',
+  'tunnel_failed',
+  'pairing_failed',
+  'cancelled',
+  'permission_denied',
+  'file_missing',
+  'timeout',
+  'windows_script_write',
+  'windows_script_exec',
+  'windows_script_marker',
+  'windows_node_prepare',
+  'windows_script_probe',
+  'remote_command_failed',
+  'deploy_unclassified',
+  'conversion_unclassified',
+  'deferral_unclassified',
   'other'
 ] as const
 
-const hostFields = {
+const createHostFields = () => ({
   host_os: z.enum(['linux', 'darwin', 'win32', 'unknown']),
   host_arch: z.enum(['x64', 'arm64', 'unknown']),
   // unknown until this session probes; the decision itself never probes.
   host_libc: z.enum(['glibc', 'musl', 'none', 'unknown'])
-}
+})
 
 /** How the client reached a managed server; `none` when the host stayed on the relay. */
 export const SSH_HOST_SERVER_TRANSPORT_VALUES = [
@@ -98,14 +128,10 @@ export const SSH_HOST_SERVER_TRANSPORT_VALUES = [
   'unknown'
 ] as const
 
-export const SSH_HOST_SERVER_MOVE_OUTCOME_VALUES = [
-  'offered',
-  'moved',
-  'stayed',
-  'refused_live',
-  'refused_unverifiable',
-  'failed'
-] as const
+const WINDOWS_SHELL_EVIDENCE_VALUES = ['mingw_msys', 'powershell_fallback', 'unknown'] as const
+const createWinShell = () => ({
+  windows_shell_evidence: z.enum(WINDOWS_SHELL_EVIDENCE_VALUES).optional()
+})
 
 export const sshHostServerDecidedSchema = lazyZodSchema(() =>
   z
@@ -116,7 +142,8 @@ export const sshHostServerDecidedSchema = lazyZodSchema(() =>
       refusal: z.enum(SSH_HOST_SERVER_REFUSAL_VALUES),
       // True when a recorded "orcad can't run here" sent the host to the relay without a try.
       recorded: z.boolean(),
-      ...hostFields,
+      ...createHostFields(),
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
     })
     .strict()
@@ -129,7 +156,8 @@ export const sshHostServerConversionSchema = lazyZodSchema(() =>
       failure: z.enum(['none', 'deferred', 'refused', 'error']),
       refusal: z.enum(SSH_HOST_SERVER_REFUSAL_VALUES),
       failure_code: z.enum(['none', ...SSH_HOST_SERVER_FAILURE_VALUES]),
-      ...hostFields,
+      ...createHostFields(),
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
     })
     .strict()
@@ -142,18 +170,9 @@ export const sshHostServerDeployFailedSchema = lazyZodSchema(() =>
       context: z.enum(['deploy', 'conversion']),
       failure: z.enum(['deferred', 'error']),
       failure_code: z.enum(SSH_HOST_SERVER_FAILURE_VALUES),
-      ...hostFields,
+      ...createHostFields(),
+      ...createWinShell(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
-    })
-    .strict()
-)
-
-/** The per-host offer to move a host whose open terminals keep it on the relay, and its result. */
-export const sshHostServerMoveSchema = lazyZodSchema(() =>
-  z
-    .object({
-      outcome: z.enum(SSH_HOST_SERVER_MOVE_OUTCOME_VALUES),
-      ...hostFields
     })
     .strict()
 )
@@ -175,7 +194,72 @@ export const sshHostServerLegacyRelayBridgeSchema = lazyZodSchema(() =>
       phase: z.enum(['connected', 'terminal_exited', 'active']),
       // Bridged terminals when the host connected or was active; `none` on an exit row.
       terminals: z.enum(SSH_HOST_SERVER_LEGACY_RELAY_BRIDGE_TERMINAL_VALUES),
-      ...hostFields
+      // Node major running or bridging the legacy relay when known; omitted when unprobed.
+      host_node_major: z.enum(SSH_RUNTIME_HOST_NODE_MAJOR_VALUES).optional(),
+      ...createHostFields()
     })
     .strict()
+)
+
+export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
+  'low_disk',
+  'disk_unknown',
+  /** The host itself recorded that this Bun version failed there. */
+  'failed_on_host',
+  'moved_to_node',
+  'not_published',
+  'host_record_unreadable',
+  'download_failed',
+  'download_no_space',
+  'install_failed'
+] as const
+
+const createRuntimeHost = () => ({
+  /** Absent for an SSH host. */
+  host: z.literal('wsl').optional()
+})
+
+/** Which runtime serves a Linux host while the Bun server rolls out, and what kept a host on Node. */
+export const sshHostServerRuntimeSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('phase', [
+    z
+      .object({
+        ...createRuntimeHost(),
+        phase: z.literal('serving'),
+        runtime: z.enum(['bun', 'node']),
+        start_ms: z.number().int().nonnegative().optional(),
+        uptime_minutes: z.number().int().nonnegative().optional(),
+        /** The server process alone; `terminals` has its daemon. */
+        memory_mb: z.number().int().nonnegative().optional(),
+        /** Without program-file pages, which the kernel drops when it needs the room. */
+        private_memory_mb: z.number().int().nonnegative().optional()
+      })
+      .strict(),
+    z
+      .object({
+        ...createRuntimeHost(),
+        phase: z.literal('terminals'),
+        runtime: z.enum(['bun', 'node']),
+        memory_mb: z.number().int().nonnegative(),
+        uptime_minutes: z.number().int().nonnegative(),
+        /** Why this host's Bun server keeps its terminals on Node. */
+        failure: z.enum(ORCAD_BUN_DAEMON_FAILURE_REASONS).optional()
+      })
+      .strict(),
+    z
+      .object({
+        ...createRuntimeHost(),
+        phase: z.enum(['downloaded', 'installed']),
+        duration_ms: z.number().int().nonnegative(),
+        bytes: z.number().int().nonnegative()
+      })
+      .strict(),
+    z
+      .object({
+        ...createRuntimeHost(),
+        phase: z.literal('skipped'),
+        reason: z.enum(SSH_HOST_SERVER_BUN_SKIP_VALUES)
+      })
+      .strict()
+  ])
 )

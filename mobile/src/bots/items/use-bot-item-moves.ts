@@ -2,12 +2,13 @@
 // per move and none for a snooze. The toast names what happened; a failed move keeps the selection, and a
 // dropped connection says the change may have landed rather than retrying.
 import { useState } from 'react'
-import type { BotItem, BotItemStatus } from '../../../../src/shared/bots/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
+import type { BotItem, BotItemStatus } from '../../../../src/shared/bots/items/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
 import { BOTS_ITEM_CANCEL_NO_REASON_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { setBotItemsStatus, snoozeBotItems, type BotItemWriteOutcome } from './bot-item-operations'
@@ -82,7 +83,7 @@ export function useBotItemMoves({
 
 function snoozedText(items: readonly BotItem[], until: number | null, t: Translate): string {
   const [only] = items
-  const when = until === null ? '' : formatPhoneSnoozeTime(until, Date.now())
+  const when = until === null ? '' : formatPhoneSnoozeTime(until, Date.now(), getUiIntlLocale())
   if (items.length === 1 && only) {
     return until === null
       ? t('bots.items.toast.unsnoozedOne', 'Unsnoozed {{title}}', { title: only.title })

@@ -1,5 +1,4 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import {
@@ -10,14 +9,17 @@ import {
   worktreeMatchesHost
 } from '../listing/worktree-host-ownership'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
+import type { AppStoreSet } from '../../../types'
 
 /** Folds a fresh create result into the worktree, lineage and base-status maps. */
 export function applyCreatedWorktree(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   repoId: string,
   result: CreateWorktreeResult,
   executionHostId?: ExecutionHostId
-) {
+): CreateWorktreeResult['worktree'] {
+  let adoptedWorktree = result.worktree
   // Why: worktrees.onChanged can add this worktree before this callback runs; appending blindly would duplicate it (React key clash).
   set((s) => {
     const hostId = executionHostId ?? repoHostId(s, repoId)
@@ -26,6 +28,7 @@ export function applyCreatedWorktree(
       hostId,
       getProjectHostSetupForRepoHost(s, repoId, hostId)
     )
+    adoptedWorktree = createdWorktree
     const current = s.worktreesByRepo[repoId] ?? []
     // Why host-scoped: a same-id twin on another host must neither absorb nor lend its stamp.
     const matchOptions = worktreeHostMatchOptions(s, repoId, hostId)
@@ -46,10 +49,7 @@ export function applyCreatedWorktree(
     return {
       // Why: a listing scanned before this create must not be applied after it.
       ...appliedWorktreeCatalogVersionPatch(s, repoId, hostId, result.catalogVersion),
-      worktreesByRepo: {
-        ...s.worktreesByRepo,
-        [repoId]: nextWorktrees
-      },
+      worktreesByRepo: replaceRecordEntries(s.worktreesByRepo, [[repoId, nextWorktrees]]),
       ...(result.workspaceLineage
         ? {
             workspaceLineageByChildKey: {
@@ -90,4 +90,5 @@ export function applyCreatedWorktree(
       sortEpoch: s.sortEpoch + 1
     }
   })
+  return adoptedWorktree
 }

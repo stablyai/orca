@@ -1,13 +1,24 @@
-import { useEffect, useState } from 'react'
-import { BookOpen, ChevronDown, CircleUserRound, Files, Smartphone, X } from 'lucide-react'
+import { Suspense, useEffect, useState, useSyncExternalStore } from 'react'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import {
+  getWindowParkVisible,
+  subscribeWindowParkVisibility
+} from '@/lib/window-activity/window-park-visibility'
 import { useAppStore } from '../../store/index'
-import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
-import { Button } from '../ui/button'
-import { Card } from '../ui/card'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
-import { shouldShowUnexpectedSignoutCard } from './unexpected-signout-visibility'
-import { OrcaSignInButton, OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  shouldShowUnexpectedSignoutCard,
+  unexpectedSignoutEventIdOf
+} from './unexpected-signout-visibility'
+import { appStoreActions } from '@/store/actions'
+
+const LazyUnexpectedSignoutCardBody = lazyWithRetry(
+  () =>
+    import('./UnexpectedSignoutCardBody').then((module) => ({
+      default: module.UnexpectedSignoutCardBody
+    })),
+  { reloadKey: 'unexpected-signout-card-body' }
+)
 
 function readPreviewFlag(): boolean {
   if (!import.meta.env.DEV) {
@@ -23,39 +34,24 @@ function readPreviewFlag(): boolean {
   }
 }
 
-function FeatureRow({
-  icon: Icon,
-  title,
-  description
-}: {
-  icon: typeof Files
-  title: string
-  description: string
-}): React.JSX.Element {
-  return (
-    <div className="flex items-start gap-2.5">
-      <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-      <div className="space-y-0.5">
-        <p className="text-xs font-medium">{title}</p>
-        <p className="text-xs leading-5 text-muted-foreground">{description}</p>
-      </div>
-    </div>
-  )
-}
-
 export function UnexpectedSignoutCard(): React.JSX.Element | null {
-  const t = useTranslate()
-  const authStatus = useAppStore((s) => s.orcaProfileAuthStatus)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
-  const persistedDismissedVersion = useAppStore((s) => s.dismissedUnexpectedSignoutVersion)
-  const dismissedVersions = useAppStore((s) => s.unexpectedSignoutDismissedVersions)
-  const dismissForVersion = useAppStore((s) => s.dismissUnexpectedSignoutCard)
-  const [appVersion, setAppVersion] = useState<string | null>(null)
+  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const persistedDismissedEventId = useAppStoreKey('dismissedUnexpectedSignoutVersion')
+  const dismissedEventIds = useAppStoreKey('unexpectedSignoutDismissedVersions')
+  const dismissForEvent = appStoreActions.dismissUnexpectedSignoutCard
   const [authRefreshReady, setAuthRefreshReady] = useState(false)
-  const [expanded, setExpanded] = useState(false)
   const [preview] = useState(readPreviewFlag)
   const [previewDismissed, setPreviewDismissed] = useState(false)
-  const [appearance, setAppearance] = useState<'unseen' | 'visible' | 'closed'>('unseen')
+  const [shownEvent, setShownEvent] = useState<{
+    eventId: string
+    phase: 'visible' | 'closed'
+  } | null>(null)
+  const windowVisible = useSyncExternalStore(
+    subscribeWindowParkVisibility,
+    getWindowParkVisible,
+    () => true
+  )
 
   useEffect(() => {
     let cancelled = false
@@ -89,50 +85,36 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
     }
   }, [])
 
-  useEffect(() => {
-    let cancelled = false
-    void window.api.updater
-      .getVersion()
-      .then((version) => {
-        if (!cancelled) {
-          setAppVersion(version)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAppVersion(null)
-        }
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
-
-  const dismissedVersion = dismissedVersions[0] ?? persistedDismissedVersion
+  const signoutEventId = unexpectedSignoutEventIdOf(authStatus)
+  const appearance =
+    signoutEventId !== null && shownEvent?.eventId === signoutEventId ? shownEvent.phase : 'unseen'
+  const allDismissedEventIds =
+    persistedDismissedEventId !== null && !dismissedEventIds.includes(persistedDismissedEventId)
+      ? [...dismissedEventIds, persistedDismissedEventId]
+      : dismissedEventIds
   const eligible = shouldShowUnexpectedSignoutCard({
     authStatus,
     persistedUIReady,
-    appVersion,
-    dismissedVersion: appearance === 'visible' ? null : dismissedVersion
+    dismissedEventIds: appearance === 'visible' ? [] : allDismissedEventIds
   })
   const visible = preview
     ? persistedUIReady && !previewDismissed
     : authRefreshReady && appearance !== 'closed' && eligible
 
-  // Record the first appearance without closing the card currently being read.
+  // Record the first appearance only once the main window is actually visible so a hidden window cannot spend it.
   useEffect(() => {
     if (preview) {
       return
     }
-    if (visible && appearance === 'unseen' && appVersion) {
-      setAppearance('visible')
-      dismissForVersion(appVersion)
-    } else if (!visible && appearance === 'visible') {
-      setAppearance('closed')
+    if (visible && windowVisible && appearance === 'unseen' && signoutEventId !== null) {
+      setShownEvent({ eventId: signoutEventId, phase: 'visible' })
+      dismissForEvent(signoutEventId)
+    } else if (!visible && shownEvent?.phase === 'visible') {
+      setShownEvent({ eventId: shownEvent.eventId, phase: 'closed' })
     }
-  }, [preview, visible, appearance, appVersion, dismissForVersion])
+  }, [preview, visible, windowVisible, appearance, signoutEventId, shownEvent, dismissForEvent])
 
-  if (!visible) {
+  if (!visible || (!preview && !windowVisible && appearance === 'unseen')) {
     return null
   }
 
@@ -142,101 +124,18 @@ export function UnexpectedSignoutCard(): React.JSX.Element | null {
   const handleDismiss = (): void => {
     if (preview) {
       setPreviewDismissed(true)
-    } else {
-      setAppearance('closed')
+    } else if (signoutEventId !== null) {
+      setShownEvent({ eventId: signoutEventId, phase: 'closed' })
     }
   }
 
   return (
-    <div>
-      <Card
-        className="py-0 gap-0 shadow-floating"
-        role="complementary"
-        aria-live="polite"
-        aria-labelledby="unexpected-signout-heading"
-      >
-        <div className="flex flex-col gap-2.5 p-3.5">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <CircleUserRound className="size-4 text-muted-foreground" />
-              <h3 id="unexpected-signout-heading" className="text-sm font-semibold">
-                {t('auto.components.UnexpectedSignoutCard.9f2c1a4b7d', "You've been signed out")}
-              </h3>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-7 shrink-0"
-              onClick={handleDismiss}
-              aria-label={t('auto.components.UnexpectedSignoutCard.3e8f5c2a91', 'Dismiss')}
-            >
-              <X className="size-3.5" />
-            </Button>
-          </div>
-
-          <p className="text-sm text-muted-foreground">
-            {email
-              ? t(
-                  'auto.components.UnexpectedSignoutCard.7b4d9e1f2a',
-                  'Sign in again as {{value0}} to restore Artifact sharing, Orca Relay, and skill sharing.',
-                  { value0: email }
-                )
-              : t(
-                  'auto.components.UnexpectedSignoutCard.5a1c8d3e6f',
-                  'Sign in again to restore Artifact sharing, Orca Relay, and skill sharing.'
-                )}
-          </p>
-
-          <Collapsible open={expanded} onOpenChange={setExpanded}>
-            <CollapsibleTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-fit gap-1 px-1 text-xs text-muted-foreground"
-                aria-expanded={expanded}
-              >
-                {t('auto.components.UnexpectedSignoutCard.1f6b2c9d4e', 'What you get back')}
-                <ChevronDown
-                  className={cn('size-3.5 transition-transform', expanded && 'rotate-180')}
-                />
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-3 pt-2.5">
-              <FeatureRow
-                icon={Files}
-                title={t('auto.components.UnexpectedSignoutCard.8d2e4f7a1b', 'Artifact sharing')}
-                description={t(
-                  'auto.components.UnexpectedSignoutCard.2c9a5b6e8d',
-                  'Publish HTML and Markdown files and manage every shared link from Orca.'
-                )}
-              />
-              <FeatureRow
-                icon={Smartphone}
-                title={t('auto.components.UnexpectedSignoutCard.6e3f1a9c5b', 'Orca Relay')}
-                description={t(
-                  'auto.components.UnexpectedSignoutCard.4b7d2e8f1a',
-                  'Connect Orca Mobile to this desktop across cellular or any Wi-Fi.'
-                )}
-              />
-              <FeatureRow
-                icon={BookOpen}
-                title={t('auto.components.UnexpectedSignoutCard.9a4c6b2d7e', 'Skill sharing')}
-                description={t(
-                  'auto.components.UnexpectedSignoutCard.3d8e5f1b9c',
-                  'Share skills behind an unlisted link and install them on any machine you use.'
-                )}
-              />
-            </CollapsibleContent>
-          </Collapsible>
-
-          <div className="mt-0.5 flex gap-2">
-            <OrcaSignInButton variant="default" size="sm" className="flex-1" disabled={!canConnect}>
-              {t('auto.components.UnexpectedSignoutCard.c5b3e8a17d', 'Sign in to Orca')}
-            </OrcaSignInButton>
-          </div>
-          <OrcaSignInWaitNotice />
-        </div>
-      </Card>
-    </div>
+    <Suspense fallback={null}>
+      <LazyUnexpectedSignoutCardBody
+        email={email}
+        canConnect={canConnect}
+        onDismiss={handleDismiss}
+      />
+    </Suspense>
   )
 }

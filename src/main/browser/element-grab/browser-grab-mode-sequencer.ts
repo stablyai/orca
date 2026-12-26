@@ -3,7 +3,6 @@ import type { BrowserSetGrabModeResult } from '../../../shared/browser/element-g
 import type { BrowserCleanPageCapture } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
 import { grabDocumentScope, retireGrabOverlay } from './grab-guest-execution'
 import {
-  disposeGrabModeStateForPage,
   grabModeIntents as intents,
   grabModeOperationByPageId,
   grabModeOwners as owners,
@@ -20,16 +19,6 @@ type ModeOptions = {
   destination?: Electron.WebContents
   onPolicyRetired?: () => void
   afterClean?: (guest: Electron.WebContents, signal: AbortSignal) => Promise<boolean>
-}
-export { disposeGrabModeStateForPage }
-
-export function resetGrabModeState(): void {
-  owners.clear()
-  intents.clear()
-  for (const state of grabModeOperationByPageId.values()) {
-    retireGrabModeAdmission(state)
-  }
-  grabModeOperationByPageId.clear()
 }
 
 /** The same bounded request/document owner for a local renderer or an authorized runtime viewer. */
@@ -71,7 +60,7 @@ export async function setBrowserGrabMode(
         return enabled ? supersededGrabMode() : { ok: true, clean: false }
       }
       owner.scope = grabDocumentScope(guest)
-      const success = await browserManager.setGrabMode(
+      const success = await browserManager.grab.setGrabMode(
         browserPageId,
         enabled,
         guest,
@@ -123,7 +112,7 @@ export async function captureCleanBrowserPage(
   const result = await setBrowserGrabMode(browserPageId, false, resolveGuest, undefined, {
     ...options,
     afterClean: async (guest, signal) => {
-      image = await browserManager.captureCleanPage(guest, signal)
+      image = await browserManager.grab.captureCleanPage(guest, signal)
       return image !== null
     }
   })
@@ -178,7 +167,7 @@ export function cancelBrowserGrabMode(
     requestId === undefined ||
     (guest && owner?.scope?.current === true && owner.scope === grabDocumentScope(guest))
   ) {
-    browserManager.cancelGrabOp(browserPageId, 'user')
+    browserManager.grab.cancelGrabOp(browserPageId, 'user')
   }
   return true
 }

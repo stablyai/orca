@@ -1,7 +1,9 @@
 // Pi's terminal: an extension Orca loads with it registers the host list's servers for that run.
 import { mkdir, readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/bot-tools-pi'
+import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/tools/bot-tools-pi'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import {
   getDefaultPiAgentDir,
   ORCA_MANAGED_EXTENSION_MARKER,
@@ -10,6 +12,7 @@ import {
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 import {
   cliRefusal,
+  effectiveLaunchEnv,
   launchTextFilePath,
   NOT_PLAIN,
   platformOf,
@@ -58,13 +61,12 @@ export const pi: TerminalMcpAdapter = {
   wsl: true,
   async deliver(launch, executable) {
     const platform = platformOf(launch)
+    const shaped = await shimmed(launch.servers, platform)
     const delivered = (command?: string): TerminalMcpDelivery => ({
       delivered: true,
       ...(command ? { command } : {}),
       env: {
-        [PI_TERMINAL_MCP_SERVERS_ENV]: piMcpServersConfig(
-          launch.servers.map((server) => shimmed(server, platform))
-        )
+        [PI_TERMINAL_MCP_SERVERS_ENV]: piMcpServersConfig(shaped)
       },
       tokenInEnv: true
     })
@@ -89,11 +91,13 @@ export const pi: TerminalMcpAdapter = {
       const command = path && withArgs(launch, this.executables, ['--extension', path])
       return command ? delivered(command) : skip(NOT_PLAIN)
     }
-    const agentDir =
-      launch.env.ORCA_PI_SOURCE_AGENT_DIR ??
-      launch.env.PI_CODING_AGENT_DIR ??
-      process.env.PI_CODING_AGENT_DIR ??
-      getDefaultPiAgentDir('pi', undefined)
+    const env = effectiveLaunchEnv(launch)
+    const agentDir = expandLeadingHomePath(
+      env.ORCA_PI_SOURCE_AGENT_DIR ??
+        env.PI_CODING_AGENT_DIR ??
+        getDefaultPiAgentDir('pi', undefined),
+      homedir()
+    )
     const installed = await installPiMcpExtension(agentDir)
     if (!installed) {
       return skip('its extension couldn’t be written to the Pi agent folder')

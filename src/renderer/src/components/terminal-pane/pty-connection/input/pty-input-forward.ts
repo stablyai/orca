@@ -5,23 +5,70 @@ import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime
 import { useAppStore } from '@/store/index'
 import { isTerminalQueryReply } from '../../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import { isPtyLocked } from '@/lib/pane-manager/mobile-driver-state'
-import { isPaneReplaying } from '../../snapshots/replay-guard'
+import { isPaneReplaying } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import {
   isXtermMouseReport,
   isXtermWheelCursorKey
 } from '../../input/pointer/terminal-pointer-input-sequences'
-import { shouldDropQuarantinedTerminalInput } from '../../input/terminal-input-quarantine'
+import {
+  createInterruptedLineGuard,
+  shouldDropQuarantinedTerminalInput
+} from '../../input/terminal-input-quarantine'
 import {
   TERMINAL_FOCUS_IN_SEQUENCE,
   TERMINAL_FOCUS_OUT_SEQUENCE
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-focus-reports'
 import { isCodexPaneStale } from './codex-pane-stale'
-import { installTerminalSelectionFitGuard } from '../../viewport/terminal-selection-fit-guard'
+import {
+  installTerminalSelectionFitGuard,
+  type TerminalSelectionFitGuard
+} from '../../viewport/terminal-selection-fit-guard'
+import {
+  createSessionStaleMouseTrackingGuard,
+  type StaleMouseTrackingSession
+} from './session-stale-mouse-tracking-guard'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { InterruptInputIntent } from '../agent-identity/interrupt-input-intent'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import { recordAdmittedTerminalUserInput } from '@/diagnostics/telemetry/telemetry'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { IDisposable } from '@xterm/xterm'
 
-export function installPtyInputForward(session: ConnectPanePtySession): void {
+export type PtyInputForward = {
+  terminalSelectionFitGuard: TerminalSelectionFitGuard | null
+  forwardPtyInput: (data: string, wasUserInput?: boolean) => void
+  sequencedInterruptStatusBaseline: AgentStatusEntry | null | undefined
+  interruptStatusBaselineSequence: number
+  onDataDisposable: { hasUserInputSignal: boolean; dispose: () => void }
+  imeCompositionRouteDisposable: IDisposable
+}
+
+type PtyInputForwardSession = PaneSessionBase &
+  PtyInputForward &
+  InterruptInputIntent &
+  StaleMouseTrackingSession &
+  Pick<
+    ConnectPanePtySession,
+    | 'interruptedLine'
+    | 'sendDesktopQueryReplyImmediate'
+    | 'isNativeWindowsConpty'
+    | 'suppressNativeWindowsIdleCodexFocusReports'
+    | 'captureAgentPreReadyInput'
+    | 'noteTerminalInputForPty'
+    | 'predictiveEcho'
+    | 'claimViewportForUserActivity'
+    | 'cancelSuspendedShellCommandInference'
+    | 'markAcceptedTerminalInputSent'
+    | 'observeAcceptedShellCommandInput'
+    | 'observeTitleOnlyInterrupt'
+    | 'requestRecoveryForUndeliverableInput'
+    | 'gridDriftProbe'
+  >
+
+export function installPtyInputForward(session: PtyInputForwardSession): void {
+  session.interruptedLine = createInterruptedLineGuard()
+  const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
       noteTerminalWebglAtlasTyping()
@@ -36,8 +83,8 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       return
     }
     const currentPtyId = session.transport.getPtyId()
-    // Protocol replies keep the TUI responsive while an account notice blocks typing.
-    if (isTerminalQueryReply(data)) {
+    // Protocol replies keep the TUI responsive while an account notice blocks typing; user-typed modified F3 shares CPR bytes and stays typing.
+    if (!wasUserInput && isTerminalQueryReply(data)) {
       session.sendDesktopQueryReplyImmediate(data)
       return
     }
@@ -57,6 +104,9 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       session.clearPendingTerminalInputIntent()
       return
     }
+    if (wasUserInput) {
+      staleMouseTrackingGuard.observeUserInput(isXtermMouseReport(data))
+    }
     if (
       session.isNativeWindowsConpty &&
       session.suppressNativeWindowsIdleCodexFocusReports &&
@@ -68,6 +118,14 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     }
     // Reply to device queries before blocking stale-line tails; dropping replies hangs TUIs, but replaying a replaced shell’s partial command could execute its suffix (#10065).
     if (shouldDropQuarantinedTerminalInput(session.deps.tabId, data)) {
+      session.clearPendingTerminalInputIntent()
+      return
+    }
+    if (
+      wasUserInput &&
+      !isXtermMouseReport(data) &&
+      session.interruptedLine.shouldDropTyped(data)
+    ) {
       session.clearPendingTerminalInputIntent()
       return
     }
@@ -84,6 +142,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     // Missed DOM keydowns can still yield exact Ctrl+C/Escape bytes; infer only on acknowledged transports, excluding fire-and-forget SSH.
     const acknowledgedIntent = intent ?? session.inferIntentFromExactTerminalInput(data)
     if (acknowledgedIntent && session.transport.sendInputAccepted) {
+      session.predictiveEcho?.onBoundaryInput()
       const interruptStatusBaseline =
         useAppStore.getState().agentStatusByPaneKey.get(session.cacheKey) ?? null
       // Why: equal snapshots retain double-Escape semantics while older snapshots lose ack races.
@@ -129,6 +188,7 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       return
     }
     if (intent) {
+      session.predictiveEcho?.onBoundaryInput()
       session.claimViewportForUserActivity(data)
       if (session.transport.sendInput(data, inputKind)) {
         if (wasUserInput) {
@@ -144,15 +204,20 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       return
     }
     session.claimViewportForUserActivity(data)
-    if (session.transport.sendInput(data, inputKind)) {
+    const sent = session.predictiveEcho?.isRemote()
+      ? session.predictiveEcho.runForwardedInput(() => session.transport.sendInput(data, inputKind))
+      : session.transport.sendInput(data, inputKind)
+    if (sent) {
       if (wasUserInput) {
         recordAdmittedTerminalUserInput()
       }
+      session.predictiveEcho?.onUserInput(data, wasUserInput)
       session.markAcceptedTerminalInputSent()
       session.observeAcceptedShellCommandInput(data)
       session.observeAcceptedTerminalInput(data)
       session.observeSentTerminalInputIntent(data)
     } else {
+      session.predictiveEcho?.onBoundaryInput()
       session.clearPendingTerminalInputIntent()
       session.requestRecoveryForUndeliverableInput()
     }
@@ -180,6 +245,6 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
     getCurrentTransport: () => session.deps.paneTransportsRef.current.get(session.pane.id)
   })
   session.terminalSelectionFitGuard = installTerminalSelectionFitGuard(session.pane.terminal, () =>
-    session.scheduleForegroundGridDriftCheck(true)
+    session.gridDriftProbe.schedule(true)
   )
 }

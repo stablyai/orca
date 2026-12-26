@@ -1,0 +1,302 @@
+import { assert, expect, it } from 'vitest'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { readTestJournalItems } from '../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
+import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
+import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
+import { openKeptCodexState } from './codex-kept-snapshot'
+import {
+  chat,
+  SESSION,
+  STARTED_AT,
+  THREAD,
+  turn
+} from './codex-thread-catch-up-contract-test-fixture'
+
+type Chat = Awaited<ReturnType<typeof chat>>
+
+it('commits a split history page in order only if both halves still match discovery', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  let changed = true
+  const connection = {
+    request: async (method: string, params?: Record<string, unknown>) => {
+      const full = params?.itemsView === 'full'
+      if (params?.limit !== 1) {
+        if (full) {
+          throw new CodexAppServerFrameSizeError(method, 200, 150)
+        }
+        return { data: [turn(1, 'summary'), turn(0, 'summary')], nextCursor: null }
+      }
+      if (params.cursor === 'older') {
+        return { data: [turn(0)], nextCursor: null }
+      }
+      const newer = full ? turn(changed ? 2 : 1) : turn(1, 'summary')
+      return { data: [newer], nextCursor: 'older' }
+    }
+  }
+  await c.open([], { connection })
+  expect(await c.texts()).toEqual([])
+
+  changed = false
+  await c.open([], { connection })
+  await c.reopen()
+  expect(await c.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    'user:ask 1',
+    'assistant:answer 1'
+  ])
+})
+
+/** Streams `turn-0` live until its reply holds `partial`, then stops listening. */
+async function streamRunningTurn(c: Chat, clock: { now: number }, partial: string) {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'ask 0' }]
+  }
+  const clientMessageId = 'send-0'
+  await c.journal.appendSubmission({
+    clientMessageId,
+    body,
+    payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body),
+    fence: 1,
+    handoverRecorded: true
+  })
+  const translator = createCodexJournalTranslator({
+    sink: c.deferred.sink,
+    sessionId: SESSION,
+    primaryThreadId: () => THREAD,
+    now: () => clock.now
+  })
+  const send = (method: string, params: Record<string, unknown>) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: SESSION,
+      threadId: THREAD,
+      method,
+      params: { threadId: THREAD, ...params }
+    })
+  const turnId = 'turn-0'
+  send('turn/started', { turn: { id: turnId, status: 'inProgress', startedAt: STARTED_AT } })
+  const prompt = { type: 'userMessage', id: 'u-0', clientId: clientMessageId, content: body.blocks }
+  send('item/started', { turnId, item: prompt })
+  send('item/completed', { turnId, item: prompt })
+  await c.journal.resolveDispatch({
+    clientMessageId,
+    fence: 1,
+    state: 'accepted',
+    providerIdentity: { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 }
+  })
+  const reply = { type: 'agentMessage', id: 'a-0', text: '' }
+  send('item/started', { turnId, item: reply })
+  send('item/agentMessage/delta', { turnId, itemId: reply.id, delta: partial })
+  translator.flush()
+  await c.deferred.drained()
+  translator.dispose()
+  return { prompt, reply }
+}
+
+it('settles a streamed running reply only from a terminal Codex history turn', async () => {
+  const clock = { now: STARTED_AT * 1000 + 125 }
+  const c = await chat(clock)
+  const { prompt, reply } = await streamRunningTurn(c, clock, 'answer so')
+  clock.now += 60_000
+
+  // An in-progress snapshot may lag the streamed text, so it must not shorten it.
+  const running = { ...turn(0), status: 'inProgress', completedAt: undefined }
+  await c.open([{ ...running, items: [prompt, { ...reply, text: 'answer' }] }], {
+    liveTurns: true
+  })
+  expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer so'])
+
+  // Codex 0.154 reports completion on the turn without a timestamp on the message.
+  const completed = { ...turn(0), items: [prompt, { ...reply, text: 'answer 0' }] }
+  await c.open([completed], { liveTurns: true })
+  await c.reopen()
+  await c.open([completed], { liveTurns: true })
+  expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer 0'])
+})
+
+/** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
+async function reopenKept(c: Chat, turns: unknown[]) {
+  const translator = createCodexJournalTranslator({
+    sink: c.deferred.sink,
+    sessionId: SESSION,
+    primaryThreadId: () => THREAD
+  })
+  await openKeptCodexState({
+    connection: {
+      request: async () => ({ data: turns, nextCursor: null }),
+      relay: {
+        reattached: false,
+        rebuilt: true,
+        ownServer: false,
+        releaseOutput: async () => {},
+        endedWork: () => undefined,
+        openWork: () => undefined
+      }
+    },
+    translator,
+    chatKey: SESSION,
+    threadId: THREAD,
+    journal: c.journal,
+    timeoutMs: 5_000,
+    onError: (_threadId, error) => {
+      throw error
+    }
+  })
+  const complete = (turnId: string, item: unknown) =>
+    translator.handle({
+      type: 'notification',
+      sessionId: SESSION,
+      threadId: THREAD,
+      method: 'item/completed',
+      params: { threadId: THREAD, turnId, item }
+    })
+  return { translator, complete }
+}
+
+async function toolRows(c: Chat) {
+  return (await readTestJournalItems(c.journal)).flatMap(({ body }) =>
+    body.kind === 'tool-call' ? [[JSON.stringify(body.input), body.state]] : []
+  )
+}
+
+it('updates backfilled history tool rows in place when they finish between catch-up and shared-server reopen', async () => {
+  const clock = { now: 1_700_000_000_000 }
+  const c = await chat(clock)
+  const runningCmd = {
+    type: 'commandExecution',
+    id: 'cmd-race',
+    command: 'echo hi',
+    cwd: '/w',
+    status: 'inProgress'
+  }
+  const completedCmd = {
+    ...runningCmd,
+    status: 'completed',
+    aggregatedOutput: 'hi\n',
+    exitCode: 0
+  }
+  const runningMcp = {
+    type: 'mcpToolCall',
+    id: 'mcp-race',
+    server: 'github',
+    tool: 'get_issue',
+    arguments: { number: 56028 },
+    status: 'inProgress'
+  }
+  const completedMcp = {
+    ...runningMcp,
+    status: 'completed',
+    result: { content: [{ type: 'text', text: 'ok' }] }
+  }
+
+  const runningTurn = {
+    id: 'turn-live',
+    status: 'inProgress',
+    itemsView: 'full',
+    startedAt: 1_700_000_000,
+    items: [runningCmd, runningMcp]
+  }
+  await c.open([runningTurn], { liveTurns: true })
+
+  const completedTurn = {
+    ...runningTurn,
+    items: [completedCmd, completedMcp]
+  }
+  const { translator, complete } = await reopenKept(c, [completedTurn])
+  complete('turn-live', completedCmd)
+  complete('turn-live', completedMcp)
+  translator.flush()
+  await c.deferred.drained()
+
+  expect(await toolRows(c)).toEqual([
+    ['{"command":"echo hi","cwd":"/w"}', 'completed'],
+    ['{"number":56028}', 'completed']
+  ])
+})
+
+it('keeps a backfilled row to its own turn when Codex reuses a tool item id', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const call = (query: string, status: string) => ({
+    type: 'mcpToolCall',
+    id: 'call_0',
+    server: 's',
+    tool: 't',
+    arguments: { query },
+    status,
+    ...(status === 'completed'
+      ? { result: { content: [{ type: 'text', text: `out ${query}` }] } }
+      : {})
+  })
+  const turnOf = (n: number, query: string) => ({
+    id: `turn-${n}`,
+    status: 'inProgress',
+    itemsView: 'full',
+    startedAt: 1_700_000_000 + n * 100,
+    items: [call(query, 'inProgress')]
+  })
+  const turns = [turnOf(1, 'first'), turnOf(2, 'second')]
+  await c.open(turns, { liveTurns: true })
+  const { translator, complete } = await reopenKept(c, turns.toReversed())
+
+  complete('turn-1', call('first', 'completed'))
+  complete('turn-3', call('third', 'completed'))
+  translator.flush()
+  await c.deferred.drained()
+
+  expect(await toolRows(c)).toEqual([
+    ['{"query":"first"}', 'completed'],
+    ['{"query":"second"}', 'running'],
+    ['{"query":"third"}', 'completed']
+  ])
+})
+
+it('restores the end of a long Codex page after a journal epoch change', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  await c.open([turn(0)])
+  await c.replaceEpoch('legacy_import', [])
+  const reasoning = (id: string) => ({ type: 'reasoning', id, summary: ['Thinking'] })
+  const heavy = (index: number) => ({
+    ...turn(index),
+    items: Array.from({ length: 520 }, (_, i) => reasoning(`${index}-${i}`))
+  })
+  await c.open([heavy(1), heavy(2), turn(3)])
+  const texts = await c.texts()
+  expect(texts.filter((text) => text === 'reasoning:Thinking')).toHaveLength(1040)
+  expect(texts.at(-1)).toBe('assistant:answer 3')
+})
+
+it('restores a large command output once, then picks up its late reply', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const first = turn(0)
+  assert(Array.isArray(first.items))
+  const [user, reply] = first.items
+  const command = {
+    type: 'commandExecution',
+    id: 'cmd-1',
+    command: 'pnpm build',
+    cwd: '/w',
+    status: 'completed',
+    exitCode: 0,
+    aggregatedOutput: `${'a'.repeat(256 * 1024 - 1)}🌊${'b'.repeat(16 * 1024 * 1024)}end`
+  }
+  await c.open([{ ...first, status: 'inProgress', completedAt: null, items: [user, command] }], {
+    liveTurns: true
+  })
+  await c.reopen()
+  const tool = async () =>
+    (await readTestJournalItems(c.journal)).find(({ body }) => body.kind === 'tool-call')
+  const saved = await tool()
+  assert(saved?.body.kind === 'tool-call')
+  expect(saved.body.output).toMatchObject({
+    truncated: true,
+    byteLength: 17_039_366,
+    digest: '047b861892ce2bef672ed29507de8b25423c6ffd75ea54029a914f4ed420fa78'
+  })
+  await c.open([{ ...first, items: [user, command, reply] }])
+  expect((await c.texts()).at(-1)).toBe('assistant:answer 0')
+  expect(await tool()).toEqual(saved)
+})

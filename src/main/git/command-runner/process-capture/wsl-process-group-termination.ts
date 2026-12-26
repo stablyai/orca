@@ -41,7 +41,7 @@ export function createWslProcessGroupTermination(distro: string): WslProcessGrou
     if (processGroupId === null) {
       return false
     }
-    // A cancel or timeout can land after the distro stopped; a kill would boot it again (E9).
+    // A cancel or timeout can land after the distro stopped; a kill would boot it again.
     // A confirmed stop already ended the group, while an unanswered read proves nothing.
     if (wslDistroForPath('', distro) && !isWslUserActFor(distro)) {
       const state = await readWslDistroRunningState(distro, {

@@ -1,5 +1,4 @@
 import { useCallback, useMemo } from 'react'
-import * as z from 'zod'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type { GitFileStatus } from '../../../../src/shared/git/status/git-status-types'
 import {
@@ -12,8 +11,6 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { defineHostQuery, useHostQueries, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
-import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   gitStatusSummaryQuery,
@@ -26,25 +23,12 @@ import {
   type DirectoryCache,
   type FileExplorerRow
 } from './file-tree'
+import { MAX_IGNORED_QUERY_PATHS, requestIgnoredPaths } from './mobile-ignored-paths-request'
 
 export type MobileFileDecoration = { status: GitFileStatus | null; ignored: boolean }
 export type DecorateFileRow = (relativePath: string, isDirectory: boolean) => MobileFileDecoration
 
-// The host's git.checkIgnored cap per call. A folder is asked in slices of this size in listing order, so
-// "Show more" appends a slice and the earlier ones keep their cached answers.
-const MAX_IGNORED_QUERY_PATHS = 2000
 const NO_DECORATION: MobileFileDecoration = { status: null, ignored: false }
-
-// Desktops before mobile could ask refuse it; the tree then shows no ignored dimming.
-const gitCheckIgnoredRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'git.check-ignored-or-skip',
-    method: 'git.checkIgnored',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('ignored-paths', z.array(z.string()))
-  })
-)
 
 // No file name holds a slash, so a folder's listed names travel as one key-safe string.
 const NAME_SEPARATOR = '/'
@@ -54,26 +38,30 @@ const ignoredPathsQuery = defineHostQuery({
   family: 'git.checkIgnored',
   staleTime: 30_000,
   refetchOnWindowFocus: true,
-  fetch: async (client: RpcClient, target, input: { folder: string; names: string }) => {
-    const reply = gitCheckIgnoredRead.interpret(
-      await gitCheckIgnoredRead.request(client, {
-        worktree: `id:${target.worktree ?? ''}`,
-        paths: input.names.split(NAME_SEPARATOR).map((name) => joinRelativePath(input.folder, name))
-      })
+  fetch: (client: RpcClient, target, input: { folder: string; names: string }) =>
+    requestIgnoredPaths(
+      client,
+      `id:${target.worktree ?? ''}`,
+      input.names.split(NAME_SEPARATOR).map((name) => joinRelativePath(input.folder, name))
     )
-    return reply.accepted ? reply.value : []
-  }
 })
 
-function foldersWithShownRows(rows: readonly FileExplorerRow[]): string[] {
-  const folders = new Set<string>()
+function shownRowsByFolder(rows: readonly FileExplorerRow[]): Map<string, string[]> {
+  const byFolder = new Map<string, string[]>()
   for (const row of rows) {
     if (row.kind === 'directory' || row.kind === 'text' || row.kind === 'binary') {
       const slash = row.relativePath.lastIndexOf('/')
-      folders.add(slash === -1 ? '' : row.relativePath.slice(0, slash))
+      const folder = slash === -1 ? '' : row.relativePath.slice(0, slash)
+      const name = slash === -1 ? row.relativePath : row.relativePath.slice(slash + 1)
+      const list = byFolder.get(folder)
+      if (list) {
+        list.push(name)
+      } else {
+        byFolder.set(folder, [name])
+      }
     }
   }
-  return [...folders]
+  return byFolder
 }
 
 function combineIgnored(results: UseQueryResult<string[]>[]): Set<string> {
@@ -100,21 +88,30 @@ export function useMobileFileExplorerDecorations(args: {
     { enabled }
   )
   const entries = status?.kind === 'ready' ? status.status.entries : undefined
-  const statusByPath = useMemo(() => buildStatusMap(entries ?? []), [entries])
-  const folderStatusByPath = useMemo(() => buildFolderStatusMap(entries ?? []), [entries])
+  const ignoreCase = status?.kind === 'ready' && status.status.ignoreCase === true
+  const statusByPath = useMemo(
+    () => buildStatusMap(entries ?? [], ignoreCase),
+    [entries, ignoreCase]
+  )
+  const folderStatusByPath = useMemo(
+    () => buildFolderStatusMap(entries ?? [], ignoreCase),
+    [entries, ignoreCase]
+  )
 
   // Only a repository answers status, and only folders with rows on screen are asked about.
-  const repository = status?.kind === 'ready' && !status.status.readError
-  const shownFolders = useMemo(
-    () => (repository ? foldersWithShownRows(rows) : []),
+  const repository = enabled && status?.kind === 'ready' && !status.status.readError
+  const shownByFolder = useMemo(
+    () => (repository ? shownRowsByFolder(rows) : new Map<string, string[]>()),
     [repository, rows]
   )
   const ignoredInputs = useMemo(
     () =>
-      shownFolders.flatMap((folder) => {
-        const names = (getDirectoryCacheState(directoryCache, folder)?.entries ?? [])
-          .filter(shouldIncludeMobileFileExplorerEntry)
-          .map((entry) => entry.name)
+      [...shownByFolder.entries()].flatMap(([folder, visibleNames]) => {
+        const cachedEntries = getDirectoryCacheState(directoryCache, folder)?.entries
+        const names = cachedEntries
+          ? cachedEntries.filter(shouldIncludeMobileFileExplorerEntry).map((entry) => entry.name)
+          : visibleNames
+        // Slices follow listing order, so "Show more" appends one and the earlier ones keep their cached answers.
         const slices = []
         for (let start = 0; start < names.length; start += MAX_IGNORED_QUERY_PATHS) {
           const slice = names.slice(start, start + MAX_IGNORED_QUERY_PATHS)
@@ -122,7 +119,7 @@ export function useMobileFileExplorerDecorations(args: {
         }
         return slices
       }),
-    [directoryCache, shownFolders]
+    [directoryCache, shownByFolder]
   )
   const ignored = useHostQueries(ignoredPathsQuery, host, target, ignoredInputs, combineIgnored)
 

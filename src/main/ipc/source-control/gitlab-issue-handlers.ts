@@ -1,11 +1,13 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { GitLabIssueUpdate, GitLabWorkItem } from '../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import {
+  gitLabIssueSearchQueryError,
   normalizeGitLabIssueAssignee,
   normalizeGitLabIssueListState,
-  normalizeGitLabPositiveInteger
+  normalizeGitLabPositiveInteger,
+  normalizeGitLabSearchQuery
 } from '../../gitlab/requests/gitlab-preload-args'
 import {
   addIssueComment,
@@ -18,29 +20,28 @@ import {
   listLabels
 } from '../../gitlab/projects/project-label-and-member-lookup'
 import { updateIssue } from '../../gitlab/issues/issue-update'
+import type { ProjectRef } from '../../gitlab/projects/project-ref-parser'
 
 import {
   type GitLabRepoSelectorArgs,
   assertRegisteredRepo,
   localGitOptionArgs,
+  readGitLabRepoUnlessWslStopped,
   repoConnectionId
 } from './gitlab-repo-access'
 
-export function registerGitLabIssueHandlers(store: Store): void {
-  ipcMain.handle(
-    'gitlab:issue',
-    async (_event, args: GitLabRepoSelectorArgs & { number: number }) => {
-      const repo = assertRegisteredRepo(args, store)
-      return getIssue(
-        repo.path,
-        args.number,
-        repoConnectionId(repo),
-        ...localGitOptionArgs(store, repo)
-      )
-    }
-  )
+export function registerGitLabIssueHandlers(store: Store, ipc: IpcHandleRegistrar): void {
+  ipc.handle('gitlab:issue', async (_event, args: GitLabRepoSelectorArgs & { number: number }) => {
+    const repo = assertRegisteredRepo(args, store)
+    return getIssue(
+      repo.path,
+      args.number,
+      repoConnectionId(repo),
+      ...localGitOptionArgs(store, repo)
+    )
+  })
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:listIssues',
     async (
       _event,
@@ -52,22 +53,35 @@ export function registerGitLabIssueHandlers(store: Store): void {
         assignee?: string
         limit?: number
         page?: number
+        query?: string
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
+      const queryError = gitLabIssueSearchQueryError(args.query)
+      if (queryError) {
+        return { items: [], totalPages: 0, error: queryError }
+      }
       const limit = normalizeGitLabPositiveInteger(args.limit, 20, 100)
       const page = normalizeGitLabPositiveInteger(args.page, 1, 10_000)
       const state = normalizeGitLabIssueListState(args.state)
       const assignee = normalizeGitLabIssueAssignee(args.assignee)
-      const result = await listIssues(
-        repo.path,
-        limit,
-        repo.issueSourcePreference,
-        state,
-        assignee,
-        repoConnectionId(repo),
-        localGitOptionArgs(store, repo)[0] ?? {},
-        page
+      const result = await readGitLabRepoUnlessWslStopped(
+        store,
+        repo,
+        (localGitArgs) =>
+          listIssues(
+            repo.path,
+            limit,
+            repo.issueSourcePreference,
+            state,
+            assignee,
+            repoConnectionId(repo),
+            localGitArgs[0] ?? {},
+            page,
+            normalizeGitLabSearchQuery(args.query)
+          ),
+        args.wakeWslDistro
       )
       // Tasks shares MR/issue row rendering through the WorkItem shape.
       const workItems: GitLabWorkItem[] = result.items.map((issue) => ({
@@ -90,7 +104,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:createIssue',
     async (_event, args: GitLabRepoSelectorArgs & { title: string; body: string }) => {
       const repo = assertRegisteredRepo(args, store)
@@ -105,7 +119,7 @@ export function registerGitLabIssueHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:updateIssue',
     async (
       _event,
@@ -124,9 +138,16 @@ export function registerGitLabIssueHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:addIssueComment',
-    async (_event, args: GitLabRepoSelectorArgs & { number: number; body: string }) => {
+    async (
+      _event,
+      args: GitLabRepoSelectorArgs & {
+        number: number
+        body: string
+        projectRef?: ProjectRef | null
+      }
+    ) => {
       const repo = assertRegisteredRepo(args, store)
       return addIssueComment(
         repo.path,
@@ -134,29 +155,47 @@ export function registerGitLabIssueHandlers(store: Store): void {
         args.body,
         repo.issueSourcePreference,
         repoConnectionId(repo),
-        undefined,
+        args.projectRef,
         ...localGitOptionArgs(store, repo)
       )
     }
   )
 
-  ipcMain.handle('gitlab:listLabels', async (_event, args: GitLabRepoSelectorArgs) => {
-    const repo = assertRegisteredRepo(args, store)
-    return listLabels(
-      repo.path,
-      repo.issueSourcePreference,
-      repoConnectionId(repo),
-      ...localGitOptionArgs(store, repo)
-    )
-  })
+  ipc.handle(
+    'gitlab:listLabels',
+    async (_event, args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) => {
+      const repo = assertRegisteredRepo(args, store)
+      return readGitLabRepoUnlessWslStopped(
+        store,
+        repo,
+        (localGitArgs) =>
+          listLabels(
+            repo.path,
+            repo.issueSourcePreference,
+            repoConnectionId(repo),
+            ...localGitArgs
+          ),
+        args.wakeWslDistro
+      )
+    }
+  )
 
-  ipcMain.handle('gitlab:listAssignableUsers', async (_event, args: GitLabRepoSelectorArgs) => {
-    const repo = assertRegisteredRepo(args, store)
-    return listAssignableUsers(
-      repo.path,
-      repo.issueSourcePreference,
-      repoConnectionId(repo),
-      ...localGitOptionArgs(store, repo)
-    )
-  })
+  ipc.handle(
+    'gitlab:listAssignableUsers',
+    async (_event, args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) => {
+      const repo = assertRegisteredRepo(args, store)
+      return readGitLabRepoUnlessWslStopped(
+        store,
+        repo,
+        (localGitArgs) =>
+          listAssignableUsers(
+            repo.path,
+            repo.issueSourcePreference,
+            repoConnectionId(repo),
+            ...localGitArgs
+          ),
+        args.wakeWslDistro
+      )
+    }
+  )
 }

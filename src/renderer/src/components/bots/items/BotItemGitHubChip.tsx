@@ -4,7 +4,7 @@ import { NativeChatLinkPeek } from '@/components/native-chat/links/previews/Nati
 import { hasGitHubLinkPeek } from '@/components/native-chat/links/previews/NativeChatGitHubLinkPeek'
 import { NativeChatLinkPeekContext } from '@/components/native-chat/links/previews/native-chat-link-peek-context'
 import { getTaskPageGitHubWorkItemStateLabel } from '@/components/task-page/github/listing/task-page-github-work-item-status'
-import type { BotItemGitHubRow } from '../../../../../shared/bots/bot-item-link-rows'
+import type { BotItemGitHubRow } from '../../../../../shared/bots/items/bot-item-link-rows'
 import { BotItemChipButton } from './BotItemChipButton'
 import { gitHubIcon, useOpenWeb } from './BotItemLinks'
 import {
@@ -16,8 +16,14 @@ import { useBotItemLivePr } from './use-bot-item-live-pr'
 
 /** A PR or issue chip: the GitHub card a chat's link shows when Orca can look the item up, opening
  *  below the chip so a second line's card leaves the first line in view; the tooltip otherwise. */
-export function BotItemGitHubChip({ row: hostRow }: { row: BotItemGitHubRow }): React.JSX.Element {
-  const row = useBotItemLivePr(hostRow)
+export function BotItemGitHubChip({
+  row: hostRow,
+  visible
+}: {
+  row: BotItemGitHubRow
+  visible: boolean
+}): React.JSX.Element {
+  const row = useBotItemLivePr(hostRow, visible)
   const t = useTranslate()
   const openWeb = useOpenWeb()
   const card = hasGitHubLinkPeek(useContext(NativeChatLinkPeekContext), row.url)
@@ -37,13 +43,24 @@ export function BotItemGitHubChip({ row: hostRow }: { row: BotItemGitHubRow }): 
       : t('bots.items.link.issue', 'Issue #{{number}}', {
           number: row.number
         }))
+  const repo = row.showRepo ? row.repo : null
+  // The title gives way first, then a long other repo; the number always shows.
+  const number = row.title ? `#${row.number}` : null
+  const suffix = repo ? (
+    <span className="grid max-w-32 grid-cols-[minmax(0,1fr)_auto]">
+      <span className="truncate">{repo}</span>
+      {number}
+    </span>
+  ) : (
+    number
+  )
   // Until the lookup answers, and if it fails, the card says what the tooltip would have.
   const fallback = useGitHubLinkPeekFallback(label, tip)
   const chip = (
     <BotItemChipButton
       icon={gitHubIcon(row)}
       label={label}
-      suffix={row.title ? `#${row.number}` : null}
+      suffix={suffix}
       tip={tip}
       tooltip={!card}
       onClick={(event) => openWeb(row.url, event)}

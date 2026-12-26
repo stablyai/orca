@@ -7,9 +7,11 @@ import type { BrowserScreencastResult } from '../../../../shared/browser/runtime
 const watchers = vi.hoisted(() => new Map<string, (event: BrowserScreencastResult) => void>())
 vi.mock('../../../browser/guest-lifecycle/manager/browser-manager', () => ({
   browserManager: {
-    watchDownloads: (pageId: string, listener: (event: BrowserScreencastResult) => void) => {
-      watchers.set(pageId, listener)
-      return () => watchers.delete(pageId)
+    downloads: {
+      watch: (pageId: string, listener: (event: BrowserScreencastResult) => void) => {
+        watchers.set(pageId, listener)
+        return () => watchers.delete(pageId)
+      }
     }
   }
 }))
