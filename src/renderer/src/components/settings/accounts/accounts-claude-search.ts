@@ -3,6 +3,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { manualAccountMovesEnabled } from '../../../../../shared/agent-accounts/manual-account-moves'
 import { searchKeywords } from '../search/settings-search-keywords'
 import type { SettingsSearchEntry } from '../search/settings-search'
+import type { AccountsPaneSectionModel } from './accounts-pane-types'
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
 
 const CLAUDE_TERMINALS_SECTION_ID = 'accounts-claude-terminals'
@@ -49,22 +50,32 @@ export const getClaudeSearchCatalog = createLocalizedCatalog(() => [
   }
 ])
 
+/** Whether an account can be picked for a WSL distro here. */
+export function hasUsableWslAccounts({
+  isRemoteAccountScope,
+  shownWslDistro,
+  wslAvailable,
+  wslDistros
+}: Pick<AccountsPaneSectionModel, 'isRemoteAccountScope' | 'wslAvailable' | 'wslDistros'> & {
+  shownWslDistro: string | null | undefined
+}): boolean {
+  return !isRemoteAccountScope && (!!shownWslDistro || (wslAvailable && wslDistros.length > 0))
+}
+
 /** Once Orca asks about running sessions, only an account pick for WSL still reads this setting. */
-export function showsClaudeTerminalsSetting(wslSupportedPlatform: boolean): boolean {
-  return wslSupportedPlatform || !manualAccountMovesEnabled('claude')
+export function showsClaudeTerminalsSetting(wslAccountsUsable: boolean): boolean {
+  return wslAccountsUsable || !manualAccountMovesEnabled('claude')
 }
 
 export function withShownClaudeTerminalsEntry(
   entries: SettingsSearchEntry[],
-  wslSupportedPlatform: boolean
+  wslAccountsUsable: boolean
 ): SettingsSearchEntry[] {
-  return showsClaudeTerminalsSetting(wslSupportedPlatform)
+  return showsClaudeTerminalsSetting(wslAccountsUsable)
     ? entries
     : entries.filter((entry) => entry.targetSectionId !== CLAUDE_TERMINALS_SECTION_ID)
 }
 
-export function getAccountsClaudeSearchEntries(
-  wslSupportedPlatform: boolean
-): SettingsSearchEntry[] {
-  return withShownClaudeTerminalsEntry(getClaudeSearchCatalog(), wslSupportedPlatform)
+export function getAccountsClaudeSearchEntries(wslAccountsUsable: boolean): SettingsSearchEntry[] {
+  return withShownClaudeTerminalsEntry(getClaudeSearchCatalog(), wslAccountsUsable)
 }

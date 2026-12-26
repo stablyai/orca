@@ -248,10 +248,10 @@ const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
 
 export function getAccountsPaneSearchEntries(options?: {
   includeZcodeCliSetup?: boolean
-  wslSupportedPlatform?: boolean
+  wslAccountsUsable?: boolean
 }): SettingsSearchEntry[] {
   const entries = options?.includeZcodeCliSetup
     ? getAccountsPaneSearchEntriesWithZcodeCli()
     : getAccountsPaneSearchEntriesWithoutZcodeCli()
-  return withShownClaudeTerminalsEntry(entries, options?.wslSupportedPlatform ?? false)
+  return withShownClaudeTerminalsEntry(entries, options?.wslAccountsUsable ?? false)
 }

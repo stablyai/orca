@@ -77,7 +77,7 @@ export async function askAboutClaudeSessions(
   } catch (error) {
     // Not asking keeps every session where it is; the same pick asks again.
     console.warn('[claude-account-switch] could not list the sessions to move:', error)
-    return 'show-confirmation'
+    return current() ? 'show-confirmation' : 'handled'
   }
 
   function ask(offer: Extract<SessionMoveReply, { action: 'offer' }>): void {
