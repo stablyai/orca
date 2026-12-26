@@ -41,6 +41,8 @@ export type WslMoveScopeRefusal =
   | 'saved-state-clash'
   /** Open tabs in a Windows-drive workspace that exists here but the distro can't reach. */
   | 'outside-workspace-tabs'
+  /** A copied distro has no such folder (wsl-move-missing-folders). */
+  | 'folder-not-in-distro'
 
 /** What the move learned about mapped drives before scoping. */
 export type WslMoveScopeDrives = {
@@ -59,7 +61,7 @@ export type WslMoveScope = {
   refused: (WslMoveRefusedProject & { reason: WslMoveScopeRefusal })[]
 }
 
-type WslMoveScopeState = {
+export type WslMoveScopeState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]

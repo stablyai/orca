@@ -127,13 +127,15 @@ function registerWslMoveDriverHandlers(
     'wslMove:preview',
     async (event: RendererEvent, request: unknown): Promise<WslMovePreview> => {
       const parsed = parseWslMoveRequest(request)
-      return (
-        refuseNewMove(event) ??
-        (parsed && driverDeps
-          ? runTrackedWslMovePreview(parsed.distro, 'user', () =>
-              previewWslMove(driverDeps(), parsed)
-            )
-          : invalidRequest())
+      const refused = refuseNewMove(event)
+      if (refused || !parsed || !driverDeps) {
+        return refused ?? invalidRequest()
+      }
+      return offerReplacedDistro(
+        parsed.distro,
+        await runTrackedWslMovePreview(parsed.distro, 'user', () =>
+          previewWslMove(driverDeps(), parsed)
+        )
       )
     }
   )
@@ -150,9 +152,9 @@ function registerWslMoveDriverHandlers(
       )
       // A move from a project's menu bypasses the orchestrator, which must still watch for its distro being replaced.
       if (result.outcome === 'moved') {
-        currentWslMoveOrchestrator()?.userMoveCommitted(parsed.distro)
+        currentWslMoveOrchestrator()?.userMoveEnded(parsed.distro, 'moved')
       }
-      return result
+      return offerReplacedDistro(parsed.distro, result)
     }
   )
   ipcMain.handle('wslMove:listUnfinished', (): WslMoveUnfinished[] =>
@@ -180,6 +182,17 @@ function registerWslMoveDriverHandlers(
       typeof distro === 'string' &&
       cancelWslMove(distro)
   )
+}
+
+/** The dialog says why it refused; the host's row must then show Move to host. */
+function offerReplacedDistro<T extends WslMovePreview | WslMoveResult>(
+  distro: string,
+  result: T
+): T {
+  if (result.outcome === 'refused' && result.code === 'wsl_move_distro_replaced') {
+    currentWslMoveOrchestrator()?.userMoveEnded(distro, 'distro-replaced')
+  }
+  return result
 }
 
 function invalidRequest(): WslMoveRefusal {

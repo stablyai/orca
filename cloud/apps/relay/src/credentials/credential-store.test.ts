@@ -6,7 +6,8 @@ import {
   type CredentialReservation,
   type RelayIdentity
 } from './credential-store.js'
-import { openInMemoryRelayDatabase, type RelayDatabase } from '../database/database.js'
+import type { RelayDatabase } from '../database/database.js'
+import { openInMemoryRelayDatabase } from '../database/open-relay-database.js'
 
 const identity: RelayIdentity = { userId: 'user-1', relayHostId: 'abcdefghijklmnop' }
 const relayDeviceId = 'device-1'
@@ -31,7 +32,6 @@ async function inviteBasis(
 }
 
 describe('relay credential store', () => {
-
   it('serializes relay-basis and authenticated-direct under one global result', async () => {
     const database = await openInMemoryRelayDatabase()
     const store = new RelayCredentialStore(database, () => 100)
@@ -77,16 +77,19 @@ describe('relay credential store', () => {
       queryLocked: (sql, params) => database.queryLocked(sql, params),
       close: () => database.close(),
       transaction: async (operation) =>
-        await database.transaction(async (transaction) =>
-          await operation({
-            query: async (sql, params) => {
-              if (sql.includes('INSERT INTO relay_install_results')) throw new Error('injected SQL failure')
-              return await transaction.query(sql, params)
-            },
-            queryLocked: (sql, params) => transaction.queryLocked(sql, params),
-            transaction: (nested) => transaction.transaction(nested),
-            close: () => transaction.close()
-          })
+        await database.transaction(
+          async (transaction) =>
+            await operation({
+              query: async (sql, params) => {
+                if (sql.includes('INSERT INTO relay_install_results')) {
+                  throw new Error('injected SQL failure')
+                }
+                return await transaction.query(sql, params)
+              },
+              queryLocked: (sql, params) => transaction.queryLocked(sql, params),
+              transaction: (nested) => transaction.transaction(nested),
+              close: () => transaction.close()
+            })
         )
     }
     const faultStore = new RelayCredentialStore(fault, () => 100)

@@ -50,6 +50,8 @@ export type WslDriveUncConversionBlocker =
       /** Why each can't be taken over; absent from older hosts. */
       records?: WslWorktreeRepairBlockedRecord[]
     }
+  /** Worktree records could not be read, so Orca could not verify Windows Git can take the repo. */
+  | { kind: 'worktree-links-unreadable'; repoId: string; path: string }
   /** Its saved state can't be re-keyed; `cause` is optional for older hosts. */
   | {
       kind: 'state-conflict'

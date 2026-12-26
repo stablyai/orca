@@ -1,5 +1,5 @@
 import { joinPath } from '@/lib/path'
-import { getExternalFileChangeRelativePath } from '@/components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
+import { getExternalFileChangeRelativePath } from '@/lib/files/explorer/file-explorer-watch-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FsChangedPayload } from '../../../../../shared/file-watch/filesystem-change-event'
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
@@ -25,6 +25,8 @@ type WatchScope = {
   allowLocalWindowsWslAliases?: true
   /** A single-file watch: only edit and preview tabs on that path match, never diffs keyed by a relative path. */
   documentPath?: string
+  /** Whether the host opens one file under any letter case; asked only when a diff matches in another case. */
+  ignoresLetterCase?: () => boolean
 }
 
 type IndexedOpenFile = {
@@ -76,6 +78,10 @@ function collectMatchingFiles(
   diffs: readonly IndexedOpenFile[],
   otherSpellings: readonly IndexedOpenFile[]
 ): OpenFile[] {
+  // Direct matches already occur once per open-file index, in order.
+  if (aliases.length === 0 && diffs.length === 0 && otherSpellings.length === 0) {
+    return direct.map((entry) => entry.file)
+  }
   const byIndex = new Map<number, OpenFile>()
   for (const entry of [...direct, ...aliases, ...diffs, ...otherSpellings]) {
     byIndex.set(entry.index, entry.file)
@@ -87,7 +93,7 @@ class IndexedOpenFileLookup {
   private readonly directEditors = new Map<string, IndexedOpenFile[]>()
   private readonly aliasEditors = new Map<string, IndexedOpenFile[]>()
   private readonly wslAliasEditors = new Map<string, IndexedOpenFile[]>()
-  private readonly diffsByRelativePath = new Map<string, IndexedOpenFile[]>()
+  private readonly diffsByLowerCasePath = new Map<string, IndexedOpenFile[]>()
   // Why: macOS watchers report stored (often NFD) names while Git opens them NFC. Only clean tabs and
   // diffs join, so a distinct file on a byte-exact filesystem never marks unsaved edits changed on disk.
   private readonly reloadableByComposedPath = new Map<string, IndexedOpenFile[]>()
@@ -98,7 +104,7 @@ class IndexedOpenFileLookup {
 
   constructor(
     openFiles: OpenFile[],
-    scope: WatchScope,
+    private readonly scope: WatchScope,
     private readonly allowAliases: boolean
   ) {
     this.directKey = externalChangePathKeyFor(scope.worktreePath)
@@ -127,7 +133,7 @@ class IndexedOpenFileLookup {
       if (file.mode === 'diff') {
         if (file.diffSource === 'unstaged' || file.diffSource === 'staged') {
           const indexedDiff: IndexedOpenFile = { file, index, identity: null }
-          addToListMap(this.diffsByRelativePath, file.relativePath, indexedDiff)
+          addToListMap(this.diffsByLowerCasePath, file.relativePath.toLowerCase(), indexedDiff)
           if (matchesOtherSpellings && !file.isDirty && NON_ASCII.test(file.relativePath)) {
             addToListMap(
               this.reloadableByComposedPath,
@@ -170,8 +176,24 @@ class IndexedOpenFileLookup {
     return collectMatchingFiles(
       this.directEditors.get(this.directKey(change.absolutePath)) ?? [],
       aliases,
-      this.diffsByRelativePath.get(change.relativePath) ?? [],
+      this.matchingDiffs(change.relativePath),
       this.reloadableByComposedPath.get(change.identity.normalizedPath) ?? []
+    )
+  }
+
+  // Why: a diff keeps Git's letter case while watchers report the disk's; as above, only clean ones join.
+  private matchingDiffs(relativePath: string): IndexedOpenFile[] {
+    if (this.diffsByLowerCasePath.size === 0) {
+      return []
+    }
+    const diffs = this.diffsByLowerCasePath.get(relativePath.toLowerCase())
+    if (!diffs) {
+      return []
+    }
+    return diffs.filter(
+      ({ file }) =>
+        file.relativePath === relativePath ||
+        (!file.isDirty && this.scope.ignoresLetterCase?.() === true)
     )
   }
 }

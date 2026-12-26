@@ -8,10 +8,10 @@ import {
   fileExplorerHasUndo,
   redoFileExplorer,
   undoFileExplorer
-} from '../mutations/fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   awaitUndoAfterFileOperation,
-  isFirstPressAfterFileOperation
+  getAwaitedUndoMark
 } from '../mutations/undo-after-file-operation'
 
 type UndoShortcut = {
@@ -21,14 +21,13 @@ type UndoShortcut = {
 }
 
 /** Undo and Redo while the explorer has the focus. */
-export function tryHandleFileExplorerUndoShortcut({
-  event,
-  platform,
-  keybindings
-}: UndoShortcut): boolean {
+export function tryHandleFileExplorerUndoShortcut(
+  { event, platform, keybindings }: UndoShortcut,
+  mark = 0
+): boolean {
   const wantUndo =
     keybindingMatchesAction('fileExplorer.undo', event, platform, keybindings) &&
-    fileExplorerHasUndo()
+    fileExplorerHasUndo(mark)
   const wantRedo =
     keybindingMatchesAction('fileExplorer.redo', event, platform, keybindings) &&
     fileExplorerHasRedo()
@@ -37,7 +36,7 @@ export function tryHandleFileExplorerUndoShortcut({
   }
   event.preventDefault()
   awaitUndoAfterFileOperation()
-  const run = wantRedo ? redoFileExplorer() : undoFileExplorer()
+  const run = wantRedo ? redoFileExplorer() : undoFileExplorer(mark)
   void run.catch((err: unknown) => {
     toast.error(
       readIpcErrorDetail(err) ??
@@ -53,9 +52,10 @@ export function tryHandleFileExplorerUndoShortcut({
 /** The same right after a file operation, wherever closing the file's tab moved the focus. */
 export function tryHandleUndoAfterFileOperation(shortcut: UndoShortcut): boolean {
   const { event, platform, keybindings } = shortcut
+  const mark = getAwaitedUndoMark(event)
   if (
-    !isFirstPressAfterFileOperation(event) ||
-    (!tryHandleFileExplorerUndoShortcut(shortcut) &&
+    mark === null ||
+    (!tryHandleFileExplorerUndoShortcut(shortcut, mark) &&
       !keybindingMatchesAction('fileExplorer.undo', event, platform, keybindings))
   ) {
     return false
