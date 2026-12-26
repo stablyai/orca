@@ -559,6 +559,7 @@
         "cookieCount_other": "{{count}} cookies",
         "cookieCount_many": "{{count}} cookies"
       },
+      "detectFailed": "Impossible de rechercher les navigateurs installés.",
       "canceled": "L'importation a été annulée.",
       "closeBrowserFirst": "Assurez-vous que {{browser}} est complètement fermé",
       "cookiesAppBound": "{{count}} cookies utilisent un chiffrement lié à l'application et n'ont pas pu être déchiffrés.",
@@ -7557,6 +7558,11 @@
             "87b5bda4d3_many": "{{value0}} crédits disponibles",
             "87b5bda4d3_other": "{{value0}} crédits disponibles",
             "remoteOwnerManagedByDesktop": "Les comptes pour {{server}} sont gérés par son ordinateur hôte.",
+            "copilot": {
+              "cached": {
+                "label": "Utilisation en cache"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Lancez Vibe pour actualiser",
@@ -21537,19 +21543,19 @@
           "runs": "Fonctionne"
         },
         "AutomationRunsDashboard": {
-          "search": "La recherche s'exécute…",
+          "search": "Rechercher des exécutions…",
           "filters": "Filtres",
           "host": "Hôte",
           "status": "Statut",
-          "refresh": "Actualisation des exécutions",
+          "refresh": "Actualiser les exécutions",
           "successful24h": "Réussi · 24h",
           "failed24h": "Échec · 24h",
           "successful7d": "Réussi · 7j",
           "failed7d": "Échec · 7j",
           "automation": "Automation",
           "triggered": "Déclenché",
-          "loading": "Chargement des courses…",
-          "noRuns": "Aucune course pour l'instant",
+          "loading": "Chargement des exécutions…",
+          "noRuns": "Aucune exécution pour l'instant",
           "emptyDescription": "Les exécutions apparaissent ici après le déclenchement d'une automatisation.",
           "runs": "Fonctionne",
           "local": "Locale",
@@ -26045,6 +26051,8 @@
         "promptSuggestionsPredictorCopy": "Choisissez quel agent activé génère les suggestions via une requête supplémentaire lorsqu’il est disponible. Les chats Claude et Codex conservent toujours leurs propres suggestions.",
         "promptSuggestionsPredictorAuto": "Automatique (le plus rapide disponible)",
         "promptSuggestionsPredictorDisabled": "{{agent}} (désactivé)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} est désactivé. Les suggestions via une requête supplémentaire sont en pause jusqu’à ce que vous le réactiviez ou choisissiez un autre agent de suggestion.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} est désactivé sur {{host}}. Les suggestions via une requête supplémentaire sont en pause jusqu’à ce que vous le réactiviez ou choisissiez un autre agent de suggestion.",
         "promptSuggestionsSearchNext": "prochain prompt",
         "promptSuggestionsSearchGhost": "texte fantôme",
         "usageLimitContinueForcedBySwitching": "Toujours activé tant que Changer de compte automatiquement est activé.",
@@ -30974,7 +30982,8 @@
       "changed": "Déplacé auparavant, puis modifié ici par une version plus ancienne d'Orca. Il n'est pas déplacé à nouveau.",
       "chatsStay": "Les chats existants restent sur cet ordinateur. Les nouveaux chats de ce projet démarrent sur l'hôte WSL.",
       "browserLoginsConflict": "Les connexions du navigateur ne seront pas transférées, car le profil de navigateur de l'hôte est déjà utilisé. Reconnectez-vous dans les onglets de navigateur de l'hôte après le déplacement.",
-      "browserLoginsNotCarried": "Les connexions du navigateur ne seront pas transférées vers cet hôte. Reconnectez-vous dans ses onglets de navigateur après le déplacement."
+      "browserLoginsNotCarried": "Les connexions du navigateur ne seront pas transférées vers cet hôte. Reconnectez-vous dans ses onglets de navigateur après le déplacement.",
+      "relayedPhones": "Les téléphones connectés via un autre ordinateur ne verront plus ces projets après le déplacement."
     },
     "cancel": "Annuler",
     "progress": {
@@ -33287,6 +33296,7 @@
         "replyingTo": "En réponse à :",
         "hideReplyingTo": "Masquer",
         "replyingToShow": "En réponse à : {{question}}. Afficher la question",
+        "replyingToSelected": "« En réponse à » sélectionné. Appuyez à nouveau sur Backspace pour le masquer.",
         "showQuestion": "Afficher la question",
         "replyTo": "Répondre à {{name}}…"
       },
@@ -33317,6 +33327,7 @@
       "group": {
         "closed": "Fermés",
         "new": "Nouveautés : {{count}}",
+        "showFewer": "Afficher moins",
         "showMore": "Afficher {{count}} de plus",
         "stale": "Inactifs",
         "snoozed": "Reportés"
