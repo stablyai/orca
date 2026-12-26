@@ -5,6 +5,53 @@ import { tokenizeStartupCommand } from './tui-agent-startup-shell'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 
 it.each([
+  '--session-id 8c0c939d-45ed-42e0-9869-c09131cf717a',
+  '--continue --fork-session --session-id=8c0c939d-45ed-42e0-9869-c09131cf717a',
+  '--resume parent --fork-session'
+])('restores the saved Claude conversation after launching with %s', (agentArgs) => {
+  const launch = { agent: 'claude', platform: 'linux', cmdOverrides: {} } as const
+  const launched = buildAgentStartupPlan({
+    ...launch,
+    prompt: '',
+    allowEmptyPromptLaunch: true,
+    agentArgs
+  })
+  const resumed = buildAgentResumeStartupPlan({
+    ...launch,
+    ...launched!.launchConfig,
+    providerSession: { key: 'session_id', id: '8c0c939d-45ed-42e0-9869-c09131cf717a' }
+  })
+  const parsed = tokenizeStartupCommand(resumed!.launchCommand, 'posix')
+  expect(parsed.ok && parsed.tokens).toEqual([
+    'claude',
+    '--resume',
+    '8c0c939d-45ed-42e0-9869-c09131cf717a'
+  ])
+})
+
+it('keeps Claude option values and prompt text while making one explicit fork', () => {
+  const fork = buildAgentResumeStartupPlan({
+    agent: 'claude',
+    platform: 'linux',
+    cmdOverrides: {},
+    agentCommand: 'claude --name --fork-session --continue --fork-session -- --session-id',
+    providerSession: { key: 'session_id', id: 'parent' },
+    fork: true
+  })
+  const parsed = tokenizeStartupCommand(fork!.launchCommand, 'posix')
+  expect(parsed.ok && parsed.tokens).toEqual([
+    'claude',
+    '--name',
+    '--fork-session',
+    '--resume',
+    'parent',
+    '--fork-session',
+    '--',
+    '--session-id'
+  ])
+})
+
+it.each([
   ['darwin', 'posix'],
   ['win32', 'powershell'],
   ['win32', 'cmd']

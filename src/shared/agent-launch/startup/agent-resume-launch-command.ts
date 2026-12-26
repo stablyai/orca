@@ -1,4 +1,5 @@
 import type { ResumableTuiAgent } from '../../agent-session/lifecycle/agent-session-resume'
+import { agentRequiredValueOptions } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
 import {
   quoteStartupArg,
@@ -7,6 +8,9 @@ import {
 } from './tui-agent-startup-shell'
 
 function isClaudeResumeSelector(token: string): boolean {
+  if (token === '--fork-session' || token === '--session-id' || token.startsWith('--session-id=')) {
+    return true
+  }
   if (token === '--resume' || token.startsWith('--resume=')) {
     return true
   }
@@ -83,6 +87,7 @@ export function buildClaudeResumeLaunchCommand(
     }
   }
   const cuts: { start: number; end: number }[] = []
+  const required = agentRequiredValueOptions('claude')
   let terminatorStart: number | null = null
   for (let i = claudeIndex + 1; i < tokens.length; i += 1) {
     const token = tokens[i]
@@ -92,6 +97,9 @@ export function buildClaudeResumeLaunchCommand(
       break
     }
     if (!isClaudeResumeSelector(token)) {
+      if (required.includes(token)) {
+        i += 1
+      }
       continue
     }
     // Absorb preceding whitespace without touching the prior token's possibly escaped final space.
@@ -101,7 +109,11 @@ export function buildClaudeResumeLaunchCommand(
     }
     let end = spans[i].end
     const next = tokens[i + 1]
-    if ((token === '--resume' || token === '-r') && next !== undefined && !next.startsWith('-')) {
+    if (
+      (token === '--resume' || token === '-r' || token === '--session-id') &&
+      next !== undefined &&
+      !next.startsWith('-')
+    ) {
       // A stale session locator rides along with its selector.
       end = spans[i + 1].end
       i += 1
