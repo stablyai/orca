@@ -11,6 +11,8 @@ export type ShellCommandMarksHost = {
   /** False on a host that can never find the agent in front. */
   hostProvesAgent(ptyId: string): boolean
   readForeground(ptyId: string, agent: TuiAgent): Promise<LaunchedAgentForeground>
+  /** A finish mark arrived; whose it is may take a foreground read to settle. */
+  onFinishMark(ptyId: string): void
   /** The shell is back in front; `startedAt` is when the finished command began, if seen. */
   /** When a finish mark arrived, read as it arrives before any foreground read can hold it. */
   markedAt(exitCode: number | null): StopMoment
@@ -57,6 +59,7 @@ export class ShellCommandMarks {
 
   /** An OSC 133;D: in a pane with an agent it counts once the foreground read finds the shell. */
   noteFinished(ptyId: string, exitCode: number | null): void {
+    this.host.onFinishMark(ptyId)
     this.finishes.note(ptyId, { authority: { exitCode, markedAt: this.host.markedAt(exitCode) } })
   }
 

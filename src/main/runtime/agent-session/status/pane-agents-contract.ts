@@ -205,6 +205,5 @@ export const PANE_AGENTS_API = [
   'readAgentStatusOfPanes',
   'readCommandMarkForeground',
   'readLaunchedAgentForeground',
-  'readPaneAgentIdentity',
   'restoreReattachedAgentStatus'
 ] as const

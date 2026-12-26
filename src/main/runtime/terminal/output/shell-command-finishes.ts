@@ -18,6 +18,7 @@ export class ShellCommandFinishes {
       readForeground: (ptyId, agent) => agents.readCommandMarkForeground(ptyId, agent),
       markedAt: (exitCode) => restarts.shellFinishMarkMoment(exitCode),
       onStarted: (ptyId) => restarts.noteShellCommandStarted(ptyId),
+      onFinishMark: (ptyId) => deps.output.terminalSideEffects.noteFinishMark(ptyId),
       onFinished: (ptyId, exitCode, startedAt, markedAt) =>
         this.finish(ptyId, exitCode, startedAt, markedAt)
     })

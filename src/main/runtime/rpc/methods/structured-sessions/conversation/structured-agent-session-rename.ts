@@ -50,7 +50,7 @@ export const STRUCTURED_AGENT_SESSION_RENAME_METHODS = [
                 : {})
             }
           : undefined
-      const result = await host.setUserConversationName(
+      const result = await host.mutations.setUserConversationName(
         sessionId,
         params.name,
         params.legacyAlias ? 'legacy-alias' : 'rename',

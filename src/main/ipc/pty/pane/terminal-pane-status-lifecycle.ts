@@ -106,7 +106,7 @@ export function bindTerminalPaneStatusLifecycle(
         if (!worktreeId) {
           return undefined
         }
-        return runtime?.getWorkspaceSessionForWorktree(worktreeId)
+        return runtime?.parts.sessions.getWorkspaceSessionForWorktree(worktreeId)
           ?.sleepingAgentSessionsByPaneKey?.[paneKey]
       } catch {
         return undefined
