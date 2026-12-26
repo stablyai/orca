@@ -16,6 +16,7 @@ import {
 import { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import type { MobileNativeChatRootPosition } from './mobile-native-chat-scroll-root-handle'
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 export type MobileNativeChatRunScroll = MobileNativeChatRootPosition
 
@@ -107,8 +108,6 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
   return { scopeKey, open, runScroll, roots, store }
 }
 
-const NEVER_SUBSCRIBE = (): (() => void) => () => {}
-
 export function useMobileNativeChatDisclosures(scopeKey: string): MobileNativeChatDisclosureStore {
   // One view serves every tab, so each chat keeps what the reader opened, under the run keys this view gave it.
   const [kept] = useState<KeptDisclosures>(() => new Map())
@@ -136,7 +135,7 @@ export function useMobileNativeChatDisclosure(
     (onChange: () => void) =>
       key !== undefined && store?.subscribeKey
         ? store.subscribeKey(key, onChange)
-        : NEVER_SUBSCRIBE(),
+        : subscribeToNothing(),
     [key, store]
   )
   const read = useCallback(

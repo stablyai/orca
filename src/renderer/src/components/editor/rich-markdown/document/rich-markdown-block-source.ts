@@ -198,10 +198,15 @@ export function reconcileRichMarkdownBlockSource(
     }
     context.baseline = baseline
     const document = getRichMarkdownSerializationDocument(editor)
+    let editAsReopened: ProseMirrorNode | undefined
+    const reopenEdit = (): ProseMirrorNode => (editAsReopened ??= parse(editor, context, edited))
     const current =
       'proves' in proof
         ? readCanonicalBlocks(editor, context, edited, document)
-        : readSourceDocument(editor, context, edited, document)?.blocks
+        : (
+            readSourceDocument(editor, context, edited, document) ??
+            readSourceDocument(editor, context, edited, reopenEdit())
+          )?.blocks
     if (!current) {
       return null
     }
@@ -242,6 +247,11 @@ export function reconcileRichMarkdownBlockSource(
         blocks[index] = { ...blocks[index], separator }
       }
     }
+    // Whitespace that a file cannot hold is lost in the canonical edit, too.
+    const opensLikeEdit = (source: string): boolean => {
+      const reopened = parse(editor, context, source)
+      return reopensAsShown(reopened, document) || reopened.eq(reopenEdit())
+    }
     let rejected: string | undefined
     // Validate the assembled document, including cross-block reference and delimiter interactions.
     const prove = (): string | null => {
@@ -249,9 +259,7 @@ export function reconcileRichMarkdownBlockSource(
         baseline.leading + blocks.map((block) => block.source + block.separator).join('')
       const isProved =
         candidate !== rejected &&
-        ('proves' in proof
-          ? proof.proves(candidate)
-          : reopensAsShown(parse(editor, context, candidate), document))
+        ('proves' in proof ? proof.proves(candidate) : opensLikeEdit(candidate))
       rejected = candidate
       return isProved ? candidate : null
     }

@@ -78,7 +78,7 @@ export class SavedSessionsPart implements SavedSessions {
   }
 
   getWorkspaceSessionForHost(hostId: ExecutionHostId): WorkspaceSessionState | null {
-    return this.deps.host.store?.getWorkspaceSession?.(hostId) ?? null
+    return this.deps.host.store?.getWorkspaceSession(hostId) ?? null
   }
 
   setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void {

@@ -7,8 +7,7 @@ import { useOptionalHostProtocolGates } from '../../components/host-connection/h
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { mobileStructuredSessionStatusFeed } from '../../session/native-chat/agent-session/mobile-structured-session-status-feed'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-
-const noSubscription = (): (() => void) => () => {}
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 /** What a waiting chat's session asks, as its host's status feed says, and whether it waits at all. */
 export type PhoneChatPrompt = Pick<
@@ -51,7 +50,7 @@ export function useChatPrompts(
     [chats]
   )
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const read = useCallback(() => {

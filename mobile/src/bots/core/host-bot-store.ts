@@ -10,6 +10,7 @@ import type { PhoneBot } from './host-bots-operations'
 import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
 import type { HostBotsEntry, PendingHostBotRead } from './host-bot-store-types'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 export type { PendingHostBotRead } from './host-bot-store-types'
 
@@ -45,7 +46,6 @@ export function subscribeHostBots(l: (changedKey?: string) => void, key?: string
   return once(() => (botsListeners.delete(l), void (key && bumpKey(key, -1))))
 }
 
-const subscribeToNothing = () => () => {}
 const keyWatchers = new Map<string, number>()
 const pendingEvict = new Set<string>()
 let allWatchers = 0
