@@ -57,12 +57,15 @@ export function chatForkRecapOf(
   controller: ChatForkSheetController,
   agent: TuiAgent
 ): (scope: ChatForkRecapScope, throughItemId: string) => string | null {
-  return (scope, throughItemId) =>
-    buildChatForkRecap({
-      messages: controller.nativeChat.nativeChatController.nativeChatSession.messages,
+  return (scope, throughItemId) => {
+    const session = controller.nativeChat.nativeChatController.nativeChatSession
+    return buildChatForkRecap({
+      messages: session.messages,
+      earlierUnloaded: session.hasMore || session.olderPages === 'unavailable',
       throughItemId,
       scope,
       sourceAgent: agent,
       sourceTitle: controller.selection.activeSessionTab?.title || undefined
     })
+  }
 }

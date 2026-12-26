@@ -58,18 +58,27 @@ export function buildChatForkRecap(input: {
   sourceAgent: TuiAgent
   sourceTitle?: string
   sourceWorkingDirectory?: string | null
+  /** The chat has older messages than `messages` holds. */
+  earlierUnloaded?: boolean
 }): string | null {
   const messages = chatForkRecapMessages(input.messages, input.throughItemId, input.scope)
   if (!messages) {
     return null
   }
+  // Partial when the recap starts at the first loaded row, unless that row is the compaction it starts from.
+  const first = messages[0]
+  const startsAtBoundary =
+    input.scope === 'current' && first !== undefined && isNativeChatCompactionBoundary(first)
+  const omitsEarlier =
+    input.earlierUnloaded === true && first === input.messages[0] && !startsAtBoundary
   return buildAgentSessionContinuationPrompt(
     {
       sourceKind: 'chat',
       sourceAgent: input.sourceAgent,
       sourceTitle: input.sourceTitle,
       sourceWorkingDirectory: input.sourceWorkingDirectory ?? null,
-      capturedText: buildAgentSessionHandoffContext(messages)
+      capturedText: buildAgentSessionHandoffContext(messages),
+      ...(omitsEarlier ? { transcriptTruncated: true } : {})
     },
     'focused'
   )

@@ -26,7 +26,8 @@ export function nativeChatForkRecapPrompt(
     scope,
     sourceAgent: source.agent,
     sourceTitle: source.label,
-    sourceWorkingDirectory: sourceWorktree?.path ?? null
+    sourceWorkingDirectory: sourceWorktree?.path ?? null,
+    earlierUnloaded: source.earlierUnloaded
   })
   if (recap === null) {
     toast.error(

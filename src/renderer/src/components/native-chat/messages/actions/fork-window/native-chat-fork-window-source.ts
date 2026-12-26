@@ -23,6 +23,8 @@ export type NativeChatForkWindowSource = {
   /** The exact copy can open in another workspace on this host. */
   destinationOffered: boolean
   messages: () => readonly NativeChatMessage[]
+  /** Older messages than `messages()` holds exist, so a recap says it leaves them out. */
+  earlierUnloaded?: boolean
   /** The transcript entry an exact copy is cut through (a terminal chat's whole turn). */
   cutThrough: (throughItemId: string) => string
   request: NativeChatForkRowAction['request']
