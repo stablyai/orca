@@ -1,7 +1,7 @@
 import {
   asBrowserFindTarget,
   type BrowserFindSource
-} from '../../../shared/browser/guest-lifecycle/browser-find-source'
+} from '#shared/browser/guest-lifecycle/browser-find-source'
 
 type BrowserFindCallback = () => void
 
