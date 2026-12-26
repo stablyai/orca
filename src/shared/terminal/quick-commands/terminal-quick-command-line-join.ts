@@ -1,8 +1,8 @@
 // Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
 const QUOTED_TEXT_OR_COMMENT_LINE_RE =
   /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
-// A `#` that starts a word: not `$#`, `16#ff` or an escaped space; `#>` closes a PowerShell comment.
-const HASH_COMMENT_START_RE = /(?<=^|(?<!\\)(?:\\\\)*[\s;&|])#(?!>)/y
+// After a command, `#` needs a blank: `#word` is an argument in default zsh, and `|#` can be part of a pattern.
+const HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!\\)(?:\\\\)*[ \t;&]#)(?=[ \t#]|$))/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
@@ -35,6 +35,7 @@ const QUOTES = new Set<string | undefined>(['"', "'", "$'"])
 function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
+  let recordedStarts = commentStarts
   return lines.map((line, lineIndex) => {
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
@@ -51,6 +52,10 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
       if (inside === "'" || inside === "$'") {
         if (char === "'") {
           open.pop()
+          // Fish reads `\'` here as an escaped quote, so what follows may still be text.
+          if (inside === "'" && line[index - 1] === '\\') {
+            recordedStarts = undefined
+          }
         } else if (char === '\\' && inside === "$'") {
           index += 1
         }
@@ -73,9 +78,9 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
         if (char === '}') {
           open.pop()
         }
-      } else if (commentStarts && startsHashComment(line, index) && !open.includes('`')) {
+      } else if (recordedStarts && startsHashComment(line, index) && !open.includes('`')) {
         // A comment inside backticks ends at the closing one, so it is left in place.
-        commentStarts[lineIndex] = index
+        recordedStarts[lineIndex] = index
         break
       } else if (caseWords.get(index) === 'case' && inside !== 'array') {
         open.push('case')

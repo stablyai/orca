@@ -55,9 +55,23 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
       'echo $# ${#x} $((16#ff)) a#b \\ #c',
       "echo 'a # b' \"$(echo \"c # d\")\" $'e\\' # f'",
       'x=`date # now`',
+      "[[ '#tag' =~ (^|#)tag$ ]]",
+      'echo view #123',
       'ls # list'
     ],
-    "echo $# ${#x} $((16#ff)) a#b \\ #c; echo 'a # b' \"$(echo \"c # d\")\" $'e\\' # f'; x=`date # now`; ls"
+    "echo $# ${#x} $((16#ff)) a#b \\ #c; echo 'a # b' \"$(echo \"c # d\")\" $'e\\' # f'; x=`date # now`; [[ '#tag' =~ (^|#)tag$ ]]; echo view #123; ls"
+  ],
+  [
+    'quote in a whole-line comment',
+    'linux',
+    ["#don't skip", "echo 'a # b'", 'ls'],
+    "echo 'a # b'; ls"
+  ],
+  [
+    'fish escaped quote before a hash',
+    'linux',
+    ["echo 'it\\'s # literal'", 'echo done'],
+    "echo 'it\\'s # literal'; echo done"
   ],
   [
     'escaped space before a trailing comment',
