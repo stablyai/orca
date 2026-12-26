@@ -1,6 +1,7 @@
 // What an app's MCP address needs before a bot can use it: nothing, Orca's own sign-in, a sign-in
 // Orca can't make yet, or no answer worth deciding on. MCP authorization (2025-06-18) over RFC 9728
 // protected-resource metadata and RFC 8414 / OIDC authorization-server metadata.
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type {
   AuthorizationServerMetadata,
   OAuthProtectedResourceMetadata
@@ -49,6 +50,8 @@ export type BotToolDiscoveryOptions = {
 
 const PROBE_DEADLINE_MS = 15_000
 const END_SESSION_DEADLINE_MS = 5_000
+/** The session last ended at each address. */
+const endedSessions = new BoundedMap<string, string>({ maxEntries: 256 })
 /** Busy or failing: says nothing about whether the app wants a sign-in. */
 const transient = (status: number): boolean => status >= 500 || status === 408 || status === 429
 
@@ -117,7 +120,9 @@ async function probe(url: string, options: BotToolDiscoveryOptions) {
   const mcp = ok ? await answersInitialize(response).catch(() => false) : false
   await response.body?.cancel().catch(() => undefined)
   const sessionId = response.headers.get('mcp-session-id')
-  if (ok && sessionId) {
+  // An id seen before may be one the server gives everyone: a DELETE could end an agent's session.
+  if (ok && sessionId && endedSessions.get(url) !== sessionId) {
+    endedSessions.set(url, sessionId)
     // Nothing waits on it, and no failure to send it may change the answer.
     void endSession(send, url, sessionId).catch(() => undefined)
   }

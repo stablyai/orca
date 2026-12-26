@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -419,7 +420,7 @@ describe('the session an address check opens', () => {
         open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
         return new Response(null, { status: 204 })
       }
-      const session = `session-${open.size + 1}`
+      const session = randomUUID()
       open.add(session)
       return Response.json(
         { jsonrpc: '2.0', id: 1, result },
@@ -430,6 +431,30 @@ describe('the session an address check opens', () => {
       expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind })
     }
     await vi.waitFor(() => expect([...open]).toEqual([]))
+  })
+
+  it('is left alone when the server gives every client the same id', async () => {
+    const open = new Set<string>()
+    const fetch = async (url: string | URL, init?: RequestInit) => {
+      if (new URL(url).pathname !== '/mcp') {
+        return new Response('{}', { status: 404 })
+      }
+      if (init?.method === 'DELETE') {
+        open.delete(new Headers(init.headers).get('mcp-session-id') ?? '')
+        return new Response(null, { status: 204 })
+      }
+      open.add('shared')
+      return Response.json(
+        { jsonrpc: '2.0', id: 1, result: answers[0][1] },
+        { headers: { 'mcp-session-id': 'shared' } }
+      )
+    }
+    await discoverBotToolAuth(app.url, { fetch })
+    await vi.waitFor(() => expect([...open]).toEqual([]))
+    // A bot now uses the server; adding the same address to another bot checks it again.
+    open.add('shared')
+    await discoverBotToolAuth(app.url, { fetch })
+    expect([...open]).toEqual(['shared'])
   })
 
   it('does not change the answer when ending it fails at once', async () => {
