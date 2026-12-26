@@ -17,6 +17,7 @@ import { deliverAndSettleWorkerStartReadiness } from './worker-start-readiness-s
 import { createWorkerLaunchReceipt } from '../launch/worker-launch-preferences'
 import { settleRestartCutStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { observeUnconfirmedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-worker-start'
+import { handOverWhenReady } from './placed-worker-readiness'
 import { awaitWorkerAgentInBackground } from './worker-start-background-readiness'
 import { cancelWorkerStartWait } from './worker-start-waits'
 import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
@@ -55,7 +56,8 @@ async function followUp(
   reusesTerminal = true,
   agent: TuiAgent = 'omp',
   hookState?: AgentStatusIpcPayload['state'],
-  ownedByFinishedWorker = false
+  ownedByFinishedWorker = false,
+  withinStartCall = false
 ) {
   const hookRows: AgentStatusIpcPayload[] = []
   const db = createDatabase('orca-person-hold-')
@@ -176,20 +178,38 @@ async function followUp(
       onStage: () => {}
     })
   })
-  const fail = vi.fn(async (_error: unknown, _stage: string) => {})
-  awaitWorkerAgentInBackground({
+  const fail = vi.fn(async (_error: unknown, _stage?: string) => {})
+  const start = {
     runtime,
-    db,
-    dispatchId: dispatch.id,
-    terminalHandle: TERMINAL_HANDLE,
     readiness: { agent, reusesTerminal },
     reusedProcess,
-    setup: SETUP,
     launchedAt: Date.now(),
     handOver,
     bindTerminal,
     fail
-  })
+  }
+  const place = { db, dispatchId: dispatch.id, terminalHandle: TERMINAL_HANDLE, setup: SETUP }
+  if (withinStartCall) {
+    void handOverWhenReady({
+      ...start,
+      structuredSession: null,
+      workerChat: false,
+      inStartupTerminal: false,
+      setupStage: { ...place, worktreeId: WORKTREE_ID, effects: [] },
+      timeoutMs: 60_000,
+      readinessDeadline: Date.now() + 60_000,
+      receipt: {
+        runId: run.id,
+        taskId: task.id,
+        launch: createWorkerLaunchReceipt({ agent }),
+        mode: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: '' }
+      },
+      onSetupFailed: () => {},
+      onHandedOver: () => {}
+    }).catch((error: unknown) => fail(error, 'dispatch_input'))
+  } else {
+    awaitWorkerAgentInBackground({ ...start, ...place })
+  }
   return {
     runtime,
     reusedProcess,
@@ -401,6 +421,30 @@ it('hands a refused brief over once the draft is cleared, and takes the terminal
   ).toHaveLength(1)
   expect(worker.custody(worker.dispatchId)?.ownership_state).toBe('owned')
   expect(worker.custody(worker.earlierId)).toBeUndefined()
+})
+
+it('waits on when a draft refuses the brief within the start call, keeping the terminal open', async () => {
+  const worker = await followUp(
+    composer('half a thought') + report('idle'),
+    true,
+    'omp',
+    undefined,
+    true,
+    true
+  )
+  const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
+  await vi.advanceTimersByTimeAsync(3 * DEADLINE_MS)
+  expect(worker.handOver).toHaveBeenCalledTimes(1)
+  expect(worker.write).not.toHaveBeenCalled()
+  expect(worker.state()).toBe('starting')
+  expect(closeTerminal).not.toHaveBeenCalled()
+  await worker.paint(WORKING)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(worker.fail).not.toHaveBeenCalled()
+  expect(
+    worker.write.mock.calls.filter(([, data]) => String(data).includes('next work'))
+  ).toHaveLength(1)
+  expect(worker.custody(worker.dispatchId)?.ownership_state).toBe('owned')
 })
 
 /** A draft left in a finished worker's terminal before its follow-up could try a hand-over. */

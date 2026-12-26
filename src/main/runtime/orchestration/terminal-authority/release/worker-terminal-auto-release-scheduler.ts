@@ -1,5 +1,6 @@
 import type { WorkerTerminalReleaseRuntime } from './worker-terminal-release-runtime'
 import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
+import { isEquivalentPaneKey } from '../../db/pane-key-match'
 import { reconcileRequestedWorkerTerminalReleases } from './worker-terminal-release-reconciliation'
 import { releaseFederatedWorkerAtHomeDeadline } from '../../legacy-remote-home/federated-worker-home-auto-release'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -105,7 +106,7 @@ export class WorkerTerminalAutoReleaseScheduler {
     }
   }
 
-  /** A start that ended without taking the terminal leaves its earlier worker a full countdown. */
+  /** A start that ended without taking the terminal restarts its earlier worker's close, if that came due meanwhile. */
   dispatchChanged(dispatchId: string | null): void {
     if (!dispatchId || !this.startHolds.has(dispatchId)) {
       return
@@ -130,7 +131,7 @@ export class WorkerTerminalAutoReleaseScheduler {
 
   private isHeldForStart(resource: WorkerTerminalResourceRow): boolean {
     for (const hold of this.startHolds.values()) {
-      if (hold.paneKey === resource.pane_key) {
+      if (resource.pane_key !== null && isEquivalentPaneKey(hold.paneKey, resource.pane_key)) {
         hold.deferred = resource
         return true
       }

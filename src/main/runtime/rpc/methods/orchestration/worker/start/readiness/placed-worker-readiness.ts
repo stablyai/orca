@@ -72,7 +72,14 @@ export async function handOverWhenReady(
   if (!pending) {
     setupEnd?.dispose()
     setupWatch?.dispose()
-    return args.handOver()
+    try {
+      return await args.handOver()
+    } catch (error) {
+      if (!isRefusedOverDraft(args.reusedProcess, error)) {
+        throw error
+      }
+      pending = { blockedReason: 'agent-unexpected-composer-text' }
+    }
   }
   return continueWorkerStartInBackground({
     ...args.receipt,
