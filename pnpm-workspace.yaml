@@ -11,6 +11,11 @@ packages:
   - src/packages/xterm/addons/*
 
 minimumReleaseAge: 4320
+# @a2ui packages published 2026-12-24 fall inside the window; they age out 2026-12-27.
+minimumReleaseAgeExclude:
+  - '@a2ui/markdown-it'
+  - '@a2ui/react'
+  - '@a2ui/web_core'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits
