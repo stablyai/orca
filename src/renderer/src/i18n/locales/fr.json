@@ -15535,8 +15535,8 @@
           "updateServerDefaults": "Mettez à jour ce serveur pour configurer les visibilités par défaut."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Arrêter le nettoyage ?",
-          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez relancer le nettoyage plus tard.",
+          "title": "Arrêter le nettoyage de {{name}} ?",
+          "description": "La VM peut continuer à tourner et générer des frais. Vous pourrez réessayer plus tard.",
           "cancel": "Continuer le nettoyage",
           "stopping": "Arrêt…",
           "confirm": "Arrêter le nettoyage"
@@ -16050,7 +16050,11 @@
           "title": "Restaurer les hôtes supprimés ?",
           "description": "Rétablissez les hôtes ~/.ssh/config supprimés dans les paramètres et tous les sélecteurs d’hôtes.",
           "none": "Aucun hôte de ~/.ssh/config supprimé.",
-          "confirm": "Restaurer"
+          "confirm": "Restaurer",
+          "showHosts": "Afficher les hôtes",
+          "titleCount_one": "Restaurer {{count}} hôte supprimé ?",
+          "titleCount_many": "Restaurer {{count}} hôtes supprimés ?",
+          "titleCount_other": "Restaurer {{count}} hôtes supprimés ?"
         },
         "SshTargetList": {
           "addedInOrca": "Ajoutés dans Orca",
