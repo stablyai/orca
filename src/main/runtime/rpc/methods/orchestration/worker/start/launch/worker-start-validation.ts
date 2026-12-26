@@ -1,3 +1,4 @@
+import { assertCodexLaunchTier } from '../../../../../../../agent-launch/codex-launch-service-tier'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   isTuiAgentEnabled,
@@ -19,6 +20,7 @@ import type { FederationAttachStartInput } from '../../../../../../../../shared/
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   createWorkerLaunchReceipt,
+  formatDroppedInheritedLaunchWarning,
   resolveWorkerLaunchPreferences
 } from './worker-launch-preferences'
 import type { WorkerStartInput } from '../worker-start-input'
@@ -166,6 +168,8 @@ export async function prepareLocalWorkerStart(args: {
     model: params.model,
     effort: params.effort,
     listedEfforts: args.listedEfforts,
+    serviceTier: params.serviceTier,
+    worktree: createsWorktree ? undefined : params.worktree,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
@@ -206,6 +210,8 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    serviceTier: params.serviceTier,
+    worktree: createsWorktree ? undefined : params.worktree,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })
@@ -221,6 +227,8 @@ async function resolveWorkerStartAgent(args: {
   model?: string
   effort?: string
   listedEfforts?: readonly string[]
+  serviceTier?: string
+  worktree?: string
   inheritedLaunchPreferences?: boolean
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
@@ -254,16 +262,33 @@ async function resolveWorkerStartAgent(args: {
   }
   if (agent) {
     args.runtime.validateOrchestrationAgentLauncher(agent)
-    const launch = resolveWorkerLaunchPreferences({
-      agent,
-      openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
-      createsWorktree: args.createsWorktree,
-      ...(args.surface ? { surface: args.surface } : {}),
-      model: args.model,
-      effort: args.effort,
-      listedEfforts: args.listedEfforts,
-      inheritedLaunchPreferences: args.inheritedLaunchPreferences
-    })
+    const launch = resolveWorkerLaunchPreferences({ ...args, agent })
+    if (launch.preferences?.serviceTier && launch.preferences.model) {
+      try {
+        await assertCodexLaunchTier(
+          args.runtime,
+          launch.preferences.model,
+          launch.preferences.serviceTier,
+          args.worktree
+        )
+      } catch (error) {
+        if (
+          !args.inheritedLaunchPreferences ||
+          !(error instanceof OrchestrationError) ||
+          error.code !== 'invalid_argument'
+        ) {
+          throw error
+        }
+        return {
+          agent,
+          launch: {
+            preferences: undefined,
+            receipt: createWorkerLaunchReceipt({ agent }),
+            warning: formatDroppedInheritedLaunchWarning(launch.preferences, error.message)
+          }
+        }
+      }
+    }
     // The command builder needs the listing that admitted this effort, or it drops the flag.
     const preferences =
       launch.preferences?.effort && args.listedEfforts

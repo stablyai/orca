@@ -10,8 +10,8 @@ afterEach(() => {
   db.close()
 })
 
-type LaunchPreferences = { model: string | null; effort: string | null }
-type RetryFlags = { agent?: string; model?: string; effort?: string }
+type LaunchPreferences = { model: string | null; effort: string | null; serviceTier?: string }
+type RetryFlags = { agent?: string; model?: string; effort?: string; serviceTier?: string }
 
 const NOTHING_REQUESTED: LaunchPreferences = { model: null, effort: null }
 const OPUS_MAX: LaunchPreferences = { model: 'opus', effort: 'max' }
@@ -19,7 +19,8 @@ const OPUS_MAX: LaunchPreferences = { model: 'opus', effort: 'max' }
 function startChatWorker(
   requested: LaunchPreferences,
   effective: LaunchPreferences,
-  followUpOf?: string
+  followUpOf?: string,
+  agent = 'claude'
 ) {
   const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'Continue the work' })
   return db.workerStarts.createStartingWorkerDispatch({
@@ -28,10 +29,10 @@ function startChatWorker(
     taskId: task.id,
     followUpOf,
     startOptions: {
-      agent: 'claude',
+      agent,
       launch: {
-        requested: { agent: 'claude', ...requested },
-        effective: { agent: 'claude', ...effective }
+        requested: { agent, ...requested },
+        effective: { agent, ...effective }
       }
     }
   }).dispatch
@@ -50,6 +51,25 @@ function retryDefaults(prior: { id: string; task_id: string }, flags: RetryFlags
 }
 
 describe('withRetryWorkerLaunchDefaults', () => {
+  it('keeps the requested Codex tier with its model and effort across retries', async () => {
+    const requested = { model: 'gpt-5.2-codex', effort: 'high', serviceTier: 'priority' }
+    const prior = startChatWorker(
+      requested,
+      { model: 'fallback', effort: 'medium', serviceTier: 'default' },
+      undefined,
+      'codex'
+    )
+    for (const flags of [{}, { agent: 'codex' }]) {
+      expect(await retryDefaults(prior, flags)).toMatchObject({
+        agent: 'codex',
+        model: 'gpt-5.2-codex',
+        effort: 'high',
+        serviceTier: 'priority'
+      })
+    }
+    expect((await retryDefaults(prior, { model: 'other' })).serviceTier).toBeUndefined()
+  })
+
   it('inherits the effective model and effort of a follow-up that requested neither', async () => {
     expect(await retryDefaults(startFollowUp(NOTHING_REQUESTED))).toMatchObject({
       agent: 'claude',

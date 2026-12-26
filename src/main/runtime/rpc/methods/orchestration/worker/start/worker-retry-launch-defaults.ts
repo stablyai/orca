@@ -1,4 +1,4 @@
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
@@ -8,7 +8,7 @@ import { remoteServerName } from '../../../../../orchestration/federation/remote
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   parseRetriedWorkerLaunchOptions,
-  type RecordedWorkerLaunchOptions
+  matchesRetriedAgent
 } from './launch/recorded-worker-launch-options'
 import {
   createPendingWorkerLaunchReceipt,
@@ -28,9 +28,9 @@ type RetryLaunchRuntime = Partial<
 >
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
-  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
+  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support service tier|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
-/** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
+/** Rehydrates the workspace, agent and launch preferences from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<
   T extends {
     on?: string
@@ -40,6 +40,7 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    serviceTier?: string
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
   }
@@ -103,9 +104,10 @@ export async function withRetryWorkerLaunchDefaults<
   }
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
-  const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
-  const { model, effort } = prior
-  const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
+  const callerSpecifiedPreferences =
+    params.model !== undefined || params.effort !== undefined || params.serviceTier !== undefined
+  const inheritPreferences =
+    !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
   }
@@ -113,7 +115,14 @@ export async function withRetryWorkerLaunchDefaults<
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences ? { model, effort, inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences
+      ? {
+          model: prior.model,
+          effort: prior.effort,
+          serviceTier: prior.serviceTier,
+          inheritedLaunchPreferences: true
+        }
+      : {})
   }
 }
 
@@ -122,20 +131,28 @@ export async function prepareRemoteOwnedRetryLaunch<
     agent?: string
     model?: string
     effort?: string
+    serviceTier?: string
     worktree?: string
     inheritedLaunchPreferences?: boolean
   }
 >(
   params: T,
   serverName: string,
-  supportsLaunchPreferences: () => Promise<boolean>
+  supportsLaunchPreferences: (capability: string) => Promise<boolean>
 ): Promise<{ params: T; warning?: string }> {
-  if (!params.model && !params.effort) {
+  if (!params.model && !params.effort && !params.serviceTier) {
     return { params }
   }
-  const capabilities = (await supportsLaunchPreferences())
-    ? [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY]
-    : []
+  const capabilities: string[] = []
+  if (await supportsLaunchPreferences(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)) {
+    capabilities.push(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
+    if (
+      params.serviceTier &&
+      (await supportsLaunchPreferences(AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY))
+    ) {
+      capabilities.push(AGENT_LAUNCH_SERVICE_TIER_RUNTIME_CAPABILITY)
+    }
+  }
   const createsWorktree = params.worktree === 'new-top-level' || params.worktree === 'new-child'
   try {
     const plan = resolveFederatedWorkerLaunchPreferences({
@@ -145,7 +162,7 @@ export async function prepareRemoteOwnedRetryLaunch<
       serverName
     })
     return {
-      params: { ...params, model: plan.model, effort: plan.effort },
+      params: { ...params, model: plan.model, effort: plan.effort, serviceTier: plan.serviceTier },
       ...(plan.warning ? { warning: plan.warning } : {})
     }
   } catch (error) {
@@ -154,6 +171,12 @@ export async function prepareRemoteOwnedRetryLaunch<
     }
     throw error
   }
+}
+
+type RemoteLaunchOverrides = {
+  model: string | undefined
+  effort: string | undefined
+  serviceTier?: string
 }
 
 export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
@@ -166,13 +189,14 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   }
   model?: string
   effort?: string
+  serviceTier?: string
   requestedLaunch?: OrchestrationWorkerLaunchReceipt
   warning?: string
   onFallback?: (dropped: {
     warning: string
     requestedLaunch: OrchestrationWorkerLaunchReceipt
   }) => void
-  send: (overrides: { model: string | undefined; effort: string | undefined }) => Promise<T>
+  send: (overrides: RemoteLaunchOverrides) => Promise<T>
 }): Promise<{
   result: T
   requestedLaunch: OrchestrationWorkerLaunchReceipt
@@ -180,7 +204,7 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   droppedWarning?: string
 }> {
   const fallbackReceipt = args.requestedLaunch ?? createPendingWorkerLaunchReceipt({ agent: null })
-  const send = async (overrides: { model: string | undefined; effort: string | undefined }) => {
+  const send = async (overrides: RemoteLaunchOverrides) => {
     try {
       return await args.send(overrides)
     } catch (error) {
@@ -191,7 +215,11 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   }
   try {
     return {
-      result: await send({ model: args.model, effort: args.effort }),
+      result: await send({
+        model: args.model,
+        effort: args.effort,
+        ...(args.serviceTier ? { serviceTier: args.serviceTier } : {})
+      }),
       requestedLaunch: fallbackReceipt,
       warning: args.warning
     }
@@ -239,31 +267,6 @@ function isRemoteLaunchRefusal(error: unknown): error is OrchestrationError {
   )
 }
 
-function matchesRetriedAgent(
-  runtime: RetryLaunchRuntime,
-  remoteServer: boolean,
-  effectiveAgent: string | undefined,
-  prior: RecordedWorkerLaunchOptions
-): boolean {
-  if (!effectiveAgent || !prior.agent) {
-    return false
-  }
-  if (
-    effectiveAgent === prior.agent ||
-    (prior.requestedAgent !== undefined && effectiveAgent === prior.requestedAgent)
-  ) {
-    return true
-  }
-  if (remoteServer) {
-    return false
-  }
-  const resolvedEffective = resolveLauncher(runtime, effectiveAgent)
-  const resolvedPrior =
-    resolveLauncher(runtime, prior.agent) ??
-    (prior.requestedAgent ? resolveLauncher(runtime, prior.requestedAgent) : undefined)
-  return resolvedEffective !== undefined && resolvedEffective === resolvedPrior
-}
-
 async function inheritRemoteRetryWorktree(
   runtime: RetryLaunchRuntime,
   retryOf: string,
@@ -298,15 +301,4 @@ function hasServerResolver(
   runtime: RetryLaunchRuntime
 ): runtime is Pick<OrcaRuntimeService, 'resolveOrchestrationWorkerServer'> {
   return typeof runtime.resolveOrchestrationWorkerServer === 'function'
-}
-
-function resolveLauncher(runtime: RetryLaunchRuntime, selector: string): string | undefined {
-  if (isTuiAgent(selector)) {
-    return selector
-  }
-  try {
-    return runtime.resolveOrchestrationAgentLauncher?.(selector)
-  } catch {
-    return undefined
-  }
 }

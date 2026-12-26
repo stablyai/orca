@@ -91,6 +91,7 @@ export type AgentSessionClaimedSpawnResult = {
 export type AgentLaunchPreferences = {
   model?: string
   effort?: string
+  serviceTier?: string
   mode?: string
   /** Host-only: efforts the launching host's own listing offers this model; never read from a client. */
   listedEfforts?: readonly string[]
