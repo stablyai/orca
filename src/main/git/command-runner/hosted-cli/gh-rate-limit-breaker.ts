@@ -136,6 +136,27 @@ const GH_GRAPHQL_SUBCOMMANDS = new Map<string, ReadonlySet<string>>([
   ['repo', new Set(['view'])]
 ])
 
+/** Strip origin and GHES `/api/v3` or `/api/graphql` prefixes from a `gh api` endpoint. */
+export function normalizeGhApiEndpointPath(endpoint: string): string {
+  let path = endpoint
+  if (/^https?:\/\//i.test(path)) {
+    try {
+      const parsed = new URL(path)
+      path = `${parsed.pathname}${parsed.search}`
+    } catch {
+      // Keep raw endpoint when it is not a valid URL.
+    }
+  }
+  path = path.replace(/^\/+/, '')
+  if (/^api\/v3(?:\/|\?|$)/i.test(path)) {
+    return path.slice('api/v3'.length).replace(/^\/+/, '')
+  }
+  if (/^api\/graphql(?:\/|\?|$)/i.test(path)) {
+    return path.slice('api/'.length)
+  }
+  return path
+}
+
 export function classifyGhRateLimitBucket(args: readonly string[]): GhRateLimitBucket {
   const command = args[0]
   if (command === 'search') {
@@ -148,7 +169,7 @@ export function classifyGhRateLimitBucket(args: readonly string[]): GhRateLimitB
   if (!endpoint) {
     return 'core'
   }
-  const path = endpoint.replace(/^\//, '')
+  const path = normalizeGhApiEndpointPath(endpoint)
   if (path.startsWith('search/')) {
     return 'search'
   }
@@ -164,7 +185,7 @@ export function ghRateLimitRoute(args: readonly string[]): string {
   if (!endpoint) {
     return args.slice(0, 2).join(' ')
   }
-  const segments = endpoint.replace(/^\//, '').split('?')[0].split('/')
+  const segments = normalizeGhApiEndpointPath(endpoint).split('?')[0].split('/')
   const [kind, item, sub] = segments[0] === 'repos' ? segments.slice(3) : segments
   if (!kind || kind === 'contents') {
     return kind ?? 'repos'
@@ -181,7 +202,11 @@ export function isGhRateLimitProbe(args: readonly string[]): boolean {
     return false
   }
   const endpoint = findGhApiEndpoint(args)
-  return endpoint === 'rate_limit' || endpoint === '/rate_limit'
+  if (!endpoint) {
+    return false
+  }
+  const path = normalizeGhApiEndpointPath(endpoint)
+  return path === 'rate_limit' || path.startsWith('rate_limit?')
 }
 
 /** `gh auth token …` is a local keyring read that never reaches the API, so a tripped breaker must not gate it. */

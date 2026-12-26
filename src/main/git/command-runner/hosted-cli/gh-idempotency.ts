@@ -1,6 +1,7 @@
 import {
   findGhApiEndpoint,
   GH_API_VALUE_FLAGS,
+  normalizeGhApiEndpointPath,
   parseGhApiShortValueFlag
 } from './gh-rate-limit-breaker'
 
@@ -52,7 +53,8 @@ export function argsLookIdempotent(args: string[]): boolean {
   let hasInputBody = false
   let hasGraphQlQuery = false
   const apiEndpoint = args[0] === 'api' ? findGhApiEndpoint(args) : null
-  const isGraphQlApi = apiEndpoint?.replace(/^\//, '') === 'graphql'
+  const isGraphQlApi =
+    apiEndpoint !== null && normalizeGhApiEndpointPath(apiEndpoint).split('?')[0] === 'graphql'
 
   const inspectFieldValue = (value: string, typed: boolean): boolean => {
     if (!value.startsWith('query=')) {

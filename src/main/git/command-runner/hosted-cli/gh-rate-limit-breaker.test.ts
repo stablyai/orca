@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   _resetGhRateLimitBreaker,
+  classifyGhRateLimitBucket,
   getGhRateLimitBlockedUntilMs,
+  ghRateLimitRoute,
   ghRateLimitScopeKey,
+  isGhRateLimitProbe,
   parseGhRateLimitScopeKey,
   recordGhPrimaryRateLimit
 } from './gh-rate-limit-breaker'
+import { argsLookIdempotent } from './gh-idempotency'
 
 afterEach(() => {
   _resetGhRateLimitBreaker()
@@ -49,5 +53,42 @@ describe('gh-rate-limit-breaker account scope codec and isolation', () => {
     expect(getGhRateLimitBlockedUntilMs('core', now, aliceScope)).toBe(blockedUntil)
     expect(getGhRateLimitBlockedUntilMs('core', now, bobScope)).toBeNull()
     expect(getGhRateLimitBlockedUntilMs('core', now, ambientScope)).toBeNull()
+  })
+
+  it('classifies full GitHub and GHES API URLs for buckets, probes, routes, and GraphQL idempotency', () => {
+    expect(classifyGhRateLimitBucket(['api', 'https://api.github.com/graphql'])).toBe('graphql')
+    expect(classifyGhRateLimitBucket(['api', 'https://ghe.example.com/api/graphql'])).toBe(
+      'graphql'
+    )
+    expect(
+      classifyGhRateLimitBucket(['api', 'https://ghe.example.com/api/v3/search/issues?q=bug'])
+    ).toBe('search')
+
+    expect(isGhRateLimitProbe(['api', 'https://api.github.com/rate_limit'])).toBe(true)
+    expect(isGhRateLimitProbe(['api', 'https://ghe.example.com/api/v3/rate_limit'])).toBe(true)
+
+    expect(
+      ghRateLimitRoute(['api', 'https://api.github.com/repos/org/repo/pulls/42/comments'])
+    ).toBe('pulls/*/comments')
+    expect(
+      ghRateLimitRoute(['api', 'https://ghe.example.com/api/v3/repos/org/repo/actions/runs/9'])
+    ).toBe('actions/runs')
+
+    expect(
+      argsLookIdempotent([
+        'api',
+        'https://ghe.example.com/api/graphql',
+        '-f',
+        'query=query { viewer { login } }'
+      ])
+    ).toBe(true)
+    expect(
+      argsLookIdempotent([
+        'api',
+        'https://ghe.example.com/api/graphql',
+        '-f',
+        'query=mutation { closeIssue(input: {}) { clientMutationId } }'
+      ])
+    ).toBe(false)
   })
 })
