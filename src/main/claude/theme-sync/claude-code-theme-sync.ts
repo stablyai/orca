@@ -37,10 +37,11 @@ function themeFilePath(configDir: string): string {
 /** Atomic so Claude Code's theme watcher never reads a half-written file. */
 export async function replaceFile(path: string, content: string): Promise<void> {
   // Why not .json: Claude Code only loads .json files, so it never sees the temp file as a theme.
-  const tmp = join(dirname(path), `.orca-${randomUUID()}.tmp`)
+  const target = await realpath(path).catch(() => path)
+  const tmp = join(dirname(target), `.orca-${randomUUID()}.tmp`)
   try {
     await writeFile(tmp, content, 'utf-8')
-    await rename(tmp, path)
+    await rename(tmp, target)
   } finally {
     await rm(tmp, { force: true })
   }
