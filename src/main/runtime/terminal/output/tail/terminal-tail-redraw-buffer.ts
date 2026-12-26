@@ -13,14 +13,14 @@ import {
   writeRetainedRow,
   type RetainedTerminalRow
 } from './terminal-tail-redraw-row'
+import {
+  rowsBelowCharacters,
+  takeRowsBelow,
+  wrapsAt,
+  type RetainedTailRowsBelow
+} from './terminal-tail-rows-below'
 
-export function appendNormalizedToMultilineTailBufferUnwindowed(
-  previousLines: string[],
-  boundedPreviousPartialLine: string,
-  normalizedChunk: string,
-  previousPartialWasCapped: boolean,
-  previousRedrawCursor: RetainedTailRedrawCursor | null
-): {
+type RedrawnRetainedTail = {
   lines: string[]
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
@@ -28,7 +28,16 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
-} {
+}
+
+export function appendNormalizedToMultilineTailBufferUnwindowed(
+  previousLines: string[],
+  boundedPreviousPartialLine: string,
+  normalizedChunk: string,
+  previousPartialWasCapped: boolean,
+  previousRedrawCursor: RetainedTailRedrawCursor | null,
+  columns?: number
+): RedrawnRetainedTail {
   const rows: RetainedTerminalRow[] = [
     ...previousLines.map((line) => retainedRow(line, true)),
     retainedRow(boundedPreviousPartialLine, false)
@@ -37,6 +46,8 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     ? Math.max(0, rows.length - 1 - previousRedrawCursor.rowFromEnd)
     : rows.length - 1
   let cursorColumn = previousRedrawCursor?.column ?? boundedPreviousPartialLine.length
+  const rowsBefore = previousRedrawCursor?.rowsBelow ?? []
+  rows.splice(cursorRow + 1, 1, ...rowsBefore.map((row) => retainedRow(row.text, row.completed)))
   let newCompleteLines = 0
   const newlyCompletedLines: string[] = []
   let newlyCompletedLineCharacters = 0
@@ -84,6 +95,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   const spliceTrimmedRows = (): void => {
     rows.splice(0, trimmedRows)
     cursorRow -= trimmedRows
+    fittingFrom -= trimmedRows
     trimmedRows = 0
   }
   const moveCursorToColumn = (nextColumn: number): void => {
@@ -99,6 +111,37 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     writeRetainedRow(cursorRowForEdit(), cursorColumn, normalizedChunk, start, end)
     cursorColumn += end - start
   }
+  // Rows from here down fit the terminal, except the cursor row, which is checked when left.
+  let fittingFrom = cursorRow
+  const rowWraps = (row: number): boolean => wrapsAt(retainedRowSnapshot(rows[row]!), columns)
+  // A wrapped row takes up several screen rows, so which row lies below it is unknown.
+  const leaveRowDownward = (): void => {
+    if (rowWraps(cursorRow)) {
+      rows.length = cursorRow + 1
+      fittingFrom = rows.length
+    }
+  }
+  const moveUp = (count: number): void => {
+    const target = Math.max(trimmedRows, cursorRow - count)
+    let wraps = target < cursorRow && rowWraps(cursorRow)
+    while (!wraps && fittingFrom > target + 1) {
+      fittingFrom -= 1
+      wraps = rowWraps(fittingFrom)
+    }
+    cursorRow = target
+    if (wraps) {
+      rows.length = cursorRow + 1
+      fittingFrom = cursorRow
+    }
+  }
+  const moveDown = (count: number): void => {
+    leaveRowDownward()
+    const target = Math.min(cursorRow + count, rows.length - 1)
+    while (cursorRow < target) {
+      rows[cursorRow]!.completed = true
+      cursorRow += 1
+    }
+  }
   const eraseLine = (mode: number): void => {
     eraseRetainedRow(cursorRowForEdit(), mode, cursorColumn)
   }
@@ -108,9 +151,12 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
     if (char === '\n') {
       ensureCursorRow()
       const row = rows[cursorRow]!
-      row.completed = true
-      newCompleteLines += 1
-      retainNewlyCompletedLine(retainedRowSnapshot(row))
+      if (!row.completed) {
+        row.completed = true
+        newCompleteLines += 1
+        retainNewlyCompletedLine(retainedRowSnapshot(row))
+      }
+      leaveRowDownward()
       cursorRow += 1
       cursorColumn = 0
       ensureCursorRow()
@@ -136,8 +182,13 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
       }
       const firstParam = parsed.firstParam ?? 1
       if (parsed.final === 'A') {
-        cursorRow = Math.max(trimmedRows, cursorRow - firstParam)
-        rows.splice(cursorRow + 1)
+        moveUp(firstParam)
+      } else if (parsed.final === 'B') {
+        moveDown(firstParam)
+      } else if (parsed.final === 'J') {
+        rows.length = cursorRow + 1
+        // 2J only says that the rows below are unknown, so it erases nothing here.
+        eraseLine(parsed.firstParam === 2 ? -1 : 0)
       } else if (parsed.final === 'K') {
         eraseLine(parsed.firstParam ?? 0)
       } else if (parsed.final === 'G' || parsed.final === '`') {
@@ -161,8 +212,10 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   }
 
   spliceTrimmedRows()
-  return finalizeRetainedTerminalRows(
+  const rowsBelow = takeRowsBelow(rows, cursorRow)
+  const tail = finalizeRetainedTerminalRows(
     rows,
+    MAX_TAIL_CHARS - rowsBelowCharacters(rowsBelow),
     cursorRow,
     cursorColumn,
     truncated,
@@ -172,6 +225,11 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
       ? newlyCompletedLines.slice(newlyCompletedLineStart)
       : newlyCompletedLines
   )
+  if (rowsBelow.length > 0) {
+    const cursor = tail.redrawCursor ?? { rowFromEnd: 0, column: tail.partialLine.length }
+    tail.redrawCursor = { ...cursor, rowsBelow }
+  }
+  return tail
 }
 
 function isRedrawControlCode(code: number): boolean {
@@ -181,25 +239,19 @@ function isRedrawControlCode(code: number): boolean {
 export type RetainedTailRedrawCursor = {
   rowFromEnd: number
   column: number
+  rowsBelow?: RetainedTailRowsBelow
 }
 
 function finalizeRetainedTerminalRows(
   rows: RetainedTerminalRow[],
+  maxChars: number,
   cursorRow: number,
   cursorColumn: number,
   initialTruncated: boolean,
   initialDroppedLeadingRows: boolean,
   newCompleteLines: number,
   newlyCompletedLines: string[]
-): {
-  lines: string[]
-  partialLine: string
-  redrawCursor: RetainedTailRedrawCursor | null
-  truncated: boolean
-  droppedLeadingRows: boolean
-  newCompleteLines: number
-  newlyCompletedLines: string[]
-} {
+): RedrawnRetainedTail {
   let truncated = initialTruncated
   let droppedLeadingRows = initialDroppedLeadingRows
   let retainedRows = rows.map((row) => ({
@@ -217,7 +269,7 @@ function finalizeRetainedTerminalRows(
 
   let totalChars = retainedRows.reduce((sum, row) => sum + row.text.length, 0)
   let trimStartIndex = 0
-  while (trimStartIndex < retainedRows.length - 1 && totalChars > MAX_TAIL_CHARS) {
+  while (trimStartIndex < retainedRows.length - 1 && totalChars > maxChars) {
     totalChars -= retainedRows[trimStartIndex]!.text.length
     trimStartIndex += 1
   }
@@ -226,14 +278,6 @@ function finalizeRetainedTerminalRows(
     cursorRow = Math.max(0, cursorRow - trimStartIndex)
     truncated = true
     droppedLeadingRows = true
-  }
-  while (
-    retainedRows.length > 1 &&
-    cursorRow < retainedRows.length - 1 &&
-    retainedRows.at(-1)?.completed === false &&
-    retainedRows.at(-1)?.text.length === 0
-  ) {
-    retainedRows.pop()
   }
 
   const lastRow = retainedRows.at(-1)

@@ -214,7 +214,7 @@ export function applyTerminalLineControls(line: string): {
       if (!hasCanonicalNumericCsiParams(parsed.params)) {
         continue
       }
-      if (parsed.final === 'K') {
+      if (parsed.final === 'K' || (parsed.final === 'J' && !parsed.firstParam)) {
         const mode = parsed.firstParam ?? 0
         if (mode === 0) {
           chars.length = cursor > 0 && isLowSurrogate(codeAt(chars, cursor)) ? cursor - 1 : cursor

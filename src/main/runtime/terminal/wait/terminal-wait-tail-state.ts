@@ -4,6 +4,7 @@ import {
   tailLineAt,
   type TerminalTailLineSource
 } from '../output/tail/terminal-tail-state'
+import { withoutRowMoves } from '../output/terminal-ansi-normalization'
 import { tailMayContainBlockedSignal } from '../output/tail/terminal-tail-sentinel-index'
 import { findActionableTerminalWaitBlockedSignal } from './terminal-wait-detection'
 import {
@@ -130,7 +131,7 @@ export function tailGainedNewerBlockedReason(
     findTerminalWaitBlockedSignal(previous.waitText.toLowerCase())?.index ??
     -1
   const appendCandidateSignal = findActionableTerminalWaitBlockedSignal(
-    `${previous.waitText}${appendedText}`.toLowerCase()
+    `${previous.waitText}${withoutRowMoves(appendedText)}`.toLowerCase()
   )
   return appendCandidateSignal !== null && appendCandidateSignal.index > previousBlockedIndex
 }

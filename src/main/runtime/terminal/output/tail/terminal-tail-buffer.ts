@@ -18,6 +18,7 @@ import {
   appendNormalizedToMultilineTailBufferUnwindowed,
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
+import { rowsBelowCharacters } from './terminal-tail-rows-below'
 
 /**
  * Append a normalized chunk into `previousLines`, mutating the ring in place unless it is the
@@ -33,7 +34,8 @@ export function appendNormalizedToTailBuffer(
   normalizedChunk: string,
   previousRedrawCursor: RetainedTailRedrawCursor | null = null,
   normalizedHasVerticalControl?: boolean,
-  owner?: TerminalLineRingOwner
+  owner?: TerminalLineRingOwner,
+  columns?: number
 ): {
   lines: TerminalLineRing
   partialLine: string
@@ -74,7 +76,8 @@ export function appendNormalizedToTailBuffer(
       normalizedChunk,
       previousPartialWasCapped,
       previousRedrawCursor,
-      owner
+      owner,
+      columns
     )
   }
 
@@ -173,7 +176,8 @@ function appendNormalizedToMultilineTailBuffer(
   normalizedChunk: string,
   previousPartialWasCapped: boolean,
   previousRedrawCursor: RetainedTailRedrawCursor | null,
-  owner?: TerminalLineRingOwner
+  owner?: TerminalLineRingOwner,
+  columns?: number
 ): {
   lines: TerminalLineRing
   partialLine: string
@@ -194,7 +198,8 @@ function appendNormalizedToMultilineTailBuffer(
       boundedPreviousPartialLine,
       normalizedChunk,
       previousPartialWasCapped,
-      previousRedrawCursor
+      previousRedrawCursor,
+      columns
     )
     let nextLines = previousLines
     if (unwindowed.lines.length > 0 || nextLines.length > 0) {
@@ -221,7 +226,8 @@ function appendNormalizedToMultilineTailBuffer(
     boundedPreviousPartialLine,
     normalizedChunk,
     previousPartialWasCapped,
-    previousRedrawCursor
+    previousRedrawCursor,
+    columns
   )
   const nextLines = previousLines.isReadonlyEmpty
     ? createTerminalLineRing({ trackSentinels: true, owner })
@@ -234,7 +240,7 @@ function appendNormalizedToMultilineTailBuffer(
         windowed.lines,
         MAX_TAIL_LINES,
         MAX_TAIL_CHARS,
-        windowed.partialLine.length
+        windowed.partialLine.length + rowsBelowCharacters(windowed.redrawCursor?.rowsBelow)
       )
   return {
     lines: nextLines,

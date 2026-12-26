@@ -51,6 +51,7 @@ export function createSequenceParts(
     orchestration,
     records,
     events,
+    ptyHost,
     sessions,
     output,
     screens,

@@ -69,6 +69,9 @@ function isKeptPreviewCsi(
   if (!isTerminalPreviewLineControlFinal(finalCode)) {
     return false
   }
+  if (finalCode === 0x4a) {
+    return endIndex === paramStart || (endIndex === paramStart + 1 && value[paramStart] === '0')
+  }
   if (finalCode !== 0x4b) {
     return isCanonicalNumericCsiRange(value, paramStart, endIndex)
   }
@@ -114,9 +117,27 @@ export function containsTerminalVerticalLineControl(value: string): boolean {
   return false
 }
 
+const ROW_MOVE_RE = new RegExp(`${String.fromCharCode(27)}\\[[\\d;]*[BJ]`, 'g')
+// Row and cursor changes the tail does not follow, and a screen erase: the rows below are unknown.
+const UNTRACKED_ROW_CHANGE_RE = /^(?:\[[\d;]*[EFHLMSTdefru]|\[2J|[DEM8c])$/
+
+/** The control to keep while the tail has rows below the cursor, or '' if it leaves them alone. */
+function rowsBelowControl(sequence: string): string {
+  if (/^\[[\d;]*B$/.test(sequence)) {
+    return `\x1b${sequence}`
+  }
+  return UNTRACKED_ROW_CHANGE_RE.test(sequence) ? '\x1b[2J' : ''
+}
+
+/** `normalizedText` for prompt matchers, which must not see the row moves inside a prompt. */
+export function withoutRowMoves(normalizedText: string): string {
+  return normalizedText.includes('\x1b') ? normalizedText.replace(ROW_MOVE_RE, '') : normalizedText
+}
+
 export function normalizeTerminalChunk(
   chunk: string,
-  pendingAnsi: string = ''
+  pendingAnsi: string = '',
+  hasRowsBelowCursor: boolean = false
 ): { text: string; pendingAnsi: string; hasVerticalControl: boolean } {
   const combined = pendingAnsi.length > 0 ? `${pendingAnsi}${chunk}` : chunk
   const len = combined.length
@@ -161,23 +182,25 @@ export function normalizeTerminalChunk(
           hasVerticalControl
         }
       }
-      if (introducer === 'csi') {
-        const finalCode = combined.charCodeAt(endIndex)
-        if (isKeptPreviewCsi(combined, index + 2, endIndex, finalCode)) {
-          // Preserve Codex ANSI-only redraws so the tail overwrites the previous frame.
-          if (parts === null) {
-            parts = []
-          }
-          if (carriageReturnPending) {
-            // ESC (0x1b) is never LF (0x0a).
-            parts.push('\r')
-            carriageReturnPending = false
-          }
-          parts.push(combined.slice(index, endIndex + 1))
-          if (finalCode === 0x41) {
-            hasVerticalControl = true
-          }
+      const finalCode = combined.charCodeAt(endIndex)
+      let kept = ''
+      if (introducer === 'csi' && isKeptPreviewCsi(combined, index + 2, endIndex, finalCode)) {
+        // Preserve Codex ANSI-only redraws so the tail overwrites the previous frame.
+        kept = combined.slice(index, endIndex + 1)
+        hasVerticalControl ||= finalCode === 0x41
+      } else if (hasVerticalControl || hasRowsBelowCursor) {
+        kept = rowsBelowControl(combined.slice(index + 1, endIndex + 1))
+      }
+      if (kept !== '') {
+        if (parts === null) {
+          parts = []
         }
+        if (carriageReturnPending) {
+          // ESC (0x1b) is never LF (0x0a).
+          parts.push('\r')
+          carriageReturnPending = false
+        }
+        parts.push(kept)
       }
       index = endIndex
       textStart = index + 1
@@ -252,6 +275,7 @@ function trimPendingAnsiControl(value: string): string {
 function isTerminalPreviewLineControlFinal(code: number): boolean {
   return (
     code === 0x4b ||
+    code === 0x4a ||
     code === 0x41 ||
     code === 0x47 ||
     code === 0x60 ||
