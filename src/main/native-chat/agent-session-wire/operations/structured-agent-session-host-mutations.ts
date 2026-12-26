@@ -58,6 +58,11 @@ import type { StructuredAgentSessionCaller } from '../host/structured-agent-sess
 import '../options/structured-agent-session-options-read'
 import { recordStructuredAgentSessionOptionIntent } from '../options/structured-agent-session-option-intent'
 import { confirmIdleStructuredAgentSessionOption } from '../options/structured-agent-session-idle-option'
+import {
+  applyOptionPickFollowUps,
+  dispatchSessionChoiceChanged,
+  noChoiceOptionOutcome
+} from './structured-agent-session-choice-notify'
 import { applyStructuredAgentSessionPermissionPick } from '../options/structured-agent-session-live-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
@@ -245,7 +250,8 @@ export async function setStructuredAgentSessionOption(
   const plan = setOptionPlan(params)
   const noChoice =
     caller.readsOptionsWithoutModel === false && params.key === 'model' && params.value === ''
-  return mutateStructuredAgentSession(
+  let choiceSnapshot: ReturnType<typeof applyOptionPickFollowUps> = null
+  const result = await mutateStructuredAgentSession(
     context,
     caller,
     params.envelope,
@@ -256,40 +262,29 @@ export async function setStructuredAgentSessionOption(
         const picked = await recordStructuredAgentSessionOptionIntent(context.deps, ctx, params, {
           readsWithoutModel: caller.readsOptionsWithoutModel !== false
         })
-        if (picked.ok && params.key === 'model' && params.value) {
-          context.deps.adapter.noteModelPick?.({ sessionId: ctx.sessionId, fence: ctx.fence })
-        }
-        if (picked.ok && params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
-          applyStructuredAgentSessionPermissionPick(context, ctx)
-          context.deps.onPermissionPicked?.(ctx.sessionId, caller.callerKey)
-        } else if (picked.ok) {
-          const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
-          context.trackProviderOperation?.(confirming)
-          void confirming.catch((error) => {
-            ctx.logger.warn('confirming idle session metadata failed', {
-              scope: 'idle-option',
-              sessionId: ctx.sessionId,
-              error
-            })
-          })
+        if (picked.ok) {
+          choiceSnapshot = applyOptionPickFollowUps(
+            context,
+            ctx,
+            caller,
+            params,
+            confirmIdleStructuredAgentSessionOption,
+            applyStructuredAgentSessionPermissionPick,
+            AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+            noChoice
+          )
         }
         return picked
       },
-      ...(noChoice
-        ? {
-            settledOutcome: (value: AgentSessionOptionResult) => ({
-              status: 'succeeded' as const,
-              sessionId: params.envelope.sessionId,
-              optionResult: { version: 1, ...value }
-            })
-          }
-        : {})
+      ...noChoiceOptionOutcome(params.envelope.sessionId, noChoice)
     },
     openForWrite(context, params.envelope)
   )
+  await dispatchSessionChoiceChanged(context.deps, choiceSnapshot, 'options', caller)
+  return result
 }
 
-export async function changeStructuredAgentSessionThreadGoal(
+export function changeStructuredAgentSessionThreadGoal(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
   params: { envelope: AgentSessionMutationEnvelope; change: AgentSessionThreadGoalChange }

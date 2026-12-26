@@ -197,6 +197,8 @@ export class QuestionReconciler {
       }
       case 'reachable':
         return this.requestAwaiting(() => remoteAskTakers(this.db, edge.environmentId))
+      case 'relay-ended':
+        return this.chatObserved(edge.sessionId, false)
       case 'mail':
         if (this.watched.size > 0 || this.changing.size > 0) {
           this.mailboxesOf(edge.ids).forEach((mailbox) => this.mailboxChanged(mailbox))

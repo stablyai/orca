@@ -30,6 +30,8 @@ export type StructuredAgentSessionTargetSelection = {
   agent: StructuredAgentId
   options?: Readonly<Record<string, string>>
   permissionMode?: string
+  /** Host-originated model relay switch; its provider switch never rewrites the bot's primary defaults. */
+  source?: 'model-relay'
 }
 
 export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {

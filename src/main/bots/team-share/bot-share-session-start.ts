@@ -16,10 +16,11 @@ export async function startBotShareSession(
   bot: Bot,
   scope: BotShareCallerScope,
   /** Their device's id for this new chat: one chat per id, whether it comes live or held. */
-  newChatId?: string
+  newChatId?: string,
+  preserveSetup?: boolean
 ): Promise<string> {
   if (!newChatId) {
-    return await startNewBotShareSession(runtime, bot, scope)
+    return await startNewBotShareSession(runtime, bot, scope, preserveSetup)
   }
   const viewer = scope.viewedBy
   return await openBotShareNewChat(
@@ -38,19 +39,22 @@ export async function startBotShareSession(
           // In the owner's workspace the same id opens a chat apart from their own list's.
           ...(scope.viewsOwnerList ? { list: 'owner' } : {})
         },
-    () => startNewBotShareSession(runtime, bot, scope)
+    () => startNewBotShareSession(runtime, bot, scope, preserveSetup)
   )
 }
 
 async function startNewBotShareSession(
   runtime: OrcaRuntimeService,
   bot: Bot,
-  scope: BotShareCallerScope
+  scope: BotShareCallerScope,
+  preserveSetup?: boolean
 ): Promise<string> {
+  const setupOpt = preserveSetup ? { preserveSetup: true as const } : {}
   if (scope.viewsOwnerList) {
     // Their chat beside the owner's: theirs, listed with his; no one's empty chat is reused.
     return await startBotSession(runtime, bot, {
-      actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' }
+      actsFor: { actsFor: [botShareAsker(bot, scope)], listHolder: 'owner' },
+      ...setupOpt
     })
   }
   const viewer = scope.viewedBy
@@ -61,7 +65,8 @@ async function startNewBotShareSession(
         actsFor:
           viewer === 'owner' ? [...OWNER_ACTS_FOR] : [botShareAsker(bot, { ...scope, ...viewer })],
         listHolder: teammateTabListKey(scope)
-      }
+      },
+      ...setupOpt
     })
   }
   const empty = await openEmptyBotChat(
@@ -74,6 +79,9 @@ async function startNewBotShareSession(
   })
   return (
     empty ??
-    (await startBotSession(runtime, bot, { actsFor: { actsFor: [botShareAsker(bot, scope)] } }))
+    (await startBotSession(runtime, bot, {
+      actsFor: { actsFor: [botShareAsker(bot, scope)] },
+      ...setupOpt
+    }))
   )
 }

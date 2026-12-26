@@ -19,6 +19,8 @@ export type QuestionEdge =
   | { kind: 'settled'; id: string }
   /** A paired computer answered a pull again: a notice it couldn't take before is sent again. */
   | { kind: 'reachable'; environmentId: string }
+  /** A chat's model-relay hold or takeover terminated without continuing the turn. */
+  | { kind: 'relay-ended'; sessionId: string }
 
 const listeners = new Set<(edge: QuestionEdge) => void>()
 

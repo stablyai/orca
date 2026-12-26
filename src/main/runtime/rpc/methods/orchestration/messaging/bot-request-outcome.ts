@@ -30,6 +30,8 @@ import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
+import { botModelRelayTookTurnOver } from '../../../../../bots/bot-model-relay-registry'
+import { deferBotRequestFailureForRelay } from './bot-request-relay-defer'
 
 export {
   botAnswerOf,
@@ -77,26 +79,39 @@ export async function settleBotRequestFailure(
   ) {
     return
   }
-  const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
-  const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
-  // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
-  const reason = text ? redactFailure(text) : undefined
-  noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
-  // A send never handed to the agent never reached it: the request is still open, and Orca hands it
-  // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
-  // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
-  // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
-  if (failure.kind === 'refused-send' && submission && agentSubmissionNeverHandedOver(submission)) {
-    await tellPendingNotStarted(runtime, failure, submission, reason)
+  const finish = async (): Promise<void> => {
+    const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
+    const text = await failureNamingHostCap(runtime.getOrchestrationDb(), failure, error)
+    // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
+    const reason = text ? redactFailure(text) : undefined
+    noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
+    // A send never handed to the agent never reached it: the request is still open, and Orca hands it
+    // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
+    // that, and is never told to take it over. The mail lane keeps a rejected send held and resends
+    // it once a later send in that chat is accepted (settleStructuredMailAttempt's 'rejected' case).
+    if (
+      failure.kind === 'refused-send' &&
+      submission &&
+      agentSubmissionNeverHandedOver(submission)
+    ) {
+      await tellPendingNotStarted(runtime, failure, submission, reason)
+      return
+    }
+    // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
+    await settleBotRequests(runtime, failure.sessionId, failure.id, {
+      why,
+      reason,
+      refusedSend: failure.kind === 'refused-send'
+    })
+    await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
+  }
+  if (
+    (await botModelRelayTookTurnOver(failure.sessionId, [failure.id])) &&
+    !deferBotRequestFailureForRelay(failure, finish)
+  ) {
     return
   }
-  // A refused send settles only itself: other agents' mail refused says nothing of earlier requests.
-  await settleBotRequests(runtime, failure.sessionId, failure.id, {
-    why,
-    reason,
-    refusedSend: failure.kind === 'refused-send'
-  })
-  await alertBotSideChatFailure(runtime, bot, failure, { error, why, reason })
+  await finish()
 }
 
 /** The open requests a send never handed to its agent carried each get their one notice. A sender

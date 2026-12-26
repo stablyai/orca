@@ -31,6 +31,7 @@ import {
 import { BotProposalSchema, BotProposalSeedSchema } from '../bots/create/bot-proposal'
 import { BotLookAroundSchema } from '../bots/look-around/bot-look-around'
 import { BotLaunchSchema } from '../bots/chats/bot-launch'
+import { BotModelRelaySchema } from '../bots/bot-model-relay'
 import {
   BOT_OFFER_ALREADY_ANSWERED,
   BotOfferAnswerUpdateSchema
@@ -198,6 +199,8 @@ export const BotUpdate = lazyZodSchema(() =>
         permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
         /** null clears it; a new agent without one clears it too, since it belongs to the old agent. */
         launch: BotLaunchSchema.nullable().optional(),
+        /** null removes the model 2/3 backups and turns automatic relay off. */
+        modelRelay: BotModelRelaySchema.nullable().optional(),
         notifications: BotNotificationsSchema.optional(),
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */

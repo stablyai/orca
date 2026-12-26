@@ -65,6 +65,7 @@ export type StructuredSendAdmissionParams = {
   continuation?: true
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
+  modelRelayContinuation?: true
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
@@ -72,7 +73,10 @@ export type StructuredSendAdmissionParams = {
   JournalSendParams
 
 export type StructuredSendHostParams = JournalSendParams &
-  Pick<StructuredSendAdmissionParams, 'admitting' | 'failedTurnContinuationOfTurnItemId'>
+  Pick<
+    StructuredSendAdmissionParams,
+    'admitting' | 'failedTurnContinuationOfTurnItemId' | 'modelRelayContinuation'
+  >
 
 type SendContext = Pick<
   AgentSessionTurnContext,
@@ -297,13 +301,11 @@ export async function admitStructuredAgentSessionSend(
 }
 
 /** Commands share the queue decision, then execute their own immediate operation. */
-export function maybeQueueStructuredAgentSessionSend(
+export const maybeQueueStructuredAgentSessionSend = (
   context: StructuredAgentSessionMutationContext,
   ctx: SendContext,
   params: StructuredSendAdmissionParams
-) {
-  return admitStructuredAgentSessionSend(context, ctx, params, true)
-}
+) => admitStructuredAgentSessionSend(context, ctx, params, true)
 
 /** A command runs now only past the composer's command gate; behind work it queues as a card. */
 export async function admitStructuredAgentSessionCommandSend(

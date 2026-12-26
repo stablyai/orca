@@ -17,7 +17,7 @@ import {
   filterSupportedSwitchOptions,
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
-import { flushPendingModelChange } from './structured-agent-session-target-selection'
+import * as targetSel from './structured-agent-session-target-selection'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {
   failSwitch,
@@ -137,7 +137,7 @@ export function createHostSwitchHandoverHooks(
               : explicitMeta
       const candidate = derived || admittedExternal ? resolveDynamic(record) : explicitTarget
       if (!candidate || candidate.agent === record.provider) {
-        await flushPendingModelChange(input, sessionId, session, record)
+        await targetSel.flushPendingModelChange(input, sessionId, session, record)
         return 'ready'
       }
       if (derived && !(await isIndependentTargetlessTurn(session, submission))) {
@@ -178,7 +178,7 @@ export function createHostSwitchHandoverHooks(
           target = resolveDynamic(record)
         }
         if (!target || target.agent === record.provider) {
-          await flushPendingModelChange(input, sessionId, session, record)
+          await targetSel.flushPendingModelChange(input, sessionId, session, record)
           return 'ready'
         }
       }
@@ -238,7 +238,7 @@ export function createHostSwitchHandoverHooks(
         const rechecked = resolveDynamic(latest)
         if (!rechecked || rechecked.agent === latest.provider) {
           lookups.delete(sessionId)
-          await flushPendingModelChange(input, sessionId, session, latest)
+          await targetSel.flushPendingModelChange(input, sessionId, session, latest)
           return 'ready'
         }
         const recheckedMode = queuedPickPermissionMode(
@@ -254,7 +254,7 @@ export function createHostSwitchHandoverHooks(
       }
       if (target.agent === latest.provider) {
         lookups.delete(sessionId)
-        await flushPendingModelChange(input, sessionId, session, latest)
+        await targetSel.flushPendingModelChange(input, sessionId, session, latest)
         return 'ready'
       }
       const latestRefusal = refusalFor(ctx, latest, target.agent)
@@ -289,7 +289,7 @@ export function createHostSwitchHandoverHooks(
         permissionMode,
         pickedPermissionMode: target.permissionMode,
         clientMessageId: submission.clientMessageId,
-        source: derived || admittedExternal ? 'default-follow' : undefined,
+        source: targetSel.providerSwitchCommitSource(derived, admittedExternal, explicitTarget),
         ...(changedBy && { changedBy })
       })
       return updated ? 'ready' : retry()

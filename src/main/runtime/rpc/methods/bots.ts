@@ -37,6 +37,7 @@ import { BOT_ASKS_METHOD } from './bots-asks'
 import { BOT_CHAT_TREE_METHODS } from './bots-chat-tree'
 import { BOT_MEMORY_METHODS } from './bots-memory'
 import { BOT_KICKOFF_METHODS } from './bots-kickoff'
+import { BOT_MODEL_RELAY_METHODS } from './bots-model-relay'
 import { newHomeChatOf } from './bots-caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots-caller-bot'
@@ -221,6 +222,7 @@ export const BOT_METHODS = [
     }
   }),
   ...BOT_KICKOFF_METHODS,
+  ...BOT_MODEL_RELAY_METHODS,
   defineMethod({
     name: 'bots.chat.reset',
     permission: 'workspace',
@@ -241,6 +243,7 @@ export const BOT_METHODS = [
       if (!bot) {
         throw new Error('bot_not_found')
       }
+      const explicitAgent = params.agent !== undefined
       const onAgent = botOnAgent(bot, params.agent)
       const share = botShareScopeOf(context)
       if (share) {
@@ -251,7 +254,15 @@ export const BOT_METHODS = [
         ) {
           throw new Error('agent_not_offered')
         }
-        return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
+        return {
+          sessionId: await startBotShareSession(
+            runtime,
+            onAgent,
+            share,
+            params.newChatId,
+            explicitAgent
+          )
+        }
       }
       // Like a blank page: an empty chat already open is the new chat, not one more.
       const empty = await openEmptyBotChat(
@@ -265,7 +276,12 @@ export const BOT_METHODS = [
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
       if (empty === null) {
-        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
+        return {
+          sessionId: await startBotSession(runtime, onAgent, {
+            actsFor,
+            ...(explicitAgent ? { preserveSetup: true as const } : {})
+          })
+        }
       }
       await showBotSessionTab(runtime, onAgent, empty).catch((error: unknown) =>
         console.error('[bots] reused chat tab was not opened:', error)

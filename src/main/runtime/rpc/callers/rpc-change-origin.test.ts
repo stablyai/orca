@@ -78,6 +78,28 @@ describe('host provenance extraction, strict schemas, and boundary invariants', 
     const hs = (x: object) => AgentJournalHarnessSwitchSchema.safeParse({ ...ag, ...x }).success
     const f = { ...base, changedBy: ok, modelLabel: 'Fake' }
     const adm = resolveAdmittedTargetSelection({ targetSelection: f }, null).targetSelection
+    // Forged client source='model-relay' is stripped; trusted modelRelayContinuation preserves it
+    // and takes precedence over an existing settings-staged target.
+    const forgedRelay = resolveAdmittedTargetSelection(
+      { targetSelection: { ...base, source: 'model-relay' } },
+      null
+    ).targetSelection
+    expect(forgedRelay).toEqual(base)
+    const trustedRelay = resolveAdmittedTargetSelection(
+      {
+        modelRelayContinuation: true,
+        continuation: true,
+        targetSelection: { agent: 'claude', options: { model: 'opus' }, source: 'model-relay' }
+      },
+      {
+        provider: 'codex',
+        stagedTargetSelection: { agent: 'codex', changedBy: { at: 1, via: 'settings' } }
+      }
+    )
+    expect(trustedRelay).toEqual({
+      targetSelection: { agent: 'claude', options: { model: 'opus' }, source: 'model-relay' },
+      inheritedFromStaged: false
+    })
     const pmc = { fromModel: 'a', toModel: 'b', changedBy: ok }
     const byS = { at: 10, via: 'cli', by: { kind: 'session', sessionId: 's1' } }
     const hRow = { ...ag, ...pmc, fromModelLabel: 'A', toModelLabel: 'B' }

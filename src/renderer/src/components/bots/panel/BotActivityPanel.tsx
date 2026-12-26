@@ -19,6 +19,7 @@ import { useBotNeedsYouCount, useBotNow } from '../needs-you/use-bot-now'
 import { updateBotReporting } from '../settings-view/bot-update-reporting'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { BotPanelHeader } from './BotPanelHeader'
+import { BotModelRelaySection } from '../model-relay/BotModelRelaySection'
 import { BotProjectContextChip } from '../workspaces/BotProjectContextChip'
 import {
   BOT_PANEL_STICKY_HEADER_CLEARANCE,
@@ -352,6 +353,7 @@ function BotActivityTab({
         />
         {search.open ? <BotItemsSearchBar search={search} /> : null}
       </BotPanelStickyHeader>
+      <BotModelRelaySection bot={bot} readOnly={readOnly} offline={offline} />
       {/* Items act for a teammate as for the owner; only the agent's settings stay the owner's. */}
       <fieldset
         disabled={offline}

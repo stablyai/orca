@@ -262,10 +262,8 @@ export function isStructuredAgentSessionTargetSelection(
   return (
     isStructuredAgentId(value.agent) &&
     (value.options === undefined || isAgentSessionOptions(value.options)) &&
-    (value.permissionMode === undefined ||
-      (typeof value.permissionMode === 'string' &&
-        value.permissionMode.length > 0 &&
-        value.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE)) &&
+    isOptModel(value.permissionMode) &&
+    (value.source === undefined || value.source === 'model-relay') &&
     isOptModel(value.modelLabel) &&
     (value.changedBy === undefined || isAgentSessionChangeOrigin(value.changedBy))
   )
@@ -278,7 +276,13 @@ export function structuredTargetSelectionsEqual(
   if (a === b) {
     return true
   }
-  if (!a || !b || a.agent !== b.agent || a.permissionMode !== b.permissionMode) {
+  if (
+    !a ||
+    !b ||
+    a.agent !== b.agent ||
+    a.permissionMode !== b.permissionMode ||
+    a.source !== b.source
+  ) {
     return false
   }
   const aEntries = a.options ? Object.entries(a.options) : []
