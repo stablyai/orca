@@ -20,6 +20,7 @@ import {
   NATIVE_CHAT_FOLLOW_REARM_PX
 } from '../../viewport/scroll/native-chat-autoscroll'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
+import type { NativeChatViewState } from '../../session/status/native-chat-view-state'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
@@ -166,79 +167,72 @@ function foldedText(text: string): string | null {
   return `${lines.slice(0, FOLD_LINES).join('\n').slice(0, FOLD_CHARS)}…`
 }
 
-const RawEntry = memo(
-  function RawEntry({
-    item,
-    marked
-  }: {
-    item: AgentJournalRenderItem
-    marked: boolean
-  }): React.JSX.Element {
-    const t = useTranslate()
-    const intlLocale = useIntlLocale()
-    const [expanded, setExpanded] = useState(false)
-    const { body } = item
-    const sent = body.kind === 'message' && body.role === 'user'
-    const parts = sent ? sentParts(body.blocks) : null
-    const text = parts ? parts.text : JSON.stringify(body, null, 2)
-    const folded = foldedText(text)
-    const time = new Date(item.observedAt)
-    return (
-      <li
-        data-current={marked || undefined}
-        aria-current={marked || undefined}
-        className={cn('flex flex-col gap-1', marked && 'rounded-md bg-accent')}
-      >
-        <div className="flex items-center gap-2 text-chat-foreground-faint">
-          <time dateTime={time.toISOString()}>
-            {time.toLocaleTimeString(intlLocale, { hour12: false })}
-          </time>
-          <span className={sent ? 'font-medium text-chat-foreground-strong' : undefined}>
-            {sent
-              ? t('components.native-chat.rawPanel.sent', 'Message to agent')
-              : body.kind === 'message'
-                ? `${body.kind} · ${body.role}`
-                : body.kind}
-          </span>
-          {item.shortened ? (
-            <span>{t('components.native-chat.rawPanel.shortened', 'shortened by the host')}</span>
-          ) : null}
-        </div>
-        {parts && parts.images.length > 0 ? (
-          <ul className="text-chat-foreground-faint">
-            {parts.images.map((image) => (
-              <li key={image.key}>
-                {t('components.native-chat.rawPanel.image', 'Image:')} {image.name}
-              </li>
-            ))}
-          </ul>
+const RawEntry = memo(function RawEntry({
+  item,
+  marked
+}: {
+  item: AgentJournalRenderItem
+  marked: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const [expanded, setExpanded] = useState(false)
+  const { body } = item
+  const sent = body.kind === 'message' && body.role === 'user'
+  const parts = sent ? sentParts(body.blocks) : null
+  const text = parts ? parts.text : JSON.stringify(body, null, 2)
+  const folded = foldedText(text)
+  const time = new Date(item.observedAt)
+  return (
+    <li
+      data-current={marked || undefined}
+      aria-current={marked || undefined}
+      className={cn('flex flex-col gap-1', marked && 'rounded-md bg-accent')}
+    >
+      <div className="flex items-center gap-2 text-chat-foreground-faint">
+        <time dateTime={time.toISOString()}>
+          {time.toLocaleTimeString(intlLocale, { hour12: false })}
+        </time>
+        <span className={sent ? 'font-medium text-chat-foreground-strong' : undefined}>
+          {sent
+            ? t('components.native-chat.rawPanel.sent', 'Message to agent')
+            : body.kind === 'message'
+              ? `${body.kind} · ${body.role}`
+              : body.kind}
+        </span>
+        {item.shortened ? (
+          <span>{t('components.native-chat.rawPanel.shortened', 'shortened by the host')}</span>
         ) : null}
-        <pre className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted p-2 text-foreground">
-          {folded !== null && !expanded ? folded : text}
-        </pre>
-        {folded !== null ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="self-end"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded
-              ? t('components.native-chat.rawPanel.showLess', 'Show less')
-              : t('components.native-chat.rawPanel.showMore', 'Show more')}
-          </Button>
-        ) : null}
-      </li>
-    )
-  },
-  // Journal rows change only with a new revision.
-  (before, after) =>
-    before.item.itemId === after.item.itemId &&
-    before.item.revision === after.item.revision &&
-    before.marked === after.marked
-)
+      </div>
+      {parts && parts.images.length > 0 ? (
+        <ul className="text-chat-foreground-faint">
+          {parts.images.map((image) => (
+            <li key={image.key}>
+              {t('components.native-chat.rawPanel.image', 'Image:')} {image.name}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <pre className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted p-2 text-foreground">
+        {folded !== null && !expanded ? folded : text}
+      </pre>
+      {folded !== null ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="self-end"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded
+            ? t('components.native-chat.rawPanel.showLess', 'Show less')
+            : t('components.native-chat.rawPanel.showMore', 'Show more')}
+        </Button>
+      ) : null}
+    </li>
+  )
+})
 
 /** Read only: the journal rows the chat already holds, with no live announcements. */
 export function NativeChatRawPanel({
@@ -355,11 +349,13 @@ export function NativeChatRawFrame({
 /** The chat's dock transcript with the raw panel beside it. A pane without a title bar gets neither. */
 export function NativeChatRawDockTranscript({
   pane,
-  clear,
+  chat: { contextClear: clear },
+  view,
   children
 }: {
   pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'groupId' | 'contextMenuActions'>
-  clear: { rows: readonly AgentJournalRenderItem[]; clearing: boolean }
+  chat: { contextClear: { rows: readonly AgentJournalRenderItem[]; clearing: boolean } }
+  view: NativeChatViewState
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -368,8 +364,8 @@ export function NativeChatRawDockTranscript({
         tabId={pane.tabId}
         items={clear.rows}
         clearing={clear.clearing}
-        // The title bar's own condition, in nativeChatPaneHeader.
-        enabled={Boolean(pane.groupId) && !pane.contextMenuActions}
+        // The title bar's own condition, in nativeChatPaneHeader. A refused read hides the rows too.
+        enabled={Boolean(pane.groupId) && !pane.contextMenuActions && view.kind !== 'error'}
       >
         {children}
       </NativeChatRawFrame>
