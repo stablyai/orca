@@ -23,6 +23,7 @@ export async function enumerateHostProcesses(
 ): Promise<ProcIndex> {
   const platform = os.platform()
   const withNames = options.withNames ?? false
+  const sweepStartedAt = performance.now()
   const [rows, sample] = await Promise.all([
     platform === 'win32'
       ? enumerateWindowsProcessResources({
@@ -35,7 +36,9 @@ export async function enumerateHostProcesses(
   ])
   return {
     ...buildProcessIndex(rows, sample?.footprints ?? null, getProcessMemoryMetric(platform)),
-    footprintSample: sample ?? undefined
+    // Diagnostics can reuse a table, but a new terminal reading needs a table from this sweep.
+    footprintCollectedAt:
+      sample && sample.startedAt >= sweepStartedAt ? sample.collectedAt : undefined
   }
 }
 

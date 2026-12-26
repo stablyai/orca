@@ -29,6 +29,7 @@ type FootprintSource = {
 }
 
 type FootprintSample = {
+  startedAt: number
   sampledAt: number
   collectedAt: number
   footprints: ReadonlyMap<number, number>
@@ -135,10 +136,11 @@ async function sampleFootprints(
   source: FootprintSource,
   now: () => number
 ): Promise<FootprintSample | null> {
+  const startedAt = now()
   const footprints = await runSource(source)
   if (footprints) {
     // Cache expiry uses monotonic time. Plugins need the original wall-clock measurement.
-    cache = { sampledAt: now(), collectedAt: Date.now(), footprints }
+    cache = { startedAt, sampledAt: now(), collectedAt: Date.now(), footprints }
     return cache
   }
   if (source !== TOP_SOURCE) {

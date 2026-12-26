@@ -27,7 +27,7 @@ export type ProcIndex = {
   /** Missing commit counters must not look like measured zero. */
   hasPrivateMemory: boolean
   memoryMetric: ProcessMemoryMetric
-  footprintSample?: { sampledAt: number; collectedAt: number }
+  footprintCollectedAt?: number
 }
 
 /** Index one host process sweep; macOS footprints replace RSS so shared framework pages are not summed per process. */

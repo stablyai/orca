@@ -17,7 +17,7 @@ export type PtyRegistration = {
 /** The process was alive at `registeredAtMs`, so one created later holds a recycled PID. */
 export type RegisteredPty = PtyRegistration & { registeredAtMs: number }
 
-const registry = new Map<string, RegisteredPty & { footprintAfter: number }>()
+const registry = new Map<string, RegisteredPty>()
 type PtyMemorySample = { bytes: number; metric: ProcessMemoryMetric; collectedAt: number }
 // A re-registered terminal must never inherit the previous process tree's sample.
 const memoryByRegistration = new WeakMap<PtyRegistration, PtyMemorySample>()
@@ -28,11 +28,7 @@ export function registerPty(entry: PtyRegistration): void {
   // Re-registering keeps the entry's place: attribution of overlapping trees follows that order.
   const previous = registry.get(entry.ptyId)
   registeredWithPid += (entry.pid != null ? 1 : 0) - (previous?.pid != null ? 1 : 0)
-  registry.set(entry.ptyId, {
-    ...entry,
-    registeredAtMs: Date.now(),
-    footprintAfter: performance.now()
-  })
+  registry.set(entry.ptyId, { ...entry, registeredAtMs: Date.now() })
 }
 
 export function unregisterPty(ptyId: string): void {
@@ -55,29 +51,28 @@ export function recordPtyMemory(
   now: number
 ): void {
   const current = registry.get(pty.ptyId)
-  const first = rows[0]
-  if (current !== pty || !first) {
+  const root = rows.find((row) => row.pid === pty.pid)
+  if (current !== pty || !root) {
     return
   }
-  const metric = first.memoryMetric ?? index.memoryMetric
-  if (first.memoryMetric && rows.some((row) => row.memoryMetric !== metric)) {
+  const metric = root.memoryMetric ?? index.memoryMetric
+  if (root.memoryMetric && rows.some((row) => row.memoryMetric !== metric)) {
     return
   }
-  // Baseline Typeperf counters cannot distinguish a reused parent PID.
-  if (metric === 'working-set' && rows.some((row) => row.startTicks === undefined)) {
-    return
-  }
-  let collectedAt = now
-  if (metric === 'footprint') {
-    const sample = index.footprintSample
-    // Count each table once per registration, even if children exit while it is cached.
-    if (!sample || sample.sampledAt <= current.footprintAfter) {
+  if (metric === 'working-set') {
+    if (root.startTicks === undefined || rows.some((row) => row.startTicks === undefined)) {
       return
     }
-    current.footprintAfter = sample.sampledAt
-    collectedAt = sample.collectedAt
+    // CIM reports .NET UTC ticks. Typeperf's relative ordering ticks predate the Unix epoch.
+    const startedAtMs = Number(root.startTicks / 10_000n) - 62_135_596_800_000
+    if (startedAtMs > current.registeredAtMs) {
+      return
+    }
   }
-  memoryByRegistration.set(pty, { bytes, metric, collectedAt })
+  const collectedAt = metric === 'footprint' ? index.footprintCollectedAt : now
+  if (collectedAt !== undefined) {
+    memoryByRegistration.set(pty, { bytes, metric, collectedAt })
+  }
 }
 
 export function getRegisteredPtyMemory(ptyId: string): PtyMemorySample | undefined {
