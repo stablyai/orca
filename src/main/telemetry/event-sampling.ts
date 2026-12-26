@@ -84,7 +84,8 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'daemon_pty_cwd_readable',
   'native_chat_reset_continue',
   'terminal_agent_wake_outcome',
-  'wsl_hook_install'
+  'wsl_hook_install',
+  'codex_server_launched'
 ])
 
 // Diagnostic repeats add nothing after the first per reason in a session.
