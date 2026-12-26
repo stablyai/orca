@@ -72,7 +72,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeTeardownMissingTerminalsParams,
     handler: async (params, { runtime }) =>
-      runtime.teardownMissingManagedWorktreeTerminals(
+      runtime.parts.workspaceRemoval.teardownMissingManagedWorktreeTerminals(
         params.repo,
         params.worktreeIds,
         params.connectionId
