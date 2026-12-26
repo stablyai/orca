@@ -39,6 +39,21 @@ describe('htmlToText links', () => {
       htmlToText('<a href="https://evil.test" HREF="https://acme.test">https://acme.test</a>')
     ).toBe('https://acme.test (https://evil.test)')
   })
+
+  it('keeps link addresses when href immediately follows a quoted attribute or slash', () => {
+    expect(htmlToText('<a class="btn"href="https://acme.test/confirm">Confirm</a>')).toBe(
+      'Confirm (https://acme.test/confirm)'
+    )
+    expect(htmlToText("<a title='go'href='https://acme.test/confirm'>Confirm</a>")).toBe(
+      'Confirm (https://acme.test/confirm)'
+    )
+    expect(htmlToText('<a/href="https://acme.test/confirm">Confirm</a>')).toBe(
+      'Confirm (https://acme.test/confirm)'
+    )
+    expect(htmlToText('<a class="btn"/href=https://acme.test/path>Open</a>')).toBe(
+      'Open (https://acme.test/path)'
+    )
+  })
 })
 
 it('keeps text on opposite sides of a horizontal rule on separate lines', () => {
