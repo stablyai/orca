@@ -29,8 +29,6 @@ function describeSuggestion(suggestion: PermissionUpdate): string {
       return `remove access to ${suggestion.directories.join(', ')}`
     case 'setMode':
       return `${suggestion.mode} mode`
-    default:
-      return 'a permission change'
   }
 }
 
