@@ -179,6 +179,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
 - **Enable Voice Dictation / Set up** — requires microphone permission (macOS may open Privacy & Security). When no usable model is selected, Voice suggests an on-device model for your language; **Set up** selects and downloads it, requests microphone access, and enables dictation. Existing local model downloads may need an update; start it from Voice settings or the dictation pill before relying on offline dictation.
 - **Microphone** — pick which input device dictation uses. Defaults to the system mic; choose a specific device (for example a headset) when you do not want the OS default. If the chosen mic is unplugged or missing, Orca falls back to the system default and shows a non-blocking notice.
 - **Test** — record and play back a microphone sample. When the speech model is ready, Orca also shows its transcript.
+- **Use GPU** — on-device dictation can report “No speech detected” even when the sample sounds clear. If this keeps happening, turn off **Use GPU** under **Voice → Advanced** and try again. This runs the speech model on the CPU.
 - **Stop After Silence** — under Voice → Input, choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
 - **Dictation mode** — **Toggle** (press shortcut to start/stop), **Hold** (hold shortcut to talk), or **Auto** (hold to talk or tap to toggle).
 - **Dictation language** — choose the language used by Whisper, SenseVoice, and OpenAI dictation models.
@@ -193,7 +194,7 @@ Choose whether agents open as chats under **Settings → Chat** or **Settings �
   - **SenseVoice** — ZH / EN / JA / KO / Cantonese with auto language detection.
   - **Whisper Tiny** — 90+ languages, lower accuracy.
   - **GPT Transcribe** — cloud; needs an OpenAI key under the same pane. A saved GPT-4o mini or GPT-4o Transcribe choice moves to it, since OpenAI shuts those down on 2027-02-26.
-- You can also configure an OpenAI-compatible transcription service, choose whether to use the GPU for on-device models, add personal or repository vocabulary, and remove filler words.
+- You can also configure an OpenAI-compatible transcription service, add personal or repository vocabulary, and remove filler words.
 - With voice enabled, Orca loads the on-device speech model ahead of your first dictation. Use **Unload Speech Model** to choose when to free that memory.
 - **AI cleanup** is optional and off by default. It can fix punctuation and spoken corrections before insertion, and asks before sending dictated text, vocabulary, and instructions to your selected agent. If cleanup fails or times out, Orca inserts the original words.
 - While listening, the dictation pill shows committed and pending words and lets you finish or cancel (in toggle mode the tooltip also shows the dictation shortcut). On-device dictation inserts phrases as you pause. If transcription fails, you can retry the recording. Pressing Enter or Send while dictating waits for the words before sending. You can also dictate into a focused field in the [browser](/docs/browser/overview) using Toggle or Auto mode; Hold mode cannot detect key release inside a page.
