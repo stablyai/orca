@@ -27,6 +27,7 @@ export const WORKER_THREAD_ENTRY_NAMES = [
   'speech-migration-worker-entry',
   'claude-profile-setup-worker-entry',
   'google-pdf-text-worker-entry',
+  'claude-external-policy-worker-entry',
   'cdp-screenshot-stitch-worker-entry',
   'browser-cookie-source-sites-worker-entry',
   ...(['backup', 'writer'] as const).map((kind) => `profile-state-${kind}-worker-entry` as const),

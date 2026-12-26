@@ -1,5 +1,7 @@
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
+import { botA2aLaunchPolicy } from '../../../bots/a2a/bot-a2a-launch-policy'
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { botChatJournal } from '../../../bots/chats/bot-chat-reads'
 import { loadedBotGroupMemberBotId } from '../../../bots/groups/bot-group-runtime-registry'
 import { botGroupSessionMembershipCurrent } from '../../../bots/groups/bot-group-session-access'
@@ -26,9 +28,17 @@ export function botChatHostDeps(
     owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
       bots.botItems.owedCommentAttachmentUploads(stateDirectory, root),
     ...wired,
-    resolveSessionEnv: async (record: AgentSessionRecord, launch?: SessionEnvLaunch) => {
-      if (wired.isBotHome(record.location.workspaceId) || wired.readOnlySession(record.sessionId)) {
-        return wired.resolveSessionEnv(record, launch)
+    resolveSessionEnv: async (
+      record: AgentSessionRecord,
+      launch?: SessionEnvLaunch,
+      readOnly?: ReadOnlySessionMode | null
+    ) => {
+      if (
+        readOnly ||
+        wired.isBotHome(record.location.workspaceId) ||
+        wired.readOnlySession(record.sessionId)
+      ) {
+        return wired.resolveSessionEnv(record, launch, readOnly)
       }
       const { resolveChatProjectEnv } =
         await import('../../agent-session/environment/chat-project-env')
@@ -60,6 +70,11 @@ function wireBotSessions(
 ): ReturnType<BotWiring> {
   return wire({
     store,
+    a2a: botA2aLaunchPolicy(host.service, (sessionId) =>
+      orchestration
+        .getExistingOrchestrationDbForReceipts()
+        ?.botConversationActsFor.getBotConversationActsFor(sessionId)
+    ),
     botsAtInstall: host.store?.getBots?.() ?? [],
     bots: bots.bots,
     rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),

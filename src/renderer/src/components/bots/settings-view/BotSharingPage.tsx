@@ -45,6 +45,7 @@ import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { botSharingState, botSharingValue } from './bot-sharing-state'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotCopyLinkOnlySharingView } from './BotCopyLinkOnlySharingView'
+import { BotA2aGroup } from './BotA2aGroup'
 import { appStoreActions } from '@/store/actions'
 
 /** The agent's sharing as a row: its teammates' names, else On or Off, opening Settings › Sharing. */
@@ -146,6 +147,7 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
           onShare={() => setOpen('dialog')}
         />
       )}
+      <BotA2aGroup bot={bot} />
       {open === 'dialog' ? (
         <BotSharePreview
           bot={bot}

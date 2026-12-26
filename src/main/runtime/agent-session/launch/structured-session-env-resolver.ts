@@ -1,5 +1,7 @@
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+
 /** What of a composed launch its session env may depend on. */
 export type SessionEnvLaunch = {
   cwd: string
@@ -9,5 +11,6 @@ export type SessionEnvLaunch = {
 
 export type SessionEnvResolver = (
   record: AgentSessionRecord,
-  launch?: SessionEnvLaunch
+  launch?: SessionEnvLaunch,
+  readOnly?: ReadOnlySessionMode | null
 ) => Promise<Record<string, string>>

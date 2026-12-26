@@ -47,10 +47,20 @@ const MANAGED_MCP_DISALLOWED_TOOLS = [
 
 export type ClaudeReadOnlyOptions = Pick<
   ClaudeAgentSdkOptions,
-  'hooks' | 'disallowedTools' | 'tools' | 'strictMcpConfig' | 'settings' | 'persistSession'
+  | 'hooks'
+  | 'disallowedTools'
+  | 'tools'
+  | 'strictMcpConfig'
+  | 'settings'
+  | 'persistSession'
+  | 'settingSources'
+  | 'verbatimPrompts'
+  | 'skills'
+  | 'plugins'
+  | 'additionalDirectories'
 >
 
-/** Read-only runs never save a transcript on disk; a reply-only run also gets no built-in tools,
+/** Only external A2A saves a transcript. Reply-only runs get no built-in tools,
  *  no MCP servers from any config, and none of the hooks the user's settings or plugins configure.
  *  Claude refuses strict MCP while an enterprise managed-mcp.json exists, so then its servers load
  *  but their tools are denied. */
@@ -67,10 +77,25 @@ export function claudeReadOnlyOptions(
     ? guarded
     : {
         ...guarded,
-        ...(managedMcp
+        ...(mode === 'reply-only' && managedMcp
           ? { disallowedTools: [...guarded.disallowedTools, ...MANAGED_MCP_DISALLOWED_TOOLS] }
           : { strictMcpConfig: true }),
         tools: [],
-        settings: { disableAllHooks: true }
+        settings: {
+          disableAllHooks: true,
+          ...(mode === 'external-a2a'
+            ? { autoMemoryEnabled: false, disableClaudeAiConnectors: true }
+            : {})
+        },
+        ...(mode === 'external-a2a'
+          ? {
+              persistSession: true,
+              settingSources: [],
+              verbatimPrompts: true,
+              skills: [],
+              plugins: [],
+              additionalDirectories: []
+            }
+          : {})
       }
 }

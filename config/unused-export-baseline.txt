@@ -14,7 +14,6 @@ agent-launch-route-input.ts AgentLaunchRouteKeysAreComplete
 agent-session-context-usage-schema.ts CanonicalContextUsageIsAdmissible
 agent-session-journal-schemas.ts CanonicalJournalTypesAreAdmissible
 agent-session-journal-submission-schema.ts CanonicalJournalSubmissionIsAdmissible
-agent-session-record-store-test-harness.ts ensureTestStructuredAgentSessionHost
 agy-non-google-auth.ts agyAdminSettingsUsesGateway
 agy-non-google-auth.ts agySettingsUseNonGoogleAuth
 agy-non-google-auth.ts agyUserConfigUsesGateway
@@ -196,7 +195,6 @@ store-identity-churn-probe.ts disarmStoreIdentityChurnProbe
 store-identity-churn-probe.ts readStoreIdentityChurnReport
 structured-agent-launch-composition.test-support.ts createAcpStructuredLaunchResolver
 structured-agent-launch-composition.test-support.ts createCodexStructuredLaunchResolver
-structured-agent-launch-composition.test-support.ts createPiRpcLaunchResolver
 structured-agent-session-account-move-queue.ts checkMoveWork
 structured-agent-session-account-move-queue.ts withdrawMoveCard
 structured-agent-session-account-move-transition.ts RestartSelection

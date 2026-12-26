@@ -108,7 +108,6 @@
 1 src/main/bots/sharing/bot-share-client.ts
 1 src/main/bots/sharing/bot-share-picks-store.ts
 3 src/main/bots/sharing/bot-share-sources.ts
-1 src/main/bots/soul-memory/bot-memory-history.ts
 1 src/main/bots/team-share/bot-share-chats.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/team-share/bot-share-session-start.ts
@@ -367,7 +366,6 @@
 1 src/main/connector-cloud/connector-cloud.ts
 3 src/main/connector-cloud/connector-host-install.ts
 7 src/main/connector-cloud/connector-token-mint.ts
-1 src/main/connector-cloud/connector-turn-outbox-file.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 7 src/main/copilot/hook-service.ts # readHooksJson reads one small settings.json file at most once per install, only on Windows and only while an old slash-form entry is present
 2 src/main/core-desktop/desktop-core-composition.ts # moved unchanged from main-process-ready-runtime.ts (one-shot startup composition)
 1 src/main/core-desktop/desktop-core-shutdown.ts # moved unchanged from main-process-quit.ts (one-shot quit metadata clear)
@@ -490,7 +488,6 @@
 23 src/main/filesystem/atomic-file-publication.ts
 5 src/main/filesystem/durable-file-write.ts
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
-7 src/main/filesystem/owner-only-durable-file-write.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 6 src/main/gemini/hook-service.ts
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts

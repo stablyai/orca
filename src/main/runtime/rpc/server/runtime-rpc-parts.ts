@@ -1,3 +1,5 @@
+import { botA2aIngress } from '../../../bots/a2a/bot-a2a-ingress'
+import { registerBotA2a, stopBotA2a } from '../../../bots/a2a/bot-a2a-services'
 import { randomBytes } from 'node:crypto'
 import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view-request'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
@@ -132,7 +134,14 @@ export function createRuntimeRpcParts({
       webClientRoot,
       userDataPath
     },
-    { identity, admission, sockets, transports, metadata }
+    {
+      identity,
+      admission,
+      sockets,
+      transports,
+      metadata,
+      handleHttp: botA2aIngress(runtime, (work) => admission.trackRequest(work))
+    }
   )
 
   const dispatchAborts = new WebSocketDispatchAborts()
@@ -215,6 +224,7 @@ export function createRuntimeRpcParts({
   })
 
   const sharingCutoff = new SharingCutoff({ sockets, phoneCredentials, runtime })
+  registerBotA2a(runtime, userDataPath, () => !admission.isFenced && transports.isServing)
   const lifecycle = new RuntimeRpcLifecycle(
     { userDataPath, pid, platform, enableWebSocket, keepaliveIntervalMs },
     {
@@ -227,7 +237,8 @@ export function createRuntimeRpcParts({
       metadata,
       phoneCredentials,
       serverRelay,
-      sharingCutoff
+      sharingCutoff,
+      stopBotA2a: () => stopBotA2a(runtime)
     }
   )
 

@@ -61,6 +61,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
   googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
+  claudeExternalPolicy: 'src/main/claude/structured/launch/claude-external-policy-worker-entry.ts',
   cookieSourceSites:
     'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
 }

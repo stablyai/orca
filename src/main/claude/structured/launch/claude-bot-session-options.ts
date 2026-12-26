@@ -30,6 +30,9 @@ export async function claudeBotSessionOptions(
   Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
     ClaudeReadOnlyOptions
 > {
+  if (basis.readOnly === 'external-a2a' && refused.mcpConfig) {
+    throw new Error('A2A cannot run when managed policy refuses isolated MCP configuration')
+  }
   // Claude loads every linked project's skills, so the section lists none as unloaded.
   const own = await basis.instructions(linkedSkillsSection(linked, []))
   // Managed settings that refuse --mcp-config would stop Claude starting; it starts without them.
@@ -43,7 +46,12 @@ export async function claudeBotSessionOptions(
     : own
   return {
     ...(instructions
-      ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: instructions } }
+      ? {
+          systemPrompt:
+            basis.readOnly === 'external-a2a'
+              ? instructions
+              : { type: 'preset', preset: 'claude_code', append: instructions }
+        }
       : {}),
     ...(basis.readOnly
       ? claudeReadOnlyOptions(basis.readOnly, {
