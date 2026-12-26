@@ -134,3 +134,100 @@ it('never posts to a thread whose status read threw until Retry reads it', async
   expect(post()?.state).toBe('posted')
   expect(cloud).toMatchObject({ posted: [{ clientMessageId: 'c1' }], replies: 1 })
 })
+
+it('never sends a Slack-admitted message to a replacement Lark link after async status preflight', async () => {
+  const slackLink: ExternalConversationLink = {
+    source: 'slack',
+    externalId: THREAD,
+    sessionId: 's1',
+    agent: 'claude',
+    paneKey: 'native-chat:s1',
+    bot: { kind: 'bot', botId: 'b1' },
+    createdAt: 1,
+    mirror: true
+  }
+  const replacementLarkLink: ExternalConversationLink = {
+    source: 'lark',
+    externalId: 'cli_a:oc_dm:om_root',
+    sessionId: 's1',
+    agent: 'claude',
+    paneKey: 'native-chat:s1',
+    bot: { kind: 'bot', botId: 'b1' },
+    createdAt: 2,
+    mirror: true,
+    mirrorChosen: true
+  }
+  let record: { externalConversations?: unknown; hostId: typeof LOCAL_EXECUTION_HOST_ID } = {
+    externalConversations: [slackLink],
+    hostId: LOCAL_EXECUTION_HOST_ID
+  }
+  const store: ExternalConversationLinkStore = {
+    getWorktreeMeta: (id) => (id === WORKTREE ? record : undefined),
+    setWorktreeMeta: (_target, updates) => void (record = { ...record, ...updates }),
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({ [WORKTREE]: record })
+  }
+
+  let releaseStatus: (() => void) | null = null
+  const statusStarted = new Promise<void>((resolve) => {
+    releaseStatus = resolve
+  })
+  let resolveStatus!: () => void
+  const statusGate = new Promise<void>((resolve) => {
+    resolveStatus = resolve
+  })
+  const cloudPosted: unknown[] = []
+  const larkPost = vi.fn(async () => ({ ok: true }))
+
+  const mirror = new SlackMirror({
+    accepts: (link) =>
+      link.source === 'lark' && link.bot?.kind === 'bot' && link.externalId.includes(':'),
+    transport: () => ({
+      available: (link) => link.source === 'lark',
+      defaultOn: () => false,
+      status: async () => ({ customize: true }),
+      post: larkPost
+    }),
+    store,
+    cloud: () => ({
+      cloudFeatures: () => new Set(['slack.mirror']),
+      call: async (path, sent, schema) => {
+        if (path.includes('/mirror/status')) {
+          releaseStatus?.()
+          await statusGate
+          return { ok: true, value: schema.parse({ customize: true }) }
+        }
+        cloudPosted.push(sent)
+        return { ok: true, value: schema.parse({ ts: '1' }) }
+      }
+    }),
+    orcaName: () => 'Owner',
+    botSetting: () => true,
+    readMessage: async () => body,
+    emitTurnEnd: () => true,
+    signal: new AbortController().signal
+  })
+
+  mirror.admitted({
+    workspaceId: WORKTREE,
+    sessionId: 's1',
+    clientMessageId: 'c1',
+    body,
+    joinsRunningTurn: false
+  })
+  await statusStarted
+
+  // Replace the Slack link with an opted-in Lark link while Slack status preflight is in flight.
+  record = { ...record, externalConversations: [replacementLarkLink] }
+  resolveStatus()
+  for (let i = 0; i < 6; i += 1) {
+    await Promise.resolve()
+  }
+
+  expect(larkPost).not.toHaveBeenCalled()
+  expect(cloudPosted).toEqual([])
+  const current = readLinks(store, { worktreeId: WORKTREE, sshHostId: null })[0]
+  expect(current?.source).toBe('lark')
+  expect(current?.mirrorPosts).toBeUndefined()
+  expect(current?.mirrorExternal).toBeUndefined()
+})

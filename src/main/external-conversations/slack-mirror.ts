@@ -25,7 +25,12 @@ import {
 } from './conversation-mirror-transport'
 import { readLinks, type LinkedConversation } from './external-conversation-links'
 import { postsWaiting, withHeldTurnEnd, type ConversationTurnEnd } from './slack-mirror-held'
-import { SlackMirrorLinks, type SlackMirrorLinkDeps } from './slack-mirror-links'
+import {
+  mirrorLinkTarget,
+  SlackMirrorLinks,
+  type MirrorLinkTarget,
+  type SlackMirrorLinkDeps
+} from './slack-mirror-links'
 import {
   cacheSlackMirrorStatus,
   deleteSlackMirrorMessage,
@@ -56,6 +61,14 @@ const STATUS_TTL_MS = 5 * 60_000
 
 function isPersonsMessage(body: AgentJournalMessageItem): boolean {
   return body.role === 'user' && !body.from && !body.origin && !body.command
+}
+
+type MirrorPostAttempt = {
+  sessionId: string
+  target: MirrorLinkTarget
+  itemId: string
+  clientMessageId: string
+  body: AgentJournalMessageItem
 }
 
 export class SlackMirror extends SlackMirrorLinks {
@@ -132,9 +145,16 @@ export class SlackMirror extends SlackMirrorLinks {
     const posts = this.turnPosts.get(message.sessionId) ?? new Set<string>()
     posts.add(itemId)
     this.turnPosts.set(message.sessionId, posts)
+    const target = mirrorLinkTarget(link)
     // Recorded now, so a turn that ends before the post answers waits for it.
     this.record(linked, itemId, { state: 'posting', at: Date.now() })
-    void this.postOnce(message.sessionId, itemId, message.clientMessageId, message.body)
+    void this.postOnce({
+      sessionId: message.sessionId,
+      target,
+      itemId,
+      clientMessageId: message.clientMessageId,
+      body: message.body
+    })
   }
 
   /** Whether the thread saw the chat's running turn: one of its messages is posted or posting, not
@@ -175,28 +195,19 @@ export class SlackMirror extends SlackMirrorLinks {
     if (linked?.link.mirrorPosts?.[itemId]?.state !== 'failed' || !clientMessageId) {
       return false
     }
+    const target = mirrorLinkTarget(linked.link)
     const direct = this.directTransport(linked.link)
     if ((!direct && !this.enabled()) || !slackMirrorMayPost({ ...linked.link, mirror: true })) {
       return false
     }
     const body = await this.deps.readMessage(sessionId, itemId)
-    // Read again after the wait: the link may have changed meanwhile (a mute), and is written whole.
-    const current = this.linkOfSession(sessionId)
-    if (!body || !current) {
+    // Read again after the wait: the link may have changed or been replaced meanwhile, and is written whole.
+    const current = this.linkOfTarget(sessionId, target)
+    if (!body || !current || current.link.mirrorPosts?.[itemId]?.state !== 'failed') {
       return false
     }
     this.record(current, itemId, { state: 'posting', at: Date.now() })
-    await this.postOnce(sessionId, itemId, clientMessageId, body)
-    return true
-  }
-
-  /** Gives up on a failed post: it leaves no line, and its turn's reply posts alone. */
-  dismiss(sessionId: string, itemId: string): boolean {
-    const linked = this.linkOfSession(sessionId)
-    if (linked?.link.mirrorPosts?.[itemId]?.state !== 'failed') {
-      return false
-    }
-    this.settled(linked, itemId, null)
+    await this.postOnce({ sessionId, target, itemId, clientMessageId, body })
     return true
   }
 
@@ -215,6 +226,7 @@ export class SlackMirror extends SlackMirrorLinks {
     ) {
       return false
     }
+    const target = mirrorLinkTarget(linked.link)
     if (
       !(await deleteSlackMirrorMessage(
         this.caller(cloud, linked.link.bot.botId),
@@ -224,29 +236,17 @@ export class SlackMirror extends SlackMirrorLinks {
     ) {
       return false
     }
-    const current = this.linkOfSession(sessionId)
+    const current = this.linkOfTarget(sessionId, target)
     if (current) {
       this.record(current, itemId, null)
     }
     return true
   }
 
-  /** Turns posting on or off for the chat's next messages; a blocked thread stays off. */
-  setMirror(sessionId: string, on: boolean): boolean {
-    const linked = this.linkOfSession(sessionId)
-    if (!linked || !this.accepts(linked.link) || (on && linked.link.mirrorBlocked)) {
-      return false
-    }
-    if (linked.link.mirror !== on || !linked.link.mirrorChosen) {
-      this.write(linked, { ...linked.link, mirror: on, mirrorChosen: true })
-    }
-    return true
-  }
-
   /** What the cloud says of the chat's thread, cached a few minutes per chat. It keeps what the
    *  thread can take on the link: blocked or clear again, and whether it is Slack Connect. */
-  async status(sessionId: string): Promise<SlackMirrorStatus | null> {
-    const linked = this.linkOfSession(sessionId)
+  async status(sessionId: string, target?: MirrorLinkTarget): Promise<SlackMirrorStatus | null> {
+    const linked = target ? this.linkOfTarget(sessionId, target) : this.linkOfSession(sessionId)
     const direct = linked?.link.bot ? this.directTransport(linked.link) : null
     if (direct && linked) {
       return direct.status(linked.link)
@@ -255,6 +255,7 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!linked?.link.bot || !cloud || !slackMirrorAvailable(linked.link)) {
       return null
     }
+    const expected = mirrorLinkTarget(linked.link)
     const key = `${linked.link.bot.botId}\u0000${linked.link.externalId}`
     const cached = this.statusCache.get(key)
     if (cached && Date.now() - cached.at < STATUS_TTL_MS) {
@@ -264,7 +265,7 @@ export class SlackMirror extends SlackMirrorLinks {
       this.caller(cloud, linked.link.bot.botId),
       linked.link.externalId
     )
-    const current = this.linkOfSession(sessionId)
+    const current = this.linkOfTarget(sessionId, expected)
     if (!read || !current) {
       return read
     }
@@ -275,33 +276,31 @@ export class SlackMirror extends SlackMirrorLinks {
 
   /** A default-on chat reads its thread before posting: a Slack Connect thread the owner never
    *  turned on stays in Orca, and an unread one fails with Retry rather than post. */
-  private async postOnce(
-    sessionId: string,
-    itemId: string,
-    clientMessageId: string,
-    body: AgentJournalMessageItem
-  ): Promise<void> {
-    const linked = this.linkOfSession(sessionId)
-    if (linked && !linked.link.mirrorChosen && linked.link.mirrorExternal === undefined) {
-      await nullIfThrown(() => this.status(sessionId))
+  private async postOnce(attempt: MirrorPostAttempt): Promise<void> {
+    const { sessionId, target, itemId } = attempt
+    const linked = this.linkOfTarget(sessionId, target)
+    if (!linked) {
+      return
     }
-    const current = this.linkOfSession(sessionId)
-    if (current && slackMirrorPosts(current.link)) {
-      await this.post(sessionId, itemId, clientMessageId, body)
-    } else if (current && slackMirrorMayPost(current.link)) {
+    if (!linked.link.mirrorChosen && linked.link.mirrorExternal === undefined) {
+      await nullIfThrown(() => this.status(sessionId, target))
+    }
+    const current = this.linkOfTarget(sessionId, target)
+    if (!current || current.link.mirrorPosts?.[itemId]?.state !== 'posting') {
+      return
+    }
+    if (slackMirrorPosts(current.link)) {
+      await this.post(attempt)
+    } else if (slackMirrorMayPost(current.link)) {
       this.failed(current, itemId, 'status_unknown')
-    } else if (current) {
+    } else {
       this.settled(current, itemId, null)
     }
   }
 
-  private async post(
-    sessionId: string,
-    itemId: string,
-    clientMessageId: string,
-    body: AgentJournalMessageItem
-  ): Promise<void> {
-    const linked = this.linkOfSession(sessionId)
+  private async post(attempt: MirrorPostAttempt): Promise<void> {
+    const { sessionId, target, itemId, clientMessageId, body } = attempt
+    const linked = this.linkOfTarget(sessionId, target)
     const direct = linked ? this.directTransport(linked.link) : null
     const sent = linked
       ? await nullIfThrown(() =>
@@ -317,7 +316,7 @@ export class SlackMirror extends SlackMirrorLinks {
           })
         )
       : null
-    const current = this.linkOfSession(sessionId)
+    const current = this.linkOfTarget(sessionId, target)
     if (!current) {
       return
     }
