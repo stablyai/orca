@@ -163,6 +163,12 @@ export function AccountCard({
                       stateLabel,
                       typeof attention === 'string' ? attention : null
                     ])}
+                    // Enter that saved a rename can still be held when focus lands here.
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && event.repeat) {
+                        event.preventDefault()
+                      }
+                    }}
                   >
                     {name}
                   </Button>

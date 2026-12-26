@@ -39,7 +39,7 @@ const MAX_PULL_WAIT_MS = 25_000
 const PULL_PAGE_SIZE = 50
 
 /** Mail between servers comes only from a paired computer's Orca or a teammate's (over a share's
- *  device, admitted by teammate-method-classes.json), never a phone or this Orca's own clients. */
+ *  device, admitted by `teammateMethodClass`), never a phone or this Orca's own clients. */
 export function requireRuntimePairing(
   ctx: Pick<RpcContext, 'clientKind' | 'pairedDeviceId' | 'authenticatedCallerFingerprint'>
 ): string {
