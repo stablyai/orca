@@ -95,6 +95,19 @@ export async function listWorktreesFromRecordsWhileDistroStopped(
   return [await readMainRow(repoPath, main, heads[0], linked, listOptions), ...rows]
 }
 
+/** For background Git that looks into every linked folder (`worktree add` and `remove` do). */
+export async function findStoppedLinkedWorktreeDistro(
+  repoPath: string,
+  wslDistro?: string
+): Promise<string | null> {
+  if (process.platform !== 'win32' || wslDistro || wslGitDistroForPath(repoPath)) {
+    return null
+  }
+  const directories = await readWorktreeAdminDirectories(repoPath, {}).catch(() => [])
+  const linked = await readLinkedRecords(directories)
+  return linked.find((record) => record.blockedIn)?.blockedIn ?? null
+}
+
 function recordId(record: LinkedRecord): string {
   return record.gitDir.split(/[\\/]/).at(-1) ?? ''
 }

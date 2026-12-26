@@ -22,7 +22,6 @@ import type {
 } from '../../../git/worktrees/worktree-operation-options'
 import {
   _resetPreparationPoolForTests,
-  startPreparation,
   type PreparationEntry
 } from './worktree-create-preparation-pool'
 import {
@@ -52,6 +51,7 @@ import {
   resetPreparationConsumeHistoryForTests
 } from './worktree-create-preparation-burst'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
+import { startPreparationUnlessDistroStopped } from './worktree-preparation-start'
 import { timePhase, type ConsumePreparedWorktreeArgs } from './worktree-preparation-consumption'
 
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
@@ -121,7 +121,7 @@ async function prepareWorktreeCreateInBackground(
   if (store.getRepo && !store.getRepo(repo.id)) {
     return
   }
-  return startPreparation({
+  return startPreparationUnlessDistroStopped({
     repoPath: repo.path,
     workspaceRoot,
     baseBranch,
@@ -168,7 +168,7 @@ async function claimPreparedWorktree(
 }
 
 function startDeferredPreparation(preparation: DeferredPreparation): void {
-  void startPreparation(preparation.args, preparation.kind).catch(() => {
+  void startPreparationUnlessDistroStopped(preparation.args, preparation.kind).catch(() => {
     // A later create still has the normal add path if speculative preparation fails.
   })
 }
