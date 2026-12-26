@@ -143,9 +143,10 @@ export function NativeChatQueuedMessageCard({
       : card.orca === 'took-over' && card.text
         ? t('components.native-chat.tookOver', 'Took over {{workspace}}', { workspace: card.text })
         : queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
-  const unnamed = card.automationRun
-    ? t('components.native-chat.queuedMessages.automationSender', 'Automation')
-    : ORCA_SENDER
+  const unnamed =
+    card.automationRun && !words
+      ? t('components.native-chat.queuedMessages.automationSender', 'Automation')
+      : ORCA_SENDER
   const cardText = card.orca ? words || unnamed : words
   // A reply's card leads with the user's own words; its quote sits under them, muted, and opens
   // in full so the user can check what the agent will read.

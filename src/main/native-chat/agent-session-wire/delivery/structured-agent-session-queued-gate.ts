@@ -112,10 +112,23 @@ export function pauseOverUsageLimit(
 
 const limitHeldLists = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()
 
-/** The same list keeps the same marked list, so an unchanged queue publishes nothing. */
-export function markLimitHeld(list: AgentSessionQueuedMessage[]): AgentSessionQueuedMessage[] {
-  const marked =
-    limitHeldLists.get(list) ?? list.map((card) => ({ ...card, limitHeld: true as const }))
+/** The same list keeps the same marked list, so an unchanged queue publishes nothing. `sources`
+ *  names the list that differs only in its first card, whose other marked cards are reused. */
+export function markLimitHeld(
+  list: AgentSessionQueuedMessage[],
+  sources: WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>
+): AgentSessionQueuedMessage[] {
+  const known = limitHeldLists.get(list)
+  if (known) {
+    return known
+  }
+  const mark = (card: AgentSessionQueuedMessage) => ({ ...card, limitHeld: true as const })
+  const source = sources.get(list)
+  const others = source && markLimitHeld(source, sources)
+  const marked = others ? [mark(list[0]!), ...others.slice(1)] : list.map(mark)
+  if (others) {
+    sources.set(marked, others)
+  }
   limitHeldLists.set(list, marked)
   return marked
 }

@@ -37,6 +37,11 @@ import {
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
+import {
+  queueBatchSourceList,
+  readQueuePublication,
+  structuredQueueSendGate
+} from '../../delivery/structured-agent-session-queued-publication'
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
@@ -538,9 +543,10 @@ it('keeps Orca messages a Clear holds out of the cards, also at a limit', async 
   const { current, fence, host, journal } = chat
   const actions = queueActions(chat)
   chat.setEnabled(false)
-  await actions.queue('nightly run', { origin: 'automation-run' })
-  await actions.queue('card answer', { origin: 'card-answer' })
+  const run = await actions.queue('nightly run', { origin: 'automation-run' })
+  const answer = await actions.queue('card answer', { origin: 'card-answer' })
   const mine = await actions.queue('mine')
+  expect((await publishedQueue(host)).shown).toEqual([run, answer, mine])
   await journal.write({
     kind: 'context-clear',
     boundary: { operationId: 'clear-1', afterFence: fence(), clearedAt: NOW }
@@ -549,6 +555,36 @@ it('keeps Orca messages a Clear holds out of the cards, also at a limit', async 
   expect(messages.map(({ queuePaused }) => queuePaused)).toEqual([true, true, true])
   expect(await current.queuePause()).toBeNull()
   expect(shown).toEqual([mine])
+  for (const id of [run, answer]) {
+    expect(await journal.queuedMessages.get(id)).toMatchObject({ state: 'waiting' })
+  }
+})
+
+it('keeps the other cards of a limited queue as they are when Edit opens and closes', async () => {
+  const chat = await relaunchedChat()
+  const { host, journal } = chat
+  const actions = queueActions(chat)
+  chat.setEnabled(false)
+  const first = await actions.queue('first')
+  await actions.queue('nightly run', { origin: 'automation-run' })
+  await actions.queue('second')
+  const { sessions } = host.collaboratorsForTests()
+  const gate = structuredQueueSendGate({ store: chat.current.store, sessions }, SESSION, () => NOW)
+  const published = async () => (await readQueuePublication(journal, gate))!.queuedMessages
+  const closed = await published()
+  expect(closed.map(({ limitHeld }) => limitHeld)).toEqual([true, true, true])
+  const { fingerprint } = (await journal.queuedMessages.get(first))!
+  const owner = { callerKey: 'device', editId: 'edit-1' }
+  await journal.queuedMessages.editLeases.acquire(owner, { messageId: first, fingerprint })
+  const editing = await published()
+  expect(editing[0]).toMatchObject({ limitHeld: true, batchBlock: 'editing' })
+  expect(editing[1]).toBe(closed[1])
+  expect(editing[2]).toBe(closed[2])
+  expect(queueBatchSourceList(editing)).toBe(queueBatchSourceList(closed))
+  await journal.queuedMessages.editLeases.release(owner, first)
+  const reopened = await published()
+  expect(reopened[1]).toBe(closed[1])
+  expect(queueBatchSourceList(reopened)).toBe(queueBatchSourceList(closed))
 })
 
 it.each([

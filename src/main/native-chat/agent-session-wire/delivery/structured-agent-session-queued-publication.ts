@@ -29,7 +29,7 @@ import { StructuredAgentSessionObservedWork } from '../observations/structured-a
 import { journalSubmissionIsPersonal } from '../../agent-session-journal/submissions/journal-submission-fold'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/current-work/journal-sql-work-answer'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { queueBatchCompatibility } from '../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import { queueBatchCompatibility } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard } from '../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -295,7 +295,7 @@ export async function readQueuePublication(
           ? 'editing'
           : undefined
     const list = publishBatchBlock(memo, resumable !== null && !limitOnly, record, batchBlock)
-    const queuedMessages = limitOnly && shown ? markLimitHeld(list) : list
+    const queuedMessages = limitOnly && shown ? markLimitHeld(list, batchSourceLists) : list
     const previous = publications.get(journal)
     if (
       previous &&

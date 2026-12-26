@@ -47,8 +47,10 @@ export function orcaSendText(body: AgentJournalMessageItem): string | undefined 
   if (!ORCA_SENDS.has(body.origin)) {
     return undefined
   }
-  const run = readAutomationRunMessage(body.automationRun)
-  return run?.automation.name ?? readTookOverNotice(body.tookOver)?.workspace ?? ''
+  if (body.origin === 'automation-run') {
+    return readAutomationRunMessage(body.automationRun)?.automation.name ?? ''
+  }
+  return (body.origin === 'took-over' && readTookOverNotice(body.tookOver)?.workspace) || ''
 }
 
 /** Clear all takes the person's cards and automation runs, never another agent's or Orca's own. */
