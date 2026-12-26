@@ -32,7 +32,7 @@ type RelayLaunchEntry = {
 
 /** Which tabs and panes were closed or retired, so their old agents stay out until a return lifts it. */
 export class PaneRetirementFences {
-  private readonly relayLaunches = new Map<string, RelayLaunchEntry>()
+  private readonly relayLaunches = new Map<string, Set<RelayLaunchEntry>>()
   private readonly closedTabIds = new Set<string>()
   private readonly closedPaneKeys = new Set<string>()
   // Index every retired alias so reattachment finds the full fence; eviction falls back to single-key lifting.
@@ -43,42 +43,78 @@ export class PaneRetirementFences {
     private readonly aliases: PaneKeyAliases
   ) {}
 
-  // A reusable pane can reopen, but a retired launch must never regain its relay grant.
+  // Keep any incumbent alive until a fresh spawn commits, pane retires, or the old PTY exits.
   beginRelayLaunch(paneKey: string, ptyId?: string): RelayLaunchHandle {
-    for (const key of this.aliases.withAliases(paneKey)) {
-      this.endRelayLaunch(key)
-    }
     if (this.isShut(this.aliases.resolve(paneKey))) {
       return { signal: AbortSignal.abort(), release: () => {} }
     }
     const controller = new AbortController()
     const entry: RelayLaunchEntry = { controller, ptyId }
-    this.relayLaunches.set(paneKey, entry)
+    let entries = this.relayLaunches.get(paneKey)
+    if (!entries) {
+      entries = new Set()
+      this.relayLaunches.set(paneKey, entries)
+    }
+    entries.add(entry)
     return {
       signal: controller.signal,
       release: () => {
-        if (this.relayLaunches.get(paneKey) === entry) {
-          this.relayLaunches.delete(paneKey)
+        if (entries.delete(entry)) {
+          if (entries.size === 0 && this.relayLaunches.get(paneKey) === entries) {
+            this.relayLaunches.delete(paneKey)
+          }
           controller.abort()
         }
       }
     }
   }
 
+  /** A fresh PTY owns the pane: revoke superseded launches on this key and its aliases. */
+  commitRelayLaunch(paneKey: string, ptyId: string): void {
+    for (const key of this.aliases.withAliases(paneKey)) {
+      const entries = this.relayLaunches.get(key)
+      if (!entries) {
+        continue
+      }
+      for (const entry of entries) {
+        if (entry.ptyId !== ptyId) {
+          entries.delete(entry)
+          entry.controller.abort()
+        }
+      }
+      if (entries.size === 0) {
+        this.relayLaunches.delete(key)
+      }
+    }
+  }
+
   endRelayLaunch(paneKey: string, options?: { onlyUnowned?: true }): void {
-    const launch = this.relayLaunches.get(paneKey)
-    if (!launch || (options?.onlyUnowned && launch.ptyId !== undefined)) {
+    const entries = this.relayLaunches.get(paneKey)
+    if (!entries) {
       return
     }
-    this.relayLaunches.delete(paneKey)
-    launch.controller.abort()
+    for (const entry of entries) {
+      if (options?.onlyUnowned && entry.ptyId !== undefined) {
+        continue
+      }
+      entries.delete(entry)
+      entry.controller.abort()
+    }
+    if (entries.size === 0) {
+      this.relayLaunches.delete(paneKey)
+    }
   }
 
   endRelayLaunchForPty(ptyId: string): void {
-    for (const [key, launch] of this.relayLaunches) {
-      if (launch.ptyId === ptyId) {
+    for (const [key, entries] of this.relayLaunches) {
+      for (const entry of entries) {
+        if (entry.ptyId === ptyId) {
+          entries.delete(entry)
+          entry.controller.abort()
+        }
+      }
+      if (entries.size === 0) {
         this.relayLaunches.delete(key)
-        launch.controller.abort()
       }
     }
   }

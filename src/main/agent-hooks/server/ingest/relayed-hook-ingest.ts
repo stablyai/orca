@@ -180,6 +180,12 @@ export class RelayedHookIngest {
       shownRow?.payload
     )
     if (
+      (source === 'polytoken' || normalizedPayload.agentType === 'polytoken') &&
+      (envelope.source !== 'polytoken' || normalizedPayload.agentType !== 'polytoken')
+    ) {
+      return
+    }
+    if (
       envelope.providerSessionOnly === true &&
       !agentPresence?.ended &&
       !isValidProviderSessionOnly(providerSession, normalizedPayload.agentType)

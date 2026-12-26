@@ -36,6 +36,22 @@ import { withPolytokenWslRelayLaunch } from '../../../pty/host-env/polytoken-rel
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
+async function isLiveReattachCandidate(args: PtySpawnHostEnvArgs): Promise<boolean> {
+  if (!args.reattachCandidate || !args.sessionId) {
+    return false
+  }
+  if (args.provider.hasPty?.(args.sessionId) === true) {
+    return true
+  }
+  const probe = args.provider.probePtyLiveness?.(args.sessionId)
+  return probe
+    ? await probe.then(
+        (live) => live === true,
+        () => false
+      )
+    : false
+}
+
 /**
  * Every spawn but a passive restore is a launch someone asked for, so its prep may start the WSL
  * distro it runs in. A passive restore's prep goes through the background gates and skips on a stopped one.
@@ -56,7 +72,8 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
           ptyId: args.sessionId,
           launchAgent: args.launchAgent,
           env: args.env,
-          isValidPtyId: (id) => isSafePtySessionId(id, getAppEnvironment().getPath('userData'))
+          isValidPtyId: (id) => isSafePtySessionId(id, getAppEnvironment().getPath('userData')),
+          isLiveReattach: () => isLiveReattachCandidate(args)
         },
         (launchSignal) => resolvePtySpawnHostEnvForAct(args, launchSignal)
       )

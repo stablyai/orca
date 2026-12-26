@@ -42,6 +42,7 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
       (!args.launchAgent && getAgentLaunchExecutableName(args.launchCommand) === 'claude'))
   const polytoken =
     args.launchAgent === 'polytoken' &&
+    Boolean(args.launchSignal) &&
     isAgentStatusHooksEnabledForAgent(args.settings, 'polytoken')
   if (kind !== 'pi' && kind !== 'omp' && !claude && !polytoken) {
     return true

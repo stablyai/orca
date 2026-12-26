@@ -234,8 +234,34 @@ it.skipIf(process.platform === 'win32')(
       })
       identity.launchToken = 'after-move'
       await prepare('pty-after-move', movedPane)
+      // Incumbent stays live during provisional prep until the fresh process commits.
+      expect(await admit(saved, 'replacement', identity.paneKey)).toBe(true)
+      expect(await admit(saved, 'after-move', movedPane)).toBe(true)
+      server.commitRelayLaunch(movedPane, 'pty-after-move')
       expect(await admit(saved, 'replacement', identity.paneKey)).toBe(false)
       expect(await admit(saved, 'after-move', movedPane)).toBe(true)
+      // Source-less or mismatched-source Polytoken envelopes cannot bypass the launch guard.
+      ingest(
+        {
+          paneKey: movedPane,
+          launchToken: 'after-move',
+          payload: { agentType: 'polytoken', state: 'working' }
+        },
+        'test'
+      )
+      expect(delivered).toEqual([])
+      server.ingestRemote(
+        {
+          paneKey: movedPane,
+          tabId: 'tab-2',
+          worktreeId: 'wt-1',
+          providerSessionOnly: true,
+          providerSession: { key: 'session_id', id: '0a78mj-stock' },
+          payload: { agentType: 'polytoken', state: 'idle' }
+        },
+        'test'
+      )
+      expect(server.getStatusSnapshotForPane(movedPane)).toEqual([])
       const launchEnv = {
         POLYTOKEN_CONFIG_PATH: saved,
         ORCA_PANE_KEY: movedPane,
@@ -248,6 +274,19 @@ it.skipIf(process.platform === 'win32')(
           launchAgent: 'polytoken',
           env: launchEnv,
           isValidPtyId: () => false,
+          beginLaunch: server.beginRelayLaunch
+        },
+        async (signal) => {
+          expect(signal).toBeUndefined()
+        }
+      )
+      await withPolytokenWslRelayLaunch(
+        {
+          enabled: true,
+          ptyId: 'pty-after-move',
+          launchAgent: 'polytoken',
+          env: launchEnv,
+          isLiveReattach: async () => true,
           beginLaunch: server.beginRelayLaunch
         },
         async (signal) => {
@@ -276,6 +315,8 @@ it.skipIf(process.platform === 'win32')(
         )
       ).rejects.toThrow('prep failed')
       expect(await admit(saved, 'failed-launch', movedPane)).toBe(false)
+      // Failed replacement prep must leave the live incumbent intact.
+      expect(await admit(saved, 'after-move', movedPane)).toBe(true)
       // A newer launch must survive a stale failing launch's release().
       let rejectStale!: (error: Error) => void
       const stale = withPolytokenWslRelayLaunch(
@@ -293,9 +334,11 @@ it.skipIf(process.platform === 'win32')(
       )
       identity.launchToken = 'winner'
       await prepare('pty-winner', movedPane)
+      server.commitRelayLaunch(movedPane, 'pty-winner')
       rejectStale(new Error('stale failed'))
       await expect(stale).rejects.toThrow('stale failed')
       expect(await admit(saved, 'winner', movedPane)).toBe(true)
+      expect(await admit(saved, 'after-move', movedPane)).toBe(false)
       permitted = false
       expect(await admit(saved, 'winner', movedPane)).toBe(false)
     } finally {

@@ -13,11 +13,12 @@ export async function withPolytokenWslRelayLaunch<T>(
     launchAgent?: TuiAgent
     env?: Record<string, string>
     isValidPtyId?: (ptyId: string) => boolean
+    isLiveReattach?: () => boolean | Promise<boolean>
     beginLaunch?: (paneKey: string, ptyId?: string) => PolytokenWslRelayLaunch
   },
   run: (launchSignal?: AbortSignal) => Promise<T>
 ): Promise<T> {
-  const paneKey =
+  const candidatePaneKey =
     args.enabled &&
     args.launchAgent === 'polytoken' &&
     args.ptyId &&
@@ -25,6 +26,8 @@ export async function withPolytokenWslRelayLaunch<T>(
     args.env?.ORCA_AGENT_LAUNCH_TOKEN
       ? args.env.ORCA_PANE_KEY
       : undefined
+  const paneKey =
+    candidatePaneKey && !(await args.isLiveReattach?.()) ? candidatePaneKey : undefined
   const begin = args.beginLaunch ?? agentHookServer.beginRelayLaunch
   const launch = paneKey ? begin(paneKey, args.ptyId) : undefined
   try {

@@ -1,5 +1,6 @@
 import { isMatchingAgentHookToken } from '#shared/agent-hook-listener/transport/agent-hook-token-check'
 import { WSL_POLYTOKEN_ADMISSION_METHOD } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
 import { wslPolytokenSettingsKey } from './wsl-polytoken-install-guard'
@@ -38,11 +39,7 @@ export async function prepareWslPolytokenLaunch(
   while (state.installation) {
     await state.installation
   }
-  if (signal.aborted || state.mux !== mux || mux.isDisposed()) {
-    return
-  }
-  polytokenLaunches.delete(pane)
-  if (!token) {
+  if (signal.aborted || !token || state.mux !== mux || mux.isDisposed()) {
     return
   }
   const getSettings = () => {
@@ -70,14 +67,22 @@ export async function prepareWslPolytokenLaunch(
     settings,
     getSettings,
     polytokenProfiles,
-    onPolytokenCancelled: () => polytokenLaunches.delete(pane),
     onLaunchProfile: (profile) => {
+      if (signal.aborted) {
+        return
+      }
       const grant = { profile, token }
-      polytokenLaunches.set(pane, grant)
+      let grants = polytokenLaunches.get(pane)
+      if (!grants) {
+        grants = new Set()
+        polytokenLaunches.set(pane, grants)
+      }
+      grants.add(grant)
       signal.addEventListener(
         'abort',
         () => {
-          if (polytokenLaunches.get(pane) === grant) {
+          grants.delete(grant)
+          if (grants.size === 0 && polytokenLaunches.get(pane) === grants) {
             polytokenLaunches.delete(pane)
           }
         },
@@ -105,7 +110,7 @@ export function bindWslPolytokenAdmission(
   // Grants belong to this relay, not to a durable script or an unacknowledged rename.
   const profiles = supported ? new Set<string>() : undefined
   state.polytokenProfiles = profiles
-  const launches = new Map<string, { profile: string; token: string }>()
+  const launches = new Map<string, Set<{ profile: string; token: string }>>()
   state.polytokenLaunches = launches
   mux.onRequest(WSL_POLYTOKEN_ADMISSION_METHOD, ({ profile, paneKey, launchToken }) => {
     if (
@@ -117,17 +122,20 @@ export function bindWslPolytokenAdmission(
     ) {
       return false
     }
-    // The preflight has no payload. The event itself must match the host-prepared pane.
+    // The preflight has no payload. The event itself must match a host-prepared launch on the pane.
     if (paneKey === undefined && launchToken === undefined) {
       return true
     }
-    const launch = typeof paneKey === 'string' && launches.get(paneKey)
-    return Boolean(
-      launch &&
-      launch.profile === profile &&
-      typeof launchToken === 'string' &&
-      isMatchingAgentHookToken(launchToken, launch.token)
-    )
+    const grants = typeof paneKey === 'string' ? launches.get(paneKey) : undefined
+    if (!grants || typeof launchToken !== 'string') {
+      return false
+    }
+    for (const launch of grants) {
+      if (launch.profile === profile && isMatchingAgentHookToken(launchToken, launch.token)) {
+        return true
+      }
+    }
+    return false
   })
 }
 
@@ -137,16 +145,19 @@ export function guardWslPolytokenIngest(
   ingest: (envelope: Record<string, unknown>, connectionId: string) => void
 ) {
   return (envelope: Record<string, unknown>, connectionId: string) => {
-    if (envelope.source === 'polytoken') {
-      const launch =
-        typeof envelope.paneKey === 'string' && state.polytokenLaunches?.get(envelope.paneKey)
-      if (
-        !launch ||
-        envelope.isReplay ||
-        typeof envelope.launchToken !== 'string' ||
-        !isMatchingAgentHookToken(envelope.launchToken, launch.token) ||
-        wslPolytokenSettingsKey(deps.managedHookSettings()) === null
-      ) {
+    const payloadAgent = isPlainRecord(envelope.payload) ? envelope.payload.agentType : undefined
+    if (envelope.source === 'polytoken' || payloadAgent === 'polytoken') {
+      const grants =
+        envelope.source === 'polytoken' && typeof envelope.paneKey === 'string'
+          ? state.polytokenLaunches?.get(envelope.paneKey)
+          : undefined
+      const token = typeof envelope.launchToken === 'string' ? envelope.launchToken : null
+      const matched =
+        Boolean(grants && token) &&
+        !envelope.isReplay &&
+        wslPolytokenSettingsKey(deps.managedHookSettings()) !== null &&
+        [...grants!].some((launch) => isMatchingAgentHookToken(token!, launch.token))
+      if (!matched) {
         return
       }
     }
