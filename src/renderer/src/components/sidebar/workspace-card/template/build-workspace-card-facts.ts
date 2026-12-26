@@ -119,7 +119,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       cli: Boolean(worktree.cliProvenance),
       bot: Boolean(card.metaBot)
     },
-    ports: { count: card.workspacePorts.length },
+    ports: { count: card.workspacePorts.length, hasLink: Boolean(worktree.workspaceUrl) },
     agents: { count: card.inlineAgentRows.length },
     lineage: {
       childCount: card.lineageChildCount,

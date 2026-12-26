@@ -85,7 +85,7 @@ export type WorkspaceCardFacts = {
   }
   /** `bot`: a bot made or owns this workspace. */
   provenance: { automation: boolean; cli: boolean; bot: boolean }
-  ports: { count: number }
+  ports: { count: number; hasLink: boolean }
   agents?: { count: number }
   lineage: { childCount: number; collapsed: boolean; toggleable: boolean }
   place: {

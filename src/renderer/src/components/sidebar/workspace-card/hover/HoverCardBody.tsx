@@ -5,6 +5,7 @@ import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-te
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { CommentMarkdownAsync } from '../../../comment-markdown/comment-markdown-lazy'
+import { WorkspaceUrlRow } from '../../../workspace-url-row'
 import {
   WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR,
   WorktreeContextMenuPortalScope
@@ -133,6 +134,9 @@ export function HoverCardBody({
           onManageLinks={manageLinks}
         />
       ))}
+      {props.ports && workspace?.workspaceUrl ? (
+        <WorkspaceUrlRow worktreeId={workspace.id} url={workspace.workspaceUrl} />
+      ) : null}
       {portTarget
         ? ports.map((port) => (
             <HoverCardPortLine key={port.id} port={port} runtimeTarget={portTarget} />
