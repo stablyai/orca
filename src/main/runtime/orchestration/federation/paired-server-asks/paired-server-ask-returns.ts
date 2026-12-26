@@ -74,7 +74,7 @@ async function returnPage(runtime: OrcaRuntimeService, asks: PairedServerAsks): 
       continue
     }
     tookAny = true
-    db.acknowledgeFederationRelay({
+    db.relayAcks.acknowledgeFederationRelay({
       dispatchId: conversationId,
       direction: 'to_home',
       throughSequence: Math.min(throughSequence, range.last)

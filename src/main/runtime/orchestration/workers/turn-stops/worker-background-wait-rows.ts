@@ -1,4 +1,4 @@
-import { acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
@@ -12,7 +12,9 @@ import {
 type StatusRows = {
   getStatusSnapshotForPane: (paneKey: string) => readonly AgentStatusIpcPayload[]
 }
-type ChildWorkRows = Pick<typeof agentHookServer, 'getStructuredChildWorkForPane'>
+type ChildWorkRows = {
+  structuredChildWork: Pick<typeof agentHookServer.structuredChildWork, 'recordsForPane'>
+}
 
 /** A chat whose turn its own background tasks (or a pending self-wake fallback) hold open. */
 export function chatWaitsOnBackground(
@@ -29,8 +31,8 @@ export function chatWaitsOnBackground(
 
 /** For other agents a background command (a dev server) outlives its turn and explains no silence. */
 function chatRunsInTurnBackgroundCommand(rows: ChildWorkRows, sessionId: string): boolean {
-  return rows
-    .getStructuredChildWorkForPane(chatPaneKey(sessionId))
+  return rows.structuredChildWork
+    .recordsForPane(chatPaneKey(sessionId))
     .some(
       (child) =>
         child.kind === 'command' &&

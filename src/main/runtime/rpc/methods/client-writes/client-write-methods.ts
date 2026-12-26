@@ -8,6 +8,7 @@ export const CLIENT_WRITE_METHODS = [
     name: 'clientWrite.answer',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ClientWriteAnswer,
     handler: async (params, context) => {
       const answer = readClientWriteAnswer(params.method, params.clientWriteId, context)

@@ -19,6 +19,10 @@ import {
 } from './worktree-path-comparison'
 import { annotatePrunableByExistence } from './worktree-prunable-probe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import {
+  listWorktreesFromRecordsWhileDistroStopped,
+  rememberListedPrunableWorktrees
+} from './worktree-list-from-records'
 import type { GitExecOptions } from '../../command-runner/git-exec-options'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 
@@ -262,7 +266,16 @@ export async function readTranslatedWorktreeGraph(
   repoPath: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<GitWorktreeInfo[]> {
-  return (await readWorktreeList(repoPath, options)).map((worktree) => {
+  const recorded =
+    options.keepDistrosStopped && process.platform === 'win32'
+      ? await listWorktreesFromRecordsWhileDistroStopped(repoPath, options)
+      : null
+  if (recorded) {
+    return normalizeMainWorktreePath(repoPath, recorded, options)
+  }
+  const listed = await readWorktreeList(repoPath, options)
+  rememberListedPrunableWorktrees(repoPath, listed)
+  return listed.map((worktree) => {
     const translatedPath = translateWorktreePath(worktree.path, repoPath, options)
     return translatedPath === worktree.path ? worktree : { ...worktree, path: translatedPath }
   })

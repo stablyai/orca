@@ -10,6 +10,7 @@ import {
   resolveMobileNativeChat,
   type MobileNativeChatTab
 } from '../../conversation/mobile-native-chat-eligibility'
+import { isRecord } from '../../../../../../src/shared/validation/record'
 
 // Bump when a stored shape changes: other versions read as a miss.
 export const STORED_TRANSCRIPT_VERSION = 1
@@ -80,10 +81,6 @@ export function storedTabChatTranscriptIdentity(
 // Identities carry worktree paths and transcript paths, so the key is a hash; the store already fences hosts.
 export function chatTranscriptStoreKey(identity: string): string {
   return `transcript:${bytesToHex(sha256(identity))}`
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readStoredValue(raw: string): StoredChatTranscript | null {

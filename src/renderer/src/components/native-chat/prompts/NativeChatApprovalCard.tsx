@@ -19,7 +19,7 @@ import type { ChatApproval } from '../../../../../shared/native-chat/input/nativ
 import {
   PROMPT_CARD_FOCUS_TARGET_SELECTOR,
   useNativeChatPromptCardFocus
-} from './use-native-chat-prompt-card-focus'
+} from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatApprovalQuietDetail } from './use-native-chat-approval-quiet-detail'
 import { useApprovalCardFrameClasses } from './native-chat-approval-card-frame'
 import { useNativeChatDockRefit } from '../pane/dock/use-native-chat-dock-fit'

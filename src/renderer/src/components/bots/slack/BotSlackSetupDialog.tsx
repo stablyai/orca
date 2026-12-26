@@ -24,7 +24,7 @@ import {
 import { SlackOpenAppButton } from './SlackOpenAppButton'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { SlackTeamName } from './SlackWorkspacesSettings'
-import { BotHostSignInButton } from '../BotHostSignInButton'
+import { BotHostSignInButton } from '../hosts/BotHostSignInButton'
 import { useBotSlackSetup } from './use-bot-slack-setup'
 import { useSlackHandOffOffer } from './use-slack-hand-off-offer'
 import { useBotHostOutage } from '../connectors/use-bot-host-outage'
@@ -40,7 +40,7 @@ import { SlackSetupPrepare } from './SlackSetupPrepare'
 import { SlackSetupProgress } from './SlackSetupProgress'
 import { SlackUncertainStep } from './SlackUncertainStep'
 import { SlackWaitingStep } from './SlackWaitingStep'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import {
   SlackSetupDialogSurface,
   useSlackSetupTitle,

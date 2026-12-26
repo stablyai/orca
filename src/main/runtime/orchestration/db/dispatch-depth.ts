@@ -1,3 +1,4 @@
+import { OrchestrationStore } from './orchestration-store'
 import { createDispatchCreatorEvaluation } from './dispatch-creator-evaluation'
 import { requireOrchestrationAdmission } from '../addressing/orchestration-admission'
 import { canonicalOrcaSessionId } from '../addressing/session-lineage/canonical-orca-session-id'
@@ -131,13 +132,13 @@ export function inheritConnectorTurnSource(
 
 /** The live Dispatch this creator is itself working on, found the way its identity is recorded. */
 function findActiveDispatchForCreator(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   creator: Exclude<DispatchCreator, { kind: 'system' }>
 ): DispatchContextRow | undefined {
   if (creator.kind === 'terminal') {
-    return this.findActiveDispatchForAssignee(creator.handle, creator.paneKey)
+    return db.dispatchLookup.findActiveDispatchForAssignee(creator.handle, creator.paneKey)
   }
-  const row = this.db
+  const row = db.db
     .prepare(
       `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
        WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched')
@@ -150,14 +151,14 @@ function findActiveDispatchForCreator(
 
 /** Match pane and exact incarnation; stored remote handles can lag a remint. */
 function findPotentiallyLiveAttachmentsForCreator(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   creator: Extract<DispatchCreator, { kind: 'terminal' }>
 ): RemoteDispatchAttachmentRow[] {
   if (!creator.paneKey || !creator.processIncarnation) {
     return []
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The schema-pinned attachment projection returns RemoteDispatchAttachmentRow rows; the adapter exposes unknown.
-  const rows = this.db
+  const rows = db.db
     .prepare(
       `SELECT ${REMOTE_DISPATCH_ATTACHMENT_COLUMN_LIST} FROM remote_dispatch_attachments
        WHERE process_incarnation = ?
@@ -168,58 +169,41 @@ function findPotentiallyLiveAttachmentsForCreator(
 
   return rows
 }
-
-/** Whether the creator's own live Dispatch starts its workers as chats: the row depth reads, one indexed lookup. */
-export function creatorStartsChatWorkers(this: OrchestrationDb, creator: DispatchCreator): boolean {
-  return (
-    creator.kind !== 'system' &&
-    findActiveDispatchForCreator.call(this, creator)?.chat_lineage === 1
-  )
-}
-
-export function resolveCreatorDepth(this: OrchestrationDb, creator: DispatchCreator): number {
-  return (
-    requireOrchestrationAdmission(
-      liveDispatchCreatorEvaluation(this, creator).childDepth(Infinity)
-    ) - 1
-  )
-}
-export function resolveCreatorDispatchId(
-  this: OrchestrationDb,
-  creator: DispatchCreator
-): string | null {
-  return requireOrchestrationAdmission(liveDispatchCreatorEvaluation(this, creator).creatorId())
-}
-export function resolveChildDispatchDepth(
-  this: OrchestrationDb,
-  creator: DispatchCreator,
-  maxDepth: number
-): number {
-  return requireOrchestrationAdmission(
-    liveDispatchCreatorEvaluation(this, creator).childDepth(maxDepth)
-  )
-}
 export function liveDispatchCreatorEvaluation(db: OrchestrationDb, creator: DispatchCreator) {
   return createDispatchCreatorEvaluation(creator, {
     local: () =>
-      creator.kind === 'system' ? undefined : findActiveDispatchForCreator.call(db, creator),
+      creator.kind === 'system' ? undefined : findActiveDispatchForCreator(db, creator),
     remote: () =>
-      creator.kind === 'terminal' ? findPotentiallyLiveAttachmentsForCreator.call(db, creator) : []
+      creator.kind === 'terminal' ? findPotentiallyLiveAttachmentsForCreator(db, creator) : []
   })
 }
 
-export type DispatchDepthMethods = {
-  creatorStartsChatWorkers: typeof creatorStartsChatWorkers
-  resolveCreatorDepth: typeof resolveCreatorDepth
-  resolveCreatorDispatchId: typeof resolveCreatorDispatchId
-  resolveChildDispatchDepth: typeof resolveChildDispatchDepth
-}
+export class DispatchDepthStore extends OrchestrationStore {
+  /** Whether the creator's own live Dispatch starts its workers as chats: the row depth reads, one indexed lookup. */
+  creatorStartsChatWorkers(creator: DispatchCreator): boolean {
+    return (
+      creator.kind !== 'system' &&
+      findActiveDispatchForCreator(this.orchestration, creator)?.chat_lineage === 1
+    )
+  }
 
-export function attachDispatchDepth(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    creatorStartsChatWorkers,
-    resolveCreatorDepth,
-    resolveCreatorDispatchId,
-    resolveChildDispatchDepth
-  })
+  resolveCreatorDepth(creator: DispatchCreator): number {
+    return (
+      requireOrchestrationAdmission(
+        liveDispatchCreatorEvaluation(this.orchestration, creator).childDepth(Infinity)
+      ) - 1
+    )
+  }
+
+  resolveCreatorDispatchId(creator: DispatchCreator): string | null {
+    return requireOrchestrationAdmission(
+      liveDispatchCreatorEvaluation(this.orchestration, creator).creatorId()
+    )
+  }
+
+  resolveChildDispatchDepth(creator: DispatchCreator, maxDepth: number): number {
+    return requireOrchestrationAdmission(
+      liveDispatchCreatorEvaluation(this.orchestration, creator).childDepth(maxDepth)
+    )
+  }
 }

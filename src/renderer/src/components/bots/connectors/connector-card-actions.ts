@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import type { Translate } from '@/i18n/use-translate'
 import { copyConnectorDiagnostics } from './bot-connector-diagnostics-copy'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 
 export async function runCardAction(
   setBusy: (busy: boolean) => void,

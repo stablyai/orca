@@ -14,23 +14,32 @@ import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagn
 import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
 import { takeRequestedPaneWake } from '../spawn/deferred-spawn-release'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
-import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
+import {
+  holdForNewerDaemon,
+  type NewerDaemonHoldPaneSession
+} from '../spawn/newer-daemon-hold-pane'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+import type { MainPaneStartSession } from '../spawn/main-pane-start-request-session'
 
 type Reattach = () => Promise<boolean>
 
 /** Sessions whose attach-miss startPane already replied ok without binding a terminal: never spin. */
-const attachMissStartPaneSettled = new WeakSet<ConnectPanePtySession>()
+const attachMissStartPaneSettled = new WeakSet<object>()
 
-function boundPtyId(session: ConnectPanePtySession): string | undefined {
+function boundPtyId(session: PaneSessionBase): string | undefined {
   return useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[
     session.pane.leafId
   ]
 }
 
+export type MainPaneAttachMissSession = MainPaneStartSession &
+  MainPaneAttachMiss &
+  NewerDaemonHoldPaneSession
+
 /** Main's answer, shown as main's frames show it; none of these is an error or a recovery. */
 export function onPaneAttachMiss(
-  session: ConnectPanePtySession,
+  session: MainPaneAttachMissSession,
   miss: PaneAttachMiss,
   reattach: Reattach
 ): void {
@@ -88,7 +97,7 @@ export function onPaneAttachMiss(
   }
 }
 
-function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): void {
+function startOnFirstView(session: MainPaneAttachMissSession, reattach: Reattach): void {
   let requested = takeRequestedPaneWake(session)
   // A paired server's twin no window start asked about: main started nothing, so the window does.
   const today =
@@ -154,11 +163,15 @@ export type MainPaneAttachMiss = {
   mainAttachTriedPtyIds?: Set<string>
 }
 
+type ReattachOnBindingSession = PaneSessionBase &
+  MainPaneAttachMiss &
+  Pick<ConnectPanePtySession, 'waitTeardowns'>
+
 /**
  * Attach again to the terminal main binds the pane to, once per terminal: the binding may have
  * landed while this attach was in flight, and a binding already tried never loops.
  */
-function reattachOnBinding(session: ConnectPanePtySession, reattach: Reattach): void {
+function reattachOnBinding(session: ReattachOnBindingSession, reattach: Reattach): void {
   const tried: Set<string> = (session.mainAttachTriedPtyIds ??= new Set<string>())
   const untried = (): string | undefined => {
     const ptyId = boundPtyId(session)
@@ -189,7 +202,7 @@ function reattachOnBinding(session: ConnectPanePtySession, reattach: Reattach): 
 }
 
 function startHeldPaneThroughMain(
-  session: ConnectPanePtySession,
+  session: MainPaneAttachMissSession,
   reattach: Reattach
 ): Promise<{ reopened: boolean; agentResumed: false }> {
   return new Promise((resolve) => {

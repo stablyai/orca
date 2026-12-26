@@ -1,4 +1,4 @@
-import { isTerminalNoticeLifetimeCurrent } from '../../provider-notices/terminal-notice-lifetime'
+import { isTerminalNoticeLifetimeCurrent } from '@/store/terminals/retirement/terminal-notice-lifetime'
 import { useAppStore } from '@/store/index'
 import {
   readRuntimeStatuses,
@@ -9,7 +9,7 @@ import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stab
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
 import { terminalProviderAllowsParking } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import { terminalProviderSessionIsGone } from '../../../terminal/provider-snapshots/terminal-provider-gone-sessions'
-import { isParkRestorableTerminalPty } from '../retention/terminal-hidden-view-parking'
+import { isParkRestorableTerminalPty } from '@/store/terminals/parking/terminal-hidden-view-parking'
 import { selectPairedRuntimeParkingEnvironmentIds } from '@/store/terminals/parking/paired-runtime-parking-capabilities'
 import {
   capturedPanesByTabId,

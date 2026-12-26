@@ -10,6 +10,7 @@ import type {
 import type { JournalSqlReads } from './journal-sql-reads-types'
 import type { JournalItemKindsSelection } from './journal-reads'
 import { withJournalSqlFindReads } from './find/journal-find-reads'
+import { journalKeyBatches } from './history/journal-key-batches'
 import { collectJournalHistoryItems } from './history/journal-history-items'
 
 export type { JournalSqlReads } from './journal-sql-reads-types'
@@ -53,6 +54,8 @@ export function journalSqlReads(
     return result as JournalInputAnswer<K>
   }
   const item = async (itemId: string) => (await read({ kind: 'item', itemId })).item
+  const turnAttributions: JournalSqlReads['turnAttributions'] = async (turnIds, through) =>
+    (await read({ kind: 'turn-attribution', turnIds, through })).attributions
   const provenance = async (id: string) =>
     (await read({ kind: 'item-provenance', itemId: id })).provenance
   return withJournalSqlFindReads(readers, sessionId, {
@@ -78,8 +81,8 @@ export function journalSqlReads(
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,
     operationWindow: async (anchors, options) =>
       (await read({ kind: 'operation-window', anchors }, options)).window,
-    turnAttribution: async (turnId, through) =>
-      (await read({ kind: 'turn-attribution', turnId, through })).attribution,
+    turnAttribution: async (turnId, through) => (await turnAttributions([turnId], through))[0]!,
+    turnAttributions,
     turnAnswersConversation: async (turnId, conversation) =>
       (await read({ kind: 'turn-answers-conversation', turnId, conversation })).answered,
     promptItem: async (end) => (await read({ kind: 'prompt-item', end })).item,
@@ -211,6 +214,21 @@ export function journalSqlReads(
         const { items, bytes } = await read({ kind: 'history-items', ...request }, { signal })
         return { items, bytes }
       }),
+    hasClaudeHistoryItems: async (itemIds, blockPrefixes, signal) => {
+      for (const [prefixes, values] of [
+        [false, itemIds],
+        [true, blockPrefixes]
+      ] as const) {
+        for (const keys of journalKeyBatches(values)) {
+          if (
+            (await read({ kind: 'has-claude-history-items', keys, prefixes }, { signal })).found
+          ) {
+            return true
+          }
+        }
+      }
+      return false
+    },
     claudeHistoryPrompts: async (sessionId, uuids, signal) =>
       (await read({ kind: 'claude-history-prompts', sessionId, uuids }, { signal })).prompts,
     submission: async (clientMessageId) =>

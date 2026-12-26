@@ -5,8 +5,8 @@ import {
   removeTabGroupLayoutLeaf
 } from '../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import type { Bot } from '../../../../shared/bot-types'
-import { botOfHomeWorkspace } from '../../../../shared/bots/bot-homes'
-import { botHome, type BotHomeOf } from '../../../../shared/bots/bot-home-of'
+import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes'
+import { botHome, type BotHomeOf } from '../../../../shared/bots/chats/bot-home-of'
 import { areHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import { readerOfTabList } from '../person/person-workspace-target'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'

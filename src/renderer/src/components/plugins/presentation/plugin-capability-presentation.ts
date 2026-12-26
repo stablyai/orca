@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { PLUGIN_CAPABILITY_DESCRIPTIONS } from '../../../../../shared/plugins/capabilities/plugin-capabilities'
 import { reachablePluginCapabilities } from '../../../../../shared/plugins/capabilities/plugin-capability-reach'
-import type { PluginTrust } from './plugin-access-profile'
+import type { PluginTrust } from '@/store/plugins/installation/plugin-access-profile'
 
 /** The grants a plugin of this trust can use; approvals never list the rest. */
 export function shownPluginCapabilities<T extends { kind: string }>(

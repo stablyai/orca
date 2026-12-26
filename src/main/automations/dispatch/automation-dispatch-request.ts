@@ -25,6 +25,7 @@ import type { AutomationBotRunTarget } from '../bot-run-target'
 import { withAutomationRerunContext } from '../automation-rerun'
 import {
   canDispatchTo,
+  describeOfflineWslRefusal,
   describeScheduledRefusal,
   describeStoppedWslDistroRefusal
 } from './dispatch-refusal'
@@ -38,8 +39,6 @@ import {
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
-
-export { AutomationDispatchCancelledError }
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
 
@@ -153,7 +152,9 @@ export async function requestAutomationDispatch(
   }
   // The distro may have stopped since the tick decided; a manual run may start it.
   const stopped =
-    run.trigger === 'scheduled' ? await describeStoppedWslDistroRefusal(ctx.store, target) : null
+    run.trigger === 'scheduled'
+      ? await describeStoppedWslDistroRefusal(ctx.store, target)
+      : describeOfflineWslRefusal(target)
   if (stopped) {
     return refuse(stopped)
   }

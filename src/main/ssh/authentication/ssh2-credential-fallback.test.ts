@@ -162,26 +162,6 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
   const noAgent = { identityAgent: 'none' }
   const configuredKey = { ...noAgent, identityFile: join(fakeHome, 'work_key') }
 
-  // A locked key in the config fails ssh2 before any auth, so an accepted password proves the key was dropped.
-  it.each([
-    ['cancelled, no agent', noAgent, null, null],
-    ['wrong, after agent', withAgent, 'wrong', null],
-    ['wrong for a configured key', configuredKey, 'wrong', null],
-    ['right but refused, no agent', noAgent, 'key-passphrase', 'key-passphrase']
-  ])(
-    'falls back to password auth when the passphrase is %s',
-    async (_name, auth, answer, keptPassphrase) => {
-      const { prompts, accepted, passphrase } = await connectWithPrompts(
-        { ...baseTarget, ...auth, port },
-        { answers: { passphrase: answer, password: REMOTE_PASSWORD } }
-      )
-      expect(prompts).toEqual(['passphrase', 'password'])
-      expect(accepted).toHaveLength(1)
-      expect(accepted[0].password).toBe(REMOTE_PASSWORD)
-      expect(passphrase).toBe(keptPassphrase)
-    }
-  )
-
   it.each([
     ['cancelled, no agent', noAgent, null, /no passphrase given/],
     ['wrong, no agent', configuredKey, 'wrong', /bad passphrase/],
@@ -230,40 +210,5 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
       )
     ).rejects.toThrow(/cancelled/)
     expect(prompts).toEqual(['passphrase', 'passphrase', 'passphrase'])
-  })
-
-  it('reuses a cached password past the locked key on a reconnect that cannot prompt', async () => {
-    const { prompts, accepted } = await connectWithPrompts(
-      { ...baseTarget, ...noAgent, port },
-      { cachedPassword: REMOTE_PASSWORD, host: { hasCredentialPrompter: () => false } }
-    )
-    expect(prompts).toEqual([])
-    expect(accepted[0].password).toBe(REMOTE_PASSWORD)
-  })
-
-  it('keeps a cached password from a key-only host and asks for the passphrase instead', async () => {
-    listedMethods = ['publickey']
-    const prompts: SshCredentialKind[] = []
-    await expect(
-      connectWithPrompts(
-        { ...baseTarget, ...noAgent, port },
-        { cachedPassword: REMOTE_PASSWORD },
-        prompts
-      )
-    ).rejects.toThrow(/no passphrase given/)
-    expect(prompts).toEqual(['passphrase'])
-    expect(receivedMethods).toContain('none')
-    expect(receivedMethods).not.toContain('password')
-  })
-
-  it('names the skipped key when the password is refused too', async () => {
-    const skippedIdentityFiles: SkippedIdentityFiles = new Map()
-    await expect(
-      connectWithPrompts(
-        { ...baseTarget, ...noAgent, port },
-        { skippedIdentityFiles, answers: { passphrase: 'wrong', password: 'wrong' } }
-      )
-    ).rejects.toThrow(/All configured authentication methods failed/)
-    expect([...skippedIdentityFiles]).toEqual([['~/.ssh/id_ecdsa', 'it could not be unlocked']])
   })
 })

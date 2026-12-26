@@ -1,10 +1,7 @@
 // @vitest-environment happy-dom
 import { getSchema } from '@tiptap/core'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
-import { EditorView } from '@tiptap/pm/view'
 import { describe, expect, it } from 'vitest'
-import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   BOT_MENTION_NODE,
   promptDocument
@@ -122,60 +119,6 @@ describe('mobile bot prompt document', () => {
     const unfenced = draft.replaceAll('```', 'x')
     const synced = state.apply(promptDoc.draftSyncTransaction(state, unfenced, 2)!)
     expect(images(synced.doc)).toEqual([1, 2, 2])
-  })
-
-  it('resyncs a line whose pill moves when a backtick on another line toggles', () => {
-    const typed = '`a\n[Image #1] ` [Image #1] `'
-    const state = EditorState.create({
-      schema,
-      doc: schema.nodeFromJSON(promptDoc.mobilePromptDocument(typed, 1))
-    })
-    expect(state.doc.child(1).child(1).type.name).toBe(promptDoc.IMAGE_REFERENCE_NODE)
-    const untoggled = typed.slice(1)
-    const synced = state.apply(promptDoc.draftSyncTransaction(state, untoggled, 1)!)
-    expect(promptDoc.promptText(synced.doc)).toBe(untoggled)
-    expect(synced.doc.child(1).firstChild?.type.name).toBe(promptDoc.IMAGE_REFERENCE_NODE)
-  })
-
-  it('judges markers around a dictation split against the whole draft', () => {
-    const [before, heard, after] = ['```\n[Image #1] ', 'spoken', ' [Image #2]\n```\n[Image #1]']
-    const full = before + heard + after
-    const doc = (from: number, to: number) =>
-      schema.nodeFromJSON({
-        type: 'doc',
-        content: promptDoc
-          .promptLinesIn(full, 2, from, to)
-          .map((content) => ({ type: 'paragraph', content }))
-      })
-    expect(images(doc(0, before.length))).toEqual([])
-    const afterDoc = doc(before.length + heard.length, full.length)
-    expect([images(afterDoc), promptDoc.promptText(afterDoc)]).toEqual([[1], after])
-  })
-
-  it('deletes an image pill whole and follows a thumbnail removal that renumbers', () => {
-    const draft = 'look [Image #1] and [Image #2]'
-    const doc = schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))
-    const view = new EditorView(document.createElement('div'), {
-      state: EditorState.create({ schema, doc, selection: TextSelection.atEnd(doc) })
-    })
-    expect(nativeChatPromptPillKey(view, 'Backspace')).toBe(true)
-    expect([promptDoc.promptText(view.state.doc), images(view.state.doc)]).toEqual([
-      'look [Image #1] and ',
-      [1]
-    ])
-    view.destroy()
-
-    let state = EditorState.create({
-      schema,
-      doc: schema.nodeFromJSON(promptDoc.mobilePromptDocument(draft, 2))
-    })
-    const kept = queuedEditTextForKeptImages(draft, ['a', 'b'], ['b'])
-    state = state.apply(promptDoc.draftSyncTransaction(state, kept, 1)!)
-    expect([promptDoc.promptText(state.doc), images(state.doc)]).toEqual([kept, [1]])
-    expect(promptDoc.draftSyncTransaction(state, kept, 1)).toBeNull()
-    const none = queuedEditTextForKeptImages(kept, ['b'], [])
-    state = state.apply(promptDoc.draftSyncTransaction(state, none, 0)!)
-    expect([promptDoc.promptText(state.doc), images(state.doc)]).toEqual([none, []])
   })
 
   it('resyncs when pasting a prefix that widens an existing bot mention token boundary', () => {

@@ -1,3 +1,5 @@
+import { isRecord } from '#shared/validation/record'
+
 /** The first few JSON paths where the parsed manifest differs from the export, for the log. */
 export function differingPaths(
   left: unknown,
@@ -8,7 +10,8 @@ export function differingPaths(
   if (found.length >= 8) {
     return found
   }
-  if (!isJsonRecord(left) || !isJsonRecord(right)) {
+  // Arrays included: their indexes are keys like any record's.
+  if (!isRecord(left) || !isRecord(right)) {
     if (JSON.stringify(left) !== JSON.stringify(right)) {
       found.push(path)
     }
@@ -25,9 +28,4 @@ export function differingPaths(
     }
   }
   return found
-}
-
-// Arrays included: their indexes are keys like any record's.
-function isJsonRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

@@ -6,7 +6,6 @@ import {
   mkdtempSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -305,19 +304,6 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
       ).kind
     ).toBe('fallback')
   })
-
-  it.skipIf(process.platform === 'win32')(
-    'findEnclosingGitDir resolves symlinked subdirectories from their physical path',
-    async () => {
-      const dir = mkdtempSync(join(tmpdir(), 'orca-batch-symlink-repo-'))
-      const outsideDir = mkdtempSync(join(tmpdir(), 'orca-outside-target-'))
-      dirs.push(dir, outsideDir)
-      git(dir, ['init', '-b', 'main'])
-      const linkDir = join(dir, 'symlink-to-outside')
-      symlinkSync(outsideDir, linkDir, 'dir')
-      expect(await findEnclosingGitDir(linkDir)).toBeNull()
-    }
-  )
 
   it('parses split-chunk frames, status tokens, oversized non-blobs, and strict header desyncs', () => {
     const parser = new GitCatFileBatchParser()

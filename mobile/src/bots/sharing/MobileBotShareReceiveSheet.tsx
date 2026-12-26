@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
-import { reviewFlagSpots } from '../../../../src/shared/bots/bot-share-review-files'
+import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
@@ -274,6 +274,7 @@ export function MobileBotShareReceiveSheet(props: {
   return (
     <BottomDrawer
       visible={props.visible}
+      dismissible={!draft.creating}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
       scrollResetKey={`${step.kind}:${nav.length}:${permissionsOpen}`}

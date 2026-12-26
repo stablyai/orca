@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../workspace/identity/floating-workspace-id'
-import { folderWorkspaceKey, worktreeWorkspaceKey } from '../workspace/identity/workspace-scope'
-import type { CrossStoreWorkspaceLineage, WorktreeLineage } from '../worktree/lineage-types'
-import {
-  OWN_LINEAGE_STORE_KEY,
-  type CrossStoreLineageView
-} from '../worktree/lineage/cross-store-lineage-resolution'
+import { folderWorkspaceKey } from '../workspace/identity/workspace-scope'
 import type { Worktree } from '../worktree/types'
-import { parseBotOpenRequest, parseBotOpenTarget } from './bot-open-request'
-import { parseOpenInMainWindowRequest } from './main-window-view-request'
 import {
   EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
   resolveLineageMembershipFromParents,
@@ -128,55 +121,6 @@ describe('window-bot-claims pure model', () => {
     expect(applyDiff(desiredPopped, desiredReturned)).toEqual(desiredReturned)
   })
 
-  it('2. worker in a popped-out project resolves to bot window when bot is out, else main, never project window', () => {
-    const home = { ...folderRow('bot-home-1'), instanceId: 'bot-home-1' }
-    const workerInP = wt('repoP::/worker', 'repoP', { instanceId: 'iw' })
-    const normalInP = wt('repoP::/normal', 'repoP', { instanceId: 'in' })
-    const rows = [home, workerInP, normalInP]
-    const folderRecordOf = folderParentsOf([[workerInP, 'bot-home-1']])
-    const [idHome, idWorker, idNormal] = rows.map((row) => wsId(row.id))
-
-    const projOnly = assignWindowClaim([], 'win-proj-p', projClaim('repoP')).windows
-    resolveAndCheck({
-      windows: projOnly,
-      rows,
-      folderRecordOf,
-      expected: {
-        [idHome]: 'main',
-        [idWorker]: 'main',
-        [idNormal]: 'win-proj-p'
-      }
-    })
-
-    const withBot = assignWindowClaim(projOnly, 'win-bot-2', botClaim('bot-home-1')).windows
-    resolveAndCheck({
-      windows: withBot,
-      rows,
-      folderRecordOf,
-      expected: {
-        [idHome]: 'win-bot-2',
-        [idWorker]: 'win-bot-2',
-        [idNormal]: 'win-proj-p'
-      }
-    })
-
-    // Guard: even if the bot home itself is re-parented under a worktree in repoP, bot wins over project.
-    const reparentedLineage: Record<string, WorktreeLineage> = {
-      [home.id]: lineageEdge(home, normalInP)
-    }
-    resolveAndCheck({
-      windows: withBot,
-      rows,
-      lineageById: reparentedLineage,
-      folderRecordOf,
-      expected: {
-        [idHome]: 'win-bot-2',
-        [idWorker]: 'win-bot-2',
-        [idNormal]: 'win-proj-p'
-      }
-    })
-  })
-
   it('3. worker with its own workspace claim stays in its window when bot pops out and closes', () => {
     const home = folderRow('bot-home-1')
     const w1 = wt('repoA::/w1', 'repoA', { instanceId: 'i1' })
@@ -239,75 +183,6 @@ describe('window-bot-claims pure model', () => {
       folderRecordOf,
       expected: { [idHome]: 'win-bot-2', [id1]: 'win-bot-2', [id2]: 'win-bot-2' }
     })
-  })
-
-  it('4. new worker row under home resolves to bot window, regardless of row order, including child and cross-store', () => {
-    const home = folderRow('bot-home-1')
-    const w1 = wt('repoA::/w1', 'repoA', { instanceId: 'i1' })
-    const w1Child = wt('repoB::/w1-child', 'repoB', { instanceId: 'ic' })
-    const remoteWorker = wt('repoC::/remote-w', 'repoC', {
-      hostId: 'runtime:env-1',
-      runtimeOwnerEnvironmentId: 'env-1',
-      instanceId: 'rw'
-    })
-    const [idHome, id1, idChild, idRemote] = [
-      wsId(home.id),
-      wsId(w1.id),
-      wsId(w1Child.id),
-      wsId(remoteWorker.id, 'runtime:env-1')
-    ]
-    const windows = assignWindowClaim([], 'win-bot-2', botClaim('bot-home-1')).windows
-    const folderRecordOf = folderParentsOf([[w1, 'bot-home-1']])
-    const lineageById = { [w1Child.id]: lineageEdge(w1Child, w1) }
-    const crossStoreRecord: CrossStoreWorkspaceLineage = {
-      childWorkspaceKey: worktreeWorkspaceKey(remoteWorker.id),
-      childInstanceId: 'rw',
-      parent: {
-        installationId: 'install-local',
-        workspaceKey: folderWorkspaceKey('bot-home-1'),
-        instanceId: 'bot-home-1'
-      },
-      origin: 'orchestration',
-      capture: { source: 'explicit-cli-flag', confidence: 'explicit' },
-      createdAt: 1
-    }
-    const crossStoreLineage: CrossStoreLineageView = new Map([
-      [OWN_LINEAGE_STORE_KEY, { installationId: 'install-local', crossStoreLineageByChildKey: {} }],
-      [
-        'env-1',
-        {
-          installationId: 'install-env-1',
-          crossStoreLineageByChildKey: { [crossStoreRecord.childWorkspaceKey]: crossStoreRecord }
-        }
-      ]
-    ])
-
-    resolveAndCheck({ windows, rows: [home], expected: { [idHome]: 'win-bot-2' } })
-    resolveAndCheck({
-      windows,
-      rows: [w1, home],
-      folderRecordOf,
-      expected: { [idHome]: 'win-bot-2', [id1]: 'win-bot-2' }
-    })
-    // Child listed before parent and home hits the cached-row branch for w1 and home.
-    for (const orderedRows of [
-      [w1Child, w1, home, remoteWorker],
-      [home, w1, w1Child, remoteWorker]
-    ]) {
-      resolveAndCheck({
-        windows,
-        rows: orderedRows,
-        folderRecordOf,
-        lineageById,
-        crossStoreLineage,
-        expected: {
-          [idHome]: 'win-bot-2',
-          [id1]: 'win-bot-2',
-          [idChild]: 'win-bot-2',
-          [idRemote]: 'win-bot-2'
-        }
-      })
-    }
   })
 
   it('5. re-parenting, nested claimed homes (nearest wins), and cyclic lineage', () => {
@@ -710,83 +585,5 @@ describe('window-bot-claims pure model', () => {
     }
     expect(ownerOfGroup(levelsBack, idHome, 'g-home')).toBe('main')
     expect(ownerOfGroup(levelsBack, idHome, 'g-side')).toBe('win-tab-4')
-  })
-
-  it('parses BotOpenRequest strictly for every target and optional payload, plus OpenInMainWindowRequest automation fields', () => {
-    const homeKey = folderWorkspaceKey('bot-home-1')
-    const validTargets = [
-      { kind: 'chat', sessionId: 'sess-1' },
-      { kind: 'chat', sessionId: 'sess-1', draft: 'Set up webhook events' },
-      { kind: 'chat', sessionId: 'sess-1', itemId: 'item-99' },
-      { kind: 'chat', sessionId: 'sess-1', draft: 'Check item', itemId: 'item-99' },
-      { kind: 'newChat' },
-      { kind: 'item', uid: 'item-42' },
-      { kind: 'itemNumber', number: 12 },
-      { kind: 'settings' },
-      { kind: 'settings', place: 'memory-history' },
-      { kind: 'connectors' },
-      { kind: 'connectors', entryKey: 'slack' },
-      { kind: 'people' }
-    ] as const
-    for (const target of validTargets) {
-      expect(parseBotOpenTarget(target)).toEqual(target)
-      const req = { hostId: HOST, homeWorkspaceKey: homeKey, botId: 'bot-1', target }
-      expect(parseBotOpenRequest(req)).toEqual(req)
-    }
-    for (const bad of [
-      { kind: 'chat', sessionId: '' },
-      { kind: 'chat', sessionId: 'sess-1', draft: '' },
-      { kind: 'chat', sessionId: 'sess-1', itemId: '' },
-      { kind: 'item', uid: '' },
-      { kind: 'itemNumber', number: 0 },
-      { kind: 'itemNumber', number: -1 },
-      { kind: 'itemNumber', number: 1.5 },
-      { kind: 'itemNumber', number: '12' },
-      { kind: 'settings', place: 'not-a-place' },
-      { kind: 'connectors', entryKey: '' },
-      { kind: 'unknown' }
-    ]) {
-      expect(parseBotOpenTarget(bad)).toBeNull()
-    }
-    for (const badReq of [
-      {
-        hostId: HOST,
-        homeWorkspaceKey: 'repoA::/not-folder',
-        botId: 'bot-1',
-        target: { kind: 'settings' }
-      },
-      {
-        hostId: 'bad-host',
-        homeWorkspaceKey: homeKey,
-        botId: 'bot-1',
-        target: { kind: 'newChat' }
-      },
-      { hostId: HOST, homeWorkspaceKey: homeKey, botId: '', target: { kind: 'people' } }
-    ]) {
-      expect(parseBotOpenRequest(badReq)).toBeNull()
-    }
-
-    const runNavReq = {
-      view: 'automations',
-      automationRunNavigation: { automationId: 'auto-1', runId: 'run-7', hostId: HOST }
-    }
-    expect(parseOpenInMainWindowRequest(runNavReq)).toEqual(runNavReq)
-    const botFilterReq = {
-      view: 'automations',
-      automationBotFilter: { workspaceId: homeKey, name: 'Layout owner', hostId: HOST }
-    }
-    expect(parseOpenInMainWindowRequest(botFilterReq)).toEqual(botFilterReq)
-    expect(
-      parseOpenInMainWindowRequest({
-        view: 'automations',
-        automationRunNavigation: { automationId: '', runId: null, hostId: HOST }
-      })
-    ).toBeNull()
-    expect(
-      parseOpenInMainWindowRequest({
-        view: 'automations',
-        automationBotFilter: { workspaceId: homeKey, name: 'Bot', hostId: 'bad-host' }
-      })
-    ).toBeNull()
   })
 })

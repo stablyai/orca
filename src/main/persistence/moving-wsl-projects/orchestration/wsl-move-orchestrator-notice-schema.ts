@@ -1,6 +1,9 @@
 /** The sidecar's schema for a record's park reason and its notice, built inside lazy schemas. */
 import { z } from 'zod'
-import { WSL_MOVE_NOTICE_SKIPPED_MAX } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import {
+  WSL_MOVE_NOTICE_SKIPPED_MAX,
+  WSL_MOVE_NOTICE_SKIPPED_REASONS
+} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 
 /** Built inside the lazy schemas that use it. */
 export const parkReason = () =>
@@ -22,7 +25,8 @@ const skippedSchema = () =>
     .array(
       z.object({
         id: z.string(),
-        reason: z.enum(['host-path-conflict', 'move-path-duplicate'])
+        kind: z.literal('folder').optional(),
+        reason: z.enum(WSL_MOVE_NOTICE_SKIPPED_REASONS)
       })
     )
     .max(WSL_MOVE_NOTICE_SKIPPED_MAX)

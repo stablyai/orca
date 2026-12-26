@@ -14,7 +14,10 @@ import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { parkedNeedsAttention } from './wsl-move-orchestrator-park'
 import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
-import { WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS } from './wsl-move-orchestrator-failures'
+import {
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+  wslMoveBackoffOverADay
+} from './wsl-move-orchestrator-failures'
 
 /** `next` with the notice Orca's own move earned; the user's own move tells them in its dialog. */
 export function withWslMoveOwnMoveNotice(
@@ -222,10 +225,21 @@ export function trackWslMoveCommit(
   trigger: WslMoveOrchestratorTrigger,
   previous: WslMoveOrchestratorRecord | undefined,
   next: WslMoveOrchestratorRecord,
-  cause?: Parameters<WslMoveOrchestratorPorts['track']>[2]
+  cause: Parameters<WslMoveOrchestratorPorts['track']>[2],
+  /** Distros whose day-long backoff this run already reported. */
+  toldOverADay: Set<string>
 ): void {
   if (previous?.state.kind !== next.state.kind || previous.attempts !== next.attempts) {
     ports.track(trigger, next, cause)
+  }
+  if (wslMoveBackoffOverADay(next.state)) {
+    // Why cause: a dismissal also commits; the row waits for the failure that has a reason.
+    if (cause && !toldOverADay.has(next.distro)) {
+      toldOverADay.add(next.distro)
+      ports.track(trigger, next, cause, { kind: 'backoff-over-a-day' })
+    }
+  } else if (next.state.kind !== 'moving') {
+    toldOverADay.delete(next.distro)
   }
   const before = wslMoveVisibleNotice(previous)
   const after = wslMoveVisibleNotice(next)

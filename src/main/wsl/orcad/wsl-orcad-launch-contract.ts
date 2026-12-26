@@ -39,7 +39,7 @@ export type WslOrcadLaunch =
   | ({
       outcome: 'deferred'
       distro: string
-      /** The incumbent could not start because the slot guard refused it; the deferral follows from that. */
+      /** The slot guard refused to start the new server or the incumbent; the deferral follows from that. */
       launchBlocked?: OrcadLaunchBlockedError
     } & WslHostDeferredUpdate)
 
@@ -58,6 +58,8 @@ export type WslOrcadDeployOptions = {
   holder?: WslDistroHolder
   createTransport?: (target: WslOrcadHostTarget) => OrcadHostTransport & { dispose?(): void }
   readRegistryId?: (distro: string) => Promise<string | null>
+  /** The registry id the host was paired under; null when the user's Connect accepts another. */
+  recordedDistroId?: string | null
   readIncumbent?: typeof readWslOrcadIncumbent
   /** This desktop's enrolled pairing, which the incumbent's terminal count authenticates with. */
   pairedOffer?: PairingOffer | null

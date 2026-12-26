@@ -1,7 +1,4 @@
-import {
-  unresolvedNativeChatRowIds,
-  newestNativeChatUserTurnKey
-} from './native-chat-live-turn-membership'
+import { newestNativeChatUserTurnKey } from './native-chat-live-turn-membership'
 // Share desktop/mobile keys anchored on the opening user entry or provider-resumed turn record.
 // Explicit conversation/missing-turn scopes own no turn; legacy hosts fall back to journal order, then position.
 
@@ -23,7 +20,6 @@ import {
   type NativeChatOpensTurn,
   type NativeChatTurnMember
 } from './native-chat-turn-grouping'
-import type { NativeChatRole } from '../../native-chat-types'
 import { dispatchWasWithdrawn } from '../../../agent-session/requests/structured-agent-session-dispatch-rejection'
 import { inSendOrder } from '../pending-sends/native-chat-send-order'
 import { runningStructuredAgentSessionTurnScope } from '../../../agent-session/view/structured-agent-session-live-turn'
@@ -244,9 +240,9 @@ export function nativeChatTurnMembership(
   journal?: NativeChatTurnJournal | null,
   opensTurn: NativeChatOpensTurn = nativeChatUserRowOpensTurn
 ): NativeChatTurnMembership {
-  const opens: NativeChatOpensTurn = (message) => !isUnsent(message) && opensTurn(message)
+  const opens: NativeChatOpensTurn = (message) => message.unsent !== true && opensTurn(message)
   if (!journal) {
-    const turnKeys = withoutUnsent(messages, nativeChatPositionalTurnKeys(messages, opens))
+    const turnKeys = nativeChatPositionalTurnKeys(messages, opens)
     return {
       turnKeys,
       liveTurnKey: turnKeys.findLast((turnKey) => turnKey !== undefined),
@@ -259,7 +255,7 @@ export function nativeChatTurnMembership(
     const recordKeys = namedRecordKeys(journal.items, anchors)
     const journalKeys = nativeChatJournalOrderTurnKeys(journal.items, recordKeys)
     const rowKeys = nativeChatTurnRowAttribution(messages, journal.items, journalKeys)
-    const turnKeys = withoutUnsent(messages, nativeChatRowTurnKeys(messages, rowKeys, opens))
+    const turnKeys = nativeChatRowTurnKeys(messages, rowKeys, opens)
     const runningNamed = running.kind === 'turn' ? recordKeys.get(running.turnItemId) : null
     return {
       turnKeys,
@@ -278,12 +274,16 @@ export function nativeChatTurnMembership(
   })
   const scopes = nativeChatTurnRowAttribution(messages, journal.items, byItem)
   const runningRecordLoaded = running.kind === 'turn' && scopes.has(running.turnItemId)
-  const unresolvedRowIds = unresolvedNativeChatRowIds(messages, scopes)
+  const unresolvedRowIds = new Set<string>()
   const turnKeys = messages.map((message) => {
-    if (message.unsent === true || unresolvedRowIds.has(message.id)) {
+    const scope = scopes.get(message.id)
+    if (scope?.kind === 'unknown') {
+      unresolvedRowIds.add(message.id)
       return undefined
     }
-    const scope = scopes.get(message.id)
+    if (message.unsent === true) {
+      return undefined
+    }
     const turnKey =
       scope?.kind === 'turn' && scope.turnItemId ? anchors.get(scope.turnItemId) : undefined
     if (!opensTurn(message)) {
@@ -301,18 +301,6 @@ export function nativeChatTurnMembership(
     drawOrder: nativeChatTurnDrawOrder(messages, turnKeys, anchoring),
     ...(runningKey !== undefined && !runningRecordLoaded ? { partialTurnKey: runningKey } : {})
   }
-}
-
-function isUnsent(message: { id: string; role: NativeChatRole }): boolean {
-  return 'unsent' in message && message.unsent === true
-}
-
-/** An unsent row neither keys a turn nor inherits the one before it. */
-function withoutUnsent(
-  messages: readonly NativeChatTurnMember[],
-  turnKeys: (string | undefined)[]
-): (string | undefined)[] {
-  return turnKeys.map((turnKey, index) => (messages[index]?.unsent === true ? undefined : turnKey))
 }
 
 /** Legacy root records without named openers own no rows; preserve positional grouping. */
