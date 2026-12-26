@@ -186,7 +186,8 @@ it.each([
   '> - a\n>\n>       code\n> - b',
   // §2.2: a tab after the marker stops at column 4, so a tab-indented block below stays in the item
   '-\tone\n\n\ttwo',
-  '1.\tone\n\n\ttwo\n2.\tthree'
+  '1.\tone\n\n\ttwo\n2.\tthree',
+  '-\tone\n\n \t    code'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })

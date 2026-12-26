@@ -123,7 +123,7 @@ function removeIndentation(line: string, width: number): string {
     if (line[index] === ' ') {
       removed += 1
     } else if (line[index] === '\t') {
-      removed += 4
+      removed += 4 - (removed % 4)
     } else {
       break
     }
