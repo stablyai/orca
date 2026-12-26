@@ -1,3 +1,7 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import { createRestTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { makeTestBot } from '../core/bot.test-fixture'
@@ -17,6 +21,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_LOCATION,
+  HOST_TEST_NOW,
   HOST_TEST_SESSION,
   hostTestAttachParams,
   hostTestOperationId
@@ -299,4 +304,68 @@ describe('whose Home New Home Chat resets', () => {
     expect(() => of({ caller: 'alice-side', callerBot: bot })).toThrow('own Home Chat')
     expect(of({})).toBe('owner')
   })
+})
+
+it('retains the durable run conversation only when creation actually persisted it', async () => {
+  const rig = await createRestTestRig()
+  vi.useFakeTimers({ toFake: ['Date'], now: HOST_TEST_NOW })
+  setStructuredAgentSessionHost(rig.host)
+  try {
+    const bot = makeTestBot({ agent: 'codex', folderWorkspaceId: 'receipt-home' })
+    const location = {
+      ...HOST_TEST_LOCATION,
+      workspaceId: 'folder:receipt-home',
+      workspaceKind: 'folder' as const
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real start reads these runtime seams only; the host and store are real.
+    const runtime = {
+      ensureStructuredAgentSessionHost: async () => {},
+      requireStore: () => ({ getSettings: () => ({}) }),
+      getOrchestrationDb: () => ({
+        botConversationActsFor: { recordBotConversationActsFor: () => {} }
+      }),
+      resolveStructuredAgentSessionCreateIntent: async ({
+        envelope
+      }: {
+        envelope: { sessionId: string }
+      }) => ({
+        envelope,
+        location,
+        provider: 'codex',
+        agent: 'codex',
+        accountHome: { variable: 'CODEX_HOME', path: '/tmp/orca-receipt-test' },
+        runtimeKind: 'native'
+      })
+    } as unknown as OrcaRuntimeService
+    const sessions = runtimeBotAutomationSessions(runtime)
+    const start = (sessionId: string) =>
+      sessions.startConversation(bot, {
+        sessionId,
+        title: 'Review PR',
+        text: 'Review synthetic PR',
+        actsFor: { actsFor: [...OWNER_ACTS_FOR] }
+      })
+    const missing = '00000000-0000-4000-8000-00000000b001'
+    const persisted = '00000000-0000-4000-8000-00000000b002'
+    const createError = new Error('fixture create failed')
+    const visibilityError = new Error('fixture visibility failed')
+    vi.spyOn(rig.host, 'create').mockRejectedValueOnce(createError)
+    await expect(start(missing)).rejects.toBe(createError)
+    expect(sessions.readCreatedConversation?.(missing)).toBeNull()
+    vi.spyOn(rig.host, 'setSessionTabVisibility').mockRejectedValueOnce(visibilityError)
+    await expect(start(persisted)).rejects.toBe(visibilityError)
+    expect(sessions.readCreatedConversation?.(persisted)).toMatchObject({
+      sessionId: '00000000-0000-4000-8000-00000000b002',
+      location: {
+        workspaceId: 'folder:receipt-home',
+        executionHostId: 'local',
+        workspaceKind: 'folder'
+      }
+    })
+  } finally {
+    vi.restoreAllMocks()
+    vi.useRealTimers()
+    setStructuredAgentSessionHost(null)
+    await rig.dispose()
+  }
 })
