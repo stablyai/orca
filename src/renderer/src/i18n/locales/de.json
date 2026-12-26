@@ -29180,8 +29180,8 @@
       "seenIn": "In {{label}} gefunden",
       "unavailableTab": "Tab nicht verfügbar",
       "sessions": "Sitzungen und Terminals",
-      "jiraModeRequired": "„Smart“ oder „Jira“ auswählen, um dieses Issue zu laden.",
-      "linearModeRequired": "„Smart“ oder „Linear“ auswählen, um dieses Issue zu laden.",
+      "jiraModeRequired": "„Intelligent“ oder „Jira“ auswählen, um dieses Issue zu laden.",
+      "linearModeRequired": "„Intelligent“ oder „Linear“ auswählen, um dieses Issue zu laden.",
       "loadingLinear": "Linear-Issue wird geladen…",
       "linearConnectRequired": "Linear in den Einstellungen verbinden, um dieses Issue zu verknüpfen.",
       "linearReadFailed": "Dieses Linear-Issue konnte nicht geladen werden. Die URL und den verbundenen Arbeitsbereich überprüfen.",
@@ -29250,7 +29250,7 @@
         "provisioning": "Die VM wird erstellt.",
         "suspended": "Ruht, um Kosten zu sparen. Beim Öffnen des Arbeitsbereichs wird sie aufgeweckt.",
         "waking": "Die VM wird fortgesetzt und neu verbunden.",
-        "resumeFailed": "Die VM konnte nicht fortgesetzt werden. Klicke mit der rechten Maustaste und wähle „VM fortsetzen“, um es erneut zu versuchen.",
+        "resumeFailed": "Die VM konnte nicht fortgesetzt werden. Klicke mit der rechten Maustaste und wähle „Fortsetzen erneut versuchen“.",
         "provisionFailed": "Die VM wurde nicht erstellt, oder die Erstellung wurde unterbrochen. Öffne die Einstellungen, um sie zu löschen oder zu entfernen."
       },
       "suspendFailed": "VM-Arbeitsbereich konnte nicht angehalten werden"
@@ -31174,7 +31174,7 @@
       "serveSimUnavailable": "serve-sim ist nicht verfügbar.",
       "serveSimNoEndpoints": "serve-sim hat keine Stream-Endpunkte zurückgegeben.",
       "serveSimEndpointUnreachable": "serve-sim wurde gestartet, aber der Stream-Endpunkt ist nicht erreichbar.",
-      "deviceHubInputBlocked": "Device Hub von Xcode oder ein anderes Automatisierungstool hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe möglicherweise nicht an. Beende das Tool und verbinde den Simulator erneut, oder nutze „Eingabe reparieren“ im Emulatorbereich.",
+      "deviceHubInputBlocked": "Device Hub von Xcode oder ein anderes Automatisierungstool hat die Eingabe für diesen Simulator übernommen, daher kommen Tippen und Texteingabe möglicherweise nicht an. Beende das Tool und verbinde den Simulator erneut, oder nutze „Eingabe reparieren…“ im Emulatorbereich.",
       "androidSdkMissing": "Android SDK nicht gefunden. Android Studio installieren und ANDROID_HOME setzen.",
       "adbUnavailable": "adb ist nicht verfügbar.",
       "noAndroidDevices": "Keine Android-Geräte oder AVDs gefunden. Eines in Android Studio erstellen.",
@@ -34866,7 +34866,7 @@
         "rowInvalid": "Gib für jede Zeile einen gültigen Namen und Wert ein oder entferne die Zeile."
       },
       "paste": {
-        "notConfig": "Füge eine Server-URL oder einen Startbefehl ein oder gib die Konfiguration unter Details bearbeiten ein.",
+        "notConfig": "Füge eine Server-URL oder einen Startbefehl ein oder gib die Konfiguration unter „Details bearbeiten“ ein.",
         "badUrl": "Verwende eine HTTP- oder HTTPS-URL ohne eingebettete Zugangsdaten.",
         "badCommand": "Verwende einen einzelnen Startbefehl mit ausgeglichenen Anführungszeichen oder gib die Details manuell ein. Shell-Ausdrücke werden nicht unterstützt."
       },
@@ -36244,7 +36244,7 @@
       }
     },
     "setup": {
-      "matchesChanged": "Passende Arbeitsbereiche haben sich geändert. Prüfe die aktualisierte Liste und wende sie erneut an.",
+      "matchesChanged": "Passende Arbeitsbereiche haben sich geändert. Prüfe die aktualisierte Liste und wähle erneut „Übernehmen“.",
       "nothingDeleted": "Jetzt wird nichts gelöscht",
       "settingsHint": "Du kannst dies jederzeit unter <settingsLink>Einstellungen > Arbeitsbereiche und Eingabe > Bereinigung von Arbeitsbereichen</settingsLink> ändern.",
       "title": "Automatische Bereinigung von Arbeitsbereichen",
