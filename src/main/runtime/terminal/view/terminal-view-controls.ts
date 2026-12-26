@@ -106,7 +106,7 @@ export function createTerminalViewControls(
       getController: () => ptyHost.ptyController,
       getPhones: () => terminalSizes.phones,
       isPhoneInputDraining: (ptyId, clientId) =>
-        getTerminalInputSequenceLedger(host.service).isClosing(ptyId, clientId),
+        getTerminalInputSequenceLedger(host.key).isClosing(ptyId, clientId),
       readLastAttentionInputAt: (ptyId) => records.terminalRunFacts.readLastAttentionInputAt(ptyId)
     },
     terminalViewSubscribers,
