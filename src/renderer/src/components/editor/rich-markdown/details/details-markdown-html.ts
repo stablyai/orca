@@ -71,9 +71,15 @@ export function parseDetailsAttributes(rawAttributes: string): Record<string, un
 
 const PARAGRAPH_OR_BREAK_TAG = /<p\b[^>]*>|<\/p>|<br\s*\/?>/gi
 
+// Only after a blank line is indentation Markdown (code, a list); before one it is HTML layout.
+const BLANK_LINES_BEFORE_TEXT = /^[ \t]*\r?\n(?:[ \t]*\r?\n)+(?=[ \t]*[^\s<])/
+
 export function detailsBodyHtmlToMarkdown(body: string): string {
+  const blankLines = BLANK_LINES_BEFORE_TEXT.exec(body)?.[0]
+  const trimBody = (text: string): string =>
+    blankLines === undefined ? text.trim() : text.slice(blankLines.length).trimEnd()
   if (body.search(PARAGRAPH_OR_BREAK_TAG) === -1) {
-    return body.trim()
+    return trimBody(body)
   }
   let markdown = ''
   let copied = 0
@@ -82,7 +88,7 @@ export function detailsBodyHtmlToMarkdown(body: string): string {
     markdown += /^<p/i.test(tag[0]) ? '' : tag[0].startsWith('</') ? '\n\n' : '\n'
     copied = tag.index + tag[0].length
   }
-  return (markdown + body.slice(copied)).trim()
+  return trimBody(markdown + body.slice(copied))
 }
 
 export function renderDetailsOpeningTag(attrs: Record<string, unknown> | undefined): string {

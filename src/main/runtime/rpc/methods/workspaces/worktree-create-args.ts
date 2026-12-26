@@ -6,6 +6,7 @@ import { callerLaunchSource } from '../../../../agent-launch/agent-started-telem
 import type { z } from 'zod'
 import { resolveRuntimeNavigationTarget } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeManagedWorktreeCreateArgs } from '../../../workspaces/creation/runtime-managed-worktree-create-types'
 import {
   hostQualifiedRepoSelector,
   type RuntimeRepoSelector
@@ -14,9 +15,8 @@ import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-
 import type { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
-type ManagedWorktreeCreateArgs = Parameters<OrcaRuntimeService['createManagedWorktree']>[0]
 type CreateProvenance = Pick<
-  ManagedWorktreeCreateArgs,
+  RuntimeManagedWorktreeCreateArgs,
   'automationProvenance' | 'cliProvenance' | 'creatorProvenance'
 >
 
@@ -35,7 +35,7 @@ export function buildManagedWorktreeCreateArgs(
     callerScope?: { kind: string }
     runtime?: Pick<OrcaRuntimeService, 'getUIState'>
   }
-): ManagedWorktreeCreateArgs {
+): RuntimeManagedWorktreeCreateArgs {
   // Refused before anything is created, as worktree.set refuses the same pin.
   assertHostAccountPinUpdates(params, {})
   const viewerSupported = origin && terminalImageViewerSupported(origin)

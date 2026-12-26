@@ -9,7 +9,6 @@ import type {
   AutomaticAccountSwitchResult,
   AutomaticAccountSwitchSourceProof,
   AutomaticSwitchAdapter,
-  AutomaticSwitchOnwardCause,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit,
   AutomaticSwitchTerminalPane
@@ -26,24 +25,11 @@ import {
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
-
-export type PendingTerminalOnward = {
-  provider: AutomaticSwitchProvider
-  originalCut: AutomaticAccountSwitchCut['cut']
-  originalId: string
-  cutId: string
-  ptyId: string
-  incarnationId: string | null | undefined
-  accountId: string
-  sourceAccountId: string | null
-  sessionId?: string
-}
-
-export type ActiveTerminalOnward = PendingTerminalOnward & {
-  signedOutAt: number
-  cause?: AutomaticSwitchOnwardCause
-  resetsAt?: number
-}
+import {
+  isManagedQuota,
+  type PendingTerminalOnward,
+  type ActiveTerminalOnward
+} from './terminal-outcome-tracking'
 
 export function takeTerminalOnward(
   map: Map<string, PendingTerminalOnward>,
@@ -79,7 +65,7 @@ export function takeTerminalOnward(
   if (isSignedOut) {
     return { ...pending, signedOutAt: at }
   }
-  if (adapter.provider !== 'antigravity' || !limit) {
+  if (!limit) {
     return null
   }
   const cause = limit.cause ?? 'quota'
@@ -91,31 +77,22 @@ export function takeTerminalOnward(
   }
 }
 
-export function rememberTerminalOnward<
-  P extends {
-    session?: { id: string } | null
-    pty: { ptyId: string; incarnationId?: string | null }
-  }
->(
-  map: Map<string, PendingTerminalOnward>,
-  paneKey: string,
-  provider: AutomaticSwitchProvider,
-  terminal: {
-    paneForKey?: (paneKey: string) => P | null | undefined
-    paneAccount: (pane: P) => string | null | undefined
-  },
-  previousPty: { ptyId: string; incarnationId?: string | null },
-  sourceAccountId: string | null,
-  originalCut: AutomaticAccountSwitchCut['cut'],
-  originalId = `terminal:${paneKey}`
-): void {
-  const replaced = terminal.paneForKey?.(paneKey)
-  const isNewIncarnation =
-    replaced &&
-    (replaced.pty.ptyId !== previousPty.ptyId ||
-      replaced.pty.incarnationId !== previousPty.incarnationId)
-  const acct = isNewIncarnation ? terminal.paneAccount(replaced) : undefined
-  if (typeof acct !== 'string' || acct === sourceAccountId) {
+function rememberTerminalOnward(
+  args: Parameters<typeof moveLimitedTerminalPane>[0],
+  ptyId: string,
+  accountId: string | null
+) {
+  const { pendingOnwardByPane: map, adapter, pane, account, originalCut, originalId } = args
+  const { provider, terminal } = adapter
+  const { paneKey, pty } = pane
+  const replaced = terminal?.paneForKey?.(paneKey)
+  if (
+    !replaced ||
+    replaced.pty.ptyId !== ptyId ||
+    !accountId ||
+    accountId === account ||
+    (ptyId === pty.ptyId && replaced.pty.incarnationId === pty.incarnationId)
+  ) {
     return
   }
   const key = paneIdentityKey(paneKey)
@@ -123,40 +100,28 @@ export function rememberTerminalOnward<
   if (map.size >= 64) {
     map.delete(map.keys().next().value!)
   }
-  map.set(key, {
+  const pending: PendingTerminalOnward = {
     provider,
     originalCut,
     originalId,
     cutId: automaticSwitchCutIdentity(originalId, originalCut),
-    ptyId: replaced!.pty.ptyId,
-    incarnationId: replaced!.pty.incarnationId,
-    sessionId: replaced!.session?.id,
-    accountId: acct,
-    sourceAccountId
-  })
-}
-
-export function maybeRememberTerminalOnward(
-  map: Map<string, PendingTerminalOnward>,
-  paneKey: string,
-  provider: AutomaticSwitchProvider,
-  terminal: NonNullable<AutomaticSwitchAdapter['terminal']>,
-  pty: { ptyId: string; incarnationId?: string | null },
-  source: string | null,
-  cut: AutomaticAccountSwitchCut['cut'],
-  outcome: TerminalLimitSwitchOutcome,
-  latestStamp: number | undefined,
-  startStamp: number,
-  originalId: string
-): void {
-  if (
-    outcome.outcome !== 'moved' ||
-    !outcome.continued ||
-    (latestStamp !== undefined && latestStamp !== startStamp)
-  ) {
-    return
+    ptyId,
+    incarnationId: replaced.pty.incarnationId,
+    sessionId: replaced.session?.id,
+    accountId,
+    sourceAccountId: account
   }
-  rememberTerminalOnward(map, paneKey, provider, terminal, pty, source, cut, originalId)
+  map.set(key, pending)
+  return (accepted: boolean) => {
+    pending.accepted = accepted
+    const current = terminal?.paneForKey?.(paneKey)?.pty
+    if (
+      map.get(key) === pending &&
+      (!accepted || current?.ptyId !== ptyId || current.incarnationId !== pending.incarnationId)
+    ) {
+      map.delete(key)
+    }
+  }
 }
 
 export type TerminalSwitchOnward = Pick<
@@ -207,6 +172,9 @@ export function resolveTerminalOnwardAccount(
     return undefined
   }
   const { cutId, accountId, originalCut, cause } = onward
+  if (isManagedQuota(onward)) {
+    return accountId
+  }
   const follow = adapter.followHostMove
   return (
     adapter.onwardAccount?.(cutId, undefined, accountId) ??
@@ -217,6 +185,9 @@ export function resolveTerminalOnwardAccount(
 }
 
 export async function moveLimitedTerminalPane(args: {
+  pendingOnwardByPane: Map<string, PendingTerminalOnward>
+  originalCut: AutomaticAccountSwitchCut['cut']
+  originalId: string
   adapter: AutomaticSwitchAdapter
   pane: AutomaticSwitchTerminalPane
   account: string | null
@@ -236,7 +207,13 @@ export async function moveLimitedTerminalPane(args: {
   if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
     return { outcome: 'unmoved' }
   }
+  let finish: ((accepted: boolean) => void) | undefined | null
   const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
+    beforeFollowup: (ptyId) => {
+      if (finish !== null) {
+        finish = rememberTerminalOnward(args, ptyId, target)
+      }
+    },
     target,
     worker: args.worker,
     deadline,
@@ -248,6 +225,8 @@ export async function moveLimitedTerminalPane(args: {
       adapter.targetHold?.(target, limit.group, deps.now()) === undefined
   })
   if (!moveResult.moved) {
+    finish?.(false)
+    finish = null
     return moveResult.reason === UNSENT_INPUT
       ? {
           outcome: 'unmoved',
@@ -268,9 +247,10 @@ export async function moveLimitedTerminalPane(args: {
     adapter.provider !== 'antigravity' ||
     !terminal.paneForKey ||
     terminal.paneForKey(pane.paneKey)?.session?.id === pane.session?.id
-  return sameSession
-    ? { outcome: 'moved', continued: accepted?.ok === true && accepted.value }
-    : { outcome: 'unmoved' }
+  const continued = accepted?.ok === true && accepted.value
+  finish?.(sameSession && continued)
+  finish = null
+  return sameSession ? { outcome: 'moved', continued } : { outcome: 'unmoved' }
 }
 
 export async function runTerminalSwitch(args: {

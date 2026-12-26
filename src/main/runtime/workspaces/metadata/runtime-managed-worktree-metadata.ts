@@ -75,10 +75,13 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   }
   const clearPushTarget =
     Object.hasOwn(metaUpdates, 'pushTarget') && metaUpdates.pushTarget === null
+  const clearBaseRef = metaUpdates.baseRef === null
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a null account pin must reach mergeWorktreeMetaForWrite, which clears it; omitUndefinedProperties would drop undefined.
-  const normalized = (
-    clearPushTarget ? { ...metaUpdates, pushTarget: undefined } : metaUpdates
-  ) as Partial<WorktreeMeta>
+  const normalized = {
+    ...metaUpdates,
+    pushTarget: metaUpdates.pushTarget ?? undefined,
+    baseRef: metaUpdates.baseRef ?? undefined
+  } as Partial<WorktreeMeta>
   const persisted: Partial<WorktreeMeta> = omitUndefinedProperties(
     normalized.displayName !== undefined
       ? {
@@ -90,6 +93,9 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   )
   if (clearPushTarget) {
     persisted.pushTarget = undefined
+  }
+  if (clearBaseRef) {
+    persisted.baseRef = undefined
   }
   // Judged after every await, so an account removed meanwhile is not saved.
   const assertPinWritable = (): void =>

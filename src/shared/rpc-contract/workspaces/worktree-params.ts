@@ -63,7 +63,7 @@ export const WorktreeSet = lazyZodSchema(() =>
     sparseDirectories: z.array(z.string()).optional(),
     sparseBaseRef: OptionalString,
     sparsePresetId: OptionalString,
-    baseRef: OptionalString,
+    baseRef: OptionalString.nullable().optional(),
     workspaceStatus: OptionalString,
     // Why: null returns the workspace to its project's account; older hosts strip both.
     claudeAccountId: z.unknown().transform(normalizeRepoAgentAccountId).optional(),

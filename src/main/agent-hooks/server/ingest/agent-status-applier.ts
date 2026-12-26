@@ -16,7 +16,8 @@ import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agen
 import {
   attachClaudePermissionToolUseId,
   shouldKeepClaudePermissionVisible,
-  withPairedClaudeWork
+  withPairedClaudeWork,
+  withPermissionSettlement
 } from '../claude/claude-permission-rows'
 import type { AgentEndings } from '../exits/agent-endings'
 import { claimsPaneAfterExit } from '../exits/agent-exit-evidence'
@@ -307,7 +308,14 @@ export class AgentStatusApplier {
     // Acceptance settles which shells run, and pairing compares the watch.
     const pairedPayload = withPairedClaudeWork(
       previous,
-      this.parts.helperKills.withShellEndWatch(effectivePayload)
+      this.parts.helperKills.withShellEndWatch(
+        withPermissionSettlement(
+          this.parts.rows.state,
+          previous,
+          effectivePayload,
+          restatement?.settlesClaudePermission === true
+        )
+      )
     )
     const enriched = this.parts.cliWriters.derive(
       {

@@ -94,6 +94,8 @@ export type FilesystemApi = {
     }) => Promise<LocalFileContent>
     /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
     readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>
+    /** The next read of this preview's file gets a new URL, even when the file looks unchanged. */
+    forgetPreviewRevision: (args: { url: string }) => Promise<void>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
       content: string
       isBinary: true
@@ -203,6 +205,8 @@ export type FilesystemApi = {
     }) => Promise<string>
     /** Removes temp copies once their upload or staging settled. */
     discardConvertedImages: (paths: string[]) => Promise<void>
+    /** Local only: whether the symlinked folder at `path`, below `rootPath`, is small enough for its own recursive watch. */
+    canWatchLinkedFolder: (args: { rootPath: string; path: string }) => Promise<boolean>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
     findSymlinkBelowRoot: (args: {
       rootPath: string
