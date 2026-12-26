@@ -371,11 +371,18 @@ describe('on a server that went back to an older Orca, whose tabs could not be h
       expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
     })
 
-    it('keeps its text when the main window then saves without it', async () => {
+    it('keeps its newest text when the main window then saves without it', async () => {
       await saveFromWindow('w2', other('in w2'))
+      await saveFromWindow('w2', other('since in w2'))
       await saveFromWindow('main', draft('typed since'))
       await restart()
-      expect(storedTexts().toSorted()).toEqual(['in w2', 'typed since'])
+      expect(storedTexts().toSorted()).toEqual(['since in w2', 'typed since'])
+    })
+
+    it('keeps what it typed since when the main window, with no file open there, never saves', async () => {
+      await saveFromWindow('w2', other('since in w2'), draft('new in w2', '/ws/c.txt'))
+      await restart()
+      expect(storedTexts().toSorted()).toEqual(['new in w2', 'since in w2', 'typed before'])
     })
 
     it('keeps only its newer text once the session holds that', async () => {
