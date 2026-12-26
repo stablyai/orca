@@ -45,14 +45,16 @@ export async function dshInstallationsLackPackages(
   packages: readonly string[],
   settings?: CommandOverrideSettings
 ): Promise<boolean> {
+  const searchPath = await resolveSearchPath()
   const pathEnv = [
-    await resolveSearchPath(),
+    searchPath,
     ...dshInstallDirectories({ env: process.env, homePath: homedir() })
   ].join(delimiter)
   // No default candidates, so this finds only the user's custom command.
   const { dsh: custom } = await detectLocalManagedAgentCliPresence(
     [{ agent: 'dsh', tuiAgent: 'dsh', executableCandidates: [] }],
-    settings
+    settings,
+    { pathEnv: searchPath }
   )
   if (custom?.state === 'unknown') {
     return false
