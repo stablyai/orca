@@ -3,10 +3,12 @@ import {
   isClaudePermissionSettledByReplay
 } from '#shared/agent-hook-listener/claude-settled-permission-requests'
 import {
+  claudeHasRequestAwaitingUser,
   claudePermissionNamesToolUse,
   type ClaudeToolRequestFields
 } from '#shared/agent-hook-listener/claude-tool-request-identity'
 import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
 import {
   claudeTeammateIdMatchesName,
   isClaudeChildTurnEndEvent
@@ -107,6 +109,41 @@ export function shouldKeepClaudePermissionVisible(
     return false
   }
   return true
+}
+
+/** States on a `working` row whether the wait before it ended itself, since another agent's hook can move the row off an open request. */
+export function withPermissionSettlement(
+  state: HookListenerState,
+  previous: EnrichedAgentHookEventPayload | undefined,
+  next: AgentHookEventPayload,
+  settledByPerson: boolean
+): AgentHookEventPayload {
+  const settled =
+    previous?.payload.agentType === 'claude' &&
+    next.payload.agentType === 'claude' &&
+    next.payload.state === 'working' &&
+    (previous.payload.state === 'waiting'
+      ? settledByPerson || isDepartedClaudePermissionSettled(state, previous, next)
+      : previous.payload.permissionSettled === true)
+  if (settled === (next.payload.permissionSettled === true)) {
+    return next
+  }
+  const { permissionSettled: _stale, ...payload } = next.payload
+  return { ...next, payload: settled ? { ...payload, permissionSettled: true } : payload }
+}
+
+/** The producer tracks every open request: local panes read it, and a relayed pane's states it on the row. */
+function isDepartedClaudePermissionSettled(
+  state: HookListenerState,
+  waiting: EnrichedAgentHookEventPayload,
+  next: AgentHookEventPayload
+): boolean {
+  if (waiting.restoredUnconfirmed) {
+    return false
+  }
+  return waiting.connectionId
+    ? next.payload.permissionSettled === true
+    : !claudeHasRequestAwaitingUser(state, waiting.paneKey)
 }
 
 function isClaudePermissionOwningChildEnding(
