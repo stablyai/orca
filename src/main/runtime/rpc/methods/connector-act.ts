@@ -178,7 +178,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       ...(scopedSource ? { source: scopedSource } : {}),
       verb,
       ...(place ? { ref: place } : {}),
-      args: toSlack ? slackActionArgs(args) : args,
+      args: toSlack ? slackActionArgs(args, { preserveTables: verb === 'canvas' }) : args,
       ...(conversation ? { conversation } : {}),
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
       ...(turnFor ? { turnFor } : {})
