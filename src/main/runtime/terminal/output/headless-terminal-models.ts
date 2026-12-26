@@ -24,7 +24,6 @@ export type HeadlessTerminalModelsHost = {
   getScrollbackRows(): number
   getSize(ptyId: string): { cols: number; rows: number } | null
   getLifecycleGeneration(ptyId: string): number
-  isCurrentGeneration(ptyId: string, generation: number): boolean
   forwardsQueryReply(ptyId: string, reply: string): boolean
   scanProviderModes(ptyId: string, data: string): void
 }
@@ -99,20 +98,15 @@ export class HeadlessTerminalModels {
       providerOwnsScrollback,
       ownership: new PtyShellOwnershipMirror(async () => {
         const controller = this.host.getController()
-        // Queued shell markers can outlive the SSH record even when we keep its screen.
-        if (
-          !controller?.confirmShellForeground ||
-          this.live.get(ptyId) !== constructed ||
-          constructed.prunedRemote
-        ) {
+        const lifecycleGeneration = this.host.getLifecycleGeneration(ptyId)
+        if (!controller?.confirmShellForeground || this.live.get(ptyId) !== constructed) {
           return false
         }
-        const lifecycleGeneration = this.host.getLifecycleGeneration(ptyId)
         const confirmed = await controller.confirmShellForeground(ptyId)
         return (
           confirmed &&
           this.live.get(ptyId) === constructed &&
-          this.host.isCurrentGeneration(ptyId, lifecycleGeneration)
+          this.host.getLifecycleGeneration(ptyId) === lifecycleGeneration
         )
       })
     }

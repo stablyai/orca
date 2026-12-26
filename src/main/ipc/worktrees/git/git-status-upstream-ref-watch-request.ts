@@ -2,11 +2,11 @@ import type { Store } from '../../../persistence/loading-store/store'
 import { resolveGitStatusUpstreamRef } from '../../../git/source-control/upstream/status-upstream-ref'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
-import { resolveRegisteredWorktreePath } from '../removal/registered-worktree-roots-cache'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   getLocalGitOptionsForRepo,
   getLocalRepoForRegisteredWorktree
-} from '../local-worktree-runtime-options'
+} from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import { setWorktreeGitStatusRefWatch } from '../creation/worktree-base-directory-watcher'
 import type { GitStatusRefBindingRequest } from './worktree-git-status-ref-watch'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'

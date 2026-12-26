@@ -1,7 +1,7 @@
 // A webhook notice as the owner's "couldn't finish" notification shows it.
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
-import { botOwnerNoticeText } from '../bots/bot-owner-notice-copy'
+import { botOwnerNoticeText } from '../bots/core/bot-owner-notice-copy'
 
 type WebhookNotice = Extract<ConnectorDelivery, { kind: 'webhook_notice' }>
 

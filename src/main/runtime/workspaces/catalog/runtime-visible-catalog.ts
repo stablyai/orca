@@ -24,7 +24,7 @@ import {
   visibleProjectHostSetups,
   visibleRepos
 } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-source-visibility'
-import { botsRootFolder, isBotsProjectGroup } from '../../../bots/bot-home'
+import { botsRootFolder, isBotsProjectGroup } from '../../../bots/workspaces/bot-home'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 type CatalogSource = Pick<

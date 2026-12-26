@@ -16,9 +16,9 @@ import {
   mergeWorkspaceCleanupRulesInput
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import { buildHeldFileAncestorKeySet } from '../../bots/bot-item-file-path-containment'
-import { readActiveBotItemCleanupHolds } from '../../bots/bot-items-cleanup-holds-read'
-import { BotItemsStore } from '../../bots/bot-items-store'
+import { buildHeldFileAncestorKeySet } from '../../bots/items/bot-item-file-path-containment'
+import { readActiveBotItemCleanupHolds } from '../../bots/items/bot-items-cleanup-holds-read'
+import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import {

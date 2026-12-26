@@ -220,11 +220,6 @@ export function resolveLocalLaunchScopeRuntime(
     : undefined
 }
 
-export {
-  createLocalProjectRuntimeLookup,
-  type LocalProjectRuntimeLookup
-} from './local-project-runtime-lookup'
-
 export function resolveLocalProjectRuntimesForRepos(
   store: ProjectRuntimeResolutionStore,
   repos: readonly Repo[]

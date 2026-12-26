@@ -1,7 +1,7 @@
 // What a folded group of bot updates says on its one row: who it is from, how many, and whether any
 // run didn't finish. Read from the members alone, so the row never mounts them.
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { AutomationResultNote } from '../../../../../../src/shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
 import {
   automationRunMark,
   type AutomationRowMark

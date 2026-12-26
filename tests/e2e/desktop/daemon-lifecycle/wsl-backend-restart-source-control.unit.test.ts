@@ -32,7 +32,7 @@ vi.mock('electron', () => ({
     removeAllListeners: s.noop
   }
 }))
-vi.mock('../../../../src/main/ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
+vi.mock('../../../../src/main/filesystem/watcher-process/parcel-watcher-process', () => ({
   disposeWatcherProcessAndWait: async () => {}
 }))
 vi.mock('../../../../src/main/wsl/execution/wsl-exe-process', async (orig) => ({
@@ -48,7 +48,7 @@ vi.mock('../../../../src/main/wsl/discovery/wsl-installation', () => ({
 vi.mock('../../../../src/main/wsl/discovery/wsl-distro-registration-check', () => ({
   isWslDistroKnownUnregistered: async () => false
 }))
-vi.mock('../../../../src/main/ipc/worktrees/removal/registered-worktree-roots-cache', () => ({
+vi.mock('../../../../src/main/workspaces/authorized-roots/registered-worktree-roots-cache', () => ({
   resolveRegisteredWorktreePath: async (p: string) => p
 }))
 vi.mock('../../../../src/main/git/source-control/status/status-read', () => ({
@@ -87,12 +87,19 @@ let activeDispose: (() => Promise<void>) | null = null
 const sub =
   <T>(set: Set<T>) =>
   (l: T) => (set.add(l), () => set.delete(l))
-const waitUntil = async (ok: () => boolean, n = 400) => {
-  for (let i = 0; i < n && !ok(); i += 1) {
-    await new Promise<void>((r) => setImmediate(r))
+const turn = () => new Promise<void>((r) => setImmediate(r))
+/** Bounded by real time, which the fake clock leaves alone: a busy machine needs more turns. */
+const waitUntil = async (ok: () => boolean, step = turn) => {
+  const start = process.hrtime.bigint()
+  while (!ok() && process.hrtime.bigint() - start < 5_000_000_000n) {
+    await step()
   }
 }
-const flush = () => waitUntil(() => false, 12)
+const flush = async () => {
+  for (let i = 0; i < 12; i += 1) {
+    await turn()
+  }
+}
 
 async function startBackend() {
   vi.resetModules()
@@ -282,9 +289,13 @@ it('re-asks git:status and repos:getBaseRefDefault after initial backend_unavail
   await act(async () => {
     s.distros = ['Other', 'orca-qa']
     await vi.advanceTimersByTimeAsync(30_000)
-    await waitUntil(() => baseRef.result.current === 'main')
     await flush()
   })
+  // React shows a new hook value only once act returns.
+  await waitUntil(
+    () => baseRef.result.current === 'main',
+    () => act(turn)
+  )
   expect(s.sent).toContainEqual(['preflight:wslDistroRunning', 'orca-qa'])
   expect(baseRef.result.current).toBe('main')
 })

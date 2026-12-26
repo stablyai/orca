@@ -8,7 +8,7 @@ import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agen
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { isBotWorkspaceId, selectBotWorkspaceIdsKey } from './activity-inbox-bot-workspace'
+import { isBotAgentRow, selectBotWorkspaceIdsKey } from './activity-inbox-bot-workspace'
 import {
   isLiveAccessRequest,
   hasActivityInboxAgentAttention,
@@ -44,7 +44,7 @@ const createAgentAttentionSelector = () =>
           ptyIdsByTabId
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
-        botWorkspaceKey ? (worktreeId) => isBotWorkspaceId(state, readBots(), worktreeId) : null
+        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null
       )
   )
 
@@ -83,7 +83,7 @@ export function readActivityInboxAttention(state: AppState): boolean {
     hasActivityInboxAgentAttention(
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
-      bots.length ? (id) => isBotWorkspaceId(state, bots, id) : null
+      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null
     ) ||
     (enabled &&
       (hasActivityInboxBotAttention(enabled) ||
