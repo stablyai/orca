@@ -67,7 +67,6 @@ function construct(flow: boolean, singleDollar = false): Construct {
     let escaped = false
     let candidate: Token
     let closeSize = 0
-    let closePrevious: string | undefined
     let charBeforeOpener: string | undefined
     let isPriceProse: ((char: string) => boolean) | undefined
     const continuation: Construct = {
@@ -171,7 +170,6 @@ function construct(flow: boolean, singleDollar = false): Construct {
         return between
       }
       if (code === 36 && opener.startsWith('$')) {
-        closePrevious = previousChar()
         candidate = effects.enter(names.marker)
         closeSize = 0
         return dollarClose(code)
@@ -202,7 +200,7 @@ function construct(flow: boolean, singleDollar = false): Construct {
       }
       if (
         opener === '$' &&
-        (rejectsSingleDollarClose(closePrevious, charOf(code)) || isDollarAmount(body))
+        (rejectsSingleDollarClose(body, charOf(code)) || isDollarAmount(body))
       ) {
         return nok(code)
       }

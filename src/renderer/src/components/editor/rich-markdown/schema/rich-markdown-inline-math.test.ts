@@ -30,6 +30,25 @@ it.each<[source: string, math: string[]]>([
   ['The storm caused $70 billion in damage, and the radio cost $300 at retail.', []],
   ['It costs $5 and $x = 2$', ['x = 2']],
   ['$HOME and $PATH', []],
+  // A `$` after a separator starts the next shell variable; math before a name ends on a term.
+  [
+    [
+      'export PATH="$HOME/.local/bin:$PATH"',
+      'cp "$SRC" "$DST"',
+      'exec "$BIN" "$@"',
+      'curl http://$HOST:$PORT/health',
+      'ssh $USER@$HOST',
+      'tar xf $NAME-$VERSION.tar.gz',
+      '${REGISTRY}/${IMAGE}',
+      '${IMAGE}:v${TAG}',
+      '${{ github.ref_name }}-${{ github.sha }}'
+    ].join('\n\n'),
+    []
+  ],
+  [
+    String.raw`$x-$coordinate, $\ell_1-$norm, $f'$s, $Na^+$ions, $5\,$kg, a$<$b, $\{$c`,
+    ['x-', String.raw`\ell_1-`, "f'", 'Na^+', String.raw`5\,`, '<', String.raw`\{`]
+  ],
   ['$ x$ and $x $', []],
   ['Spend $5 on `code` and $10', []],
   ['$$x$ rest', []],
