@@ -1,7 +1,17 @@
 // Real Git: deleting dead/prunable worktrees whose directory still exists on disk without `.git`.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, symlink, unlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rmdir,
+  symlink,
+  unlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -71,7 +81,7 @@ function createTestContext(
       closeFileWatchersForRemoval: async () => {},
       stopTerminalsForWorktree: async () => ({ stopped: 0 }),
       clearOptimisticReconcileToken: () => {},
-      publishWorktreeRemovalChange: () => {},
+      parts: { workspaceRemoval: { publishWorktreeRemovalChange: () => {} } },
       releaseRemovedWorktreeHostSessions: () => {}
     },
     worktreeRemovalsInFlight: new Map(),
@@ -202,6 +212,67 @@ describe.skipIf(process.platform === 'win32')('executeWorktreeRemoval for dead w
       branchDeleteOutcome: 'deleted'
     })
     expect(await readFile(join(worktreePath, 'keep.txt'), 'utf8')).toBe('never delete\n')
+  })
+
+  it.runIf(process.platform === 'darwin')(
+    'finishes a markerless leftover whose only remaining file is .DS_Store',
+    async () => {
+      const repoPath = join(scratchDir, 'repo')
+      const worktreePath = join(scratchDir, 'dsstore-recovery')
+      await initRepo(repoPath)
+      await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/dsstore-recovery'], repoPath)
+      const head = (await git(['rev-parse', 'HEAD'], worktreePath)).trim()
+      await unlink(join(worktreePath, '.git'))
+      for (const name of await readdir(worktreePath)) {
+        await unlink(join(worktreePath, name))
+      }
+      await writeFile(join(worktreePath, '.DS_Store'), 'x')
+      await git(['worktree', 'prune'], repoPath)
+
+      const result = await recoverPartialLocalWorktreeRemoval({
+        error: new Error('failed to delete worktree: Directory not empty'),
+        force: false,
+        canonicalWorktreePath: worktreePath,
+        repoPath,
+        localWorktreeGitOptions: {},
+        registeredWorktree: { branch: 'refs/heads/feature/dsstore-recovery', head },
+        deleteBranch: true,
+        closeWatcher: async () => {}
+      })
+
+      expect(result).toEqual({
+        branchDeleted: true,
+        branchDeleteOutcome: 'deleted'
+      })
+      expect(existsSync(worktreePath)).toBe(false)
+    }
+  )
+
+  it('deletes a gone worktree whose row the scan already dropped, unless its drive may be unplugged', async () => {
+    const repoPath = join(scratchDir, 'repo')
+    const drivePath = join(scratchDir, 'drive')
+    const worktreePath = join(drivePath, 'gone')
+    await initRepo(repoPath)
+    await git(['worktree', 'add', '-q', worktreePath, '-b', 'feature/gone'], repoPath)
+    await git(['worktree', 'remove', worktreePath], repoPath)
+    const repo = { id: 'repo', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 0 }
+    const purges: string[] = []
+    const remove = (): ReturnType<typeof executeWorktreeRemoval> =>
+      executeWorktreeRemoval(
+        createTestContext(repo, () => purges.push('purged')),
+        { worktreeId: `repo::${worktreePath}` },
+        repo,
+        'repo',
+        worktreePath,
+        'local'
+      )
+
+    await expect(remove()).resolves.toEqual({ archiveHookSkipped: { reason: 'checkout-missing' } })
+    expect(purges).toEqual(['purged'])
+
+    await rmdir(drivePath)
+    await expect(remove()).rejects.toThrow('its directory is already gone')
+    expect(purges).toEqual(['purged'])
   })
 
   it('refuses archiving a dead worktree whose .git link is missing', async () => {

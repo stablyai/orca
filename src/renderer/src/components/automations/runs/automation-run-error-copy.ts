@@ -267,3 +267,12 @@ export function automationRunErrorText(
   }
   return COPY[run.errorCode](run.errorParams) ?? run.error
 }
+
+/** Why a run was skipped; null for a precheck skip, which has its own detail. */
+export function automationRunSkipReason(run: AutomationRun, agentLabel?: string): string | null {
+  return run.status === 'skipped_unavailable' ||
+    run.status === 'skipped_missed' ||
+    run.status === 'skipped_needs_interactive_auth'
+    ? automationRunErrorText(run, agentLabel)
+    : null
+}

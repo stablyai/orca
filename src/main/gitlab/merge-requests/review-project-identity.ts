@@ -11,7 +11,7 @@ import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { encodedProject } from '../projects/project-path-encoding'
 import { type ProjectRef, normalizeGitLabHost } from '../projects/project-ref-parser'
 
-type ProjectIdentity = { id: number; path: string }
+type ProjectIdentity = { id: number; path: string; sshUrl?: string }
 type CachedIdentity = { value: ProjectIdentity; expiresAt: number; configSignature?: string }
 const identities = new Map<string, CachedIdentity>()
 const pending: CoalescedProbes<ProjectIdentity> = new Map()
@@ -80,7 +80,10 @@ export async function readReviewProjectIdentity(
       ) {
         throw new Error('Invalid GitLab source project identity')
       }
-      const value = { id: data.id, path: data.path_with_namespace }
+      const value: ProjectIdentity = { id: data.id, path: data.path_with_namespace }
+      if ('ssh_url_to_repo' in data && typeof data.ssh_url_to_repo === 'string') {
+        value.sshUrl = data.ssh_url_to_repo
+      }
       if (ownsKey()) {
         identities.set(key, {
           value,

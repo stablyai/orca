@@ -1,7 +1,7 @@
 import type { AgentLaunchControls } from './agent-launch-controls'
 import { FailedStartPanes } from './failed-start-panes'
 import { MainPaneSplits } from './main-pane-splits'
-import { createDesktopTerminal } from './orca-runtime-create-terminal-desktop'
+import { createDesktopTerminal } from './create-desktop-terminal'
 import { PtyTerminalSplits } from './pty-terminal-splits'
 import type { SavedTerminalLaunchResults } from './saved-terminal-launch-results'
 import { SpawnedTerminals } from './spawned-terminals'
@@ -10,7 +10,7 @@ import { TerminalLaunchRecords } from './terminal-launch-records'
 import type { TerminalLaunches, TerminalLaunchesDeps } from './terminal-launches-contract'
 import { TerminalSpawnInputs } from './terminal-spawn-inputs'
 import { TerminalSplits } from './terminal-splits'
-import type { TerminalStartParts } from './terminal-start-parts'
+import type { TerminalStarts } from './terminal-starts'
 import { WindowTabStarts } from './window-tab-starts'
 
 export type TerminalStartControls = ReturnType<typeof createTerminalStartControls>
@@ -54,7 +54,7 @@ export function createTerminalStartControls(
     getPty: (ptyId) => records.ptysById.get(ptyId)
   })
 
-  const startParts: TerminalStartParts = {
+  const starts: TerminalStarts = {
     inputs: new TerminalSpawnInputs(
       {
         getWorkspaceSession,
@@ -96,10 +96,20 @@ export function createTerminalStartControls(
         resume().sleptAgents.handleForSpawn(paneKey) ?? records.terminalHandles.create(),
       getWindowNotifier: (worktreeId) => window.windowNotifierFor(worktreeId),
       createInWindow: (opts, presentation) =>
-        createDesktopTerminal(host.service, opts, presentation)
+        createDesktopTerminal(
+          {
+            window,
+            catalog,
+            records,
+            launches: agentLaunches.preparation,
+            spawned: spawnedTerminals
+          },
+          opts,
+          presentation
+        )
     },
     {
-      ...startParts,
+      ...starts,
       launchRecords,
       agentTeams: orchestration.claudeAgentTeams,
       agentLaunches: agentLaunches.agentTerminalLaunches,
@@ -136,7 +146,7 @@ export function createTerminalStartControls(
       getSessionHostIdsForTab,
       applyLayoutCommand
     },
-    startParts
+    starts
   )
 
   const ptyTerminalSplits = new PtyTerminalSplits(
@@ -150,7 +160,7 @@ export function createTerminalStartControls(
       watchLaunchComposer: (ptyId, agent) => startupPrompts.watchLaunchComposer(ptyId, agent)
     },
     {
-      ...startParts,
+      ...starts,
       splitSources: tabs.terminalSplitSources,
       pairedRendererTerminals: tabs.pairedRendererTerminals
     }

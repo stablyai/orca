@@ -18,6 +18,7 @@ import {
   readAgentSessionRequestTimeout,
   type AgentSessionRequestTimeout
 } from './agent-session-request-timeout'
+import { wslOfflineField, type AgentSessionWslOfflineField } from './agent-session-wsl-offline'
 import { readFailedMcpServer } from './agent-session-mcp-server-failure'
 import { STATUS_ROW_ONLY_FAILURE_KINDS } from './agent-session-status-row-failure-kinds'
 import { structuralValuesEqualIgnoringUndefined } from '../../collections/structural-value-equality'
@@ -180,7 +181,7 @@ export type AgentSessionProviderRetry = {
 export const ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND =
   'antigravity-prediction-permission-denied'
 
-export type AgentSessionFailureFact = {
+export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   kind: AgentSessionFailureKind
   account?: AgentSessionAccountKind
   /** Provider diagnostic, rejected model/plugin identity, or the host error on `launchPreparationFailed`; never Orca's sentence. */
@@ -249,6 +250,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.retry ? { retry: extra.retry } : {}),
     ...(usageLimit ? { usageLimit } : {}),
     ...(extra.argumentProblem ? { argumentProblem: extra.argumentProblem } : {}),
+    ...wslOfflineField(extra),
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
     ...(extra.startFinal ? { startFinal: true as const } : {}),
     ...(extra.backgroundStop ? { backgroundStop: extra.backgroundStop } : {}),
@@ -314,6 +316,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(retry ? { retry } : {}),
     usageLimit: value.usageLimit,
     ...(argumentProblem ? { argumentProblem } : {}),
+    ...wslOfflineField(value),
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
     ...(value.startFinal === true ? { startFinal: true as const } : {}),
     ...(value.backgroundStop === 'task' || value.backgroundStop === 'all'
