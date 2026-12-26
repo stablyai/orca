@@ -1716,7 +1716,7 @@
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts
 2 src/main/wsl/filesystem/wsl-drive-unc-conversion-startup.ts
-10 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts # +3 one-shot startup, only with a journaled move: a moved terminal's own small meta.json
+8 src/main/wsl/filesystem/wsl-drive-unc-conversion-stores.ts # +3 one-shot startup, only with a journaled move: a moved terminal's own small meta.json
 2 src/main/wsl/filesystem/wsl-drive-unc-mounts.ts
 1 src/main/wsl/filesystem/wsl-guest-drive-path.ts
 8 src/main/wsl/filesystem/wsl-guest-windows-drive-path.ts

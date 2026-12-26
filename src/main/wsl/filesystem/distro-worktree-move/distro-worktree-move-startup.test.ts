@@ -29,6 +29,7 @@ import {
   dismissDistroWorktreeMoveNotice,
   listDistroWorktreeMoveNotices
 } from './distro-worktree-move-notices'
+import type * as renames from '#shared/file-write/windows-retry-file-operations'
 import { shouldShowWorktree } from '#shared/worktree/visibility/worktree-visibility-resolution'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { HistoryManager } from '../../../daemon/history/storage/history-manager'
@@ -63,6 +64,21 @@ vi.mock('../saved-state-rekey-commit', () => ({
   }
 }))
 vi.mock('./distro-worktree-move-git')
+const lockedRenames = vi.hoisted(() => new Set<string>())
+vi.mock('#shared/file-write/windows-retry-file-operations', async (importOriginal) => {
+  const real = await importOriginal<typeof renames>()
+  return {
+    ...real,
+    renameFileWithWindowsRetryAsync: async (
+      ...args: Parameters<typeof real.renameFileWithWindowsRetryAsync>
+    ) => {
+      if (args.slice(0, 2).some((path) => lockedRenames.has(String(path)))) {
+        throw new Error('EPERM')
+      }
+      return real.renameFileWithWindowsRetryAsync(...args)
+    }
+  }
+})
 const isMoved = vi.mocked(branchMove.isBranchMoved)
 const putBack = vi.mocked(branchMove.putBranchBack)
 
@@ -157,6 +173,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.restoreAllMocks()
+  lockedRenames.clear()
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
@@ -458,6 +475,25 @@ it('starts the terminals of a moved worktree in its new folder', async () => {
   manager.registerWriter(`${newId}@@slept`)
   await manager.checkpoint(`${newId}@@slept`, { ...snapshot, cwd: OLD_SHARE })
   expect(await folderOf('slept')).toBe(OLD_SHARE)
+})
+
+it('leaves no saved terminal text behind when Windows locks its folder', async () => {
+  const pathOf = (sessionId: string) =>
+    join(daemonHistoryDir(), getHistorySessionDirName(sessionId))
+  const panes = ['a-in-use', 'b-stuck', 'c-free']
+  panes.forEach((pane) => saveSession(`${oldId}@@${pane}`, OLD_SHARE))
+  // A handle inside blocks the old folder's rename; the second one can't get its new name at all.
+  lockedRenames.add(pathOf(`${oldId}@@a-in-use`)).add(pathOf(`${newId}@@b-stuck`))
+  writeDistroWorktreeMove(userDataPath, move)
+  await nextStartWithSessions()
+  const restored = () =>
+    Promise.all(panes.map(async (pane) => (await restoredFolder(`${newId}@@${pane}`)) ?? null))
+  expect(await restored()).toEqual([TARGET, null, TARGET])
+  expect(journal()?.rewrittenStores).toEqual([])
+  lockedRenames.clear()
+  await nextStartWithSessions()
+  expect(await restored()).toEqual([TARGET, TARGET, TARGET])
+  expect(journal()?.rewrittenStores).toEqual(['terminal-history'])
 })
 
 it('takes folders inside along when Git made them again, with all that is saved for them', async () => {
