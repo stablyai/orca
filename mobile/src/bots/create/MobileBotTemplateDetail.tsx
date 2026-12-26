@@ -10,14 +10,17 @@ import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../../src/shared/bots/bot-templates'
+import {
+  BOT_CONNECTOR_NAMES,
+  type BotTemplate
+} from '../../../../src/shared/bots/create/bot-templates'
 import {
   botTemplateEventWords,
   botTemplateScheduleWords,
   botTemplateSkillLine,
   botTemplateSkillName,
   botTemplateWord
-} from '../../../../src/shared/bots/bot-template-text'
+} from '../../../../src/shared/bots/create/bot-template-text'
 import { BOT_HERO_FACE, MobileBotAvatar } from '../avatars/MobileBotAvatar'
 import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'

@@ -2,8 +2,8 @@
 // once its host has the tab ready, else Home, as a card's link does) and a worker where its host finds it.
 import { useCallback, useEffect, useMemo } from 'react'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
-import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bots/bot-group'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import type { BotChatTreeWorker } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -44,10 +44,13 @@ export function useMobileBotGroupItemOpeners({
   const openBotHome = useOpenBotHome()
   const router = useRouteHandoff()
   const t = useMobileTranslation()
-  const pushRoom = useCallback(
+  const currentGroupId = group?.id
+  const openRoom = useCallback(
     ({ groupId, threadId }: MobileGroupRoomTarget) =>
-      router.push(botGroupRouteHref(hostId, groupId, executionHost, threadId)),
-    [router, hostId, executionHost]
+      groupId === currentGroupId
+        ? onOpenRoom(threadId)
+        : router.push(botGroupRouteHref(hostId, groupId, executionHost, threadId)),
+    [router, hostId, executionHost, currentGroupId, onOpenRoom]
   )
   const chatOpener = useMemo(
     () =>
@@ -71,7 +74,7 @@ export function useMobileBotGroupItemOpeners({
             paneKey: chatPaneKey(chatId),
             name: bot.name
           }),
-        room: pushRoom,
+        room: openRoom,
         home: (bot, current) =>
           openBotHome(
             { pairedHostId: hostId, executionHost: executionHost ?? LOCAL_EXECUTION_HOST_ID },
@@ -81,7 +84,7 @@ export function useMobileBotGroupItemOpeners({
             }
           )
       }),
-    [client, hostId, executionHost, openMobileSession, openBotHome, pushRoom]
+    [client, hostId, executionHost, openMobileSession, openBotHome, openRoom]
   )
   useEffect(() => chatOpener.cancel, [chatOpener])
   return {
@@ -137,11 +140,7 @@ export function useMobileBotGroupItemOpeners({
         },
         room: (room) => {
           onClose()
-          if (room.groupId === group?.id) {
-            onOpenRoom(room.threadId)
-          } else {
-            pushRoom(room)
-          }
+          openRoom(room)
         },
         current,
         showToast

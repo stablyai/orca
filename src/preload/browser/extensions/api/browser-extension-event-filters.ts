@@ -3,8 +3,8 @@
  * must stay self-contained): webNavigation's events.UrlFilter lists and webRequest's RequestFilter.
  */
 
-import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { matchesExtensionMatchPattern } from '#shared/browser/extensions/browser-extension-match-pattern'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 type Fields = Record<string, unknown>
 
@@ -25,7 +25,7 @@ const withTrailingDot = (value: string): string => {
 const re2OnlySyntax = /(?<!\\)(?:\\\\)*(?:\\[ACPQpz]|\\x\{|\(\?P<)|\[:[a-z]+:\]/
 type CompiledPattern = RegExp | 'unsupported' | 'invalid'
 const compiledPatterns = new BoundedMap<string, CompiledPattern>({
-  maxEntries: 256,
+  maxEntries: 4096,
   maxBytes: 1024 * 1024,
   sizeOf: (_compiled, pattern) => pattern.length * 2
 })

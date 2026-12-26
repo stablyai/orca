@@ -103,13 +103,14 @@ export function buildManagedWorktreeCreateArgs(
     ...pickApprovedSetupHashes(params),
     ...(params.setupOnly !== undefined ? { setupOnly: params.setupOnly } : {}),
     createdWithAgent: params.createdWithAgent ?? params.startupAgent,
+    ...(params.agentStartedLater ? { agentStartedLater: params.agentStartedLater } : {}),
     ...provenance,
     ...(params.botOwner && origin?.pairedDeviceId && origin.callerScope?.kind !== 'bot-share'
       ? { botOwner: { ...params.botOwner, how: 'created' as const } }
       : {}),
     // Only user-visible creates offer offline fallback; automation retains the network error.
     ...(hostAutomationCreate ? {} : { allowLocalBaseFallback: true }),
-    // An automation's create is background work: its terminals never start a stopped WSL distro (E9).
+    // An automation's create is background work: its terminals never start a stopped WSL distro.
     ...(hostAutomationCreate ? {} : { wslUserAct: true as const }),
     startup: params.startupCommand
       ? {

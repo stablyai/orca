@@ -1,12 +1,12 @@
 import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getEarlierReadingLabel } from '#shared/agent-usage/status-copy/earlier-reading-copy'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getProviderDisplayName,
   hasUsageData
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/usage-provider-windows'
 import { formatTimeAgo, ProviderIcon } from '../usage/provider-usage-labels'
 import { UsageRefreshButton } from '../usage/UsageRefreshButton'
 import { UsageDisplayToggle } from '../usage/usage-meter'

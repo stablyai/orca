@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
-import { Check, SquareTerminal, X } from 'lucide-react'
+import { Check, SquareTerminal, Workflow, X } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { handleDotWaveAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
@@ -32,20 +33,22 @@ function WorkerDockDotGrid() {
   )
 }
 
+export type WorkerDockChipMark = 'terminal' | 'workflow'
+
 const ENDED_MARK_CLASS = 'flex size-2.5 items-center justify-center rounded-full text-chat-pane'
 
-/** One 12px status mark, still in every state so a long list stays calm: its clock says it is live.
- *  Each state has its own shape, not only its color. The row's label carries the state for
+/** One 12px status mark. Each state has its own shape, not only its color; running turns on the
+ *  app's one spinner clock, so a long list moves as one. The row's label carries the state for
  *  assistive technology. `chip` draws running as the chip's own mark. */
 export function WorkerDockGlyph({
   glyph,
   chip = false,
-  terminal = false
+  mark
 }: {
   glyph: Glyph
   chip?: boolean
-  /** The chip lists only background commands: running draws a terminal instead of the worker grid. */
-  terminal?: boolean
+  /** The chip lists only commands or only workflows: running draws that instead of the grid. */
+  mark?: WorkerDockChipMark
 }) {
   return (
     <span
@@ -55,12 +58,14 @@ export function WorkerDockGlyph({
     >
       {glyph === 'ask' ? (
         <AgentQuestionIcon className="size-3" />
-      ) : glyph === 'running' && chip && terminal ? (
+      ) : glyph === 'running' && chip && mark === 'terminal' ? (
         <SquareTerminal data-worker-dock-terminal="" className="size-3 text-agent-working-text" />
+      ) : glyph === 'running' && chip && mark === 'workflow' ? (
+        <Workflow data-worker-dock-workflow-mark="" className="size-3 text-agent-working-text" />
       ) : glyph === 'running' && chip ? (
         <WorkerDockDotGrid />
       ) : glyph === 'running' ? (
-        <span className="size-2 rounded-full bg-agent-working-text" />
+        <AgentWorkingSpinner size={10} />
       ) : glyph === 'failed' ? (
         <span className={cn(ENDED_MARK_CLASS, 'bg-destructive')}>
           <X className="size-2" strokeWidth={4} />

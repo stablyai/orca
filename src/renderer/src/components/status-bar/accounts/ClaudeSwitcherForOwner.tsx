@@ -39,7 +39,7 @@ import {
 import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
-import { formatDetailWithPlan } from '../usage/usage-roster-formatting'
+import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-formatting'
 import { claudeRowUsage, isClaudeAccountNotChecked } from './AccountUsageGauge'
 import { UnlistedAccountUsage } from './AccountUsageList'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'

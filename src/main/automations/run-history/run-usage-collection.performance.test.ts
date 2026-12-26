@@ -2,7 +2,10 @@
 // sorting a normalized copy of its automation's whole history on main (#52857).
 
 import { expect, it } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  AutomationDispatchResult
+} from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   updateAutomationRun,
@@ -44,7 +47,12 @@ async function usageWriteWork(retained: number, removedDuringCollection: boolean
   const writer = createAutomationRunWriter(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the run update path calls only these store methods.
     {
-      updateAutomationRun: (result) => updateAutomationRun(operations, result),
+      parts: {
+        automations: {
+          updateAutomationRun: (result: AutomationDispatchResult) =>
+            updateAutomationRun(operations, result)
+        }
+      },
       automationChangeSelector: () => null,
       flushPendingOrThrowAsync: async () => {
         work.flushes++
