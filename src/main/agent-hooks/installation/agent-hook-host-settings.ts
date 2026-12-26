@@ -11,6 +11,7 @@ import type { AgentHookServer } from '../server/agent-hook-server'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent,
+  isCustomAgentStatusHooksEnabled,
   type AgentStatusHooksSettings as HookSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -58,7 +59,7 @@ export function agentHookTransportEnabled(
 /** Saved profiles retain their existing path-specific checks, including legacy refresh. */
 export function localAgentHookFilter(
   settings: HookSettings
-): ((agent: TuiAgent, paneKey?: string) => boolean) | undefined {
+): ((agent: TuiAgent | 'custom', paneKey?: string) => boolean) | undefined {
   if (!pendingAgentHookBirthProof() && !localHookAdmission(settings)) {
     return undefined
   }
@@ -66,10 +67,10 @@ export function localAgentHookFilter(
   const guest = process.platform === 'win32' ? agentHookHostSettings(settings, true) : undefined
   return (agent, paneKey) => {
     const pty = guest && paneKey ? getPtyIdForPaneKey(paneKey) : undefined
-    return isAgentStatusHooksEnabledForAgent(
-      pty && wslLocalPtyPresence.has(pty) ? guest : local,
-      agent
-    )
+    const host = pty && wslLocalPtyPresence.has(pty) ? guest : local
+    return agent === 'custom'
+      ? isCustomAgentStatusHooksEnabled(host)
+      : isAgentStatusHooksEnabledForAgent(host, agent)
   }
 }
 
