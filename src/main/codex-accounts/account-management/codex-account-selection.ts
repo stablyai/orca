@@ -58,7 +58,7 @@ export class CodexAccountSelection {
   constructor(private readonly dependencies: CodexAccountSelectionDependencies) {}
 
   async list(): Promise<CodexRateLimitAccountsState> {
-    this.normalizeActiveSelection()
+    await this.normalizeActiveSelection()
     this.adoptManagedHomeIdentities()
     return this.snapshot()
   }
@@ -109,7 +109,7 @@ export class CodexAccountSelection {
       activeCodexManagedAccountIdsByRuntime: nextSelection,
       ...(names ? { managedAccountDisplayNames: names } : {})
     })
-    this.dependencies.runtimeHome.syncForCurrentSelection()
+    await this.dependencies.runtimeHome.syncForCurrentSelection()
     // Why: refresh blanks active usage bars, so run it only if a lane's selection changed (#24942).
     const selectionChanged = !isDeepStrictEqual(
       previousSelection,
@@ -208,7 +208,7 @@ export class CodexAccountSelection {
     this.saveSettings(patch)
     try {
       await this.dependencies.configMirror.safeSyncToManagedHomes()
-      this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
+      await this.dependencies.runtimeHome.syncForCurrentSelection(effectiveTarget)
       if (
         accountId === null &&
         normalizeCodexAccountSelectionTarget(effectiveTarget).runtime === 'host'
@@ -281,7 +281,7 @@ export class CodexAccountSelection {
     }
   }
 
-  private normalizeActiveSelection(): void {
+  private async normalizeActiveSelection(): Promise<void> {
     const settings = this.dependencies.store.getSettings()
     const selection = normalizeCodexRuntimeSelection(settings)
     const nextSelection = pruneInvalidCodexRuntimeSelection(
@@ -295,7 +295,7 @@ export class CodexAccountSelection {
       activeCodexManagedAccountId: nextSelection.host,
       activeCodexManagedAccountIdsByRuntime: nextSelection
     })
-    this.dependencies.runtimeHome.syncSelectionPointer()
+    await this.dependencies.runtimeHome.syncSelectionPointer()
     if (
       selection.host !== null &&
       normalizeCodexRuntimeSelection(this.dependencies.store.getSettings()).host === null

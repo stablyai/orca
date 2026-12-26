@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { CODEX_PROFILE_POINTER_SEGMENTS } from '#shared/agent-accounts/codex/codex-profile-routing'
-import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 
 /** Host-side Codex selection pointer path under `userDataPath`, mirroring `claude-profiles/selected-host`. */
 export function codexHostProfilePointerPath(userDataPath: string): string {
@@ -12,18 +13,26 @@ export function codexHostProfilePointerPath(userDataPath: string): string {
  *  - No host managed accounts: removes the pointer file (missing file means System default).
  *  - System default selected: writes an empty string.
  *  - Managed account selected: writes its absolute `CODEX_HOME` path without a trailing newline. */
-export function writeCodexHostSelectionPointer(
+export async function writeCodexHostSelectionPointer(
   pointerPath: string,
   hasHostManagedAccounts: boolean,
   selectedHomePath: string | null
-): void {
+): Promise<void> {
   if (!hasHostManagedAccounts) {
-    rmSync(pointerPath, { force: true })
+    await rm(pointerPath, { force: true })
     return
   }
   const next = selectedHomePath ?? ''
-  if (!existsSync(pointerPath) || readFileSync(pointerPath, 'utf8') !== next) {
-    mkdirSync(dirname(pointerPath), { recursive: true, mode: 0o700 })
-    writeFileAtomically(pointerPath, next, { mode: 0o600 })
+  if ((await readFile(pointerPath, 'utf8').catch(() => null)) === next) {
+    return
+  }
+  await mkdir(dirname(pointerPath), { recursive: true, mode: 0o700 })
+  const temporary = `${pointerPath}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temporary, next, { mode: 0o600, flag: 'wx' })
+    await renameFileWithWindowsRetryAsync(temporary, pointerPath)
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => {})
+    throw error
   }
 }

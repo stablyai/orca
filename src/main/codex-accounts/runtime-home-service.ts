@@ -89,16 +89,22 @@ export class CodexRuntimeHomeService {
   syncForCurrentSelection(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv
-  ): void {
+  ): void | Promise<void> {
     if (target?.runtime === 'wsl') {
       void this.parts.legacyWslDrains.start(resolveWslDefaultTarget(target))
       return
     }
     this.parts.selectionSync.sync(launchEnv)
+    return this.waitForSelectionPointer()
   }
 
-  syncSelectionPointer(): void {
+  waitForSelectionPointer(): Promise<void> {
+    return this.parts.selection.waitForSelectionPointer()
+  }
+
+  syncSelectionPointer(): Promise<void> {
     this.parts.selectionSync.syncSelectionPointer()
+    return this.waitForSelectionPointer()
   }
 
   syncActiveWslSelectionsBeforeRestart(): Promise<void> {

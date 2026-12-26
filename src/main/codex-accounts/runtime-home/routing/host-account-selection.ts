@@ -131,19 +131,23 @@ export class HostAccountSelection {
     this.baseline.releaseSelfContainedAccount()
   }
 
+  private pointerWrite = Promise.resolve()
+
+  waitForSelectionPointer(): Promise<void> {
+    return this.pointerWrite
+  }
+
   writeSelectionPointer(selectedHomePath: string | null): void {
     const hasHostManagedAccounts = this.store
       .getSettings()
       .codexManagedAccounts.some((account) => !getWslManagedHomePath(account))
-    try {
-      writeCodexHostSelectionPointer(
-        this.layout.getHostSelectionPointerPath(),
-        hasHostManagedAccounts,
-        selectedHomePath
-      )
-    } catch (error) {
-      console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
-    }
+    const path = this.layout.getHostSelectionPointerPath()
+    // Serialize publication and removal so a slower previous switch cannot win.
+    this.pointerWrite = this.pointerWrite
+      .then(() => writeCodexHostSelectionPointer(path, hasHostManagedAccounts, selectedHomePath))
+      .catch((error) => {
+        console.warn('[codex-runtime-home] Could not update the Codex account pointer:', error)
+      })
   }
 
   deselect(settings: GlobalSettings): void {

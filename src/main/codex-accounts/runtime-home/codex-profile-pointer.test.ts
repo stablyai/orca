@@ -67,20 +67,21 @@ describe('ORCA_CODEX_PROFILE_POINTER selection pointer contract', () => {
     const pointerPath = codexHostProfilePointerPath(testState.userDataDir)
 
     const service = new CodexRuntimeHomeService(asStore(store))
+    await service.waitForSelectionPointer()
     expect(readFileSync(pointerPath, 'utf8')).toBe(homeA)
 
     store.updateSettings({
       activeCodexManagedAccountId: 'account-b',
       activeCodexManagedAccountIdsByRuntime: { host: 'account-b', wsl: {} }
     })
-    service.syncForCurrentSelection()
+    await service.syncForCurrentSelection()
     expect(readFileSync(pointerPath, 'utf8')).toBe(homeB)
 
     store.updateSettings({
       activeCodexManagedAccountId: null,
       activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
     })
-    service.syncForCurrentSelection()
+    await service.syncForCurrentSelection()
     expect(readFileSync(pointerPath, 'utf8')).toBe('')
 
     store.updateSettings({
@@ -88,7 +89,7 @@ describe('ORCA_CODEX_PROFILE_POINTER selection pointer contract', () => {
       activeCodexManagedAccountId: null,
       activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
     })
-    service.syncForCurrentSelection()
+    await service.syncForCurrentSelection()
     expect(existsSync(pointerPath)).toBe(false)
   })
 
