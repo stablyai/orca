@@ -172,8 +172,11 @@ function threadsGate(
   const threads = groupPRComments(details.comments).filter((group) => group.kind === 'thread')
   const unresolved = threads.filter((group) => group.root.isResolved !== true)
   if (unresolved.length === 0) {
-    // GitHub's REST fallback lists review comments without saying whether they are resolved.
-    if (details.comments.some((comment) => comment.path && !comment.threadId)) {
+    // An incomplete read can lack a thread, and GitHub's REST fallback lacks the resolved state.
+    if (
+      details.commentsLoaded === false ||
+      details.comments.some((comment) => comment.path && !comment.threadId)
+    ) {
       return {
         ...base,
         tone: 'idle',

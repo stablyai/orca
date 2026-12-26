@@ -85,6 +85,36 @@ it('never reports a review comment as gone when GitHub does not answer', async (
   await expect(getPRComments('/repo', 3)).rejects.toThrow('GitHub conversation could not be read')
 })
 
+it('reads the review comments that GraphQL left out next to the threads it returned', async () => {
+  const partial = {
+    ...pullRequest,
+    reviewThreads: { nodes: [reviewThread, null], pageInfo }
+  }
+  const errors = [{ path: ['repository', 'pullRequest', 'reviewThreads', 'nodes', 1] }]
+  vi.mocked(ghExecFileAsync).mockImplementation(async (args) => {
+    if (args.includes('graphql')) {
+      throw Object.assign(new Error('gh: partial answer'), {
+        stdout: JSON.stringify({ data: { repository: { pullRequest: partial } }, errors }),
+        stderr: ''
+      })
+    }
+    const rows = [1, 2].map((id) => ({
+      id,
+      user: null,
+      body: 'Rename this',
+      created_at: createdAt,
+      html_url: url,
+      path: 'src/a.ts',
+      line: 7
+    }))
+    return { stdout: JSON.stringify(rows), stderr: '' }
+  })
+
+  const comments = await getPRComments('/repo', 3)
+  expect(comments).toHaveLength(2)
+  expect(comments).toMatchObject([{ id: 1, threadId: 'thread-1', isResolved: true }, { id: 2 }])
+})
+
 it('carries the comments it read only when a whole source is missing', async () => {
   const issueRows = (count: number) =>
     Array.from({ length: count }, (_, index) => ({

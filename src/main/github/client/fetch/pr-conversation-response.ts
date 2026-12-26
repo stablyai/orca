@@ -73,6 +73,7 @@ export type PRConversationSources = {
   comments?: z.infer<typeof commentConnection>
   reviews?: z.infer<typeof commentConnection>
   reviewThreads?: z.infer<typeof threadConnection>
+  reviewThreadsRead: boolean
 }
 export type PRReviewThread = z.infer<typeof threadSchema>
 const envelopeSchema = lazyZodSchema(() =>
@@ -180,7 +181,9 @@ export function parsePRConversationSources(
   return {
     ...(comments.success && !failed('comments') ? { comments: comments.data } : {}),
     ...(reviews.success && !failed('reviews') ? { reviews: reviews.data } : {}),
-    ...(threads.success ? { reviewThreads: threads.data } : {})
+    // Threads that did arrive are kept, since REST does not say whether they are resolved.
+    ...(threads.success ? { reviewThreads: threads.data } : {}),
+    reviewThreadsRead: threads.success && !failed('reviewThreads')
   }
 }
 
@@ -201,7 +204,7 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
   reviewComments: PRComment[]
   threadsRead?: boolean
 }> {
-  const { comments, reviews, reviewThreads: threads } = sources
+  const { comments, reviews, reviewThreads: threads, reviewThreadsRead: threadsRead } = sources
   const issueComments = comments
     ? await Promise.all(comments.nodes.filter(hasDatabaseId).map(mapGraphQLComment))
     : undefined
@@ -235,7 +238,7 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
       }
     }
   }
-  return { issueComments, reviewSummaries, reviewComments, threadsRead: threads !== undefined }
+  return { issueComments, reviewSummaries, reviewComments, threadsRead }
 }
 
 function rootDiffHunk(thread: PRReviewThread): Pick<PRComment, 'diffHunk' | 'originalDiffHunk'> {

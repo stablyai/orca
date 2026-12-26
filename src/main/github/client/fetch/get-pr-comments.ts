@@ -222,10 +222,11 @@ async function readPRComments(
       const [issueResult, reviewsResult, reviewCommentsResult] = results.map((result) =>
         result.status === 'fulfilled' ? result.value : null
       )
+      const threadCommentIds = new Set(reviewComments.map((comment) => comment.id))
       const all = [
         ...(issueComments ?? issueResult ?? []),
         ...reviewComments,
-        ...(reviewCommentsResult ?? []),
+        ...(reviewCommentsResult ?? []).filter((comment) => !threadCommentIds.has(comment.id)),
         ...(reviewSummaries ?? reviewsResult ?? [])
       ]
       const sorted = all
