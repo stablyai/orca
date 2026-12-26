@@ -22,7 +22,7 @@ import {
 const tempDirs: string[] = []
 let floatingRoot = ''
 
-vi.mock('../../ipc/worktrees/floating-workspace-directory', () => ({
+vi.mock('../../workspaces/paths/floating-workspace-directory', () => ({
   ensureDefaultFloatingWorkspacePath: async () => floatingRoot
 }))
 
