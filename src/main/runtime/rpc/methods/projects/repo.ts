@@ -297,5 +297,22 @@ export const REPO_METHODS = [
       runtime.writeRepoIssueCommand(params.repo, params.content, {
         wakeWslDistro: params.wakeWslDistro
       })
+  }),
+  // An older host would ignore a `kind` param and return or overwrite the issue command.
+  defineMethod({
+    name: 'repo.reviewCommandRead',
+    ...notShared('workspace'),
+    params: RepoIssueCommandRead,
+    handler: async (params, { runtime }) =>
+      runtime.readRepoReviewCommand(params.repo, { wakeWslDistro: params.wakeWslDistro })
+  }),
+  defineMethod({
+    name: 'repo.reviewCommandWrite',
+    ...notShared('workspace'),
+    params: RepoIssueCommandWrite,
+    handler: async (params, { runtime }) =>
+      runtime.writeRepoReviewCommand(params.repo, params.content, {
+        wakeWslDistro: params.wakeWslDistro
+      })
   })
 ]

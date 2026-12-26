@@ -10582,7 +10582,6 @@
           "b5cfdc0198": "标签页顺序"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "该文件存在，但 Orca 找不到有效的“scripts”或“issueCommand”定义",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "命令源 & orca.yaml",
           "c9bc1bfd8f": "高级",
@@ -10644,7 +10643,6 @@
           "da37d6f10e": "复制",
           "3149964b66": "已复制",
           "waitForSetupBeforeAgent": "等待设置完成后再启动智能体",
-          "issueCommandDescription": "可选覆盖，使用 <artifactUrl>{{artifact_url}}</artifactUrl> 表示关联议题或 PR 的 URL",
           "issueCommandSharedDefault": "留空则使用 <yaml>orca.yaml</yaml> 中的仓库默认值",
           "issueCommandOptionalDefault": "留空则使用 <yaml>orca.yaml</yaml> 中的仓库默认值（如果有）",
           "commandSourceDescription": "当 <yaml>orca.yaml</yaml> 和本地命令同时存在时，选择要运行哪些命令",

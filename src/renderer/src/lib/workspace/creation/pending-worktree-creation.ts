@@ -1,9 +1,9 @@
+import type { WorktreeCreationHookPreparation } from './worktree-creation-hook-preparation-request'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
 import type {
-  WorkspaceLinkedItem as FolderWorkspaceLinkedTask,
   GitPushTarget,
   WorkspaceLinkedItem,
   WorkspaceStatus
@@ -79,15 +79,7 @@ export type WorktreeCreationRequest = {
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
   /** Inspect and confirm scripts on the captured host after the composer closes. */
-  hookPreparation?: {
-    executionHostId?: ExecutionHostId
-    confirmVmRecipe?: boolean
-    issueCommand?: {
-      provider: FolderWorkspaceLinkedTask['provider'] | null
-      issueNumber: number
-      artifactUrl: string | null
-    }
-  }
+  hookPreparation?: WorktreeCreationHookPreparation
   sparseCheckout?: CreateSparseCheckoutRequest
   telemetrySource?: WorkspaceCreateTelemetrySource
   linkedIssue?: number

@@ -4,6 +4,7 @@ import {
   readRuntimeIssueCommand,
   writeRuntimeIssueCommand
 } from '@/runtime/repo-hooks/runtime-hooks-client'
+import type { RepoCommandKind } from '../../../../../../shared/workspace-setup/repo-command-kind'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { watchRefusedWslRead } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
 import { translate } from '@/i18n/i18n'
@@ -12,11 +13,13 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 export function useRepositoryIssueCommand({
   repoId,
   repoHostIdentity,
-  selectedHostId
+  selectedHostId,
+  kind
 }: {
   repoId: string
   repoHostIdentity: string
   selectedHostId: ExecutionHostId
+  kind: RepoCommandKind
 }): {
   issueCommandDraft: string
   setIssueCommandDraft: (value: string) => void
@@ -52,7 +55,7 @@ export function useRepositoryIssueCommand({
     // A refused read is re-asked once its distro runs: main's signal here, a bounded re-poll for a paired host.
     const stopWatching = watchRefusedWslRead({
       hostId: selectedHostId,
-      read: () => readRuntimeIssueCommand(selectedHostId, repoId),
+      read: () => readRuntimeIssueCommand(selectedHostId, repoId, { kind }),
       refusedDistro: (result) => (result.status === 'error' ? result.refusedWslDistro : undefined),
       onResult: (result) => {
         if (result.status === 'error') {
@@ -84,17 +87,18 @@ export function useRepositoryIssueCommand({
       const draft = issueCommandDraftRef.current.trim()
       if (!contentUnknownRef.current && draft !== lastCommittedIssueCommandRef.current) {
         // Saving the user's own edit is a user act: it may start the repo's stopped WSL distro.
-        void writeRuntimeIssueCommand(selectedHostId, repoId, draft, { wakeWslDistro: true }).catch(
-          (error) => {
-            console.error(
-              '[RepositoryHooksSection] Failed to save issue command on unmount:',
-              error
-            )
-          }
-        )
+        void writeRuntimeIssueCommand(selectedHostId, repoId, draft, {
+          wakeWslDistro: true,
+          kind
+        }).catch((error) => {
+          console.error(
+            `[RepositoryHooksSection] Failed to save ${kind} command on unmount:`,
+            error
+          )
+        })
       }
     }
-  }, [repoHostIdentity, repoId, selectedHostId, updateIssueCommandDraft])
+  }, [kind, repoHostIdentity, repoId, selectedHostId, updateIssueCommandDraft])
 
   const commitIssueCommand = useCallback(async (): Promise<void> => {
     if (contentUnknownRef.current) {
@@ -107,21 +111,26 @@ export function useRepositoryIssueCommand({
       return
     }
     try {
-      await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true })
+      await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true, kind })
       lastCommittedIssueCommandRef.current = trimmed
       setIssueCommandSaveError(null)
     } catch (error) {
-      console.error('[RepositoryHooksSection] Failed to write issue command:', error)
+      console.error(`[RepositoryHooksSection] Failed to write ${kind} command:`, error)
       const message =
         readIpcErrorDetail(error) ??
-        translate(
-          'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
-          'Failed to save GitHub issue command.'
-        )
+        (kind === 'review'
+          ? translate(
+              'auto.components.settings.RepositoryHooksSection.saveReviewCommandFailed',
+              'Failed to save review command.'
+            )
+          : translate(
+              'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
+              'Failed to save GitHub issue command.'
+            ))
       setIssueCommandSaveError(message)
       toast.error(message)
     }
-  }, [issueCommandDraft, repoId, selectedHostId, updateIssueCommandDraft])
+  }, [issueCommandDraft, kind, repoId, selectedHostId, updateIssueCommandDraft])
 
   return {
     issueCommandDraft,

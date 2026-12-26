@@ -1,7 +1,9 @@
 import { getRepoDialableSshTargetId } from '../../../shared/execution-host/execution-host'
 import type { GitRuntimeOptions } from '../../git/command-runner/git-runtime-options'
 import type { Repo } from '../../../shared/repository/repo-types'
+import type { RepoCommandKind } from '../../../shared/workspace-setup/repo-command-kind'
 import {
+  getRepoCommandRelativePath,
   readIssueCommandUnlessWslStopped,
   writeIssueCommandUnlessWslStopped
 } from '../../workspace-hooks/issue-command-file'
@@ -19,7 +21,11 @@ type RuntimeRepositoryIssueCommandDeps = {
 export class RuntimeRepositoryIssueCommand {
   constructor(private readonly deps: RuntimeRepositoryIssueCommandDeps) {}
 
-  async read(repoSelector: string, options: { wakeWslDistro?: boolean } = {}) {
+  async read(
+    repoSelector: string,
+    options: { wakeWslDistro?: boolean } = {},
+    kind: RepoCommandKind = 'issue'
+  ) {
     const repo = await this.deps.resolveRepo(repoSelector)
     if (isFolderRepo(repo)) {
       return {
@@ -33,17 +39,18 @@ export class RuntimeRepositoryIssueCommand {
     const connectionId = getRepoDialableSshTargetId(repo)
     if (!connectionId) {
       // A paired client's Settings render must not start this host's stopped distro.
-      return readIssueCommandUnlessWslStopped(repo.path, {
-        ...options,
-        gitOptions: () => this.deps.getLocalGitArgs(repo)[0] ?? {}
-      })
+      return readIssueCommandUnlessWslStopped(
+        repo.path,
+        { ...options, gitOptions: () => this.deps.getLocalGitArgs(repo)[0] ?? {} },
+        kind
+      )
     }
     // Why: an `ssh:` repo is not served here; it reads as having no command.
     return {
       localContent: null,
       sharedContent: null,
       effectiveContent: null,
-      localFilePath: joinWorktreeRelativePath(repo.path, '.orca/issue-command'),
+      localFilePath: joinWorktreeRelativePath(repo.path, getRepoCommandRelativePath(kind)),
       source: 'none' as const
     }
   }
@@ -52,7 +59,8 @@ export class RuntimeRepositoryIssueCommand {
   async write(
     repoSelector: string,
     content: string,
-    options: { wakeWslDistro?: boolean } = {}
+    options: { wakeWslDistro?: boolean } = {},
+    kind: RepoCommandKind = 'issue'
   ): Promise<{ ok: true }> {
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(this.deps.getStore?.() ?? undefined, repo)
@@ -65,7 +73,8 @@ export class RuntimeRepositoryIssueCommand {
         repo.path,
         content,
         () => this.deps.getLocalGitArgs(repo)[0] ?? {},
-        options
+        options,
+        kind
       )
     }
     return { ok: true }

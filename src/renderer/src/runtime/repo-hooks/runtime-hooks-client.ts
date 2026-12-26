@@ -9,6 +9,7 @@ import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { repoHooksCheckWakeParams } from '../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
+import type { RepoCommandKind } from '../../../../shared/workspace-setup/repo-command-kind'
 import type { SetupHooksCreateSource } from '../../../../shared/worktree/setup-hooks-create-source'
 import { toRuntimeRepoIdSelector } from '../../../../shared/repository/repo-selector'
 
@@ -78,16 +79,17 @@ export async function inspectRuntimeSetupScriptImports(
 export async function readRuntimeIssueCommand(
   hostId: ExecutionHostId,
   repoId: string,
-  options: { wakeWslDistro?: boolean } = {}
+  options: { wakeWslDistro?: boolean; kind?: RepoCommandKind } = {}
 ): Promise<IssueCommandReadResult> {
+  const { kind = 'issue' } = options
   const wake = options.wakeWslDistro ? { wakeWslDistro: true } : {}
   const target = getHookInspectionTarget(hostId)
   if (target.kind !== 'environment') {
-    return window.api.hooks.readIssueCommand({ repoId, hostId, ...wake })
+    return window.api.hooks.readIssueCommand({ repoId, hostId, ...wake, kind })
   }
   return callRuntimeRpc(
     target,
-    'repo.issueCommandRead',
+    kind === 'review' ? 'repo.reviewCommandRead' : 'repo.issueCommandRead',
     { repo: toRuntimeRepoIdSelector(repoId), ...wake },
     { timeoutMs: 15_000 }
   )
@@ -98,17 +100,18 @@ export async function writeRuntimeIssueCommand(
   hostId: ExecutionHostId,
   repoId: string,
   content: string,
-  options: { wakeWslDistro?: boolean } = {}
+  options: { wakeWslDistro?: boolean; kind?: RepoCommandKind } = {}
 ): Promise<void> {
+  const { kind = 'issue' } = options
   const wake = options.wakeWslDistro ? { wakeWslDistro: true } : {}
   const target = getHookInspectionTarget(hostId)
   if (target.kind !== 'environment') {
-    await window.api.hooks.writeIssueCommand({ repoId, content, hostId, ...wake })
+    await window.api.hooks.writeIssueCommand({ repoId, content, hostId, ...wake, kind })
     return
   }
   await callRuntimeRpc(
     target,
-    'repo.issueCommandWrite',
+    kind === 'review' ? 'repo.reviewCommandWrite' : 'repo.issueCommandWrite',
     { repo: toRuntimeRepoIdSelector(repoId), content, ...wake },
     { timeoutMs: 15_000 }
   )

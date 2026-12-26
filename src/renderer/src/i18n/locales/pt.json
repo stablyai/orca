@@ -8335,7 +8335,6 @@
           "e9c84d0338": "Shell Padrão"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "O arquivo está presente, mas o Orca não conseguiu encontrar definições válidas de `scripts` ou `issueCommand`.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "Origem do comando e orca.yaml",
           "c9bc1bfd8f": "Avançado",
@@ -8397,7 +8396,6 @@
           "da37d6f10e": "Copiar",
           "3149964b66": "Copiado",
           "waitForSetupBeforeAgent": "Esperar a configuração terminar antes de iniciar o agente",
-          "issueCommandDescription": "Substituição opcional. Use <artifactUrl>{{artifact_url}}</artifactUrl> para a URL da issue ou do PR vinculado.",
           "issueCommandSharedDefault": "Deixe em branco para usar o padrão do repositório de <yaml>orca.yaml</yaml>.",
           "issueCommandOptionalDefault": "Deixe em branco para usar o padrão do repositório de <yaml>orca.yaml</yaml>, quando existir.",
           "commandSourceDescription": "Quando houver comandos em <yaml>orca.yaml</yaml> e comandos locais, escolha quais executar.",

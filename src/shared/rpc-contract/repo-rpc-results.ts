@@ -42,6 +42,7 @@ export type RepoRpcResults = {
   'repo.hooksCheck': HookCheckResult
   'repo.issueCommandRead': IssueCommandReadResult
   'repo.reorder': { status: 'applied' | 'rejected' }
+  'repo.reviewCommandRead': IssueCommandReadResult
   'repo.saveSparsePreset': { preset: SparsePreset }
   'repo.searchRefs': RuntimeRepoSearchRefs
   'repo.setupScriptImports': SetupScriptImportCandidate[]

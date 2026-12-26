@@ -3,15 +3,64 @@ import {
   type ApprovedSetupHashes
 } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { useAppStore } from '@/store/index'
-import type { WorktreeCreationRequest } from './pending-worktree-creation'
+import {
+  pendingCreationChatDraftScopeKey,
+  type WorktreeCreationRequest
+} from './pending-worktree-creation'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import {
   ensureHooksConfirmed,
   readAndConfirmRuntimeIssueCommand
 } from '../../../runtime/repo-hooks/ensure-hooks-confirmed'
 import { confirmWorkspaceSetupDecision } from './setup/workspace-setup-trust'
-import { buildTrustedComposerIssueCommand } from './composer-issue-command'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import {
+  buildLinkedItemDraftPrompt,
+  buildTrustedComposerIssueCommand
+} from './composer-issue-command'
 import { getInitialWorktreeCreationPhase } from './worktree-creation-flow-startup'
+
+/** The launch was planned around the linked URL at submit; plan it again around the repo's prompt. */
+function withDraftPrompt(request: WorktreeCreationRequest, draft: string): WorktreeCreationRequest {
+  const { creationStartup } = request
+  const planned = creationStartup?.legacy
+  const legacy: typeof planned =
+    planned &&
+    ((text, delivery, overrides) =>
+      text === undefined ? planned(draft, 'draft', overrides) : planned(text, delivery, overrides))
+  const rebuilt = request.startupPlan && legacy ? legacy() : null
+  return {
+    ...request,
+    launchDraftPrompt: draft,
+    promptDelivery: 'draft',
+    ...(creationStartup && legacy ? { creationStartup: { ...creationStartup, legacy } } : {}),
+    ...(rebuilt
+      ? {
+          startupPlan: rebuilt.startupPlan,
+          startup:
+            request.agentLaunchRoute === 'structured-native-chat'
+              ? undefined
+              : rebuilt.backendStartup
+        }
+      : {})
+  }
+}
+
+/** The pending chat was seeded with the linked URL; keep anything the user typed since. */
+function replaceSeededChatDraft(creationId: string, seeded: string, draft: string): void {
+  const scope = pendingCreationChatDraftScopeKey(creationId)
+  if (readNativeChatComposerDraft(scope).text === seeded) {
+    updateNativeChatComposerDraft(
+      scope,
+      { text: draft, document: promptTextContent(draft) },
+      'immediate'
+    )
+  }
+}
 
 export async function prepareWorktreeCreationHooks(
   creationId: string,
@@ -71,6 +120,29 @@ export async function prepareWorktreeCreationHooks(
     })
   }
 
+  let launchRequest = request
+  if (preparation.draftTemplate && preparation.executionHostId && trustDecision !== 'skip') {
+    const { kind } = preparation.draftTemplate
+    const confirmed = await readAndConfirmRuntimeIssueCommand(
+      useAppStore.getState(),
+      request.repoId,
+      preparation.executionHostId,
+      isCancelled,
+      trustContext,
+      { kind, usage: 'prompt' }
+    )
+    if (isCancelled()) {
+      return null
+    }
+    const draft = buildLinkedItemDraftPrompt({ ...preparation.draftTemplate, ...confirmed })
+    if (draft) {
+      launchRequest = withDraftPrompt(request, draft)
+      if (request.launchDraftPrompt && request.agentLaunchRoute === 'structured-native-chat') {
+        replaceSeededChatDraft(creationId, request.launchDraftPrompt, draft)
+      }
+    }
+  }
+
   if (preparation.confirmVmRecipe) {
     const decision = await confirmHook('vmRecipe')
     if (isCancelled()) {
@@ -83,7 +155,7 @@ export async function prepareWorktreeCreationHooks(
   }
 
   const prepared: WorktreeCreationRequest = {
-    ...request,
+    ...launchRequest,
     hookPreparation: undefined,
     executionHostId: request.executionHostId ?? preparation.executionHostId,
     setupDecision,

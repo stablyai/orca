@@ -1,5 +1,8 @@
 import { bytesToHex, hashOrcaHookContent } from '../../../../shared/hashing/orca-hook-content-hash'
 
+/** Whether approved repo text runs as a shell command or becomes the agent's prompt. */
+export type OrcaHookTrustUsage = 'shell' | 'prompt'
+
 export async function hashOrcaHookScript(content: string): Promise<string> {
   const normalized = content.trim()
   const bytes = new TextEncoder().encode(normalized)

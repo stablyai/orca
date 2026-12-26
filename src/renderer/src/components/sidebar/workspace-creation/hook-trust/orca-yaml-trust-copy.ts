@@ -1,15 +1,17 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { OrcaHookTrustKind as ScriptKind } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import type { OrcaHookTrustKind } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 
-type SkippedSetupReviewCopy = {
+type ScriptKind = Exclude<OrcaHookTrustKind, 'reviewCommand'>
+
+export type TrustDialogCopy = {
   title: string
   description: string
   heading: string
 }
 
 /** Copy for a created workspace whose branch has different setup commands than the ones approved. */
-export function getCreatedBranchCopy(t: Translate = translate): SkippedSetupReviewCopy {
+export function getCreatedBranchCopy(t: Translate = translate): TrustDialogCopy {
   return {
     title: t(
       'worktree.setupTrust.branchDiffersTitle',
@@ -24,7 +26,7 @@ export function getCreatedBranchCopy(t: Translate = translate): SkippedSetupRevi
 }
 
 /** Copy for an automation whose run skipped setup because its branch's commands changed. */
-export function getAutomationReviewCopy(t: Translate = translate): SkippedSetupReviewCopy {
+export function getAutomationReviewCopy(t: Translate = translate): TrustDialogCopy {
   return {
     title: t(
       'automations.setupTrust.reviewTitle',
@@ -42,7 +44,7 @@ export function getAutomationReviewCopy(t: Translate = translate): SkippedSetupR
 export function getDeletedArchiveApproveCopy(
   repoName: string,
   t: Translate = translate
-): SkippedSetupReviewCopy {
+): TrustDialogCopy {
   return {
     title: t('worktree.archiveTrust.deletedApproveTitle', 'Approve archive script from {{repo}}?', {
       repo: repoName

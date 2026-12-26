@@ -4,6 +4,7 @@ import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-env
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { AppState } from '@/store/types'
+import type { OrcaHookTrustKind } from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
 import {
   projectGroupHookOwner,
   projectGroupHookTrustKey,
@@ -80,4 +81,17 @@ export function hookRepoOwnerHostId(
     throw new Error('The project host is unknown.')
   }
   return ownerHostId
+}
+
+export function sharedArchiveFolder(
+  state: Pick<AppState, 'repos' | 'projectGroups'>,
+  repoId: string,
+  scriptKind: OrcaHookTrustKind | undefined,
+  hostId: ExecutionHostId | undefined
+): string | null {
+  if (scriptKind !== 'archive') {
+    return null
+  }
+  const owner = findHookRepo(state, repoId, hostId)
+  return owner?.kind === 'folder' ? owner.path : null
 }

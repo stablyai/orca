@@ -18,7 +18,9 @@ const EXAMPLE_TEMPLATE = `scripts:
   archive: |
     echo "Cleaning up before archive"
 issueCommand: |
-  Complete {{artifact_url}}`
+  Complete {{artifact_url}}
+reviewCommand: |
+  Review {{artifact_url}}`
 
 const YAML_WARNING_CARD_STYLES = {
   card: 'border-amber-500/20 bg-amber-500/5',
@@ -283,8 +285,8 @@ export function RepositoryHooksYamlStatus({
                         'The file is present, but Orca could not find a valid setup script.'
                       )
                   : t(
-                      'auto.components.settings.RepositoryHooksSection.af49e2a19e',
-                      'The file is present, but Orca could not find valid `scripts` or `issueCommand` definitions.'
+                      'auto.components.settings.RepositoryHooksSection.noValidDefinitions',
+                      'The file is present, but Orca could not find valid `scripts`, `issueCommand`, or `reviewCommand` definitions.'
                     )}
               </p>
               <ol className="space-y-1.5 pl-4 text-[11.5px]">

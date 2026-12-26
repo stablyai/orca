@@ -34,7 +34,7 @@ export function canUseIssueCommandForLinkedItemProvider(
   return provider === 'github' || provider === 'gitlab'
 }
 
-/** Prefer artifact_url while retaining issue substitutions for unmigrated orca.yaml/.orca/issue-command templates. */
+/** `{{issue}}` is the linked issue, PR or MR number. Prefer artifact_url while retaining issue substitutions for unmigrated orca.yaml/.orca/issue-command templates. */
 export function renderIssueCommandTemplate(
   template: string,
   vars: { issueNumber: number | null; artifactUrl: string | null }

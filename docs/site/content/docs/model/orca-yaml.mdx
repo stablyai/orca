@@ -38,7 +38,8 @@ All keys are optional. Script, title, command, and path values must be strings; 
 | `scripts.setup`              | Nonempty script string, including a YAML block scalar (`\|`). Runs in the new worktree when setup is enabled.                                                                                         | No project setup script.                                                      |
 | `scripts.archive`            | Nonempty script string. Runs in the worktree before archive/removal when hooks are enabled.                                                                                                           | No project archive script.                                                    |
 | `setupAgentStartupPolicy`    | Exactly `start-immediately` or `wait-for-setup`.                                                                                                                                                      | `start-immediately`; a local **wait** setting still takes precedence.         |
-| `issueCommand`               | Nonempty command template for linked GitHub/GitLab items in the create composer.                                                                                                                      | No project template; the composer can still supply its built-in agent prompt. |
+| `issueCommand`               | Nonempty template for linked GitHub/GitLab issues in the create composer. See [below](#terminal-defaults-and-issue-commands).                                                                         | No project template; the agent gets `Complete {{artifact_url}}` as its draft. |
+| `reviewCommand`              | Nonempty prompt template for linked GitHub pull requests and GitLab merge requests. Never run as a command.                                                                                           | The agent gets `Review {{artifact_url}}` as its draft prompt.                 |
 | `defaultTabs`                | List of mappings with optional `title`, `command`, and `color`. At least one valid field is required per entry. `color` accepts `#RGB` or `#RRGGBB`.                                                  | Normal initial terminal behavior.                                             |
 | `worktree.sharedDirectories` | List of repository-relative directory paths. Only existing, gitignored directories are shared.                                                                                                        | Only the user's Settings shared paths apply.                                  |
 | `environmentRecipes`         | List of per-workspace environment recipes. See [Cloud VMs](/docs/ways-to-run#4-cloud-vms-per-workspace-environments) and the `orca-per-workspace-env` skill for recipe fields and lifecycle commands. | No project recipes.                                                           |
@@ -62,13 +63,13 @@ All keys are optional. Script, title, command, and path values must be strings; 
 
 The **primary checkout** is the repository folder registered in Orca. It may be on a different branch from the new worktree.
 
-| Configuration                                         | Read from                                                                                    |
-| ----------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Setup script, setup startup policy, and `defaultTabs` | The **new worktree's** `orca.yaml`.                                                          |
-| Shared directory rules and their source directories   | The **primary checkout's** `orca.yaml` and filesystem.                                       |
-| Copy rules and their source files                     | The **primary checkout's** `.worktreeinclude` and filesystem.                                |
-| Archive script                                        | The **primary checkout's** `orca.yaml`, executed with the worktree as its working directory. |
-| Issue command                                         | The **primary checkout's** `.orca/issue-command`, then its `orca.yaml`.                      |
+| Configuration                                         | Read from                                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Setup script, setup startup policy, and `defaultTabs` | The **new worktree's** `orca.yaml`.                                                               |
+| Shared directory rules and their source directories   | The **primary checkout's** `orca.yaml` and filesystem.                                            |
+| Copy rules and their source files                     | The **primary checkout's** `.worktreeinclude` and filesystem.                                     |
+| Archive script                                        | The **primary checkout's** `orca.yaml`, executed with the worktree as its working directory.      |
+| Issue or review command                               | The **primary checkout's** `.orca/issue-command` or `.orca/review-command`, then its `orca.yaml`. |
 
 Changing a feature branch's `.worktreeinclude` or shared-directory list does not update the primary checkout. Before creating another worktree, make sure the primary checkout has the intended rules and the ignored source paths. Setup and tab defaults instead follow the revision checked out in the new worktree. These defaults are applied during creation; they do not synchronize existing tabs or files.
 
@@ -113,11 +114,18 @@ Archive hooks run before local removal; the CLI requires `--run-hooks` to enable
 
 In the **desktop create composer**, an agent/startup command takes the first template tab, so the **first tab's template command is not run**. Reserve that tab for the agent and put other commands in later tabs. Local CLI creation with `--agent` instead creates a separate startup terminal alongside the configured tabs; every allowed template command can run. Tab commands do not wait for setup to finish, so a command that needs installed dependencies should be run after setup completes. The example's Git status command does not depend on the install.
 
-`issueCommand` has its own override: nonempty `.orca/issue-command` content wins over YAML. Clearing that local file restores the shared template. This is separate from the setup/archive command-source choice. Templates support `{{artifact_url}}` for the linked item's URL and legacy `{{issue}}` for its number; the composer decides whether to use the template. Shared YAML commands use Orca's approval flow, which can reuse saved trust; local overrides are treated as user-authored and do not trigger that shared-command prompt.
+`issueCommand` and `reviewCommand` are templates for a workspace created from a linked item. They support `{{artifact_url}}` for the item's URL and `{{issue}}` for its number.
+
+- **`issueCommand`** applies to linked issues. With an agent selected and no note, it becomes the agent's draft prompt and **does not run as a shell command**. With a note, or with no agent, it runs as a shell command in the new worktree.
+- **`reviewCommand`** applies to linked pull and merge requests. It is only ever the agent's draft prompt, used when an agent is selected and there is no note.
+
+Each has its own override: nonempty `.orca/issue-command` or `.orca/review-command` content wins over YAML, and clearing that local file restores the shared template. This is separate from the setup/archive command-source choice. Shared YAML templates use Orca's approval flow, which can reuse saved trust. A local override skips that prompt only while Git does not track the file; a committed one needs approval like YAML.
 
 ```yaml
 issueCommand: |
-  echo "Linked item: {{artifact_url}}"
+  Complete {{artifact_url}}
+reviewCommand: |
+  Review {{artifact_url}} and list the risks you find.
 ```
 
 ## Sharing versus copying ignored paths

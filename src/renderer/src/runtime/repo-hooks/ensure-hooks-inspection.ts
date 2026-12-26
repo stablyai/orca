@@ -26,9 +26,10 @@ export async function readHookScriptContentForApproval(args: {
   pairing?: { isCurrent: () => boolean }
 }): Promise<{ ok: true; scriptContent: string } | { ok: false; approval: HookTrustApproval }> {
   try {
-    if (args.scriptKind === 'issueCommand') {
+    if (args.scriptKind === 'issueCommand' || args.scriptKind === 'reviewCommand') {
       const result = await readRuntimeIssueCommand(args.inspectedHostId, args.repoId, {
-        wakeWslDistro: true
+        wakeWslDistro: true,
+        kind: args.scriptKind === 'reviewCommand' ? 'review' : 'issue'
       })
       if (args.pairing && !args.pairing.isCurrent()) {
         return { ok: false, approval: skipHookApproval('inspection-failed') }

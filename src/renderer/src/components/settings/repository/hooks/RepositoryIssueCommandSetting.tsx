@@ -1,10 +1,12 @@
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
+import type { RepoCommandKind } from '../../../../../../shared/workspace-setup/repo-command-kind'
 import { useTranslate } from '@/i18n/use-translate'
 
 const ARTIFACT_URL_TEMPLATE_TOKEN = '{{artifact_url}}'
 
 export function RepositoryIssueCommandSetting({
+  kind,
   issueCommandDraft,
   setIssueCommandDraft,
   hasSharedIssueCommand,
@@ -13,6 +15,7 @@ export function RepositoryIssueCommandSetting({
   issueCommandStoppedDistro,
   commitIssueCommand
 }: {
+  kind: RepoCommandKind
   issueCommandDraft: string
   setIssueCommandDraft: (value: string) => void
   hasSharedIssueCommand: boolean
@@ -22,42 +25,61 @@ export function RepositoryIssueCommandSetting({
   commitIssueCommand: () => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
+  const token = { artifact_url: ARTIFACT_URL_TEMPLATE_TOKEN }
+  const copy =
+    kind === 'review'
+      ? {
+          title: t(
+            'auto.components.settings.RepositoryHooksSection.reviewCommandTitle',
+            'Custom review command'
+          ),
+          description: t(
+            'auto.components.settings.RepositoryHooksSection.reviewCommandPromptOnlyDescription',
+            'Optional override. Orca sends this text to the agent as its prompt and never runs it as a command. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked pull or merge request URL.',
+            token
+          ),
+          placeholder: t(
+            'auto.components.settings.RepositoryHooksSection.reviewCommandPlaceholder',
+            'Review {{artifact_url}}',
+            token
+          )
+        }
+      : {
+          title: t(
+            'auto.components.settings.RepositoryHooksSection.da00f141c2',
+            'Custom GitHub issue command'
+          ),
+          description: t(
+            'auto.components.settings.RepositoryHooksSection.issueCommandLinkedIssueDescription',
+            'Optional override. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked issue URL.',
+            token
+          ),
+          placeholder: t(
+            'auto.components.settings.RepositoryHooksSection.4084720f47',
+            'Complete {{artifact_url}}',
+            token
+          )
+        }
   return (
     <div className="space-y-3">
       <div className="space-y-1">
-        <h5 className="text-sm font-semibold">
-          {t(
-            'auto.components.settings.RepositoryHooksSection.da00f141c2',
-            'Custom GitHub issue command'
-          )}
-        </h5>
+        <h5 className="text-sm font-semibold">{copy.title}</h5>
         <p className="text-xs text-muted-foreground">
           <Trans
             i18n={i18n}
-            defaults={t(
-              'auto.components.settings.RepositoryHooksSection.issueCommandDescription',
-              'Optional override. Use <artifactUrl>{{artifact_url}}</artifactUrl> for the linked issue or PR URL.',
-              { artifact_url: ARTIFACT_URL_TEMPLATE_TOKEN }
-            )}
-            values={{ artifact_url: ARTIFACT_URL_TEMPLATE_TOKEN }}
+            defaults={copy.description}
+            values={token}
             components={{ artifactUrl: <code className="rounded bg-muted px-1 py-0.5" /> }}
           />
         </p>
       </div>
       <textarea
         value={issueCommandDraft}
-        aria-label={t(
-          'auto.components.settings.RepositoryHooksSection.da00f141c2',
-          'Custom GitHub issue command'
-        )}
+        aria-label={copy.title}
         readOnly={issueCommandReadOnly}
         onChange={(event) => setIssueCommandDraft(event.target.value)}
         onBlur={() => void commitIssueCommand()}
-        placeholder={t(
-          'auto.components.settings.RepositoryHooksSection.4084720f47',
-          'Complete {{artifact_url}}',
-          { artifact_url: ARTIFACT_URL_TEMPLATE_TOKEN }
-        )}
+        placeholder={copy.placeholder}
         rows={4}
         spellCheck={false}
         className="w-full min-w-0 resize-y rounded-md border border-input bg-muted/20 px-3 py-2 font-mono text-xs shadow-xs transition-[color,box-shadow] outline-none placeholder:italic placeholder:text-muted-foreground focus-visible:border-ring focus-visible:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/40"

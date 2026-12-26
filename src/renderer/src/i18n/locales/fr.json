@@ -11501,7 +11501,6 @@
           "b5cfdc0198": "Ordre des onglets"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "Le fichier est présent, mais Orca n'a pas trouvé de définitions valides de `scripts` ou d'`issueCommand`.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "Source des commandes et orca.yaml",
           "c9bc1bfd8f": "Avancé",
@@ -11563,7 +11562,6 @@
           "da37d6f10e": "Copier",
           "3149964b66": "Copié",
           "waitForSetupBeforeAgent": "Attendre la fin du setup avant de démarrer l'agent",
-          "issueCommandDescription": "Remplacement facultatif. Utilisez <artifactUrl>{{artifact_url}}</artifactUrl> pour l'URL de l'issue ou de la pull request liée.",
           "issueCommandSharedDefault": "Laissez vide pour utiliser la valeur par défaut du dépôt définie dans <yaml>orca.yaml</yaml>.",
           "issueCommandOptionalDefault": "Laissez vide pour utiliser la valeur par défaut du dépôt définie dans <yaml>orca.yaml</yaml>, s'il en existe une.",
           "commandSourceDescription": "Lorsque <yaml>orca.yaml</yaml> et des commandes locales existent tous les deux, choisissez celles qui s'exécutent.",

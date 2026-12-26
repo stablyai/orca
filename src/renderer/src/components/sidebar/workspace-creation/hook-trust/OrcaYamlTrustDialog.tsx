@@ -26,6 +26,7 @@ import {
   getDescription,
   getScriptHeading
 } from './orca-yaml-trust-copy'
+import { getPromptCopy } from './agent-prompt-trust-copy'
 import { appStoreActions } from '@/store/actions'
 
 type ScriptKind = OrcaHookTrustKind
@@ -50,9 +51,11 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
       ? 'archive'
       : modalData.scriptKind === 'issueCommand'
         ? 'issueCommand'
-        : modalData.scriptKind === 'vmRecipe'
-          ? 'vmRecipe'
-          : 'setup'
+        : modalData.scriptKind === 'reviewCommand'
+          ? 'reviewCommand'
+          : modalData.scriptKind === 'vmRecipe'
+            ? 'vmRecipe'
+            : 'setup'
   const scriptContent = typeof modalData.scriptContent === 'string' ? modalData.scriptContent : ''
   const contentHash = typeof modalData.contentHash === 'string' ? modalData.contentHash : ''
   const versionOnly = modalData.versionOnly === true
@@ -76,6 +79,22 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
         : modalData.skippedSetupReview === 'deleted-archive'
           ? getDeletedArchiveApproveCopy(repoName, t)
           : null
+  const isPrompt = scriptKind === 'reviewCommand' || modalData.usage === 'prompt'
+  const copy =
+    reviewCopy ??
+    (isPrompt
+      ? getPromptCopy(scriptKind, repoName, previouslyApproved, t)
+      : {
+          title: getTitle(scriptKind, repoName, previouslyApproved, t),
+          description: getDescription(
+            scriptKind,
+            previouslyApproved,
+            t,
+            Boolean(sharedFolder),
+            Boolean(executionHostName)
+          ),
+          heading: getScriptHeading(scriptKind, previouslyApproved, t)
+        })
   const hideRunOnce =
     automation ||
     modalData.skippedSetupReview === 'deleted-archive' ||
@@ -129,22 +148,11 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent surface="security" className="max-w-md sm:max-w-md" showCloseButton={false}>
         <DialogHeader>
-          <DialogTitle className="text-sm">
-            {reviewCopy?.title ?? getTitle(scriptKind, repoName, previouslyApproved, t)}
-          </DialogTitle>
+          <DialogTitle size="compact">{copy.title}</DialogTitle>
           <DialogDescription className="text-xs">
             <Trans
               i18n={i18n}
-              defaults={
-                reviewCopy?.description ??
-                getDescription(
-                  scriptKind,
-                  previouslyApproved,
-                  t,
-                  Boolean(sharedFolder),
-                  Boolean(executionHostName)
-                )
-              }
+              defaults={copy.description}
               components={{
                 code: <code />,
                 repo: <>{repoName}</>,
@@ -158,7 +166,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
         {scriptContent && (
           <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2">
             <div className="mb-1 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
-              {reviewCopy?.heading ?? getScriptHeading(scriptKind, previouslyApproved, t)}
+              {copy.heading}
             </div>
             <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-foreground scrollbar-sleek">
               {scriptContent}
@@ -181,7 +189,9 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
 
         <DialogFooter className="min-w-0 sm:flex-wrap">
           <Button variant="ghost" onClick={() => resolveAndClose('skip')}>
-            {t('auto.components.sidebar.OrcaYamlTrustDialog.43b7bec4cd', "Don't run")}
+            {isPrompt
+              ? t('auto.components.sidebar.OrcaYamlTrustDialog.dontUsePrompt', "Don't use")
+              : t('auto.components.sidebar.OrcaYamlTrustDialog.43b7bec4cd', "Don't run")}
           </Button>
           {(!hideRunOnce || versionOnly) && (
             <Button
@@ -189,9 +199,11 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
               autoFocus={!repoWideTrust}
               onClick={() => resolveAndClose('run')}
             >
-              {versionOnly
-                ? t('auto.components.sidebar.OrcaYamlTrustDialog.f3e2b868fb', 'Run hooks')
-                : t('worktree.setupTrust.runOnce', 'Run once')}
+              {isPrompt
+                ? t('auto.components.sidebar.OrcaYamlTrustDialog.usePrompt', 'Use prompt')
+                : versionOnly
+                  ? t('auto.components.sidebar.OrcaYamlTrustDialog.f3e2b868fb', 'Run hooks')
+                  : t('worktree.setupTrust.runOnce', 'Run once')}
             </Button>
           )}
           {/* Why: repo-wide trust is ignored for a repo id on several hosts. */}

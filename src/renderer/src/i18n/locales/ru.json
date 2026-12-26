@@ -12314,7 +12314,6 @@
           "b5cfdc0198": "Порядок вкладок"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "Файл существует, но Orca не удалось найти корректные определения `scripts` или `issueCommand`.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "Источник команд и orca.yaml",
           "c9bc1bfd8f": "Дополнительно",
@@ -12375,7 +12374,6 @@
           "da37d6f10e": "Копировать",
           "3149964b66": "Скопировано",
           "waitForSetupBeforeAgent": "Дождаться завершения настройки перед запуском агента",
-          "issueCommandDescription": "Необязательное переопределение. Используйте <artifactUrl>{{artifact_url}}</artifactUrl> для URL связанной задачи или PR.",
           "issueCommandSharedDefault": "Оставьте пустым, чтобы использовать настройки репозитория из <yaml>orca.yaml</yaml>.",
           "issueCommandOptionalDefault": "Оставьте пустым, чтобы использовать настройки репозитория из <yaml>orca.yaml</yaml>, если они заданы.",
           "commandSourceDescription": "Если есть и <yaml>orca.yaml</yaml>, и локальные команды, выберите, что запускать.",

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import type { RepoCommandKind } from '../../../../../../shared/workspace-setup/repo-command-kind'
 import type {
   OrcaHooks,
   RepoHookSettings,
@@ -246,11 +247,20 @@ export function RepositoryHooksSection({
           </div>
         ) : null}
         {gitRepo && !isFolder ? (
-          <RepositoryIssueCommandRow
-            repo={gitRepo}
-            repoHostIdentity={repoHostIdentity}
-            forceVisible={forceVisible}
-          />
+          <>
+            <RepositoryIssueCommandRow
+              kind="issue"
+              repo={gitRepo}
+              repoHostIdentity={repoHostIdentity}
+              forceVisible={forceVisible}
+            />
+            <RepositoryIssueCommandRow
+              kind="review"
+              repo={gitRepo}
+              repoHostIdentity={repoHostIdentity}
+              forceVisible={forceVisible}
+            />
+          </>
         ) : null}
         <SearchableSetting
           title={t('auto.components.settings.RepositoryHooksSection.c9bc1bfd8f', 'Advanced')}
@@ -283,38 +293,55 @@ export function RepositoryHooksSection({
   )
 }
 
-/** The issue command needs a GitHub repo, so only Git projects mount its file inspection. */
+/** Issue and review commands need a Git repo, so only Git projects mount its file inspection. */
 function RepositoryIssueCommandRow({
+  kind,
   repo,
   repoHostIdentity,
   forceVisible
 }: {
+  kind: RepoCommandKind
   repo: Repo
   repoHostIdentity: string
   forceVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const { githubIssueCommand } = getRepositoryGitHooksSearchParts(repo, t)
+  const { githubIssueCommand, reviewCommand } = getRepositoryGitHooksSearchParts(repo, t)
   const issueCommand = useRepositoryIssueCommand({
     repoId: repo.id,
     repoHostIdentity,
-    selectedHostId: getRepoExecutionHostId(repo)
+    selectedHostId: getRepoExecutionHostId(repo),
+    kind
   })
   return (
     <SearchableSetting
-      title={t(
-        'auto.components.settings.RepositoryHooksSection.da00f141c2',
-        'Custom GitHub issue command'
-      )}
-      description={t(
-        'auto.components.settings.RepositoryHooksSection.2cc27dc12b',
-        'Optional per-user override for the linked-issue command.'
-      )}
+      title={
+        kind === 'review'
+          ? t(
+              'auto.components.settings.RepositoryHooksSection.reviewCommandTitle',
+              'Custom review command'
+            )
+          : t(
+              'auto.components.settings.RepositoryHooksSection.da00f141c2',
+              'Custom GitHub issue command'
+            )
+      }
+      description={
+        kind === 'review'
+          ? t(
+              'auto.components.settings.RepositoryHooksSection.reviewCommandOverrideDescription',
+              'Optional per-user override for the linked pull or merge request prompt.'
+            )
+          : t(
+              'auto.components.settings.RepositoryHooksSection.2cc27dc12b',
+              'Optional per-user override for the linked-issue command.'
+            )
+      }
       className="py-4"
       forceVisible={forceVisible}
-      keywords={githubIssueCommand.keywords}
+      keywords={(kind === 'review' ? reviewCommand : githubIssueCommand).keywords}
     >
-      <RepositoryIssueCommandSetting {...issueCommand} />
+      <RepositoryIssueCommandSetting kind={kind} {...issueCommand} />
     </SearchableSetting>
   )
 }

@@ -11682,7 +11682,6 @@
           "b5cfdc0198": "Sekme Sırası"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "Dosya mevcut, ancak Orca geçerli `scripts` veya `issueCommand` tanımları bulamadı.",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "Komut kaynağı ve orca.yaml",
           "c9bc1bfd8f": "Gelişmiş",
@@ -11744,7 +11743,6 @@
           "da37d6f10e": "Kopyala",
           "3149964b66": "Kopyalandı",
           "waitForSetupBeforeAgent": "Ajanı başlatmadan önce kurulumun tamamlanmasını bekle",
-          "issueCommandDescription": "İsteğe bağlı geçersiz kılma. Bağlı sorunun veya PR'ın URL'si için <artifactUrl>{{artifact_url}}</artifactUrl> kullanın.",
           "issueCommandSharedDefault": "<yaml>orca.yaml</yaml> dosyasındaki repo varsayılanını kullanmak için boş bırakın.",
           "issueCommandOptionalDefault": "Varsa <yaml>orca.yaml</yaml> dosyasındaki repo varsayılanını kullanmak için boş bırakın.",
           "commandSourceDescription": "Hem <yaml>orca.yaml</yaml> hem de yerel komutlar varsa hangilerinin çalışacağını seçin.",

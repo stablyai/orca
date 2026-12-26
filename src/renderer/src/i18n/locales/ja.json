@@ -10601,7 +10601,6 @@
           "b5cfdc0198": "タブの順序"
         },
         "RepositoryHooksSection": {
-          "af49e2a19e": "ファイルは存在しますが、Orca は有効な `scripts` または `issueCommand` 定義を見つけることができませんでした。",
           "39da2ae12f": "orca.yaml",
           "bbbd6e0bc4": "コマンドソースと orca.yaml",
           "c9bc1bfd8f": "詳細設定",
@@ -10663,7 +10662,6 @@
           "da37d6f10e": "コピー",
           "3149964b66": "コピーしました",
           "waitForSetupBeforeAgent": "セットアップが完了するまで待ってから Agent を開始する",
-          "issueCommandDescription": "任意の上書き設定です。リンクされた Issue または PR の URL には <artifactUrl>{{artifact_url}}</artifactUrl> を使用します。",
           "issueCommandSharedDefault": "空欄のままにすると、<yaml>orca.yaml</yaml> のリポジトリのデフォルトを使用します。",
           "issueCommandOptionalDefault": "空欄のままにすると、<yaml>orca.yaml</yaml> にリポジトリのデフォルトがあればそれを使用します。",
           "commandSourceDescription": "<yaml>orca.yaml</yaml> とローカルの両方にコマンドがある場合は、どちらを実行するかを選択します。",

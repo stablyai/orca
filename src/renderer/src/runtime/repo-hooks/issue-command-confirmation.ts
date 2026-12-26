@@ -4,6 +4,11 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import { readRuntimeIssueCommand } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { hookRepoOwnerHostId } from './hook-owner-resolution'
 import { confirmScriptContent, type HookTrustContext } from './hook-script-confirmation'
+import type { OrcaHookTrustUsage } from './orca-hook-trust'
+import {
+  REPO_COMMAND_YAML_KEY,
+  type RepoCommandKind
+} from '../../../../shared/workspace-setup/repo-command-kind'
 import { getIssueCommandTrustContent, isUserOwnedIssueCommand } from './issue-command-trust-content'
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
@@ -14,13 +19,16 @@ export type ConfirmedRuntimeIssueCommand = {
   trustDecision: 'run' | 'skip'
 }
 
+export type RepoCommandTrustOptions = { kind?: RepoCommandKind; usage?: OrcaHookTrustUsage }
+
 export async function confirmIssueCommandReadResult(
   state: AppState,
   repoId: string,
   hostId: ExecutionHostId,
   result: IssueCommandReadResult,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  { kind = 'issue', usage }: RepoCommandTrustOptions = {}
 ): Promise<'run' | 'skip'> {
   if (isCancelled()) {
     return 'skip'
@@ -34,13 +42,17 @@ export async function confirmIssueCommandReadResult(
   const approval = await confirmScriptContent(
     state,
     repoId,
-    'issueCommand',
+    REPO_COMMAND_YAML_KEY[kind],
     getIssueCommandTrustContent(result),
     hostId,
     isCancelled,
     undefined,
     undefined,
-    context
+    context,
+    undefined,
+    undefined,
+    undefined,
+    usage
   )
   return approval.decision
 }
@@ -48,12 +60,14 @@ export async function confirmIssueCommandReadResult(
 export async function readRuntimeIssueCommandForTrust(
   state: AppState,
   repoId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  kind?: RepoCommandKind
 ): Promise<IssueCommandReadResult> {
   try {
     // Creating a workspace is a user act: it may start the repo's stopped WSL distro.
     return await readRuntimeIssueCommand(hookRepoOwnerHostId(state, repoId, hostId), repoId, {
-      wakeWslDistro: true
+      wakeWslDistro: true,
+      kind
     })
   } catch {
     return {

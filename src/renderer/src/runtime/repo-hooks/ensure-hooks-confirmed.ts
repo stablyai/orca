@@ -15,7 +15,8 @@ import { getIssueCommandTrustContent } from './issue-command-trust-content'
 import {
   confirmIssueCommandReadResult,
   readRuntimeIssueCommandForTrust,
-  type ConfirmedRuntimeIssueCommand
+  type ConfirmedRuntimeIssueCommand,
+  type RepoCommandTrustOptions
 } from './issue-command-confirmation'
 import {
   checkRuntimeHooks,
@@ -47,9 +48,10 @@ export async function readAndConfirmRuntimeIssueCommand(
   repoId: string,
   hostId: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
-  context: HookTrustContext = 'workspace'
+  context: HookTrustContext = 'workspace',
+  options: RepoCommandTrustOptions = {}
 ): Promise<ConfirmedRuntimeIssueCommand> {
-  const result = await readRuntimeIssueCommandForTrust(state, repoId, hostId)
+  const result = await readRuntimeIssueCommandForTrust(state, repoId, hostId, options.kind)
   return enqueueTrustPrompt(async () => ({
     result,
     template: getIssueCommandTrustContent(result),
@@ -59,7 +61,8 @@ export async function readAndConfirmRuntimeIssueCommand(
       hostId,
       result,
       isCancelled,
-      context
+      context,
+      options
     )
   }))
 }
@@ -221,7 +224,7 @@ export async function ensureHooksApproved(
     }
     const state = typeof stateOrGetter === 'function' ? stateOrGetter() : stateOrGetter
     const group =
-      scriptKind === 'issueCommand'
+      scriptKind === 'issueCommand' || scriptKind === 'reviewCommand'
         ? undefined
         : state.projectGroups.find((entry) => projectGroupHookTrustKey(entry) === repoId)
     let inspectedHostId: ExecutionHostId

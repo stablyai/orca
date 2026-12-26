@@ -75,6 +75,15 @@ export type RuntimeRepositoryCommandSurface = {
   inspectRepoSetupScriptImports: RuntimeRepositoryHooksSurface['inspectRepoSetupScriptImports']
   readRepoIssueCommand: RuntimeRepositoryIssueCommandSurface['read']
   writeRepoIssueCommand: RuntimeRepositoryIssueCommandSurface['write']
+  readRepoReviewCommand: (
+    repo: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => ReturnType<RuntimeRepositoryIssueCommandSurface['read']>
+  writeRepoReviewCommand: (
+    repo: string,
+    content: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => ReturnType<RuntimeRepositoryIssueCommandSurface['write']>
 } & Pick<RuntimeHostedReviewSurface, HostedReviewCommandName> &
   Pick<RuntimeGitHubRepositoryQuerySurface, GitHubRepositoryQueryCommandName>
 
@@ -218,6 +227,9 @@ export function installRuntimeRepositoryCommandSurface(
     checkRepoHooks: hooks.checkRepoHooks.bind(hooks),
     inspectRepoSetupScriptImports: hooks.inspectRepoSetupScriptImports.bind(hooks),
     readRepoIssueCommand: issueCommand.read.bind(issueCommand),
-    writeRepoIssueCommand: issueCommand.write.bind(issueCommand)
+    writeRepoIssueCommand: issueCommand.write.bind(issueCommand),
+    readRepoReviewCommand: (repo, options) => issueCommand.read(repo, options, 'review'),
+    writeRepoReviewCommand: (repo, content, options) =>
+      issueCommand.write(repo, content, options, 'review')
   } satisfies Partial<RuntimeRepositoryCommandSurface>)
 }

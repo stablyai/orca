@@ -12,6 +12,7 @@ const ORCA_HOOK_TRUST_KINDS = [
   'commands',
   'archive',
   'issueCommand',
+  'reviewCommand',
   'vmRecipe'
 ] as const satisfies readonly OrcaHookTrustKind[]
 
