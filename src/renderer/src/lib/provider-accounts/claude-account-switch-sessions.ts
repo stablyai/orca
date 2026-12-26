@@ -47,13 +47,13 @@ export async function handleRunningClaudeSessionsAfterSwitch(
   const accountLabel = getClaudeAccountLabel(after.state, after.accountId)
   const selection = { version: 1, provider: 'claude', accountId: after.accountId } as const
   try {
-    const reply = await callRuntimeRpc<SessionMoveReply>(
+    const reply = await callRuntimeRpc(
       owner,
       'accounts.usageLimitedAgents',
       { ...selection, manualSwitchId },
       { timeoutMs: LIST_TIMEOUT_MS }
     )
-    if (reply.action !== 'offer' || !current()) {
+    if (reply.action !== 'offer' || !('offerId' in reply) || !current()) {
       return current() ? 'show-confirmation' : 'handled'
     }
     ask(reply)
@@ -85,13 +85,13 @@ export async function handleRunningClaudeSessionsAfterSwitch(
   }
 
   async function moveAll(offer: Extract<SessionMoveReply, { action: 'offer' }>): Promise<void> {
-    const reply = await callRuntimeRpc<SessionMoveReply>(
+    const reply = await callRuntimeRpc(
       owner,
       'accounts.continueLimitedAgents',
       { ...selection, offerId: offer.offerId },
       { timeoutMs: LIST_TIMEOUT_MS }
     )
-    if (reply.action === 'offer') {
+    if ('offerId' in reply) {
       // A sleeping session started meanwhile, so the question now warns about interrupting it.
       ask(reply)
       return
@@ -103,7 +103,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(
     let failures = 0
     for (let wait = 500; failures < 5; wait = Math.min(wait * 2, MAX_STATUS_WAIT_MS)) {
       await new Promise((resolve) => setTimeout(resolve, wait))
-      const status = await callRuntimeRpc<SessionMoveReply>(
+      const status = await callRuntimeRpc(
         owner,
         'accounts.usageLimitedAgents',
         { ...selection, statusId: offer.offerId },
