@@ -20,6 +20,8 @@ export type MathEnv = {
   /** Set by the parse: the first line of a display opener still waiting for its closer.
    *  A closer added later turns everything from that line on into one formula. */
   waitingMathLine?: number
+  /** Set by the parse: the tags typed in chat's HTML blocks, behind tokens while those become Markdown. */
+  typedTags?: string[]
 }
 
 /** Where each delimiter sits in one inline source, so every opener's search is a lookup. */

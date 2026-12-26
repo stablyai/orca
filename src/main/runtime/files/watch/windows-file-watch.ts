@@ -1,7 +1,7 @@
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import { PhysicalExitTracker } from '../../../../shared/process-observation/physical-exit-tracker'
 import { watch as watchFs } from 'node:fs'
-import { WatcherProcessFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
+import { WatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { watchBatchFlushDelayMs } from '../../../../shared/file-watch/filesystem-watch-batch-window'
 import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
 import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'

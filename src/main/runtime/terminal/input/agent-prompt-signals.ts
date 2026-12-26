@@ -89,3 +89,22 @@ export function createAgentPromptSignals(
     : deliverySignal
   return { deliverySignal, admissionSignal }
 }
+
+/** Claude loses an Enter sent before its composer is up (#34580). Returns the paste's signal: a caller
+ *  that disconnects during the hold must not withdraw its prompt. A timed-out watch still pastes. */
+export async function holdForLaunchComposer(
+  launchWatch: Promise<boolean> | undefined,
+  signals: ReturnType<typeof createAgentPromptSignals>,
+  assertGeneration: () => void
+): Promise<AbortSignal> {
+  if (!launchWatch) {
+    return signals.admissionSignal
+  }
+  try {
+    await waitForAgentPromptPromise(launchWatch, signals.deliverySignal)
+  } catch (error) {
+    assertGeneration()
+    throw error
+  }
+  return signals.deliverySignal
+}

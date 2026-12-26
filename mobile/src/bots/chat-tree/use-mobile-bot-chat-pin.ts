@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import type { BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'

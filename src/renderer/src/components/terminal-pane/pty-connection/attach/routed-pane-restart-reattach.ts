@@ -8,11 +8,13 @@ import {
 } from '../spawn/main-pane-start-wait'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { DeferredSessionReattachConnectSession } from '../reattach/deferred-session-reattach-connect-session'
 
 export const ROUTED_RESTART_BIND_TIMEOUT_MS = 10_000
 
 export function reattachRoutedPaneAfterStart(
-  session: ConnectPanePtySession,
+  session: DeferredSessionReattachConnectSession &
+    Pick<ConnectPanePtySession, 'resetFreshSpawnFollowOutput'>,
   replacedPtyId: string | null
 ): void {
   const attach = (): void => {

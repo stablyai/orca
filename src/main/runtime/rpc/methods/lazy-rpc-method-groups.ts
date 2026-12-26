@@ -61,6 +61,12 @@ const SERVICE_GROUPS = [
   ),
   group(
     [],
+    async () =>
+      (await import('./host-management/server-unsaved-files')).SERVER_UNSAVED_FILES_METHODS,
+    { exactNames: ['runtimeEnvironment.unsavedFiles'] }
+  ),
+  group(
+    [],
     async () => (await import('./host-management/environment-doctor')).ENVIRONMENT_DOCTOR_METHODS,
     { exactNames: ['environment.doctor'] }
   ),

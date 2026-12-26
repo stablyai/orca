@@ -166,10 +166,12 @@ function codexEventMessage(
     return codexCompletedTurnItem(payload, id, timestamp, historyImport)
   }
   if (payload.type === 'user_message') {
-    const text = blockText(payload.message)
-    return text
-      ? { id, role: 'user', blocks: [{ type: 'text', text }], timestamp, source: 'transcript' }
-      : null
+    const localImages: unknown[] = Array.isArray(payload.local_images) ? payload.local_images : []
+    const blocks = codexTurnItemBlocks([
+      ...localImages.map((path) => ({ type: 'local_image', path })),
+      { type: 'text', text: payload.message }
+    ])
+    return blocks.length > 0 ? { id, role: 'user', blocks, timestamp, source: 'transcript' } : null
   }
   if (payload.type === 'agent_message') {
     const text = blockText(payload.message)

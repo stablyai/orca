@@ -1,5 +1,5 @@
 /**
- * Runs a journaled UNC Windows-drive conversion (D1c) at startup, before the profile loads, so the
+ * Runs a journaled UNC Windows-drive conversion at startup, before the profile loads, so the
  * window's first read already sees the drive paths. The profile is rewritten in one transaction,
  * which is the commit point: a failure before it drops the journal and changes nothing, and after
  * it each other store only goes forward, retried at the next startup.

@@ -1,8 +1,11 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { joinGitFilePath } from '@/lib/path'
-import { getOpenFilesForExternalFileChange, type EditorPathMutationTarget } from './editor-autosave'
-import { editorPhysicalFileKey } from '../model-lifetime/identity/editor-physical-file-key'
+import {
+  getOpenFilesForExternalFileChange,
+  type EditorPathMutationTarget
+} from '@/lib/editor/autosave/editor-autosave'
+import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 
 /** Share physical host/path holds across edit and unstaged-diff views; unresolved or non-writing tabs keep private IDs. */
 export function editorFileHoldKey(state: AppState, file: OpenFile): string {

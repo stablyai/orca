@@ -27,6 +27,17 @@
   font-size: 1.0714285714em;
 }
 
+/* Agents structure a subagent's prompt with headings; at document size they shout over the chat. */
+.native-chat-markdown.native-chat-subagent-prompt :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: calc(var(--spacing) * 3) var(--spacing);
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.native-chat-markdown.native-chat-subagent-prompt > :first-child {
+  margin-top: 0;
+}
+
 /* A step under body text; em follows Text size the way headings do. */
 .native-chat-markdown table {
   font-size: 0.9285714286em;
@@ -64,6 +75,18 @@
   color: var(--chat-inline-code-foreground, inherit);
   font-size: var(--chat-inline-code-size, 0.9em);
   line-height: 1; /* Keeps lines with code as tall as the rest. */
+}
+
+/* Sent desktop user-bubble bot mentions only; replies, item comments, @everyone and Slack mentions keep baseline styling. */
+[data-native-chat-message-author='user'] [data-native-chat-user-bubble] [data-orca-mention='bot'] {
+  outline: 1px solid transparent; /* Forced colors hide the fill and restore the outline. */
+  border-radius: 4px;
+  background: var(--chat-mention-surface);
+  padding: 1px 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--chat-mention-foreground);
+  font-weight: 500;
 }
 
 .native-chat-markdown pre:not([data-native-chat-code-content]) {

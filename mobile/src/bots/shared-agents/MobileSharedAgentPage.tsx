@@ -14,7 +14,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { botSessionStart } from '../core/bot-sheet-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { hostBotsKey, openBotHomeChat } from '../core/host-bots-read'
-import type { BotChatTreeChat } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { MobileBotChatTree, type BotChatTreeNote } from '../chat-tree/MobileBotChatTree'
 import { usePhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
 import {
@@ -26,7 +26,7 @@ import { MobileNativeChatDeliveryNotice } from '../../session/native-chat/transc
 import { sharedAgentChatHeld, sharedAgentChats } from './shared-agent-chat-held'
 import { useMobileBotChatPin } from '../chat-tree/use-mobile-bot-chat-pin'
 import { useSharedAgentPage } from './use-shared-agent-page'
-import type { BotChatSearchAsk } from '../../../../src/shared/bots/use-bot-chat-search'
+import type { BotChatSearchAsk } from '../../../../src/shared/bots/chats/use-bot-chat-search'
 
 export function sharedAgentChatHref(
   hostId: string,

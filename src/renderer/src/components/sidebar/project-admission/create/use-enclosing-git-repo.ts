@@ -19,7 +19,7 @@ export function useEnclosingGitRepo(
     let stale = false
     // A host path is typed one character at a time, and each check starts Git.
     const timer = setTimeout(() => {
-      void callRuntimeRpc<{ rootPath: string | null }>(
+      void callRuntimeRpc(
         resolveAddRepoRuntimeTarget(runtimeEnvironmentId),
         'repo.enclosingGitRepo',
         { parentPath },
@@ -36,6 +36,8 @@ export function useEnclosingGitRepo(
     return () => {
       stale = true
       clearTimeout(timer)
+      // The folder can change on disk before this path is asked about again.
+      setFound(null)
     }
   }, [key, parentPath, runtimeEnvironmentId])
 

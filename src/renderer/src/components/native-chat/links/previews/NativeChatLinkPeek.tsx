@@ -5,7 +5,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { useTranslate } from '@/i18n/use-translate'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
 import { useUrlPeekBody } from './use-url-peek-body'
-import { prefetchGitHubLinkPeek } from './github-hover-prefetch'
+import { prefetchLinkPeek } from './link-hover-prefetch'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
 import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
 import { NativeChatBareReferenceMenu } from './NativeChatBareReferenceMenu'
@@ -69,7 +69,7 @@ export function NativeChatLinkPeek({
   return (
     <LinkPeekCard
       body={body}
-      prefetch={() => prefetchGitHubLinkPeek(peek, href)}
+      prefetch={() => prefetchLinkPeek(peek, href, { imageFile })}
       imageFile={imageFile}
       side={side}
       retryKey={retryKey}

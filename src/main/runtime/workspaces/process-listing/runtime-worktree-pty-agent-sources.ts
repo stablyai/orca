@@ -1,4 +1,4 @@
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   pickParsedAgentStatusPayload,
   type ParsedAgentStatusPayload
@@ -47,6 +47,7 @@ function publishedStructuredSummary(
 /** Admit hook-server rows using their execution-host evidence. */
 export function collectRuntimeWorktreePtyAgentSources(args: {
   hookSnapshots: readonly AgentStatusIpcPayload[]
+  savedSleepPaneKeys?: ReadonlySet<string>
   readStructuredSummary?: (sessionId: string) => AgentSessionStatusSummary | undefined
   mirroredWorktreeIdByTabId: ReadonlyMap<string, string>
   connectedPtyEvidence: ConnectedPtyEvidence
@@ -121,6 +122,9 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         ? { attentionTurnAt: agentAttentionTurnAt(entry) }
         : {}),
       ...(entry.restoredUnconfirmed === true ? { restoredUnconfirmed: true as const } : {}),
+      ...(entry.paneSleep || args.savedSleepPaneKeys?.has(entry.paneKey)
+        ? { isSleeping: true as const }
+        : {}),
       // A replay advances delivery order, not the age of the evidence shown by worktree.ps.
       updatedAt: entry.evidenceObservedAt ?? entry.receivedAt,
       ...(children !== undefined ? { children } : {}),

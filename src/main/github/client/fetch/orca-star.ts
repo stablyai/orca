@@ -71,7 +71,7 @@ async function runOrcaStarredCheck(): Promise<boolean | null> {
 export async function starOrca(): Promise<boolean> {
   await acquire()
   try {
-    // Starring is always a click, so it may start the stopped distro its gh lives in (E9).
+    // Starring is always a click, so it may start the stopped distro its gh lives in.
     await runAsDefaultWslCliUserAct(() =>
       ghExecFileAsync(['api', '-X', 'PUT', `user/starred/${ORCA_REPO}`], {
         encoding: 'utf-8',

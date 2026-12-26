@@ -8,10 +8,12 @@ on:
       - 'src/main/sqlite/**'
       - 'src/main/orcad/**'
       - 'src/main/runtime/**'
+      - 'src/main/bun-runtime/**'
       - 'src/main/claude/**'
       - 'src/main/daemon/pty-subprocess/**'
       - 'src/main/providers/**'
       - 'src/packages/process-host/**'
+      - 'src/packages/xterm/**'
       - 'src/shared/node-runtime/node-runtime-pin.ts'
       - 'config/scripts/node-server/**'
       - 'config/scripts/workspace/source-exports/**'
@@ -260,7 +262,13 @@ jobs:
         if: matrix.os == 'macos-15-intel' && !github.event.repository.private
         background: true
         shell: bash
-        run: git sparse-checkout set --no-cone --stdin <<< "$ORCA_INTEL_SERVER_PATHS"
+        run: |
+          # This downloads the missing files, so a dropped connection fails it.
+          for attempt in 1 2 3; do
+            git sparse-checkout set --no-cone --stdin <<< "$ORCA_INTEL_SERVER_PATHS" && exit 0
+            sleep $((attempt * 5))
+          done
+          exit 1
       # The launcher needs only Rust, Node built-ins and checked-in files.
       - uses: ./.github/actions/prepare-windows-cli-launcher
         id: windows-cli
@@ -734,7 +742,7 @@ jobs:
             echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
-          rustup target add "$(uname -m)-unknown-linux-musl" || true
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl") || true
       - name: Build and smoke this runner's node-pty prebuild slot under the pinned Node
         run: |
           pnpm build:orcad-prebuilds
@@ -912,7 +920,12 @@ jobs:
         run: |
           docker exec -i orcad-alpine sh -s <<'MUSL_RUST_HELPERS'
           set -eu
-          apk add --no-cache cargo rust
+          # Alpine's packaged Rust lags the version rust-toolchain.toml pins.
+          apk add --no-cache rustup
+          rustup-init -y --no-modify-path --profile minimal --default-toolchain none
+          export PATH="$HOME/.cargo/bin:$PATH"
+          # Older release refs have no pin.
+          if [ -f native/rust-toolchain.toml ]; then (cd native && rustup toolchain install); else rustup default stable; fi
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
           arch="$(node -p "process.arch")"

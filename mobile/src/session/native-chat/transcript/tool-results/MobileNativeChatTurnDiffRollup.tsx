@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useRef, useState, type Ref } from 'react'
+import { Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown, ChevronRight, FileText } from 'lucide-react-native'
 import {
   NATIVE_CHAT_TURN_DIFF_FILE_LIMIT,
@@ -10,7 +10,9 @@ import {
 import { MobileNativeChatDiffBody } from './MobileNativeChatDiffCard'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { isTextField } from '../../../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -44,10 +46,14 @@ function DiffCounts({
 /** One changed file: its name, its folder and counts; a tap opens its diff edge to edge in the card. */
 function FileRow({
   file,
-  fontScale
+  fontScale,
+  t,
+  ref
 }: {
   file: NativeChatTurnDiffFile
   fontScale: number
+  t: Translate
+  ref?: Ref<HostInstance>
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -66,10 +72,19 @@ function FileRow({
   return (
     <View>
       <Pressable
+        ref={ref}
         style={({ pressed }) => [styles.file, pressed && pressedStyle]}
         accessibilityRole="button"
-        accessibilityLabel={file.path}
-        accessibilityState={{ expanded: open }}
+        accessibilityLabel={[
+          file.path,
+          file.added > 0 ? `${t('chat.diffCard.linesAdded', 'Lines added')} ${file.added}` : null,
+          file.removed > 0
+            ? `${t('chat.diffCard.linesRemoved', 'Lines removed')} ${file.removed}`
+            : null
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        aria-expanded={open}
         onPress={() => setOpen(!open)}
       >
         <Text style={[styles.path, type.row]} numberOfLines={1}>
@@ -164,12 +179,28 @@ export function MobileNativeChatTurnDiffRollup({
     showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
   )
   const type = toolType(fontScale)
+  const focusFirstRevealedRef = useRef(false)
+  const focusFirstRevealed = (node: unknown) => {
+    if (!node || !focusFirstRevealedRef.current) {
+      return
+    }
+    // Disarm before the text-field check, or a later fold and reopen would take focus.
+    focusFirstRevealedRef.current = false
+    if (
+      typeof document !== 'undefined' &&
+      typeof HTMLElement !== 'undefined' &&
+      node instanceof HTMLElement &&
+      !isTextField(document.activeElement)
+    ) {
+      node.focus({ preventScroll: true })
+    }
+  }
   return (
     <View style={[styles.card, !inRow && styles.inset]}>
       <Pressable
         style={({ pressed }) => [styles.header, pressed && pressedStyle]}
         accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         onPress={() => setOpen(!open)}
       >
         <Text style={[styles.title, type.row]} numberOfLines={1}>
@@ -192,14 +223,23 @@ export function MobileNativeChatTurnDiffRollup({
       </Pressable>
       <AutoHeight open={open}>
         <View style={styles.files}>
-          {files.map((file) => (
-            <FileRow key={file.path} file={file} fontScale={fontScale} />
+          {files.map((file, index) => (
+            <FileRow
+              key={file.path}
+              ref={index === NATIVE_CHAT_TURN_DIFF_FILE_LIMIT ? focusFirstRevealed : undefined}
+              file={file}
+              fontScale={fontScale}
+              t={t}
+            />
           ))}
           {remaining > 0 ? (
             <Pressable
               accessibilityRole="button"
               style={({ pressed }) => [styles.file, pressed && pressedStyle]}
-              onPress={() => setShowAll(true)}
+              onPress={() => {
+                focusFirstRevealedRef.current = true
+                setShowAll(true)
+              }}
             >
               <Text style={[styles.note, chatMetaType(fontScale)]}>
                 {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {

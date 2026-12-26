@@ -59,7 +59,7 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
     retainCommittedSource: async (target) => {
       const head = findOrcadMigrationSourceCutoverForTarget(userDataPath, target.id)
       if (head?.phase !== 'destination-committed') {
-        return 0
+        return []
       }
       await retainOrcadMigrationSource(userDataPath, head.migrationId, store)
       // Retry what earlier connects could not reach the server to re-enable.
@@ -72,7 +72,7 @@ export function hostServerOnConnectDeps(userDataPath: string): HostServerOnConne
             target.id,
             orcadServerAutomationEnablerFor(environment)
           )
-        : 0
+        : []
     },
     hasTemplate: hasOrcadTemplate,
     recordedUnavailable: (target) =>

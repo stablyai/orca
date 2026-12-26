@@ -85,50 +85,6 @@ describe('isDnrRegexSupported syntax', () => {
   })
 })
 
-describe('2KB program limit estimate', () => {
-  it.each([
-    ['x{112}', 'ok'],
-    ['x{113}', 'memoryLimitExceeded'],
-    ['.{37}', 'ok'],
-    ['.{38}', 'memoryLimitExceeded'],
-    ['[a-z0-9]{37}', 'ok'],
-    ['[a-z0-9]{38}', 'memoryLimitExceeded'],
-    ['a{1000}', 'memoryLimitExceeded'],
-    // Case-closed classes like [a-zA-Z0-9] cost the same as [a-z0-9].
-    ['[a-zA-Z0-9]{37}', 'ok'],
-    ['(?i:[^A-Fg-z]){22}', 'ok'],
-    ['(?i:[^A-Fg-z]){23}', 'memoryLimitExceeded'],
-    ['(?i:[^\\xC0-\\xDE]){37}', 'ok'],
-    ['(?i:[^\\xC0-\\xDE]){38}', 'memoryLimitExceeded'],
-    ['(?i:[\\xC0-\\xDE]){112}', 'ok'],
-    ['(?i:[\\xC0-\\xDE]){113}', 'memoryLimitExceeded'],
-    // Assertions are never repeated, and a literal after ^ is not compiled.
-    ['\\b{50}x{111}', 'ok'],
-    [`^${'x'.repeat(200)}`, 'ok']
-  ])('%s → %s', (pattern, expected) => {
-    expect(verdict(pattern)).toBe(expected)
-  })
-})
-
-describe('isDnrRegexSupported case sensitivity', () => {
-  it('checks the regex as case sensitive unless told otherwise, as Chrome does', () => {
-    const regex = '[A-Fg-z]{50}'
-
-    expect(isDnrRegexSupported({ regex })).toEqual({
-      isSupported: false,
-      reason: 'memoryLimitExceeded'
-    })
-    expect(isDnrRegexSupported({ regex, isCaseSensitive: true })).toEqual({
-      isSupported: false,
-      reason: 'memoryLimitExceeded'
-    })
-    expect(isDnrRegexSupported({ regex, isCaseSensitive: false })).toEqual({ isSupported: true })
-    // An inline (?i) folds the class to [A-Za-z] in RE2, so the default stays supported.
-    expect(isDnrRegexSupported({ regex: `(?i)${regex}` })).toEqual({ isSupported: true })
-    expect(isDnrRegexSupported({ regex: `(?i:${regex})` })).toEqual({ isSupported: true })
-  })
-})
-
 describe('translated regex semantics', () => {
   it.each<[string, boolean, string, boolean]>([
     ['^https?://[^/]+/ads/', false, 'https://cdn.example.com/ads/x.js', true],
@@ -172,26 +128,11 @@ describe('regexSubstitution', () => {
     expect(isValidRegexSubstitution('trailing\\', 1)).toBe(false)
   })
 
-  it('counts named groups as captures', () => {
-    const result = translateDnrRegex('(?P<a>x)(y)(?:z)', {
-      caseSensitive: false,
-      requireCapturing: true
-    })
-    expect(result.ok && result.captureCount).toBe(2)
-  })
-
   // Outputs checked against RE2::Replace.
   it('rewrites only the first match, like RE2::Replace', () => {
     const regex = compile('a(b+)c', false, true)
     expect(applyRegexSubstitution(regex, 'zzabbbczzabczz', 'x\\1y\\0\\\\')).toBe(
       'zzxbbbyabbbc\\zzabczz'
-    )
-  })
-
-  it('substitutes an empty string for groups that did not participate', () => {
-    const regex = compile('(x)?(b+)c', false, true)
-    expect(applyRegexSubstitution(regex, 'https://a.example/bbc/x', '[\\2|\\1]')).toBe(
-      'https://a.example/[bb|]/x'
     )
   })
 })

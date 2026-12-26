@@ -31,7 +31,7 @@ import {
 } from '../../../../shared/worktree/visibility/visibility-sources'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import { countRepoOwners } from './worktree-host-ownership'
+import { countRepoOwners } from '../../../workspaces/catalog/worktree-host-ownership'
 import { loggedMalformedWorktreeMetaKeys, warnOnce } from './worktree-listing-diagnostics'
 import {
   getProjectHostSetupMetaUpdates,

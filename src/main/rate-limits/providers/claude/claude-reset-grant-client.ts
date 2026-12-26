@@ -207,7 +207,7 @@ export async function executeClaudeResetGrant(args: {
   resolveAuthPreparation: () => Promise<ClaudeRuntimeAuthPreparation | undefined> | undefined
   getCurrentReading: () => ProviderRateLimits | null
   getNetworkProxySettings: () => ClaudeUsageProxySettings | undefined
-  refreshClaude: () => Promise<void>
+  refreshClaude: (redeemed: boolean) => Promise<void>
   invalidateChargedAccountCache: () => void
   getState: () => Promise<RateLimitState>
 }): Promise<ClaudeRateLimitResetResult> {
@@ -273,7 +273,7 @@ export async function executeClaudeResetGrant(args: {
     return { outcome }
   }
   if (outcome !== 'rateLimited') {
-    await args.refreshClaude().catch(() => {})
+    await args.refreshClaude(outcome === 'reset').catch(() => {})
   }
   return { outcome, state: await args.getState() }
 }

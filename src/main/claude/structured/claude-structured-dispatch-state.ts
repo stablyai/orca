@@ -8,7 +8,7 @@ export type ClaudeLateDispatchOutcome =
   | {
       clientMessageId: string
       providerIdentity: AgentJournalItemIdentity
-      /** The running turn it joined, which another send opened. */
+      /** The running turn it opened or joined. */
       answeredInTurn?: AgentJournalAnsweredTurnIdentity
     }
   /** `unrun`: the CLI reported it removed the send without running it. */

@@ -1,161 +1,133 @@
-import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2 } from 'lucide-react'
-import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { ResumeFailureAction } from '../failures/native-chat-resume-failure-guidance'
-import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
-import type {
-  ResumeToastRow,
-  ResumeToastRowState,
-  ResumeToastView
-} from './native-chat-resume-toast-view'
-import { NativeChatResumeToastRow } from './NativeChatResumeToastRow'
+import { useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { ChevronRight } from 'lucide-react'
+import { useTranslate } from '@/i18n/use-translate'
+import { resumeFailureGuidance } from '../failures/native-chat-resume-failure-guidance'
+import { resumeActivityLabel } from '../tree/native-chat-resume-activity-label'
+import type { ResumeToastRow } from './native-chat-resume-toast-view'
 
-function groupHeading(state: ResumeToastRowState, count: number, t: Translate): string {
-  if (state === 'needs-you') {
-    return t('auto.components.NativeChatResumeToast.groupNeedsYou', 'Need you · {{count}}', {
-      count,
-      defaultValue_one: 'Needs you · {{count}}'
-    })
-  }
-  if (state === 'resuming') {
-    return t('auto.components.NativeChatResumeToast.groupResuming', 'Resuming · {{count}}', {
-      count,
-      defaultValue_one: 'Resuming · {{count}}'
-    })
-  }
-  return t('auto.components.NativeChatResumeToast.groupStopped', 'Stopped · {{count}}', {
-    count,
-    defaultValue_one: 'Stopped · {{count}}'
-  })
-}
+/** Rows shown before "Show all"; the rest render only on request. */
+const FIRST_ROWS = 5
+
+const ROW = 'flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-left'
+const QUIET =
+  'w-full rounded-md py-1.5 pr-2 pl-8 text-left text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
 
 export function NativeChatResumeToastList({
-  view,
-  expanded,
+  rows,
   rowName,
-  botFor,
-  listedAt,
-  remote,
-  brief = false,
-  onRowAction
+  onOpen,
+  onDismissAll
 }: {
-  view: ResumeToastView
-  expanded: boolean
+  rows: readonly ResumeToastRow[]
   rowName: (row: ResumeToastRow) => string
-  botFor?: (candidate: ResumeCandidate) => Bot | null
-  listedAt: number
-  remote: boolean
-  /** Only what a server left: each row is its name and an Open, without group headings. */
-  brief?: boolean
-  onRowAction: (action: ResumeFailureAction, sessionId: string) => void
+  onOpen: (sessionId: string) => void
+  onDismissAll?: () => void
 }): React.JSX.Element {
-  const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const scrollerRef = useRef<HTMLDivElement>(null)
-  const listRef = useRef<HTMLUListElement>(null)
-  const [moreBelow, setMoreBelow] = useState(false)
-  const [overflows, setOverflows] = useState(false)
-  const grouped =
-    !brief && view.phase !== 'offer' && view.rows.some((row) => row.state !== 'resumed')
-  const listed = grouped ? view.rows.filter((row) => row.state !== 'resumed') : view.rows
-  const listLabel = t('auto.components.NativeChatResumeToast.listLabel', 'Agents')
-  const stateCounts = new Map<ResumeToastRowState, number>()
-  if (grouped) {
-    for (const row of listed) {
-      stateCounts.set(row.state, (stateCounts.get(row.state) ?? 0) + 1)
-    }
+  const [showAll, setShowAll] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const revealAll = (): void => {
+    flushSync(() => setShowAll(true))
+    // The button just left, so focus the first newly shown row that opens, or what follows it;
+    // failing both (terminal rows only), the last row that opens, else the list itself.
+    const root = rootRef.current
+    const target =
+      root?.querySelector<HTMLElement>(
+        `li:nth-child(n+${FIRST_ROWS + 1}) button, :scope > button`
+      ) ??
+      [...(root?.querySelectorAll<HTMLElement>('li button') ?? [])].at(-1) ??
+      root?.querySelector<HTMLElement>('ul')
+    target?.focus()
   }
-  useEffect(() => {
-    const scroller = scrollerRef.current
-    const list = listRef.current
-    if (!expanded || !scroller || !list) {
-      setMoreBelow(false)
-      setOverflows(false)
-      return
-    }
-    const sync = (): void => {
-      setOverflows(hasOverflow(scroller))
-      setMoreBelow(hasMoreBelow(scroller))
-    }
-    sync()
-    if (typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const observer = new ResizeObserver(sync)
-    observer.observe(scroller)
-    observer.observe(list)
-    return () => observer.disconnect()
-  }, [expanded])
-
+  const shown = showAll ? rows : rows.slice(0, FIRST_ROWS)
   return (
-    <>
-      <div className="relative last:rounded-b-lg">
-        <div
-          ref={scrollerRef}
-          role={overflows ? 'region' : undefined}
-          aria-label={overflows ? listLabel : undefined}
-          tabIndex={overflows ? 0 : undefined}
-          className="peer scrollbar-sleek max-h-64 overflow-y-auto rounded-b-[inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          onScroll={(event) => setMoreBelow(hasMoreBelow(event.currentTarget))}
-        >
-          <ul ref={listRef} aria-label={listLabel} className="p-1">
-            {listed.flatMap((row, index) => {
-              const rowEl = (
-                <NativeChatResumeToastRow
-                  key={`row:${row.candidate.sessionId}`}
-                  row={row}
-                  name={rowName(row)}
-                  bot={expanded ? (botFor?.(row.candidate) ?? null) : undefined}
-                  age={formatUiShortTimeAgo(row.candidate.recordedAt, intlLocale, listedAt)}
-                  busy={view.phase === 'resuming'}
-                  remote={remote}
-                  brief={brief}
-                  onAction={onRowAction}
-                />
-              )
-              if (!grouped || listed[index - 1]?.state === row.state) {
-                return [rowEl]
-              }
-              return [
-                <li
-                  key={`heading:${row.state}`}
-                  aria-hidden="true"
-                  className={`px-2 pb-0.5 text-2xs font-medium tracking-wide text-muted-foreground uppercase tabular-nums ${index === 0 ? 'pt-1' : 'pt-2'}`}
-                >
-                  {groupHeading(row.state, stateCounts.get(row.state) ?? 1, t)}
-                </li>,
-                rowEl
-              ]
-            })}
-          </ul>
-        </div>
-        {moreBelow && (
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 rounded-b-[inherit] bg-gradient-to-t from-popover to-transparent peer-focus-visible:inset-x-0.5 peer-focus-visible:bottom-0.5" />
-        )}
-      </div>
-      {grouped && view.counts.resumed > 0 && (
-        <p className="flex min-w-0 items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
-          <span className="inline-flex size-4 shrink-0 items-center justify-center">
-            <CheckCircle2 aria-hidden="true" className="size-3.5 text-status-success" />
-          </span>
-          <span className="min-w-0 truncate">
-            {t('auto.components.NativeChatResumeToast.resumedCount', 'Resumed {{count}}', {
-              count: view.counts.resumed,
-              defaultValue_one: 'Resumed {{count}}'
-            })}
-          </span>
-        </p>
+    // Sonner starts a swipe on any pointerdown that is not on a button, which would drag the
+    // report away while scrolling the list; the list keeps its pointer events to itself.
+    <div ref={rootRef} onPointerDown={(event) => event.stopPropagation()}>
+      <ul
+        tabIndex={-1}
+        aria-label={t('auto.components.NativeChatResumeToast.listLabel', 'Agents')}
+        className={showAll ? 'scrollbar-sleek max-h-64 overflow-y-auto' : undefined}
+      >
+        {shown.map((row) => (
+          <li key={row.candidate.sessionId}>
+            <Row row={row} name={rowName(row)} onOpen={onOpen} />
+          </li>
+        ))}
+      </ul>
+      {rows.length > shown.length && (
+        <button type="button" className={QUIET} onClick={revealAll}>
+          {t('auto.components.NativeChatResumeToast.showAll', 'Show all {{total}}', {
+            total: rows.length
+          })}
+        </button>
       )}
-    </>
+      {onDismissAll && (
+        <button type="button" className={QUIET} onClick={onDismissAll}>
+          {t('auto.components.NativeChatResumeToast.dismissAll', 'Dismiss all')}
+        </button>
+      )}
+    </div>
   )
 }
 
-function hasOverflow(list: HTMLElement): boolean {
-  return list.scrollHeight - list.clientHeight > 2
-}
-
-function hasMoreBelow(list: HTMLElement): boolean {
-  return list.scrollTop + list.clientHeight < list.scrollHeight - 2
+function Row({
+  row,
+  name,
+  onOpen
+}: {
+  row: ResumeToastRow
+  name: string
+  onOpen: (sessionId: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const reason = row.openOnly
+    ? t('auto.components.NativeChatResumeFailureGuidance.fallbackShort', 'Couldn’t resume.')
+    : row.failure
+      ? resumeFailureGuidance(row.failure, t).text
+      : row.state === 'needs-you' || row.state === 'stopped'
+        ? resumeActivityLabel(row.candidate.activity, t)?.summary
+        : undefined
+  const body = (
+    <>
+      <span className="inline-flex size-4 shrink-0 items-center justify-center self-center">
+        {row.state === 'stopped' && (
+          // A plain dot: an empty circle would read as a checkbox.
+          <span
+            role="img"
+            aria-label={t('auto.components.NativeChatResumeToast.stateStopped', 'Stopped')}
+            className="size-1.5 rounded-full bg-muted-foreground/60"
+          />
+        )}
+      </span>
+      <span className="min-w-0 flex-1 text-xs leading-snug">
+        <span className="block truncate text-foreground" title={name}>
+          {name}
+        </span>
+        {reason && (
+          <span className="block truncate text-muted-foreground" title={reason}>
+            {reason}
+          </span>
+        )}
+      </span>
+    </>
+  )
+  // A terminal worker's chat has no chat view to open; its coordinator already heard it stopped.
+  if (row.candidate.surface === 'terminal') {
+    return <div className={ROW}>{body}</div>
+  }
+  return (
+    <button
+      type="button"
+      className={`${ROW} hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
+      onClick={() => onOpen(row.candidate.sessionId)}
+    >
+      {body}
+      <ChevronRight
+        aria-hidden="true"
+        className="size-3.5 shrink-0 self-center text-muted-foreground"
+      />
+    </button>
+  )
 }

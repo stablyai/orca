@@ -1,8 +1,8 @@
 import {
   detachNativeChatStagedFiles,
   getNativeChatStagedFilePaths
-} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
-import { stagedInputPaths } from '@/components/native-chat/drafts/native-chat-staged-upload-queue'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { stagedInputPaths } from '@/store/native-chat/drafts/native-chat-staged-upload-queue'
 import {
   pendingCreationChatDraftScopeKey,
   pendingCreationHeldChatMessage,

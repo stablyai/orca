@@ -54,7 +54,7 @@ export function createCmdJTaskSearchRequests(args: {
   hostLabels: ReadonlyMap<string, string>
   /** Runtime hosts known unreachable: their requests fail without dialling, as on the Tasks page. */
   unreachableHostIds: ReadonlySet<string>
-  /** Sources a user's Retry may start a stopped WSL distro for; typing never wakes (E9). */
+  /** Sources a user's Retry may start a stopped WSL distro for; typing never wakes. */
   wakeRequestIds?: ReadonlySet<string>
   signal: AbortSignal
 }): CmdJTaskSearchRequest[] {

@@ -1,4 +1,4 @@
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
@@ -13,9 +13,9 @@ import {
   structuredAgentSessionSendDelivery,
   structuredAgentSessionSendSwitchesAgent
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
-import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+import { copyJournalCurrentWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import type {
-  JournalContinuationLaunch,
+  JournalSendAdmission,
   JournalSendAdmissionResult
 } from '../../agent-session-journal/journal-send-admission'
 import { captureHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
@@ -27,7 +27,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { codexSteerNeedsNewTurn } from '../options/structured-agent-session-message-options'
+import { codexSteerDelivery } from '../options/structured-agent-session-message-options'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
@@ -43,10 +43,17 @@ import {
   type ConversationCommandAdmissionContext
 } from '../operations/structured-conversation-command-admission'
 
+type JournalSendParams = Pick<
+  JournalSendAdmission,
+  | 'steerIntoTurnItemId'
+  | 'steerWithRunningTurnOptions'
+  | 'expectedContinuationLaunch'
+  | 'expectedEpoch'
+>
+
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
-  steerIntoTurnItemId?: string
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
@@ -59,20 +66,13 @@ export type StructuredSendAdmissionParams = {
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
-  expectedContinuationLaunch?: JournalContinuationLaunch
-  expectedEpoch?: string
   /** Asked inside the admission write, right before it commits; a throw refuses the send as itself. */
   admitting?: () => void
-} & Pick<StructuredAgentSessionCaller, 'readsAgent'>
+} & Pick<StructuredAgentSessionCaller, 'readsAgent'> &
+  JournalSendParams
 
-export type StructuredSendHostParams = Pick<
-  StructuredSendAdmissionParams,
-  | 'steerIntoTurnItemId'
-  | 'expectedContinuationLaunch'
-  | 'expectedEpoch'
-  | 'admitting'
-  | 'failedTurnContinuationOfTurnItemId'
->
+export type StructuredSendHostParams = JournalSendParams &
+  Pick<StructuredSendAdmissionParams, 'admitting' | 'failedTurnContinuationOfTurnItemId'>
 
 type SendContext = Pick<
   AgentSessionTurnContext,
@@ -198,20 +198,19 @@ export async function admitStructuredAgentSessionSend(
   const host = { store: context.deps.store, sessions: context.sessions }
   // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
   const deliveryMode =
-    requested === 'steer' &&
-    record?.provider === 'codex' &&
-    (await codexSteerNeedsNewTurn(
-      record,
-      queuedCardTurnOptions(
-        { options: captured.options, optionsAgent: record.provider, targetSelection },
-        true,
-        record
-      ),
-      context.sessions.get(ctx.sessionId)?.child,
-      () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
-      context.deps.adapter
-    ))
-      ? 'queue'
+    requested === 'steer' && record?.provider === 'codex'
+      ? await codexSteerDelivery(
+          record,
+          queuedCardTurnOptions(
+            { options: captured.options, optionsAgent: record.provider, targetSelection },
+            true,
+            record
+          ),
+          context.sessions.get(ctx.sessionId)?.child,
+          () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
+          context.deps,
+          params.steerWithRunningTurnOptions
+        )
       : requested
   // Refuse before invalidating a restart check. Recheck inside the writer if admission changes.
   assertUpdateAllowsSend(context, ctx.sessionId, switchesAgent)
@@ -238,8 +237,10 @@ export async function admitStructuredAgentSessionSend(
         fromAgent,
         deliveryMode,
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
+        ...(params.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
+        ...(!fromPerson && !params.options && !params.selection ? { followsChatModel: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
           : params.failedTurnContinuationOfTurnItemId !== undefined

@@ -252,7 +252,7 @@ export function createHostChatHistorySessionLister(
   return async (scopePaths: string[], scanSignal?: AbortSignal) => {
     const listed = (
       await listAiVaultSessions(
-        { unlimited: true, scopePaths, scopeOnly: true },
+        { unlimited: true, scopePaths, scopeOnly: true, includeArchived: true },
         { signal: scanSignal }
       )
     ).sessions

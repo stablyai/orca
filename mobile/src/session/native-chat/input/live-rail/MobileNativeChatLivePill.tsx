@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { CircleAlert, ListChecks } from 'lucide-react-native'
+import { CircleAlert, CircleCheck, ListChecks } from 'lucide-react-native'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { feedback } from '../../../../theme/mobile-theme'
@@ -52,8 +52,8 @@ export function MobileNativeChatLivePill({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const toneStyle =
-    pill.kind === 'failed' ? styles.red : pill.kind === 'needs-you' ? styles.amber : null
+  const failed = pill.kind === 'failed' || pill.failures > 0
+  const toneStyle = failed ? styles.red : pill.kind === 'needs-you' ? styles.amber : null
   return (
     <View
       style={[styles.pill, pill.lone ? styles.lone : styles.capped, toneStyle]}
@@ -68,10 +68,7 @@ export function MobileNativeChatLivePill({
             onPress={onOpen}
           >
             <View style={styles.glyph}>
-              <Glyph
-                pill={pill}
-                color={pill.kind === 'failed' ? colors.statusRed : colors.textMuted}
-              />
+              <Glyph pill={pill} color={failed ? colors.statusRed : colors.textMuted} />
             </View>
             {words ? (
               <Text
@@ -79,7 +76,7 @@ export function MobileNativeChatLivePill({
                   styles.words,
                   chatRowType(fontScale),
                   pill.kind === 'needs-you' && styles.amberWords,
-                  pill.kind === 'failed' && styles.redWords
+                  failed && styles.redWords
                 ]}
                 numberOfLines={1}
               >
@@ -95,6 +92,7 @@ export function MobileNativeChatLivePill({
               // Reticks every second; the label carries the state instead.
               <Text
                 style={[styles.time, chatMetaType(fontScale)]}
+                numberOfLines={1}
                 importantForAccessibility="no"
                 accessibilityElementsHidden
               >
@@ -122,8 +120,15 @@ function Glyph({ pill, color }: { pill: LiveRailPill; color: string }): ReactNod
   if (pill.kind === 'failed') {
     return <CircleAlert size={GLYPH} color={color} strokeWidth={2} />
   }
+  if (pill.kind === 'finished') {
+    const Mark = pill.failures ? CircleAlert : CircleCheck
+    return <Mark size={GLYPH} color={color} strokeWidth={2} />
+  }
   if (pill.kind === 'plan') {
     return <ListChecks size={GLYPH} color={color} strokeWidth={2} />
+  }
+  if (pill.kind === 'workflows') {
+    return <BackgroundTaskKindIcon kind="workflow" size={GLYPH} color={color} />
   }
   if (pill.kind === 'tasks') {
     return (

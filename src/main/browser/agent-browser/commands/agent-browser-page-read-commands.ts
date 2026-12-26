@@ -89,7 +89,9 @@ export class AgentBrowserPageReadCommands {
               this.executor.getRegisteredPageWebContentsId(liveTarget.browserPageId, worktreeId) ===
               liveWc.id,
             getHttpStatus: () =>
-              this.executor.browserManager.getBrowserPageHttpStatus(liveTarget.browserPageId),
+              this.executor.browserManager.rowState.getBrowserPageHttpStatus(
+                liveTarget.browserPageId
+              ),
             profile: this.executor.resolveAuthNoticeProfile(liveTarget.browserPageId),
             skipDomProbe:
               this.executor.isSessionScopedToChildFrame(sessionName) ||
