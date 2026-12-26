@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { readMcpAppCsp } from './native-chat-mcp-app'
 
 describe('readMcpAppCsp', () => {
-  it('keeps only origins that cannot widen the app policy past what the server named', () => {
+  it('keeps only origins that cannot widen the app policy past what the server named', async () => {
     expect(
-      readMcpAppCsp({
+      await readMcpAppCsp({
         connectDomains: [
           'https://api.example.com',
           'wss://live.example.com:8443',
