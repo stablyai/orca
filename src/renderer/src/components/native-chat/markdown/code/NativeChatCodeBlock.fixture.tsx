@@ -60,3 +60,38 @@ export const unlabeledWrapped = defineFixture({
     revealActions(frame)
   }
 })
+
+const longCode = Array.from({ length: 50 }, (_, i) => `const value${i} = ${i}`).join('\n')
+const scrollableCode = (language?: string) => (
+  <div className="native-chat-appearance bg-background p-4">
+    <div data-sticky-code-scroll className="scrollbar-sleek h-48 overflow-y-auto">
+      <NativeChatCodeBlock language={language} plain>
+        {longCode}
+      </NativeChatCodeBlock>
+      <div className="h-48">After code block</div>
+    </div>
+  </div>
+)
+const scrollCode = (frame: HTMLElement, toEnd = false) => {
+  const scroll = frame.querySelector<HTMLElement>('[data-sticky-code-scroll]')!
+  scroll.scrollTop = toEnd ? scroll.scrollHeight : 180
+}
+
+export const stickyScrolled = defineFixture({
+  width: 560,
+  render: () => scrollableCode('ts'),
+  interact: (frame) => scrollCode(frame)
+})
+export const stickyUnlabeledScrolled = defineFixture({
+  width: 560,
+  render: () => scrollableCode(),
+  interact: (frame) => {
+    scrollCode(frame)
+    revealActions(frame)
+  }
+})
+export const stickyAfterBlock = defineFixture({
+  width: 560,
+  render: () => scrollableCode('ts'),
+  interact: (frame) => scrollCode(frame, true)
+})
