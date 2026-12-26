@@ -20,8 +20,9 @@ type MdNode = {
 
 type MarkdownParser = (markdown: string) => MdNode
 type ConversionContext = {
-  definitions: Map<string, string>
+  definitions: Map<string, MdNode>
   source: string
+  linkedDefinitions: Set<MdNode>
   retainedDefinitions: Set<string>
 }
 
@@ -72,25 +73,34 @@ function retainReferenceDefinitions(node: MdNode, context: ConversionContext): v
   node.children?.forEach((child) => retainReferenceDefinitions(child, context))
 }
 
-function retainedDefinitionBlocks(node: MdNode, context: ConversionContext): AdfNode[] {
-  if (node.type === 'definition' && context.retainedDefinitions.has(node.identifier ?? '')) {
-    return [paragraph(textNodes(sourceText(node, context), []))]
-  }
-  return (node.children ?? []).flatMap((child) => retainedDefinitionBlocks(child, context))
+/** A rendered link already shows it; any other definition is text the user typed. */
+function isShownAsLink(node: MdNode, context: ConversionContext): boolean {
+  return (
+    context.linkedDefinitions.has(node) && !context.retainedDefinitions.has(node.identifier ?? '')
+  )
 }
 
-function collectDefinitions(node: MdNode, definitions: Map<string, string>): void {
+function collectDefinitions(node: MdNode, definitions: Map<string, MdNode>): void {
   if (
     node.type === 'definition' &&
     node.identifier &&
     node.url &&
     !definitions.has(node.identifier)
   ) {
-    definitions.set(node.identifier, node.url)
+    definitions.set(node.identifier, node)
   }
   for (const child of node.children ?? []) {
     collectDefinitions(child, definitions)
   }
+}
+
+function safeDefinitionUrl(node: MdNode, context: ConversionContext): string | null {
+  const definition = context.definitions.get(node.identifier ?? '')
+  if (!definition?.url || !SAFE_LINK_PATTERN.test(definition.url)) {
+    return null
+  }
+  context.linkedDefinitions.add(definition)
+  return definition.url
 }
 
 function withMark(marks: AdfMark[], mark: AdfMark): AdfMark[] {
@@ -122,6 +132,18 @@ function inlineNodes(
   return (nodes ?? []).flatMap((node) => inlineNode(node, marks, context))
 }
 
+function linkNodes(
+  node: MdNode,
+  url: string,
+  marks: AdfMark[],
+  context: ConversionContext
+): AdfNode[] {
+  const linkedMarks = linkMarks(marks, url)
+  const label = inlineNodes(node.children, linkedMarks, context)
+  // An empty label would otherwise drop the destination.
+  return label.length > 0 ? label : textNodes(url, linkedMarks)
+}
+
 function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext): AdfNode[] {
   switch (node.type) {
     case 'text':
@@ -146,17 +168,17 @@ function inlineNode(node: MdNode, marks: AdfMark[], context: ConversionContext):
       return inlineNodes(node.children, withMark(marks, { type: 'strike' }), context)
     case 'link':
       return node.url && SAFE_LINK_PATTERN.test(node.url)
-        ? inlineNodes(node.children, linkMarks(marks, node.url), context)
+        ? linkNodes(node, node.url, marks, context)
         : textNodes(sourceText(node, context), marks)
     case 'linkReference': {
-      const url = context.definitions.get(node.identifier ?? '')
-      return url && SAFE_LINK_PATTERN.test(url)
-        ? inlineNodes(node.children, linkMarks(marks, url), context)
+      const url = safeDefinitionUrl(node, context)
+      return url
+        ? linkNodes(node, url, marks, context)
         : textNodes(sourceText(node, context), marks)
     }
     case 'image':
     case 'imageReference': {
-      const url = node.url ?? context.definitions.get(node.identifier ?? '')
+      const url = node.url ?? safeDefinitionUrl(node, context)
       return url && SAFE_LINK_PATTERN.test(url)
         ? textNodes(node.alt || url, linkMarks(marks, url))
         : textNodes(sourceText(node, context), marks)
@@ -272,7 +294,6 @@ function blockNode(node: MdNode, context: ConversionContext): AdfNode[] {
     case 'table':
       return [tableNode(node, context)]
     case 'definition':
-      return []
     case 'html':
     case 'footnoteDefinition':
       return [paragraph(textNodes(sourceText(node, context), []))]
@@ -292,13 +313,15 @@ export async function markdownToAdf(markdown: string): Promise<AdfNode> {
   const context: ConversionContext = {
     definitions: new Map(),
     source: markdown,
+    linkedDefinitions: new Set(),
     retainedDefinitions: new Set()
   }
   collectDefinitions(root, context.definitions)
-  const content = blockNodes(root.children, context)
+  const blocks = (root.children ?? []).map((node) => ({ node, content: blockNode(node, context) }))
   return {
     type: 'doc',
     version: 1,
-    content: [...content, ...retainedDefinitionBlocks(root, context)]
+    // Links can precede or follow their definition, so this is known only now.
+    content: blocks.flatMap(({ node, content }) => (isShownAsLink(node, context) ? [] : content))
   }
 }

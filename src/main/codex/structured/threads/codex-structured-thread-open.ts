@@ -1,8 +1,3 @@
-import '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { setTimeout as delay } from 'node:timers/promises'
-import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import { readCodexHistoryJournalView } from '../../history/journal-views/codex-history-journal-view'
-import { journalImportTime } from '../../../native-chat/agent-session-journal/context-epochs/journal-history-origin'
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
@@ -15,6 +10,7 @@ import {
 } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
+  codexThreadStuckOnOrcaServer,
   waitForCodexThreadClosings,
   waitForCodexWriterRelease
 } from '../../app-server/codex-thread-closings'
@@ -81,6 +77,19 @@ function isCodexActiveWriterError(
   )
 }
 
+/** Codex 0.174 keeps a thread's writer when saving fails at close, so this server can't reopen it. */
+function isCodexStuckWriterError(
+  error: unknown,
+  threadId: string
+): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    error.code === -32603 &&
+    /\bthread\s+(\S+)\s+already has a live local writer\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
 /** Set keys merge after Codex's inheritance filter, preserving Orca identity under inherit = core. */
 function shellEnvironmentSetConfig(
   env: Record<string, string> | undefined
@@ -90,27 +99,11 @@ function shellEnvironmentSetConfig(
   )
 }
 
-export async function hasUnfinishedImport(
-  sink: StructuredAgentSessionEventSink | undefined,
-  threadId: string,
-  signal: AbortSignal
-): Promise<boolean> {
-  const journal = sink?.journalHistory?.()
-  if (
-    !journal ||
-    journalImportTime(await journal.reads.historyOrigin(), { kind: 'codex', threadId }) === null
-  ) {
-    return false
-  }
-  const view = await readCodexHistoryJournalView(journal, threadId, signal)
-  return Boolean(view.unfinishedImports?.size)
-}
-
 /** What the opens of one start learned about the saved thread they resume. */
 export type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
-  connection: Pick<CodexAppServerConnection, 'request'>,
+  connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
   launch: {
     cwd: string
     resumeThreadId: string | null
@@ -126,8 +119,7 @@ export async function openCodexThread(
   },
   /** null: no deadline; the start that opens the thread bounds it (`signal`). */
   timeoutMs: number | null | undefined,
-  signal?: AbortSignal,
-  shouldWaitForWriter?: (threadId: string) => Promise<boolean>
+  signal?: AbortSignal
 ): Promise<CodexOpenedThread> {
   const resumeThreadId = launch.resumeThreadId
   const config = { ...launch.threadConfig, ...shellEnvironmentSetConfig(launch.commandEnv) }
@@ -174,43 +166,26 @@ export async function openCodexThread(
     }
     let retriedClosing = false
     let retriedWriter = false
-    let awaitingWriter: boolean | undefined
-    const resume = async (): Promise<unknown> => {
-      for (;;) {
-        try {
-          return await requestResume()
-        } catch (error) {
-          if (
-            !retriedClosing &&
-            isCodexAppServerRequestError(error) &&
-            error.method === 'thread/resume' &&
-            error.code === -32600 &&
-            /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
-          ) {
-            retriedClosing = true
-            await waitForCodexThreadClosings(resumeThreadId, signal)
-            continue
-          }
-          if (isCodexActiveWriterError(error, resumeThreadId)) {
-            if (!retriedWriter) {
-              retriedWriter = true
-              await waitForCodexWriterRelease(resumeThreadId, signal)
-              continue
-            }
-            // External writers never signal Orca's lease registry. The open owns cancellation.
-            if (
-              signal &&
-              shouldWaitForWriter &&
-              (awaitingWriter ??= await shouldWaitForWriter(resumeThreadId))
-            ) {
-              await delay(2_000, undefined, { signal })
-              continue
-            }
-          }
-          throw error
+    const resume = (): Promise<unknown> =>
+      requestResume().catch(async (error: unknown) => {
+        if (
+          !retriedClosing &&
+          isCodexAppServerRequestError(error) &&
+          error.method === 'thread/resume' &&
+          error.code === -32600 &&
+          /\bthread\s+(\S+)\s+is closing\b/i.exec(error.message)?.[1] === resumeThreadId
+        ) {
+          retriedClosing = true
+          await waitForCodexThreadClosings(resumeThreadId, signal)
+          return resume()
         }
-      }
-    }
+        if (!retriedWriter && isCodexActiveWriterError(error, resumeThreadId)) {
+          retriedWriter = true
+          await waitForCodexWriterRelease(resumeThreadId, signal)
+          return resume()
+        }
+        throw error
+      })
     // A retry without a refused MCP server must still protect an archived conversation.
     const evidence = launch.resumeEvidence ?? { archived: false }
     try {
@@ -235,10 +210,19 @@ export async function openCodexThread(
       })
     } catch (error) {
       throwIfSignalAborted(signal)
-      if (isCodexActiveWriterError(error, resumeThreadId)) {
+      const stuckWriter = isCodexStuckWriterError(error, resumeThreadId)
+      if (stuckWriter) {
+        connection.markOutdated?.(resumeThreadId)
+      }
+      if (stuckWriter || isCodexActiveWriterError(error, resumeThreadId)) {
         throw withProviderDiagnostic(
           Object.assign(
-            new AgentSessionAcquisitionRefusal(error.message, 'conversationOpenElsewhere'),
+            new AgentSessionAcquisitionRefusal(
+              error.message,
+              stuckWriter || codexThreadStuckOnOrcaServer(resumeThreadId)
+                ? 'conversationHeldByOrcaServer'
+                : 'conversationOpenElsewhere'
+            ),
             { cause: error }
           ),
           providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')

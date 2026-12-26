@@ -7,7 +7,7 @@ import {
   formatCost,
   formatDateRange,
   getDailySegments,
-  getDailyTotal,
+  getTotalTokens,
   getLegendItems,
   OrcaLogo,
   RANGE_LABELS
@@ -28,10 +28,7 @@ export const ShareUsageCard = forwardRef<HTMLDivElement, ShareUsageCardProps>(
     const { provider, summary, daily, range } = props
     const slicedDaily = daily.slice(-10)
 
-    const totalTokens =
-      provider === 'claude'
-        ? summary.inputTokens + summary.outputTokens
-        : (summary as CodexUsageSummary).totalTokens
+    const totalTokens = getTotalTokens(summary)
 
     const topModel =
       provider === 'claude'
@@ -78,7 +75,7 @@ export const ShareUsageCard = forwardRef<HTMLDivElement, ShareUsageCardProps>(
         <div
           style={{ fontSize: 11, color: '#555', position: 'relative', zIndex: 1, marginBottom: 16 }}
         >
-          {formatDateRange(range, intlLocale)}
+          {formatDateRange(range, intlLocale, t)}
         </div>
 
         <StatsGrid summary={summary} totalTokens={totalTokens} topModel={topModel} />
@@ -273,7 +270,7 @@ function DailyChart(props: {
                 key={entry.day}
                 style={{ textAlign: 'center', padding: '0 3px', fontSize: 8, color: '#444' }}
               >
-                {formatTokens(getDailyTotal(entry), intlLocale)}
+                {formatTokens(getTotalTokens(entry), intlLocale)}
               </td>
             ))}
           </tr>

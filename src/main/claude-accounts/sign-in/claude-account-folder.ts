@@ -4,19 +4,22 @@ import { lstat, readdir, rm, rmdir, stat, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
-import { execSecurityCommand } from '../../macos-keychain/generic-password'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
-import { claudeConfigDirSpellings, claudeKeychainService } from '../runtime-auth/keychain'
+import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
 import { readClaudeStateObjectAsync } from './claude-state-login'
+
+export { isSameClaudeLogin } from './claude-state-login'
 
 export type ClaudeFolderLogin = {
   email: string
   organizationUuid: string | null
   organizationName: string | null
+  claudeUser?: ClaudeManagedAccount['claudeUser']
 }
 
 const text = lazyZodSchema(() =>
@@ -28,6 +31,7 @@ const text = lazyZodSchema(() =>
 )
 const oauthAccount = lazyZodSchema(() =>
   z.object({
+    accountUuid: text,
     emailAddress: text,
     organizationUuid: text,
     organizationName: text
@@ -82,6 +86,15 @@ const logins = new Map<string, CachedLoginEntry>()
 const loginObservations = new Map<string, { generation: number; readers: number }>()
 let loginObservationSequence = 0
 
+export function invalidateClaudeFolderLoginCache(stateFile: string): void {
+  const observation = loginObservations.get(stateFile)
+  if (observation) {
+    observation.generation = ++loginObservationSequence
+  }
+  logins.delete(stateFile)
+  pendingLogins.delete(stateFile)
+}
+
 function isCacheFresh(entry: CachedLoginEntry, now: number, maxAgeMs: number): boolean {
   return now - entry.readAt < maxAgeMs && (entry.retryAfter === undefined || now < entry.retryAfter)
 }
@@ -90,29 +103,19 @@ function isSignatureReusable(entry: CachedLoginEntry, signature: string, now: nu
   return entry.signature === signature && (entry.retryAfter === undefined || now < entry.retryAfter)
 }
 
-/** Missing organization IDs permit an email-only match. */
-export function isSameClaudeLogin(
-  left: { email: string; organizationUuid?: string | null },
-  right: { email: string; organizationUuid?: string | null }
-): boolean {
-  return (
-    left.email.trim().toLowerCase() === right.email.trim().toLowerCase() &&
-    (!left.organizationUuid ||
-      !right.organizationUuid ||
-      left.organizationUuid === right.organizationUuid)
-  )
-}
-
 export function claudeStateLogin(state: Record<string, unknown>): ClaudeFolderLogin | null {
   const parsed = oauthAccount.safeParse(state.oauthAccount)
   const email = parsed.success ? parsed.data.emailAddress : null
-  return parsed.success && email
-    ? {
-        email,
-        organizationUuid: parsed.data.organizationUuid ?? null,
-        organizationName: parsed.data.organizationName ?? null
-      }
-    : null
+  if (!parsed.success || !email) {
+    return null
+  }
+  const { accountUuid: id, organizationUuid = null, organizationName = null } = parsed.data
+  return {
+    email,
+    organizationUuid,
+    organizationName,
+    ...(id && organizationUuid && { claudeUser: { id, organizationUuid } })
+  }
 }
 
 /** `maxAgeMs` also skips stat calls while the cached login is fresh. */
@@ -264,25 +267,21 @@ export async function removeClaudeAccountFolder(
     executionHostId: 'local',
     runtime: 'host'
   })
+  await deleteClaudeKeychainCredentials(home, homedir()).catch((error: unknown) => {
+    console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
+  })
+  const folder = dirname(home)
   if (process.platform === 'darwin') {
-    for (const spelling of await claudeConfigDirSpellings(home, homedir())) {
-      // Each delete removes only one Keychain item for this service.
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const deleted = await execSecurityCommand([
-          'delete-generic-password',
-          '-s',
-          claudeKeychainService(spelling)
-        ]).then(
-          () => true,
-          () => false
+    for (const name of await readdir(folder).catch(() => [])) {
+      if (name.startsWith('.reauth-')) {
+        await deleteClaudeKeychainCredentials(join(folder, name), homedir()).catch(
+          (error: unknown) => {
+            console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
+          }
         )
-        if (!deleted) {
-          break
-        }
       }
     }
   }
-  const folder = dirname(home)
   await unlinkLinks(folder)
   await rm(folder, { recursive: true, force: true })
 }

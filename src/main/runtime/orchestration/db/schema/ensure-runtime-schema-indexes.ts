@@ -3,15 +3,26 @@ import { RUN_PANE_KEY_MATCH_SUFFIX_SQL } from '../pane-key-match'
 import { STARTING_WORKER_TERMINAL_INDEX_SQL } from '../worker-dispatch/worker-terminal-claim'
 import { WORKER_DISPATCH_WORKTREE_INDEX_SQL } from '../worker-dispatch/worker-created-worktrees'
 import { UNRELEASED_MINTED_WORKER_TERMINAL_SQL } from '../worker-terminal/worker-terminal-still-owned-listing'
+import { CURRENT_WORKER_TERMINAL_RESOURCE_INDEXES_SQL } from '../worker-terminal/worker-terminal-resource-selection'
 import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from '../messages/approval-reason-mail'
 
 /** Ensures late-added text columns exist on tables whose migrations ran earlier. */
 export function ensurePostMigrationColumns(db: Database.Database): void {
   for (const [table, columns] of [
     // reply_to: the message a reply answers, when its sender named one.
-    ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
+    [
+      'messages',
+      [
+        'answer_sender_snapshot',
+        'reply_to',
+        'whole_offer_operation_id',
+        'redirected_dispatch_id',
+        'taken_for_dispatch_id'
+      ]
+    ],
     ['federation_relay_items', ['answer_sender_report']],
-    ['message_dispatch_provenance', ['sender_snapshot']]
+    ['message_dispatch_provenance', ['sender_snapshot']],
+    ['dispatch_contexts', ['creator_answer_delivery_id']]
   ] as const) {
     const existing = new Set(
       db
@@ -92,6 +103,18 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_messages_native_direct_work
       ON messages(to_handle, type)
       WHERE read = 0 AND delivered_at IS NULL AND delivery_contract <> 'audit_only';
+    -- Fills from new takes only: an index on messages would first be built over every old message.
+    CREATE TABLE IF NOT EXISTS redirected_mail_takes (
+      message_id  TEXT PRIMARY KEY,
+      dispatch_id TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_redirected_mail_takes_dispatch
+      ON redirected_mail_takes(dispatch_id);
+    CREATE TRIGGER IF NOT EXISTS trg_messages_redirected_mail_take
+      AFTER UPDATE OF taken_for_dispatch_id ON messages WHEN NEW.taken_for_dispatch_id IS NOT NULL
+    BEGIN
+      INSERT OR IGNORE INTO redirected_mail_takes VALUES (NEW.id, NEW.taken_for_dispatch_id);
+    END;
     CREATE INDEX IF NOT EXISTS idx_messages_stop_reports
       ON messages(run_id) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
     CREATE INDEX IF NOT EXISTS idx_messages_stop_reports_type_seq
@@ -104,11 +127,9 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_worktree
       ON worker_terminal_resources(worktree_id) WHERE worktree_id IS NOT NULL;
     DROP INDEX IF EXISTS idx_worker_terminal_resources_handle;
-    CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_handle_updated
-      ON worker_terminal_resources(terminal_handle, updated_at DESC);
-    CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_incarnation_updated
-      ON worker_terminal_resources(process_incarnation, updated_at DESC)
-      WHERE process_incarnation IS NOT NULL;
+    DROP INDEX IF EXISTS idx_worker_terminal_resources_handle_updated;
+    DROP INDEX IF EXISTS idx_worker_terminal_resources_incarnation_updated;
+    ${CURRENT_WORKER_TERMINAL_RESOURCE_INDEXES_SQL};
     -- Named by INDEXED BY in the dispatch-link joins, so they must exist however the file was made.
     CREATE INDEX IF NOT EXISTS idx_tasks_id_title
       ON tasks(id, task_title, display_name);

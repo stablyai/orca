@@ -1,15 +1,19 @@
 // One save of the bot settings picture: a mascot, or the kept picture (its image, or an emoji set back),
 // noted in the picture ledger as acknowledged or failed. See use-bot-picture-setting.ts.
 import { toast } from 'sonner'
-import type { BotPictureValue } from '@/components/bots/BotPicturePicker'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import type { BotPictureValue } from '@/components/bots/avatars/BotPicturePicker'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { uploadBotAvatar } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
-import { noteBotPictureFailure, noteBotPictureSaved } from '@/components/bots/bot-picture-ops'
+import {
+  noteBotPictureFailure,
+  noteBotPictureSaved
+} from '@/components/bots/avatars/bot-picture-ops'
+import { dropSavedPicture } from '@/components/bots/avatars/avatar-generation-requests'
 import {
   keepSavedPictureDescription,
   savedPictureDescription
-} from '@/components/bots/generated-avatar-descriptions'
+} from '@/components/bots/avatars/generated-avatar-descriptions'
 import { isUploadAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
@@ -68,6 +72,7 @@ export async function sendBotPicture(
     acked(saved)
     keepSavedPictureDescription(saved, png, known)
     if (live.kept?.id === target.id) {
+      dropSavedPicture(key, png)
       setKept({ ...target, avatar: saved.avatar, replaced: undefined })
     }
     return true

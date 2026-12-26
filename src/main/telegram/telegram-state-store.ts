@@ -1,20 +1,24 @@
 // Atomic async JSON state store for local Telegram bots.
-import { chmod, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
-import { randomBytes } from 'node:crypto'
-import { dirname, join } from 'node:path'
-import { connectorStateFolder } from '../bots/profile-state-root'
+import { readFile, rename } from 'node:fs/promises'
+import { join } from 'node:path'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
+import { writeAtomicStateFile } from './telegram-state-file'
 import {
   emptyTelegramBotState,
+  migrateBotThreads,
   parsePersistedTelegramState,
   pruneSeenMessages,
-  TELEGRAM_SEEN_MESSAGE_TTL_MS,
+  recordSentAnswerProgress,
+  removePendingStatusMessage,
+  upsertPendingStatusMessage,
   type PersistedTelegramState,
   type TelegramBotRuntimeState,
+  type TelegramPendingStatusMessage,
   type TelegramSeenPerson,
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
-export { TELEGRAM_SEEN_MESSAGE_TTL_MS, type TelegramSeenPerson, type TelegramTrackedThread }
+export { TELEGRAM_SEEN_MESSAGE_TTL_MS } from './telegram-state-codec'
 
 const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
@@ -22,9 +26,8 @@ const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
-export function defaultTelegramStatePath(userDataPath?: string): string {
-  return join(connectorStateFolder('telegram', userDataPath), 'state.json')
-}
+export const defaultTelegramStatePath = (userDataPath?: string): string =>
+  join(connectorStateFolder('telegram', userDataPath), 'state.json')
 
 export class TelegramStateStore {
   private readonly filePath: string
@@ -75,23 +78,15 @@ export class TelegramStateStore {
       return
     }
     // Preserve unreadable or newer-version state files instead of overwriting them.
-    const backupPath = `${this.filePath}.${parsed.reason}.bak`
-    await rename(this.filePath, backupPath)
+    await rename(this.filePath, `${this.filePath}.${parsed.reason}.bak`)
     this.state = { version: 1, bots: {} }
   }
 
   private ensureBot(telegramBotId: string): TelegramBotRuntimeState {
-    let entry = this.state.bots[telegramBotId]
-    if (!entry) {
-      entry = emptyTelegramBotState()
-      this.state.bots[telegramBotId] = entry
-    }
-    return entry
+    return (this.state.bots[telegramBotId] ??= emptyTelegramBotState())
   }
 
-  getOffset(telegramBotId: string): number {
-    return this.state.bots[telegramBotId]?.updateOffset ?? 0
-  }
+  getOffset = (telegramBotId: string): number => this.state.bots[telegramBotId]?.updateOffset ?? 0
 
   async setOffset(telegramBotId: string, nextOffset: number): Promise<void> {
     await this.load()
@@ -101,6 +96,18 @@ export class TelegramStateStore {
     }
     bot.updateOffset = nextOffset
     this.schedulePersist()
+  }
+
+  /**
+   * After a quiet week Telegram picks its next update ID at random, maybe lower. Only then is a whole
+   * batch below the offset, so only then does the offset move down.
+   */
+  followIdRestart(telegramBotId: string, updateIds: readonly number[]): void {
+    const bot = this.ensureBot(telegramBotId)
+    if (updateIds.length > 0 && updateIds.every((id) => id < bot.updateOffset)) {
+      bot.updateOffset = Math.min(...updateIds)
+      this.schedulePersist()
+    }
   }
 
   async claimMessage(telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> {
@@ -114,6 +121,9 @@ export class TelegramStateStore {
     this.schedulePersist()
     return true
   }
+
+  hasClaimed = (telegramBotId: string, dedupKey: string): boolean =>
+    dedupKey in (this.state.bots[telegramBotId]?.seenMessages ?? {})
 
   /** Forgets claims so an update whose handling failed can be handled again. */
   async releaseMessages(telegramBotId: string, dedupKeys: readonly string[]): Promise<void> {
@@ -129,44 +139,59 @@ export class TelegramStateStore {
   ): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    bot.seenPeople[person.userId] = { ...person, lastSeenAt: now }
+    const prev = bot.seenPeople[person.userId]
+    const { seenInDm: incomingDm, ...rest } = person
+    const seenInDm =
+      incomingDm === true || prev?.seenInDm === true
+        ? true
+        : incomingDm === false && !(prev && prev.seenInDm === undefined)
+          ? false
+          : prev?.seenInDm
+    bot.seenPeople[person.userId] = {
+      ...rest,
+      ...(seenInDm !== undefined ? { seenInDm } : {}),
+      lastSeenAt: now
+    }
     if (Object.keys(bot.seenPeople).length > MAX_SEEN_PEOPLE_PER_BOT) {
-      const entries = Object.entries(bot.seenPeople)
-      entries.sort((a, b) => b[1].lastSeenAt - a[1].lastSeenAt)
+      const entries = Object.entries(bot.seenPeople).sort(
+        (a, b) => b[1].lastSeenAt - a[1].lastSeenAt
+      )
       bot.seenPeople = Object.fromEntries(entries.slice(0, MAX_SEEN_PEOPLE_PER_BOT))
     }
     this.schedulePersist()
   }
 
-  listPeople(telegramBotId: string): TelegramSeenPerson[] {
-    const bot = this.state.bots[telegramBotId]
-    return bot ? Object.values(bot.seenPeople).sort((a, b) => b.lastSeenAt - a.lastSeenAt) : []
-  }
+  listPeople = (botId: string): TelegramSeenPerson[] =>
+    Object.values(this.state.bots[botId]?.seenPeople ?? {}).sort(
+      (a, b) => b.lastSeenAt - a.lastSeenAt
+    )
 
   async recordGroupChat(telegramBotId: string, chatId: number): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
-    if (bot.knownGroupChatIds.includes(chatId)) {
-      return
+    if (!bot.knownGroupChatIds.includes(chatId)) {
+      bot.knownGroupChatIds = [chatId, ...bot.knownGroupChatIds].slice(0, MAX_GROUPS_PER_BOT)
+      this.schedulePersist()
     }
-    bot.knownGroupChatIds = [chatId, ...bot.knownGroupChatIds].slice(0, MAX_GROUPS_PER_BOT)
-    this.schedulePersist()
   }
 
-  listGroupChats(telegramBotId: string): number[] {
-    return [...(this.state.bots[telegramBotId]?.knownGroupChatIds ?? [])]
-  }
+  listGroupChats = (telegramBotId: string): number[] => [
+    ...(this.state.bots[telegramBotId]?.knownGroupChatIds ?? [])
+  ]
 
   async bindThread(telegramBotId: string, thread: TelegramTrackedThread): Promise<void> {
     await this.load()
     const bot = this.ensureBot(telegramBotId)
     const existing = bot.threads[thread.conversationId]
-    const mergedIds = existing
-      ? [...new Set([...existing.messageIds, ...thread.messageIds])].slice(
-          -MAX_MESSAGE_IDS_PER_THREAD
-        )
-      : thread.messageIds.slice(-MAX_MESSAGE_IDS_PER_THREAD)
-    bot.threads[thread.conversationId] = { ...thread, messageIds: mergedIds }
+    const mergedIds = (
+      existing ? [...new Set([...existing.messageIds, ...thread.messageIds])] : thread.messageIds
+    ).slice(-MAX_MESSAGE_IDS_PER_THREAD)
+    const lastHandledMessageId = thread.lastHandledMessageId ?? existing?.lastHandledMessageId
+    bot.threads[thread.conversationId] = {
+      ...thread,
+      messageIds: mergedIds,
+      ...(lastHandledMessageId !== undefined ? { lastHandledMessageId } : {})
+    }
     const entries = Object.entries(bot.threads)
     if (entries.length > MAX_THREADS_PER_BOT) {
       entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt)
@@ -178,7 +203,7 @@ export class TelegramStateStore {
   async addMessageToThread(
     telegramBotId: string,
     conversationId: string,
-    messageId: number,
+    messageId: number | readonly number[],
     now = Date.now()
   ): Promise<void> {
     await this.load()
@@ -186,47 +211,28 @@ export class TelegramStateStore {
     if (!thread) {
       return
     }
-    if (!thread.messageIds.includes(messageId)) {
-      thread.messageIds = [...thread.messageIds, messageId].slice(-MAX_MESSAGE_IDS_PER_THREAD)
+    const added = (Array.isArray(messageId) ? messageId : [messageId]).filter(
+      (id) => !thread.messageIds.includes(id)
+    )
+    if (added.length > 0) {
+      thread.messageIds = [...thread.messageIds, ...added].slice(-MAX_MESSAGE_IDS_PER_THREAD)
     }
     thread.updatedAt = now
     this.schedulePersist()
   }
 
-  findThreadByTopic(
-    telegramBotId: string,
-    chatId: number,
-    threadId: number
-  ): TelegramTrackedThread | null {
-    const bot = this.state.bots[telegramBotId]
-    if (!bot) {
-      return null
-    }
-    return (
-      Object.values(bot.threads).find(
-        (t) => t.chatId === chatId && t.kind === 'topic' && t.threadId === threadId
-      ) ?? null
-    )
-  }
+  findThreadByTopic = (botId: string, chatId: number, threadId: number) =>
+    Object.values(this.state.bots[botId]?.threads ?? {}).find(
+      (t) => t.chatId === chatId && t.kind === 'topic' && t.threadId === threadId
+    ) ?? null
 
-  findThreadByReply(
-    telegramBotId: string,
-    chatId: number,
-    replyMessageId: number
-  ): TelegramTrackedThread | null {
-    const bot = this.state.bots[telegramBotId]
-    if (!bot) {
-      return null
-    }
-    return (
-      Object.values(bot.threads).find(
-        (t) =>
-          t.chatId === chatId &&
-          t.kind === 'chain' &&
-          (t.rootMessageId === replyMessageId || t.messageIds.includes(replyMessageId))
-      ) ?? null
-    )
-  }
+  findThreadByReply = (botId: string, chatId: number, replyMessageId: number) =>
+    Object.values(this.state.bots[botId]?.threads ?? {}).find(
+      (t) =>
+        t.chatId === chatId &&
+        t.kind === 'chain' &&
+        (t.rootMessageId === replyMessageId || t.messageIds.includes(replyMessageId))
+    ) ?? null
 
   async migrateChat(
     telegramBotId: string,
@@ -238,32 +244,55 @@ export class TelegramStateStore {
     if (!bot) {
       return []
     }
-    const migrated: { oldConversationId: string; newConversationId: string }[] = []
-    const nextThreads: Record<string, TelegramTrackedThread> = {}
-    const oldToken = `:${oldChatId}:`
-    const newToken = `:${newChatId}:`
-    for (const [key, thread] of Object.entries(bot.threads)) {
-      if (thread.chatId === oldChatId) {
-        const nextId = key.replace(oldToken, newToken)
-        nextThreads[nextId] = { ...thread, conversationId: nextId, chatId: newChatId }
-        migrated.push({ oldConversationId: key, newConversationId: nextId })
-      } else {
-        nextThreads[key] = thread
-      }
-    }
-    bot.threads = nextThreads
-    bot.knownGroupChatIds = bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id))
+    const migrated = migrateBotThreads(bot, oldChatId, newChatId)
     this.schedulePersist()
     return migrated
   }
 
+  getAnswerProgress = (telegramBotId: string, answerKey: string) =>
+    this.state.bots[telegramBotId]?.sentAnswers[answerKey]
+
+  async saveAnswerProgress(
+    telegramBotId: string,
+    answerKey: string,
+    progress: { chunksSent: number; posted: boolean },
+    now = Date.now()
+  ): Promise<void> {
+    await this.load()
+    recordSentAnswerProgress(this.ensureBot(telegramBotId).sentAnswers, answerKey, progress, now)
+    this.schedulePersist()
+  }
+
+  listPendingStatusMessages = (telegramBotId: string): TelegramPendingStatusMessage[] => [
+    ...(this.state.bots[telegramBotId]?.pendingStatusMessages ?? [])
+  ]
+
+  async savePendingStatusMessage(
+    telegramBotId: string,
+    entry: TelegramPendingStatusMessage
+  ): Promise<void> {
+    await this.load()
+    upsertPendingStatusMessage(this.ensureBot(telegramBotId), entry)
+    this.schedulePersist()
+  }
+
+  async removePendingStatusMessage(
+    telegramBotId: string,
+    chatId: number,
+    messageId: number
+  ): Promise<void> {
+    await this.load()
+    if (removePendingStatusMessage(this.state.bots[telegramBotId], chatId, messageId)) {
+      this.schedulePersist()
+    }
+  }
+
   async purgeBot(telegramBotId: string): Promise<void> {
     await this.load()
-    if (!(telegramBotId in this.state.bots)) {
-      return
+    if (telegramBotId in this.state.bots) {
+      delete this.state.bots[telegramBotId]
+      this.schedulePersist()
     }
-    delete this.state.bots[telegramBotId]
-    this.schedulePersist()
   }
 
   flush(): Promise<void> {
@@ -299,26 +328,7 @@ export class TelegramStateStore {
 
   private persist(): Promise<void> {
     const snapshot = JSON.stringify(this.state)
-    const run = async () => {
-      const dir = dirname(this.filePath)
-      await mkdir(dir, { recursive: true, mode: 0o700 })
-      try {
-        await chmod(dir, 0o700)
-      } catch {}
-      const temp = `${this.filePath}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`
-      try {
-        const handle = await open(temp, 'wx', 0o600)
-        try {
-          await handle.writeFile(snapshot, 'utf8')
-          await handle.chmod(0o600)
-        } finally {
-          await handle.close()
-        }
-        await rename(temp, this.filePath)
-      } finally {
-        await rm(temp, { force: true }).catch(() => undefined)
-      }
-    }
+    const run = () => writeAtomicStateFile(this.filePath, snapshot)
     this.writeQueue = this.writeQueue.then(run, run)
     return this.writeQueue
   }

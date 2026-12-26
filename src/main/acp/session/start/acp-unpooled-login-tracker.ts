@@ -13,6 +13,7 @@ type TrackedUnpooledLogin = {
   accountKey: string | undefined
   hasDirectLogin: boolean
   retired: boolean
+  authRetired: boolean
 }
 
 const trackersByChildren = new WeakMap<AcpUnpooledLoginChildren, AcpUnpooledLoginTracker>()
@@ -27,14 +28,19 @@ export class AcpUnpooledLoginTracker {
     subscribe: (listener: (scope: AcpSharedServerRetireScope) => void) => () => void
   ) {
     this.unsubscribe = subscribe((scope) => {
+      const auth = scope === 'auth'
       for (const [sessionId, entry] of this.tracked) {
         if (!matchesSharedServerRetireIdentity(entry.accountKey, entry.hasDirectLogin, scope)) {
           continue
         }
         entry.retired = true
+        entry.authRetired ||= auth
         const live = this.children.sessions.get(sessionId)
         if (live?.connection === entry.connection) {
           live.loginInvalidated = true
+          if (auth) {
+            live.authRetired = true
+          }
         }
       }
     })
@@ -47,7 +53,13 @@ export class AcpUnpooledLoginTracker {
     hasDirectLogin: boolean,
     retired = false
   ): void {
-    const entry: TrackedUnpooledLogin = { connection, accountKey, hasDirectLogin, retired }
+    const entry: TrackedUnpooledLogin = {
+      connection,
+      accountKey,
+      hasDirectLogin,
+      retired,
+      authRetired: false
+    }
     this.tracked.set(sessionId, entry)
     connection.onExit(() => {
       if (this.tracked.get(sessionId) === entry) {
@@ -58,8 +70,14 @@ export class AcpUnpooledLoginTracker {
 
   applyPublished(sessionId: string, session: AcpStructuredChild): void {
     const entry = this.tracked.get(sessionId)
-    if (entry?.connection === session.connection && entry.retired) {
+    if (entry?.connection !== session.connection) {
+      return
+    }
+    if (entry.retired) {
       session.loginInvalidated = true
+    }
+    if (entry.authRetired) {
+      session.authRetired = true
     }
   }
 

@@ -113,6 +113,7 @@ const REPORT_INPUTS: {
   runtimeEnvironmentCatalogHydrated: (state) => state.runtimeEnvironmentCatalogHydrated,
   runtimeEnvironments: (state) => state.runtimeEnvironments,
   settings: (state) => state.settings,
+  wslMovedProjects: (state) => state.wslMovedProjects,
   worktreesByRepo: selectWorktreesByRepo
 }
 const readReportInputs = Object.values(REPORT_INPUTS)
@@ -137,7 +138,8 @@ function windowReporterId(): string {
 
 /** Reports changes per host, and again whenever contact with it is regained: a host drops a closed socket's report. */
 export function installUnsavedEditorHostReport(): () => void {
-  const reporterId = windowReporterId()
+  // Defer sessionStorage read until first send so window mount avoids synchronous storage init.
+  let reporterId: string | undefined
   // A web client's local target is its paired host, which already gets this window's report.
   const hasLocalRuntime = !isWebClientLocation()
   const sent = new Map<string, string>()
@@ -163,6 +165,7 @@ export function installUnsavedEditorHostReport(): () => void {
   const send = (host: string, report: HostReport): void => {
     sent.set(host, signatureOf(report))
     inFlight.add(host)
+    reporterId ??= windowReporterId()
     callRuntimeRpc(hostTarget(host), 'workspaceCleanup.reportUnsavedEditors', {
       worktreeIds: report.worktreeIds,
       reporterId

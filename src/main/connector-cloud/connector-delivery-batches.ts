@@ -7,7 +7,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
   dispatchDelivery,
   refuse,
@@ -24,7 +24,8 @@ const THREADLESS_KINDS = [
   'share_resolved',
   'share_accept',
   'share_declined',
-  'share_send'
+  'share_send',
+  'item_answer'
 ] as const
 const THREADLESS: ReadonlySet<string> = new Set(THREADLESS_KINDS)
 type ThreadDelivery = Exclude<ConnectorDelivery, { kind: (typeof THREADLESS_KINDS)[number] }>
@@ -64,10 +65,10 @@ export function connectorDeliveryUnits(
     const batch = open.get(key)
     // A resume or item-ask choice press runs alone: neither joins nor carries a chat turn's sends.
     const eligible =
-      ((delivery.kind === 'start' && !parseBotItemAskChoice(delivery.choice)) ||
+      ((delivery.kind === 'start' && !isBotItemAskChoicePostId(delivery.choice)) ||
         (delivery.kind === 'send' &&
           !delivery.resume &&
-          !parseBotItemAskChoice(delivery.choice))) &&
+          !isBotItemAskChoicePostId(delivery.choice))) &&
       !held(delivery)
     if (
       batch &&

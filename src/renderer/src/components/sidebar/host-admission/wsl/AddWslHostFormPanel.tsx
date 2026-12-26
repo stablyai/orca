@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -12,9 +13,10 @@ import { RefreshCw } from 'lucide-react'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WslHostDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { getWslHostServerFilesMissingLabel } from './wsl-host-row-status'
-import { useAppStore } from '@/store'
+import { getWslHostServerFilesMissingLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
+import { WslHostSetAsideButton } from '../../../wsl-host-set-aside/WslHostSetAsideButton'
 import {
   useWslMoveOrchestratorStatus,
   wslMoveOrchestratorRecordFor
@@ -39,6 +41,7 @@ export function AddWslHostFormPanel({
   onSelectDistro,
   onRefresh,
   onSubmit,
+  onSetAside = null,
   onCancel
 }: {
   distros: readonly WslHostDistro[]
@@ -55,10 +58,15 @@ export function AddWslHostFormPanel({
   /** Re-reads the registered distros, e.g. after `wsl --import` in another window. */
   onRefresh: () => void
   onSubmit: () => void
+  /** The Add met an earlier server's leftover files; null when it did not. */
+  onSetAside?: (() => void) | null
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const autoMovesBridgeProjects = useAppStore((s) => s.wslMoveAutoMovesBridgeProjects)
+  const [listOpen, setListOpen] = useState(false)
+  const footerGuard = useRowClickFooterGuard()
+  const autoMovesBridgeProjects = useAppStoreKey('wslMoveAutoMovesBridgeProjects')
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
   const optedIn = useWslHostsAcceptNewWork()
   const moveRecords = useWslMoveOrchestratorStatus((s) => s.records)
   const moveChoicesLoaded = useWslMoveOrchestratorStatus((s) => s.choicesLoaded)
@@ -89,10 +97,15 @@ export function AddWslHostFormPanel({
                 'auto.components.sidebar.AddWslHostFormPanel.descriptionAutoMove',
                 'Git, files and terminals run natively in Linux. Your WSL projects move here once their terminals are idle.'
               )
-            : t(
-                'auto.components.sidebar.AddWslHostFormPanel.descriptionMoveFromSidebar',
-                'Git, files and terminals run natively in Linux. Existing WSL projects stay on Windows until you choose Move to … host in their project menu.'
-              )}
+            : bridgeOffline
+              ? t(
+                  'auto.components.sidebar.AddWslHostFormPanel.descriptionOffline',
+                  'Git, files and terminals run natively in Linux. WSL projects opened from Windows are offline until you choose Move to … host in their project menu.'
+                )
+              : t(
+                  'auto.components.sidebar.AddWslHostFormPanel.descriptionMoveFromSidebar',
+                  'Git, files and terminals run natively in Linux. Existing WSL projects stay on Windows until you choose Move to … host in their project menu.'
+                )}
         </DialogDescription>
       </DialogHeader>
 
@@ -115,6 +128,8 @@ export function AddWslHostFormPanel({
           )}
         </div>
         <Select
+          open={listOpen}
+          onOpenChange={setListOpen}
           value={selectedDistro}
           // Radix resets its hidden native select to empty; ignore this non-user choice.
           onValueChange={(name) => name && onSelectDistro(name)}
@@ -133,21 +148,40 @@ export function AddWslHostFormPanel({
             />
           </SelectTrigger>
           <SelectContent>
-            {distros.map((distro) => (
-              <SelectItem key={distro.name} value={distro.name} disabled={!canAddWslDistro(distro)}>
-                <span className="flex min-w-0 flex-col">
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="truncate">{distro.name}</span>
-                    <span className="text-muted-foreground">{wslDistroStateLabel(distro, t)}</span>
-                  </span>
-                  {distro.version === 1 ? (
-                    <span className="text-2xs text-muted-foreground">
-                      {wsl1DistroReason(distro.name, t)}
+            {distros.map((distro) => {
+              const addable = canAddWslDistro(distro)
+              return (
+                <SelectItem
+                  key={distro.name}
+                  value={distro.name}
+                  disabled={!addable}
+                  // Unaddable rows still close the list so it never stays over the footer.
+                  className={addable ? undefined : 'data-[disabled]:pointer-events-auto'}
+                  onClick={
+                    addable
+                      ? undefined
+                      : (event) => {
+                          footerGuard.arm({ x: event.clientX, y: event.clientY })
+                          setListOpen(false)
+                        }
+                  }
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="truncate">{distro.name}</span>
+                      <span className="text-muted-foreground">
+                        {wslDistroStateLabel(distro, t)}
+                      </span>
                     </span>
-                  ) : null}
-                </span>
-              </SelectItem>
-            ))}
+                    {distro.version === 1 ? (
+                      <span className="text-2xs text-muted-foreground">
+                        {wsl1DistroReason(distro.name, t)}
+                      </span>
+                    ) : null}
+                  </span>
+                </SelectItem>
+              )
+            })}
           </SelectContent>
         </Select>
         {serverFilesMissing ? (
@@ -207,9 +241,24 @@ export function AddWslHostFormPanel({
             {error}
           </p>
         ) : null}
+        {error && onSetAside ? (
+          <WslHostSetAsideButton
+            distro={selectedDistro}
+            disabled={adding || selectedDistro === ''}
+            onClick={onSetAside}
+          />
+        ) : null}
       </div>
 
-      <DialogFooter className="sm:justify-between">
+      <DialogFooter
+        className="sm:justify-between"
+        onClickCapture={(event) => {
+          if (footerGuard.blocks(event)) {
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}
+      >
         <span />
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" variant="outline" onClick={onCancel} disabled={adding}>
@@ -231,4 +280,49 @@ export function AddWslHostFormPanel({
       </DialogFooter>
     </>
   )
+}
+
+type Point = { x: number; y: number }
+
+/** Where an unaddable row closed the list; a double-click's second half must not hit the footer under it. */
+function useRowClickFooterGuard(): {
+  arm: (point: Point) => void
+  blocks: (event: React.MouseEvent) => boolean
+} {
+  const spot = useRef<Point | null>(null)
+  const release = useRef<((event: PointerEvent) => void) | null>(null)
+  const disarm = useCallback(() => {
+    spot.current = null
+    if (release.current) {
+      window.removeEventListener('pointermove', release.current)
+      window.removeEventListener('pointerdown', release.current, true)
+      release.current = null
+    }
+  }, [])
+  useEffect(() => disarm, [disarm])
+  const arm = useCallback(
+    (point: Point) => {
+      spot.current = point
+      if (release.current) {
+        return
+      }
+      // Touch taps send no pointermove, so a press elsewhere also releases the spot.
+      release.current = (event) => {
+        if (spot.current && !nearPoint(event, spot.current)) {
+          disarm()
+        }
+      }
+      window.addEventListener('pointermove', release.current)
+      window.addEventListener('pointerdown', release.current, true)
+    },
+    [disarm]
+  )
+  // A drifting second tap releases the spot, so the browser's own double-click count also blocks.
+  const blocks = (event: React.MouseEvent): boolean =>
+    event.detail >= 2 || (event.detail !== 0 && spot.current !== null)
+  return { arm, blocks }
+}
+
+function nearPoint(event: { clientX: number; clientY: number }, point: Point): boolean {
+  return Math.abs(event.clientX - point.x) <= 4 && Math.abs(event.clientY - point.y) <= 4
 }

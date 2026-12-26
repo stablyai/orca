@@ -32,7 +32,7 @@ const waiting = new Map<string, WaitingPass>()
 
 /**
  * Runs the settings sync inside the distro, where every read and rename stays on its own file
- * system. A launch (a user act) may start the distro; a background pass never does (E9). Never
+ * system. A launch (a user act) may start the distro; a background pass never does. Never
  * throws: a failed pass leaves the baseline, so pending tab edits promote on the next one.
  */
 export function syncWslCodexConfigInDistro(args: {
@@ -111,7 +111,9 @@ async function runPass({
         String(CODEX_CONFIG_SYNC_WSL_PROTOCOL)
       ],
       timeoutMs: HELPER_TIMEOUT_MS,
-      requireRunning: forLaunch ? undefined : () => assertWslUncPathRunning('', distro)
+      requireRunning: forLaunch
+        ? undefined
+        : () => assertWslUncPathRunning('', distro, { fresh: true })
     })
   } catch (error) {
     if (!(error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError)) {

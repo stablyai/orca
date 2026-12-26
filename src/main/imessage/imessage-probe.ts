@@ -8,7 +8,7 @@ import { verifyChat } from './verified-chat'
 export function probeMessages(path: string, { target, claim }: Probe, now = Date.now()): Evidence {
   return withMessagesSnapshot(path, ({ db, file, high }) => {
     if (claim && (file !== claim.file || high < claim.baseline || high - claim.baseline > 500)) {
-      throw new Error('IMESSAGE_DATABASE_CHANGED')
+      return { file, high, invalidated: true }
     }
     if (!target) {
       return { file, high }
@@ -29,7 +29,7 @@ export function probeMessages(path: string, { target, claim }: Probe, now = Date
     if (!claim) {
       return { file, high, chatGuid }
     }
-    const { rows } = loadRows(
+    const rows = loadRows(
       { db, chat, file, high },
       target,
       claim.baseline,
@@ -37,7 +37,7 @@ export function probeMessages(path: string, { target, claim }: Probe, now = Date
       claim.issued,
       now,
       randomBytes(32)
-    )
+    ).rows.filter((row) => !row.photo)
     const matches = rows.findIndex(
       (row) => !row.fromMe && row.sender === target.address && row.text === claim.code
     )

@@ -101,7 +101,11 @@ export function WorkspaceSpaceManagerToolbar({
             value={sortKey}
             onValueChange={(value) => selectSortKey(value as WorkspaceSpaceSortKey)}
           >
-            <SelectTrigger size="sm" className="w-28">
+            <SelectTrigger
+              size="sm"
+              className="w-28"
+              aria-label={t('components.workspace.cleanup.browse.sortBy', 'Sort by')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -127,6 +131,7 @@ export function WorkspaceSpaceManagerToolbar({
             variant={onlyDeletable ? 'secondary' : 'outline'}
             size="sm"
             onClick={() => setOnlyDeletable((current) => !current)}
+            aria-pressed={onlyDeletable}
             className="w-24"
             aria-label={t(
               'auto.components.status.bar.WorkspaceSpaceManagerPanel.81aaf1de65',
