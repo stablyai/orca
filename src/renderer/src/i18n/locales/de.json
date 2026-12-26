@@ -9043,6 +9043,7 @@
           "folder": "Ordner",
           "projectType": "Projekttyp",
           "gitRequiredForGitRepo": "Für ein Git-Repository wird Git benötigt. „Ordner“ wählen, um ein Projekt ohne Git zu erstellen.",
+          "insideGitRepo": "Dieser Speicherort liegt im Git-Repository {{repo}}. Das Projekt wird ein eigenes, darin verschachteltes Repository. „Ordner“ wählen, um ein Projekt ohne eigenes Repository zu erstellen.",
           "c7b9f94456": "Neues Projekt erstellen",
           "b100311784": "Einen Namen vergeben und Orca erstellt ein echtes Projekt mit sinnvollen Standardeinstellungen.",
           "685b5eefe1": "{{kind}} in {{parent}}",
