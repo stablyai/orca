@@ -159,11 +159,14 @@ export function ClaudeSwitcherForOwner({
             )
             return
           }
-          const { runningSessions, manualSwitchId, ...next } = await selectClaudeProviderAccount(runtimeTarget, {
-            accountId,
-            runtime: target.runtime,
-            wslDistro: target.wslDistro
-          })
+          const { runningSessions, manualSwitchId, ...next } = await selectClaudeProviderAccount(
+            runtimeTarget,
+            {
+              accountId,
+              runtime: target.runtime,
+              wslDistro: target.wslDistro
+            }
+          )
           recordFeatureInteraction('claude-account-switching')
           if (mountedRef.current) {
             setAccounts(next)
@@ -317,10 +320,7 @@ export function ClaudeSwitcherForOwner({
           : undefined
       }
       disabled={
-        isSwitching ||
-        signingInId !== null ||
-        !selectable ||
-        (signInId === null && target.disabled)
+        isSwitching || signingInId !== null || !selectable || (signInId === null && target.disabled)
       }
       onSelect={(event) => {
         event.preventDefault()
