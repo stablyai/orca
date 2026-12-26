@@ -237,7 +237,10 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
   }
 
   const orderedDraggedIds: string[] = []
-  const sourceGroup = args.groups.find((group) => group.key === args.sourceGroupKey)
+  const overlapping = hasRepeatedIds(args.groups.flatMap((group) => group.worktreeIds))
+  const sourceGroup = overlapping
+    ? args.groups.find((group) => group.key === args.sourceGroupKey)
+    : undefined
   for (const group of sourceGroup ? [sourceGroup, ...args.groups] : args.groups) {
     for (const id of group.worktreeIds) {
       if (draggedSet.has(id) && !orderedDraggedIds.includes(id)) {
@@ -284,7 +287,7 @@ export function buildManualOrderUpdatesForGroupDrop(args: {
     appendWorktreeIds(visibleIds, ids)
   }
   // Another group's pinned copies cannot bound the target lane.
-  const orderedIds = hasRepeatedIds(visibleIds) ? targetIds : visibleIds
+  const orderedIds = overlapping ? targetIds : visibleIds
 
   if (!changed) {
     return { changed, orderedIds, updates: new Map() }
