@@ -101,6 +101,21 @@ describe('PluginLinkRouteRegistry', () => {
     expect(registry.declared('orca-samples.a')).toEqual([])
   })
 
+  it('withdraws one removed plugin at once and keeps the others routing', () => {
+    const registry = new PluginLinkRouteRegistry()
+    registry.reconcile(
+      [
+        routePlugin('a', [{ hostname: 'a.example.com' }]),
+        routePlugin('b', [{ hostname: 'b.example.com' }])
+      ],
+      approveAll
+    )
+
+    expect(registry.withdraw('orca-samples.a')).toBe(true)
+    expect(hostnames(registry)).toEqual(['b.example.com'])
+    expect(registry.withdraw('orca-samples.a')).toBe(false)
+  })
+
   it('warns a pending plugin that its route collides with an approved one', () => {
     const registry = new PluginLinkRouteRegistry()
     registry.reconcile(
