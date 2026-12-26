@@ -36812,7 +36812,9 @@
       "gitRefused": "Git couldn’t recreate {{path}}. Git’s message: {{detail}}",
       "changedOne": "{{path}} changed since the check.",
       "nothingMoved": "Nothing was moved.",
-      "wentBack": "No workspace was moved; the project stays on WSL Git."
+      "wentBack": "No workspace was moved; the project stays on WSL Git.",
+      "closeChatsIn": "Close these chats in {{folders}} first: {{names}}.",
+      "agentOpenIn": "An agent is running or asleep in {{folders}}. Close it first."
     },
     "left": {
       "branch": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile. The project stays on WSL Git.",

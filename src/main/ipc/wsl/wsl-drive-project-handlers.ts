@@ -8,6 +8,7 @@ import { registerWslDriveUncConversionHandlers } from './wsl-drive-unc-conversio
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
+import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
 import {
@@ -87,20 +88,23 @@ function registerWindowsTargetHandlers(
     if ('startDistro' in request && request.startDistro === true) {
       await startProjectDistro(deps, projectId)
     }
-    return planDistroWorktreeMoves(
-      {
-        ...distroWorktreeMovePlanDeps(store, deps),
-        listChats: () => runtime.workspaceChatRecords.listContinuable(),
-        readSavedState: () => {
-          const workspaceSession = store.getWorkspaceSession()
-          return {
-            repos: store.getRepos(),
-            worktreeMeta: store.getAllWorktreeMeta(),
-            workspaceSession
+    // The way out of an offline folder may read it, as a move to a WSL host does.
+    return runAsWslBridgeMove(() =>
+      planDistroWorktreeMoves(
+        {
+          ...distroWorktreeMovePlanDeps(store, deps),
+          listChats: () => runtime.workspaceChatRecords.listContinuable(),
+          readSavedState: () => {
+            const workspaceSession = store.getWorkspaceSession()
+            return {
+              repos: store.getRepos(),
+              worktreeMeta: store.getAllWorktreeMeta(),
+              workspaceSession
+            }
           }
-        }
-      },
-      projectId
+        },
+        projectId
+      )
     )
   })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>

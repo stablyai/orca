@@ -35,7 +35,8 @@ export function WslDriveProjectGitRow({
   resolution,
   runsWindowsGit,
   acceptsNewWork,
-  updateProject
+  updateProject,
+  onMoveResultCleared
 }: {
   projectId: string
   /** The project's repos, for leaving the pre-rollout Git split. */
@@ -50,6 +51,7 @@ export function WslDriveProjectGitRow({
     projectId: string,
     updates: ProjectUpdateArgs['updates']
   ) => void | Promise<unknown>
+  onMoveResultCleared: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [step, setStep] = useState<Step>({ kind: 'idle' })
@@ -188,6 +190,7 @@ export function WslDriveProjectGitRow({
           hasOtherBlockers={found.otherBlockers.length > 0}
           offersLineEndings={offersLineEndings}
           onCheck={check}
+          onResultCleared={onMoveResultCleared}
         />
       ) : null}
       {preview && preview.blockers.length === 0 ? (

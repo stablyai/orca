@@ -27,6 +27,7 @@ import {
   previewWslDriveProjectWindowsGit,
   type WslDriveProjectDeps
 } from '../../wsl/filesystem/wsl-drive-project-windows-git'
+import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
 import { restartToFinishMove } from './restart-to-finish-move'
@@ -62,37 +63,42 @@ export function registerDistroWorktreeMoveHandler(
       const pauseDeps = createWslMoveDriverDeps(store, runtime, 'user', 'pause-only')
       let restarting = false
       let distro: string | null = null
-      return startDistroWorktreeMove(
-        {
-          userDataPath: app.getPath('userData'),
-          profileId: activeProfileId,
-          plan,
-          previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
-          alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
-          inDistro: (name, windowsPath) => {
-            distro = name
-            const mounted = windowsDrivePathToLinux(windowsPath)
-            if (mounted === null) {
-              throw new Error('distro_worktree_target_not_on_drive')
-            }
-            return `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+      return runAsWslBridgeMove(() =>
+        startDistroWorktreeMove(
+          {
+            userDataPath: app.getPath('userData'),
+            profileId: activeProfileId,
+            plan,
+            previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
+            alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
+            inDistro: (name, windowsPath) => {
+              distro = name
+              const mounted = windowsDrivePathToLinux(windowsPath)
+              if (mounted === null) {
+                throw new Error('distro_worktree_target_not_on_drive')
+              }
+              return `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+            },
+            readProfileState: async () => {
+              await store.flushPendingOrThrowAsync()
+              return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath())
+                .state
+            },
+            hasAgentTerminal: async (scope) =>
+              (await pauseDeps.gateInputs(scope)).panes.some(({ agent }) => agent?.ownsForeground),
+            pause: (scope) => pauseWslMoveScope(pauseDeps, scope),
+            restart: () => {
+              restarting = true
+            },
+            now: () => new Date()
           },
-          readProfileState: async () => {
-            await store.flushPendingOrThrowAsync()
-            return readProfileProjectTransferState(activeProfileId, getProfileUserDataPath()).state
-          },
-          hasAgentTerminal: async (scope) =>
-            (await pauseDeps.gateInputs(scope)).panes.some(({ agent }) => agent?.ownsForeground),
-          pause: (scope) => pauseWslMoveScope(pauseDeps, scope),
-          restart: () => {
-            restarting = true
-            restartToFinishMove(event, 'distro-worktree-move')
-          },
-          now: () => new Date()
-        },
-        request
+          request
+        )
       ).finally(async () => {
-        if (!restarting && distro !== null) {
+        if (restarting) {
+          // Out here, so the quit gets none of the move's access to offline folders.
+          restartToFinishMove(event, 'distro-worktree-move')
+        } else if (distro !== null) {
           pauseDeps.resumePausedWorkspaces(await wslMoveResumeWhen(distro))
         }
       })

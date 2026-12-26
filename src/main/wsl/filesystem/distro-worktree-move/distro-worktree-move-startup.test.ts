@@ -313,6 +313,13 @@ it('keeps the project on WSL Git when the worktrees went back', async () => {
   expect(isFenced()).toBe(false)
 })
 
+it('changes nothing saved for a move that was taken back but left a folder', async () => {
+  writeDistroWorktreeMove(userDataPath, { ...move, phase: 'left' })
+  await nextStart()
+  expect(saved()).toEqual(before())
+  expect(journal()?.phase).toBe('left')
+})
+
 it('opens no terminal in the old or the new folder until saved state follows', () => {
   loadWslMoveFence(userDataPath)
   writeDistroWorktreeMove(userDataPath, move)

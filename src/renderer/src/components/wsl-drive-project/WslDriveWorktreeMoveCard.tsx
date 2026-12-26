@@ -22,7 +22,8 @@ export function WslDriveWorktreeMoveCard({
   isChecking,
   hasOtherBlockers,
   offersLineEndings,
-  onCheck
+  onCheck,
+  onResultCleared
 }: {
   projectId: string
   plan: DistroWorktreeMovePlan
@@ -31,6 +32,8 @@ export function WslDriveWorktreeMoveCard({
   hasOtherBlockers: boolean
   offersLineEndings: boolean
   onCheck: (options: { startDistro: boolean }) => Promise<void>
+  /** What a move left behind is then shown by its saved notice. */
+  onResultCleared: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [isConfirming, setIsConfirming] = useState(false)
@@ -41,7 +44,10 @@ export function WslDriveWorktreeMoveCard({
   const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, t) : []
   const canMove = plan.outcome === 'checked' && reasons.length === 0
   const check = (startDistro: boolean): void => {
-    setProblem(null)
+    if (problem) {
+      setProblem(null)
+      onResultCleared()
+    }
     void onCheck({ startDistro })
   }
   const showResult = (result: DistroWorktreeMoveResult): void => {

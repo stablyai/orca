@@ -61,6 +61,7 @@ export function RepositoryWindowsRuntimeSection({
   // The drive-path conversion ships with WSL hosts; serve-only, a live block or the setting off hide its offers, as main
   // refuses them. A project already on Git for Windows still shows that state.
   const d1cAvailable = useWslHostsAcceptNewWork()
+  const [noticeReads, setNoticeReads] = useState(0)
   if (!settings || !project || !updateProject || !isLocalWindowsProject) {
     return null
   }
@@ -118,9 +119,10 @@ export function RepositoryWindowsRuntimeSection({
             availableWslDistros: wslDistros
           })}
           updateProject={updateProject}
+          onMoveResultCleared={() => setNoticeReads((reads) => reads + 1)}
         />
       ) : null}
-      <WslDriveWorktreeMoveNotices key={project.id} projectId={project.id} />
+      <WslDriveWorktreeMoveNotices key={`${project.id}:${noticeReads}`} projectId={project.id} />
       {d1cAvailable && repo ? <WslDriveUncConversionRow repo={repo} /> : null}
     </SearchableSetting>
   )

@@ -4409,8 +4409,7 @@
       "moved": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows.",
       "moved_one": "One workspace is now on your Windows drive, and this project uses Git for Windows.",
       "moved_other": "{{count}} workspaces are now on your Windows drive, and this project uses Git for Windows."
-    },
-    "result": {}
+    }
   },
   "wslMove": {
     "entry": {

@@ -136,6 +136,30 @@ export function closeChatsFirst(names: readonly (string | null)[], t: Translate)
 export const chatName = (name: string | null, t: Translate): string =>
   name || t('wslDriveWorktreeMove.untitledChat', 'Untitled chat')
 
+/** Names the folder: it may be a project inside a listed workspace, which the list doesn't show. */
+function agentsInTheWay(
+  { openChats, folders }: Extract<DistroWorktreeMoveResult, { outcome: 'agents-open' }>,
+  t: Translate
+): string {
+  const where = folders.join(', ')
+  return openChats.length > 0
+    ? t(
+        'wslDriveWorktreeMove.result.closeChatsIn',
+        'Close these chats in {{folders}} first: {{names}}.',
+        { folders: where, names: openChats.map((name) => chatName(name, t)).join(', ') }
+      )
+    : where
+      ? t(
+          'wslDriveWorktreeMove.result.agentOpenIn',
+          'An agent is running or asleep in {{folders}}. Close it first.',
+          { folders: where }
+        )
+      : t(
+          'wslDriveWorktreeMove.result.agentOpen',
+          'An agent is running or asleep in one of these workspaces. Close it first.'
+        )
+}
+
 /** What to say after a click that moved nothing; null when a new check says it all. */
 export function worktreeMoveProblem(
   result: DistroWorktreeMoveResult,
@@ -150,15 +174,7 @@ export function worktreeMoveProblem(
         )
       ]
     case 'agents-open':
-      return [
-        result.openChats.length > 0
-          ? closeChatsFirst(result.openChats, t)
-          : t(
-              'wslDriveWorktreeMove.result.agentOpen',
-              'An agent is running or asleep in one of these workspaces. Close it first.'
-            ),
-        nothingMoved(t)
-      ]
+      return [agentsInTheWay(result, t), nothingMoved(t)]
     case 'terminals-blocked':
       return [...result.blockers.map((blocker) => wslMoveBlockerTitle(blocker, t)), nothingMoved(t)]
     case 'pause-failed':
