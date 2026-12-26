@@ -10,7 +10,7 @@ import type { RpcContext } from '../../../core'
 import {
   requireStructuredAgentAudience,
   requireStructuredSessionHost,
-  structuredCallerFor
+  structuredSendCallerFor
 } from '../creation/structured-agent-session-gate'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
@@ -39,7 +39,7 @@ export async function sendStructuredAgentSessionForClient(
   }
   // Person provenance lets undelivered text recover as an ordinary queued card.
   const typedBy = typedByOf(context)
-  const result = await host.send(structuredCallerFor(context), {
+  const result = await host.send(structuredSendCallerFor(context), {
     ...params,
     body: { ...params.body, ...(typedBy ? { typedBy } : {}) },
     userSend: true,

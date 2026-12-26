@@ -10,7 +10,7 @@ import {
   selectIdsBeyondHotRetain,
   type ColdParkRetainCandidate,
   type TerminalColdParkPolicyOverrides
-} from './terminal-hidden-view-parking'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 
