@@ -32,12 +32,12 @@ import {
   getClaudeWslSelectionKey
 } from '../../selection/runtime-selection'
 
-const LOGIN_REMAINS = 3
+const LOGIN_REMAINS = 'login'
 const REMOVE_SAVED_PROFILE = `
 home="$1/home"
 if [ -L "$1" ] || [ -L "$home" ]; then
   rm -rf -- "$1"
-  exit
+  exit 0
 fi
 for dir in "$home" "$1"/.reauth-*; do
   [ ! -L "$dir" ] && [ -d "$dir" ] || continue
@@ -56,7 +56,7 @@ else
 fi
 for dir in "$home" "$1"/.reauth-*; do
   [ ! -L "$dir" ] || continue
-  if [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; then exit ${LOGIN_REMAINS}; fi
+  if [ -e "$dir/.credentials.json" ] || [ -L "$dir/.credentials.json" ]; then echo ${LOGIN_REMAINS}; break; fi
 done
 exit 0`
 
@@ -253,18 +253,12 @@ export class ClaudeWslProfileRouter {
       const { home } = await this.resolve(distro, 'remove')
       const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
       const saved = findClaudeAccount(this.args.getSettings(), accountId)
-      const result = await runWslProcess({
-        distro,
+      const result = await runGuest(distro, {
         script: saved ? REMOVE_SAVED_PROFILE : 'rm -rf -- "$1"',
         args: [folder],
-        loginPath: 'none',
-        timeoutMs: 15_000,
-        maxOutputBytes: 256 * 1024
+        loginPath: 'none'
       })
-      if (result.timedOut || result.code !== 0 || result.stderr?.trim()) {
-        console.warn(`[claude-profile] WSL ${distro} cleanup: ${describeWslProcessFailure(result)}`)
-      }
-      if (!saved || result.timedOut || result.code !== LOGIN_REMAINS) {
+      if (!saved || result !== LOGIN_REMAINS) {
         return
       }
     } catch (error) {
@@ -380,6 +374,9 @@ async function runGuest(distro: string, spec: WslSpec, timeoutMs = 15_000): Prom
   const result = await runWslProcess({ ...spec, distro, timeoutMs, maxOutputBytes: 256 * 1024 })
   if (result.code !== 0 || result.timedOut) {
     throw new Error(`WSL ${distro}: ${describeWslProcessFailure(result)}`)
+  }
+  if (spec.script === REMOVE_SAVED_PROFILE && result.stderr?.trim()) {
+    console.warn(`[claude-profile] WSL ${distro} cleanup: ${result.stderr.trim()}`)
   }
   return result.stdout.trim()
 }
