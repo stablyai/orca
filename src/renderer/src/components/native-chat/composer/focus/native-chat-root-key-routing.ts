@@ -1,6 +1,6 @@
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { pasteNativeChatPlainTextOnMacChord } from '@/components/native-chat/paste/native-chat-plain-text-paste-chord'
-import type { NativeChatComposerHandle } from '../native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import {
   shouldFocusNativeChatComposerFromEditingKey,
   shouldFocusNativeChatInputForPaste,
