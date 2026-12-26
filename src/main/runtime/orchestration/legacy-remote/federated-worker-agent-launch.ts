@@ -114,7 +114,9 @@ export async function launchFederatedWorkerAgent(args: {
           // setupDecision runs setup without the legacy runHooks activation side effect.
           runHooks: false,
           setupDecision: setupLaunch.decision,
-          ...(setupLaunch.approvedSetupHashes?.length
+          // Inherited grants must still be valid on the destination when setup starts.
+          ...(repoInfo.hookSettings?.setupTrustPolicy !== 'per-version' &&
+          setupLaunch.approvedSetupHashes?.length
             ? { approvedSetupHashes: setupLaunch.approvedSetupHashes }
             : {}),
           awaitTerminalProvisioning: true,

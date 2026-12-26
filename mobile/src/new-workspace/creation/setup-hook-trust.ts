@@ -118,6 +118,11 @@ export async function resolveCreateSetupApproval(args: {
     }
   }
   if (isOrcaHookContentApproved(args.trust, repoId, 'setup', setupTrust.contentHash)) {
+    // A saved grant can be revoked before creation. Only a fresh interactive choice
+    // should authorize this create independently of the owner's current policy.
+    if (repoRequiresVersionedSetupTrust(args.repos, repoId, 'setup')) {
+      return { approved: {} }
+    }
     return { approved: { approvedSetupHash: setupTrust.contentHash } }
   }
   return {

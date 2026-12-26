@@ -105,7 +105,7 @@ export function RepositoryHooksSection({
     hookSettingsDraft.setupRunPolicy ?? 'run-by-default'
   const selectedSetupAgentStartupPolicy: SetupAgentStartupPolicy =
     hookSettingsDraft.setupAgentStartupPolicy ?? 'start-immediately'
-  const selectedSetupTrustPolicy: SetupTrustPolicy = hookSettingsDraft.setupTrustPolicy ?? 'always'
+  const selectedSetupTrustPolicy: SetupTrustPolicy = repo.hookSettings?.setupTrustPolicy ?? 'always'
   const hookPolicy = repositoryHookPolicyView({
     hookSettingsDraft,
     yamlHooks,
@@ -156,7 +156,7 @@ export function RepositoryHooksSection({
               (hookPolicy.hasSharedSetupTrust || selectedSetupTrustPolicy === 'per-version')
             }
             onSetupTrustPolicyChange={(setupTrustPolicy) =>
-              updateHookSettingsPolicyDraft({ setupTrustPolicy })
+              onUpdateHookSettings({ ...hookSettingsDraft, setupTrustPolicy })
             }
             forceVisible={forceVisible}
           />

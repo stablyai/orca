@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { useCallback, useState } from 'react'
 import type {
   OrcaHooks,
@@ -150,9 +151,16 @@ export function RepositoryPane({
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
 
   const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
-    updateSelectedRepo(repo.id, {
-      hookSettings: nextSettings
-    })
+    const reportFailure = () =>
+      toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
+    void Promise.resolve(updateSelectedRepo(repo.id, { hookSettings: nextSettings })).then(
+      (saved) => {
+        if (saved === false) {
+          reportFailure()
+        }
+      },
+      reportFailure
+    )
   }
 
   const refreshRepoWorktrees = useCallback(
