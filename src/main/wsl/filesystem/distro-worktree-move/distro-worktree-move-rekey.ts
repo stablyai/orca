@@ -1,0 +1,90 @@
+/** The saved state of a worktree whose branch and files are in their new folder. */
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import { toWindowsWslUncPath, wslUncPathToLinux } from '../../../../shared/file-access/wsl-paths'
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { MovedFolders } from '../../../../shared/wsl-move/moved-folder-path'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import { splitWorktreeId } from '../../../../shared/worktree/id'
+import { forgottenPathUpdate } from '../../../persistence/tracking-repos/forgotten-path-update'
+import { rekeyMovedWorktrees } from '../moved-worktree-rekey'
+import type { SavedStateRekey } from '../saved-state-rekey'
+import type { DistroWorktreeMove } from './distro-worktree-move-journal'
+
+export type MovedDistroWorktree = Pick<
+  DistroWorktreeMove,
+  'distro' | 'repoId' | 'oldPath' | 'targetPath' | 'targetInDistro' | 'stayed'
+>
+
+export function movedFoldersOf(move: MovedDistroWorktree, stayed: readonly string[]): MovedFolders {
+  return {
+    distro: move.distro,
+    moved: [{ from: move.oldPath, to: move.targetPath, toInDistro: move.targetInDistro }],
+    stayed
+  }
+}
+
+/** Safe to repeat. The old folder stays on disk, so it is remembered as removed from Orca. */
+export function rekeyDistroWorktree(
+  saved: PersistedState,
+  move: MovedDistroWorktree
+): SavedStateRekey {
+  const { distro, repoId, oldPath, targetPath } = move
+  const oldFolder = toWindowsWslUncPath(oldPath, distro)
+  // Out before the re-key, which would else hide the new folder in the old one's place.
+  const visible = withForgottenPaths(saved, repoId, [oldFolder, targetPath], 'release')
+  const stayed = new Set([...move.stayed, ...savedFolders(saved, repoId, distro)])
+  stayed.delete(oldPath)
+  const { state, worktreeIds } = rekeyMovedWorktrees(visible, {
+    repoIds: [repoId],
+    folders: movedFoldersOf(move, [...stayed])
+  })
+  return { state: withForgottenPaths(state, repoId, [oldFolder], 'forget'), worktreeIds }
+}
+
+/**
+ * Agents look their conversation up by folder, so one that sleeps, or a chat, could not go on in
+ * the new one.
+ */
+export function holdsResumableAgent(
+  { workspaceSession }: PersistedState,
+  worktreeIds: ReadonlySet<string>
+): boolean {
+  return (
+    Object.values(workspaceSession.sleepingAgentSessionsByPaneKey ?? {}).some(({ worktreeId }) =>
+      worktreeIds.has(worktreeId)
+    ) ||
+    Object.entries(workspaceSession.unifiedTabs ?? {}).some(
+      ([owner, tabs]) =>
+        worktreeIds.has(normalizeWorkspaceSessionKeyToWorkspaceId(owner)) &&
+        tabs.some(({ contentType }) => contentType === 'agent-session')
+    )
+  )
+}
+
+function savedFolders(saved: PersistedState, repoId: string, distro: string): string[] {
+  return Object.keys(saved.worktreeMeta).flatMap((id) => {
+    const worktree = splitWorktreeId(id)
+    return worktree?.repoId === repoId
+      ? (wslUncPathToLinux(worktree.worktreePath, distro) ?? [])
+      : []
+  })
+}
+
+function withForgottenPaths(
+  state: PersistedState,
+  repoId: string,
+  paths: readonly string[],
+  action: 'forget' | 'release'
+): PersistedState {
+  return {
+    ...state,
+    repos: state.repos.map((repo) =>
+      repo.id === repoId && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+        ? { ...repo, ...forgottenPathUpdate(repo, paths, action) }
+        : repo
+    )
+  }
+}

@@ -24,6 +24,9 @@ const confirmed: ConfirmedDistroWorktree = {
   entry: 'C:\\app\\.git\\worktrees\\feat',
   oldPath: '/home/dev/feat',
   targetPath: 'C:\\orca\\app\\feat',
+  targetInDistro: '/mnt/c/orca/app/feat',
+  stayed: [],
+  onlyInOldFolder: { names: [], total: 0 },
   branch: 'refs/heads/feat',
   commit: 'a'.repeat(40)
 }

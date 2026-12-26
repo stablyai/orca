@@ -19,7 +19,9 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import { checkWorktreeFolder } from '../../../git/worktrees/removal/worktree-git-file-link'
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
+import { moveBranchToTarget } from './distro-worktree-move-git'
 import {
+  checkDistroWorktrees,
   planDistroWorktreeMoves,
   type DistroWorktreeMovePlanDeps
 } from './distro-worktree-move-plan'
@@ -217,6 +219,23 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
     }
   )
 
+  it('stays with an executable file while Git compares file modes', async () => {
+    await write('run.sh', '')
+    await git(['add', 'run.sh'], worktree)
+    await git(['update-index', '--chmod=+x', 'run.sh'], worktree)
+    await git(['commit', '-qm', 'script'], worktree)
+    await git(['checkout', '-q', '--', 'run.sh'], worktree)
+    for (const change of [
+      ['core.filemode', 'true'],
+      ['--unset', 'core.filemode']
+    ]) {
+      await git(['config', ...change], repo)
+      expect(await blocker()).toEqual({ kind: 'executable-file', path: 'run.sh' })
+    }
+    await git(['config', 'core.filemode', 'false'], repo)
+    expect(await check()).toMatchObject({ canMove: true })
+  })
+
   it('stays while it is locked', async () => {
     await git(['worktree', 'lock', worktree], repo)
     expect(await blocker()).toEqual({ kind: 'locked' })
@@ -341,6 +360,45 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
       expect(await readdir(root)).not.toContain('orca')
     })
 
+    it('checks one worktree again for the folder it was confirmed with', async () => {
+      const again = async (targetPath: string) => {
+        const only = new Map([[worktree, targetPath]])
+        const result = await checkDistroWorktrees(planDeps, { projectId: 'p', repoId: 'r' }, only)
+        return result.outcome === 'checked' ? result : null
+      }
+      const second = 'C:\\orca\\app\\feat-2'
+      const free = await again(second)
+      expect(free?.worktrees).toMatchObject([
+        {
+          entry: join(repo, '.git', 'worktrees', 'feat'),
+          check: { path: worktree, canMove: true, targetPath: second }
+        }
+      ])
+      expect(free?.recordedPaths).toHaveLength(2)
+      taken = [second]
+      expect((await again(second))?.worktrees).toMatchObject([
+        { check: { blocker: { kind: 'no-free-folder' } } }
+      ])
+      expect((await again('C:\\elsewhere\\feat'))?.worktrees).toMatchObject([
+        { check: { blocker: { kind: 'no-free-folder' } } }
+      ])
+    })
+
+    it('no longer lists the old folder of a worktree that moved', async () => {
+      const move = {
+        repoPath: repo,
+        entry: join(repo, '.git', 'worktrees', 'feat'),
+        targetPath: join(root, 'windows', 'feat'),
+        branch: 'refs/heads/feat',
+        commit: (await git(['rev-parse', 'HEAD'], worktree)).trim()
+      }
+      await moveBranchToTarget(git, move)
+      const result = await plan()
+      const paths = result.outcome === 'checked' ? result.worktrees.map(({ path }) => path) : []
+      expect(paths).not.toContain(worktree)
+      expect(paths.length).toBeGreaterThan(0)
+    })
+
     it.each(['stopped', 'unverifiable'] as const)(
       'touches nothing in a %s distro',
       async (state) => {
@@ -381,8 +439,13 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
 describe('what Git for Windows can check out', () => {
   const entries = (...rows: string[]) =>
     parseIndexEntries(rows.map((row) => `H ${row.replace(' ', ' 0123 0\t')}\0`).join(''))
-  const problem = (rows: string[], able: { longPaths?: boolean; symlinks?: boolean } = {}) =>
-    findCheckoutProblem(entries(...rows), TARGET, { longPaths: false, symlinks: false, ...able })
+  const problem = (rows: string[], able: Partial<Parameters<typeof findCheckoutProblem>[2]> = {}) =>
+    findCheckoutProblem(entries(...rows), TARGET, {
+      longPaths: false,
+      symlinks: false,
+      fileModes: false,
+      ...able
+    })
 
   it.each(['aux', 'src/NUL.txt', 'src/com1/x', 'ends.', 'ends /x', 'a:b', 'a\\b', 'what?'])(
     'not the name %j',

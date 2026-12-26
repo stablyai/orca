@@ -63,6 +63,17 @@ export async function recoverBranchMove(
   git: WindowsGitRunner,
   move: Move
 ): Promise<'finished' | 'put-back' | 'left'> {
+  const outcome = await settleBranchMove(git, move)
+  if (outcome !== 'finished') {
+    await unlockOldRecord(move.entry)
+  }
+  return outcome
+}
+
+async function settleBranchMove(
+  git: WindowsGitRunner,
+  move: Move
+): Promise<'finished' | 'put-back' | 'left'> {
   const { entry, repoPath, branch, commit, targetPath } = move
   const target = await targetRecord(move)
   if (target) {
@@ -97,7 +108,6 @@ export async function recoverBranchMove(
       await git([`--git-dir=${entry}`, 'symbolic-ref', 'HEAD', branch], repoPath)
     }
   }
-  await unlockOldRecord(entry)
   return 'put-back'
 }
 
@@ -143,8 +153,13 @@ async function lockOldRecord(entry: string): Promise<void> {
 }
 
 async function unlockOldRecord(entry: string): Promise<void> {
-  const file = join(entry, 'locked')
-  if ((await isThere(file)) && (await readFile(file, 'utf8')) === LOCK_REASON) {
-    await rm(file)
+  if (await isKeptOldRecord(entry)) {
+    await rm(join(entry, 'locked'))
   }
+}
+
+/** The record of a folder whose worktree moved out before. */
+export async function isKeptOldRecord(entry: string): Promise<boolean> {
+  const file = join(entry, 'locked')
+  return (await isThere(file)) && (await readFile(file, 'utf8')) === LOCK_REASON
 }

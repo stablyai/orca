@@ -1,7 +1,10 @@
 /** Moves one worktree out of a distro up to its finished checkout, journaled before Git changes. */
 import { randomUUID } from 'node:crypto'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import type { DistroWorktreeMoveCheck } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import type {
+  DistroWorktreeMoveCheck,
+  DistroWorktreeMoveOutcome
+} from '../../../../shared/wsl-move/distro-worktree-move-types'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import { moveBranchToTarget, recoverBranchMove } from './distro-worktree-move-git'
 import {
@@ -14,18 +17,8 @@ import {
 /** What the user confirmed. */
 export type ConfirmedDistroWorktree = Omit<
   DistroWorktreeMove,
-  'version' | 'migrationId' | 'phase' | 'createdAt'
+  'version' | 'migrationId' | 'phase' | 'worktreeIds' | 'rewrittenStores' | 'createdAt'
 >
-
-export type DistroWorktreeMoveOutcome =
-  /** The new folder is complete; saved state still names the old one. */
-  | { outcome: 'checked-out'; migrationId: string }
-  /** The worktree is no longer as confirmed, or can't move any more; nothing changed. */
-  | { outcome: 'changed'; check: DistroWorktreeMoveCheck }
-  /** Git refused, and the old folder has its branch again. */
-  | { outcome: 'put-back'; detail: string }
-  /** Someone changed a folder meanwhile, so Orca left both as they are. */
-  | { outcome: 'left'; detail: string }
 
 type MoveDeps = { userDataPath: string; git: WindowsGitRunner }
 
@@ -47,6 +40,8 @@ export async function runDistroWorktreeMove(
     version: 1,
     migrationId: randomUUID(),
     phase: 'prepared',
+    worktreeIds: [],
+    rewrittenStores: [],
     createdAt: deps.now().toISOString()
   }
   writeDistroWorktreeMove(deps.userDataPath, move)

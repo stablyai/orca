@@ -15,6 +15,7 @@ import {
 } from '../../filesystem/durable-file-write'
 import { rewriteWslMoveOrchestrationHistoryFile } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-orchestration-history-rewrite'
 import { hashWorktreeId } from '../../pty/history/terminal-history-id'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 export type WslDriveUncConversionStorePaths = {
@@ -65,6 +66,30 @@ export function wslDriveUncConversionStores(
       run: (ids) => rewriteChatJournal(paths.chatJournalDatabasePath, ids)
     }
   ]
+}
+
+/** Each store not in the ledger yet; stops at the first that fails, for the next startup. */
+export async function runRekeyStores(
+  deps: { stores: readonly WslDriveUncConversionStore[]; onProgress?: () => void },
+  record: { worktreeIds: readonly [string, string][]; rewrittenStores: readonly string[] },
+  save: (rewrittenStores: string[]) => void
+): Promise<{ store: string; detail: string } | null> {
+  const worktreeIds = new Map(record.worktreeIds)
+  const rewritten = [...record.rewrittenStores]
+  for (const store of deps.stores) {
+    if (rewritten.includes(store.id)) {
+      continue
+    }
+    deps.onProgress?.()
+    try {
+      await store.run(worktreeIds)
+    } catch (error) {
+      return { store: store.id, detail: errorMessage(error) }
+    }
+    rewritten.push(store.id)
+    save([...rewritten])
+  }
+  return null
 }
 
 /**

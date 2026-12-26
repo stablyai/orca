@@ -28,6 +28,7 @@ import {
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
+import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
 import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
@@ -43,6 +44,7 @@ export function registerWslDriveProjectHandlers(
   }
   registerWslDriveUncConversionHandlers(store, runtime, ipc)
   registerWindowsTargetHandlers(store, ipc)
+  registerDistroWorktreeMoveHandler(store, runtime, ipc, () => gatedDeps(store, 'windows-git'))
   ipc.handle('wslDriveProject:preview', async (_event, projectId: unknown, target: unknown) => {
     const parsedTarget = readTarget(target)
     return previewWslDriveProjectWindowsGit(

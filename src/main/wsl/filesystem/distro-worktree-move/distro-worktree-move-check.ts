@@ -117,7 +117,9 @@ export async function checkDistroWorktree(
   const problem = findCheckoutProblem(index, target.path, {
     longPaths: await isSet(runInRecord, 'core.longpaths'),
     // Unset, Git for Windows writes a link as a small text file.
-    symlinks: (await isSet(runInRecord, 'core.symlinks')) && (await deps.canCreateSymlinks())
+    symlinks: (await isSet(runInRecord, 'core.symlinks')) && (await deps.canCreateSymlinks()),
+    // Unset means on.
+    fileModes: (await configBool(runInRecord, 'core.filemode')) !== 'false'
   })
   if (problem) {
     return blocked(problem)
@@ -189,8 +191,11 @@ async function orNothing(run: Promise<string>): Promise<string> {
   }
 }
 
+const configBool = async (git: RecordGit, key: string): Promise<string> =>
+  (await orNothing(git(['config', '--type=bool', '--get', key]))).trim()
+
 const isSet = async (git: RecordGit, key: string): Promise<boolean> =>
-  (await orNothing(git(['config', '--type=bool', '--get', key]))).trim() === 'true'
+  (await configBool(git, key)) === 'true'
 
 async function findCheckoutConfig(
   git: RecordGit,

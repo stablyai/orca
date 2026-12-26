@@ -3,6 +3,8 @@
  * again on the Windows drive by Git for Windows. Checked only; nothing is moved. Desktop-only IPC.
  */
 
+import type { WslMoveBlocker } from './wsl-move-driver-types'
+
 /** Why a worktree stays where it is. Paths are relative to it unless said otherwise. */
 export type DistroWorktreeMoveBlocker =
   | { kind: 'folder-missing' | 'folder-unreadable' }
@@ -27,6 +29,8 @@ export type DistroWorktreeMoveBlocker =
   | { kind: 'name-not-allowed'; path: string }
   | { kind: 'names-differ-by-case'; paths: [string, string] }
   | { kind: 'symlinks'; path: string }
+  /** `core.fileMode` is on, and Windows can't keep this file executable: it would look changed. */
+  | { kind: 'executable-file'; path: string }
   /** `path` is the full Windows path it would get. */
   | { kind: 'path-too-long'; path: string }
   /** New worktrees of this project don't go to a Windows drive. */
@@ -61,3 +65,43 @@ export type DistroWorktreeMovePlan =
   | { outcome: 'records-unreadable' }
   /** Not a WSL-runtime project with this repo on a Windows drive. */
   | { outcome: 'not-applicable' }
+
+/** What the user confirmed, as the check reported it. */
+export type DistroWorktreeMoveRequest = {
+  projectId: string
+  repoId: string
+  worktrees: { path: string; branch: string | null; commit: string; targetPath: string }[]
+}
+
+/** What became of one confirmed worktree; the old folder and its files stay in every case. */
+export type DistroWorktreeMoveOutcome =
+  /** The new folder is complete; saved state still names the old one. */
+  | { outcome: 'checked-out'; migrationId: string }
+  /** The worktree is no longer as confirmed, or can't move any more; nothing changed. */
+  | { outcome: 'changed'; check: DistroWorktreeMoveCheck }
+  /** Git refused, and the old folder has its branch again. */
+  | { outcome: 'put-back'; detail: string }
+  /** Someone changed a folder meanwhile, so Orca left both as they are. */
+  | { outcome: 'left'; detail: string }
+
+export type MovedDistroWorktreeOutcome = { path: string } & (
+  | DistroWorktreeMoveOutcome
+  | { outcome: 'unsettled'; detail: string }
+)
+
+export type DistroWorktreeMoveResult =
+  | Exclude<DistroWorktreeMovePlan, { outcome: 'checked' }>
+  /** An earlier move waits for the next start. */
+  | { outcome: 'move-pending' }
+  | { outcome: 'changed'; worktrees: DistroWorktreeMoveCheck[] }
+  /** An agent runs or sleeps there, or a chat is open: it could not go on in another folder. */
+  | { outcome: 'agents-open' }
+  /** Orca saved different data under the old and the new folder. */
+  | { outcome: 'saved-data-conflict'; detail: string }
+  | { outcome: 'terminals-blocked'; blockers: WslMoveBlocker[] }
+  | { outcome: 'pause-failed'; detail: string }
+  | {
+      /** `restarting`: at least one moved, or waits for a startup to settle it. */
+      outcome: 'restarting' | 'not-moved'
+      worktrees: MovedDistroWorktreeOutcome[]
+    }

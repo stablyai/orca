@@ -172,6 +172,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
       expect(await recoverBranchMove(git, move)).toBe('left')
       expect(await commitOf(folder)).toBe(before)
       expect(await headRef(old)).toBe('HEAD')
+      expect(await isLocked()).toBe(false)
     }
   )
 
