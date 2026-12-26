@@ -27,11 +27,7 @@ import { createRichMarkdownEditorCodec } from '../../rich-markdown/document/rich
 const FULL_ROUND_TRIP_MAX_CODE_UNITS = 50_000
 const roundTripCache = new BoundedMap<string, boolean>({ maxEntries: 20 })
 
-export type MarkdownRichModeUnsupportedReason =
-  | 'html-or-jsx'
-  | 'reference-links'
-  | 'footnotes'
-  | 'other'
+type MarkdownRichModeUnsupportedReason = 'html-or-jsx' | 'reference-links' | 'footnotes' | 'other'
 
 type UnsupportedMatch = {
   reason: MarkdownRichModeUnsupportedReason
@@ -91,10 +87,6 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
     definitionKind: 'reference'
   }
 ]
-
-export function getMarkdownRichModeUnsupportedMessage(content: string): string | null {
-  return resolveMarkdownRichModeUnsupportedMessage(getMarkdownRichModeUnsupportedReason(content))
-}
 
 /** Resolve through the getter so messages follow the active UI language. */
 export function resolveMarkdownRichModeUnsupportedMessage(
@@ -196,17 +188,6 @@ export function getMarkdownRichModeEligibilityDecision({
   return {
     exceedsSizeLimit: !canRenderMarkdownAtSize(content, sizeOverridden),
     unsupportedReason: getMarkdownRichModeUnsupportedReason(content)
-  }
-}
-
-export function getMarkdownRichModeEligibility(params: {
-  content: string
-  sizeOverridden: boolean
-}): MarkdownRichModeEligibility {
-  const decision = getMarkdownRichModeEligibilityDecision(params)
-  return {
-    exceedsSizeLimit: decision.exceedsSizeLimit,
-    unsupportedMessage: resolveMarkdownRichModeUnsupportedMessage(decision.unsupportedReason)
   }
 }
 

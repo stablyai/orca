@@ -19,7 +19,7 @@ import {
   mergedRunFailures,
   type MergedRunFailure
 } from '../../../../../src/shared/native-chat/transcript/events/native-chat-event-plan'
-import { botAutomationWhenParts } from '../../../../../src/shared/bots/bot-automation-when'
+import { botAutomationWhenParts } from '../../../../../src/shared/bots/automations/bot-automation-when'
 import { formatAutomationScheduleDescriptor } from '../../../automations/automation-schedule-label'
 import { MobileSourceCopyButton } from '../../../components/code-presentation/MobileSourceCopyButton'
 import { automationRunMark } from '../../../../../src/shared/automations/automation-chat-row'
@@ -35,7 +35,7 @@ import type { NativeChatMessage } from '../../../../../src/shared/native-chat/na
 import { stylesSheet } from './mobile-automation-run-row-styles'
 import { MobileNativeChatBotIdentityContext } from '../mobile-native-chat-bot-identity'
 import { mobileAgentSessionRefusalText } from '../agent-session/mobile-agent-session-refusal-text'
-import { useBotPanelOpener } from '../../../bots/bot-item-open'
+import { useBotPanelOpener } from '../../../bots/items/bot-item-open'
 import { intlLocaleFor } from '../../../i18n/ui-intl-locale'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../../i18n/use-mobile-translation'

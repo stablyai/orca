@@ -25,7 +25,7 @@ import {
   RUNTIME_SOURCE_INCARNATION_ENV,
   RUNTIME_SOURCE_PROFILE_PATH_ENV
 } from '../../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { PI_CLIPBOARD_OSC52_ENV } from '../../ipc/pty/host-env/remote-viewer-clipboard-env'
+import { PI_CLIPBOARD_OSC52_ENV } from '../host-env/remote-viewer-clipboard-env'
 
 const WSLENV_ENTRY_SEPARATOR = ':'
 

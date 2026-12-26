@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import type { JSONContent } from '@tiptap/react'
-import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
-import { openingPromptContent } from './native-chat-prompt-document-text'
+import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
+import { openingPromptContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { createPromptTextPositionTracking } from './native-chat-prompt-text-position'
 
 /** Resets prompt text-position tracking and opening draft snapshot when a surviving editor swaps scopes. */

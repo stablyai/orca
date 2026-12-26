@@ -233,17 +233,17 @@ export function applyCacheCommitToPartitionStores(
       updatedEntriesFromRemoteCache(cache, delta.updatedKeys),
       delta.removedKeys
     )
-    overlay.removeWorkspaces(envId, delta.removedKeys)
+    overlay.noteListed(envId, lastSeen.get(envId) ?? {})
     return
   }
   const snapshot = snapshotMapFromRemoteCache(cache)
   if (snapshot) {
-    overlay.removeWorkspaces(envId, lastSeen.update(envId, snapshot))
+    overlay.noteListed(envId, lastSeen.update(envId, snapshot))
   }
 }
 
 type RemoteStatusDecision =
-  | { readonly kind: 'forget'; readonly removeLastSeen: boolean }
+  | { readonly kind: 'forget'; readonly retired: boolean }
   | { readonly kind: 'ignore' }
   | { readonly kind: 'downgrade' }
   | { readonly kind: 'activate'; readonly identity: string }
@@ -267,7 +267,7 @@ export function classifyRemoteStatusDecision(
   clearRefused: () => void
 ): RemoteStatusDecision {
   if (snapshot.retired || snapshot.verification === 'blocked') {
-    return { kind: 'forget', removeLastSeen: Boolean(snapshot.retired) }
+    return { kind: 'forget', retired: Boolean(snapshot.retired) }
   }
   const identity = statusIdentityOf(snapshot)
   if (refused) {

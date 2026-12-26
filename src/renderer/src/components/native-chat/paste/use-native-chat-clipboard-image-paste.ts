@@ -4,23 +4,23 @@ import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachme
 import {
   chipScopes,
   pendingClipboardImages
-} from '../attachments/chips/native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import {
   capturePaneAttachmentDestination,
   resolveNativeChatRuntimeSessionAttachmentOwner,
   resolveNativeChatStructuredDraftAttachmentOwner,
   type NativeChatAttachmentOwner
-} from '../attachments/uploads/native-chat-attachment-owner'
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { nativeChatAttachmentOwnerUnchanged } from '../attachments/uploads/native-chat-resolved-path-ownership'
 import {
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
-} from '../drafts/native-chat-draft-attachment-staging'
-import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import {
   nativeChatDraftScopeSupportsStagedRemoteUploads,
   structuredAgentSessionIdOfDraftScope
-} from '../drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-draft-scope'
 import {
   nativeChatImagePasteFailedNotice,
   saveNativeChatPastedClipboardImage

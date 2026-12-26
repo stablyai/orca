@@ -1,3 +1,4 @@
+import { lookUpAdmittedSession } from './http/admitted-session-lookup.js'
 import { PushAuthAdmission } from './http/push-auth-admission.js'
 import { createAdaptorServer } from '@hono/node-server'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
@@ -165,12 +166,11 @@ export function createPushServer(
       invalidBearerIps.allow(ip)
       return context.json({ error: 'invalid_token' }, 401)
     }
-    const session = await authAdmission.run(async () => {
-      if (!invalidBearerIps.available(ip)) return null
-      const result = await sessions.resolve(bearer)
-      if (!result.ok) invalidBearerIps.allow(ip)
-      return result
-    })
+    const session = await lookUpAdmittedSession(
+      { sessions, admission: authAdmission, invalidBearerIps },
+      bearer,
+      ip
+    )
     if (!session) {
       context.header('Retry-After', '1')
       return context.json({ error: 'busy' }, 503)
@@ -185,7 +185,6 @@ export function createPushServer(
       return context.json({ error: 'rate_limited' }, 429)
     context.set('hostFingerprint', session.hostFingerprint)
     await next()
-    return
   }
   // `/v1/devices/*` matches `/v1/devices` itself; a second registration for the
   // bare path would run both middlewares twice on it.

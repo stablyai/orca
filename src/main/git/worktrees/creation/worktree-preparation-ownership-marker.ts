@@ -23,6 +23,7 @@ import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import { WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS } from '../worktree-operation-options'
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
+import { isRecord } from '#shared/validation/record'
 
 const MAX_OWNERSHIP_MARKER_BYTES = 4096n
 
@@ -179,10 +180,6 @@ export async function unlinkPreparationOwnershipMarker(
   } catch {
     // Best-effort marker cleanup must never mask checkout removal or finalization.
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function parsePreparationOwnershipMarker(raw: string): PreparationOwnershipMarker | null {

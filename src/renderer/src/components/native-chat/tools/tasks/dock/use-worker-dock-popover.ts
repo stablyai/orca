@@ -256,6 +256,13 @@ export function useWorkerDockHoverIntent({
   return {
     enter,
     leave,
+    /** A row opened a view over the dock: the panel waits under it, as if pressed open. */
+    pin(): void {
+      cancel()
+      if (opener.current === 'hover') {
+        opener.current = 'press'
+      }
+    },
     /** A press on the pill toggles the panel: a pointer's pins what it opens, a key's is kept while
      *  focus stays in the dock. A pointer's press on a hover-opened panel pins it instead; returns
      *  whether the panel should toggle. */

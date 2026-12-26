@@ -5,15 +5,15 @@
 import { readFile, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { BotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
-import { BotShareIdSchema, type BotShareAnswered } from '../../../shared/bots/bot-team-shares'
+import { BotTeamShareOffer } from '../../../shared/bots/sharing/bot-team-share-seal'
+import { BotShareIdSchema, type BotShareAnswered } from '#shared/bots/sharing/bot-team-shares'
 import { ResumeCredential } from './shared-bot-resume-credential'
 import { SharedBotRenewals } from './shared-bot-renewals'
 import { writeSecureFileAsync } from '../../../shared/secure-storage/secure-file-async-write'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import nacl from 'tweetnacl'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { isMissingFileError } from '../../runtime/rpc/server/pairing/device-registry-corruption'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 export const SHARED_BOT_HOSTS_FILENAME = 'shared-bot-hosts.json'
 
@@ -213,7 +213,7 @@ export class SharedBotHostStore {
       file = parseFile(await readFile(this.path, 'utf8'))
     } catch (error) {
       // No file is no shares.
-      if (isMissingFileError(error)) {
+      if (isFileMissing(error)) {
         this.entries = []
         this.unreadable = false
         this.readWhole = true
