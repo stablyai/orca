@@ -1,4 +1,4 @@
-import { defineFixture } from '../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import ClaudeCloudSessionDialog from './ClaudeCloudSessionDialog'
 
 const WORKTREE_ID = 'fixture-repo::/fixture/workspace'

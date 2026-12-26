@@ -2,9 +2,9 @@ import { useMemo } from 'react'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { appStoreActions } from '@/store/actions'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
-import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 /** Opens the cloud session dialog, or undefined where Claude or a Git repository is missing. */
 export function useClaudeCloudSessionAction({

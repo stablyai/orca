@@ -36706,8 +36706,8 @@
       "goal": "Goal",
       "goalPlaceholder": "Fix the flaky checkout test and open a pull request",
       "resume": "Resume a Session Here",
-      "cancel": "Cancel",
-      "start": "Start"
+      "start": "Start",
+      "unconfirmed": "The host didn't answer, so this session may already be running. Check your Claude sessions before you start it again."
     },
     "menu": {
       "newSession": "New Claude Cloud Session…",

@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogCancel, DialogError } from '@/components/ui/dialog-parts'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -24,7 +25,7 @@ import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   claudeCloudRequestFromGoal,
   type ClaudeCloudRequest
-} from '../../../../shared/agent-launch/startup/claude-cloud-command'
+} from '#shared/agent-launch/startup/claude-cloud-command'
 
 function readId(value: unknown): string | undefined {
   return typeof value === 'string' && value ? value : undefined
@@ -40,10 +41,16 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
   const upstream = useAppStoreEntry('remoteStatusesByWorktree', worktreeId)
   const [goal, setGoal] = useState('')
   const [launching, setLaunching] = useState(false)
+  const [unconfirmed, setUnconfirmed] = useState(false)
   const launchingRef = useRef(false)
   const mountedRef = useMountedRef()
   const goalId = useId()
   const noticeId = useId()
+
+  const unconfirmedMessage = t(
+    'claudeCloud.dialog.unconfirmed',
+    "The host didn't answer, so this session may already be running. Check your Claude sessions before you start it again."
+  )
 
   const launch = async (request: ClaudeCloudRequest): Promise<void> => {
     if (launchingRef.current || !worktreeId) {
@@ -51,20 +58,24 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
     }
     launchingRef.current = true
     setLaunching(true)
-    const launched = await launchClaudeCloudSession({
+    setUnconfirmed(false)
+    const outcome = await launchClaudeCloudSession({
       worktreeId,
       ...(groupId ? { groupId } : {}),
       request
     }).catch(() => {
       notifyAgentLaunchFailure('claude')
-      return false
+      return 'failed' as const
     })
     launchingRef.current = false
     if (mountedRef.current) {
       setLaunching(false)
-      if (launched) {
+      setUnconfirmed(outcome === 'unconfirmed')
+      if (outcome === 'launched') {
         appStoreActions.closeModal()
       }
+    } else if (outcome === 'unconfirmed') {
+      notifyAgentLaunchFailure('claude', unconfirmedMessage)
     }
   }
 
@@ -85,12 +96,12 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
     <Dialog
       open={isOpen}
       onOpenChange={(open) => {
-        if (!open) {
+        if (!open && !launchingRef.current) {
           appStoreActions.closeModal()
         }
       }}
     >
-      <DialogContent size="form" scrollable>
+      <DialogContent size="form" scrollable busy={launching}>
         <form
           className="grid gap-4"
           onKeyDown={handleScreenFormSubmitKey}
@@ -130,6 +141,7 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
               </p>
             ) : null}
           </div>
+          {unconfirmed ? <DialogError>{unconfirmedMessage}</DialogError> : null}
           <DialogFooter
             start={
               <Button
@@ -143,14 +155,7 @@ export default function ClaudeCloudSessionDialog(): React.JSX.Element | null {
               </Button>
             }
           >
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => appStoreActions.closeModal()}
-            >
-              {t('claudeCloud.dialog.cancel', 'Cancel')}
-            </Button>
+            <DialogCancel />
             <Button type="submit" size="sm" disabled={launching || !goal.trim()}>
               {t('claudeCloud.dialog.start', 'Start')}
               <ButtonKeyHint modifierLabel={getScreenSubmitModifierLabel()} />
