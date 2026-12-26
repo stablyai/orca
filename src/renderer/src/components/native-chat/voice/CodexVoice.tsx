@@ -36,7 +36,10 @@ export function CodexVoice({
 }): React.JSX.Element {
   const t = useTranslate()
   const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.cloudVoice)
-  const dictating = useAppStoreKey('dictationState', (s) => s === 'starting' || s === 'listening')
+  const dictating = useAppStoreKey(
+    'dictationState',
+    (s) => s === 'starting' || s === 'listening' || s === 'stopping'
+  )
   const microphone = useAppStoreKey('settings', (s) => s?.voice)
   const call = useRef<AbortController | null>(null)
   const [state, setState] = useState<'ready' | 'connecting' | 'live' | 'error'>('ready')

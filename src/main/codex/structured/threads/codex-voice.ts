@@ -74,8 +74,8 @@ export function openCodexVoice(
         return
       }
       stopped = true
-      // Stop can acknowledge before the final thread-only closed notification arrives.
-      void start.then(stopThread).catch(voice.close)
+      // Neither a stop acknowledgement nor a refusal proves the thread is closed.
+      void start.then(stopThread).catch(() => {})
       emit(null)
     }
   }

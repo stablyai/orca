@@ -2,7 +2,11 @@
 // a channel stream ends with its socket, so a reconnect never resends it past the relay check.
 import { describe, expect, it, vi } from 'vitest'
 import { handleSharedControlSubscriptionResponse } from './remote-runtime-shared-control-state'
-import { replaySharedControlSubscriptions } from '../requests/remote-runtime-shared-control-subscriptions'
+import {
+  closeSharedControlLogicalSubscription,
+  createSharedControlSubscription,
+  replaySharedControlSubscriptions
+} from '../requests/remote-runtime-shared-control-subscriptions'
 import type { SharedControlLogicalSubscription } from './remote-runtime-shared-control-types'
 const callbacks = { onResponse: () => {}, onError: () => {} }
 
@@ -27,6 +31,31 @@ describe('relayed shared-control streams', () => {
       send: (subscription) => resent.push(subscription.requestId)
     })
     expect(resent).toEqual([])
+  })
+
+  it('releases the host voice subscription by its frame id on an open shared link', () => {
+    const stream = createSharedControlSubscription({
+      requestId: 'voice-frame',
+      method: 'agentSession.codexVoice',
+      params: { sessionId: 'chat', fence: 1, sdp: 'offer' },
+      retainedParamsBytes: 32,
+      callbacks
+    })
+    stream.sent = true
+    const subscriptions = new Map([[stream.requestId, stream]])
+    const requests: unknown[] = []
+    closeSharedControlLogicalSubscription({
+      subscriptions,
+      subscription: stream,
+      request: (method, params) => requests.push({ method, params })
+    })
+    expect(subscriptions.size).toBe(0)
+    expect(requests).toEqual([
+      {
+        method: 'agentSession.unsubscribe',
+        params: { sessionId: 'chat', subscriptionId: 'voice-frame' }
+      }
+    ])
   })
 
   it('closes a multiplex whose channel an older host shut for one terminal, so the rest reattach', () => {

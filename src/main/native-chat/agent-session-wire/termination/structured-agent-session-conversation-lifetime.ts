@@ -179,7 +179,7 @@ export function createStructuredAgentSessionConversationLifetime(
     now: () => host.context().now(),
     isDisposed: () => shutdown.signal.aborted,
     deliveryActive: host.deliveryActive,
-    childWorkOpen: host.childWorkOpen,
+    childWorkOpen: (id) => host.childWorkOpen(id) || deps().adapter.hasActiveVoice?.(id) === true,
     viewed: host.viewed,
     store: {
       getConversation: (sessionId) => deps().store.getConversation(sessionId),

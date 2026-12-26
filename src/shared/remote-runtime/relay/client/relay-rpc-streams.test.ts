@@ -47,6 +47,25 @@ describe('RelayRpcStreams', () => {
     expect(a).toHaveLength(1)
   })
 
+  it('releases the voice registration without ending the transcript stream', async () => {
+    const { core, sent } = streams()
+    const text: unknown[] = []
+    core.subscribe('agentSession.subscribe', { sessionId: 's1' }, (r) => text.push(r))
+    const voice = core.subscribe(
+      'agentSession.codexVoice',
+      { sessionId: 's1', fence: 1, sdp: 'offer' },
+      () => {}
+    )
+    await Promise.resolve()
+    voice.release()
+    expect(sent.at(-1)).toMatchObject({
+      method: 'agentSession.unsubscribe',
+      params: { sessionId: 's1', subscriptionId: 'r2' }
+    })
+    expect(core.handleResponse(frame('r1', { type: 'snapshot' }))).toBe(true)
+    expect(text).toEqual([{ type: 'snapshot' }])
+  })
+
   it('ends every stream with an error frame when the link closes', async () => {
     const { core } = streams()
     const seen: unknown[] = []

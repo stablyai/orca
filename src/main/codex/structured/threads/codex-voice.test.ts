@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-request-error'
 import { fakeCodex } from '../../app-server/shared-servers/codex-shared-server-pool-fixture'
 import { runWithCodexHistoricalReplay } from '../launch/codex-auth-retirement'
 import { openCodexVoice, routeCodexVoice } from './codex-voice'
@@ -67,4 +68,19 @@ it.each(['hangup', 'error'])('waits for closed after a pending start and %s', as
   send('sdp', 'next')
   expect(received).toEqual([null, 'next'])
   finish()
+})
+
+it('retains the voice slot after an unanswered stop until the provider confirms closure', async () => {
+  const connection = await fakeCodex().connect({})
+  const stopping = Promise.withResolvers<never>()
+  connection.request = async (method) => (method === 'thread/realtime/stop' ? stopping.promise : {})
+  const session = { threadId: 'current', fence: 3, connection, ended: false }
+  const open = () => openCodexVoice(session, 3, 'offer', () => {})
+  open()()
+  await Promise.resolve()
+  stopping.reject(new CodexAppServerTimeoutError('stop timed out'))
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(open).toThrow('Codex voice is unavailable')
+  routeCodexVoice(session, 'thread/realtime/closed', { threadId: 'current' })
+  expect(() => open()).not.toThrow()
 })

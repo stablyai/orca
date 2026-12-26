@@ -270,6 +270,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       const base = subscriptionBaseFor(ctx, params.sessionId)
       if (params.subscriptionId) {
         ctx.runtime.cleanupSubscription(`${base}:${params.subscriptionId}`)
+        ctx.runtime.cleanupSubscription(`voice:${base}:${params.subscriptionId}`)
         return { unsubscribed: true }
       }
       ctx.runtime.cleanupSubscription(base)

@@ -15,25 +15,6 @@ export const CODEX_VOICE_METHOD = defineStreamingMethod({
   params: CodexVoiceParams,
   handler: async ({ sessionId, fence, sdp }, ctx, emit) => {
     const host = requireStructuredSessionHost(ctx, sessionId)
-    assertTeamAllowsCloudVoice()
-    const saved = host.deps.store.getRecord(sessionId)
-    const adapter = saved && host.deps.agents.registration(saved.provider)?.adapter
-    if (
-      !saved ||
-      !adapter?.openVoice ||
-      host.deps.isReadOnlySession?.(sessionId) ||
-      adapter.runningPermissionMode?.(sessionId) !==
-        (structuredAgentSessionImmediatePermission(host.deps, saved) ?? 'own') ||
-      saved.lease.claimStatus !== 'live' ||
-      saved.lease.runtimeFence !== fence ||
-      saved.lease.handoffStage ||
-      saved.lease.unreconciled ||
-      host.reads.agentStarting(sessionId) ||
-      !host.reads.agentRunning(sessionId)
-    ) {
-      throw new Error('Voice requires a running chat.')
-    }
-
     const id = `voice:${structuredAgentSessionSubscriptionId(ctx, sessionId)}`
     let stop: (() => void) | undefined
     const unwatch = onTeamFeatureBlockChanged(
@@ -48,17 +29,38 @@ export const CODEX_VOICE_METHOD = defineStreamingMethod({
       unwatch()
       stop?.()
     })
-    if (stream.isClosed()) {
-      return
-    }
     try {
-      stop = adapter.openVoice(sessionId, fence, sdp, (answer) => {
-        if (!stream.isClosed()) {
-          emit(answer)
-          if (answer === null) {
-            stream.close()
-          }
+      await host.serialize(sessionId, async () => {
+        if (stream.isClosed()) {
+          return
         }
+        assertTeamAllowsCloudVoice()
+        const saved = host.deps.store.getRecord(sessionId)
+        const adapter = saved && host.deps.agents.registration(saved.provider)?.adapter
+        if (
+          !saved ||
+          !adapter?.openVoice ||
+          host.deps.isReadOnlySession?.(sessionId) ||
+          adapter.runningPermissionMode?.(sessionId) !==
+            (structuredAgentSessionImmediatePermission(host.deps, saved) ?? 'own') ||
+          saved.lease.claimStatus !== 'live' ||
+          saved.lease.runtimeFence !== fence ||
+          saved.lease.handoffStage ||
+          saved.lease.unreconciled ||
+          host.reads.agentStarting(sessionId) ||
+          !host.reads.agentRunning(sessionId)
+        ) {
+          throw new Error('Voice requires a running chat.')
+        }
+
+        stop = adapter.openVoice(sessionId, fence, sdp, (answer) => {
+          if (!stream.isClosed()) {
+            emit(answer)
+            if (answer === null) {
+              stream.close()
+            }
+          }
+        })
       })
     } catch (error) {
       stream.close()

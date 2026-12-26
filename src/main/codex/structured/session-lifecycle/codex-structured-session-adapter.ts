@@ -91,8 +91,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   openVoice: NonNullable<SessionAdapter['openVoice']> = (id, fence, sdp, emit) =>
     openCodexVoice(this.session(id), fence, sdp, emit)
 
+  hasActiveVoice = (id: string) => this.sessions.get(id)?.voice?.active === true
+
   confirmIdle: NonNullable<SessionAdapter['confirmIdle']> = (id) =>
-    this.sessions.get(id)?.voice?.active ? Promise.resolve('busy') : undefined
+    this.hasActiveVoice(id) ? Promise.resolve('busy') : undefined
 
   supportsLocation = supportsCodexStructuredLocation
   catchUpGoneRun = codexGoneRun.catchUpCodexGoneRun
