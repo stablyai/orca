@@ -49,6 +49,39 @@ export function buildBlobDiffResult(
   return preview
 }
 
+/** Throws when the modified side could not be read: an empty text side would show every line as removed. */
+export async function buildReadableBlobDiffResult(
+  original: GitBlobReadResult,
+  modified: GitBlobReadResult,
+  filePath: string,
+  maxContentBytes: number | undefined,
+  compareAgainstHead: boolean
+): Promise<GitDiffResult> {
+  const result = buildBlobDiffResult(
+    original,
+    modified,
+    filePath,
+    maxContentBytes,
+    !modified.exists && !modified.failed
+  )
+  if (result.kind !== 'text') {
+    return result
+  }
+  // Changes mode (compareAgainstHead) shows the editor's own text, so it still needs the HEAD side.
+  if (modified.failed && !compareAgainstHead) {
+    throw new Error(
+      `Could not read ${filePath}. Another program may be using it, or Orca may lack permission.`
+    )
+  }
+  if (!result.largeDiffRenderLimit && modified.utf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await modified.utf8DiskSignature()
+  }
+  if (modified.isSymlink) {
+    result.modifiedIsSymlink = true
+  }
+  return result
+}
+
 export function buildDiffResult(
   originalContent: string,
   modifiedContent: string,
