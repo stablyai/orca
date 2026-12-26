@@ -1,4 +1,5 @@
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import { meterDaemonBusyReply } from '../../observability/daemon-busy-reply'
 import { trackDaemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
 import type { DaemonPtyClosure } from './daemon-pty-closure'
@@ -40,6 +41,7 @@ export function watchDaemonConnection(parts: ConnectionWatchParts): {
   const { respawn, recovery, hostLoss, audit, retirement } = parts
   trackDaemonConnectionOrdinal(client)
   const stops = [
+    meterDaemonBusyReply(client),
     client.connectedListeners.add(() => {
       const identity = client.getDaemonIdentity()
       if (identity) {
