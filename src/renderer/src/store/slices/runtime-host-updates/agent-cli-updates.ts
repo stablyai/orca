@@ -22,6 +22,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import {
@@ -309,9 +310,11 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
       writeRun(key, agent, { phase: 'queued' })
       const release = await updateSlots(key).acquire(0)
       writeRun(key, agent, { phase: 'running' })
+      // A browser's local call gives up after 30 seconds; a call to its server waits for the update.
+      const environmentId = getPairedWebClientEnvironmentId(get())
       const { result, late } = await callAgentCliUpdateRun(() =>
         callRuntimeRpc<AgentCliUpdateRunResult>(
-          target,
+          environmentId ? { kind: 'environment', environmentId } : target,
           'agentCliUpdate.run',
           { agent },
           { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
