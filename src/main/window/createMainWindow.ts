@@ -30,6 +30,7 @@ import { installMainWindowFocusLifecycle } from './main-window/main-window-focus
 import { installMainWindowShortcutRouting } from './main-window/main-window-shortcut-routing'
 import { installMainWindowSwipeNavigation } from './main-window/main-window-swipe-navigation'
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
+import { resolveSavedMainWindowState } from './main-window/main-window-saved-state'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
@@ -43,7 +44,6 @@ import {
 } from './main-window/main-window-visual-lifecycle'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
-import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
 import { installWindowsPathRegistryChangeListener } from '../pty/environment/windows-path-registry-change'
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
@@ -81,23 +81,11 @@ export function createMainWindow(
   nativeSettings: NativeSettingsProjection | null,
   opts?: CreateMainWindowOptions
 ): BrowserWindow {
-  const rawSavedBounds = nativeSettings?.getUI().windowBounds
-  // Reject tiny/off-screen saved bounds so the titlebar stays reachable after display changes.
-  const savedBounds =
-    rawSavedBounds &&
-    rawSavedBounds.width > MIN_WIDTH &&
-    rawSavedBounds.height > MIN_HEIGHT &&
-    rectHasVisibleAreaOnAnyDisplay(rawSavedBounds, MIN_WIDTH / 2, MIN_HEIGHT / 2)
-      ? rawSavedBounds
-      : undefined
-  if (rawSavedBounds && !savedBounds) {
-    console.warn(
-      '[window] Discarding persisted windowBounds and falling back to defaultBounds:',
-      rawSavedBounds
-    )
-  }
-  const savedMaximized = nativeSettings?.getUI().windowMaximized ?? false
-  const savedFullScreen = nativeSettings?.getUI().windowFullScreen ?? false
+  const {
+    bounds: savedBounds,
+    maximized: savedMaximized,
+    fullScreen: savedFullScreen
+  } = resolveSavedMainWindowState(nativeSettings?.getUI())
   // Fill the primary work area on first launch; later launches honor saved bounds.
   const defaultBounds = (() => {
     try {

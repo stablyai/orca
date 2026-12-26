@@ -23,6 +23,8 @@ export type NativeSettingsProjection = {
   onUIChanged(listener: (ui: Readonly<PersistedUIState>) => void): () => void
   /** A UI write is visible to `getUI()` when this returns; the promise reports acceptance, not durability. */
   requestCoreWrite(request: CoreWriteRequest): Promise<void>
+  /** Present only when UI state arrives asynchronously from a separate backend process. */
+  waitForInitialUI?(timeoutMs: number, signal?: AbortSignal): Promise<void>
 }
 
 /** Backed by the in-process Store, so reads and accepted writes stay synchronous as before. */
@@ -47,6 +49,8 @@ export function createStoreNativeSettingsProjection(store: Store): NativeSetting
 
 export type DetachedNativeSettingsProjection = NativeSettingsProjection & {
   applySettings(next: Readonly<GlobalSettings>): void
+  applyUi(next: Readonly<PersistedUIState>, skipKeys?: ReadonlySet<keyof PersistedUIState>): void
+  setCoreWriteHandler(handler: ((request: CoreWriteRequest) => Promise<void>) | null): void
 }
 
 /** Store-free shell defaults used by main when the backend utility process owns the Store. */
@@ -55,10 +59,18 @@ export function createDetachedNativeSettingsProjection(
 ): DetachedNativeSettingsProjection {
   let settings: Readonly<GlobalSettings> = getDefaultSettings(homeDir)
   let ui = getDefaultUIState()
+  let initialUiReceived = false
+  let coreWriteHandler: ((request: CoreWriteRequest) => Promise<void>) | null = null
   const settingsListeners = new Set<
     (updates: Readonly<Partial<GlobalSettings>>, current: Readonly<GlobalSettings>) => void
   >()
   const uiListeners = new Set<(current: Readonly<PersistedUIState>) => void>()
+  const initialUiWaiters = new Set<() => void>()
+  const notifyUi = (): void => {
+    for (const listener of uiListeners) {
+      listener(ui)
+    }
+  }
   return {
     getSettings: () => settings,
     applySettings: (next: Readonly<GlobalSettings>): void => {
@@ -80,6 +92,26 @@ export function createDetachedNativeSettingsProjection(
         listener(updates, settings)
       }
     },
+    applyUi: (next, skipKeys): void => {
+      const merged: PersistedUIState = { ...next }
+      const dst: Record<string, unknown> = merged
+      const src: Record<string, unknown> = ui
+      for (const key of skipKeys ?? []) {
+        if (key in src) {
+          dst[key] = src[key]
+        } else {
+          delete dst[key]
+        }
+      }
+      ui = merged
+      initialUiReceived = true
+      initialUiWaiters.forEach((resolve) => resolve())
+      initialUiWaiters.clear()
+      notifyUi()
+    },
+    setCoreWriteHandler: (handler) => {
+      coreWriteHandler = handler
+    },
     getUI: () => ui,
     getReleaseChannelOverride: () => ui.releaseChannelOverride,
     onSettingsChanged: (listener) => {
@@ -93,11 +125,24 @@ export function createDetachedNativeSettingsProjection(
     requestCoreWrite: (request) => {
       if (request.kind === 'ui') {
         ui = { ...ui, ...request.updates }
-        for (const listener of uiListeners) {
-          listener(ui)
-        }
+        notifyUi()
       }
-      return Promise.resolve()
-    }
+      return coreWriteHandler ? coreWriteHandler(request) : Promise.resolve()
+    },
+    waitForInitialUI: (timeoutMs, signal) =>
+      initialUiReceived || signal?.aborted
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            const done = (): void => {
+              clearTimeout(timer)
+              initialUiWaiters.delete(done)
+              signal?.removeEventListener('abort', done)
+              resolve()
+            }
+            const timer = setTimeout(done, timeoutMs)
+            timer.unref?.()
+            initialUiWaiters.add(done)
+            signal?.addEventListener('abort', done, { once: true })
+          })
   }
 }
