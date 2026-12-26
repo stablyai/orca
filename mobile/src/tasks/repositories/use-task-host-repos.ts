@@ -14,6 +14,15 @@ import type { HostRepoListResource } from './use-host-repo-list'
 
 const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
+/** Aliased against these desktop repos, which can be newer than the rendered ones. */
+function withServerRepos(
+  desktopRepos: readonly RepoSummary[],
+  serverRepos: readonly RepoSummary[]
+): RepoSummary[] {
+  const desktopIds = desktopRepos.map((repo) => repo.id)
+  return [...desktopRepos, ...aliasTwinRepos(desktopIds, serverRepos)]
+}
+
 export function useTaskHostRepos(args: {
   hostId: string | undefined
   desktopClient: RpcClient | null
@@ -60,10 +69,10 @@ export function useTaskHostRepos(args: {
   )
 
   // A call can follow list arrival before React commits state; expose the latest list through a ref.
-  const serverReposRef = useRef(serverRepoList)
+  const serverReposRef = useRef(listedServerRepos)
   useLayoutEffect(() => {
-    serverReposRef.current = serverRepoList
-  }, [serverRepoList])
+    serverReposRef.current = listedServerRepos
+  }, [listedServerRepos])
   const { current: currentDesktopRepos, ensureLoaded, reload } = desktopRepoList
   const client = useMemo(
     () =>
@@ -76,12 +85,12 @@ export function useTaskHostRepos(args: {
   )
 
   const repoListEnsureLoaded = useCallback(
-    async (): Promise<RepoSummary[]> => [...(await ensureLoaded()), ...serverReposRef.current],
+    async () => withServerRepos(await ensureLoaded(), serverReposRef.current),
     [ensureLoaded]
   )
-  const repoListReload = useCallback(async (): Promise<RepoSummary[]> => {
+  const repoListReload = useCallback(async () => {
     setServerListGeneration((generation) => generation + 1)
-    return [...(await reload()), ...serverReposRef.current]
+    return withServerRepos(await reload(), serverReposRef.current)
   }, [reload])
 
   return {
