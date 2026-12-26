@@ -221,7 +221,11 @@ export async function getEffectiveGitUpstreamStatus(
 export async function resolveGitUpstreamStatus(
   execGit: GitCommandRunner,
   probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
-): Promise<{ upstream: EffectiveGitUpstream | null; status: GitUpstreamStatus }> {
+): Promise<{
+  upstream: EffectiveGitUpstream | null
+  status: GitUpstreamStatus
+  currentBranchName: string | null
+}> {
   const runGit = createGitConfigSnapshotRunner(execGit)
   const [currentBranchName, configured] = await Promise.all([
     getGitCurrentBranchName(runGit),
@@ -229,7 +233,11 @@ export async function resolveGitUpstreamStatus(
   ])
   const upstream = await resolveEffectiveGitUpstreamForBranch(runGit, currentBranchName, configured)
   if (!upstream) {
-    return { upstream, status: await getNoGitUpstreamStatus(runGit, currentBranchName) }
+    return {
+      upstream,
+      status: await getNoGitUpstreamStatus(runGit, currentBranchName),
+      currentBranchName
+    }
   }
 
   const status = await getGitUpstreamStatusForUpstreamName(
@@ -238,7 +246,7 @@ export async function resolveGitUpstreamStatus(
     probeDivergedUpstream,
     currentBranchName ?? undefined
   )
-  return { upstream, status }
+  return { upstream, status, currentBranchName }
 }
 
 /** Uses the resolver plain Push uses; first-publish, refusals and read errors count as elsewhere. */

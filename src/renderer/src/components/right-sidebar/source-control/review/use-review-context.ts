@@ -126,8 +126,7 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     ensureHostedReviewPushTarget,
     hasResolvableReviewPushTargetLink,
     isBranchVisible,
-    isFolder,
-    renamedBranchPR: remoteStatus?.upstreamIsFormerBranchName ? fallbackGitHubPRNumber : null
+    isFolder
   })
   const suppressedGitHubPRState = resolveSourceControlSuppressedGitHubPRState({
     worktree: activeWorktree ?? null,

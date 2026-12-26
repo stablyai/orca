@@ -63,16 +63,13 @@ export async function resolveGitLabReviewPushTarget(
   }
 }
 
-export function getHostedReviewPushTargetLookup(
-  worktree: Worktree,
-  renamedBranchPR?: number | null
-): {
+export function getHostedReviewPushTargetLookup(worktree: Worktree): {
   key: string
   resolve: (target: RuntimeClientTarget) => Promise<GitPushTarget | undefined>
 } | null {
   const hostScope = worktree.hostId ?? ''
-  const prNumber = worktree.linkedPR ?? renamedBranchPR
-  if (isPositiveHostedReviewNumber(prNumber)) {
+  if (isPositiveHostedReviewNumber(worktree.linkedPR)) {
+    const prNumber = worktree.linkedPR
     return {
       key: `${worktree.id}:${hostScope}:github:${prNumber}`,
       resolve: (target) => resolveGitHubReviewPushTarget(target, worktree.repoId, prNumber)

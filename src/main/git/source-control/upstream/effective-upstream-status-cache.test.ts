@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitRunner from '../../command-runner/git-exec-file'
-import { gitFetch, gitPull } from '../../remotes/remote'
+import { gitFetch, gitPull, gitPush } from '../../remotes/remote'
 import { getStatus } from '../status/status-read'
 import { hasUsableHostedReviewPushTarget } from '../../../../shared/source-control/hosted-review/hosted-review-push-target'
 import { getUpstreamStatus } from './upstream'
@@ -212,6 +212,18 @@ it('tells a renamed branch from others that track the same pushed branch', async
     expect(await poll(work), read).toEqual(tracked)
   }
 
+  const formerName = { remoteName: 'origin', branchName: 'feat', isFormerBranchName: true }
+  git(sibling, ['commit', '-q', '--amend', '-m', 'amended'])
+  expect(await getUpstreamStatus(sibling, undefined, { divergedProbeMode: 'fast' })).toMatchObject({
+    ahead: 1,
+    behind: 1,
+    upstreamIsFormerBranchName: true
+  })
+  await gitPush(sibling, false, formerName, { forceWithLease: true })
+  const pushed = git(sibling, ['rev-parse', 'HEAD'])
+  expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(pushed)
+  expect(git(pusher, ['ls-remote', 'origin', 'renamed'])).toBe('')
+
   git(work, ['branch', '-c', 'renamed', 'copy'])
   git(work, ['switch', '-q', 'copy'])
   expect(await poll(work), 'copy').toEqual(tracked)
@@ -222,4 +234,8 @@ it('tells a renamed branch from others that track the same pushed branch', async
   expect(await poll(sibling), 'old name back, cached').toEqual(tracked)
   clearEffectiveUpstreamStatusCaches()
   expect(await poll(sibling), 'old name back, resolved').toEqual(tracked)
+
+  await commitFile(sibling, 'later.txt')
+  await expect(gitPush(sibling, false, formerName)).rejects.toThrow('Refusing to push')
+  expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(pushed)
 })

@@ -17,10 +17,11 @@ import {
   isNoUpstreamError,
   normalizeGitErrorMessage
 } from '../../../../shared/git/remotes/git-remote-error'
-import { getEffectiveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
+import { resolveGitUpstreamStatus } from '../../../../shared/git/remotes/git-effective-upstream'
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
+import { tracksFormerBranchName } from './former-branch-name'
 import {
   hasCurrentCollisionFreeProbe,
   invalidateDivergedUpstreamProbes,
@@ -166,19 +167,25 @@ async function readUpstreamStatus(
   pushTarget?: GitPushTarget,
   options: UpstreamGitExecOptions = {}
 ): Promise<GitUpstreamStatus> {
+  const runGit: GitCommandRunner = (args) =>
+    gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options))
   try {
-    if (pushTarget) {
+    // A branch's former name is its own upstream, whose status also says whether that still holds.
+    if (pushTarget && !pushTarget.isFormerBranchName) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
-      return await getPublishTargetStatus(
-        (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
-        target,
-        (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
+      return await getPublishTargetStatus(runGit, target, (upstreamName) =>
+        probeDivergedUpstream(worktreePath, upstreamName, options)
       )
     }
-    return await getEffectiveGitUpstreamStatus(
-      (args) => gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options)),
+    const { status, upstream, currentBranchName } = await resolveGitUpstreamStatus(
+      runGit,
       (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
     )
+    const isFormerName =
+      upstream !== null &&
+      currentBranchName !== null &&
+      (await tracksFormerBranchName(runGit, currentBranchName, upstream))
+    return isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status
   } catch (error) {
     // Suppress only proven no-upstream errors; auth, corruption and unavailable repos must surface.
     if (isNoUpstreamError(error)) {

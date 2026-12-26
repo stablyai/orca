@@ -9,8 +9,7 @@ export function useSourceControlReviewPushTarget({
   ensureHostedReviewPushTarget,
   hasResolvableReviewPushTargetLink,
   isBranchVisible,
-  isFolder,
-  renamedBranchPR
+  isFolder
 }: {
   activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
@@ -18,7 +17,6 @@ export function useSourceControlReviewPushTarget({
   hasResolvableReviewPushTargetLink: boolean
   isBranchVisible: boolean
   isFolder: boolean
-  renamedBranchPR: number | null
 }): void {
   useEffect(() => {
     if (
@@ -31,14 +29,13 @@ export function useSourceControlReviewPushTarget({
     ) {
       return
     }
-    void ensureHostedReviewPushTarget(activeWorktreeId, renamedBranchPR)
+    void ensureHostedReviewPushTarget(activeWorktreeId)
   }, [
     activeWorktree?.pushTarget,
     activeWorktreeId,
     ensureHostedReviewPushTarget,
     hasResolvableReviewPushTargetLink,
     isBranchVisible,
-    isFolder,
-    renamedBranchPR
+    isFolder
   ])
 }
