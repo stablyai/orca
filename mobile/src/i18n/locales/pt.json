@@ -1194,7 +1194,7 @@
       "folderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito. Nada foi alterado.",
       "unavailableFolderUnverified": "O Orca não conseguiu verificar para onde esta unidade leva. Tente novamente. Se isso continuar acontecendo, reinicie ou atualize o Orca.",
       "unavailableFolderChanged": "O Orca não consegue confirmar se esta letra de unidade ainda leva à pasta onde o snapshot foi feito.",
-      "filesPartlyRestored": "O chat foi rebobinado, mas os arquivos em {{folder}} podem ter sido restaurados apenas parcialmente. Um backup dos seus arquivos anteriores foi mantido em {{backupDir}}."
+      "filesPartlyRestored": "O chat foi revertido, mas os arquivos em {{folder}} podem ter sido restaurados apenas parcialmente. Um backup dos seus arquivos anteriores foi mantido em {{backupDir}}."
     },
     "urlRequest": {
       "title": "Login solicitado",
@@ -1306,7 +1306,7 @@
         "copyFailed": "Tentar copiar novamente",
         "named": "Webhook “{{name}}”",
         "urlInSettings": "Nas configurações de {{bot}}, em Webhooks",
-        "urlOnComputer": "Copie a URL do Orca em um computador",
+        "urlOnComputer": "Em um computador, copie a URL pelo Orca",
         "ready": "{{name}} está pronto",
         "gettingLink": "Obtendo o link…",
         "pasteLink": "Cole o link no serviço que o chama.",
@@ -1458,8 +1458,8 @@
         "title": "{{name}} foi importado de {{app}}",
         "unchanged": "Nada em {{app}} foi alterado.",
         "soulOnComputer": "Abra a alma e a memória no Orca do seu computador.",
-        "pausedTitle": "{{things}} pausados",
-        "pausedWhy": "Ative-os quando o antigo {{name}} estiver desligado.",
+        "pausedTitle": "{{things}} em pausa",
+        "pausedWhy": "Ative-as quando o antigo {{name}} estiver desligado.",
         "openAutomations": "Abrir automações",
         "stayedUnchanged": "{{things}} permaneceram em {{app}}, sem alterações.",
         "automations_one": "{{count}} automação",
@@ -1869,19 +1869,19 @@
       "openInItems": "Abrir em Itens"
     },
     "piGoal": {
-      "label": "Meta",
+      "label": "Objetivo",
       "statusLabel": "Status",
-      "objectiveLabel": "Meta",
+      "objectiveLabel": "Objetivo",
       "usageLabel": "Uso",
       "tokenUsage": "{{used}} / {{budget}} tokens",
       "status": {
-        "active": "ativa",
+        "active": "ativo",
         "continuation": "em continuação",
-        "paused": "pausada",
-        "resumed": "retomada",
-        "cleared": "limpa",
+        "paused": "pausado",
+        "resumed": "retomado",
+        "cleared": "limpo",
         "budgetLimited": "orçamento atingido",
-        "complete": "alcançada"
+        "complete": "alcançado"
       }
     },
     "botNotice": {
