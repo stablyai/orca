@@ -1,3 +1,4 @@
+import type { TabContentType } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -50,4 +51,19 @@ export function countOpenRepoTerminalTabs(
     }
   }
   return count
+}
+
+/** Chat tabs that removing this project's host row will close. */
+export function countOpenRepoChatTabs(
+  state: RepoWorktreeCatalog & {
+    unifiedTabsByWorktree: Readonly<
+      Record<string, readonly { contentType: TabContentType }[] | undefined>
+    >
+  },
+  projectId: string,
+  hostId: string
+): number {
+  return getKnownRepoWorktreeIds(state, projectId, hostId)
+    .flatMap((worktreeId) => state.unifiedTabsByWorktree[worktreeId] ?? [])
+    .filter((tab) => tab.contentType === 'agent-session').length
 }

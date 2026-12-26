@@ -21,7 +21,8 @@ const sameKeys = (a?: AgentSessionBotContextKeys, b?: AgentSessionBotContextKeys
   a?.memory === b?.memory &&
   a?.recentChats === b?.recentChats &&
   a?.idleItems === b?.idleItems &&
-  a?.personTurns === b?.personTurns
+  a?.personTurns === b?.personTurns &&
+  a?.readThrough === b?.readThrough
 
 /** Which provider context a record names: a /clear, a rewind or another provider conversation (a
  *  new handle root; a moved resume cursor is the same one) starts another. */
@@ -92,6 +93,7 @@ export function withOpenedAgentSessionInstructionsKey(
         ...(kept?.recentChats ? { recentChats: kept.recentChats } : {}),
         ...(kept?.idleItems ? { idleItems: kept.idleItems } : {}),
         ...(kept?.personTurns ? { personTurns: kept.personTurns } : {}),
+        ...(kept?.readThrough ? { readThrough: kept.readThrough } : {}),
         ...launched.botContextKeys
       }
     : kept
@@ -133,14 +135,19 @@ export function withCompactedAgentSessionContext(
   return heldKey ? { ...rest, instructionsKey: heldKey } : rest
 }
 
-/** Merge self-edited home file keys into an already-receipted context. */
+/** Merge what the agent is now known to hold into receipts it already has. */
 export function recordAgentSessionBotContextKeys(
   record: AgentSessionRecord,
-  botContextKeys: AgentSessionBotContextKeys
+  botContextKeys: AgentSessionBotContextKeys,
+  instructionsKey = record.instructionsKey
 ): AgentSessionRecord {
-  if (!record.botContextKeys) {
-    return record
-  }
-  const next = { ...record.botContextKeys, ...botContextKeys }
-  return sameKeys(next, record.botContextKeys) ? record : { ...record, botContextKeys: next }
+  const next = record.botContextKeys && { ...record.botContextKeys, ...botContextKeys }
+  const rules = record.instructionsKey === undefined ? undefined : instructionsKey
+  return sameKeys(next, record.botContextKeys) && rules === record.instructionsKey
+    ? record
+    : {
+        ...record,
+        ...(next ? { botContextKeys: next } : {}),
+        ...(rules === undefined ? {} : { instructionsKey: rules })
+      }
 }

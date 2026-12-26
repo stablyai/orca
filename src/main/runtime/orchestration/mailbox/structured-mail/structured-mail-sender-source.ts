@@ -16,7 +16,7 @@ import { agentMessageSender, type SenderSnapshotResolver } from '../senders/agen
 import { answersConversationAsk } from '../senders/conversation-ask-answer'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import type { WorkerIdentity } from '../../workers/identity/worker-identity'
-import type { BotItemOwner } from '../../../../../shared/bots/bot-item-owner'
+import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
 import {
   createRunSenderCache,
   mailNoticeMessage,

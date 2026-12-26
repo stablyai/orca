@@ -23,15 +23,15 @@ import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-
 import { APPIMAGE_COPY_DAEMON_WAIT_MS, rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { probeAppImageCache } from './appimage-serve-preparation'
+import { errorMessage } from '../../../shared/errors/error-message'
 
-export { APPIMAGE_COPY_DAEMON_WAIT_MS }
 // Why `nice` alone: without an explicit I/O class, Linux derives a best-effort I/O priority from it.
 const NICE_PROGRAM_PATHS = ['/usr/bin/nice', '/bin/nice'] as const
 // electron-updater keeps a custom AppImage name unless it carries a version (AppImageUpdater.doInstall).
 const VERSIONED_NAME = /\d+\.\d+\.\d+/
 const GENERATION_EXECUTABLE_NAME = 'orca-ide'
 
-export type AppImageCopyPreExtractionOptions = {
+type AppImageCopyPreExtractionOptions = {
   /** The running AppImage; defaults to this process's validated one. */
   appImagePath?: string
   cacheRootPath?: string
@@ -157,14 +157,14 @@ export async function preExtractDownloadedAppImageUpdate(
       `the update ${basename(downloadedFile)}`
     )
   } catch (error) {
-    log(`[appimage-copy] Not unpacking the update: ${describe(error)}`)
+    log(`[appimage-copy] Not unpacking the update: ${errorMessage(error)}`)
     return false
   } finally {
     downloadDescriptor.close()
   }
 }
 
-export function predictInstalledAppImagePath(appImagePath: string, downloadedFile: string): string {
+function predictInstalledAppImagePath(appImagePath: string, downloadedFile: string): string {
   const currentName = basename(appImagePath)
   return basename(downloadedFile) === currentName || !VERSIONED_NAME.test(currentName)
     ? appImagePath
@@ -210,7 +210,7 @@ async function preExtract(
     log(`[appimage-copy] Unpacked ${subject} in ${Math.round((Date.now() - startedAt) / 1000)}s`)
     return true
   } catch (error) {
-    log(`[appimage-copy] Could not unpack ${subject}: ${describe(error)}`)
+    log(`[appimage-copy] Could not unpack ${subject}: ${errorMessage(error)}`)
     return false
   }
 }
@@ -226,10 +226,6 @@ async function pruneIdleGenerations(
       pruneAppImageExtractedRoots(keepRootPath)
     )
   } catch (error) {
-    log(`[appimage-copy] Could not prune older AppImage copies: ${describe(error)}`)
+    log(`[appimage-copy] Could not prune older AppImage copies: ${errorMessage(error)}`)
   }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

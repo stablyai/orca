@@ -12,6 +12,7 @@ import {
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { getPRReviewCommentLineNumbersFromPatch } from './pr-review-comment-lines'
+import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 
 type RESTPRFile = {
@@ -121,15 +122,14 @@ export async function getPRFiles(
         return null
       }
       const pageSuffix = page === 1 ? '' : `&page=${page}`
-      noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
-      const { stdout } = await ghExecFileAsync(
-        [
-          'api',
-          ...(options.noCache ? [] : ['--cache', '60s']),
-          `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/files?per_page=100${pageSuffix}`
-        ],
-        ghOptions
-      )
+      const endpoint = `repos/${repository.owner}/${repository.repo}/pulls/${prNumber}/files?per_page=100${pageSuffix}`
+      let stdout: string
+      if (options.noCache) {
+        stdout = await revalidateGitHubRestJson(repository, endpoint, ghOptions)
+      } else {
+        noteRepositoryRateLimitSpend(repository, 'core', 1, ghOptions)
+        stdout = (await ghExecFileAsync(['api', '--cache', '60s', endpoint], ghOptions)).stdout
+      }
       const pageData: RESTPRFile[] = JSON.parse(stdout)
       data.push(...pageData.slice(0, MAX_LISTED_PR_FILES - data.length))
       if (pageData.length < 100) {
@@ -160,6 +160,8 @@ export function mergePRFileViewedStates(
   }
   return files.map((file) => ({
     ...file,
+    // REST reports 0/0 for files past its total diff limit; GraphQL still counts them.
+    ...(file.additions + file.deletions === 0 ? viewedStates.lineCounts.get(file.path) : {}),
     viewerViewedState: viewedStates.viewedStates.get(file.path) ?? 'UNVIEWED'
   }))
 }

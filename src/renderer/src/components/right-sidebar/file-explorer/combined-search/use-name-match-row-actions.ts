@@ -8,9 +8,9 @@ import {
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
-import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
@@ -26,7 +26,6 @@ export type NameMatchRowActions = {
     node: TreeNode,
     workspaceId: string | null
   ) => void
-  canOpenInOrcaBrowser: (path: string) => boolean
   deleteShortcutLabel: string
   connectionId: string | null
   runtimeDownloadContext: RuntimeFileOperationArgs | null
@@ -46,7 +45,6 @@ export function useNameMatchRowActions({
   connectionId,
   runtimeDownloadContext,
   deleteShortcutLabel,
-  canOpenInOrcaBrowser,
   openNode,
   pinNode,
   startNewInTree,
@@ -62,7 +60,6 @@ export function useNameMatchRowActions({
   connectionId: string | null
   runtimeDownloadContext: RuntimeFileOperationArgs | null
   deleteShortcutLabel: string
-  canOpenInOrcaBrowser: (path: string) => boolean
   openNode: (node: TreeNode) => void
   pinNode: (node: TreeNode) => void
   startNewInTree: (type: 'file' | 'folder', dir: string, depth: number) => void
@@ -161,13 +158,11 @@ export function useNameMatchRowActions({
       duplicate,
       requestDelete,
       dragStart,
-      canOpenInOrcaBrowser,
       deleteShortcutLabel,
       connectionId,
       runtimeDownloadContext
     }),
     [
-      canOpenInOrcaBrowser,
       connectionId,
       copyPaths,
       deleteShortcutLabel,

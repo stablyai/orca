@@ -46,6 +46,7 @@ export function PRCommentsList(
     onOpenLocation
   } = props
   const {
+    reviewKey,
     presentation,
     commentFilter,
     setCommentFilter,
@@ -57,7 +58,7 @@ export function PRCommentsList(
     botAuthorOverrides,
     commentCounts,
     isSelectingForAI,
-    selectableGroups,
+    sendAllGroups,
     selectedGroups,
     selectedCommentQueueCount,
     clearSelection,
@@ -111,9 +112,9 @@ export function PRCommentsList(
               <CommentsSendToAiActions
                 reviewKind={reviewKind}
                 loading={commentsLoading}
-                disabled={resolveCommentsWithAIDisabled}
+                disabled={resolveCommentsWithAIDisabled || sendAllGroups.length === 0}
                 disabledReason={resolveCommentsWithAIDisabledReason}
-                onSend={() => onResolveSelectedCommentsWithAI?.(selectableGroups)}
+                onSend={() => onResolveSelectedCommentsWithAI?.(sendAllGroups)}
                 onClearQueue={isSelectingForAI ? clearSelection : undefined}
               />
             )}
@@ -188,6 +189,7 @@ export function PRCommentsList(
               ) : null}
               {triageGroups.conversation.map(renderCommentGroup)}
               <ResolvedCommentGroupsSection
+                reviewKey={reviewKey}
                 imageUploadAddress={props.imageUploadAddress}
                 editImageUploadAddress={props.editImageUploadAddress}
                 groups={triageGroups.resolved}
