@@ -6,7 +6,7 @@ import type { BotTextFlag } from './bot-text-scan'
 
 type ReviewBot = {
   skills: readonly { name: string }[]
-  tools: readonly { name: string }[]
+  tools: readonly { id: string; name: string; url: string }[]
   schedules: readonly { id: string; name: string; prompt: string }[]
   eventSuggestions: readonly { id: string; name: string; prompt: string }[]
   setupNote?: string
@@ -53,7 +53,7 @@ function manifestText(
 }
 
 /** The files a part page shows: `soul`, `skill:<name>`, `memory:<topic>`, `memory-index`,
- *  `schedule:<id>`, `event:<id>` or `note`. */
+ *  `schedule:<id>`, `event:<id>`, `tool:<name>` or `note`. */
 export function reviewPartFiles(review: BotShareReviewSource, part: string): BotShareReviewFile[] {
   const { bot, files } = review
   const [kind, ...rest] = part.split(':')
@@ -83,6 +83,11 @@ export function reviewPartFiles(review: BotShareReviewSource, part: string): Bot
         ? [manifestText(review, `eventSuggestions.${index}.prompt`, event.name, event.prompt)]
         : []
     }
+    case 'tool':
+      // Names can repeat in a package: show every address the name stands for.
+      return bot.tools.flatMap((tool, index) =>
+        tool.name === name ? [manifestText(review, `tools.${index}.url`, tool.id, tool.url)] : []
+      )
     case 'note':
       return bot.setupNote ? [manifestText(review, 'setupNote', 'note', bot.setupNote)] : []
     default:

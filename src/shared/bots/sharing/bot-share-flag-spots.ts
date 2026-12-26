@@ -52,7 +52,8 @@ function manifestSpot(
       }
     }
   }
-  return { part: null, where: field, file: field, homePath: null }
+  const part = field === 'setupNote' ? 'note' : null
+  return { part, where: field, file: field, homePath: null }
 }
 
 function placeFlag(flag: BotShareFlag, candidate: BotShareFlagSource): BotShareFlagSpot {
