@@ -39,7 +39,7 @@ import type { NativeChatClaudeChatAccountControl } from './use-native-chat-claud
 import { openNewClaudeChatOnAccount } from './native-chat-claude-account-new-chat'
 import { NativeChatClaudeAccountDefaultItems } from './NativeChatClaudeAccountDefaultItems'
 import { NativeChatClaudeAccountUsage } from './NativeChatClaudeAccountUsage'
-import { normalizeUsagePercentageDisplay } from '../../../../../../shared/agent-usage/display/usage-percentage-display'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 
 const DEFAULT_VALUE = '__default__'
 const ACCOUNT_PREFIX = 'account:'
@@ -153,7 +153,7 @@ export function NativeChatClaudeAccountChip({
       }
     })
   )
-  if (!local || (accountId === undefined && !control)) {
+  if (!local || !settings || (accountId === undefined && !control)) {
     return null
   }
   const names: ClaudeAccountNames = {

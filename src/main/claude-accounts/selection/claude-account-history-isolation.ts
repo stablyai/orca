@@ -1,8 +1,12 @@
 import {
   CLAUDE_HISTORY_NOT_SHARED_MESSAGE,
+  CLAUDE_HISTORY_SHARED_BEFORE_FAILURE_MESSAGE,
   type ClaudeHistoryIsolationResult
-} from '../../../shared/agent-accounts/claude/claude-history-isolation-result'
-import { readClaudeHistorySharingStatus } from '../profiles/setup/claude-profile-history-sharing-status'
+} from '#shared/agent-accounts/claude/claude-history-isolation-result'
+import {
+  countUnsharedClaudeConversations,
+  readClaudeHistorySharingStatus
+} from '../profiles/setup/claude-profile-history-sharing-status'
 import type {
   ClaudeAccountRuntime,
   ClaudeAccountSelection,
@@ -10,7 +14,8 @@ import type {
 } from './claude-account-selection'
 
 /** Saves the account's history choice, then re-runs its folder setup, which links or separates its
- *  history to match. A failed setup, or one that could not share the conversations, restores the previous choice and its links before rethrowing. */
+ *  history to match. A failed setup, or one that could not share the conversations, restores the previous choice and its links before
+ *  rethrowing; conversations that already joined the shared history stay there, and the error says so. */
 export async function setClaudeAccountHistoryIsolated(
   deps: {
     store: Pick<ClaudeAccountStore, 'getSettings'>
@@ -25,6 +30,9 @@ export async function setClaudeAccountHistoryIsolated(
     throw new Error('Separate history is available for accounts on this computer only.')
   }
   const wasIsolated = account.historyIsolated === true
+  const unsharedConversations = () =>
+    countUnsharedClaudeConversations(deps.runtimeAuth.router.accountHome(accountId)).catch(() => 0)
+  const unsharedBefore = wasIsolated && !isolated ? await unsharedConversations() : 0
   saveHistoryIsolated(deps, accountId, isolated)
   let partlyShared = false
   try {
@@ -48,6 +56,9 @@ export async function setClaudeAccountHistoryIsolated(
       await deps.runtimeAuth
         .prepareAccountFolder(accountId, { runtime: 'host' }, true)
         .catch(() => {})
+      if ((await unsharedConversations()) < unsharedBefore) {
+        throw new Error(CLAUDE_HISTORY_SHARED_BEFORE_FAILURE_MESSAGE, { cause: error })
+      }
     }
     throw error
   }

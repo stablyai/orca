@@ -110,9 +110,11 @@ function durableAccountRepick(
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger'>,
   sessionId: string
 ): RetirementDeps['accountRepick'] {
-  const mark = deps.store.getRecord(sessionId)?.claudeAccountRepick
+  const read = () => deps.store.getRecord(sessionId)?.claudeAccountRepick
+  const mark = read()
   return {
     pending: () => typeof mark === 'number',
+    latest: () => read() === mark,
     settle: () => {
       if (typeof mark !== 'number') {
         return

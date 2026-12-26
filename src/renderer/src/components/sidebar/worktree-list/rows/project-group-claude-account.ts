@@ -1,13 +1,10 @@
-import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
 import type {
   ProviderRateLimits,
   RateLimitState
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { attributedClaudeAccountReading } from '@/components/native-chat/composer/controls/native-chat-claude-account-usage'
 import { useTranslate } from '@/i18n/use-translate'
@@ -57,7 +54,7 @@ export function useProjectGroupClaudeAccount(
   )
   const settings = useAppStoreKey('settings')
   const rateLimits = useAppStoreKey('rateLimits')
-  if (!group || getRepoExecutionHostId(group) !== 'local') {
+  if (!group || !settings || getRepoExecutionHostId(group) !== 'local') {
     return null
   }
   const binding = group.claudeAccount

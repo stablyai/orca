@@ -8,7 +8,10 @@ import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { CLAUDE_HISTORY_NOT_SHARED_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-history-isolation-result'
+import {
+  CLAUDE_HISTORY_NOT_SHARED_MESSAGE,
+  CLAUDE_HISTORY_SHARED_BEFORE_FAILURE_MESSAGE
+} from '#shared/agent-accounts/claude/claude-history-isolation-result'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 
@@ -81,6 +84,12 @@ export function getClaudeAccountErrorDescription(error: unknown): string {
   }
   if (message === CLAUDE_HISTORY_NOT_SHARED_MESSAGE) {
     return translate('accounts.claude.historyNotShared', CLAUDE_HISTORY_NOT_SHARED_MESSAGE)
+  }
+  if (message === CLAUDE_HISTORY_SHARED_BEFORE_FAILURE_MESSAGE) {
+    return translate(
+      'accounts.claude.historySharedBeforeFailure',
+      CLAUDE_HISTORY_SHARED_BEFORE_FAILURE_MESSAGE
+    )
   }
   if (message === CLAUDE_CLI_NOT_FOUND_MESSAGE) {
     return translate(

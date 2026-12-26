@@ -121,8 +121,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchCliOutdated?: () => Promise<boolean>
     /** The chat's own account pick made since the last send; a picked account replaces the agent
      *  even while it owes work, so no prompt after the pick runs on the old account. It stays
-     *  pending until the agent is known to run on the picked account. */
-    accountRepick?: { pending: () => boolean; settle: () => void }
+     *  pending until the agent is known to run on the picked account. `latest` is false once a
+     *  newer pick replaced it. */
+    accountRepick?: { pending: () => boolean; latest: () => boolean; settle: () => void }
     runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
     next?: AgentJournalSubmission
@@ -282,7 +283,12 @@ export async function retireOutgrownStructuredAgentSessionChild(
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   if (repickApplies) {
     // The pick cuts owed work, so writes since the read do not keep the old agent.
-    await stopOutgrown(sessionId, deps, () => session.child === child && !child.close)
+    // A newer pick may want this very agent, so only the latest one stops it.
+    await stopOutgrown(
+      sessionId,
+      deps,
+      () => session.child === child && !child.close && deps.accountRepick?.latest() === true
+    )
     if (session.child !== child || child.close) {
       deps.accountRepick?.settle()
     }

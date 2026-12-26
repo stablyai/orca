@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import type { ClaudeAccountBinding } from '../../../../../../shared/agent-accounts/claude/claude-account-binding'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ClaudeAccountBinding } from '#shared/agent-accounts/claude/claude-account-binding'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { translate } from '@/i18n/i18n'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { searchKeywords } from '../../search/settings-search-keywords'
@@ -90,7 +90,8 @@ export function RepositoryClaudeAccountSection({
   const updateProjectGroup = appStoreActions.updateProjectGroup
   const isLocal = isClaudeAccountBindableRepo(repo)
 
-  if (!isLocal) {
+  // Until settings load, every bound account would read as removed.
+  if (!isLocal || !settings) {
     return null
   }
 
@@ -142,6 +143,12 @@ export function RepositoryClaudeAccountSection({
           {t(
             'auto.components.settings.RepositoryClaudeAccountSection.longDescription',
             'New and resumed Claude chats and terminals in this project use this account, so other projects can run on another account at the same time.'
+          )}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'auto.components.settings.RepositoryClaudeAccountSection.openTerminalsNote',
+            'Terminals already open keep the account they started on. Open a new terminal to use this one.'
           )}
         </p>
       </div>

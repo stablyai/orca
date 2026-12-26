@@ -70,6 +70,7 @@ async function retire(
     providerHoldsDispatch?: boolean
     launchAccountKey?: string
     accountRepicked?: boolean
+    pickedAgainBeforeStop?: boolean
     launchAuthRetired?: boolean
     launchAuthSwitched?: boolean
     accountSwitch?: boolean
@@ -124,7 +125,13 @@ async function retire(
       ? { launchAccountKey: () => race.launchAccountKey! }
       : {}),
     ...(race.accountRepicked !== undefined
-      ? { accountRepick: { pending: () => race.accountRepicked!, settle: () => {} } }
+      ? {
+          accountRepick: {
+            pending: () => race.accountRepicked!,
+            latest: () => race.pickedAgainBeforeStop !== true,
+            settle: () => {}
+          }
+        }
       : {}),
     ...(race.launchAuthRetired !== undefined
       ? { launchAuthRetired: () => race.launchAuthRetired! }
@@ -229,5 +236,13 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
     expect(
       await retire(moving.session, { ...busy, accountRepicked: true, duringWorkRead: moving.write })
     ).toBe(true)
+    // Switching back before the stop decides must not cut the work of the agent picked again.
+    expect(
+      await retire(onOldAccount().session, {
+        ...busy,
+        accountRepicked: true,
+        pickedAgainBeforeStop: true
+      })
+    ).toBe(false)
   })
 })

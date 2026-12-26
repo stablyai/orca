@@ -283,6 +283,10 @@ export function NativeChatClaudeAccountDefaultItems({
         {t(
           'components.native-chat.claudeAccountChip.defaultEffect',
           'New chats start on it; chats that follow the default switch at their next start. Chats with an account of their own keep it.'
+        )}{' '}
+        {t(
+          'components.native-chat.claudeAccountChip.openTerminalsNote',
+          'Terminals already open keep their account.'
         )}
       </p>
     </>
