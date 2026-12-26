@@ -18,6 +18,7 @@ export const TERMINAL_SUBSCRIBE_METHODS = [
     name: 'terminal.subscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSubscribe,
     handler: async (params, context, emit) => {
       const {

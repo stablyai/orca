@@ -33,6 +33,7 @@ export const BOT_HOST_COPY_METHODS = [
     name: 'bots.hostCopies.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotHostCopiesList,
     handler: async ({ environmentId }, context) => {
       requireFleetOwner(context, 'Reading a gone host’s bots')
@@ -61,6 +62,7 @@ export const BOT_HOST_COPY_METHODS = [
     name: 'bots.hostCopies.delete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotHostCopyRef,
     handler: ({ environmentId, botId }, context) => {
       requireFleetOwner(context, 'Deleting a gone host’s bot')
@@ -73,6 +75,7 @@ export const BOT_HOST_COPY_METHODS = [
     name: 'bots.hostCopies.revive',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotHostCopyRevive,
     handler: async ({ environmentId, botId, to }, context) => {
       requireFleetOwner(context, 'Moving a gone host’s bot')

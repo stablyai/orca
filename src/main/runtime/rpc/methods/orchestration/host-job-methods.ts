@@ -12,6 +12,7 @@ export const ORCHESTRATION_HOST_JOB_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: JobStartParams,
     handler: async (params, ctx) => {
       if (ctx.orchestrationCaller?.kind === 'peer') {
@@ -26,6 +27,7 @@ export const ORCHESTRATION_HOST_JOB_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: JobShowParams,
     handler: async (params, { runtime }) => {
       const { showHostJob } = await import('../../../orchestration/hosts/host-job')
@@ -37,6 +39,7 @@ export const ORCHESTRATION_HOST_JOB_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: JobListParams,
     handler: async (params, { runtime }) => {
       const { listHostJobs } = await import('../../../orchestration/db/hosts/host-job-store')

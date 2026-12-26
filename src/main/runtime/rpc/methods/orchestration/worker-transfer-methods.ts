@@ -66,6 +66,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: { kind: 'writes', caller: 'from', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerShareParams,
     handler: async (params, ctx) => {
       refusePeer(ctx)
@@ -86,6 +87,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: { kind: 'writes', caller: 'from', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerSendFilesParams,
     handler: async (params, ctx) => {
       refusePeer(ctx)
@@ -106,6 +108,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferListParams,
     handler: async (params, { runtime }) => {
       const { listWorkerTransfers } =
@@ -124,6 +127,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferBasesParams,
     handler: async (params, ctx) => {
       requirePeerRun(ctx, params.dispatch)
@@ -135,6 +139,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferHavesParams,
     handler: async (params, ctx) => {
       requirePeerRun(ctx, params.dispatch)
@@ -146,6 +151,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferPackParams,
     handler: async (params, ctx) => {
       requirePeerRun(ctx, params.dispatch)
@@ -157,6 +163,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferReadParams,
     handler: async (params, ctx) => {
       requirePeerRun(ctx, null)
@@ -168,6 +175,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferReceiveParams,
     handler: async (params, ctx) => {
       requirePeerRun(ctx, null)
@@ -181,6 +189,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferChunkParams,
     handler: async (params, ctx) => {
       requirePeerRun(ctx, null)
@@ -196,6 +205,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferApplyParams,
     handler: async (params, ctx) => {
       requirePeerRun(ctx, params.dispatch)
@@ -207,6 +217,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferNoteParams,
     handler: async (params, ctx) => {
       const { transfer } = params
@@ -240,6 +251,7 @@ export const ORCHESTRATION_WORKER_TRANSFER_METHODS = [
     access: STEP,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerTransferDiscardParams,
     handler: async (params, ctx) => {
       requirePeerRun(ctx, null)

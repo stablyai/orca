@@ -19,6 +19,7 @@ export const WORKER_LOGIN_METHODS = [
     name: 'accounts.workerLoginSet',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerLoginSetParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind === 'mobile') {
@@ -36,6 +37,7 @@ export const WORKER_LOGIN_METHODS = [
     name: 'accounts.workerLoginClear',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerLoginClearParams,
     handler: async (params) => {
       await clearClaudeWorkerToken(params.accountId)
@@ -46,6 +48,7 @@ export const WORKER_LOGIN_METHODS = [
     name: 'accounts.workerLoginList',
     permission: 'accounts-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerLoginListParams,
     handler: async (_params, { runtime }) => ({
       claude: await Promise.all(
@@ -62,6 +65,7 @@ export const WORKER_LOGIN_METHODS = [
     name: 'accounts.identities',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerLoginListParams,
     handler: async (_params, { runtime, clientKind }) => {
       // Only a paired Orca (a coordinator placing work) or this host's own CLI; never a phone.

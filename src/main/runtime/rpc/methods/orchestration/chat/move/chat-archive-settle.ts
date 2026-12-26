@@ -18,6 +18,7 @@ export const ORCHESTRATION_CHAT_SETTLE_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ChatArchiveSettleParams,
     handler: async (params, ctx) => {
       const owner = requirePeerMayMoveChat(peerOwnerOf(ctx))

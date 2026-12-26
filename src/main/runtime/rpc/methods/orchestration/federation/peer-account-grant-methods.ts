@@ -20,6 +20,7 @@ export const ORCHESTRATION_PEER_ACCOUNT_GRANT_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AccountGrantPutParams,
     /** The paired Orca coordinating a Run puts the login a worker it starts here runs on. */
     handler: async (params, { orchestrationCaller }) => {
@@ -43,6 +44,7 @@ export const ORCHESTRATION_PEER_ACCOUNT_GRANT_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AccountGrantRevokeParams,
     /** The coordinator takes back its own logins here: all, or one account's. */
     handler: async (params, { orchestrationCaller }) => {
@@ -66,6 +68,7 @@ export const ORCHESTRATION_PEER_ACCOUNT_GRANT_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerAccountSwitchParams,
     /** The coordinator moves its worker here to another account; it resumes there and goes on once. */
     handler: async (params, { runtime, orchestrationCaller }) => {
@@ -93,6 +96,7 @@ export const ORCHESTRATION_PEER_ACCOUNT_GRANT_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerReviewPolicySetParams,
     /** The coordinator turns a running worker's review on, changes its reviewers, or turns it off. */
     handler: async (params, { runtime, orchestrationCaller }) => {

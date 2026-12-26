@@ -18,6 +18,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RunsOnChoicesParams,
     handler: async (
       _params,
@@ -41,6 +42,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: HostListParams,
     handler: async (params, { runtime }): Promise<HostListResult> => {
       const { listRegisteredHosts } = await import('../../../orchestration/hosts/host-registry')
@@ -64,6 +66,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: HostSetParams,
     handler: async (params, ctx) => {
       const { updateHostSettings } =
@@ -77,6 +80,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: HostRemoveParams,
     handler: async (params, ctx) => {
       const { removeFleetHost } = await import('../../../orchestration/hosts/fleet-host-removal')
@@ -88,6 +92,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: HostRepoLinkParams,
     handler: async (params, ctx) => {
       const { setHostRepoLink } = await import('../../../orchestration/hosts/host-repo-links')
@@ -99,6 +104,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: HostRepoLinkListParams,
     handler: async (params, { runtime }) => {
       const { listRepoLinks } = await import('../../../orchestration/hosts/host-repo-links')
@@ -110,6 +116,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ProjectLimitSetParams,
     handler: async (params, ctx) => {
       const { setProjectLimit } = await import('../../../orchestration/hosts/project-limit-admin')
@@ -121,6 +128,7 @@ export const ORCHESTRATION_HOST_REGISTRY_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProjectLimitListParams,
     handler: async (_params, { runtime }) => {
       const { listProjectLimitStatus } =

@@ -55,6 +55,7 @@ export const ORCHESTRATION_CHAT_MOVE_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ChatMoveParams,
     handler: (params, ctx) => {
       // A chat is the person's own conversation: only they move it, never an agent or a paired Orca.

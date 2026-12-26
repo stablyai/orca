@@ -4,7 +4,6 @@ import {
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
 import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
-import { readWorkerListedEfforts } from './worker-listed-efforts'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -14,6 +13,7 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
+import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { mergeLaunchEnv } from '../../../../../../orchestration/workers/attach/git-config-env'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
@@ -83,7 +83,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
     createsWorktree,
     runtime,
     openCodeModelLaunchSupported,
-    listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
+    listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
   })
   const warning = probeDropWarning ?? prepared.launch.warning
   // Before the Dispatch exists, so a refused account leaves no effects.

@@ -10,6 +10,7 @@ export const ORCHESTRATION_WORKER_MOVE_CANCEL_METHODS = [
     access: { kind: 'localOnly', caller: 'from', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerMoveCancelParams,
     handler: async (params, ctx) => {
       const { runtime } = ctx

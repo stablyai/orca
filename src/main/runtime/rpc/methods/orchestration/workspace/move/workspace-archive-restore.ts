@@ -45,6 +45,7 @@ export const ORCHESTRATION_WORKSPACE_TARGET_METHODS = [
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceMovePrecheckParams,
     handler: (params, ctx) => {
       requirePeerMayMoveChat(peerOwnerOf(ctx))
@@ -56,6 +57,7 @@ export const ORCHESTRATION_WORKSPACE_TARGET_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkspaceArchiveRestoreParams,
     handler: async (params, ctx) => {
       await requirePeerMayRestore(peerOwnerOf(ctx), params)

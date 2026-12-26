@@ -45,6 +45,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     name: 'orchestration.workerShow',
     access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
@@ -98,6 +99,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     name: 'orchestration.workerRead',
     access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerReadParams,
     handler: async (params, { runtime }) => {
       const db = runtime.getOrchestrationDb()
@@ -139,6 +141,7 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
     name: 'orchestration.workerAbandon',
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: (params, { runtime, orchestrationCaller, orchestrationCompatibilityEvidence }) => {
       const db = runtime.getOrchestrationDb()

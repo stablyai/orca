@@ -42,6 +42,7 @@ export const ORCHESTRATION_CHAT_SEAL_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ChatArchiveSealParams,
     handler: async (params, ctx) => {
       const owner = requirePeerMayMoveChat(peerOwnerOf(ctx))

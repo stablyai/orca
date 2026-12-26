@@ -33,6 +33,7 @@ export const ORCHESTRATION_SESSION_SEAL_METHODS = [
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionArchiveSealParams,
     handler: (params, { runtime }) =>
       sealWorkerForMove(runtime, params.dispatch, params.generation, {
@@ -46,6 +47,7 @@ export const ORCHESTRATION_SESSION_SEAL_METHODS = [
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionArchiveSupersedeParams,
     handler: (params, { runtime }) =>
       supersedeMovedWorker(runtime, params.dispatch, params.generation)

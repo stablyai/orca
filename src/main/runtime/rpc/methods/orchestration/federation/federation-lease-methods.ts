@@ -20,6 +20,7 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
     name: 'orchestration.serverLeaseList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ServerLeaseListParams,
     access: { kind: 'localOnly', targets: {} },
     handler: async (_params, { runtime }) => {
@@ -72,6 +73,7 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
     name: 'orchestration.serverLeaseConfirmLost',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ServerLeaseConfirmLostParams,
     access: { kind: 'localOnly', targets: {} },
     handler: async (params, { runtime }) => {
@@ -92,6 +94,7 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
     name: 'orchestration.serverLeaseSetAway',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ServerLeaseSetAwayParams,
     access: { kind: 'localOnly', targets: {} },
     handler: async (params, { runtime }) => {
@@ -107,6 +110,7 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
     name: 'orchestration.serverLeaseLeave',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ServerLeaseConfirmLostParams,
     access: { kind: 'localOnly', targets: {} },
     handler: async (params, { runtime }) => {
@@ -123,6 +127,7 @@ export const ORCHESTRATION_FEDERATION_LEASE_METHODS = [
     name: 'orchestration.dispatchLeaseResolve',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DispatchLeaseResolveParams,
     access: { kind: 'localOnly', targets: {} },
     handler: (params, { runtime }) => {

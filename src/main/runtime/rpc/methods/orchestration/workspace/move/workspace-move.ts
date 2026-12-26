@@ -62,6 +62,7 @@ export const ORCHESTRATION_WORKSPACE_MOVE_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorkspaceMoveParams,
     handler: (params, ctx) => {
       // A person moves a workspace: from the app, the phone, or the orca CLI on this computer; a

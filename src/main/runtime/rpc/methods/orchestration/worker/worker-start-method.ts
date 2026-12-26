@@ -58,6 +58,7 @@ export const ORCHESTRATION_WORKER_START_METHODS = [
     },
     requires: ['accounts'],
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkerStartParams,
     handler: async (params, ctx) => (await prepareCodeWorkTip(ctx))(await startWorker(params, ctx))
   })

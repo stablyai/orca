@@ -23,6 +23,7 @@ import {
   type PhoneOwnTool,
   type PhoneSignInAttempt
 } from './bot-tool-operations'
+import { sleep } from '../../../../src/shared/timers/sleep'
 
 type Waiting = Extract<PhoneSignInAttempt, { state: 'waiting' }>
 
@@ -44,7 +45,6 @@ export type BotToolPhoneSignIn = {
   cancel: () => void
 } & SignInLinkCopy
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const messageOf = (error: unknown) => botFailureMessage(error) ?? errorMessage(error)
 
 export function useBotToolPhoneSignIn(args: {

@@ -48,7 +48,7 @@ export type MobileSessionHeaderController = Pick<
   | 'selection'
   | 'nativeChat'
   | 'subscriptions'
-  | 'markdownActions'
+  | 'fileActions'
   | 'tabSwitching'
   | 'terminalSend'
   | 'bulkClose'
@@ -78,7 +78,7 @@ export function MobileSessionHeader({
   const { forceReconnectHost, connState } = controller.connection
   const { worktreeName } = controller.workspace
   const { setHeaderMoreActionsTarget } = controller.sheets
-  const { requestLeaveSession } = controller.markdownActions
+  const { canReturnToChat, handleBack } = controller.fileActions
   const { showConnectionRetry, terminalSummary, statusDot } = controller.presentation
   const { routeBot, botStatus, itemsOnPhone, openBotPanel } = controller.bot
   const { activePanel } = controller.screenLayout
@@ -151,9 +151,13 @@ export function MobileSessionHeader({
         />
       ) : null}
       <NavBarButton
-        accessibilityLabel={t('session.header.backToWorktrees', 'Back to worktrees')}
+        accessibilityLabel={
+          canReturnToChat
+            ? t('session.header.backToChat', 'Back to chat')
+            : t('session.header.backToWorktrees', 'Back to worktrees')
+        }
         icon={ChevronLeft}
-        onPress={press(requestLeaveSession)}
+        onPress={press(handleBack)}
       />
     </>
   )

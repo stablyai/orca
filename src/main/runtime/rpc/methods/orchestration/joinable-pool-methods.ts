@@ -21,6 +21,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: JoinablePoolUpdateParams,
     handler: async (params, ctx) =>
       (await edit()).updateJoinablePoolAsOwner(ctx.runtime, params.pool, ctx)
@@ -30,6 +31,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: JoinablePoolNameParams,
     handler: async (params, ctx) =>
       (await edit()).joinablePoolUpgradeCommandAsOwner(ctx.runtime, params.pool, ctx)
@@ -40,6 +42,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PoolManagerSyncParamsSchema,
     handler: async (params, ctx) => {
       if (ctx.orchestrationCaller) {
@@ -55,6 +58,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: JoinablePoolCreateParams,
     handler: async (params, ctx) =>
       (await admin()).createJoinablePoolAsOwner(ctx.runtime, params.pool, ctx)
@@ -64,6 +68,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: JoinablePoolListParams,
     handler: async (_params, { runtime }) => (await admin()).listJoinablePoolDetails(runtime)
   }),
@@ -72,6 +77,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: JoinablePoolNameParams,
     handler: async (params, ctx) =>
       (await admin()).deleteJoinablePoolAsOwner(ctx.runtime, params.pool, ctx)
@@ -81,6 +87,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: JoinablePoolNameParams,
     handler: async (params, ctx) =>
       (await admin()).joinablePoolBundleAsOwner(ctx.runtime, params.pool, ctx)
@@ -90,6 +97,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerImageGetParams,
     handler: async (_params, { runtime }) => (await admin()).workerImageStatus(runtime)
   }),
@@ -98,6 +106,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerImageSetParams,
     handler: async (params, ctx) => (await admin()).setWorkerImageAsOwner(ctx.runtime, params, ctx)
   }),
@@ -106,6 +115,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerChartSetParams,
     handler: async (params, ctx) => (await admin()).setWorkerChartAsOwner(ctx.runtime, params, ctx)
   }),
@@ -114,6 +124,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: JoinablePoolInstallCommandParams,
     handler: async (params, ctx) =>
       (await admin()).joinablePoolInstallCommandAsOwner(
@@ -128,6 +139,7 @@ export const ORCHESTRATION_JOINABLE_POOL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: JoinablePoolNameParams,
     handler: async (params, ctx) =>
       (await admin()).joinablePoolValuesAsOwner(ctx.runtime, params.pool, ctx)

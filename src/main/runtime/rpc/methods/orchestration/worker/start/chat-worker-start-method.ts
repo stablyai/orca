@@ -19,6 +19,7 @@ export const ORCHESTRATION_CHAT_WORKER_START_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: ChatWorkerStartParams,
     handler: async (params, ctx) => startChatWorker(params, ctx)
   })

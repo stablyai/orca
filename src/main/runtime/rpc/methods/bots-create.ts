@@ -19,6 +19,7 @@ export const BOT_CREATE_METHOD = defineMethod({
   name: 'bots.create',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotCreate,
   handler: async (
     { handOff, takingOver, fromOffer, fromShare, fromTemplate, ...params },

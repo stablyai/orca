@@ -66,6 +66,7 @@ export const ORCHESTRATION_WORKER_MOVE_METHODS = [
     access: { kind: 'localOnly', caller: 'from', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorkerMoveParams,
     handler: async (declared, ctx) => {
       const params = { ...declared, from: declared.from ?? ownerMoveCaller(ctx, declared.dispatch) }
@@ -93,6 +94,7 @@ export const ORCHESTRATION_WORKER_MOVE_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorkerMoveTargetsParams,
     handler: async (params, { runtime }) => {
       const { listWorkerMoveTargets, listWorkerStartPools, listOwnStartTarget } =

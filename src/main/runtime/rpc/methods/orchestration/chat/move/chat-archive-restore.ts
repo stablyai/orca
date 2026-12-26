@@ -35,6 +35,7 @@ export const ORCHESTRATION_CHAT_RESTORE_METHODS = [
     access: { kind: 'writes', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ChatArchiveRestoreParams,
     handler: async (params, ctx) => {
       await requirePeerMayRestore(peerOwnerOf(ctx), params)

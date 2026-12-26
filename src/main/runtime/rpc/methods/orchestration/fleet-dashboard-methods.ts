@@ -38,6 +38,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetSnapshotParams,
     handler: async (_params, { runtime }) => {
       await requireFleetOn(runtime)
@@ -51,6 +52,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetEventsParams,
     handler: async (params, { runtime }) => {
       await requireFleetOn(runtime)
@@ -70,6 +72,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetHistoryParams,
     handler: async (params, { runtime }) => {
       await requireFleetOn(runtime)
@@ -83,6 +86,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetSubscribeParams,
     handler: async ({ after }, context, emit) => {
       await requireFleetOn(context.runtime)
@@ -103,6 +107,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetRefreshParams,
     handler: async (_params, { runtime }) => {
       await requireFleetOn(runtime)
@@ -117,6 +122,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetHostMemoryParams,
     handler: async (params, { runtime }) => {
       await requireFleetOn(runtime)
@@ -131,6 +137,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetHostResourceHistoryParams,
     handler: async (params, { runtime }) => {
       await requireFleetOn(runtime)
@@ -147,6 +154,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'reads', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetHostReclaimScanParams,
     handler: async (params, { runtime }) => {
       await requireFleetOn(runtime)
@@ -160,6 +168,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetHostReclaimApplyParams,
     handler: async (params, ctx) => {
       await requireFleetOn(ctx.runtime)
@@ -176,6 +185,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetHostDrainParams,
     handler: async (params, ctx) => {
       await requireFleetOn(ctx.runtime)
@@ -188,6 +198,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetHostUndrainParams,
     handler: async (params, ctx) => {
       // Undrain only lifts a restriction: it answers even while Fleet is off.
@@ -201,6 +212,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetHostAwayParams,
     handler: async (params, ctx) => {
       await requireFleetOn(ctx.runtime)
@@ -214,6 +226,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'localOnly', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetWorkerMoveParams,
     handler: async (params, ctx) => {
       await requireFleetOn(ctx.runtime)
@@ -227,6 +240,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'localOnly', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetWorkerMoveCancelParams,
     handler: async (params, ctx) => {
       await requireFleetOn(ctx.runtime)
@@ -240,6 +254,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'localOnly', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetWorkerContinueOnParams,
     handler: async (params, ctx) => {
       await requireFleetOn(ctx.runtime)
@@ -253,6 +268,7 @@ export const ORCHESTRATION_FLEET_DASHBOARD_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: FleetPoolSuspendIdleParams,
     handler: async (params, ctx) => {
       await requireFleetOn(ctx.runtime)

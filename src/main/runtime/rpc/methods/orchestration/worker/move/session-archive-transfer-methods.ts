@@ -80,6 +80,7 @@ export const SESSION_ARCHIVE_TRANSFER_METHODS = [
     access: NOTHING,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionArchiveDescribeParams,
     handler: async (params, ctx) => {
       // Entitlement is settled from names and marks alone, before any turn is read or hashed.
@@ -100,6 +101,7 @@ export const SESSION_ARCHIVE_TRANSFER_METHODS = [
     access: NOTHING,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionArchiveReadParams,
     handler: async (params, ctx) => {
       if (!(await mayRead(ctx, params, params.turn))) {
@@ -113,6 +115,7 @@ export const SESSION_ARCHIVE_TRANSFER_METHODS = [
     access: NOTHING,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionArchiveImportBeginParams,
     handler: (params, ctx) => beginTurnImport(userData(), { ...params, owner: writer(ctx, params) })
   }),
@@ -121,6 +124,7 @@ export const SESSION_ARCHIVE_TRANSFER_METHODS = [
     access: NOTHING,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionArchiveImportChunkParams,
     handler: (params, ctx) => writeTurnChunk({ ...params, owner: writer(ctx, params) })
   }),
@@ -129,6 +133,7 @@ export const SESSION_ARCHIVE_TRANSFER_METHODS = [
     access: NOTHING,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionArchiveImportCommitParams,
     handler: (params, ctx) =>
       commitTurnImport(userData(), { ...params, owner: writer(ctx, params) })
@@ -138,6 +143,7 @@ export const SESSION_ARCHIVE_TRANSFER_METHODS = [
     access: NOTHING,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: SessionArchiveImportAbortParams,
     handler: async (params, ctx) => {
       await abortTurnImport({ ...params, owner: writer(ctx, params) })

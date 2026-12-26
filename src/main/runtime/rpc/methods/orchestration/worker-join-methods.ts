@@ -47,6 +47,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorkerJoinLinkCreateParams,
     handler: async (params, ctx) => {
       await gate(ctx.runtime)
@@ -76,6 +77,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorkerJoinLinkListParams,
     handler: async (_params, { runtime }) => {
       await gate(runtime)
@@ -88,6 +90,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: WorkerJoinLinkRevokeParams,
     handler: async (params, ctx) => {
       // Revoking only takes access away, so it answers even while the fleet is off.
@@ -101,6 +104,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
     access: { kind: 'reads', targets: {}, collection: true },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: JoinedWorkerListParams,
     handler: async (_params, ctx) => {
       const { runtime } = ctx
@@ -128,6 +132,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: JoinedWorkerRemoveParams,
     handler: async (params, ctx) => {
       await owner(ctx, 'Removing a joined worker')
@@ -141,6 +146,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerJoinLocalParams,
     handler: async (params, ctx) => {
       await gate(ctx.runtime)
@@ -154,6 +160,7 @@ export const ORCHESTRATION_WORKER_JOIN_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerJoinLeaveLocalParams,
     handler: async (_params, ctx) => {
       await onThisMachine(ctx, 'Leaving the coordinator')

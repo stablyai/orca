@@ -5,6 +5,8 @@ export const BOT_IMESSAGE_SETUP = defineMethod({
   name: 'bots.imessage.setup',
   permission: 'accounts-admin',
   share: 'not-shared',
+  // Gated on bots.chat-app-people.v1; older hosts refuse it here.
+  callers: { phone: 'execution-host', teammate: 'accountWide' },
   params: BotIMessageSetup,
   handler: async (action, ctx) => {
     const host = ctx.runtime.imessageHost
