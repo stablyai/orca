@@ -3,10 +3,7 @@ import { ownerRunReadableIn } from './recipient-owner-run-readable'
 import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-store'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type {
-  DispatchContextRow,
-  DispatchStatus
-} from '../../../../orchestration/db/orchestration-records'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
@@ -19,6 +16,8 @@ import {
   type TerminalAgentRecipient,
   type SessionRecipientRefusal
 } from './session-recipient'
+import { dispatchReadsMail } from '../../../../orchestration/db/dispatch-mailbox-selection'
+import { unreadDispatchRefusal } from './unread-dispatch-refusal'
 import { reportFollowUpAction } from '../../../../orchestration/workers/reports/report-follow-up-action'
 import { formatReportFollowUpNext } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import {
@@ -29,16 +28,15 @@ import {
 import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { SendRecipientWarning } from './send-recipient-warning'
 
-const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatched']
-
-/** Reject settled Dispatch mailboxes: no active reader remains and check never reroutes their mail. Federation checks its own liveness. */
+/** Reject settled or stopped Dispatch mailboxes: no active reader remains and check never reroutes their mail. Federation checks its own liveness. */
 export function assertDispatchMailboxDeliverable(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string
 ): void {
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
-  if (!dispatch || ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
+  const refusal = dispatch ? unreadDispatchRefusal(db, dispatch) : null
+  if (!dispatch || !refusal) {
     return
   }
   const workerRun = currentDispatchAssigneeRun(runtime, db, dispatch)
@@ -46,13 +44,13 @@ export function assertDispatchMailboxDeliverable(
   if (workerRun && workerRun.id !== dispatch.run_id) {
     throw new OrchestrationError(
       'dispatch_inactive',
-      `Dispatch ${dispatchId} is ${dispatch.status}; its worker will never read that mailbox. Send to run:${workerRun.id} instead, or start a new Dispatch for follow-up work.`
+      `${refusal} Send to run:${workerRun.id} instead, or start a new Dispatch for follow-up work.`
     )
   }
   const followUp = reportFollowUpAction(db, dispatchId)
   throw new OrchestrationError(
     'dispatch_inactive',
-    `Dispatch ${dispatchId} is ${dispatch.status}; its worker will never read that mailbox.${
+    `${refusal}${
       followUp
         ? ` ${formatReportFollowUpNext(followUp)}${
             followUp.kind === 'send' && !followUp.active
@@ -132,7 +130,7 @@ export function resolveRunBoundDispatchRecipient(
   explicitRunId?: string
 ): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
-  if (!dispatch || !ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
+  if (!dispatch || !dispatchReadsMail(dispatch)) {
     return undefined
   }
   const boundRun = currentDispatchAssigneeRun(runtime, db, dispatch)
