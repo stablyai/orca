@@ -95,9 +95,13 @@ export function planClearCompletedActivity(
 }
 
 /** Clear one completed thread immediately; bulk clearing owns the undo toast. */
-export function clearActivityThread(thread: AgentPaneThread, now?: number): boolean {
+export function clearActivityThread(
+  thread: AgentPaneThread,
+  now?: number,
+  hiddenChildren?: HiddenChildClearScope
+): boolean {
   const state = useAppStore.getState()
-  const plan = planClearCompletedActivity([thread], state, now)
+  const plan = planClearCompletedActivity([thread], state, now, undefined, hiddenChildren)
   if (plan.clearedThreadCount === 0) {
     return false
   }
@@ -111,13 +115,7 @@ export function clearCompletedActivity(
   hiddenChildren?: HiddenChildClearScope
 ): boolean {
   const state = useAppStore.getState()
-  const plan = planClearCompletedActivity(
-    threads,
-    state,
-    undefined,
-    isClearableActivityThread,
-    hiddenChildren
-  )
+  const plan = planClearCompletedActivity(threads, state, undefined, undefined, hiddenChildren)
   if (plan.clearedThreadCount === 0) {
     return false
   }

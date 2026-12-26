@@ -153,6 +153,8 @@ function SidebarAgentsListBody({
     markAllThreadsRead,
     hasUnreadThreads,
     hasCompletedThreads,
+    clearThread,
+    clearThreads,
     handleClearCompleted
   } = useActivityThreadActionBindings({
     visibleThreads,
@@ -233,6 +235,8 @@ function SidebarAgentsListBody({
         onMarkThreadUnread={markThreadUnread}
         onMarkThreadsRead={markThreadsRead}
         onMarkThreadsUnread={markThreadsUnread}
+        onClearThread={clearThread}
+        onClearThreads={clearThreads}
         canJumpToWorkspace={canJumpToWorkspace}
         allowMarkUnreadWhenSelected
         showJumpAction={false}

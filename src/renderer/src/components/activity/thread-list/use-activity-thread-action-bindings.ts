@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
+  clearActivityThread,
   clearCompletedActivity,
   isClearableActivityThread,
   type HiddenChildClearScope
@@ -17,10 +18,12 @@ type ActivityThreadActionBindings = {
   markAllThreadsRead: () => void
   hasUnreadThreads: boolean
   hasCompletedThreads: boolean
+  clearThread: (thread: AgentPaneThread) => void
+  clearThreads: (threads: readonly AgentPaneThread[]) => void
   handleClearCompleted: () => void
 }
 
-/** Share bulk semantics: Mark all read clears the badge-coherent set even when filtered; destructive Clear completed touches only visible rows and their cascaded hidden children. */
+/** Share bulk semantics: Mark all read clears the badge-coherent set even when filtered; clearing touches only the given visible rows and the finished children folded under them. */
 export function useActivityThreadActionBindings({
   visibleThreads,
   hiddenChildClearScope,
@@ -65,9 +68,23 @@ export function useActivityThreadActionBindings({
     () => visibleThreads.some(isClearableActivityThread),
     [visibleThreads]
   )
-  const handleClearCompleted = useCallback(() => {
-    clearCompletedActivity(visibleThreadsRef.current, hiddenChildClearScopeRef.current)
+  const clearThread = useCallback((thread: AgentPaneThread) => {
+    clearActivityThread(thread, undefined, hiddenChildClearScopeRef.current)
   }, [])
+  const clearThreads = useCallback((threads: readonly AgentPaneThread[]) => {
+    clearCompletedActivity(threads, hiddenChildClearScopeRef.current)
+  }, [])
+  const handleClearCompleted = useCallback(
+    () => clearThreads(visibleThreadsRef.current),
+    [clearThreads]
+  )
 
-  return { ...actions, hasUnreadThreads, hasCompletedThreads, handleClearCompleted }
+  return {
+    ...actions,
+    hasUnreadThreads,
+    hasCompletedThreads,
+    clearThread,
+    clearThreads,
+    handleClearCompleted
+  }
 }

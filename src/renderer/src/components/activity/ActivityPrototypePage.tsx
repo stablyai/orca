@@ -257,6 +257,8 @@ export default function ActivityPrototypePage(): React.JSX.Element {
     markAllThreadsRead,
     hasUnreadThreads,
     hasCompletedThreads,
+    clearThread,
+    clearThreads,
     handleClearCompleted
   } = useActivityThreadActionBindings({
     visibleThreads,
@@ -352,6 +354,8 @@ export default function ActivityPrototypePage(): React.JSX.Element {
           onMarkThreadUnread={markThreadUnread}
           onMarkThreadsRead={markThreadsRead}
           onMarkThreadsUnread={markThreadsUnread}
+          onClearThread={clearThread}
+          onClearThreads={clearThreads}
           canJumpToWorkspace={canJumpToWorkspace}
           isThreadListResizing={isThreadListResizing}
           onResizeStart={onResizeStart}
