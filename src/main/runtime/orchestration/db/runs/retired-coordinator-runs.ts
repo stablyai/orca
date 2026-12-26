@@ -13,7 +13,7 @@ function retireCoordinatorRuns(
   coordinator: OrchestrationCoordinatorKey
 ): void {
   const changed = runLifecycleWriteTransaction(db.db, 'retire_coordinator_runs', () =>
-    db.unbindOtherRunsForCoordinator(coordinator, '')
+    db.runs.unbindOtherRunsForCoordinator(coordinator, '')
   )
   if (changed.length > 0) {
     db.crewChanges.notify(
@@ -31,7 +31,7 @@ export function retireCoordinatorChatRuns(db: OrchestrationDb, sessionId: string
 /** The Runs coordinated from a pane whose terminal ended with no successor in that pane. */
 export function retireCoordinatorPaneRuns(db: OrchestrationDb, paneKey: string): void {
   // Read first: most terminals coordinate nothing, and their exit needn't take the write lock.
-  if (db.runsBoundToPane(paneKey).length === 0) {
+  if (db.runs.runsBoundToPane(paneKey).length === 0) {
     return
   }
   retireCoordinatorRuns(db, { orcaSessionId: null, paneKey, terminalHandle: null })
@@ -39,14 +39,18 @@ export function retireCoordinatorPaneRuns(db: OrchestrationDb, paneKey: string):
 
 /** A replaced or deleted chat; the replacement or delete stands even when its Runs can't be retired. */
 export function retireChatRuns(
-  runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb'>,
+  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>,
   sessionId: string | null | undefined
 ): void {
   if (!sessionId) {
     return
   }
   try {
-    retireCoordinatorChatRuns(runtime.getOrchestrationDb(), sessionId)
+    // No database, no Runs to retire.
+    const db = runtime.getExistingOrchestrationDb()
+    if (db) {
+      retireCoordinatorChatRuns(db, sessionId)
+    }
   } catch (error) {
     console.warn('[orchestration] could not retire a closed chat from its Runs', error)
   }

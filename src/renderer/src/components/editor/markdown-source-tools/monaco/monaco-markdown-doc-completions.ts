@@ -1,11 +1,12 @@
 import type { OnMount } from '@monaco-editor/react'
 import type { IDisposable, editor } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
 import {
   getMarkdownDocCompletionContext,
-  getMarkdownDocCompletionDocuments
+  getMarkdownDocCompletionMatches
 } from '../../markdown/documents/markdown-doc-completions'
+import { markMarkdownDocumentListUsed } from '../../markdown/documents/markdown-document-list-use'
+import { getMarkdownDocCompletionTarget } from '../../markdown/documents/markdown-doc-links'
 
 type MonacoApi = Parameters<OnMount>[1]
 
@@ -16,6 +17,9 @@ type ModelCompletionDocuments = {
   documents: MarkdownDocument[]
 }
 
+// Monaco does not update an open list, so wait for the relist replacing a stale one, but not for a hung one.
+const RELIST_WAIT_MS = 1_000
+const relistWaits = new WeakMap<MarkdownDocument[], { done: Promise<void>; end: () => void }>()
 let documentsByModel = new WeakMap<editor.ITextModel, ModelCompletionDocuments>()
 
 export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
@@ -31,15 +35,19 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
 
   provider = monaco.languages.registerCompletionItemProvider('markdown', {
     triggerCharacters: ['['],
-    provideCompletionItems(model, position) {
+    async provideCompletionItems(model, position) {
       const line = model.getLineContent(position.lineNumber)
       const context = getMarkdownDocCompletionContext(line.slice(0, position.column - 1))
       if (!context) {
         return { suggestions: [] }
       }
 
-      const documents = documentsByModel.get(model)?.documents ?? []
-      const suffix = line.slice(position.column - 1)
+      let documents = documentsByModel.get(model)?.documents ?? []
+      if (markMarkdownDocumentListUsed(documents)) {
+        await waitForRelist(documents)
+        documents = documentsByModel.get(model)?.documents ?? []
+      }
+      const hasClosingBrackets = line.startsWith(']]', position.column - 1)
       const range = {
         startLineNumber: position.lineNumber,
         startColumn: position.column - context.partial.length,
@@ -48,26 +56,35 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
       }
 
       return {
-        suggestions: getMarkdownDocCompletionDocuments(documents, context.partial).map(
-          (document) => {
-            const composedName = composeQuickOpenText(document.name)
-            return {
-              label: document.name,
-              // Why: Monaco filters the typed text as is against filterText, cut at 128 characters.
-              // The stored name goes first so every match the label alone had stays; the composed
-              // name after it lets text typed composed (NFC) match a name stored decomposed (NFD).
-              filterText:
-                composedName === document.name ? document.name : `${document.name} ${composedName}`,
-              kind: monaco.languages.CompletionItemKind.File,
-              detail: document.relativePath,
-              insertText: suffix.startsWith(']]') ? document.name : `${document.name}]]`,
-              range
-            }
-          }
+        // Ask again on the next key while the relist still runs.
+        incomplete: markMarkdownDocumentListUsed(documents),
+        suggestions: getMarkdownDocCompletionMatches(documents, context.partial).map(
+          ({ document, filterText }) => ({
+            label: document.name,
+            filterText,
+            kind: monaco.languages.CompletionItemKind.File,
+            detail: document.relativePath,
+            insertText:
+              getMarkdownDocCompletionTarget(document, document.name) +
+              (hasClosingBrackets ? '' : ']]'),
+            range
+          })
         )
       }
     }
   })
+}
+
+/** Every request for one list shares one wait, so a slow relist delays suggestions only once. */
+function waitForRelist(documents: MarkdownDocument[]): Promise<void> {
+  let wait = relistWaits.get(documents)
+  if (!wait) {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    wait = { done: promise, end: resolve }
+    relistWaits.set(documents, wait)
+    setTimeout(resolve, RELIST_WAIT_MS)
+  }
+  return wait.done
 }
 
 export function setMarkdownDocCompletionDocuments(
@@ -76,10 +93,14 @@ export function setMarkdownDocCompletionDocuments(
   owner: symbol
 ): void {
   const entry = documentsByModel.get(model) ?? { owners: new Map(), documents }
+  const replaced = entry.documents
   entry.owners.delete(owner)
   entry.owners.set(owner, documents)
   entry.documents = documents
   documentsByModel.set(model, entry)
+  if (replaced !== documents) {
+    relistWaits.get(replaced)?.end()
+  }
 }
 
 export function clearMarkdownDocCompletionDocuments(model: editor.ITextModel, owner: symbol): void {

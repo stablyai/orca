@@ -26,6 +26,10 @@ export type StructuredSessionOpenFailure = {
   code?: string
   surface?: 'terminal'
   workspaceKind?: StructuredSessionRemovedWorkspaceKind
+  /** With `unknown`: the paired server (environment ID) the answering host started it on. */
+  pairedServer?: string
+  /** Host-independent peer key fingerprint for `pairedServer`, when the answering host reports it. */
+  pairedServerFingerprint?: string
   detail?: string // Raw cause for a details disclosure; never decides a remedy.
 }
 export type StructuredSessionOpenTab = { id: string; sessionId: string; agent?: string }
@@ -35,8 +39,8 @@ export type StructuredSessionOpenInventoryRecheck = {
 }
 export type StructuredSessionOpenResult =
   | { kind: 'opened'; target: StructuredSessionOpenTarget; tab: StructuredSessionOpenTab }
-  /** `environmentId`: another paired server's terminal, as the answering host names that server. */
-  | { kind: 'terminal'; handle: string; environmentId?: string }
+  /** `environmentId`: another paired server's terminal (`null` = redirected to local; `undefined` = answering host). */
+  | { kind: 'terminal'; handle: string; environmentId?: string | null; peerFingerprint?: string }
   | { kind: 'failed'; failure: StructuredSessionOpenFailure }
   | { kind: 'superseded' }
 

@@ -1,4 +1,4 @@
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 import { readCheckedPluginImage } from '../../../../plugins/media/plugin-image-read'
 import type { PluginService } from '../../../../plugins/plugin-service'
 import { PluginReadUsageIconParams } from '../../../../../shared/rpc-contract/plugins/plugins-params'
@@ -6,7 +6,7 @@ import { PluginReadUsageIconParams } from '../../../../../shared/rpc-contract/pl
 export function pluginUsageIconMethod(requirePluginService: () => PluginService) {
   return defineMethod({
     name: 'plugins.readUsageIcon',
-    permission: 'workspace',
+    ...notShared('workspace'),
     params: PluginReadUsageIconParams,
     handler: async ({ pluginKey, revision }): Promise<{ base64: string } | null> => {
       const service = requirePluginService()

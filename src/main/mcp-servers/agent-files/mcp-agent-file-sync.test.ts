@@ -11,16 +11,24 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parse } from 'jsonc-parser'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { listAgentMcpServers, moveAgentMcpServer } from '../agent-configs/agent-mcp-import'
 import { setMcpAgentFileAllowed } from '../mcp-host-list'
 import { addMcpServers } from '../mcp-host-list-add'
-import { mcpAgentFileHeldPath } from './mcp-agent-file-entry'
 import { McpAgentFileLedger } from './mcp-agent-file-ledger'
 import { syncMcpAgentFiles, type McpAgentFileSyncDeps } from './mcp-agent-file-sync'
 
 /** Runs right after each read of a file: a save landing just after that read. */
 const afterRead = vi.hoisted(() => {
   const state: { hook: ((path: string) => void) | null } = { hook: null }
+  return state
+})
+const diskFull = vi.hoisted(() => ({ on: false }))
+/** A drive with no hard links (FAT/exFAT, SMB, \\wsl$). */
+const noHardLinks = vi.hoisted(() => ({ on: false }))
+/** The agent creates the file just as Orca's exclusive create fails with a non-EEXIST error. */
+const createFailsAfterPeer = vi.hoisted(() => {
+  const state: { path: string | null } = { path: null }
   return state
 })
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -31,6 +39,29 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       const result = await fs.readFile(...args)
       afterRead.hook?.(String(args[0]))
       return result
+    },
+    writeFile: async (...args: Parameters<typeof fs.writeFile>) => {
+      const [file, data, options] = args
+      // A full disk lets part of the bytes land, then fails the write.
+      if (diskFull.on && typeof data === 'string' && data.includes('"mcpServers"')) {
+        await fs.writeFile(file, data.slice(0, 10), options)
+        throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      }
+      return fs.writeFile(...args)
+    },
+    open: async (...args: Parameters<typeof fs.open>) => {
+      if (createFailsAfterPeer.path !== null && String(args[0]) === createFailsAfterPeer.path) {
+        await fs.writeFile(createFailsAfterPeer.path, '{"agent": true}')
+        throw Object.assign(new Error('too many open files'), { code: 'EMFILE' })
+      }
+      return fs.open(...args)
+    },
+    link: async (...args: Parameters<typeof fs.link>) => {
+      if (noHardLinks.on) {
+        const code = process.platform === 'win32' ? 'EISDIR' : 'EPERM'
+        throw Object.assign(new Error('operation not permitted'), { code })
+      }
+      return fs.link(...args)
     }
   }
 })
@@ -52,17 +83,10 @@ const CURSOR_BEFORE = `{
 }`
 const GROK_BEFORE = 'model = "grok-4"\r\n\r\n[mcp_servers.github]\r\ncommand = "gh-mcp"'
 
-let previousSwitch: string | undefined
-beforeEach(() => {
-  previousSwitch = process.env.ORCA_MCP_SERVERS
-  process.env.ORCA_MCP_SERVERS = '1'
-})
 afterEach(() => {
-  if (previousSwitch === undefined) {
-    delete process.env.ORCA_MCP_SERVERS
-  } else {
-    process.env.ORCA_MCP_SERVERS = previousSwitch
-  }
+  diskFull.on = false
+  noHardLinks.on = false
+  createFailsAfterPeer.path = null
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -102,7 +126,32 @@ async function setUp() {
   return { homeDir, folder, paths }
 }
 
-describe("Orca's servers in Grok's, Cursor's and Droid's own MCP files", () => {
+describe("Orca's servers in agents' own MCP files", () => {
+  it('keeps every original Cursor server in the backup across Move all and its bridge syncs', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const original =
+      '{"mcpServers":{"docs":{"command":"docs-mcp","timeout":42},"wiki":{"command":"wiki-mcp","timeout":7}}}\r\n'
+    writeFileSync(paths.cursor, original)
+    await setMcpAgentFileAllowed('cursor', true, folder)
+    const app = instance(folder, homeDir, join(homeDir, 'orca'))
+    const host = {
+      ...app,
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      listReaches: async () => (agent: string) => agent === 'cursor'
+    }
+    for (const name of ['docs', 'wiki']) {
+      const row = (await listAgentMcpServers(host)).find((entry) => entry.name === name)!
+      await moveAgentMcpServer(host, row.key, (server) =>
+        addMcpServers([server], { nameGiven: true }, folder)
+      )
+      await syncMcpAgentFiles(app)
+    }
+
+    expect(serverKeys(parse(read(paths.cursor)), 'wiki')).toHaveLength(1)
+    expect(read(`${paths.cursor}.bak`)).toBe(original)
+  })
+
   it('withdrawing consent leaves each file as it was plus only the user’s own edits', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'one', 'orca'))
@@ -161,50 +210,15 @@ describe("Orca's servers in Grok's, Cursor's and Droid's own MCP files", () => {
     )
   })
 
-  it('renames entries an earlier Orca wrote under the plain server name on the next sync', async () => {
+  it('leaves no partial agent config when creating one fails partway', async () => {
     const { homeDir, folder, paths } = await setUp()
-    const app = instance(folder, homeDir, join(homeDir, 'orca'))
-    await setMcpAgentFileAllowed('cursor', true, folder)
-    await syncMcpAgentFiles(app)
-    // What the earlier naming left: the same entry, and the ledger's record of it, as `postgres`.
-    const [name] = serverKeys(parse(read(paths.cursor)), 'postgres')
-    const ledgerPath = join(folder, '.orca', 'agent-files-ledger.json')
-    writeFileSync(paths.cursor, read(paths.cursor).replace(`"${name}"`, '"postgres"'))
-    writeFileSync(ledgerPath, read(ledgerPath).replaceAll(`\\"${name}\\"`, '\\"postgres\\"'))
-    writeFileSync(ledgerPath, read(ledgerPath).replace(`"${name}"`, '"postgres"'))
-    // ...and the user has edited the file since, so only the ledger's copy of the entry tells it apart.
-    writeFileSync(paths.cursor, read(paths.cursor).replace('"dark"', '"light"'))
-
-    await syncMcpAgentFiles(app)
-    const renamed = parse(read(paths.cursor))
-    expect(Object.keys(renamed.mcpServers)).toEqual(['context7', name])
-
-    await setMcpAgentFileAllowed('cursor', false, folder)
-    await syncMcpAgentFiles(app)
-    expect(read(paths.cursor)).toBe(CURSOR_BEFORE.replace('"dark"', '"light"'))
-  })
-
-  it.each([
-    [
-      '{',
-      '{\n  // keep: my token lives in ~/.factory/env',
-      '{\n  // keep: my token lives in ~/.factory/env\n}\n'
-    ],
-    [
-      '"mcpServers": {',
-      '"mcpServers": {\n    // keep: my token lives in ~/.factory/env',
-      '{\n  "mcpServers": {\n    // keep: my token lives in ~/.factory/env\n  }\n}\n'
-    ]
-  ])('keeps a file Orca made once the user writes a comment after %s', async (at, noted, left) => {
-    const { homeDir, folder, paths } = await setUp()
-    const app = instance(folder, homeDir, join(homeDir, 'orca'))
     await setMcpAgentFileAllowed('droid', true, folder)
-    await syncMcpAgentFiles(app)
-    writeFileSync(paths.droid, read(paths.droid).replace(at, noted))
+    diskFull.on = true
 
-    await setMcpAgentFileAllowed('droid', false, folder)
-    await syncMcpAgentFiles(app)
-    expect(read(paths.droid)).toBe(left)
+    await syncMcpAgentFiles(instance(folder, homeDir, join(homeDir, 'orca')))
+
+    expect(existsSync(paths.droid)).toBe(false)
+    expect(readdirSync(dirname(paths.droid))).toEqual([])
   })
 
   // After the sync's own read, or after the read that decides the removal.
@@ -235,31 +249,31 @@ describe("Orca's servers in Grok's, Cursor's and Droid's own MCP files", () => {
       expect(readdirSync(dirname(paths.droid))).toEqual(['mcp.json'])
     }
   )
-
-  it('puts back a file that a removal stopped by a quit left held', async () => {
+  it('rebuilds a file Orca wrote that a crash left blank from the user’s text, keeping the backup', async () => {
     const { homeDir, folder, paths } = await setUp()
     const app = instance(folder, homeDir, join(homeDir, 'orca'))
-    await setMcpAgentFileAllowed('droid', true, folder)
+    for (const agent of ['grok', 'cursor'] as const) {
+      await setMcpAgentFileAllowed(agent, true, folder)
+    }
     await syncMcpAgentFiles(app)
-    await setMcpAgentFileAllowed('droid', false, folder)
-    // The user's save, moved to the held name just before Orca quit.
-    const save = '{ "mcpServers": { "mine": { "command": "my-mcp" } } }\n'
-    writeFileSync(mcpAgentFileHeldPath(paths.droid, app.userDataPath), save)
-    rmSync(paths.droid)
+    expect(read(`${paths.cursor}.bak`)).toBe(CURSOR_BEFORE)
+    expect(read(`${paths.grok}.bak`)).toBe(GROK_BEFORE)
 
+    writeFileSync(paths.cursor, '\0'.repeat(300))
+    writeFileSync(paths.grok, '\0'.repeat(300))
     await syncMcpAgentFiles(app)
-    expect(read(paths.droid)).toBe(save)
-    expect(readdirSync(dirname(paths.droid))).toEqual(['mcp.json'])
-  })
+    const cursor = parse(read(paths.cursor))
+    expect(serverKeys(cursor, 'postgres')).toHaveLength(1)
+    expect(cursor.mcpServers.context7).toBeDefined()
+    expect(read(paths.grok)).toContain('[mcp_servers.github]')
+    expect(read(`${paths.cursor}.bak`)).toBe(CURSOR_BEFORE)
+    expect(read(`${paths.grok}.bak`)).toBe(GROK_BEFORE)
 
-  it('writes nothing while the MCP servers switch is off', async () => {
-    const { homeDir, folder, paths } = await setUp()
-    await setMcpAgentFileAllowed('cursor', true, folder)
-    await setMcpAgentFileAllowed('droid', true, folder)
-    delete process.env.ORCA_MCP_SERVERS
-    await syncMcpAgentFiles(instance(folder, homeDir, join(homeDir, 'orca')))
+    for (const agent of ['grok', 'cursor'] as const) {
+      await setMcpAgentFileAllowed(agent, false, folder)
+    }
+    await syncMcpAgentFiles(app)
     expect(read(paths.cursor)).toBe(CURSOR_BEFORE)
     expect(read(paths.grok)).toBe(GROK_BEFORE)
-    expect(existsSync(paths.droid)).toBe(false)
   })
 })

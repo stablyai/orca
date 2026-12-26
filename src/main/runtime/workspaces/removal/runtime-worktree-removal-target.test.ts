@@ -1,0 +1,311 @@
+import { mkdir, mkdtemp, open, readFile, realpath, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import { runProcess } from '@orca/process-host'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { mergeWorktreeMetaForWrite } from '../../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import {
+  readWorkspaceCleanupRemovalEvidence,
+  type WorkspaceCleanupRemovalEvidence
+} from '../../../workspaces/cleanup/workspace-cleanup-terminal-activity'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { WORKTREE_METHODS } from '../../rpc/methods/workspaces/worktree'
+import { WORKTREE_ARCHIVE_METHODS } from '../../rpc/methods/workspaces/worktree-archive-methods'
+import * as acceptanceQueue from '../../../workspaces/removal/worktree-removal-acceptance-queue'
+import { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
+import { workspaceLifecycleKey } from '../lifecycle/workspace-lifecycle-commands'
+import { loadWorktreeRemovalRecords } from '../../../workspaces/removal/worktree-background-removal'
+import {
+  closeWorktreeRemovalRecords,
+  failedWorktreeRemovals,
+  pendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-table'
+
+installRealWorkerThreadChildProcesses()
+
+async function initReplacementFixture() {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-scoped-removal-')))
+  const repoPath = join(scratch, 'repo')
+  const path = join(scratch, 'checkout')
+  const git = async (args: string[]) => {
+    const result = await runProcess({ program: 'git', args, cwd: repoPath })
+    expect(result.code, result.stderr).toBe(0)
+  }
+  await mkdir(repoPath)
+  await git(['init', '-q', '-b', 'main'])
+  await git([
+    '-c',
+    'user.name=Orca',
+    '-c',
+    'user.email=test@example.invalid',
+    'commit',
+    '--allow-empty',
+    '-qm',
+    'seed'
+  ])
+  await git(['worktree', 'add', '-qb', 'feature', path])
+  const canonicalPath = (await listWorktreesStrict(repoPath))[1].path
+  const repo = { id: 'owner', path: repoPath, displayName: 'repo', badgeColor: '', addedAt: 1 }
+  return { scratch, repoPath, path, canonicalPath, repo, git }
+}
+
+it('refuses a replacement at the same path, branch and Git admin directory', async () => {
+  const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()
+  try {
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
+    )
+    const target = await runtime.resolveWorktreeRemovalTarget(`path:${canonicalPath}`)
+    const marker = join(path, '.git')
+    // Holding the old inode prevents the filesystem from reusing it for the replacement marker.
+    const original = await open(marker)
+    try {
+      const admin = await original.readFile('utf8')
+      expect(target.checkoutGuard?.gitdir).toBeDefined()
+      await git(['worktree', 'remove', '--force', path])
+      await git(['worktree', 'add', '-q', path, 'feature'])
+      expect(await readFile(marker, 'utf8')).toBe(admin)
+      await writeFile(join(path, 'keep.txt'), 'replacement')
+      await expect(
+        runtime.removeManagedWorktree(`id:${target.id}`, { force: true, resolvedTarget: target })
+      ).rejects.toThrow('A different checkout is now at')
+      expect(await readFile(join(path, 'keep.txt'), 'utf8')).toBe('replacement')
+    } finally {
+      await original.close()
+    }
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+it.each([
+  ['worktree.rm (path)', 'worktree.rm', false],
+  ['worktree.rm (pinned id)', 'worktree.rm', true],
+  ['worktree.archive', 'worktree.archive', false]
+] as const)(
+  'refuses an out-of-band replacement while unguarded %s waits in the lifecycle queue',
+  async (_label, method, pinnedId) => {
+    const { scratch, path, canonicalPath, repo, git } = await initReplacementFixture()
+    try {
+      const store = partialRuntimeStore({
+        getProjects: () => [],
+        getRepos: () => [repo],
+        getRepo: (id) => (id === repo.id ? repo : undefined)
+      })
+      const runtime = new OrcaRuntimeService(store)
+      const queue = new WorkspaceLifecycleQueue()
+      Object.defineProperty(runtime, 'workspaceLifecycle', { value: queue })
+      const rpc = new RpcDispatcher({
+        runtime,
+        methods: [...WORKTREE_METHODS, ...WORKTREE_ARCHIVE_METHODS]
+      })
+      const worktreeId = `${repo.id}::${canonicalPath}`
+      const marker = join(path, '.git')
+      const original = await open(marker)
+      const blockerStarted = Promise.withResolvers<void>()
+      const releaseBlocker = Promise.withResolvers<void>()
+      const blocker = queue.submit(workspaceLifecycleKey('local', worktreeId), {
+        kind: 'sleep',
+        run: async () => {
+          blockerStarted.resolve()
+          await releaseBlocker.promise
+        }
+      })
+      const resolved = Promise.withResolvers<void>()
+      const resolveOriginal = runtime.resolveWorktreeRemovalTarget.bind(runtime)
+      vi.spyOn(runtime, 'resolveWorktreeRemovalTarget').mockImplementationOnce(async (...args) => {
+        const target = await resolveOriginal(...args)
+        resolved.resolve()
+        return target
+      })
+      try {
+        await blockerStarted.promise
+        const pending = rpc.dispatch({
+          id: method,
+          authToken: 'test',
+          method,
+          params:
+            method === 'worktree.rm'
+              ? {
+                  worktree: pinnedId ? `id:${worktreeId}` : `path:${canonicalPath}`,
+                  ...(pinnedId ? { hostId: 'local' } : {}),
+                  force: true,
+                  waitForBackgroundRemoval: true
+                }
+              : { worktree: `path:${canonicalPath}` }
+        })
+        await resolved.promise
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        await git(['worktree', 'remove', '--force', path])
+        await git(['worktree', 'add', '-q', path, 'feature'])
+        await writeFile(join(path, 'keep.txt'), 'replacement')
+        releaseBlocker.resolve()
+        await blocker
+        const reply = await pending
+        expect(reply).toMatchObject({
+          ok: false,
+          error: { message: expect.stringContaining('A different checkout is now at') }
+        })
+        expect(await readFile(join(path, 'keep.txt'), 'utf8')).toBe('replacement')
+      } finally {
+        releaseBlocker.resolve()
+        await blocker
+        await original.close()
+      }
+    } finally {
+      await removeTree(scratch)
+    }
+  }
+)
+
+it('refuses a nested child replaced with the same branch and HEAD after approval', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
+  try {
+    const childPath = join(path, 'nested')
+    await git(['worktree', 'add', '-qb', 'nested-feature', childPath])
+    const listed = await listWorktreesStrict(repoPath)
+    const parentInfo = listed.find((item) => item.path === canonicalPath)!
+    const childInfo = listed.find((item) => item.path.endsWith('nested'))!
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({ getProjects: () => [], getRepos: () => [repo] })
+    )
+    const childMarker = join(childInfo.path, '.git')
+    const originalChild = await open(childMarker)
+    const lockEntered = Promise.withResolvers<void>()
+    const releaseLock = Promise.withResolvers<void>()
+    const holdAcceptance = acceptanceQueue.runSerializedWorktreeRemovalAcceptance(
+      repo.path,
+      async () => {
+        lockEntered.resolve()
+        await releaseLock.promise
+      }
+    )
+    try {
+      await lockEntered.promise
+      const childQueuedForAcceptance = Promise.withResolvers<void>()
+      const originalRunSerialized = acceptanceQueue.runSerializedWorktreeRemovalAcceptance
+      vi.spyOn(acceptanceQueue, 'runSerializedWorktreeRemovalAcceptance').mockImplementationOnce(
+        (repoPathArg, fn) => {
+          childQueuedForAcceptance.resolve()
+          return originalRunSerialized(repoPathArg, fn)
+        }
+      )
+      const childRemoved = runtime.removeManagedWorktreeWithNested(
+        `id:${repo.id}::${canonicalPath}`,
+        [
+          { path: parentInfo.path, head: parentInfo.head, branch: parentInfo.branch },
+          { path: childInfo.path, head: childInfo.head, branch: childInfo.branch }
+        ],
+        { force: true, hostId: 'local' }
+      )
+      // Wait for approval, child guard capture, and route listing to reach serialized acceptance before swapping the child.
+      await childQueuedForAcceptance.promise
+      await git(['worktree', 'remove', '--force', childInfo.path])
+      await git(['worktree', 'add', '-q', childInfo.path, 'nested-feature'])
+      await writeFile(join(childInfo.path, 'keep-child.txt'), 'replacement-child')
+      releaseLock.resolve()
+      await holdAcceptance
+      await expect(childRemoved).rejects.toThrow('A different checkout is now at')
+      expect(await readFile(join(childInfo.path, 'keep-child.txt'), 'utf8')).toBe(
+        'replacement-child'
+      )
+    } finally {
+      releaseLock.resolve()
+      await holdAcceptance
+      await originalChild.close()
+    }
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
+it('asks beforePtyStop last, right before the first PTY stop, and keeps the checkout when it refuses', async () => {
+  const { scratch, path, canonicalPath, repo, repoPath } = await initReplacementFixture()
+  const recordsDir = join(scratch, 'records')
+  await mkdir(recordsDir, { recursive: true })
+  await loadWorktreeRemovalRecords(recordsDir)
+  try {
+    const store = partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined),
+      removeWorktreeMeta: () => {},
+      setWorktreeMeta: (_target, meta) => mergeWorktreeMetaForWrite(undefined, meta)
+    })
+    const runtime = new OrcaRuntimeService(store)
+    // No PTY controller here to prove terminal liveness; this worktree has no terminals.
+    vi.spyOn(runtime, 'listTerminals').mockResolvedValue({
+      terminals: [],
+      totalCount: 0,
+      truncated: false
+    })
+    const order: string[] = []
+    let holding = false
+    let sessions = [{ id: `${repo.id}::${canonicalPath}@@pty`, cwd: canonicalPath, title: 'zsh' }]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree teardown only lists the provider's processes and shuts them down.
+    const provider = {
+      listProcesses: async () => {
+        // The hold inspects through the same listing, so label it apart from the teardown's.
+        order.push(holding ? 'hold-list' : 'teardown-list')
+        return sessions
+      },
+      shutdown: async () => {
+        order.push('stop')
+      }
+    } as unknown as IPtyProvider
+    vi.spyOn(runtime, 'getLocalProvider').mockReturnValue(provider)
+    const resumed = new Error('terminal resumed')
+    await expect(
+      runtime.removeManagedWorktree(`path:${canonicalPath}`, {
+        waitForBackgroundRemoval: true,
+        beforePtyStop: async () => {
+          order.push('refuse')
+          throw resumed
+        }
+      })
+    ).rejects.toBe(resumed)
+    expect(order).toEqual(['teardown-list', 'refuse'])
+    expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+    const branch = await runProcess({
+      program: 'git',
+      args: ['rev-parse', '--verify', 'refs/heads/feature'],
+      cwd: repoPath
+    })
+    expect(branch.code).toBe(0)
+
+    sessions = []
+    // Cleanup's real veto: the pending removal must not hide the worktree's row, or no workspace is ever idle.
+    let evidence: WorkspaceCleanupRemovalEvidence | null | undefined
+    await runtime.removeManagedWorktree(`path:${canonicalPath}`, {
+      waitForBackgroundRemoval: true,
+      beforePtyStop: async () => {
+        holding = true
+        evidence = await readWorkspaceCleanupRemovalEvidence(
+          runtime,
+          `${repo.id}::${canonicalPath}`
+        )
+        holding = false
+      }
+    })
+    expect(evidence).toMatchObject({
+      summary: { isActive: false, unverifiableTerminalCount: 0, agents: [] },
+      terminalBlocker: null
+    })
+    expect(order).toEqual(['teardown-list', 'refuse', 'teardown-list', 'hold-list'])
+    expect((await listWorktreesStrict(repoPath)).map((worktree) => worktree.path)).not.toContain(
+      canonicalPath
+    )
+  } finally {
+    pendingWorktreeRemovals.clear()
+    failedWorktreeRemovals.clear()
+    await closeWorktreeRemovalRecords()
+    await removeTree(scratch)
+  }
+})

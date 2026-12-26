@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { isInBotHome } from '../../../../../../bots/bot-home-membership'
+import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
+import { isInBotHome } from '../../../../../../bots/workspaces/bot-home-membership'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
@@ -30,10 +31,12 @@ export function startsInChatLineage(
   }
   // A retry or follow-up of a lineage worker stays in it, whoever sends it.
   const earlier = [params.retryOf, followUpOf].filter((id): id is string => Boolean(id))
-  if (earlier.some((id) => db.getDispatchContextById(id)?.chat_lineage === 1)) {
+  if (earlier.some((id) => db.dispatches.getDispatchContextById(id)?.chat_lineage === 1)) {
     return true
   }
-  return db.creatorStartsChatWorkers(resolveDispatchCreator(runtime, params.from, caller))
+  return db.dispatchDepth.creatorStartsChatWorkers(
+    resolveDispatchCreator(runtime, params.from, caller)
+  )
 }
 
 /** The start's mode: the host's settings, unless the caller's lineage starts its workers as chats. */
@@ -103,8 +106,10 @@ export async function noteTerminalFallbackOnItem(
 }
 
 // A failed start reports a terminal mode too, but started nothing to note.
-const TerminalFallbackReceipt = z.object({
-  dispatchId: z.string(),
-  state: z.enum(['ready', 'starting']),
-  mode: z.object({ mode: z.string(), detail: z.string() })
-})
+const TerminalFallbackReceipt = lazyZodSchema(() =>
+  z.object({
+    dispatchId: z.string(),
+    state: z.enum(['ready', 'starting']),
+    mode: z.object({ mode: z.string(), detail: z.string() })
+  })
+)

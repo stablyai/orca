@@ -1,7 +1,9 @@
+import { terminalViewMountTabIds } from '../workspace-mounting/terminal-provider-probe-holds'
 import { useAnyBrowserGuestNeedsPaint } from '../../browser-pane/host-guest/retention/browser-guest-paint-retention'
+import { NativeChatSurfaceHost } from '../../native-chat/pane/routing/NativeChatSurfaceHost'
 import { WorktreeSplitSurface } from './TerminalWorktreeSplitSurface'
 import { selectParkedEquivalentMountTabIds } from '../workspace-mounting/startup-terminal-tab-hold'
-import { hasPendingBackgroundMounts } from '../workspace-mounting/activation-deferred-tab-admission'
+import { hasPendingBackgroundMounts } from '@/store/terminals/mounting/activation-deferred-tab-admission'
 import type { TerminalController } from './use-terminal-controller'
 
 export function TerminalSplitWorkspaceSurfaces({
@@ -16,6 +18,7 @@ export function TerminalSplitWorkspaceSurfaces({
     activityTerminalPortals,
     anyMountedWorktreeHasLayout,
     backgroundMountTabIdsByWorktreeRef,
+    probeHoldsByWorktreeRef,
     effectiveActiveLayout,
     effectiveParkedTerminalWorktreeIds,
     forceParkedTerminalWorktreeIds,
@@ -32,6 +35,8 @@ export function TerminalSplitWorkspaceSurfaces({
   if (!anyMountedWorktreeHasLayout) {
     return null
   }
+  const activeChatWorktreeId =
+    activeView === 'terminal' && Boolean(effectiveActiveLayout) ? renderedActiveWorktreeId : null
   return (
     <div
       className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${
@@ -73,9 +78,11 @@ export function TerminalSplitWorkspaceSurfaces({
               shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
               isForceParked={forceParkedTerminalWorktreeIds.has(workspace.id)}
               activityTerminalPortals={activityTerminalPortals}
-              backgroundMountTabIds={
-                backgroundMountTabIdsByWorktreeRef.current.get(workspace.id) ?? null
-              }
+              backgroundMountTabIds={terminalViewMountTabIds(
+                probeHoldsByWorktreeRef.current,
+                backgroundMountTabIdsByWorktreeRef.current,
+                workspace.id
+              )}
               hasPendingBackgroundMounts={hasPendingBackgroundMounts(
                 backgroundMountTabIdsByWorktreeRef.current.get(workspace.id) ?? null
               )}
@@ -87,6 +94,10 @@ export function TerminalSplitWorkspaceSurfaces({
             />
           )
         })}
+      <NativeChatSurfaceHost
+        activeWorktreeId={activeChatWorktreeId}
+        isTerminalViewActive={activeView === 'terminal'}
+      />
     </div>
   )
 }

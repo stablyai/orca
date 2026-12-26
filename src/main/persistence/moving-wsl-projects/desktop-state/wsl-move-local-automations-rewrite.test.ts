@@ -6,7 +6,7 @@ import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutove
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import {
-  stopWslMoveHostAutomations,
+  applyWslMoveAutomationStatesHere,
   type WslMoveHostAutomationPorts
 } from '../cutover-recovery/wsl-move-undo-host-automations'
 import {
@@ -29,7 +29,7 @@ afterEach(() => {
 })
 
 const profile = () => ({
-  disableAutomations: vi.fn(() => 1),
+  parts: { automations: { disableAutomations: vi.fn(() => 1) } },
   flushPendingOrThrowAsync: async () => {}
 })
 
@@ -41,29 +41,6 @@ function seed(phase: WslMoveCutover['phase'], rewrittenStores: string[] = []): v
       rewrittenStores
     })
   )
-}
-
-/** Undo with both copies here off, as the move left them; returns their states after. */
-async function undoHere(hostStates: Record<string, boolean>) {
-  const here = new Map([
-    ['auto-1', false],
-    ['auto-2', false]
-  ])
-  const advanced: string[] = []
-  const ports: WslMoveHostAutomationPorts = {
-    read: async () => hostStates,
-    disable: async () => [],
-    restore: async () => {},
-    listHere: () => [...here].map(([id, enabled]) => ({ id, enabled })),
-    setHere: (id, enabled) => here.set(id, enabled),
-    advanceHere: (id) => advanced.push(id)
-  }
-  const stop = await stopWslMoveHostAutomations(userDataPath, 'move-1', [...here.keys()], ports)
-  if (stop.outcome !== 'stopped') {
-    throw new Error(`expected stopped, got ${stop.outcome}`)
-  }
-  stop.applyHere()
-  return { here: Object.fromEntries(here), advanced }
 }
 
 describe('the local copies of moved automations', () => {
@@ -78,28 +55,59 @@ describe('the local copies of moved automations', () => {
     const cutover = wslMoveCutoverFixture('move-1', 'destination-committed')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the store reads only the cutover.
     await store.run({ cutover } as unknown as WslMoveDesktopRewriteContext)
-    expect(local.disableAutomations).toHaveBeenCalledWith(new Set(['auto-1', 'auto-2']))
+    expect(local.parts.automations.disableAutomations).toHaveBeenCalledWith(
+      new Set(['auto-1', 'auto-2'])
+    )
   })
 
-  it('turn off at startup for a move that finished before this step existed', async () => {
+  it('turn off at startup for every earlier move, past one that fails', async () => {
     seed('client-rewritten')
+    seedWslMoveCutover(
+      userDataPath,
+      wslMoveCutoverFixture(
+        'move-2',
+        'client-rewritten',
+        { automationsToReenable: ['auto-3'] },
+        { repoIds: ['repo-2'] },
+        undefined,
+        'Debian'
+      )
+    )
     const local = profile()
-    await disableLocalAutomationsOfEarlierWslMoves(userDataPath, local)
-    expect(local.disableAutomations).toHaveBeenCalledWith(new Set(['auto-1', 'auto-2']))
+    local.parts.automations.disableAutomations.mockImplementationOnce(() => {
+      throw new Error('profile write failed')
+    })
+    await expect(disableLocalAutomationsOfEarlierWslMoves(userDataPath, local)).resolves.toBe(
+      undefined
+    )
+    expect(local.parts.automations.disableAutomations).toHaveBeenCalledTimes(2)
   })
 
-  it('come back on at undo when the host no longer has them, with a fresh next run', async () => {
-    seed('client-rewritten')
-    // The host read leaves out one deleted there; the user paused auto-2 on the host.
-    const { here, advanced } = await undoHere({ 'auto-2': false })
-    expect(here).toEqual({ 'auto-1': true, 'auto-2': false })
-    expect(advanced).toEqual(['auto-1'])
-  })
-
-  it('come back on at undo while the host never confirmed turning them on', async () => {
-    // Its ledger has the local step but not the host's enable.
-    seed('destination-committed', ['local-automations'])
-    const { here } = await undoHere({ 'auto-1': false, 'auto-2': false })
-    expect(here).toEqual({ 'auto-1': true, 'auto-2': true })
+  it('reverts local writes and rejects when flushing local automations fails', async () => {
+    const here = new Map([
+      ['auto-1', false],
+      ['auto-2', false]
+    ])
+    let flushes = 0
+    const ports: WslMoveHostAutomationPorts = {
+      listHere: () => [...here].map(([id, enabled]) => ({ id, enabled })),
+      setHere: (updates) => {
+        for (const { id, enabled } of updates) {
+          here.set(id, enabled)
+        }
+        return { applied: [...updates] }
+      },
+      advanceHere: () => {},
+      flushHere: async () => {
+        flushes += 1
+        if (flushes === 1) {
+          throw new Error('disk full')
+        }
+      }
+    }
+    await expect(applyWslMoveAutomationStatesHere(ports, { 'auto-1': true })).rejects.toThrow(
+      'disk full'
+    )
+    expect(Object.fromEntries(here)).toEqual({ 'auto-1': false, 'auto-2': false })
   })
 })

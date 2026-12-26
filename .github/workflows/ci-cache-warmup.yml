@@ -11,6 +11,13 @@ on:
       - '.github/workflows/ci-cache-warmup.yml'
       - '.github/workflows/ci-cache-warmup-platform-jobs.yml'
       - '.github/workflows/ci-cache-warmup-platforms.yml'
+      - '.github/actions/desktop-rust-cache/**'
+      - 'native/rust-toolchain.toml'
+      - 'native/orca-sidecar/**'
+      - 'config/scripts/native-build/build-orca-sidecar.mjs'
+      - 'config/scripts/native-build/rust-binary-build.mjs'
+      - 'native/orca-terminal-host/**'
+      - 'config/scripts/native-build/build-orca-terminal-host.mjs'
       - '.github/actions/install-node-dependencies/**'
       - '.github/actions/restore-pnpm-verification/**'
       - '.github/actions/prepare-native-runtime/**'
@@ -31,7 +38,6 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
-      - '.npmrc'
       - 'config/pnpmfile.cjs'
       - 'config/scripts/native-build/node-addons/ensure-native-runtime.mjs'
       - 'config/scripts/native-build/windows/initialize-windows-native-toolchain.mjs'
@@ -43,17 +49,18 @@ on:
       - 'config/scripts/native-build/windows/windows-process-tree-creation-time.cjs'
       - 'config/scripts/electron-installation/platform-layout/install-electron-package-binary.mjs'
       - 'config/scripts/electron-installation/platform-layout/electron-platform-path.mjs'
-      - 'config/scripts/zip-extractor-command.mjs'
       - 'src/shared/archives/zip-extractor-command.ts'
       - 'config/scripts/electron-installation/shared-dist-cache/shared-electron-dist-cache.mjs'
       - 'config/scripts/artifact-storage/reflink-copy/space-sharing-copy.mjs'
       - 'config/patches/**'
       - 'native/windows-notifications/**'
+      - 'native/windows-power/**'
       - 'native/windows-registry/**'
       - 'native/windows-security/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
+      - '.github/actions/desktop-rust-cache/**'
       - '.github/workflows/ci-cache-warmup.yml'
       - '.github/actions/prepare-headless-compiler/**'
       - 'config/scripts/runtime-verification/headless-detector/headless-detector-compiler-cache.mjs'
@@ -70,14 +77,9 @@ jobs:
   warm:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     concurrency:
-      group: ci-cache-warmup-linux-x64-${{ matrix.runner }}-${{ github.event.pull_request.number || github.ref }}
+      group: ci-cache-warmup-linux-x64-ubuntu-24.04-${{ github.event.pull_request.number || github.ref }}
       cancel-in-progress: ${{ github.event_name != 'schedule' }}
-    # Blacksmith and GitHub-hosted jobs restore from separate cache stores; warm both.
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [blacksmith-4vcpu-ubuntu-2404, ubuntu-24.04]
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -93,7 +95,7 @@ jobs:
           node-version: '24'
           cache-electron-package: 'true'
           # No hosted job restores the root store, so keep it out of GitHub's cache quota.
-          cache-pnpm-store: ${{ startsWith(matrix.runner, 'blacksmith-') }}
+          cache-pnpm-store: 'false'
           cache-pnpm-store-lookup-only: 'true'
 
       - uses: ./.github/actions/prepare-headless-compiler
@@ -106,6 +108,12 @@ jobs:
       - uses: ./.github/actions/prepare-wayland-clipboard
         with:
           save-cache: 'true'
+
+      # Keep existing post-job cache saves eligible if the optional helper build fails on main.
+      - uses: ./.github/actions/desktop-rust-cache
+        continue-on-error: ${{ github.event_name != 'pull_request' }}
+        with:
+          warm: 'true'
 
   warm-platforms:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

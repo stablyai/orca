@@ -16,23 +16,29 @@ import {
 } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
 import { focusedBrowserPageId } from '@/app-shell/chrome/resolve-zoom-target'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
+import {
+  followDictationDraft,
+  getDictationComposerTarget,
+  insertIntoDictationComposer,
+  registerDictationComposerTarget,
+  type DictationComposerTarget
+} from '@/store/slices/dictation/dictation-composer-registry'
 
-/** Each returns whether the text landed. */
-type ComposerInsert = (text: string) => boolean
+export { registerDictationComposerTarget }
+
 type TerminalInput = {
   insert: (text: string, paneId: number) => Promise<boolean>
   /** Enter as if typed, once the pane has taken the dictated text and if the send still stands. */
-  pressEnter: (paneId: number, stillQueued: () => boolean) => Promise<void>
+  pressEnter: (paneId: number, stillQueued: () => boolean, pasteBytes: number) => Promise<void>
 }
 
 export type DictationInsertionTarget =
-  | { kind: 'composer'; insert: ComposerInsert; root: HTMLElement }
+  | DictationComposerTarget
   | { kind: 'terminal'; tabId: string; paneId: number; pane: HTMLElement }
   | { kind: 'browser'; browserPageId: string }
   | { kind: 'text'; element: HTMLInputElement | HTMLTextAreaElement }
   | { kind: 'contentEditable'; element: HTMLElement }
 
-const composerTargets = new WeakMap<HTMLElement, ComposerInsert>()
 const terminalTargets = new Map<string, TerminalInput>()
 
 type DictationInputOwner = {
@@ -72,19 +78,6 @@ function focusOwnedInput(): void {
   }
 }
 
-/** A late transcript lands in the composer's draft even after focus left its editor; the composer spaces it. */
-export function registerDictationComposerTarget(
-  root: HTMLElement,
-  insert: ComposerInsert
-): () => void {
-  composerTargets.set(root, insert)
-  return () => {
-    if (composerTargets.get(root) === insert) {
-      composerTargets.delete(root)
-    }
-  }
-}
-
 /** A late transcript lands in the pane it started in, even after its tab was switched away. */
 export function registerDictationTerminalTarget(tabId: string, input: TerminalInput): () => void {
   terminalTargets.set(tabId, input)
@@ -97,18 +90,34 @@ export function registerDictationTerminalTarget(tabId: string, input: TerminalIn
 
 export async function pressDictationTerminalEnter(
   target: Extract<DictationInsertionTarget, { kind: 'terminal' }>,
-  stillQueued: () => boolean
+  stillQueued: () => boolean,
+  pasteBytes: number
 ): Promise<void> {
-  await terminalTargets.get(target.tabId)?.pressEnter(target.paneId, stillQueued)
+  await terminalTargets.get(target.tabId)?.pressEnter(target.paneId, stillQueued, pasteBytes)
 }
 
 export function captureInsertionTarget(): DictationInsertionTarget | null {
-  const focused = readFocusedInsertionTarget()
-  if (focused) {
-    return focused
+  let target = readFocusedInsertionTarget()
+  if (!target) {
+    focusOwnedInput()
+    target = readFocusedInsertionTarget()
   }
-  focusOwnedInput()
-  return readFocusedInsertionTarget()
+  if (target?.kind === 'composer') {
+    followDictationDraft(target)
+  }
+  return target
+}
+
+export function focusedDictationComposer() {
+  for (let root = document.activeElement; root; root = root.parentElement) {
+    if (root instanceof HTMLElement) {
+      const target = getDictationComposerTarget(root)
+      if (target) {
+        return { kind: 'composer' as const, ...target, root }
+      }
+    }
+  }
+  return null
 }
 
 function readFocusedInsertionTarget(): DictationInsertionTarget | null {
@@ -118,11 +127,9 @@ function readFocusedInsertionTarget(): DictationInsertionTarget | null {
     return null
   }
 
-  for (let root: Element | null = activeElement; root; root = root.parentElement) {
-    const insert = root instanceof HTMLElement ? composerTargets.get(root) : undefined
-    if (insert && root instanceof HTMLElement) {
-      return { kind: 'composer', insert, root }
-    }
+  const composer = focusedDictationComposer()
+  if (composer) {
+    return composer
   }
 
   if (activeElement.classList.contains('xterm-helper-textarea')) {
@@ -203,7 +210,7 @@ export async function insertText(
   previousText = ''
 ): Promise<boolean> {
   if (target.kind === 'composer') {
-    return target.insert(text)
+    return insertIntoDictationComposer(target, text)
   }
   if (target.kind === 'terminal') {
     const input = terminalTargets.get(target.tabId)

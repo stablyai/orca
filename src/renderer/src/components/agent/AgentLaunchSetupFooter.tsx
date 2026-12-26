@@ -1,149 +1,169 @@
-import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
-import { useImperativeHandle, useRef, type Ref } from 'react'
-import { CornerDownLeft, MessageSquare, SquareTerminal } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { useTranslate } from '@/i18n/use-translate'
-import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
-import { AgentLaunchPromptComposer } from './AgentLaunchPromptComposer'
-import {
-  agentPickerButtonOrder,
-  type AgentPickerEntry,
-  type AgentPickerSurface
+import { createPortal } from 'react-dom'
+import type { ReactNode } from 'react'
+import { NativeChatSessionOptionRows } from '../native-chat/session/options/controls/NativeChatSessionOptionRows'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionValue
+} from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
+import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
+import type {
+  AgentPickerDraft,
+  AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { formatKeybinding } from '../../../../shared/keybindings/formatting'
 
-export type AgentLaunchSetupFooterHandle = { launch: (surface: AgentPickerSurface) => void }
+/** The draft edit a session option's new value makes; none for a text action's Arguments. */
+export function optionEdit(
+  entry: AgentPickerEntry,
+  option: SessionOptionDescriptor,
+  value: SessionOptionValue,
+  currentModel: string | undefined
+): AgentPickerEdit | null {
+  if (entry.textGeneration && value === 'arguments') {
+    return null
+  }
+  return option.id === 'fastMode' || option.id === 'serviceTier'
+    ? { kind: 'speed', key: option.id, value: String(value), model: currentModel }
+    : { kind: 'choice', patch: { options: { [option.id]: String(value) } } }
+}
 
-/** Chat and Terminal split the row. The filled button is the one Enter commits. */
-export function AgentLaunchSurfaceButtons({
+/** The picker's footer tray (effort, permission, open-as) with no horizontal borders. */
+export function AgentLaunchSetupSelectFooter({
   entry,
-  surfaces = agentPickerButtonOrder(entry),
-  verb,
+  draft,
+  optionRows,
+  currentModel,
+  installed,
+  searching,
   disabled,
-  unavailable,
-  primary,
-  onSelect
+  optionWriteInFlight,
+  density = 'model',
+  effortSlot,
+  onEdit,
+  children
 }: {
   entry: AgentPickerEntry
-  surfaces?: readonly AgentPickerSurface[]
-  verb: 'launch' | 'open'
+  draft: AgentPickerDraft
+  optionRows: readonly SessionOptionDescriptor[]
+  currentModel: string | undefined
+  installed: boolean
+  searching: boolean
   disabled?: boolean
-  /** Why a surface can't be chosen now; its button is disabled. */
-  unavailable?: Partial<Record<AgentPickerSurface, string>>
-  primary: AgentPickerSurface
-  onSelect: (surface: AgentPickerSurface) => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const platform = getShortcutPlatform()
-  const surfaceIcon = (surface: AgentPickerSurface) =>
-    surface === 'chat' ? <MessageSquare /> : <SquareTerminal />
-  const surfaceLabel = (surface: AgentPickerSurface) =>
-    verb === 'open'
-      ? surface === 'chat'
-        ? t('agentPicker.openAsChat', 'Open as chat')
-        : t('agentPicker.openAsTerminal', 'Open as terminal')
-      : surface === 'chat'
-        ? t('agentPicker.launchChat', 'Launch chat')
-        : t('agentPicker.launchTerminal', 'Launch terminal')
-  return (
-    <div className="grid w-full max-w-full auto-cols-fr grid-flow-col gap-2">
-      {surfaces.map((next) => {
-        const isPrimary = next === primary
-        const label = surfaceLabel(next)
-        const reason = unavailable?.[next]
-        return (
-          <Button
-            key={next}
-            type="button"
-            size="sm"
-            className="min-w-0 w-full"
-            aria-label={label}
-            aria-keyshortcuts={
-              isPrimary ? 'Enter' : platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter'
-            }
-            disabled={disabled || reason !== undefined}
-            aria-description={reason}
-            variant={isPrimary ? 'default' : 'outline'}
-            onClick={() => onSelect(next)}
-          >
-            {surfaceIcon(next)}
-            <span className="mr-auto truncate">{label}</span>
-            <span aria-hidden="true">
-              <ShortcutKeyCombo
-                keys={formatKeybinding(isPrimary ? 'Enter' : 'Mod+Enter', platform)}
-                renderKey={(key) => (key === 'Enter' ? <CornerDownLeft className="size-3" /> : key)}
-                className="gap-0.5 opacity-60"
-                keyCapClassName="min-w-0 border-0 bg-transparent p-0 text-2xs text-current shadow-none"
-                separatorClassName="text-2xs text-current"
-              />
-            </span>
-          </Button>
+  optionWriteInFlight?: boolean
+  density?: 'model' | 'switcher'
+  /** The column beside the models; effort and speed go there, so the tray holds only the rest. */
+  effortSlot?: HTMLElement | null
+  onEdit: (edit: AgentPickerEdit) => void
+  children?: ReactNode
+}): React.JSX.Element | null {
+  if (density === 'switcher') {
+    return (
+      <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
+        <AgentLaunchSetupOptionBar
+          {...{ entry, currentModel, optionWriteInFlight, onEdit }}
+          optionRows={installed ? optionRows : []}
+          alwaysShow
+        />
+      </div>
+    )
+  }
+  const showOptions = installed && !searching
+  const optionsDocked = Boolean(effortSlot)
+  const column =
+    effortSlot && installed
+      ? createPortal(
+          <AgentLaunchEffortColumn
+            options={optionRows}
+            onSet={(option, value) => {
+              const edit = optionEdit(entry, option, value, currentModel)
+              if (edit) {
+                onEdit(edit)
+              }
+            }}
+          />,
+          effortSlot
         )
-      })}
+      : null
+  const hasFooter =
+    showOptions &&
+    ((!optionsDocked && optionRows.length > 0) ||
+      Boolean(entry.keptSetup?.permissions) ||
+      Boolean(children))
+  if (!hasFooter) {
+    return column
+  }
+  return (
+    <div
+      className={
+        optionsDocked
+          ? 'flex shrink-0 flex-col gap-2 border-t border-border px-2 py-2'
+          : 'flex shrink-0 flex-col gap-2 bg-muted/45 px-2.5 py-2'
+      }
+    >
+      {showOptions ? (
+        <>
+          {optionsDocked ? null : (
+            <AgentLaunchSetupOptionBar
+              entry={entry}
+              optionRows={optionRows}
+              currentModel={currentModel}
+              onEdit={onEdit}
+            />
+          )}
+          <AgentLaunchSetupPermission {...{ entry, draft, disabled }} onEdit={onEdit} />
+        </>
+      ) : null}
+      {showOptions ? children : null}
+      {column}
     </div>
   )
 }
 
-/** The optional first prompt and the Launch buttons, which send whatever it holds. */
-export function AgentLaunchSetupFooter({
+const NO_HELD_OPTIONS: ReadonlySet<string> = new Set()
+
+/** Inline effort and speed toggles for the active agent inside the setup panel. */
+function AgentLaunchSetupOptionBar({
   entry,
-  ref,
-  disabled,
-  terminalBlocked,
-  onLaunch
+  optionRows,
+  currentModel,
+  alwaysShow,
+  optionWriteInFlight,
+  onEdit
 }: {
   entry: AgentPickerEntry
-  ref?: Ref<AgentLaunchSetupFooterHandle>
-  disabled?: boolean
-  terminalBlocked?: boolean
-  onLaunch: (surface: AgentPickerSurface, prompt?: string) => boolean | void | Promise<boolean>
-}): React.JSX.Element {
-  const t = useTranslate()
-  const composer = useRef<NativeChatComposerHandle>(null)
-  // Enter launches the default way; a Launch button names its own before it submits the prompt.
-  const surface = useRef(entry.defaultSurface)
-  const launch = (next: AgentPickerSurface): void => {
-    if (disabled || (next === 'terminal' && terminalBlocked)) {
-      return
-    }
-    // The composer resolves pastes and pending files, then hands the text to onLaunch.
-    surface.current = next
-    composer.current?.submit?.()
+  optionRows: readonly SessionOptionDescriptor[]
+  currentModel: string | undefined
+  alwaysShow?: boolean
+  optionWriteInFlight?: boolean
+  onEdit: (edit: AgentPickerEdit) => void
+}): React.JSX.Element | null {
+  if (!optionRows.length && !alwaysShow) {
+    return null
   }
-  useImperativeHandle(ref, () => ({ launch }))
   return (
-    <>
-      <div
-        className="border-t border-border px-2 pt-2 pb-2"
-        onKeyDownCapture={(event) => {
-          if (event.key === 'Enter') {
-            surface.current = entry.defaultSurface
+    <div className="flex min-w-0 items-center">
+      <div className="min-w-0 flex-1">
+        <NativeChatSessionOptionRows
+          options={optionRows}
+          shownReason={null}
+          pendingIds={
+            optionWriteInFlight ? new Set(optionRows.map((row) => row.id)) : NO_HELD_OPTIONS
           }
-        }}
-      >
-        <AgentLaunchPromptComposer
-          entry={entry}
-          composerRef={composer}
-          disabled={disabled}
-          onLaunch={(prompt) =>
-            surface.current === 'terminal' && terminalBlocked
-              ? false
-              : onLaunch(surface.current, prompt)
-          }
+          divided={false}
+          layout="inline"
+          onSet={(option, value) => {
+            if (optionWriteInFlight) {
+              return
+            }
+            const edit = optionEdit(entry, option, value, currentModel)
+            if (edit) {
+              onEdit(edit)
+            }
+          }}
+          onAction={() => {}}
         />
       </div>
-      <div className="flex items-center px-2 pb-2">
-        <AgentLaunchSurfaceButtons
-          entry={entry}
-          disabled={disabled}
-          verb="launch"
-          primary={entry.defaultSurface}
-          unavailable={terminalBlocked ? { terminal: terminalPendingLabel(t) } : undefined}
-          onSelect={launch}
-        />
-      </div>
-    </>
+    </div>
   )
 }

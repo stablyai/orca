@@ -1,9 +1,9 @@
-import { settleStructuredAgentSessionSendsFromJournal } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
+import { settleStructuredAgentSessionSendsFromJournal } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import { settleStructuredLaunchCreateOptions } from './structured-agent-session-launch-options'
-import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { useAppStore } from '@/store/index'
-import { publishStructuredAgentSessionSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
-import { agentSessionWriteFailureText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
+import { publishStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { removeStructuredLaunchSlot } from './structured-agent-session-launch-slot'
 import {
@@ -23,6 +23,7 @@ import {
   notifyStructuredLaunchListeners,
   type StructuredLaunchState
 } from './structured-agent-session-launch-state-store'
+import { abandonStructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-abandon'
 import { recordUnlistedCreatedChat } from './pane/structured-agent-session-unlisted-created-chats'
 import { forgetStructuredSessionSelection } from '../options/structured-agent-session-selection-controller'
 
@@ -78,6 +79,7 @@ function settleStructuredLaunchRefusal(state: StructuredLaunchState): void {
     state.intent.worktreeId,
     state.intent.sessionId
   )
+  abandonStructuredAgentSessionLaunchIntent(state.intent)
   state.visibilityUnknown = false
   delete state.operationEnded
   settleStructuredLaunchCallers(state.callers, 'failed')
@@ -161,6 +163,7 @@ export function trackLaunchSettlement(
       if (error instanceof StructuredAgentSessionCreateRefusalError) {
         settleStructuredLaunchRefusal(state)
       } else if (!state.visibilityUnknown) {
+        abandonStructuredAgentSessionLaunchIntent(state.intent)
         settleStructuredLaunchCallers(state.callers, 'failed')
         cleanupUnmaterializedLaunch(state)
         notifyStructuredLaunchListeners(state.intent.sessionId)

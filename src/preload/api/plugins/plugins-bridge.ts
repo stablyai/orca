@@ -11,13 +11,14 @@ import {
   PLUGIN_STATUS_BAR_CHANGED_CHANNEL,
   type PluginStatusBarOverrides
 } from '../../../shared/plugins/contributions/plugin-status-bar-state'
+import { PLUGIN_USAGE_PROVIDERS_CHANGED_CHANNEL } from '../../../shared/plugins/contributions/plugin-usage-provider-channel'
+import type { PluginUsageReading } from '../../../shared/plugins/contributions/plugin-usage-provider-contribution'
 import {
-  PLUGIN_USAGE_PROVIDERS_CHANGED_CHANNEL,
-  type PluginUsageReading
-} from '../../../shared/plugins/contributions/plugin-usage-provider-contribution'
-import {
+  PLUGIN_OPEN_HTTP_LINK_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
+  type PluginLinkClick,
+  type PluginOpenHttpLinkRequest,
   type PluginViewRequest
 } from '../../../shared/plugins/view/plugin-view-protocol'
 import type {
@@ -64,6 +65,7 @@ export const pluginsApi = {
     sessionToken: string
     action: string
     params?: unknown
+    click?: PluginLinkClick
   }): Promise<PluginHostCallOutcome> => ipcRenderer.invoke('plugins:panelAction', args),
   panelState: (args) => ipcRenderer.invoke('plugins:panelState', args),
   subscribePanelPush: subscribePluginPanelPush,
@@ -110,6 +112,16 @@ export const pluginsApi = {
     }
   },
   answerViewRequest: (reply) => ipcRenderer.send(PLUGIN_VIEW_REPLY_CHANNEL, reply),
+  onOpenHttpLink: (callback): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      request: PluginOpenHttpLinkRequest
+    ): void => callback(request)
+    ipcRenderer.on(PLUGIN_OPEN_HTTP_LINK_CHANNEL, listener)
+    return () => {
+      ipcRenderer.removeListener(PLUGIN_OPEN_HTTP_LINK_CHANNEL, listener)
+    }
+  },
   getAutoUpdateState: () => ipcRenderer.invoke('plugins:getAutoUpdateState'),
   takeRequiredPluginFailures: () => ipcRenderer.invoke('plugins:takeRequiredPluginFailures'),
   takeUpdateReviewNotices: () => ipcRenderer.invoke('plugins:takeUpdateReviewNotices'),

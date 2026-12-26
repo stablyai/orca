@@ -3,9 +3,8 @@ import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 
-export const PLUGIN_USAGE_PROVIDERS_SINCE = '1.4.278'
+export const PLUGIN_USAGE_PROVIDERS_SINCE = '1.4.324'
 export const PLUGIN_USAGE_PROVIDER_LIMIT = 8
-export const PLUGIN_USAGE_PROVIDERS_CHANGED_CHANNEL = 'plugins:usageProvidersChanged'
 
 export const pluginUsageProviderContributionSchema = z
   .strictObject({
@@ -34,6 +33,14 @@ const usageLabel = safePluginDisplayText(z.string().max(64)).trim().min(1)
 const pluginUsageWindowSchema = z.strictObject({
   label: usageLabel,
   usedPercent: z.number().min(0).max(100),
+  estimated: z.boolean().optional(),
+  amount: z
+    .strictObject({
+      used: z.number().nonnegative(),
+      total: z.number().positive(),
+      unit: safePluginDisplayText(z.string().max(24)).trim().min(1)
+    })
+    .optional(),
   resetsAt: z.number().int().min(0).max(8_640_000_000_000_000).optional()
 })
 

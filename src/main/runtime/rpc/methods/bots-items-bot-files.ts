@@ -1,29 +1,31 @@
 // A bot's `--file` on an item comment: files on this host's disk (its CLI runs here), copied into the
-// item chat's attachment store and claimed for that chat through the owner's own admission.
+// attachment store and claimed for the chat that receives the item's mail (its own, or Home Chat).
 import {
   admitBotItemCommentAttachments,
   type BotItemCommentAttached
-} from '../../../bots/bot-item-comment-attachments'
+} from '../../../bots/items/bot-item-comment-attachments'
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
 import { sanitizeAgentSessionAttachmentName } from '../../../../shared/agent-session/agent-session-attachments'
-import { BOT_ITEM_LIMITS } from '../../../../shared/bots/bot-items'
+import { BOT_ITEM_LIMITS } from '../../../../shared/bots/items/bot-items'
 import { isAgentInlineImagePath } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
-import { BotItemError } from '../../../bots/bot-item-error'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { botMailSession } from '../../../bots/chats/bot-mail-chat'
 import {
   getAgentSessionAttachmentClaimer,
   getAgentSessionAttachmentStore
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { RpcContext } from '../core'
-import { botChatTakingMail } from './bots-chats'
 
 export async function admitBotItemFiles(
   context: RpcContext,
   item: BotItemRecord,
   text: string,
-  files: readonly string[] | undefined
+  files: readonly string[] | undefined,
+  /** Pre-validated recipient chat (e.g. a `--for` maker comment, which never falls back to Home). */
+  targetChat?: { sessionId: string; title: string | null }
 ): Promise<BotItemCommentAttached> {
   if (!files?.length) {
     return { text, images: [] }
@@ -39,7 +41,9 @@ export async function admitBotItemFiles(
         store: getAgentSessionAttachmentStore(),
         local: true,
         claim: getAgentSessionAttachmentClaimer(),
-        chat: async () => (bot ? botChatTakingMail(runtime, bot, item.chatId) : null)
+        chat: async () =>
+          targetChat ??
+          (bot ? { sessionId: await botMailSession(runtime, bot, item.chatId), title: null } : null)
       },
       text,
       [],

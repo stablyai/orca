@@ -2,17 +2,24 @@
 // that bot. Look around and Tidy-up runs resolve to their bot too, so they may read but never write.
 import type { Bot } from '../../../../shared/bot-types'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
-import { isBotBackgroundRun } from '../../../bots/bot-background-run-records'
-import { botOfCaller } from '../../../bots/bot-of-caller'
-import { botOfSession } from '../../../bots/bot-session-tabs'
-import { BotItemError } from '../../../bots/bot-item-error'
-import type { BotItemBotActor } from '../../../bots/bot-items-input'
-import type { BotItemSource } from '../../../bots/bot-items-schema'
+import { isBotBackgroundRun } from '../../../bots/automations/bot-background-run-records'
+import { botOfCaller } from '../../../bots/access/bot-of-caller'
+import { botOfSession } from '../../../bots/chats/bot-session-tabs'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import type { BotItemBotActor } from '../../../bots/items/bot-items-input'
+import type { BotItemSource } from '../../../bots/items/bot-items-schema'
 import { createCanonicalOrcaSessionResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../core'
-import { isBotOwnChat } from '../../../bots/bot-own-chat'
+import { isBotOwnChat } from '../../../bots/chats/bot-own-chat'
+import {
+  botItemAccessOfCaller,
+  botItemPeopleOfChat,
+  type BotItemAccess
+} from '../../../bots/items/bot-item-access'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 
 export type BotItemWriter = {
   bot: Bot
@@ -20,12 +27,39 @@ export type BotItemWriter = {
   /** The calling session itself (a /clear moves it on; the chat id is its lineage's root). */
   sessionId: string
   source: BotItemSource
+  /** Whom an item this chat adds acts for: its teammates' accounts, or null for the owner. */
+  actsForAccounts: readonly string[] | null
 }
 
 type CallerRuntime = Pick<
   OrcaRuntimeService,
-  'bots' | 'lookAround' | 'botItems' | 'getOrchestrationDb'
+  | 'bots'
+  | 'lookAround'
+  | 'botItems'
+  | 'getOrchestrationDb'
+  | 'getExistingOrchestrationDb'
+  | 'listAutomationRuns'
+  | 'showAutomation'
 >
+
+/** The items a call may reach, by the caller the host verified (a chat's or worker's session, a
+ *  paired Orca), else the terminal its call names; never a claimed session id. */
+export function itemsAccess(
+  context: Pick<RpcContext, 'runtime' | 'orchestrationCaller'> &
+    Partial<Pick<RpcContext, 'callerScope' | 'orchestrationCompatibilityEvidence'>>
+): BotItemAccess {
+  const session = sessionCallerOf(context.orchestrationCaller)
+  const terminal = context.orchestrationCompatibilityEvidence
+  return botItemAccessOfCaller(context.runtime, {
+    share: botShareScopeOf(context),
+    peer: context.orchestrationCaller?.kind === 'peer',
+    identity: session
+      ? { handle: session.address, paneKey: session.paneKey, sessionId: session.sessionId }
+      : terminal?.terminalHandle || terminal?.paneKey
+        ? { handle: terminal.terminalHandle ?? '', paneKey: terminal.paneKey ?? null }
+        : null
+  })
+}
 
 const ONLY_BOT_CHATS =
   "Only a bot writes items, from one of its own chats. Run this from the bot's chat; your owner changes items in Orca."
@@ -93,6 +127,7 @@ export function itemsWriter(
     bot,
     actor: { kind: 'bot', botId: bot.id, chatId },
     sessionId,
+    actsForAccounts: botItemPeopleOfChat(runtime, chatId),
     // Read only by writes that make an item or ask on one: it lists the bot's thread chats and runs.
     get source() {
       return runtime.botItems.chatSource(bot, chatId, root, record?.conversationName ?? null)

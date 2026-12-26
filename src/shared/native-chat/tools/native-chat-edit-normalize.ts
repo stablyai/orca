@@ -16,8 +16,21 @@ import type { NativeChatEditPatch } from '../native-chat-types'
 
 // NotebookEdit has only new cell text; diff cards would falsely mark unchanged cells added. Keep the generic view.
 const CLAUDE_EDIT_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])
-/** Command tools can quote patches without applying them. */
-const COMMAND_PATCH_TOOLS = new Set(['exec', 'shell', 'local_shell'])
+/** Codex rollouts drop the success flag of these command results, so only apply_patch's own
+ * success line in their output proves the patch landed. */
+export const LANDED_PATCH_OUTPUT_TOOLS: ReadonlySet<string> = new Set([
+  'exec_command',
+  'shell_command'
+])
+/** Every landed apply_patch, intercepted by Codex or run as the real binary, prints this line on
+ * stdout (after Codex's `Output:` header where present); a command that only prints a patch never does. */
+export const APPLY_PATCH_SUCCESS_LINE = 'Success. Updated the following files:'
+const APPLY_PATCH_SUCCESS = new RegExp(
+  `(?:^|\\nOutput:\\n)${APPLY_PATCH_SUCCESS_LINE.replaceAll('.', '\\.')}(?:\\n|$)`
+)
+/** Command tools can quote patches without applying them; LANDED_PATCH_OUTPUT_TOOLS also need
+ * APPLY_PATCH_SUCCESS in their output. */
+const COMMAND_PATCH_TOOLS = new Set(['exec', 'shell', 'local_shell', ...LANDED_PATCH_OUTPUT_TOOLS])
 /** Dedicated patch tools apply their envelope; general command tools must explicitly apply it. */
 const PATCH_ENVELOPE_TOOLS = new Set(['apply_patch', ...COMMAND_PATCH_TOOLS])
 /** Diff carries patch text only in its result; its journal call contains just a path. */
@@ -44,6 +57,10 @@ function linesFromEditPatch(patch: NativeChatEditPatch): NativeChatEditLine[] {
     let oldNo = hunk.oldStart
     let newNo = hunk.newStart
     for (const raw of hunk.lines) {
+      // `\ No newline at end of file` annotates the previous row; it is not a file line.
+      if (raw.startsWith('\\')) {
+        continue
+      }
       if (raw.startsWith('+')) {
         lines.push({ kind: 'add', text: raw.slice(1), oldLineNumber: null, newLineNumber: newNo })
         newNo += 1
@@ -161,7 +178,8 @@ function codexChangeFiles(changes: unknown[]): NativeChatEditFile[] {
     const change = record(entry)
     const path = text(change?.path)
     const diff = text(change?.diff)
-    if (!change || !path || !diff) {
+    // An empty add or delete is still a change (an empty file); only a missing diff is not.
+    if (!change || !path || diff === null) {
       return []
     }
     const kind = record(change.kind)
@@ -181,7 +199,7 @@ function codexChangeFiles(changes: unknown[]): NativeChatEditFile[] {
         })
       ]
     }
-    const parsed = editLinesFromUnifiedPatch(splitMoveMarker(diff).body)
+    const parsed = diff ? editLinesFromUnifiedPatch(splitMoveMarker(diff).body) : null
     if (!parsed) {
       return []
     }
@@ -196,6 +214,14 @@ function codexChangeFiles(changes: unknown[]): NativeChatEditFile[] {
       })
     ]
   })
+}
+
+export function isLandedPatchToolOutput(toolName: string, output: string): boolean {
+  return LANDED_PATCH_OUTPUT_TOOLS.has(toolName) && APPLY_PATCH_SUCCESS.test(output)
+}
+
+function patchLanded(toolName: string, output: string | undefined): boolean {
+  return !LANDED_PATCH_OUTPUT_TOOLS.has(toolName) || APPLY_PATCH_SUCCESS.test(output ?? '')
 }
 
 export function editFilesFromToolPair(pair: {
@@ -216,15 +242,15 @@ export function editFilesFromToolPair(pair: {
   const input = record(pair.input)
   const patch = pair.result?.editPatch
   if (patch && patch.hunks.length > 0) {
-    return [
-      finalizeEditFile({
-        path: patch.filePath ?? text(input?.file_path) ?? 'file',
-        oldPath: null,
-        changeKind: 'edited',
-        lines: linesFromEditPatch(patch),
-        lineNumbersKnown: true
-      })
-    ]
+    const file = finalizeEditFile({
+      path: patch.filePath ?? text(input?.file_path) ?? 'file',
+      oldPath: null,
+      changeKind: 'edited',
+      lines: linesFromEditPatch(patch),
+      lineNumbersKnown: true,
+      truncated: patch.cut !== undefined
+    })
+    return [{ ...file, ...patch.cut }]
   }
 
   // Search envelopes only in eligible patch tools; Write payloads can quote unrelated patches and would hide the file actually written.
@@ -232,7 +258,10 @@ export function editFilesFromToolPair(pair: {
     const envelope = unwrapBeginPatch(pair.input, {
       requireApplyCommand: COMMAND_PATCH_TOOLS.has(pair.name)
     })
-    const files = envelope ? editFilesFromBeginPatch(envelope) : []
+    const files =
+      envelope && patchLanded(pair.name, pair.result?.output)
+        ? editFilesFromBeginPatch(envelope)
+        : []
     if (files.length > 0) {
       return files
     }
@@ -246,7 +275,20 @@ export function editFilesFromToolPair(pair: {
   }
 
   if (input && CLAUDE_EDIT_TOOLS.has(pair.name)) {
-    return claudeEditFiles(pair.name, input, pair.result?.output)
+    const files = claudeEditFiles(pair.name, input, pair.result?.output)
+    const cut = patch?.cut
+    if (!cut || !files) {
+      return files
+    }
+    // The call's text of a replace_all shows one place, perhaps of many.
+    const edits = Array.isArray(input.edits) ? input.edits : [input]
+    const onePlace = edits.some((edit) => record(edit)?.replace_all === true)
+    return files.map((file) => ({
+      ...file,
+      ...cut,
+      truncated:
+        file.truncated || (onePlace && (file.added !== cut.added || file.removed !== cut.removed))
+    }))
   }
 
   if (!PATCH_TEXT_TOOLS.has(pair.name)) {

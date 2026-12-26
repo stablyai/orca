@@ -1,12 +1,11 @@
 import { useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { openBotAutomation } from '@/components/bots/bot-automation-open'
-import { botAutomationWhen } from '@/components/bots/bot-automation-when'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { launchModelLabel } from '@/components/agent/AgentLaunchPicker'
+import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
+import { botAutomationWhen } from '@/components/bots/automations/bot-automation-when'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { webhookResultsTo, webhookUnknownBotName } from '@/components/bots/webhooks/webhook-copy'
 import { automationHookId } from '../../../../../shared/automation-event-triggers'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -16,11 +15,11 @@ import { useAutomationRunWording } from './automation-run-wording'
 import {
   useNativeChatVisualOwner,
   type NativeChatVisualOwner
-} from '../media/visuals/native-chat-visual-owner'
+} from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatAutomationCardDetails } from '../NativeChatAutomationCardDetails'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { requestNativeChatComposerFocus } from '../composer/focus/native-chat-composer-focus-intent'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { NativeChatAutomationRowFrame, ROW_NOTE } from './NativeChatAutomationRowFrame'
 import { RUN_LINK_BUTTON } from './automation-run-link-button'
 import { NativeChatWebhookSetupCard } from './NativeChatWebhookSetupCard'
@@ -74,7 +73,6 @@ export function NativeChatAutomationSavedRow({
   disclosureId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const owner = useNativeChatVisualOwner()
   const { automation } = saved
   const { open, setOpen } = useNativeChatDisclosure(
@@ -85,7 +83,7 @@ export function NativeChatAutomationSavedRow({
   const toggle = useRef<HTMLButtonElement>(null)
   const wording = useAutomationRunWording(automation)
   const hookId = automationHookId(automation)
-  const botName = useBotForWorkspace(owner?.worktreeId ?? null)?.name ?? webhookUnknownBotName()
+  const botName = useBotForChat(owner)?.name ?? webhookUnknownBotName()
   const when = botAutomationWhen(automation)
   const facts = [
     when,
