@@ -9,6 +9,7 @@ import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-wo
 import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
 import type {
   DispatchWorkerListing,
+  DispatchWorkerSelector,
   WorkerLineageRows
 } from '../dispatch-context/dispatch-worker-reads'
 import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
@@ -17,12 +18,15 @@ import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/wor
 import type {
   LinkedWorkerPrintEntry,
   PrintedRows
-} from '../../../../bots/bot-items-linked-worker-print-reads'
-import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
+} from '../../../../bots/items/bot-items-linked-worker-print-reads'
+import type { LinkedWorkerState } from '../../../../bots/items/bot-items-linked-worker-states'
+import type { ServerOwnedWorkerRow } from '../../../../bots/work/bot-work-server-owned-worker-rows'
 import type {
   readPeerWorkerReportPage,
   readConsumedWorkerReports
 } from '../peer-runs/peer-worker-report-queries'
+import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
+import type { readMailboxesHoldingMail } from '../messages/mailboxes-holding-mail'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -62,7 +66,7 @@ export type OrchestrationReads = {
     value: CreatedDispatch[]
   }
   dispatchWorkerListing: {
-    args: { dispatchIds: readonly string[]; now: number }
+    args: DispatchWorkerSelector & { now: number }
     value: DispatchWorkerListing
   }
   dispatchWorkerRows: {
@@ -72,6 +76,10 @@ export type OrchestrationReads = {
   workerLineageRows: {
     args: { dispatchIds: readonly string[] }
     value: WorkerLineageRows
+  }
+  serverOwnedWorkerRows: {
+    args: { dispatchIds: readonly string[] }
+    value: ServerOwnedWorkerRow[]
   }
   workerAttentionInputs: {
     args: { dispatchIds: readonly string[] }
@@ -87,6 +95,14 @@ export type OrchestrationReads = {
       reports: Map<string, LinkedWorkerState['report']>
       reasons: Map<string, string>
     }
+  }
+  inboxReply: {
+    args: InboxReplyArgs
+    value: InboxReplyPage
+  }
+  mailboxesHoldingMail: {
+    args: Parameters<typeof readMailboxesHoldingMail>[1]
+    value: ReturnType<typeof readMailboxesHoldingMail>
   }
 }
 

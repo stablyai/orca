@@ -4,7 +4,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { useAppStore } from '@/store/index'
-import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { NO_PICKED_HOST } from '../task-trackers/integration-card-connection'
 import { useHostIntegrationConnection } from '../task-trackers/use-host-integration-connection'
 import { PREFLIGHT_ADAPTER } from './source-control-host-adapters'
@@ -15,42 +15,6 @@ import type {
   PreflightRefreshProvider
 } from './integrations-pane-status'
 import { appStoreActions } from '@/store/actions'
-
-type CliStatus = {
-  installed?: boolean
-  authenticated?: boolean
-}
-
-export type CliProviderCardState =
-  | 'checking'
-  | 'connected'
-  | 'not-installed'
-  | 'not-authenticated'
-  | 'unavailable'
-
-export function deriveCliProviderCardState(input: {
-  cliStatus?: CliStatus
-  preflightStatusAvailable: boolean
-  preflightStatusChecked: boolean
-  preflightStatusCurrent: boolean
-  preflightStatusError: string | null
-  preflightStatusLoading: boolean
-}): CliProviderCardState {
-  if (
-    input.preflightStatusLoading ||
-    !input.preflightStatusChecked ||
-    !input.preflightStatusCurrent
-  ) {
-    return 'checking'
-  }
-  if (input.preflightStatusError !== null || !input.preflightStatusAvailable || !input.cliStatus) {
-    return 'unavailable'
-  }
-  if (!input.cliStatus.installed) {
-    return 'not-installed'
-  }
-  return input.cliStatus.authenticated ? 'connected' : 'not-authenticated'
-}
 
 export type PreflightCardStatuses = {
   statuses: PreflightIntegrationStatuses

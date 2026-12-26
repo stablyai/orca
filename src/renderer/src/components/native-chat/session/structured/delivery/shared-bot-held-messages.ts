@@ -6,7 +6,7 @@ import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-ses
 import {
   isSharedBotNewChatId,
   type SharedBotHostView
-} from '../../../../../../../shared/bots/shared-bot-hosts'
+} from '../../../../../../../shared/bots/shared-with-me/shared-bot-hosts'
 import type { StructuredAgentSessionOptimisticMessage } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'

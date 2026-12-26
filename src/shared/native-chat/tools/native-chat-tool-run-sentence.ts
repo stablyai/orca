@@ -8,51 +8,11 @@ import {
 } from './native-chat-tool-icon'
 import { nativeChatCommandRow, type NativeChatCommandRow } from './native-chat-command-row'
 import { withoutCompanionDiffs } from './native-chat-companion-diff'
-import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
-
-/** Shared singular/plural category copy; desktop translates and mobile formats directly. */
-export const NATIVE_CHAT_TOOL_RUN_SENTENCE_COPY: Record<
-  NativeChatToolCategory,
-  { one: string; many: string }
-> = {
-  read: { one: 'Read 1 file', many: 'Read {{value0}} files' },
-  search: { one: 'Searched 1 time', many: 'Searched {{value0}} times' },
-  listFiles: { one: 'Listed 1 directory', many: 'Listed {{value0}} directories' },
-  unknown: { one: 'Ran 1 command', many: 'Ran {{value0}} commands' },
-  fileChange: { one: 'Edited 1 file', many: 'Edited {{value0}} files' },
-  webSearch: { one: 'Searched the web 1 time', many: 'Searched the web {{value0}} times' },
-  browser: { one: 'Used the browser', many: 'Used the browser {{value0}} times' },
-  mcpToolCall: { one: 'Used 1 integration', many: 'Used {{value0}} integrations' },
-  subAgentActivity: { one: 'Ran 1 agent', many: 'Ran {{value0}} agents' },
-  todoList: { one: 'Updated the plan', many: 'Updated the plan {{value0}} times' },
-  other: { one: 'Used 1 tool', many: 'Used {{value0}} tools' }
-}
-
-/** Live clauses mirror settled shape so status updates change text in place. */
-export const NATIVE_CHAT_TOOL_RUN_LIVE_SENTENCE_COPY: Record<
-  NativeChatToolCategory,
-  { one: string; many: string }
-> = {
-  read: { one: 'Reading 1 file', many: 'Reading {{value0}} files' },
-  search: { one: 'Searching 1 time', many: 'Searching {{value0}} times' },
-  listFiles: { one: 'Listing 1 directory', many: 'Listing {{value0}} directories' },
-  unknown: { one: 'Running 1 command', many: 'Running {{value0}} commands' },
-  fileChange: { one: 'Editing 1 file', many: 'Editing {{value0}} files' },
-  webSearch: { one: 'Searching the web 1 time', many: 'Searching the web {{value0}} times' },
-  browser: { one: 'Using the browser', many: 'Using the browser {{value0}} times' },
-  mcpToolCall: { one: 'Using 1 integration', many: 'Using {{value0}} integrations' },
-  subAgentActivity: { one: 'Running 1 agent', many: 'Running {{value0}} agents' },
-  todoList: { one: 'Updating the plan', many: 'Updating the plan {{value0}} times' },
-  other: { one: 'Using 1 tool', many: 'Using {{value0}} tools' }
-}
-
-export const NATIVE_CHAT_TOOL_RUN_SENTENCE_JOINERS = {
-  /** Exactly two clauses. */
-  pair: '{{value0}} and {{value1}}',
-  /** Three or more: everything but the last, joined by separator, then the last. */
-  list: '{{value0}}, and {{value1}}',
-  separator: ', '
-} as const
+import {
+  isToolCallBlock,
+  type NativeChatBlock,
+  type NativeChatToolCallBlock
+} from '../native-chat-types'
 
 export type NativeChatToolRunClause = {
   category: NativeChatToolCategory
@@ -81,7 +41,7 @@ export function continueNativeChatToolRunClause(clause: string, locale: string):
 }
 
 /** Capitalize only the first clause; locale-lowercase later first characters while preserving internal acronyms. */
-export function joinNativeChatToolRunClauses(
+function joinNativeChatToolRunClauses(
   clauses: readonly string[],
   format: {
     continuation?: (clause: string) => string
@@ -118,12 +78,14 @@ export type NativeChatToolRunSentenceWords = {
 /** The command of a run that is one shell call; null for any other run. */
 export function nativeChatLoneRunCommand(
   blocks: readonly NativeChatBlock[]
-): NativeChatCommandRow | null {
+): (NativeChatCommandRow & { call: NativeChatToolCallBlock }) | null {
   const calls = withoutCompanionDiffs(blocks.filter(isToolCallBlock))
   const [call] = calls
-  return call && calls.length === 1 && isShellActivityToolCall(call)
-    ? nativeChatCommandRow(call.name, call.input)
-    : null
+  if (!call || calls.length !== 1 || !isShellActivityToolCall(call)) {
+    return null
+  }
+  const row = nativeChatCommandRow(call.name, call.input)
+  return row && { ...row, call }
 }
 
 /** The one line a run reads as: past tense once settled, present while live. */
@@ -142,27 +104,4 @@ export function nativeChatToolRunSentence(
     ),
     words
   )
-}
-
-function fill(template: string, values: readonly string[]): string {
-  return values.reduce(
-    (text, value, index) => text.replaceAll(`{{value${index}}}`, value),
-    template
-  )
-}
-
-/** The sentence's words in English. For platforms without i18n (mobile). */
-export const NATIVE_CHAT_TOOL_RUN_SENTENCE_ENGLISH: NativeChatToolRunSentenceWords = {
-  clause: (category, count, live) => {
-    const copy = (
-      live ? NATIVE_CHAT_TOOL_RUN_LIVE_SENTENCE_COPY : NATIVE_CHAT_TOOL_RUN_SENTENCE_COPY
-    )[category]
-    return count === 1 ? copy.one : fill(copy.many, [String(count)])
-  },
-  pair: (first, second) => fill(NATIVE_CHAT_TOOL_RUN_SENTENCE_JOINERS.pair, [first, second]),
-  list: (leading, last) =>
-    fill(NATIVE_CHAT_TOOL_RUN_SENTENCE_JOINERS.list, [
-      leading.join(NATIVE_CHAT_TOOL_RUN_SENTENCE_JOINERS.separator),
-      last
-    ])
 }

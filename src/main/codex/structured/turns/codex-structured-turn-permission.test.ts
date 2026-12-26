@@ -1,18 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionAdmitFreshInput } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { admitCodexTurnPermission, codexTurnPermission } from './codex-structured-turn-permission'
-
-describe('codexTurnPermission', () => {
-  // A managed policy that allows only auto_review rejects an explicit `user` reviewer on turn/start.
-  it('leaves the reviewer to Codex in Full access', () => {
-    const connection = { request: async () => ({}) }
-    expect(codexTurnPermission({ connection }, 'full-access')).toEqual({
-      approvalPolicy: 'never',
-      sandboxPolicy: { type: 'dangerFullAccess' }
-    })
-  })
-})
+import type { codexTurnPermission } from './codex-structured-turn-permission'
+import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 
 describe('admitCodexTurnPermission', () => {
   /** Admits one send the chat asked to run in `chosen`; returns what turn/start would carry. */

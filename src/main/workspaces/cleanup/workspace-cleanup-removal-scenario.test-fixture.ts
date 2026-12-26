@@ -167,6 +167,8 @@ export async function runCleanupScenario(args: {
   isActive?: () => boolean
   /** The bot's worker ran as this chat, released at this time. */
   releasedChat?: { sessionId: string; releasedAt: number }
+  /** The run started on its own, not by a click. */
+  unattended?: boolean
   /** Rows with no terminal, such as an open chat's. */
   agents?: RuntimeWorktreePsSummary['agents']
   /** A resume saved for an agent whose row and terminal a reboot dropped. */
@@ -203,6 +205,7 @@ export async function runCleanupScenario(args: {
   } as unknown as RuntimeWorktreePsSummary
   const prData = args.pr && { ...args.pr, headSha: args.pr.headSha ?? prHead }
   const store = partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [repo],
     getWorktreeMeta: () => undefined,
     getWorkspaceSession: () => ({
@@ -295,6 +298,7 @@ export async function runCleanupScenario(args: {
     store,
     globalRules: getDefaultWorkspaceCleanupRules,
     now: () => NOW,
+    unattended: args.unattended,
     removals: [{ workspace: workspace!, ref: workspace!.ref, reason: 'bot-workspace' }]
   })
   return { repo, worktreePath, prHead, capturedOptions, ptysStopped, outcome: result!.outcome }
