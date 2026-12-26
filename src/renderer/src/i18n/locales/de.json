@@ -176,7 +176,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} ist bereits ein Host.",
         "distroStopped": "{{distro}} wurde nach dem Einlesen der Liste gestoppt. Zum Starten „Starten und hinzufügen“ auswählen.",
-        "distroUnverifiable": "WSL hat nicht beantwortet, ob {{distro}} läuft. Aktualisiere die Liste oder füge sie über den Dialog hinzu; sie wird dann bei Bedarf gestartet.",
+        "distroUnverifiable": "WSL hat nicht beantwortet, ob {{distro}} läuft. Aktualisiere die Liste oder füge die Distribution über den Dialog hinzu; sie wird dann bei Bedarf gestartet.",
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
         "wsl1": "{{distro}} läuft unter WSL 1, das Orca nicht mehr unterstützt. In einem Terminal unter Windows mit folgendem Befehl auf WSL 2 umstellen: {{command}}",
         "notRegistered": "{{distro}} ist keine installierte WSL-Distribution. In einem Terminal unter Windows {{command}} ausführen, um die installierten Distributionen anzuzeigen, oder die Distribution neu installieren und erneut versuchen.",
@@ -6732,7 +6732,7 @@
             "editRecipe": "Rezept bearbeiten",
             "fixWithAgent": "Mit Agent beheben",
             "openAnyway": "Trotzdem öffnen",
-            "openAnywayHint": "„Trotzdem öffnen“ behält diese VM und erstellt den Arbeitsbereich unverändert darauf. „Schließen“ löscht die VM.",
+            "openAnywayHint": "„Trotzdem öffnen“ behält diese VM im aktuellen Zustand und erstellt den Arbeitsbereich darauf. „Schließen“ löscht die VM.",
             "provision": "VM bereitstellen",
             "retryChecks": "Prüfungen wiederholen",
             "title": "Deine VM wird erstellt",
@@ -7983,7 +7983,7 @@
             "apiSpendToday": "heute {{value}}"
           },
           "RemoteServerUpdateStatusSegment": {
-            "updating": "{{value0}}/{{value1}} werden aktualisiert",
+            "updating": "Wird aktualisiert {{value0}}/{{value1}}",
             "updatingTooltip": "Updates für entfernte Orca-Server werden ausgeführt",
             "failedTooltip": "Updates für entfernte Orca-Server öffnen, um sie zu prüfen und erneut zu versuchen",
             "updatedTooltip": "Updates für entfernte Orca-Server abgeschlossen",
@@ -8111,8 +8111,8 @@
             "dirtyOfOpen": "{{dirty}} von {{open}}",
             "dirtyEditorBuffers_one": "{{count}} ungespeicherter Editor-Puffer",
             "dirtyEditorBuffers_other": "{{count}} ungespeicherte Editor-Puffer",
-            "openFiles_one": "{{count}} geöffnete Datei",
-            "openFiles_other": "{{count}} geöffnete Dateien",
+            "openFiles_one": "{{count}} geöffneten Datei",
+            "openFiles_other": "{{count}} geöffneten Dateien",
             "activeWorkspace": "Dies ist der aktive Arbeitsbereich",
             "mainWorktreeProtected": "Der Haupt-Worktree ist geschützt",
             "workspaceProtected": "Der Arbeitsbereich ist geschützt",
@@ -9989,7 +9989,7 @@
                 "partial": "Der Host konnte das Beenden des Chats nicht bestätigen. Andere Panels wurden möglicherweise geschlossen; die Verbindung prüfen und erneut versuchen."
               },
               "vm": {
-                "running": "Die Terminals des Arbeitsbereichs wurden beendet, aber seine Maschine konnte nicht in den Ruhezustand versetzt werden und läuft weiterhin."
+                "running": "Die Terminals des Arbeitsbereichs wurden beendet, aber seine Maschine konnte nicht angehalten werden und läuft weiterhin."
               }
             }
           }
@@ -10243,7 +10243,7 @@
           "sshAlreadyExists": "Dieser SSH-Host ist bereits in Orca vorhanden.",
           "advanced": "Erweitert",
           "linkDestination": "Linkziel",
-          "sshTunnel": "SSH-Tunnel wird bereits verwendet",
+          "sshTunnel": "Ich verwende einen SSH-Tunnel",
           "sshTunnelHelp": "Andernfalls verweist dieser Link auf dieses Gerät zurück und kann den anderen Computer nicht identifizieren.",
           "loopbackBlocked": "Die Ausnahme für SSH-Tunnel aktivieren oder einen neuen Link mit der Tailscale- oder LAN-Adresse des anderen Hosts erstellen.",
           "sshConfigPickerLoadFailed": "~/.ssh/config konnte nicht gelesen werden.",
@@ -10271,7 +10271,7 @@
           "identityFileFromConfigHint": "Absichtlich leer gelassen: Orca verwendet alle Schlüssel, die ~/.ssh/config für {{value0}} auflöst. Einen Pfad eingeben, um nur diesen Schlüssel zu verwenden.",
           "sshConfigPickerRetry": "Erneut versuchen",
           "sshConfigPickerResolving": "Wird gelesen…",
-          "pairingHelpShareComputer": "Auf dem anderen Computer unter Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben erstellen.",
+          "pairingHelpShareComputer": "Diesen Link auf dem anderen Computer unter Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben erstellen.",
           "sshImportSynced_one": "{{count}} Host zu Orca hinzugefügt.",
           "sshImportSynced_other": "{{count}} Hosts zu Orca hinzugefügt.",
           "sshConfigPickerInvalidResponse": "Ungültige Host-Antwort aus der SSH-Konfiguration",
@@ -10377,7 +10377,7 @@
           "title": "Worktree-Suche für {{value0}} fehlgeschlagen",
           "retry": "Suche wiederholen",
           "wslStoppedTitle": "WSL-Distribution {{value0}} ist gestoppt",
-          "wslUnverifiableTitle": "Konnte nicht bestätigen, dass die WSL-Distribution {{value0}} läuft",
+          "wslUnverifiableTitle": "Ob die WSL-Distribution {{value0}} läuft, ist unklar",
           "wslRetained": "Angezeigt werden die Worktrees, die Orca bereits kannte. Sie werden aktualisiert, sobald Orca die Distribution laufen sieht.",
           "wslStartAndScan": "Distribution starten und scannen",
           "wslStartAndScanHint": "Klicke auf das Symbol, um die Distribution zu starten und erneut zu scannen.",
@@ -10425,7 +10425,7 @@
           "loading": "WSL-Distributionen werden gesucht…",
           "placeholder": "Distribution auswählen",
           "stoppedHint": "{{value0}} ist gestoppt. Das Hinzufügen startet die Distribution.",
-          "unverifiableHint": "WSL hat nicht gemeldet, ob {{value0}} läuft. Beim Hinzufügen wird sie bei Bedarf gestartet.",
+          "unverifiableHint": "WSL hat nicht gemeldet, ob {{value0}} läuft. Beim Hinzufügen wird die Distribution bei Bedarf gestartet.",
           "addingHint": "Der Orca-Server wird in der Distribution installiert und gestartet. Beim ersten Mal kann dies eine Minute dauern.",
           "adding": "Wird eingerichtet…",
           "startAndAdd": "Starten und hinzufügen",
@@ -10433,8 +10433,8 @@
           "refresh": "Aktualisieren",
           "wsl1Reason": "WSL 1 kann keinen Orca-Host ausführen; konvertieren mit {{command}}",
           "noWsl2Title": "Keine WSL-2-Distributionen gefunden",
-          "noWsl2Install": "Installiere eine in einem Windows-Terminal mit {{command}} und wähle dann Aktualisieren.",
-          "descriptionMoveFromSidebar": "Git, Dateien und Terminals laufen nativ unter Linux. Vorhandene WSL-Projekte bleiben unter Windows, bis du im Projektmenü „Auf … Host verschieben“ wählst.",
+          "noWsl2Install": "Installiere eine in einem Windows-Terminal mit {{command}} und wähle dann „Aktualisieren“.",
+          "descriptionMoveFromSidebar": "Git, Dateien und Terminals laufen nativ unter Linux. Vorhandene WSL-Projekte bleiben unter Windows, bis du im Projektmenü „Auf den …-Host verschieben…“ wählst.",
           "descriptionAutoMove": "Git, Dateien und Terminals laufen nativ unter Linux. Deine WSL-Projekte werden hierher verschoben, sobald ihre Terminals inaktiv sind.",
           "startingDistro": "{{distro}} wird gestartet…"
         },
@@ -16311,7 +16311,7 @@
           "manageShare": "Verwalten",
           "share": "Teilen",
           "serversCaption": "Server",
-          "updatesCount_one": "{{count}} Aktualisierungen verfügbar",
+          "updatesCount_one": "{{count}} Aktualisierung verfügbar",
           "addServer": "Server hinzufügen",
           "pasteAccessLink": "Zugriffslink einfügen",
           "checkForUpdates": "Nach Updates suchen",
@@ -18263,8 +18263,8 @@
             "deleteFailed": "„{{name}}“ konnte nicht gelöscht werden.",
             "deleteItems_one": "{{count}} Element löschen?",
             "deleteItems_other": "{{count}} Elemente löschen?",
-            "mixedRecycleBin": "Entfernte Elemente werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
-            "mixedTrash": "Entfernte Elemente werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
+            "mixedRecycleBin": "Elemente auf dem Remote-Host werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
+            "mixedTrash": "Elemente auf dem Remote-Host werden dauerhaft gelöscht. Dies kann nicht rückgängig gemacht werden. Lokale Elemente werden in den Papierkorb verschoben.",
             "permanentlyDeleteItems_one": "{{count}} Element dauerhaft löschen?",
             "permanentlyDeleteItems_other": "{{count}} Elemente dauerhaft löschen?",
             "recycleBinFailed": "„{{name}}“ konnte nicht in den Papierkorb verschoben werden.",
@@ -18437,8 +18437,8 @@
             "delete": "Löschen",
             "deleteReasonNonLocalHost": "Nur Sitzungen auf diesem Gerät können gelöscht werden.",
             "deleteReasonHostUpdateRequired": "{{value0}} aktualisieren, um dessen Sitzungen von hier aus zu löschen.",
-            "deleteReasonSyntheticPath": "Diese Sitzung kann nicht aus Orca gelöscht werden.",
-            "deleteReasonUnsupportedAgent": "{{value0}}-Sitzungen können nicht aus Orca gelöscht werden.",
+            "deleteReasonSyntheticPath": "Diese Sitzung kann nicht über Orca gelöscht werden.",
+            "deleteReasonUnsupportedAgent": "{{value0}}-Sitzungen können nicht über Orca gelöscht werden.",
             "resumeInNewNativeChat": "In neuem Chat fortsetzen",
             "resumeInNewCli": "In neuem Terminal fortsetzen",
             "resumeInNewCliTooltipFork": "Eine neue Agentensitzung im Terminal mit einer Kopie dieser Unterhaltung starten.",
@@ -18446,7 +18446,7 @@
           },
           "AiVaultSessionDeleteDialog": {
             "description": "„{{value0}}“ wird gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
-            "remoteDescription": "„{{value0}}“ wird von {{value2}} gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
+            "remoteDescription": "„{{value0}}“ wird auf {{value2}} gelöscht. Danach kann die Sitzung auch über die eigene Befehlszeile von {{value1}} nicht mehr fortgesetzt werden.",
             "confirm": "Löschen"
           },
           "GitHistoryCommitFiles": {
@@ -36086,7 +36086,7 @@
       "failed": "Der Chat konnte nicht gelöscht werden",
       "undone": "Dies kann nicht rückgängig gemacht werden.",
       "title": "Diesen Chat löschen?",
-      "descriptionHost": "Dieser Chat wird von {{host}} entfernt. Das lässt sich nicht rückgängig machen.",
+      "descriptionHost": "Entfernt diesen Chat von {{host}}. Das lässt sich nicht rückgängig machen.",
       "action": "Löschen",
       "groupRoom": "Der Chat eines Gruppenraums kann nicht gelöscht werden",
       "workerOwed": "Eine Orchestrierung wartet noch auf diesen Chat",
