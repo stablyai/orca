@@ -25,7 +25,8 @@ export type MainHandleCloseHost = {
   /** This machine's live terminals, asked afresh; null when it did not answer. */
   readInventory: () => Promise<ReadonlySet<string> | null>
   controllerHasPty: (ptyId: string) => boolean
-  stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
+  stop: MainLayoutCloseHost['stop']
+  whileClosing: MainLayoutCloseHost['whileClosing']
   describe: (
     handle: string,
     tabId: string,
@@ -105,7 +106,8 @@ export async function closeMainOwnedPaneByHandle(
               )
             }
           },
-          stop: host.stop
+          stop: host.stop,
+          whileClosing: host.whileClosing
         },
         {
           worktreeId: target.worktreeId,

@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { botMemoryLineFact } from '../../../shared/bot-memory-line-fact'
 import { keyWords, wordSimilarity } from './bot-memory-line-words'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 const DAY_MS = 86_400_000
 
@@ -52,7 +53,6 @@ const VERBS = [
 ]
 /** Not inside a word: a name or verb counts only as a whole word ("co-owner" is not "owner"). */
 const EDGE = '\\p{L}\\p{N}_-'
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const word = (pattern: string): string => `(?<![${EDGE}])(?:${pattern})(?![${EDGE}])`
 
 /**
@@ -68,7 +68,7 @@ const word = (pattern: string): string => `(?<![${EDGE}])(?:${pattern})(?![${EDG
 export function salvageCandidateTest(ownerNames: readonly string[]): (text: string) => boolean {
   // Either apostrophe in a name matches both ("O'Brien", "O\u2019Brien").
   const named = ownerNames
-    .map((name) => escaped(name.trim()).replace(/['\u2019]/g, "['\u2019]"))
+    .map((name) => escapeRegex(name.trim()).replace(/['\u2019]/g, "['\u2019]"))
     .filter(Boolean)
   const who = `(?<!code )${word(['owner', ...named].join('|'))}`
   const verb = word(VERBS.join('|'))

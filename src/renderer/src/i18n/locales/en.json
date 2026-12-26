@@ -25787,6 +25787,10 @@
         "phaseTitle": "Phase {{index}}",
         "phasePosition": "Phase {{position}}/{{phases}}",
         "notListed": "{{count}} more not listed"
+      },
+      "movedProjectChat": {
+        "text": "This project moved to the {{distro}} host, so new chats start there.",
+        "open": "New chat there"
       }
     },
     "tab": {
@@ -34325,6 +34329,15 @@
       "moveTo": "Move to {{bot}}",
       "handOver": "Hand over",
       "menu": "Hand to bot…"
+    },
+    "sendTask": {
+      "menu": "Send to bot…",
+      "title": "Send to bot in a new chat",
+      "note": "What should it do?",
+      "send": "Send",
+      "moreWorkspaceActions": "More workspace actions",
+      "notSent": "Couldn't send this to {{bot}}. Try again.",
+      "unavailable": "{{bot}} can't take this now. Pick another bot."
     },
     "palette": {
       "section": "Bots",

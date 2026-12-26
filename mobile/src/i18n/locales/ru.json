@@ -4691,6 +4691,7 @@
     },
     "header": {
       "backToWorktrees": "Вернуться к рабочим деревьям",
+      "backToChat": "Вернуться в чат",
       "moreActions": "Другие действия с сессией",
       "reconnectToDesktop": "Переподключиться к компьютеру",
       "showSidebar": "Показать боковую панель",

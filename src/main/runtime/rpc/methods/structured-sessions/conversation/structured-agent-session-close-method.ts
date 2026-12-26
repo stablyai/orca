@@ -12,6 +12,7 @@ export const STRUCTURED_AGENT_SESSION_CLOSE_METHOD = defineLayoutWriteMethod({
   name: 'agentSession.close',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: OptionsParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)

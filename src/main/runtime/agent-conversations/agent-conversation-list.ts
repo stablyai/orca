@@ -35,10 +35,11 @@ export function projectAgentConversationList(
       if (filter.state && row.state !== filter.state) {
         continue
       }
+      // A chat's pane key leads with its tab id.
+      const kind = structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat'
       agents.push({
         orcaSessionId: row.orcaSessionId ?? null,
-        // A chat's pane key leads with its tab id.
-        kind: structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat',
+        kind,
         agent: row.agentType,
         state: row.state,
         ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
@@ -50,6 +51,9 @@ export function projectAgentConversationList(
           : {}),
         ...(worktree.hostId ? { hostId: worktree.hostId } : {}),
         paneKey: row.paneKey,
+        ...(kind === 'terminal' && row.hasLivePty && row.address
+          ? { terminalHandle: row.address }
+          : {}),
         title: agentConversationTitle(row),
         lastAssistantMessage: row.lastAssistantMessage,
         updatedAt: row.updatedAt
@@ -80,7 +84,9 @@ export async function agentConversationPlaces(
     getAgentStatusOrchestrationContextForPaneKey(
       paneKey: string
     ): AgentStatusOrchestrationContext | undefined
+    getTerminalHandleForPaneKey(paneKey: string): string | null
     getTerminalPtyIdForHandle(handle: string): string | null
+    hasLiveTerminalForPaneKey(paneKey: string): boolean
   },
   sessions: Pick<SavedSessionsPart, 'getWorkspaceLabel'>,
   resolved: ResolvedAgentConversation
@@ -98,6 +104,10 @@ export async function agentConversationPlaces(
     const parent = orchestration?.parentPaneKey
       ? agentHookServer.getPublicStatusSnapshotForPane(orchestration.parentPaneKey)[0]
       : undefined
+    const terminalHandle =
+      resolved.kind === 'terminal' && runtime.hasLiveTerminalForPaneKey(status.paneKey)
+        ? runtime.getTerminalHandleForPaneKey(status.paneKey)
+        : null
     const title = agentConversationTitle(
       runtimeWorktreeAgentRowNames(
         {
@@ -126,6 +136,7 @@ export async function agentConversationPlaces(
       ...(sessions.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
       hostId,
       paneKey: status.paneKey,
+      ...(terminalHandle ? { terminalHandle } : {}),
       title,
       lastAssistantMessage: status.lastAssistantMessage ?? null,
       updatedAt: status.evidenceObservedAt ?? status.receivedAt

@@ -46,6 +46,7 @@ const ADD = defineMethod({
   name: 'bots.items.add',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsAdd,
   handler: addItem
 })
@@ -54,6 +55,7 @@ const SET = defineMethod({
   name: 'bots.items.set',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsSet,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
@@ -159,6 +161,7 @@ const COMMENT = defineMethod({
   name: 'bots.items.comment',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsComment,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
@@ -229,6 +232,7 @@ const DONE = defineMethod({
   name: 'bots.items.done',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsDone,
   handler: (params, context) => closeBotItem(context, params, 'done')
 })
@@ -237,6 +241,7 @@ const CANCEL = defineMethod({
   name: 'bots.items.cancel',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsCancel,
   handler: (params, context) => closeBotItem(context, params, 'canceled')
 })
@@ -245,6 +250,7 @@ const LINK = defineMethod({
   name: 'bots.items.link',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotItemsLink,
   handler: async (params, context) => {
     const writer = writerOf(params, context)
