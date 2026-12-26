@@ -60,6 +60,8 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   'PRIME_AGENT_SESSION_DIR',
   'QODER_CLI_HOME',
   'QODER_CONFIG_DIR',
+  // Vibe relocates its home; the scanner resolves its session root from VIBE_HOME.
+  'VIBE_HOME',
   // Cursor Desktop follows the XDG config root on Linux.
   'XDG_CONFIG_HOME',
   // OpenCode and migrated OMP stores follow the XDG data root.

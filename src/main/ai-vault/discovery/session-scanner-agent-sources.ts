@@ -29,6 +29,7 @@ import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
 import { DSH_AGENT_SOURCE } from '../scanners/dsh/session-scanner-dsh-source'
+import { VIBE_AGENT_SOURCE } from '../scanners/mistral-vibe/session-scanner-vibe-source'
 import { isOmpConversationDirectory } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
 import {
   claudeProjectsRootDirs,
@@ -290,6 +291,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     // Exclude log, SQLite and materialized-projection sidecars.
     filePredicate: (filePath) => basename(filePath) === 'session.jsonl'
   },
+  'mistral-vibe': VIBE_AGENT_SOURCE,
   dsh: DSH_AGENT_SOURCE
 }
 

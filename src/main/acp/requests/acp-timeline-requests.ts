@@ -14,7 +14,7 @@ import {
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
-import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { RequestPermissionRequest, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -39,6 +39,16 @@ export function acpPermissionPresentation(
   if (!request) {
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
+  return acpPermissionPresentationFromRequest(request, description, call, dialect)
+}
+
+/** Same, for a caller that already parsed the request. */
+export function acpPermissionPresentationFromRequest(
+  request: RequestPermissionRequest,
+  description?: string,
+  call?: () => AgentJournalToolCallItem | undefined,
+  dialect?: AcpDialect
+): AcpRequestPresentation {
   const { toolCall, options } = request
   const plan = dialect?.planApproval?.(toolCall)
   const untitled = !plan && !toolCall.title

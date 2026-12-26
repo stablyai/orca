@@ -42,6 +42,8 @@ const PUBLIC_VOLTA_NPM_PACKAGES: Readonly<Record<AgentCliUpdateAgent, readonly s
   aug: ['@augmentcode/auggie'],
   kilo: ['@kilocode/cli'],
   'mimo-code': ['@mimo-ai/cli'],
+  // Vibe installs through uv from GitHub releases, never npm.
+  'mistral-vibe': [],
   'qwen-code': ['@qwen-code/qwen-code'],
   devin: [],
   codebuddy: ['@tencent-ai/codebuddy-code'],

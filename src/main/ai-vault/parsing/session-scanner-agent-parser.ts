@@ -4,7 +4,7 @@ import {
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { parseQoderSessionFile } from '../scanners/qoder/session-scanner-qoder-parser'
 import { parseCodebuddySessionFile } from '../scanners/codebuddy/session-scanner-codebuddy-parser'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { parseDevinSessionFile } from '../scanners/devin/session-scanner-devin-parser'
 import { parseAntigravitySessionFile } from '../scanners/antigravity/session-scanner-antigravity-parser'
 import { parseDroidSessionFile } from '../scanners/droid/session-scanner-droid-parser'
@@ -18,9 +18,12 @@ import {
 } from '../scanners/session-scanner-graph-parsers'
 import { parseKimiSessionFile } from '../scanners/kimi/session-scanner-kimi-parser'
 import { parseMuseSessionFile } from '../scanners/muse/session-scanner-muse-parser'
-import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import { parseJcodeSessionFile } from '../scanners/jcode/session-scanner-jcode-parser'
 import { parseKiroSessionFile } from '../scanners/kiro/session-scanner-kiro-parser'
+import { parseVibeSessionFile } from '../scanners/mistral-vibe/session-scanner-vibe-parser'
+import { parseVibeUnifiedSessionFile } from '../scanners/mistral-vibe/session-scanner-vibe-unified-parser'
+import { isVibeUnifiedSessionPath } from '#shared/ai-vault/session-display/vibe-unified-session-path'
 import { parseDshSessionFile } from '../scanners/dsh/session-scanner-dsh-parser'
 import {
   isKiroV3SessionManifestPath,
@@ -36,8 +39,8 @@ import { parseCodexSessionFile } from '../scanners/codex/session-scanner-codex-p
 import { parseCopilotSessionFile } from '../scanners/copilot/session-scanner-copilot-parser'
 import { parseCursorSessionFile } from '../scanners/cursor/session-scanner-cursor-parser'
 import { parseCursorAcpSessionFile } from '../scanners/cursor/session-scanner-cursor-acp-sessions'
-import { isCursorAcpSessionStorePath } from '../../../shared/ai-vault/session-display/cursor-acp-session-path'
-import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { isCursorAcpSessionStorePath } from '#shared/ai-vault/session-display/cursor-acp-session-path'
+import { splitOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import { parseOrcaJournalSession } from '../scanners/orca-journal/session-scanner-orca-journal-parser'
 import { parseOpenCodeSessionFile } from '../scanners/opencode/session-scanner-opencode-parser'
 import type { SqliteReaderAgent } from '../scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-protocol'
@@ -183,6 +186,10 @@ export async function parseAgentSessionFile(
       return isKiroV3SessionManifestPath(candidate.file.path)
         ? parseKiroV3SessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
         : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
+    case 'mistral-vibe':
+      return isVibeUnifiedSessionPath(candidate.file.path)
+        ? parseVibeUnifiedSessionFile(candidate.file, platform, messages, signal)
+        : parseVibeSessionFile(candidate.file, platform, messages, signal)
     case 'dsh':
       return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
   }

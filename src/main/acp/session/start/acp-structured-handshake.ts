@@ -82,7 +82,7 @@ type AcpHandshakeInput = {
 export async function initializeAcpStructuredSession(
   input: AcpHandshakeInput
 ): Promise<StructuredAgentSessionProviderOpenResult> {
-  const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
+  const { acquire, deps, launch, connection, options, prompts, child, onSettled, signal } = input
   const { spec, cwd, env, resume } = launch
   const authSnapshot = launch.authSnapshot ?? spec.captureAuthSnapshot?.(launch)
   const backend = spec.conversationBackend
@@ -167,7 +167,8 @@ export async function initializeAcpStructuredSession(
         launch,
         launchedAtMs
       )
-    return openAcpSessionReportingMcpServers(input, initialized, openCwd, open)
+    // A kept relay is already open; reattaching must not place opening rules again.
+    return openAcpSessionReportingMcpServers(input, initialized, openCwd, open, { signal })
   }
   if (resume && !takeover) {
     const reopenIn = (cwd: string) =>
