@@ -1,4 +1,9 @@
 {
+  "account": {
+    "delete": {
+      "unsureMessage": "Prüfe deine Internetverbindung und versuche es erneut oder schreibe eine E-Mail an help@stably.ai."
+    }
+  },
   "accounts": {
     "screen": {
       "agentLogin": "Agenteneigene Anmeldung verwenden",
@@ -404,7 +409,8 @@
     "card": {
       "savedForLater": "{{what}} für später gespeichert",
       "moreOptions": "Weitere Optionen",
-      "notNow": "Nicht jetzt"
+      "notNow": "Nicht jetzt",
+      "copyLink": "Link kopieren"
     },
     "botContext": {
       "soulUpdated": "Seele aktualisiert",
@@ -1144,6 +1150,8 @@
       "outcomeUnknownReturned": "Orca konnte nicht bestätigen, ob das Gespräch zu dieser Nachricht zurückgesetzt wurde. Die Nachricht steht wieder im Eingabefeld, und Orca prüft das Gespräch vor dem Senden der nächsten Nachricht.",
       "timeout": "Der Chat wurde nach dem Zurücksetzen zu dieser Nachricht nicht aktualisiert. Erneut öffnen, um den neuesten Stand zu sehen.",
       "pending": "Warten, bis das Gespräch zur früheren Nachricht zurückgesetzt wurde.",
+      "folderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Es wurde nichts geändert. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
+      "folderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde. Es wurde nichts geändert.",
       "checkpointUnavailable": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar. Es wurde nichts geändert.",
       "workspaceBusy": "Ein anderer Chat ist in diesem Arbeitsbereich aktiv. Stoppe ihn zuerst, um Dateien zurückzusetzen, oder behalte die Dateiänderungen.",
       "gitIndexLocked": "Git ist in diesem Arbeitsbereich beschäftigt (.git/index.lock ist gesperrt). Warte, bis der andere Git-Vorgang abgeschlossen ist, und versuche es erneut.",
@@ -1152,6 +1160,8 @@
       "unavailableWorkspaceBusy": "Ein anderer Chat ist in diesem Arbeitsbereich aktiv. Stoppe ihn zuerst, um Dateien zurückzusetzen.",
       "unavailableCaptureFailed": "Der Datei-Snapshot für diese Nachricht konnte nicht gespeichert werden.",
       "unavailableNoCheckpoint": "Für diese Nachricht wurde kein Datei-Snapshot gespeichert.",
+      "unavailableFolderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
+      "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
       "unavailableExpired": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar.",
       "confirmationBase": "Verwirft diese Nachricht und alles danach. Die Nachricht kehrt ins Eingabefeld zurück, damit du sie bearbeiten und erneut senden kannst.",
       "confirmWithFiles": "Chat & Dateien zurücksetzen",
@@ -1159,6 +1169,7 @@
       "restoreFilesDescription": "Macht sowohl Agenten- als auch manuelle Dateiänderungen seit diesem Schritt rückgängig.",
       "checkingSnapshot": "Datei-Snapshot wird geprüft…",
       "filesRestoreFailedAfterRewind": "Der Chat wurde zurückgesetzt, aber die Arbeitsbereichsdateien konnten nicht wiederhergestellt werden. Dateiänderungen auf dem Datenträger wurden behalten.",
+      "filesPartlyRestored": "Der Chat wurde zurückgesetzt, aber die Dateien in {{folder}} wurden möglicherweise nur teilweise wiederhergestellt. Eine Sicherung deiner vorherigen Dateien blieb in {{backupDir}} erhalten.",
       "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten."
     },
     "urlRequest": {
@@ -1201,7 +1212,9 @@
         "pairedComputer": "Gekoppelter Computer",
         "notConnected": "Nicht verbunden",
         "declined": "Abgelehnt",
-        "waitingOn": "Wartet auf Genehmigung auf {{computer}}"
+        "waitingOn": "Wartet auf Genehmigung auf {{computer}}",
+        "couldNotReach": "{{name}} war nicht erreichbar",
+        "waiting": "Wartet auf Antwort"
       },
       "offer": {
         "unknownAgent": "{{bot}} verwendet einen Agenten, den diese App nicht kennt. Über „Bearbeiten“ einen auswählen.",
@@ -1244,7 +1257,9 @@
         "agentOff": "In den Agenteneinstellungen auf {{computer}} ausgeschaltet",
         "cantRunOn": "Kann nicht auf {{computer}} laufen",
         "respondOnDesktop": "Öffne diesen Chat auf dem Desktop, um zu antworten.",
-        "updateAndRespondOnDesktop": "Aktualisiere den vorschlagenden Server und öffne diesen Chat auf dem Desktop."
+        "updateAndRespondOnDesktop": "Aktualisiere den vorschlagenden Server und öffne diesen Chat auf dem Desktop.",
+        "fallbackTitle": "Vorschlag für einen neuen Bot",
+        "createdCapsule": "{{name}} erstellt"
       },
       "toolAdded": {
         "added": "Hinzugefügt",
@@ -1264,7 +1279,15 @@
         "noCalls": "Noch keine Aufrufe",
         "lastCall": "Letzter Aufruf {{ago}}",
         "copied": "Kopiert",
-        "copyFailed": "Erneut kopieren"
+        "copyFailed": "Erneut kopieren",
+        "named": "Webhook „{{name}}“",
+        "urlInSettings": "In den Einstellungen von {{bot}} unter Webhooks",
+        "urlOnComputer": "Kopiere seine URL in Orca auf einem Computer",
+        "ready": "{{name}} ist bereit",
+        "gettingLink": "Link wird abgerufen…",
+        "pasteLink": "Füge den Link in den Dienst ein, der den Webhook aufruft.",
+        "linkTitle": "Webhook-Link",
+        "keyHidden": "Der Schlüssel ist hier ausgeblendet. „Link kopieren“ kopiert ihn mit."
       },
       "memory": {
         "added": "Hinzugefügt",
@@ -1410,7 +1433,13 @@
       "importDone": {
         "title": "{{name}} wurde aus {{app}} übernommen",
         "unchanged": "In {{app}} wurde nichts geändert.",
-        "soulOnComputer": "Öffne Seele und Gedächtnis in Orca auf deinem Computer."
+        "soulOnComputer": "Öffne Seele und Gedächtnis in Orca auf deinem Computer.",
+        "automations_one": "{{count}} Automatisierung",
+        "automations_other": "{{count}} Automatisierungen",
+        "pausedTitle": "{{things}} pausiert",
+        "pausedWhy": "Wieder aktivieren, sobald der alte {{name}} ausgeschaltet ist.",
+        "openAutomations": "Automatisierungen öffnen",
+        "stayedUnchanged": "Unverändert in {{app}} verblieben: {{things}}."
       },
       "composio": {
         "setUpTitle": "{{app}} braucht eine einmalige Einrichtung in Composio",
@@ -1439,16 +1468,70 @@
         "readyAs": "Als {{label}}. Deine App-Anmeldungen werden von Composio verwaltet.",
         "custody": "Deine App-Anmeldungen werden von Composio verwaltet.",
         "browseOnComputer": "Durchsuche weitere Apps über die Werkzeuge des Bots in Orca auf deinem Computer.",
-        "browse": "Weitere Apps durchsuchen"
+        "browse": "Weitere Apps durchsuchen",
+        "setUpFirst": "{{app}} in Composio einrichten",
+        "notSetUpYet": "Noch nicht eingerichtet",
+        "setUpOnce": "Das ist nur einmal nötig",
+        "setUpMakeApp": "Erstelle eine Entwickler-App für {{app}}. Die <b>{{app}}-Seite</b> von Composio zeigt, wie es geht",
+        "setUpAddConfig": "Lege in Composio unter <b>Auth Configs</b> eine für {{app}} mit den Schlüsseln dieser App an",
+        "appGuideDoes": "So erstellst du die Entwickler-App",
+        "finishInBrowser": "In deinem Browser abschließen",
+        "capsule": {
+          "connected": "{{app}} verbunden",
+          "eventsDone": "Composio ruft {{bot}} bei {{trigger}} auf",
+          "keyAdded": "Composio-Schlüssel hinzugefügt",
+          "keyAddedChange": "Composio-Schlüssel hinzugefügt, Ändern"
+        },
+        "eventsStart": "{{bot}} bei „{{trigger}}“ starten",
+        "eventsWhy": "Composio benachrichtigt {{bot}} jedes Mal.",
+        "eventsTakesOver": "Composio sendet seine Ereignisse gerade an eine andere Adresse. Diese erhält sie dann nicht mehr.",
+        "replaceShort": "Ersetzen",
+        "setUpShort": "Einrichten",
+        "byHandCopyLink": "Tippe auf <b>Link kopieren</b>",
+        "byHandPasteUrl": "Füge ihn in den Einstellungen von Composio unter <b>Webhooks</b> ein",
+        "byHandFinish": "Komm zurück und tippe auf <b>Fertig</b>",
+        "eventsUseButtons": "Von Orca einrichten lassen",
+        "setUpByHand": "Manuell einrichten",
+        "yourComputer": "deinem Computer",
+        "keyStopped": "Der alte Schlüssel funktioniert nicht mehr",
+        "fallbackTitle": "Composio-Einrichtung",
+        "connectKept": "Composio verwaltet die Anmeldung, nicht Orca.",
+        "keyForAll": "Für alle deine Bots. Bleibt auf {{host}}.",
+        "stopWaiting": "Nicht mehr warten"
       },
       "webhookSetup": {
         "headerKey": "Header-Schlüssel",
         "copy": "Kopieren",
         "signingSecret": "Signatur-Secret",
         "sampleCall": "Beispielaufruf",
-        "send": "Senden"
+        "send": "Senden",
+        "keysShort": "Schlüssel und Secret",
+        "notSet": "Keines",
+        "startsRealRun": "Startet einen echten Lauf"
       },
-      "finishOnComputer": "In Orca auf deinem Computer abschließen"
+      "tool": {
+        "needsSignIn": "Anmeldung bei {{tool}} erforderlich",
+        "signInAgain": "Erneut bei {{tool}} anmelden",
+        "finishInBrowser": "Anmeldung bei {{tool}} abschließen",
+        "finishing": "Anmeldung bei {{tool}} wird abgeschlossen…",
+        "cantReach": "{{tool}} nicht erreichbar",
+        "unsupported": "{{tool}} wird noch nicht unterstützt",
+        "updateNeeded": "{{tool}} erfordert eine neuere Orca-Version"
+      },
+      "finishOnComputer": "In Orca auf deinem Computer abschließen",
+      "importPlan": {
+        "bringAgain": "{{name}} erneut aus {{app}} übernehmen",
+        "bring": "{{name}} aus {{app}} übernehmen",
+        "things": "{{count}} Elemente werden übernommen.",
+        "nothingPicked": "Nichts ausgewählt.",
+        "pick": "Auswählen, was übernommen wird",
+        "bringOver": "Übernehmen",
+        "bringing": "{{name}} wird übernommen",
+        "neverCopied": "Schlüssel und Anmeldedaten werden nie kopiert.",
+        "leftOutTitle": "Ausgelassen",
+        "alreadyTitle": "Bereits vorhanden",
+        "staysTitle": "Bleibt in {{app}}"
+      }
     },
     "eventRow": {
       "running": "Wird ausgeführt",

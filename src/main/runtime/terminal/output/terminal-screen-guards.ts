@@ -126,7 +126,8 @@ export abstract class OrcaRuntimeWithTerminalScreenGuards extends OrcaRuntimeWit
     {
       getRecipientAgent: (ptyId) => this.mailForeground.getRecipientAgent(ptyId),
       hasOpenApproval: (paneKey) => this.hasOpenApproval(paneKey),
-      getRespawnedAt: (ptyId) => this.agentPromptLifecycles.explicitStatusFloor(ptyId)
+      getRespawnedAt: (ptyId) => this.agentPromptLifecycles.explicitStatusFloor(ptyId),
+      getLastAgentStatus: (ptyId) => this.ptysById.get(ptyId)?.lastAgentStatus ?? null
     },
     this.ptyPaneKeys,
     this.ptyHookRows,

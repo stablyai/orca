@@ -19,7 +19,7 @@ import { useHiddenMainCheckouts, useProjectRecencyRows } from './use-hidden-main
 import { useFolderWorkspaceOrder } from './use-folder-workspace-order'
 import { useSidebarWorktreeSortOrder } from './use-sort-order'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
-import { getWindowSidebarFilters } from '../controls/sidebar-filter-actions'
+import { getWindowSidebarFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
 import {
   indexFoldersByKey,

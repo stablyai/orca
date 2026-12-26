@@ -11,6 +11,7 @@ import type { WorkspaceSessionState } from '../../../shared/workspace-session/wo
 import {
   mergeOverlayEntry,
   migrateStoredSessionIntoOverlay,
+  isWindowBucketKey,
   type OverlayHeldOutsideWindow
 } from './remote-server-desktop-overlay-mutate'
 import {
@@ -154,12 +155,11 @@ export class RemoteServerDesktopOverlayStore {
 
   /** A window closes before it can say that its last tab left with an unsaved text. */
   releaseClosedWindow(windowKey: string): void {
-    const isWindowLive = (key: string): boolean => this.liveWindowKeys().includes(key)
     for (const [environmentId, { byWindow }] of this.entries) {
-      const draftsRemove = keepTextsOfClosedWindow(byWindow, windowKey, isWindowLive)
+      const draftsRemove = keepTextsOfClosedWindow(byWindow, windowKey, isWindowBucketKey)
       if (draftsRemove.length > 0) {
         const heldOutside = { draft: () => true }
-        this.applyPatch(environmentId, windowKey, { draftsRemove }, isWindowLive, heldOutside)
+        this.applyPatch(environmentId, windowKey, { draftsRemove }, undefined, heldOutside)
       }
     }
     this.recoveredTexts.forgetWindow(windowKey)
@@ -260,15 +260,10 @@ export class RemoteServerDesktopOverlayStore {
     return mergeOverlayEntry(entry, this.tabSelection.get(environmentId), saved)
   }
 
-  /** One key per file; reading them here does not count as a window reading them. */
+  /** One key per file, also of the machine's own WSL hosts; reading them here does not count as a window reading them. */
   async listUnsavedFiles(environmentId: string): Promise<string[]> {
     await this.ready()
-    const saved = this.readSaved(environmentId)
-    const { readMovedDrafts, savesToSession } = this.hooks
-    return unsavedServerFileKeys(this.entries.get(environmentId), saved, {
-      readMovedDrafts,
-      ...(savesToSession?.(environmentId) ? { liveWindowKeys: this.liveWindowKeys() } : {})
-    })
+    return unsavedServerFileKeys(environmentId, this.entries, this.hooks)
   }
 
   listEnvironmentIds = (): string[] => [...this.entries.keys()]
