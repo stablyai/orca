@@ -28733,6 +28733,10 @@
       "skippedControlPaths": "Este terminal de Windows omitió las rutas que contienen caracteres de control.",
       "uploadedWithoutPaste": "Subida completada, pero no se pudieron pegar las rutas en el terminal."
     },
+    "manualRecoveryBanner": {
+      "title": "Este terminal dejó de responder",
+      "body": "Orca ya lo reconectó varias veces en los últimos minutos."
+    },
     "newerDaemonBanner": {
       "failedTitle": "No se pudo volver a abrir esta terminal",
       "title": "Esta terminal se abrió en una versión más reciente de Orca",

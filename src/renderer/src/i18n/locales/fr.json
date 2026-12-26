@@ -29158,6 +29158,10 @@
       "skippedControlPaths": "Ce terminal Windows a ignoré les chemins contenant des caractères de contrôle.",
       "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal."
     },
+    "manualRecoveryBanner": {
+      "title": "Ce terminal ne répond plus",
+      "body": "Orca l'a déjà reconnecté plusieurs fois au cours des dernières minutes."
+    },
     "newerDaemonBanner": {
       "failedTitle": "Impossible de réouvrir ce terminal",
       "title": "Ce terminal a été ouvert dans une version plus récente d'Orca",

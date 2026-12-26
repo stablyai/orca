@@ -28609,6 +28609,10 @@
       "skippedControlPaths": "この Windows ターミナルでは、制御文字を含むパスをスキップしました。",
       "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。"
     },
+    "manualRecoveryBanner": {
+      "title": "このターミナルは応答しなくなりました",
+      "body": "Orca は過去数分間にすでに何度か再接続しました。"
+    },
     "newerDaemonBanner": {
       "failedTitle": "このターミナルを再度開けませんでした",
       "title": "このターミナルは新規バージョンの Orca で開かれました",
