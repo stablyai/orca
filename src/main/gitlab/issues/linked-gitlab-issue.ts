@@ -3,9 +3,12 @@ import { foldComparableGitLabHost } from '../../../shared/git/remotes/git-remote
 import { parseGitLabIssueOrMRLink } from '../../../shared/new-workspace/gitlab-links'
 import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import { getProjectRefForRemote } from '../projects/gitlab-project-ref-resolution'
+import {
+  getProjectRefForRemote,
+  getProjectResolutionForRemote
+} from '../projects/gitlab-project-ref-resolution'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
-import type { ProjectRef } from '../projects/project-ref-parser'
+import type { ProjectRef, ProjectRefResolution } from '../projects/project-ref-parser'
 import { getIssue } from './gitlab-issue-queries'
 
 type LinkedGitLabIssue = {
@@ -62,11 +65,15 @@ export async function isLinkedGitLabIssueInOriginProject(
     .find((project) => project !== null)
   // The saved link proves its host is GitLab, even when glab is missing or signed out.
   const hosts = linked ? [...knownHosts, linked.host.replace(/:\d+$/, '')] : knownHosts
-  const remoteProject = (remote: string): Promise<ProjectRef | null> =>
-    getProjectRefForRemote(repoPath, remote, hosts, connectionId, localGitOptions)
-  const origin = await remoteProject('origin')
-  // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
-  const target = linked ?? (await remoteProject('upstream')) ?? origin
+  const resolveRemote = (remote: string): Promise<ProjectRefResolution> =>
+    getProjectResolutionForRemote(repoPath, remote, hosts, connectionId, localGitOptions)
+  const { project: origin } = await resolveRemote('origin')
+  let target: ProjectRef | null = linked ?? null
+  if (!target) {
+    // A link without a URL is looked up in upstream first, as in getLinkedGitLabIssue.
+    const upstream = await resolveRemote('upstream')
+    target = upstream.project ?? (upstream.settled ? origin : null)
+  }
   if (!origin || !target || hasOtherWebPort(target, origin)) {
     return false
   }
