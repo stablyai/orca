@@ -96,15 +96,15 @@ export async function runBundledRipgrepTextSearch(
   }
   // rg inside WSL cannot open a Windows temp file by its Windows path.
   const rules = search.wslDistroForOutput ? null : searchIncludeRules(includePattern)
-  if (!rules) {
+  if (!rules || (rules.namesOnlyFiles && !options.includeSkipsIgnored)) {
     return runRipgrepProcess(search, '.', options)
   }
   const result = await searchWithIncludeRules(search, rules)
   const name = singleIncludeName(includePattern)
-  if (result.totalMatches > 0 || result.truncated || (!folder && !name)) {
+  if (result.totalMatches > 0 || result.truncated || (!folder && !name && !rules.namesOnlyFiles)) {
     return result
   }
-  // Naming an ignored path (`dist`, `.env`) asks for it, so look there once nothing else matched.
+  // Naming ignored files (`dist`, `.env`, `*.log`) asks for it, so look there once nothing else matched.
   return name && (await isRealFolder([name]))
     ? searchFolder([name])
     : runRipgrepProcess(search, '.', options)

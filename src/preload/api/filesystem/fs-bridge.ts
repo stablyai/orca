@@ -243,6 +243,7 @@ export const fsApi = {
     useRegex?: boolean
     includePattern?: string
     excludePattern?: string
+    includeSkipsIgnored?: boolean
     maxResults?: number
     searchLane?: 'sidebar' | 'navigation' | 'quick-open'
     connectionId?: string

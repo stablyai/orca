@@ -6,12 +6,14 @@ export type SearchIncludeRules = {
   ignoreFile: string
   /** Negated include patterns, which stay `--glob` excludes. */
   excludeGlobs: string[]
+  /** Every pattern is a file name pattern such as `*.ts`, which cannot reopen an ignored folder. */
+  namesOnlyFiles: boolean
   /** Whether a root-relative `/`-separated file path is inside the include. */
   includes: (relativePath: string) => boolean
 }
 
 /**
- * Rules for an include that can name folders, or null when plain `--glob` includes are right for it.
+ * Rules that keep an include inside .gitignore, or null when it has to stay plain `--glob` includes.
  * Why: an rg `--glob` include overrides .gitignore, so `src` would also search src/node_modules. An
  * ignore file ranks below .gitignore instead, but a .gitignore `!keep.log` then beats the include,
  * so callers must also drop results `includes` rejects.
@@ -19,8 +21,7 @@ export type SearchIncludeRules = {
 export function searchIncludeRules(includePattern: string): SearchIncludeRules | null {
   const globs = toRgIncludeGlobs(includePattern)
   const included = globs.filter((glob) => !glob.startsWith('!'))
-  // `*.ts` matches files, not folders, so it cannot reopen an ignored folder.
-  if (included.every((glob) => /(?:^|\/)\*\.[^/]*(?:\/\*\*)?$/.test(glob))) {
+  if (included.length === 0) {
     return null
   }
   const sources = included.map(globRegexSource)
@@ -31,6 +32,7 @@ export function searchIncludeRules(includePattern: string): SearchIncludeRules |
   return {
     ignoreFile: ['*', '!*/', ...included.map((glob) => `!${glob}`), ''].join('\n'),
     excludeGlobs: globs.filter((glob) => glob.startsWith('!')),
+    namesOnlyFiles: included.every((glob) => /(?:^|\/)\*\.[^/]*(?:\/\*\*)?$/.test(glob)),
     includes: (relativePath) => matcher.test(relativePath)
   }
 }
