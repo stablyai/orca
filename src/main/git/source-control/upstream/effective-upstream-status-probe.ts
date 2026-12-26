@@ -23,7 +23,7 @@ import {
   resolveEffectiveUpstreamRepoKey,
   trimEffectiveUpstreamStatusGeneration
 } from './effective-upstream-status-cache'
-import { isOnlyBranchForFormerName, tracksFormerBranchName } from './former-branch-name'
+import { isOnlyBranchForFormerName, ownsFormerBranchName } from './former-branch-name'
 import {
   RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS,
   resolvedUpstreamNameCache
@@ -164,7 +164,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   return result
 }
 
-/** Reuses the answer cached by the status poll; a push must call tracksFormerBranchName instead. */
+/** Reuses the answer cached by the status poll; a push must call ownsFormerBranchName instead. */
 export async function readTracksFormerBranchName(
   runGit: GitCommandRunner,
   worktreePath: string,
@@ -186,7 +186,7 @@ export async function readTracksFormerBranchName(
     cached.expiresAt <= Date.now() ||
     cached.upstream.upstreamName !== upstream.upstreamName
   ) {
-    return tracksFormerBranchName(runGit, branchName, upstream)
+    return ownsFormerBranchName(runGit, branchName, upstream)
   }
   return (
     cached.upstreamIsFormerBranchName === true &&
@@ -213,7 +213,7 @@ async function probeEffectiveUpstreamStatus(
     return runGit(args)
   })
   const isFormerName =
-    upstream !== null && (await tracksFormerBranchName(runGit, branchName, upstream))
+    upstream !== null && (await ownsFormerBranchName(runGit, branchName, upstream))
   return {
     status: isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status,
     upstream,

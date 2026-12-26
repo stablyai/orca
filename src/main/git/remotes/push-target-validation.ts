@@ -2,7 +2,7 @@ import type { GitPushTarget } from '../../../shared/worktree/types'
 import { assertValidGitPushTarget } from '../../../shared/git/remotes/git-push-target-validation'
 import { formatRejectedPushTargetMessage } from '#shared/git/remotes/git-push-target-resolution'
 import { getGitCurrentBranchName } from '#shared/git/refs/git-current-branch'
-import { tracksFormerBranchName } from '../source-control/upstream/former-branch-name'
+import { ownsFormerBranchName } from '../source-control/upstream/former-branch-name'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import type { GitExecOptions as GitCommandExecOptions } from '../command-runner/git-exec-options'
 
@@ -20,7 +20,7 @@ export async function validateGitPushTarget(
   if (target.isFormerBranchName) {
     // The status behind this target can be stale: the old name may now be another branch.
     const branch = (await getGitCurrentBranchName(runGit)) ?? 'HEAD'
-    if (!(await tracksFormerBranchName(runGit, branch, target))) {
+    if (!(await ownsFormerBranchName(runGit, branch, target))) {
       const { remoteName, branchName } = target
       throw new Error(`fatal: ${formatRejectedPushTargetMessage(branch, remoteName, branchName)}`)
     }
