@@ -39,7 +39,7 @@ function streamFetch(byUrl: Record<string, Buffer>): typeof fetch {
   }
 }
 
-function downloadImage(url: string, fetch?: typeof globalThis.fetch) {
+function downloadImage(url: string, fetch?: typeof globalThis.fetch, fileId = 'F1') {
   const fetchImages = connectorAskerImages({
     read: async () => ({
       ok: true,
@@ -51,7 +51,7 @@ function downloadImage(url: string, fetch?: typeof globalThis.fetch) {
   return fetchImages({
     botId: 'bot-1',
     conversation: CONVERSATION,
-    asker: asker('[image: one.png, file F1]', 'slack:T1:C1:1.0'),
+    asker: asker(`[image: one.png, file ${fileId}]`, 'slack:T1:C1:1.0'),
     signal: new AbortController().signal
   })
 }
@@ -85,4 +85,30 @@ it('refuses non-web image URLs before sending the ticket', async () => {
   const request = vi.fn(streamFetch({}))
   expect(await downloadImage('file:///image.png', request)).toEqual([])
   expect(request).not.toHaveBeenCalled()
+})
+
+it('downloads connector image ids containing hyphens and underscores', async () => {
+  const fileId = 'F-1_A'
+  const read = vi.fn(async ({ fileId: requested }: { fileId: string }) => ({
+    ok: true as const,
+    value: {
+      ok: true as const,
+      result: { download: { url: 'https://files.invalid/one.png', ticket: requested } }
+    }
+  }))
+  const fetchImages = connectorAskerImages({
+    read,
+    store: async (name) => name,
+    fetch: streamFetch({ 'https://files.invalid/one.png': PNG_BYTES })
+  })
+
+  expect(
+    await fetchImages({
+      botId: 'bot-1',
+      conversation: CONVERSATION,
+      asker: asker(`[image: one.png, file ${fileId}]`, 'slack:T1:C1:1.0'),
+      signal: new AbortController().signal
+    })
+  ).toEqual(['F-1_A.png'])
+  expect(read).toHaveBeenCalledWith(expect.objectContaining({ fileId }), expect.any(AbortSignal))
 })
