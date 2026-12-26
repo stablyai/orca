@@ -136,6 +136,7 @@ jobs:
           git apply --index --whitespace=nowarn "$h/qa/patches/$TREE.patch"
           got=$(git write-tree); echo "tree $got"; [ "$got" = "$TREE" ]
       - name: Runner facts and WSL2 distros
+        timeout-minutes: 12
         run: ./qa-harness/qa/distros.ps1
       - uses: ./.github/actions/setup-pnpm
       - uses: actions/setup-node@v6

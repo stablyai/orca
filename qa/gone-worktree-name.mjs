@@ -18,7 +18,7 @@ async function look(t, tag, word) {
 const show = async (tag, s) => { if (s.open?.length) { await js(`const f=(g().openFiles||[]).find(f=>f.filePath===A.f);g().setActiveView('terminal');g().setActiveWorktree(f.worktreeId);await zz(3500);g().setActiveFile?.(f.id);await zz(2500);return 1`, { f: s.open[0].file }).catch(String); await q.shot(`${tag}-tab`); log('tabs shown ' + short(await js(`return [...document.querySelectorAll('[data-tab-id]')].filter(e=>e.offsetParent).map(e=>e.innerText.trim().slice(0,70))`))) } }
 const restart = async (t, tag, closed) => { await sleep(5000); log('ended by force, the text is on disk ' + String(await q.killApp().catch(String)).slice(0, 60)); await sleep(2000); if (closed) log('while closed: ' + await closed()); await step(`start, ${t}`, () => q.startApp(tag, OFF)) }
 /** another project is active; nothing active after a start is recorded as its own look, then the other project is opened */
-const other = async (OTHER) => { const o = await other(OTHER); await sleep(9000); log('the other project is active ' + short([o?.path ?? o, await js(`return g().activeWorktreeId`)])) }
+const other = async (OTHER) => { const o = await openIt(OTHER); await sleep(9000); log('the other project is active ' + short([o?.path ?? o, await js(`return g().activeWorktreeId`)])) }
 const lookThen = async (t, tag, word, OTHER) => { const s = await look(t, tag, word); if (s.active) return s; log(`RESULT ${tag}, ${t}: NO workspace was active after the start, text open ${s.open?.length} times; now the other project is opened`); await other(OTHER); await sleep(8000); return look(`${t}, other project opened`, tag, word) }
 const put = (o) => { all.push(o); log('RESULT summary ' + short(o)) }
 async function local(i) {
