@@ -10,10 +10,7 @@ import { hostShellEnvironment } from '../../../runtime/agent-session/environment
 import { readClaudeSettingsFile } from './claude-settings-proxy'
 
 // An OAuth token is a subscription login, which the fetch handles before this check.
-const BILLING_ENV = [
-  ...CLAUDE_NON_SUBSCRIPTION_ENV.filter((name) => name !== 'CLAUDE_CODE_OAUTH_TOKEN'),
-  'CLAUDE_CODE_USE_FOUNDRY'
-]
+const BILLING_ENV = CLAUDE_NON_SUBSCRIPTION_ENV.filter((name) => name !== 'CLAUDE_CODE_OAUTH_TOKEN')
 
 export async function readClaudeAuthSources(
   configDir?: string,
