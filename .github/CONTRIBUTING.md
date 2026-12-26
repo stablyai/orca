@@ -81,7 +81,7 @@ Affected tests follow Vitest's static import graph, so run suites explicitly for
 
 ### Cross-Version Wire Tests
 
-The cross-version wire tests load source from older Orca releases. If your clone is shallow, fetch its history from the remote you cloned, usually `origin`.
+The cross-version wire tests load source from older Orca releases, and an affected run can include them. Without full history and release tags they fail with `could not resolve ref`. If your clone is shallow, fetch its history from the remote you cloned, usually `origin`.
 
 ```bash
 git fetch --unshallow origin
