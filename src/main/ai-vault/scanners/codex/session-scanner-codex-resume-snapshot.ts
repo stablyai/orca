@@ -1,15 +1,18 @@
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { AiVaultSessionPreviewMessage } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { CodexUsageSnapshot, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import type { CodexSessionParseState } from './session-scanner-codex-parser'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Bump when the Codex fold changes meaning, so older snapshots fall back to one full parse.
 const CODEX_SNAPSHOT_VERSION = 1
 
 type AccumulatorSnapshot = Omit<
   SessionAccumulator,
-  'messages' | 'antigravityOpeningPrompt' | 'copilotCumulativeShutdownTokens'
+  | 'messages'
+  | 'antigravityOpeningPrompt'
+  | 'antigravitySubagent'
+  | 'copilotCumulativeShutdownTokens'
 >
 
 const NULLABLE_STRING_FIELDS = [
@@ -61,6 +64,7 @@ export function codexParseStateSnapshot(state: CodexSessionParseState): unknown 
     },
     previousTotals: state.previousTotals,
     sawSessionMeta: state.sawSessionMeta,
+    inInitialContext: state.inInitialContext,
     historyMode: state.historyMode,
     titleSource: state.titleSource
   }
@@ -72,25 +76,40 @@ export function readCodexParseStateSnapshot(
   filePath: string,
   messages: TranscriptMessageSink
 ): CodexSessionParseState | null {
-  if (!isRecord(value) || value.v !== CODEX_SNAPSHOT_VERSION) {
+  if (!isPlainRecord(value) || value.v !== CODEX_SNAPSHOT_VERSION) {
     return null
   }
   const accumulator = readAccumulator(value.accumulator, filePath)
-  const { previousTotals, sawSessionMeta, historyMode, titleSource } = value
+  const { previousTotals, sawSessionMeta, historyMode, titleSource, inInitialContext } = value
   if (
     !accumulator ||
     !isUsage(previousTotals) ||
     typeof sawSessionMeta !== 'boolean' ||
+    (inInitialContext !== undefined && typeof inInitialContext !== 'boolean') ||
     !isNullableString(historyMode) ||
     (titleSource !== null && titleSource !== 'meta' && titleSource !== 'user')
   ) {
     return null
+  }
+  if (inInitialContext === undefined && sawSessionMeta && historyMode !== 'paginated') {
+    // An old checkpoint can outlive its repaired row or end before the first turn.
+    const marker = '<environment_context>'
+    const hasRequest = titleSource === 'user' || accumulator.lastUserPrompt !== null
+    if (
+      !hasRequest ||
+      accumulator.title?.startsWith(marker) ||
+      accumulator.firstUserPrompt?.startsWith(marker) ||
+      accumulator.previewMessages.some((m) => m.role === 'user' && m.text.startsWith(marker))
+    ) {
+      return null
+    }
   }
   return {
     accumulator: { ...accumulator, messages },
     previousTotals,
     nonUserOrigin: null,
     sawSessionMeta,
+    inInitialContext: inInitialContext ?? false,
     historyMode,
     titleSource
   }
@@ -98,7 +117,7 @@ export function readCodexParseStateSnapshot(
 
 function readAccumulator(value: unknown, filePath: string): AccumulatorSnapshot | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     value.agent !== 'codex' ||
     value.filePath !== filePath ||
     typeof value.sessionId !== 'string' ||
@@ -145,7 +164,7 @@ function readAccumulator(value: unknown, filePath: string): AccumulatorSnapshot 
 
 function isPreviewMessage(value: unknown): value is AiVaultSessionPreviewMessage {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.role === 'string' &&
     PREVIEW_ROLES.has(value.role) &&
     typeof value.text === 'string' &&
@@ -156,7 +175,7 @@ function isPreviewMessage(value: unknown): value is AiVaultSessionPreviewMessage
 function isUsage(value: unknown): value is CodexUsageSnapshot | null {
   return (
     value === null ||
-    (isRecord(value) && USAGE_FIELDS.every((field) => Number.isFinite(value[field])))
+    (isPlainRecord(value) && USAGE_FIELDS.every((field) => Number.isFinite(value[field])))
   )
 }
 

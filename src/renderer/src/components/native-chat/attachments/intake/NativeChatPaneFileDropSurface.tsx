@@ -106,7 +106,9 @@ export function NativeChatPaneFileDropSurface({
         const message = getNativeFileDropRejectionMessage(failure)
         toast.error(message.title, { description: message.description })
       }
-      await destination?.(prepared.paths)
+      await (prepared.storedChatImagePaths?.length
+        ? destination?.(prepared.paths, { storedChatImagePaths: prepared.storedChatImagePaths })
+        : destination?.(prepared.paths))
     }
   })
   const register = useMemo<RegisterPaneDropClaim>(

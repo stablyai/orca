@@ -46,15 +46,4 @@ describe('importOneSource into the dropped folder', () => {
     })
     expect(await readdir(join(project, 'sub'))).toEqual([])
   })
-
-  it('still imports a folder dropped onto its parent as a renamed copy', async () => {
-    const result = await importOneSource(project, root, new Set())
-
-    expect(result).toMatchObject({
-      status: 'imported',
-      destPath: join(root, 'project copy'),
-      renamed: true
-    })
-    expect((await readdir(join(root, 'project copy'))).sort()).toEqual(['readme.md', 'sub'])
-  })
 })

@@ -1,6 +1,6 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { assertWorktreeRemovalOnline } from '../../../ipc/worktrees/removal/local-worktree-removal-admission'
-import type { OrcaRuntimeWithRemoveManagedWorktree } from './workspace-removal'
+import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from '../catalog/runtime-worktree-selection'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -27,7 +27,7 @@ import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
 } from '../task-folder/project-worktree-companion-cleanup'
-import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
@@ -36,9 +36,9 @@ import { assertRuntimeWorktreeRemovalTargetUnchanged } from './runtime-worktree-
 import { teardownStops } from './owned-session-teardown-policy'
 import type { BeforeCallerStop } from './reply-before-caller-stop'
 
-type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
+export type WorkspaceRegistrationRemovalRuntime = WorktreeTeardownRuntime &
   Pick<
-    OrcaRuntimeWithRemoveManagedWorktree,
+    OrcaRuntimeService,
     | 'getLocalProvider'
     | 'onPtyStopped'
     | 'acquireFileWatcherRemoval'
@@ -58,6 +58,7 @@ export async function removeOrphanOrFolderWorktree({
   removalHostId,
   repo,
   force = false,
+  allowUnverifiedPtyStop = false,
   archive,
   beforeCallerStop
 }: {
@@ -68,6 +69,7 @@ export async function removeOrphanOrFolderWorktree({
   removalHostId?: ExecutionHostId
   repo?: Repo
   force?: boolean
+  allowUnverifiedPtyStop?: boolean
   /** Same opt-in as worktree removal: archive runs only when the caller asked for hooks. */
   archive: { runHooks: boolean; allowFailedArchiveHook: boolean }
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
@@ -124,7 +126,10 @@ export async function removeOrphanOrFolderWorktree({
       removalTarget.id,
       cleanupHostId ?? orphanHost?.id
     )
-    runtime.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
+    runtime.preservedBranchCleanup.delete(
+      removalTarget.id,
+      cleanupHostId ?? orphanHost?.id ?? 'local'
+    )
     runtime.invalidateResolvedWorktreeCache()
     runtime.invalidateWorktreeScanCacheForRepo(removalTarget.repoId)
     invalidateAuthorizedRootsCache()
@@ -133,7 +138,7 @@ export async function removeOrphanOrFolderWorktree({
   }
 
   if (!isFolderRepo(repo)) {
-    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read (E9).
+    // Every runtime git removal passes here first: forced or not, an offline workspace's files are never read, which could start its distro.
     assertWorktreeRemovalOnline(repo, removalTarget.path)
     return undefined
   }
@@ -152,6 +157,7 @@ export async function removeOrphanOrFolderWorktree({
     await assertCompanionMembersCleanForRemoval({
       members: existingMeta.taskFolderMembers,
       anchorCheckoutPath: '',
+      discardSubmoduleWork: allowUnverifiedPtyStop,
       force
     })
   }
@@ -203,6 +209,7 @@ export async function removeOrphanOrFolderWorktree({
         taskFolderRoot: existingMeta.taskFolderRoot,
         members: existingMeta.taskFolderMembers,
         anchorCheckoutPath: '',
+        discardSubmoduleWork: allowUnverifiedPtyStop,
         force,
         deleteBranch: existingMeta.preserveBranchOnDelete !== true,
         onRemainingMembers: (taskFolderMembers) => {

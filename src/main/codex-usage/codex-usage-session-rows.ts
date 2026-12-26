@@ -4,7 +4,9 @@ import type {
   CodexUsageSessionRow
 } from '../../shared/agent-usage/analytics/codex-usage-types'
 import type { CodexUsagePersistedState } from './types'
-import { getFilteredSessions, getScopedSessionPrimaryModel } from './codex-usage-scope-filters'
+import { withoutFastLabel } from './codex-model-pricing'
+import { getFilteredSessions, getScopedSessionModels } from './codex-usage-scope-filters'
+import { buildScopedUsageSessionRow } from '../usage/rollups/scoped-recent-session-rows'
 
 export function buildRecentSessions(
   state: CodexUsagePersistedState,
@@ -15,55 +17,16 @@ export function buildRecentSessions(
   return getFilteredSessions(state, scope, range)
     .slice(0, limit)
     .map((session) => {
-      const matchingLocations = session.locationBreakdown.filter((entry) =>
-        scope === 'all' ? true : entry.worktreeId !== null
-      )
-      const scopedLocations =
-        matchingLocations.length > 0 ? matchingLocations : session.locationBreakdown
-      const totals = scopedLocations.reduce(
-        (acc, entry) => {
-          acc.events += entry.eventCount
-          acc.inputTokens += entry.inputTokens
-          acc.cachedInputTokens += entry.cachedInputTokens
-          acc.outputTokens += entry.outputTokens
-          acc.reasoningOutputTokens += entry.reasoningOutputTokens
-          acc.totalTokens += entry.totalTokens
-          acc.hasInferredPricing ||= entry.hasInferredPricing
-          return acc
-        },
-        {
-          events: 0,
-          inputTokens: 0,
-          cachedInputTokens: 0,
-          outputTokens: 0,
-          reasoningOutputTokens: 0,
-          totalTokens: 0,
-          hasInferredPricing: false
-        }
-      )
-      const durationMinutes = Math.max(
-        0,
-        Math.round(
-          (new Date(session.lastTimestamp).getTime() - new Date(session.firstTimestamp).getTime()) /
-            60_000
-        )
+      const row = buildScopedUsageSessionRow(session, scope)
+      const models = new Set(
+        getScopedSessionModels(session, scope).map((entry) => withoutFastLabel(entry.modelLabel))
       )
       return {
-        sessionId: session.sessionId,
-        lastActiveAt: session.lastTimestamp,
-        durationMinutes,
-        projectLabel:
-          scopedLocations.length > 1
-            ? 'Multiple locations'
-            : (scopedLocations[0]?.projectLabel ?? session.primaryProjectLabel),
-        model: getScopedSessionPrimaryModel(session, scope),
-        events: totals.events,
-        inputTokens: totals.inputTokens,
-        cachedInputTokens: totals.cachedInputTokens,
-        outputTokens: totals.outputTokens,
-        reasoningOutputTokens: totals.reasoningOutputTokens,
-        totalTokens: totals.totalTokens,
-        hasInferredPricing: session.hasInferredPricing || totals.hasInferredPricing
+        ...row,
+        // One model at both speeds is not a mix of models.
+        model: models.size === 1 ? [...models][0] : row.model && withoutFastLabel(row.model),
+        // Session-wide OR already covers every location's flag.
+        hasInferredPricing: session.hasInferredPricing
       }
     })
 }

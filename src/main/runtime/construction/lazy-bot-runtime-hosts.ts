@@ -1,7 +1,12 @@
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { holdUnverifiedGroupMail, loadedBotGroups } from '../../bots/bot-group-runtime-registry'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import {
+  holdUnverifiedGroupMail,
+  loadedBotGroups,
+  loadGroupMember
+} from '../../bots/groups/bot-group-runtime-registry'
 import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import type { PromptsWithdrawn } from '../integrations/automations/runtime-automation-delete'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { StructuredMailOwner } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -55,6 +60,14 @@ export function assertBotGroupQueuedMessage(
   }
 }
 
+/** Settles the room turns of prompts withdrawn from a group member's chat. */
+export function settlesWithdrawnGroupTurns(runtime: OrcaRuntimeService): PromptsWithdrawn {
+  return async (sessionId, messageIds) => {
+    const room = await loadGroupMember(runtime, sessionId)
+    await room?.groups.settleWithdrawnTurns(sessionId, messageIds)
+  }
+}
+
 /** Only ordinary sessions can take mail before the group owner can verify membership. */
 export function lazyBotMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
   let owner: StructuredMailOwner | undefined
@@ -97,7 +110,7 @@ export function takeBotGroupRoomMail(
       return
     }
     try {
-      if (db.retireDeletedBotGroupMail(groupId)) {
+      if (db.botGroups.retireDeletedBotGroupMail(db, groupId)) {
         return
       }
     } catch (error) {

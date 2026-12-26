@@ -3,8 +3,8 @@ import {
   matchesAgentsMdBinding
 } from '../../../../shared/bots/bot-project-agents-md'
 import { BotCheckoutStatus } from '../../../../shared/rpc-contract/bots-params'
-import { createCheckoutAdvisory } from '../../../bots/bot-project-agents-md'
-import { currentAgentsMdBinding } from '../../../bots/bot-project-session-context'
+import { createCheckoutAdvisory } from '../../../bots/workspaces/bot-project-agents-md'
+import { currentAgentsMdBinding } from '../../../bots/workspaces/bot-project-session-context'
 import { defineMethod, notShared } from '../core'
 import { isBotOwnerDesktop } from './bots-caller-gates'
 

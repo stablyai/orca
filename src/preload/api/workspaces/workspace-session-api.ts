@@ -12,8 +12,9 @@ import type {
 import type {
   WorkspaceSessionSetOptions,
   WorkspaceSessionSetResult
-} from '../../../shared/workspace-session/desktop-relay-write'
+} from '../../../shared/workspace-session/workspace-session-set'
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+import type { ReopenedText } from '../../../shared/workspace-session/recovered-text'
 import type { PureClientDesktopOverlayPatch } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 
 export type WorkspaceSessionApi = {
@@ -28,7 +29,6 @@ export type WorkspaceSessionApi = {
     ) => Promise<WorkspaceSessionState>
     /** Read persisted partitions at boot; the host catalog may omit some. */
     listHostIds: () => Promise<ExecutionHostId[]>
-    /** `relays: 'separate'`: main keeps its relay ids, applying only `carried` by ownership. */
     set: (
       args: WorkspaceSessionState,
       hostId?: ExecutionHostId,
@@ -53,7 +53,8 @@ export type WorkspaceSessionApi = {
       target: TerminalSurfaceCloseTarget
       reason?: 'user' | 'cleanup'
     }) => Promise<void>
-    flush: () => Promise<void>
+    /** `unsavedTexts` also writes the texts kept for paired servers; other callers must not fail on those. */
+    flush: (options?: { unsavedTexts?: boolean }) => Promise<void>
     /** Confirm the renderer applied a move-in rehydration read for the given workspaces so main can lift unhydrated protection. */
     confirmRehydration?: (
       hostId: ExecutionHostId,
@@ -69,11 +70,15 @@ export type WorkspaceSessionApi = {
     ) => () => void
     /** List environment IDs whose runtime:* partition is frozen on the pure-client path. */
     listPureClientFrozen?: () => Promise<string[]>
+    /** One key per file whose unsaved text this computer stores for a paired server. */
+    listUnsavedServerFiles?: (environmentId: string) => Promise<string[]>
     /** Save incremental desktop-only view changes (local webview pages, unsaved drafts) for a pure-client paired server outside profile-state.db. */
     savePureClientDesktopOverlay?: (
       environmentId: string,
       patch: PureClientDesktopOverlayPatch
     ) => Promise<void>
+    /** Files of their own are saved with these texts, so main's waiting copies go. */
+    forgetRecoveredTexts?: (texts: readonly ReopenedText[]) => Promise<boolean[]>
     readTerminalScrollback: (args: { ref: string }) => Promise<string | null>
   }
   cache: {

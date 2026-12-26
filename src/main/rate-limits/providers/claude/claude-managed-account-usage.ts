@@ -5,6 +5,7 @@ import {
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import type { ClaudeManagedAccountUsageOptions } from './claude-usage-fetch-options'
+import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { claudeUsageUnavailable, makeClaudeUsageResult } from './claude-usage-result'
@@ -65,7 +66,7 @@ async function readInactiveClaudeAccountUsage(
   }
   // A stopped distro can block UNC reads for minutes and strand the sequential inactive-account loop.
   const guestRoot = toWindowsWslPath('/', distro)
-  // A list still naming a stopping distro must not let the reads below boot it (E9).
+  // A list still naming a stopping distro must not let the reads below boot it.
   if (await blockedWslDistroForPath(guestRoot)) {
     return claudeUsageUnavailable()
   }
@@ -96,6 +97,17 @@ async function readInactiveClaudeAccountUsage(
   }
 }
 
+type SharedReadMeta = { outcome?: ClaudeUsageAdmissionOutcome; retryAtMs?: number }
+const sharedReadOutcomes = new WeakMap<Promise<ProviderRateLimits>, SharedReadMeta>()
+
+function aliasAdmissionOutcome(
+  outcome: ClaudeUsageAdmissionOutcome | undefined
+): ClaudeUsageAdmissionOutcome {
+  return outcome === 'cached-auth-or-400-hold' || outcome === 'cached-429-hold'
+    ? outcome
+    : 'coalesced'
+}
+
 /** Accounts that resolve to the same home are one login, so they share one read. */
 function readLogin(
   authPreparation: ClaudeRuntimeAuthPreparation,
@@ -103,19 +115,30 @@ function readLogin(
 ): Promise<ProviderRateLimits> {
   const shared = options.readsByHome?.get(authPreparation.configDir)
   if (shared) {
-    return shared
+    return shared.then((limits) => {
+      const meta = sharedReadOutcomes.get(shared)
+      options.onAdmissionOutcome?.(aliasAdmissionOutcome(meta?.outcome), meta?.retryAtMs)
+      return limits
+    })
   }
+  const meta: SharedReadMeta = {}
   const read = fetchActiveClaudeRateLimits({
     signal: options.signal,
     authPreparation,
     includeResetGrants: false,
-    explicit: false,
+    explicit: options.explicit === true,
     requestedAt: options.requestedAt,
-    onAdmissionOutcome: options.onAdmissionOutcome,
-    networkProxySettings: options.networkProxySettings,
-    rejectedTokensByHome: options.rejectedTokensByHome,
-    ignoreRejectedTokenHold: options.ignoreRejectedTokenHold
+    paceBeforeDispatch: options.paceBeforeDispatch,
+    shouldCancelBeforeSend: options.shouldCancelBeforeSend,
+    onFreshDenial: options.onFreshDenial,
+    onAdmissionOutcome: (outcome, retryAtMs) => {
+      meta.outcome = outcome
+      meta.retryAtMs = retryAtMs
+      options.onAdmissionOutcome?.(outcome, retryAtMs)
+    },
+    networkProxySettings: options.networkProxySettings
   })
+  sharedReadOutcomes.set(read, meta)
   options.readsByHome?.set(authPreparation.configDir, read)
   return read
 }

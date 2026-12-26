@@ -22,7 +22,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
-import { BotProjectMark } from '../BotProjectPicker'
+import { BotProjectMark } from '../workspaces/BotProjectPicker'
 import { SettingsInsetRow } from './BotSettingsRows'
 
 type BotProjectBindingGroupProps = {

@@ -2,6 +2,7 @@
 // gets out of their way by showing just below or above them, so pages never reserve space for it.
 import { useEffect, useSyncExternalStore, type RefObject } from 'react'
 import type { FloatingTerminalTriggerKeepClearRect } from './floating-terminal-trigger-position'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const NONE: readonly FloatingTerminalTriggerKeepClearRect[] = []
 type Registration = {
@@ -21,7 +22,7 @@ type ColumnWatcher = {
 
 const elements = new Map<HTMLElement, Registration>()
 const columnWatchers = new Map<HTMLElement, ColumnWatcher>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let rects = NONE
 let pendingFrame: number | null = null
 
@@ -128,9 +129,7 @@ function measure(): void {
     return
   }
   rects = next.length > 0 ? next : NONE
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 /** The element that lays `element` out: past `display: contents` wrappers, which have no box to watch. */
@@ -202,14 +201,9 @@ export function useKeepFloatingTerminalTriggerClear(
   }, [element, enabled, observeStyle])
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 export function useFloatingTerminalTriggerKeepClearRects(): readonly FloatingTerminalTriggerKeepClearRect[] {
   return useSyncExternalStore(
-    subscribe,
+    listeners.subscribe,
     () => rects,
     () => NONE
   )

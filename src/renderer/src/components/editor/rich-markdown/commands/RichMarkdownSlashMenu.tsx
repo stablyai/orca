@@ -82,7 +82,12 @@ export function RichMarkdownSlashMenu({
           )}
         />
       </div>
-      <div ref={viewportRef} className="rich-markdown-slash-results scrollbar-sleek" role="listbox">
+      <div
+        ref={viewportRef}
+        className="rich-markdown-slash-results scrollbar-sleek"
+        role="listbox"
+        aria-label={t('auto.components.editor.RichMarkdownSlashMenu.2e0400b958', 'Slash commands')}
+      >
         {filteredCommands.length === 0 ? (
           <div className="rich-markdown-slash-empty">
             {t('auto.components.editor.RichMarkdownSlashMenu.82c6816ff8', 'No blocks found')}

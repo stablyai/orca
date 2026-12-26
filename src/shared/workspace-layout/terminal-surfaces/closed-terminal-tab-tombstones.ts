@@ -18,6 +18,28 @@ export type ClosedTerminalTabTombstone = {
 
 export type ClosedTerminalTabTombstonesByTabId = Record<string, ClosedTerminalTabTombstone>
 
+/** The reason to keep when a tab is recorded closed again: an exit never replaces a close someone asked for. */
+export function closeReasonAfter<Reason extends RuntimeSessionTabCloseReason | undefined>(
+  recorded: Pick<ClosedTerminalTabTombstone, 'reason'> | undefined,
+  reason: Reason
+): Reason | RuntimeSessionTabCloseReason {
+  return recorded && reason === 'pty-exit' ? (recorded.reason ?? 'user') : reason
+}
+
+/** One workspace's close records with `record` added for each tab. */
+export function withClosedTabs<Closed extends Pick<ClosedTerminalTabTombstone, 'reason'>>(
+  recorded: Readonly<Record<string, Closed>> | undefined,
+  tabIds: readonly string[],
+  record: Closed
+): Record<string, Closed> {
+  const next = { ...recorded }
+  for (const tabId of tabIds) {
+    const prior = Object.hasOwn(next, tabId) ? next[tabId] : undefined
+    next[tabId] = { ...record, reason: closeReasonAfter(prior, record.reason) }
+  }
+  return next
+}
+
 /** Colocate persistence schema with type; omitting it once let zod silently strip tombstones on every relaunch. */
 export const closedTerminalTabTombstoneSchema = lazyZodSchema(() =>
   z.object({
@@ -50,7 +72,14 @@ export function recordClosedTerminalTabTombstone(
   record: Omit<ClosedTerminalTabTombstone, 'closedAt'>,
   now: number
 ): ClosedTerminalTabTombstonesByTabId {
-  return pruneClosedTerminalTabTombstones({ ...map, [tabId]: { ...record, closedAt: now } }, now)
+  const recorded = hasClosedTerminalTabRecord(map, tabId, record.worktreeId, now)
+    ? map?.[tabId]
+    : undefined
+  const reason = closeReasonAfter(recorded, record.reason)
+  return pruneClosedTerminalTabTombstones(
+    { ...map, [tabId]: { ...record, reason, closedAt: now } },
+    now
+  )
 }
 
 /** Check TTL even before prune-on-close runs; require the owning workspace and Object.hasOwn so prototype keys cannot prove closure. */

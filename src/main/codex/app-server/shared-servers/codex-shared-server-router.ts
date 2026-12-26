@@ -79,6 +79,10 @@ export class CodexSharedServerRouter {
     return this.owners.has(threadId)
   }
 
+  heldThreads(lease: CodexSharedServerLease): Set<string> {
+    return new Set(this.owners.keys().filter((id) => this.heldByOther(id, lease)))
+  }
+
   heldByOther(threadId: string, lease: CodexSharedServerLease): boolean {
     const owner = this.owners.get(threadId)
     return owner !== undefined && owner !== lease
@@ -294,6 +298,9 @@ export class CodexSharedServerRouter {
       return
     }
     for (const lease of this.leases()) {
+      if (frame.method === 'skills/changed') {
+        lease.skillGeneration++
+      }
       lease.deliver(frame)
     }
   }

@@ -1,11 +1,14 @@
+import type { PaneResumeStartup, PaneSleepWakeDecision } from './pane-owned-resume'
 import {
   isPaneSleepRecord,
   type AgentProviderSessionMetadata,
   type SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { tuiAgentToAgentKind } from '../../../../shared/agent-status/identity/agent-kind'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { track } from '../../../telemetry/client'
 
 export function isSavedResumeRefused(
   result: RuntimeTerminalCreate,
@@ -105,4 +108,57 @@ export async function markResumedRecordLive(
       }
     }
   })
+}
+
+export function trackPaneResume(
+  startup: PaneResumeStartup | Record<string, never> | undefined,
+  onResume?: (terminal: RuntimeTerminalCreate) => void,
+  sleepWake?: PaneSleepWakeDecision
+) {
+  const resume = startup && 'resumeClaim' in startup ? startup : null
+  const claim = resume?.resumeClaim
+  if (!claim && onResume) {
+    // An automatic restart must never fall through to a shell or a fresh agent.
+    throw new Error('reboot_resume_unavailable')
+  }
+  let sessionId: string | null = null
+  function onPtyCreated(ptyId: string, result: RuntimeTerminalCreate): void {
+    const fresh = !result.isReattach && result.agentSessionDisposition !== 'adopted'
+    if (sleepWake && fresh) {
+      const resumed =
+        resume !== null &&
+        !result.agentResumeRefused &&
+        !result.agentResumeUnavailable &&
+        agentProviderSessionsEqual(
+          sleepWake.agent,
+          result.resumeProviderSession,
+          resume.resumeProviderSession
+        )
+      const outcome =
+        sleepWake.result !== 'resumed' ? sleepWake.result : resumed ? 'resumed' : 'shell_other'
+      try {
+        track('terminal_agent_wake_outcome', {
+          result: outcome,
+          agent_kind: tuiAgentToAgentKind(sleepWake.agent)
+        })
+      } catch {}
+    }
+    if (!claim) {
+      return
+    }
+    if (isSavedResumeRefused(result, startup)) {
+      claim.settleFailure(false)
+      return
+    }
+    claim.bind(ptyId)
+    sessionId = resume?.resumeProviderSession.id ?? null
+    if (fresh && !result.agentResumeRefused) {
+      onResume?.(result)
+    }
+  }
+  return {
+    claim,
+    onPtyCreated: claim || sleepWake ? onPtyCreated : undefined,
+    sessionId: () => sessionId
+  }
 }

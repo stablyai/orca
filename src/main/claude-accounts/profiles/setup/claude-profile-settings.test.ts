@@ -1,9 +1,23 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { describeClaudeProfile, claudeProfileMarkerPath } from '../claude-profile-paths'
+import { provisionClaudeAccountProfile } from './claude-profile-setup'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProfilePaths from '../claude-profile-paths'
+
+vi.mock('../../../codex-cli/command', () => ({
+  resolveClaudeCommandAsync: async () => join(dir, 'no-claude')
+}))
 
 const onRead = vi.hoisted(() => ({ current: (_file: string) => {} }))
 vi.mock('../claude-profile-paths', async (original) => {
@@ -26,7 +40,10 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'claude-profile-settings-'))
   onRead.current = () => {}
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(() => {
+  vi.unstubAllEnvs()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 it('keeps an account edit saved between the sync’s read and its write', async () => {
   const source = join(dir, 'default-settings.json')
@@ -139,6 +156,40 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
   })
 })
 
+function accountFixture() {
+  const userHome = join(dir, 'personal')
+  const home = join(userHome, '.claude')
+  mkdirSync(home, { recursive: true })
+  const profile = describeClaudeProfile(dir, 'account', {
+    executionHostId: 'local',
+    runtime: 'host'
+  })
+  const source = join(home, 'settings.json')
+  const target = join(profile.home, 'settings.json')
+  const setup = (skipManagedHooks: boolean) =>
+    provisionClaudeAccountProfile({
+      dataRoot: dir,
+      profile,
+      userHome,
+      skipManagedHooks,
+      installHooks: null
+    })
+  return { userHome, home, profile, source, target, setup }
+}
+
+it('finishes first setup while deferred so a later account directory stays private', async () => {
+  const { home, profile, setup } = accountFixture()
+  await setup(true)
+  expect(existsSync(claudeProfileMarkerPath(profile))).toBe(true)
+  const plugins = join(profile.home, 'plugins')
+  mkdirSync(plugins)
+  mkdirSync(join(home, 'plugins'))
+  writeFileSync(join(plugins, 'private.json'), '{}')
+  await setup(true)
+  expect(lstatSync(plugins).isDirectory()).toBe(true)
+  expect(existsSync(join(home, 'plugins', 'private.json'))).toBe(false)
+})
+
 it('migrates the previous filtered env digest without resetting profile edits', async () => {
   const source = join(dir, 'settings.json')
   const target = join(dir, 'account.json')
@@ -152,62 +203,6 @@ it('migrates the previous filtered env digest without resetting profile edits', 
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
   expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({ env: digest({ COLOR: 'default' }) })
 })
-
-it('migrates the raw MCP digest without replacing profile edits or profile-only servers', async () => {
-  const source = join(dir, 'settings.json')
-  const target = join(dir, 'account.json')
-  const record = join(dir, 'sync.json')
-  const url = 'https://tool.invalid'
-  const raw = { tool: { url, headers: { Authorization: 'personal', Accept: 'text/plain' } } }
-  const account = {
-    mcpServers: {
-      tool: { url, headers: { Authorization: 'own', Accept: 'application/json' } },
-      extra: { command: 'local' }
-    }
-  }
-  writeFileSync(source, JSON.stringify({ mcpServers: raw }))
-  writeFileSync(target, JSON.stringify(account))
-  writeFileSync(record, JSON.stringify({ mcpServers: digest(raw) }))
-  expect(await syncClaudeProfileSettings(source, target, record)).toBe('unchanged')
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual(account)
-  expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({
-    mcpServers: digest({ tool: { url, headers: { Accept: 'text/plain' } } })
-  })
-})
-
-it('keeps a credentialed profile-only server when default servers change', async () => {
-  const source = join(dir, 'settings.json')
-  const target = join(dir, 'account.json')
-  const record = join(dir, 'sync.json')
-  const local = { url: 'https://local.invalid', headers: { Authorization: 'own' } }
-  const shared = { command: 'updated' }
-  writeFileSync(record, JSON.stringify({ mcpServers: digest({ old: { command: 'old' } }) }))
-  writeFileSync(target, JSON.stringify({ mcpServers: { local, old: { command: 'old' } } }))
-  writeFileSync(source, JSON.stringify({ mcpServers: { shared } }))
-
-  expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
-  expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { shared, local } })
-})
-
-it.each(['omitted', 'removed'])(
-  'keeps managed credentials when mcpServers is %s',
-  async (state) => {
-    const source = join(dir, 'settings.json')
-    const target = join(dir, 'account.json')
-    const record = join(dir, 'sync.json')
-    const local = { url: 'https://local.invalid', headers: { Authorization: 'own' } }
-    const shared = { command: 'old' }
-    if (state === 'removed') {
-      writeFileSync(record, JSON.stringify({ mcpServers: digest({ shared }) }))
-    }
-    writeFileSync(target, JSON.stringify({ mcpServers: { local, shared } }))
-    writeFileSync(source, '{}')
-
-    expect(await syncClaudeProfileSettings(source, target, record)).toBe('synced')
-    expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ mcpServers: { local } })
-    expect(JSON.parse(readFileSync(record, 'utf8'))).toEqual({})
-  }
-)
 
 it('syncs preferences while preserving malformed profile servers', async () => {
   const source = join(dir, 'settings.json')

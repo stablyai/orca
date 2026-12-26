@@ -14,7 +14,8 @@ export function formatResetDuration(
   if (ms <= 0) {
     return 'now'
   }
-  const totalMins = Math.floor(ms / 60_000)
+  // The last minute reads 1m: "Resets in 0m" looks like the reset already happened.
+  const totalMins = Math.max(1, Math.floor(ms / 60_000))
   if (totalMins < 60) {
     return formatUnit(totalMins, 'minute')
   }

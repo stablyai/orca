@@ -1,4 +1,4 @@
-// A background read refused so it would not boot a stopped WSL distro (E9). The text is the contract:
+// A background read refused so it would not boot a stopped WSL distro. The text is the contract:
 // it reaches the renderer through IPC and remote clients as a plain `runtime_error` message.
 
 /** `retryStartsIt`: false where the surface's Retry is itself background and can't start it. */
@@ -21,7 +21,7 @@ const DRIVE_MARK = '(windows-drive)'
 const DRIVE_PROJECT_MARK = '(drive-project-workspace)'
 
 /**
- * A local bridge project once the bridge is offline (slice 10). Not a not-running refusal: no act
+ * A local bridge project once the bridge is offline. Not a not-running refusal: no act
  * lifts it, so nothing offers to start the distro or waits for it to run.
  */
 export function wslBridgeOfflineMessage(
@@ -95,8 +95,17 @@ export function wslNotRunningRefusalDistro(error: unknown): string | null {
   return (match?.[1] ?? match?.[2])?.toLowerCase() ?? null
 }
 
-/** Only the stopped refusal: WSL said the distro is not running, rather than not answering. */
+/** The distro (as spelled) of a stopped refusal: WSL said it is not running, rather than not answering. */
+export function wslStoppedRefusalDistro(error: unknown): string | undefined {
+  return NOT_RUNNING_REFUSAL.exec(messageOf(error))?.[1]
+}
+
 export function isWslDistroStoppedRefusal(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-  return NOT_RUNNING_REFUSAL.exec(message)?.[1] !== undefined
+  return wslStoppedRefusalDistro(error) !== undefined
+}
+
+/** A stopped refusal reworded for a surface whose Retry can't start the distro; null for any other error. */
+export function wslStoppedRefusalWithoutRetry(error: unknown): string | null {
+  const distro = wslStoppedRefusalDistro(error)
+  return distro === undefined ? null : wslDistroStoppedMessage(distro, false)
 }
