@@ -193,6 +193,10 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
       return false
     }
     session.setPanePtyFitBinding(ptyId)
+    if (session.handledExitPtyId === ptyId) {
+      // Why: a new process can reuse this id, and its own exit must be handled too.
+      session.handledExitPtyId = null
+    }
     // Commit session identity before replay can admit queued spawn callbacks.
     session.activePanePtyBinding = ptyId
     session.activePanePtyBindingBoundAt = performance.now()
