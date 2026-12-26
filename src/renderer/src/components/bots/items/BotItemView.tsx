@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotItemViewFileContext, useBotItemWebLinkSource } from './links/bot-item-link-context'
+import { useBotItemViewFileContext } from './links/bot-item-link-context'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
@@ -168,7 +168,6 @@ export function BotItemBody(
       )
   )
   const fileContext = useBotItemViewFileContext(bot)
-  const resolveWebLinkSource = useBotItemWebLinkSource(bot.hostId)
   const runtimeContext = fileContext?.runtimeContext
   const attachTo = useMemo(() => {
     const worktreeId = runtimeContext?.worktreeId
@@ -250,7 +249,7 @@ export function BotItemBody(
   )
   const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
-  const links = useBotItemLinkHost(fileLinkContext, pane, resolveWebLinkSource)
+  const links = useBotItemLinkHost(fileLinkContext, pane, fileLinkContext?.resolveWebLinkSource)
   return (
     <div
       ref={pane}
