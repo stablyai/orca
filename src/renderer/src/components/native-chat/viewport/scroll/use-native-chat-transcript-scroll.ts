@@ -29,7 +29,7 @@ export function useNativeChatTranscriptScroll({
   isWorking,
   showsTailRow,
   isVisible,
-  expandedTurnIds,
+  turnToggleRevision,
   alignToViewportTop,
   isAlignPending,
   scrollToEnd,
@@ -281,7 +281,7 @@ export function useNativeChatTranscriptScroll({
       followingRef.current = true
       notifyReturnToEnd()
     }
-  }, [expandedTurnIds, scrollRef])
+  }, [turnToggleRevision, scrollRef])
 
   useNativeChatTranscriptResize({
     scrollRef,
