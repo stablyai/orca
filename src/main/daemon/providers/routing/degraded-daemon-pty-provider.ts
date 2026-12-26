@@ -16,7 +16,10 @@ import {
   findDaemonAdapter,
   listProviderSessionIds
 } from './degraded-daemon-session-routing'
-import { DegradedDaemonFreshSpawnRouter } from './degraded-daemon-fresh-spawn-routing'
+import {
+  DegradedDaemonFreshSpawnRouter,
+  type DaemonSpawnProbeVerdict
+} from './degraded-daemon-fresh-spawn-routing'
 import { DegradedDaemonOwnerRecovery } from './degraded-daemon-owner-recovery'
 import { RoutedPtyProvider } from './routed-pty-provider'
 
@@ -39,7 +42,7 @@ export class DegradedDaemonPtyProvider extends RoutedPtyProvider implements IPty
     legacy: DaemonPtyAdapter[]
     onLegacyRetainedForChats?: (adapter: DaemonPtyAdapter) => void
     fallback: IPtyProvider
-    probeCurrentDaemonSpawn?: () => Promise<boolean>
+    probeCurrentDaemonSpawn?: () => Promise<DaemonSpawnProbeVerdict>
     historyPath?: string
     /** Set when the current daemon failed to start; it owns nothing here until its spawn probe succeeds. */
     mayUnavailableCurrentRun?: () => Promise<boolean>

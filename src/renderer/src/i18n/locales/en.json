@@ -29620,7 +29620,8 @@
       "changed": "Moved earlier, then changed here by an older version of Orca. It is not moved again.",
       "chatsStay": "Existing chats stay on this computer. New chats in this project start on the WSL host.",
       "browserLoginsConflict": "Browser sign-ins won’t carry over, because the host’s browser profile is already in use. Sign in again in the host’s browser tabs after the move.",
-      "browserLoginsNotCarried": "Browser sign-ins won’t carry over to this host. Sign in again in its browser tabs after the move."
+      "browserLoginsNotCarried": "Browser sign-ins won’t carry over to this host. Sign in again in its browser tabs after the move.",
+      "relayedPhones": "Phones connected through another computer won’t see these projects after the move."
     },
     "cancel": "Cancel",
     "progress": {
@@ -29907,7 +29908,9 @@
       "openSome": "Open {{n}}",
       "open": "Open",
       "later": "Later",
-      "hide": "Don’t show again"
+      "hide": "Don’t show again",
+      "handedOver_one": "{{count}} edit is now in its own workspace on the WSL host. If you don’t see it there, restart Orca.",
+      "handedOver_other": "{{count}} edits are now in their own workspace on the WSL host. If you don’t see them there, restart Orca."
     },
     "typingLock": {
       "title": "Finishing the project move…",

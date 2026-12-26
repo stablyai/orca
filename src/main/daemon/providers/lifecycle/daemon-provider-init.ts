@@ -204,10 +204,17 @@ export async function initDaemonPtyProvider(
             mayUnavailableCurrentRun: startFailure
               ? () => legacyDaemonMayStillRun(runtimeDir, PROTOCOL_VERSION)
               : undefined,
-            probeCurrentDaemonSpawn: async () =>
-              (!requiresNewIncarnation ||
-                hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir))) &&
-              (await checkDaemonHealth(endpoint.socketPath, endpoint.tokenPath)) === 'healthy'
+            probeCurrentDaemonSpawn: async () => {
+              const health = await checkDaemonHealth(endpoint.socketPath, endpoint.tokenPath)
+              if (health === 'unreachable') {
+                return health
+              }
+              return health === 'healthy' &&
+                (!requiresNewIncarnation ||
+                  hasSeveredDaemonBeenReplaced(getDaemonPidPath(runtimeDir)))
+                ? 'healthy'
+                : 'cannot-spawn'
+            }
           })
         : legacyAdapters.length > 0 || isHoldingForNewerProtocolDaemon()
           ? new DaemonPtyRouter({
