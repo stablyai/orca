@@ -7,6 +7,7 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -18,6 +19,7 @@ import {
 } from '@/lib/workspace/catalog/repo-slug-cache'
 import {
   githubReferenceRepo,
+  type GitHubRepoReference,
   type GitHubProjectReferences
 } from '#shared/github/markdown/github-reference-links'
 import { githubHostFromIdentityKey } from '#shared/github/repositories/repository-identity-key'
@@ -37,10 +39,17 @@ export const ProjectGitHubReposContext = createContext<{
 type Snapshot = {
   repos: readonly Repo[]
   version: number
-  sources: string
   chat: Repo | null
-  owner: string | null
-  complete: boolean
+  projects: GitHubProjectReferences
+  settled: boolean
+}
+
+// A signed-out enterprise remote can block a collision but must never become a link.
+function collisionKey(repo: Repo) {
+  const identity = repo.gitRemoteIdentity?.canonicalKey
+  const host = githubHostFromIdentityKey(identity)
+  const forge = host && getPublicForgeProviderForHost(host)
+  return host && (!forge || forge === 'github') ? identity : undefined
 }
 
 export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
@@ -67,17 +76,35 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
       return
     }
     let cancelled = false
-    void Promise.all([
-      chat ? verifiedProjectSource(chat) : null,
-      Promise.all(visible.map(verifiedProjectSource))
-    ]).then(([source, keys]) => {
-      if (!cancelled) {
-        const owner = githubReferenceRepo(source ?? null)?.owner ?? null
-        const complete = source !== undefined && keys.every((key) => key !== undefined)
-        const sources = [...new Set(keys.filter(Boolean))].sort().join('\n')
-        setSnapshot({ repos, chat, version, owner, sources, complete })
+    let owner: string | null = null
+    let remaining = visible.length + 1
+    let complete = true
+    const candidates: GitHubRepoReference[] = []
+    const receive = (key: string | null | undefined, target?: Repo) => {
+      if (cancelled) {
+        return
       }
-    })
+      remaining -= 1
+      complete = complete && key !== undefined
+      const identity = target && key === null ? collisionKey(target) : key
+      const host = githubHostFromIdentityKey(identity)
+      const ref = identity && githubReferenceRepo(host ? identity.slice(host.length + 1) : identity)
+      if (!target) {
+        owner = ref && !host ? ref.owner : null
+      } else if (ref) {
+        candidates.push({ ...ref, host })
+      }
+      // Only a confirmed owner match can be linked before the full list settles.
+      if (remaining && (!owner || host || !ref || ref.owner !== owner)) {
+        return
+      }
+      const projects = { repos: candidates.slice(), owner, complete: !remaining && complete }
+      setSnapshot({ repos, chat, version, projects, settled: remaining === 0 })
+    }
+    void (chat ? verifiedProjectSource(chat) : Promise.resolve(null)).then((key) => receive(key))
+    for (const repo of visible) {
+      void verifiedProjectSource(repo).then((key) => receive(key, repo))
+    }
     return () => {
       cancelled = true
     }
@@ -85,32 +112,22 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
 
   // An old snapshot cannot establish uniqueness after a project or remote changes.
   const current =
-    snapshot?.repos === repos && snapshot.chat === chat && snapshot.version === version
+    active && snapshot?.repos === repos && snapshot.chat === chat && snapshot.version === version
       ? snapshot
       : undefined
   useEffect(() => {
-    if (!active || !current) {
+    if (!current?.settled) {
       return
     }
-    const delay = current.complete ? ISSUE_SOURCE_TTL_MS : REPO_SLUG_FAILURE_TTL_MS
-    const timer = setTimeout(() => setAttempt((n) => n + 1), delay)
+    const delay = current.projects.complete ? ISSUE_SOURCE_TTL_MS : REPO_SLUG_FAILURE_TTL_MS
+    const timer = setTimeout(() => {
+      setSnapshot(undefined)
+      setAttempt((n) => n + 1)
+    }, delay)
     return () => clearTimeout(timer)
-  }, [active, current])
-
-  const sources = active ? current?.sources : undefined
-  const complete = current?.complete === true
-  const owner = current?.owner ?? null
-  return useMemo(() => {
-    if (!sources) {
-      return { retain }
-    }
-    const candidates = sources.split('\n').flatMap((key) => {
-      const host = githubHostFromIdentityKey(key)
-      const ref = githubReferenceRepo(host ? key.slice(host.length + 1) : key)
-      return ref ? [{ ...ref, host }] : []
-    })
-    return { projects: { repos: candidates, complete, owner }, retain }
-  }, [sources, complete, owner, retain])
+  }, [current])
+  const projects = current?.projects
+  return useMemo(() => ({ projects, retain }), [projects, retain])
 }
 
 const PROJECT_REFERENCE = /[a-zA-Z0-9_.-]#[1-9]/
