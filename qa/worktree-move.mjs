@@ -219,9 +219,24 @@ async function chat() {
   await finished(name); log(killAll()); await sleep(4000); await start('start after the move of m-chat'); await finished(name); await moved('m-chat moved', name, before, closed.targets)
 }
 
-const part = async (title, work) => { log(`\n##### ${title}`); try { await work() } catch (error) { const line = `RESULT ${title}: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw-' + title.replace(/\W+/g, '-')).catch(() => '') } }
+let wantedParts = null
+const part = async (title, work) => { if (wantedParts && !wantedParts.test(title)) return; log(`\n##### ${title}`); try { await work() } catch (error) { const line = `RESULT ${title}: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw-' + title.replace(/\W+/g, '-')).catch(() => '') } }
 
-export async function run() {
+const orcas = () => q.ps(`Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? { $_.CommandLine -notmatch '--type=' } | % { "$($_.ProcessId)@$($_.CreationDate.ToUniversalTime().ToString('HH:mm:ss'))" }`).split(/\s+/).filter(Boolean)
+/** after the answer "restarting": does the old Orca end, does a new one come up without help, does its window show */
+async function comesBack(name) {
+  const was = String(readFileSync(join(q.tmp, 'app.pid'), 'utf8')).trim(), t = Date.now(), seen = []; let fresh = null
+  while (Date.now() - t < 90000) { const l = orcas(), x = J(l); if (x !== seen.at(-1)?.[1]) seen.push([Date.now() - t, x]); fresh = l.find((row) => !row.startsWith(was + '@')) ?? fresh; if (fresh && Date.now() - t > 45000) break; await sleep(1500) }
+  const stays = fresh ? orcas().includes(fresh) : false; log(`RESULT restart after the move of ${name}: old Orca ${was} ${orcas().some((row) => row.startsWith(was + '@')) ? 'STILL RUNS' : 'ended'}; a new Orca ${fresh ? `came up by itself (${fresh}), still running ${stays}` : 'DID NOT COME UP by itself in 90 s'}; main processes over time [ms, list] ${J(seen)}; page answers ${J(await js('return document.title').catch((e) => String(e).slice(0, 80)))}; journal ${journalOf(name)?.phase}`)
+}
+/** a terminal the user opens now, not a restored one */
+async function newTerminal(title, folder) {
+  await open(folder); const made = await js(`const id=g().activeWorktreeId,t=g().createTab(id);await zz(3000);if(t)g().setActiveTab?.(t.id);await zz(9000);return [id.replace(/^.*?::/,''),t?.id??null,(g().tabsByWorktree[id]||[]).map(x=>[x.id,x.title])]`); for (let i = 0; i < 40 && !/u@[^\n]*\$/.test(String(await screen())); i++) await sleep(1000); await enter('pwd'); const now = String(await screen()); await q.shot(title.replace(/\W+/g, '-')); log(`${title}: ${J(made)} ${J(now.slice(-500))}`)
+  verdict(title, { 'starts in the new folder': now.replace(/\s+/g, '').includes('$pwd' + q.wp(folder) + 'u@') && !/home\/u\/qamove/.test(now) })
+}
+const onlyNew = async (title, name, targets) => { const state = await known(name), rows = state?.worktrees.map(([path]) => path), wanted = [main(name), targets.a, targets.b]; await q.shot(title.replace(/\W+/g, '-')); log(`${title}: listed ${J(rows)}`); verdict(title, { 'only the main checkout and the two new folders are listed': rows?.length === 3 && wanted.every((folder) => rows.some((path) => same(path, folder))) }) }
+export async function run(only = null) {
+  wantedParts = only
   app(); const before = {}
   /** a case that starts with a living Orca, whatever the one before left behind */
   const alive = async () => { if (!Array.isArray(await js('return [1]').catch(() => null))) { await kill(); await start('start again') } }
@@ -239,10 +254,13 @@ export async function run() {
     await alive(); const name = 'm-go', { plan, request, targets } = await ask(name), answer = await move(name, request)
     verdict('m-go accepted', { restarting: answer.outcome === 'restarting', 'names the files that stay behind': plan.worktrees.every((row) => J(row.onlyInOldFolder) === J({ names: ['ignored/'], total: 1 })) })
     if (answer.outcome !== 'restarting') return
-    await finished(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name)
+    await comesBack(name); await finished(name); log(killAll()); await sleep(4000); await start('start after the move'); await finished(name)
     await moved('m-go moved', name, before[name], targets)
     const again = await call('wslDriveProject:checkWorktreeMoves', { projectId: (await known(name)).project }); log('checked again ' + J(again)); verdict('m-go has nothing left to move', { 'no worktree offered': !again.worktrees?.length })
     await returned('m-ctl after m-go', 'm-ctl', before['m-ctl'])
+    await newTerminal('m-go new terminal in the moved workspace', targets.a)
+    for (const k of [1, 2]) { await kill(); await start(`restart ${k} after the move`); await onlyNew(`m-go listed after restart ${k}`, name, targets) }
+    await newTerminal('m-go new terminal after two restarts', targets.b)
   })
   await part('chat', async () => { await alive(); await chat() })
   await part('Orca dies after the last checkout', async () => {

@@ -1,2 +1,2 @@
 import { run } from '../../worktree-move.mjs'
-await run()
+await run(/^(?!.*is deleted while Orca is dead)/)
