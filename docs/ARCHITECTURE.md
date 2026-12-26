@@ -95,7 +95,7 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 - Each part is two files: `<name>-contract.ts` says what it offers and which parts it needs, and `<name>-part.ts` is the class that owns the state.
 - A contract's type is what other parts may call. Code outside the runtime uses the part itself, `runtime.parts.<part>`.
 - [`runtime-parts.ts`](../src/main/runtime/parts/runtime-parts.ts) builds them in order. A part may use any part built before it. One built after it arrives through `later`, limited to the members it calls.
-- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers the `_API` lists: part members the service still repeats under its own name. They are being removed, and CI refuses new names.
+- [`runtime-api.ts`](../src/main/runtime/parts/runtime-api.ts) gathers the `_API` lists: part members the service still repeats under its own name. They are being removed, and CI fails when their total grows.
 - The file, git, review, skill, repository, browser and automation commands reach the service another way: [`install-command-surfaces.ts`](../src/main/runtime/construction/install-command-surfaces.ts) installs them from their controllers. Linear's come from [`runtime-linear-command-surface.ts`](../src/main/runtime/integrations/linear/runtime-linear-command-surface.ts), which loads them on first use.
 - [`runtime-subscriptions.ts`](../src/main/runtime/parts/runtime-subscriptions.ts) starts what listens for changes, once every part exists.
 
