@@ -127,6 +127,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
+  /** Sessions only: makes read rows recede and unread times stand out on Simple rows. */
+  unreadContrast?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -226,6 +228,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
                 feedLead={props.feedLead}
+                unreadContrast={props.unreadContrast}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
