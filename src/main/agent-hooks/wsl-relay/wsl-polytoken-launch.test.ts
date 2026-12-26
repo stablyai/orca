@@ -19,7 +19,7 @@ import { agentHookHostSettings } from '../installation/agent-hook-host-settings'
 import { writeManagedScriptRemote } from '../installation/scripts/managed-script-write-remote'
 import { localDiskSftp } from '../installation/remote/local-disk-sftp.test-fixture'
 import { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
-import { polytokenProfileFiles } from '../../polytoken/polytoken-profile-files'
+import { polytokenProfileFiles } from '../polytoken/polytoken-profile-files'
 import {
   installWslRelayGuestFromHome,
   maybeRerunWslRelayGuestInstall,

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { resolvePolytokenHookDirectory } from '../agent-hooks/installation/agent-home-login-shell'
+import { resolvePolytokenHookDirectory } from '../installation/agent-home-login-shell'
 import { polytokenLaunchRoots } from './polytoken-launch-roots'
 
 it('uses literal launch assignments, not prompt text or shell expansions, as hook destinations', () => {

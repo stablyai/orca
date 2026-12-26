@@ -7,25 +7,22 @@ import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tu
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { errorMessage } from '#shared/errors/error-message'
 import { localPolytokenHookPath } from './polytoken-launch-roots'
-import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { hooksJsonErrorStatus } from '../installation/configuration/hooks-json-read'
 import {
   withHooksJsonPathLock,
   writeHooksJsonAsync
-} from '../agent-hooks/installation/configuration/hooks-json-write-async'
+} from '../installation/configuration/hooks-json-write-async'
 import {
   type GuardedHookPublisher,
   readTextFileRemote,
   writeTextFileRemoteAtomic
-} from '../agent-hooks/installation/remote/hook-text-files-remote'
-import { getRemoteFileModeOrDefault } from '../agent-hooks/installation/remote/hook-sftp-operations'
-import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { refreshPolytokenProfile } from '../agent-hooks/installation/agent-home-login-shell'
-import {
-  skippedStatus,
-  errorStatus
-} from '../agent-hooks/installation/managed-agent-hook-status-report'
-import { restoreManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
+} from '../installation/remote/hook-text-files-remote'
+import { getRemoteFileModeOrDefault } from '../installation/remote/hook-sftp-operations'
+import { getSharedManagedScriptPath } from '../installation/scripts/managed-hook-script-path'
+import { refreshPolytokenProfile } from '../installation/agent-home-login-shell'
+import { skippedStatus, errorStatus } from '../installation/managed-agent-hook-status-report'
+import { restoreManagedScript } from '../installation/scripts/managed-hook-script-refresh'
+import { writeManagedScriptRemote } from '../installation/scripts/managed-script-write-remote'
 import { localPolytokenProfiles, polytokenProfileFiles } from './polytoken-profile-files'
 import { polytokenHookScript } from './polytoken-hook-script'
 import { hasCurrentPolytokenHooks, SCRIPT_NAME, updatePolytokenHooks } from './polytoken-hooks-json'

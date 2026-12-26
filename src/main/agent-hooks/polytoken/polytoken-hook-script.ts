@@ -2,14 +2,14 @@ import { WSL_POLYTOKEN_ADMISSION_PATH } from '#shared/agent-hook-listener/transp
 import {
   posixCurlCommand,
   resolveEndpointCurlConfigLines
-} from '../agent-hooks/installation/scripts/posix-hook-curl-config'
+} from '../installation/scripts/posix-hook-curl-config'
 import { PROFILE_HEADER } from './polytoken-profile-files'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
-import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { buildPosixAgentHookPostCommand } from '../installation/scripts/hook-post-command'
 import {
   buildPosixHookSpoolLines,
   POSIX_HOOK_STDIN_DRAIN_COMMAND
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
+} from '../installation/scripts/hook-stdin-contract'
 
 // Empty stdout and exit 0 let blocking hooks proceed even if Orca is unavailable.
 export function polytokenHookScript(directory?: string, wslProfile?: string): string {

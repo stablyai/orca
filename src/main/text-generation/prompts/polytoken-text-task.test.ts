@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import { getDefaultSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
-import { planCommitMessageGeneration } from '../../../shared/source-control/ai/generation/commit-message-plan'
+import { planCommitMessageGeneration } from '#shared/source-control/ai/generation/commit-message-plan'
 import { stageLocalPromptFiles, prepareWslPrompt } from './source-control-prompt-files'
 
 it('requires an explicit Polytoken text provider before forwarding staged changes', () => {

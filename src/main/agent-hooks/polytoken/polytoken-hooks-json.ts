@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
-import { isPlainRecord } from '../../shared/validation/plain-record'
-import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
-import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { createManagedCommandMatcher } from '../installation/commands/managed-hook-command-matching'
+import { wrapPosixHookCommand } from '../installation/commands/posix-hook-command'
 
 export const SCRIPT_NAME = 'polytoken-hook.sh'
 const ownsCommand = createManagedCommandMatcher(SCRIPT_NAME)

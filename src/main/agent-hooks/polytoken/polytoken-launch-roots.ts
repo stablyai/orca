@@ -10,7 +10,7 @@ import {
 import {
   polytokenHostProfile,
   resolvePolytokenHookDirectory
-} from '../agent-hooks/installation/agent-home-login-shell'
+} from '../installation/agent-home-login-shell'
 
 type HookSettings = AgentLaunchProfileSettings & Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 

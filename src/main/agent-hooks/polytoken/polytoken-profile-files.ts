@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { dirname, posix } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
-import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { getSharedManagedScriptPath } from '../installation/scripts/managed-hook-script-path'
 import { SCRIPT_NAME } from './polytoken-hooks-json'
 
 export function polytokenProfileFiles(configPath: string) {

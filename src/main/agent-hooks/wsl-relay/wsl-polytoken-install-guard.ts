@@ -1,7 +1,7 @@
 import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
-import { polytokenProfileFiles } from '../../polytoken/polytoken-profile-files'
+import { polytokenLaunchRoots } from '../polytoken/polytoken-launch-roots'
+import { polytokenProfileFiles } from '../polytoken/polytoken-profile-files'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 
 export function wslPolytokenSettingsKey(settings: ManagedHookDetectionSettings): string | null {

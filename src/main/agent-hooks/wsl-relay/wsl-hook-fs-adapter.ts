@@ -1,7 +1,7 @@
 // Adapt the guest fs bridge to SFTP so WSL can reuse SSH hook installers over the existing relay.
 import type { SFTPWrapper, Stats } from 'ssh2'
 
-import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
+import { polytokenLaunchRoots } from '../polytoken/polytoken-launch-roots'
 import { createWslPolytokenInstallGuard } from './wsl-polytoken-install-guard'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import {

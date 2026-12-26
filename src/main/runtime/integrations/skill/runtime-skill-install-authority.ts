@@ -6,7 +6,7 @@ import {
   refreshPolytokenProfile,
   polytokenHostProfile
 } from '../../../agent-hooks/installation/agent-home-login-shell'
-import { polytokenLaunchRoots } from '../../../polytoken/polytoken-launch-roots'
+import { polytokenLaunchRoots } from '../../../agent-hooks/polytoken/polytoken-launch-roots'
 import { getWslHome } from '../../../wsl/discovery/distro-catalog'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import {

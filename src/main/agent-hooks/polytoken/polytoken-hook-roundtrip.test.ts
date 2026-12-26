@@ -5,7 +5,7 @@ import { runProcess } from '@orca/process-host'
 import { expect, it, vi } from 'vitest'
 import { polytokenProfileFiles } from './polytoken-profile-files'
 import { polytokenHookService } from './hook-service'
-import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { getSharedManagedScriptPath } from '../installation/scripts/managed-hook-script-path'
 import { createHookListenerState } from '#shared/agent-hook-listener/listener-state'
 import { normalizeHookPayload } from '#shared/agent-hook-listener/normalization/normalize-hook-payload'
 import {
@@ -13,7 +13,7 @@ import {
   readSpoolFile
 } from '#shared/agent-hook-listener/transport/agent-hook-spool'
 import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
-import { sanitizeHydratedEntry } from '../agent-hooks/server/persistence/saved-status-validation'
+import { sanitizeHydratedEntry } from '../server/persistence/saved-status-validation'
 import { polytokenHookScript } from './polytoken-hook-script'
 
 it.skipIf(process.platform === 'win32')(

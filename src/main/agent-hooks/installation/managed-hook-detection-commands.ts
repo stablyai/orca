@@ -1,5 +1,5 @@
 import { polytokenOverrideExecutable } from '#shared/agent-launch/startup/polytoken-launch-command'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   extractExecutableToken,

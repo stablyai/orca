@@ -8,7 +8,7 @@ import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { refreshPolytokenProfile } from './agent-home-login-shell'
-import { localPolytokenHookPath } from '../../polytoken/polytoken-launch-roots'
+import { localPolytokenHookPath } from '../polytoken/polytoken-launch-roots'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'

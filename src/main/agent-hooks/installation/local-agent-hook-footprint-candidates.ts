@@ -1,5 +1,5 @@
 import { join, resolve } from 'node:path'
-import { polytokenLaunchRoots } from '../../polytoken/polytoken-launch-roots'
+import { polytokenLaunchRoots } from '../polytoken/polytoken-launch-roots'
 import {
   AGENT_HOOK_TARGETS,
   type AgentHookTarget
