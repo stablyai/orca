@@ -6,6 +6,7 @@ import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-c
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import { canonicalWorktreePath } from '../catalog/worktree-path-comparison'
 import {
@@ -193,49 +194,46 @@ export async function performDiscardPreparedWorktree(
     }
   }
   try {
-    return await runUnderWorktreeDeleteLimit(async () => {
-      // Verified inside the slot: the checkout can change hands while its removal is queued.
-      let gitDir: string | null = null
-      if (expectedLockReason !== undefined) {
-        gitDir = await verifyDiscardPreparationOwner(
-          repoPath,
-          worktreePath,
-          expectedLockReason,
-          cleanupGitOptions,
-          originalLockPath
-        )
-        if (gitDir === null) {
-          await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
-          return 'removed'
-        }
-      }
-      if (cleanupGitOptions.canStart?.() === false) {
-        return 'skipped'
-      }
-      await gitExecFileAsync(
-        [
-          'worktree',
-          'remove',
-          '--force',
-          ...(expectedLockReason === undefined ? [] : ['--force']),
-          worktreePath
-        ],
-        {
-          ...cleanupGitOptions,
-          timeout: options.timeout ?? resolveWorktreeAddTimeoutMs(),
-          admissionExempt: true
-        }
+    let gitDir: string | null = null
+    if (expectedLockReason !== undefined) {
+      gitDir = await verifyDiscardPreparationOwner(
+        repoPath,
+        worktreePath,
+        expectedLockReason,
+        cleanupGitOptions,
+        originalLockPath
       )
-      await Promise.allSettled(writers)
-      if (
-        !(await preparationPathAbsent(worktreePath, options)) ||
-        (gitDir && !(await preparationPathAbsent(gitDir)))
-      ) {
-        throw new Error('The prepared checkout or its registration remains after removal.')
+      if (gitDir === null) {
+        await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
+        return 'removed'
       }
-      await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
-      return 'removed'
-    })
+    }
+    if (cleanupGitOptions.canStart?.() === false) {
+      return 'skipped'
+    }
+    await gitExecFileAsync(
+      [
+        'worktree',
+        'remove',
+        '--force',
+        ...(expectedLockReason === undefined ? [] : ['--force']),
+        worktreePath
+      ],
+      {
+        ...cleanupGitOptions,
+        timeout: options.timeout ?? resolveWorktreeAddTimeoutMs(),
+        admissionExempt: true
+      }
+    )
+    await Promise.allSettled(writers)
+    if (
+      !(await preparationPathAbsent(worktreePath, options)) ||
+      (gitDir && !(await preparationPathAbsent(gitDir)))
+    ) {
+      throw new Error('The prepared checkout or its registration remains after removal.')
+    }
+    await unlinkPreparationOwnershipMarker(worktreePath, expectedLockReason, options)
+    return 'removed'
   } finally {
     invalidateWslLinkedWorktreeGitRouting(worktreePath)
   }
@@ -279,6 +277,9 @@ export async function removeFailedFinalization(
   return true
 }
 
+// One prepared removal at a time leaves a delete slot free for the user's own deletes.
+const preparedDiscardQueues = new Map<string, Promise<void>>()
+
 export async function discardPreparedWorktree(
   repoPath: string,
   worktreePath: string,
@@ -288,12 +289,16 @@ export async function discardPreparedWorktree(
 ): Promise<PreparationRemovalOutcome> {
   try {
     return await runWithGitReadCacheInvalidation(() =>
-      performDiscardPreparedWorktree(
-        repoPath,
-        worktreePath,
-        options,
-        expectedLockReason,
-        originalLockPath
+      runKeyedSerializedOperation(preparedDiscardQueues, 'prepared-discard', () =>
+        runUnderWorktreeDeleteLimit(() =>
+          performDiscardPreparedWorktree(
+            repoPath,
+            worktreePath,
+            options,
+            expectedLockReason,
+            originalLockPath
+          )
+        )
       )
     )
   } finally {
