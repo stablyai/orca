@@ -231,7 +231,11 @@ export function installMainWindowFocusLifecycle(args: {
       scheduleRendererRecovery(lastGoneDetails)
     }
   })
-  const rendererLiveness = trackRendererLivenessAtDeath(mainWindow)
+  const rendererLiveness = trackRendererLivenessAtDeath(
+    mainWindow,
+    Date.now,
+    () => !disposed && !isWindowClosing() && !opts?.getIsQuitting?.()
+  )
   rendererWebContents.on('render-process-gone', (_event, details) => {
     const liveness = rendererLiveness.takeAtRendererGone()
     rendererProcessGone = true

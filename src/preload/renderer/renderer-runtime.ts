@@ -102,7 +102,8 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
   }
   // Acknowledge before preparing so main can tell a frozen renderer from a slow save.
   ipcRenderer.send('app:native-unload-received', requestId)
-  if (purpose === 'update') {
+  const automatic = purpose === 'update' || purpose === 'recovery'
+  if (automatic) {
     if (
       !window.dispatchEvent(new Event(ORCA_AUTOMATIC_UPDATE_PREPARE_EVENT, { cancelable: true }))
     ) {
@@ -130,7 +131,7 @@ ipcRenderer.on('app:prepare-native-unload', (_event, requestId: unknown, purpose
       return
     }
     // Preparation consumed the staging reason; republish so the toast names why the reload stopped.
-    if (purpose !== 'update') {
+    if (!automatic) {
       publishShutdownCheckpointFailureReason(formatShutdownCheckpointFailureReason(error))
       window.dispatchEvent(new Event(ORCA_NATIVE_UNLOAD_FAILED_EVENT))
     }
