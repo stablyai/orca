@@ -3,16 +3,31 @@
 // automatic moves are off (the WSL hosts setting, or ORCA_WSL_MOVE_AUTO=0).
 // The WSL hosts setting is read once, at this load: turning it off mid-run doesn't re-decide offline
 // (hosts disconnect while offline, as before); the next launch decides again.
-import { resolveWslBridgeOfflineForStore } from './wsl-bridge-offline-rollout'
+// Nor does it go offline while a phone holds Orca's own moves: nothing would move its projects.
+import { wslBridgeOffline } from './wsl-bridge-offline'
+import {
+  holdWslBridgeOnlineForPhone,
+  resolveWslBridgeOfflineForStore
+} from './wsl-bridge-offline-rollout'
 import { wslMoveAutoStartsEnabled } from './wsl-host-gate'
 import type { WslHostsSetting } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
-export function resolveMainWslBridgeOffline(
+export type MainWslBridgeOfflineLaunch = {
+  serveMode: boolean
+  /** Whether a phone holds Orca's own moves; asked only when this launch would go offline. */
+  phoneHoldsMoves: () => Promise<boolean>
+}
+
+export async function resolveMainWslBridgeOffline(
   store: { getSettings(): WslHostsSetting & { telemetry?: { installId?: string } } },
-  isServeMode: boolean
-): void {
+  launch: MainWslBridgeOfflineLaunch
+): Promise<void> {
   resolveWslBridgeOfflineForStore(
     store,
-    () => !isServeMode && wslMoveAutoStartsEnabled(store.getSettings())
+    () => !launch.serveMode && wslMoveAutoStartsEnabled(store.getSettings())
   )
+  // Asked for a QA override too, so QA can reach the hold.
+  if (wslBridgeOffline() && (await launch.phoneHoldsMoves())) {
+    holdWslBridgeOnlineForPhone()
+  }
 }

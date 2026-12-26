@@ -240,6 +240,10 @@ export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
 
+export const GIT_NETWORK_ERROR_MESSAGE = 'Network error. Check your connection.'
+
+export const GIT_NO_UPSTREAM_MESSAGE = 'Branch has no upstream. Publish the branch first.'
+
 export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOperation): string {
   if (!(error instanceof Error)) {
     return 'Git remote operation failed.'
@@ -276,11 +280,11 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
   }
 
   if (raw.includes('Could not resolve host') || raw.includes('Network is unreachable')) {
-    return 'Network error. Check your connection.'
+    return GIT_NETWORK_ERROR_MESSAGE
   }
 
   if (raw.includes('no tracking information') || raw.includes('no upstream')) {
-    return 'Branch has no upstream. Publish the branch first.'
+    return GIT_NO_UPSTREAM_MESSAGE
   }
 
   if (operation === 'pull' && DIVERGENT_PULL_RECONCILIATION_PATTERN.test(raw)) {
@@ -328,4 +332,12 @@ export function isNoUpstreamError(error: unknown): boolean {
   }
   const message = error.message
   return FATAL_PREFIX_PATTERN.test(message) && NO_UPSTREAM_PHRASE_PATTERN.test(message)
+}
+
+/** The branch has an upstream, but no fetch rule of this clone covers it. */
+export function isUnmappedUpstreamError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    /(^|\n)fatal: upstream branch .* not stored as a remote-tracking branch/i.test(error.message)
+  )
 }

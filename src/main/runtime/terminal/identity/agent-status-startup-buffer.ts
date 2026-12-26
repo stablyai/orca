@@ -1,9 +1,9 @@
-import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
 import { getAgentResumeArgv } from '../../../../shared/agent-launch/startup/agent-resume-argv'
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { sameOpenCodeStatusAgent } from '../../../../shared/agent-status/identity/agent-status-identity'
-import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/server-status-identity'
+import { toAgentStatusIpcPayload } from '../../../agent-hooks/server/rows/status-ipc-payload'
 import {
   matchesHookStatusClear,
   resumeStatusFromHookRow,
