@@ -153,7 +153,7 @@ function requesterOf(
   const bot =
     sessionId && ctx.runtime.bots.enabled() ? botOfSession(ctx.runtime.bots, sessionId) : null
   const place = params.worktreeId
-    ? ctx.runtime.getWorkspaceLabel(params.worktreeId, LOCAL_EXECUTION_HOST_ID)
+    ? ctx.runtime.parts.sessions.getWorkspaceLabel(params.worktreeId, LOCAL_EXECUTION_HOST_ID)
     : null
   const askedFrom =
     bot?.name ?? (place ? [place.repo, place.workspace].filter(Boolean).join(' / ') : undefined)
