@@ -170,6 +170,11 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   command: ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.command,
   // The terminal agent's Command setting runs `dsh-tui`, not the official `dsh` ACP server.
   ignoreAgentCommandSetting: true,
+  // Chats and terminals already share DSH's session store under `$DSH_HOME/sessions`, so
+  // overlapping per-chat processes fight over the same store. Multiplex concurrent chats onto
+  // one `dsh --profile acp` process: the pool pins the process cwd to HOME and every session
+  // passes its own cwd over ACP, so chats in different worktrees stay isolated.
+  sharedServer: true,
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
   env: {},
   fullAccessEnv: { [DSH_PERMISSION_MODE_ENV]: 'danger-full-access' },
