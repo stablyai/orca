@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { UpdateStatus } from '../../shared/updater/update-status-types'
 import { memoizeSuccessfulLoad } from '../../shared/concurrency/memoize-successful-load'
 
