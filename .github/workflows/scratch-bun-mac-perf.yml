@@ -1,0 +1,45 @@
+# SCRATCH, never merged: paired server measurement on synthetic data
+name: scratch bun mac perf
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-perf]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-bun-mac-perf
+  cancel-in-progress: true
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  rounds:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+        n: [1]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with:
+          name: lab-${{ runner.arch }}
+          path: ${{ runner.temp }}
+          run-id: LAB_RUN
+          github-token: ${{ github.token }}
+      - name: Measure
+        env:
+          JOB_N: ${{ matrix.os }}-${{ matrix.n }}
+        run: |
+          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"
+          bash lab/perf/slots.sh "$(node -p process.arch)" "$HOME/lab"; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; sw_vers
+          cd ~/lab && node perf.mjs MINUTES "result-$JOB_N.jsonl" nodeA,nodeB,bun
+          python3 "$GITHUB_WORKSPACE/lab/perf/gate.py" "result-$JOB_N.jsonl" || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ matrix.os }}-${{ matrix.n }}
+          path: ~/lab/result-*.jsonl
+          retention-days: 30
