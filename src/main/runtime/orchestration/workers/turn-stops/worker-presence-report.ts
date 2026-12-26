@@ -264,8 +264,8 @@ function reconcileWorkerReport(
     return keep()
   }
   const hold = live && isDeliberateRest(db, target, rest, deps)
-  const mailbox = hold && typeof hold === 'object' ? hold.mailbox : undefined
-  const mail = rest && coordinatorMailAtStop(db, dispatchId, rest, deps.takenOnWake, mailbox)
+  const mailboxes = hold && typeof hold === 'object' ? hold.mailboxes : undefined
+  const mail = rest && coordinatorMailAtStop(db, dispatchId, rest, mailboxes)
   if (!rest || mail === 'woken') {
     // Retire only this generation. The new instruction still belongs to the next finish.
     writeWorkerPresence(db, dispatchId, decided(undefined))

@@ -212,7 +212,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       db.inbox.getUnreadMessages(`run:${dispatch.run_id}`).filter((m) => m.type === 'escalation')
     void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
     await check(WORKER_HANDLE, ctx)
-    const start = (peek: boolean, types?: string) => {
+    const start = (peek: boolean, types?: string, run = leadRunId) => {
       const ready = Promise.withResolvers<void>()
       vi.mocked(runtime.waitForMessage).mockImplementationOnce((...args) => {
         const pending = messageWaiters.wait(...args)
@@ -220,7 +220,7 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
         return pending
       })
       const result = check(WORKER_HANDLE, liveHandle === REISSUED_HANDLE ? staleEnv() : ctx, {
-        run: leadRunId,
+        run,
         wait: true,
         peek,
         types
@@ -241,6 +241,35 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       )
     return { dispatchId, leadRunId, messageWaiters, mailbox, deps, reports, start, finish }
   }
+
+  it.each(['earlier only', 'newer ends first', 'earlier ends first'])(
+    'holds a finish until the last wait across the worker’s Runs ends (%s)',
+    async (order) => {
+      const { messageWaiters, mailbox, reports, start, finish } = await setupRunWait()
+      const earlier = start(false)
+      await earlier.ready
+      const newerId = bindLeadRun()
+      const newer = order === 'earlier only' ? undefined : start(false, undefined, newerId)
+      await newer?.ready
+      expect(finish('held', 1)).toBe(false)
+      const cancel = async (address: string, result: Promise<unknown>) => {
+        messageWaiters.cancel(address)
+        await expect(result).resolves.toMatchObject({ cancelled: true })
+      }
+      if (newer && order === 'earlier ends first') {
+        await cancel(mailbox, earlier.result)
+        expect(reports()).toHaveLength(0)
+        await cancel(`run:${newerId}`, newer.result)
+      } else {
+        if (newer) {
+          await cancel(`run:${newerId}`, newer.result)
+          expect(reports()).toHaveLength(0)
+        }
+        await cancel(mailbox, earlier.result)
+      }
+      expect(reports()).toHaveLength(1)
+    }
+  )
 
   it.each(['taken', 'unread'])(
     'recovers a Run-held finish after interruption with mail %s',
@@ -301,6 +330,16 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(2)
       if (end === 'new finish') {
         expect(finish('after instruction', 2)).toBe(false)
+        db.messages.insertMessage({
+          from: 'term_coord',
+          to: `dispatch:${dispatchId}`,
+          subject: 'direct',
+          runId: db.dispatches.getDispatchContextById(dispatchId)!.run_id
+        })
+        await expect(check(WORKER_HANDLE, ctx, { dispatch: dispatchId })).resolves.toMatchObject({
+          messages: [{ subject: 'direct' }]
+        })
+        expect(readCoordinatorMailSnapshot(db, dispatchId).mailTaken).toBe(3)
       }
       if (end === 'notify') {
         db.messages.insertMessage({

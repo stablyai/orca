@@ -124,8 +124,6 @@ export type WorkerTurnStopReportDeps = {
   isWaitingForMail: (mailbox: string) => boolean
   /** The same wait on the worker's own Run, where its Dispatch's mail is redirected. */
   redirectedMailWaits?: Pick<RedirectedMailWaits, 'hold' | 'release'>
-  /** IDs consumed by the Run checks that just released this rest. */
-  takenOnWake?: ReadonlySet<string>
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
@@ -170,7 +168,7 @@ export function isDeliberateRest(
     | 'backgroundWait'
   >,
   deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail' | 'redirectedMailWaits'>
-): boolean | 'reported' | { mailbox: string } {
+): boolean | 'reported' | { mailboxes: string[] } {
   const dispatchId = workerTurnStopDispatchId(target)
   if (stop.requestError && !stop.requestError.heldByWaits) {
     return false

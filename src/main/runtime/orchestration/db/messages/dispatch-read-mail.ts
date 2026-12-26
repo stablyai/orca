@@ -25,7 +25,8 @@ type CoordinatorMailSnapshot = {
   latestCoordinatorSequence?: number
 }
 
-export type HeldRunMail = { mailbox: string; taken: number }
+type RunMailCount = { mailbox: string; taken: number }
+export type HeldRunMail = RunMailCount | RunMailCount[]
 
 /** Only coordinator mail taken by this wake supersedes a pending finish. Unrelated Run mail
  *  leaves the worker's stop-time count in force. */
@@ -33,36 +34,39 @@ export function coordinatorMailAtStop(
   db: OrchestrationDb,
   dispatchId: string,
   stop: { reason: string; mailTaken?: number; heldRunMail?: HeldRunMail },
-  takenOnWake?: ReadonlySet<string>,
-  waitingOn?: string
+  waitingOn: readonly string[] = []
 ): { count: number; heldRunMail?: HeldRunMail } | 'woken' | undefined {
   if (stop.reason !== 'finished') {
     return undefined
   }
-  const held = stop.heldRunMail
-  if (!held && !waitingOn && stop.mailTaken !== undefined && !takenOnWake?.size) {
+  const previous = stop.heldRunMail
+  if (!previous && !waitingOn.length && stop.mailTaken !== undefined) {
     return { count: stop.mailTaken }
   }
   const mail = readCoordinatorMessages(db, dispatchId)
-  const taken = (mailbox: string) => mail.filter((message) => message.to === mailbox).length
-  // A take can commit before its in-memory wake reaches the reporter.
-  if (held && taken(held.mailbox) > held.taken) {
+  const counts = new Map<string, number>()
+  for (const { to } of mail) {
+    if (to) {
+      counts.set(to, (counts.get(to) ?? 0) + 1)
+    }
+  }
+  // A later direct read cannot turn a previous Run's take into a wake for this finish.
+  const held = Array.isArray(previous) ? previous : previous ? [previous] : []
+  if (held.some(({ mailbox, taken }) => (counts.get(mailbox) ?? 0) > taken)) {
     return 'woken'
   }
-  // A second finish while another filter is waiting may already include the earlier take.
+  const count = stop.mailTaken ?? mail.length
+  if (!waitingOn.length) {
+    return { count }
+  }
   if (
-    mail.length > (stop.mailTaken ?? 0) &&
-    takenOnWake &&
-    mail.some(({ id }) => takenOnWake.has(id))
+    held.length === waitingOn.length &&
+    held.every(({ mailbox }, i) => mailbox === waitingOn[i])
   ) {
-    return 'woken'
+    return { count, heldRunMail: previous }
   }
-  const heldRunMail = waitingOn
-    ? held?.mailbox === waitingOn
-      ? held
-      : { mailbox: waitingOn, taken: taken(waitingOn) }
-    : undefined
-  return { count: stop.mailTaken ?? mail.length, heldRunMail }
+  const next = waitingOn.map((mailbox) => ({ mailbox, taken: counts.get(mailbox) ?? 0 }))
+  return { count, heldRunMail: next.length === 1 ? next[0] : next }
 }
 
 /** Captures both the consumed count and highest consumed sequence at stop time. */

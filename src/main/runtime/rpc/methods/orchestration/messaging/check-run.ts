@@ -236,8 +236,7 @@ export async function checkRunMailbox(
   }
 
   const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
-  const runCheck = Promise.withResolvers<readonly string[]>()
-  let delivered: MailboxDeliveryBatch | undefined
+  const runCheck = Promise.withResolvers<void>()
   const rearmRelays = setInterval(() => {
     try {
       runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
@@ -293,12 +292,11 @@ export async function checkRunMailbox(
       }
       const batch = await takeDelivery(typeFilter, waitResult)
       if (batch || !audienceReader) {
-        delivered = batch
         return result(batch)
       }
     }
   } finally {
-    runCheck.resolve(delivered?.messages.map((message) => message.id) ?? [])
+    runCheck.resolve()
     clearInterval(rearmRelays)
   }
 }

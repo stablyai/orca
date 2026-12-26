@@ -40,11 +40,11 @@ export class MessageWake {
 /** A notified wait resolves with its notification's wake. */
 export type MessageWaitResult = MessageWake | 'timed_out' | 'cancelled'
 
-type RunCheck = Promise<readonly string[]>
+type RunCheck = Promise<void>
 
 export type RuntimeMessageWaiter = {
   handle: string
-  /** Message IDs this Run check took, including after any audience re-waits. */
+  /** Settles after delivery, including any audience re-waits. */
   runCheck?: RunCheck
   questionDispatchId?: string
   /** The check named this mailbox, so moving the caller's default inbox leaves it waiting. */
@@ -55,24 +55,24 @@ export type RuntimeMessageWaiter = {
   abortCleanup: (() => void) | null
 }
 
-type WaitEndedListener = (handle: string, checks?: ReadonlySet<RunCheck>) => void
+type WaitEndedListener = (handle: string, notifiedWithoutCheck?: boolean) => void
 
 export class RuntimeMessageWaiters {
   private readonly waitersByHandle = new Map<string, Set<RuntimeMessageWaiter>>()
-  private readonly heldRunChecks = new Map<string, Set<RunCheck>>()
+  private readonly checkingRuns = new Map<string, Set<RunCheck>>()
   private readonly questionWaitCounts = new Map<string, number>()
 
   private readonly waitEndedListeners = new Set<WaitEndedListener>()
 
-  /** Filtered checks sharing a held Run mailbox may wake on separate notifications. */
-  trackRunChecks(handle: string): boolean {
-    if (!this.has(handle)) {
-      return false
+  /** A notified Run check can still be taking mail when another Run's wait ends. */
+  waitingRunMailboxes(): ReadonlySet<string> {
+    const mailboxes = new Set(this.checkingRuns.keys())
+    for (const handle of this.waitersByHandle.keys()) {
+      if (handle.startsWith('run:')) {
+        mailboxes.add(handle)
+      }
     }
-    if (!this.heldRunChecks.has(handle)) {
-      this.heldRunChecks.set(handle, new Set())
-    }
-    return true
+    return mailboxes
   }
 
   onWaitEnded(listener: WaitEndedListener): void {
@@ -236,23 +236,40 @@ export class RuntimeMessageWaiters {
       }
     }
     const { handle, runCheck } = waiter
-    const checks = this.heldRunChecks.get(handle)
     if (runCheck && typeof result !== 'string') {
-      checks?.add(runCheck)
+      this.trackDelivery(handle, runCheck)
     }
     if (waiters.size === 0) {
       this.waitersByHandle.delete(handle)
-      this.heldRunChecks.delete(handle)
-      if (typeof result === 'string' && !checks?.size) {
-        for (const listener of this.waitEndedListeners) {
-          queueMicrotask(() => listener(handle))
-        }
-      } else if (checks) {
-        // Detach these holds before a new wait on the same Run can register its own.
-        for (const listener of this.waitEndedListeners) {
-          listener(handle, checks)
-        }
+      if (typeof result === 'string') {
+        queueMicrotask(() => this.endWait(handle))
+      } else if (handle.startsWith('run:')) {
+        this.endWait(handle, true)
       }
+    }
+  }
+
+  private trackDelivery(handle: string, check: RunCheck): void {
+    const checks = this.checkingRuns.get(handle) ?? new Set<RunCheck>()
+    if (checks.has(check)) {
+      return
+    }
+    this.checkingRuns.set(handle, checks.add(check))
+    void check.then(() => {
+      checks.delete(check)
+      if (!checks.size) {
+        this.checkingRuns.delete(handle)
+        this.endWait(handle)
+      }
+    })
+  }
+
+  private endWait(handle: string, notifiedWithoutCheck = false): void {
+    if (this.has(handle) || this.checkingRuns.has(handle)) {
+      return
+    }
+    for (const listener of this.waitEndedListeners) {
+      listener(handle, notifiedWithoutCheck)
     }
   }
 }
