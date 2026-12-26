@@ -425,6 +425,7 @@ describe('provider-dated marks after an early reset', () => {
 
 it.each([
   ['claude', 'both refuse', 99, 2],
+  ['codex', 'b signs out', 99, 2],
   ['codex', 'new period', 99, 2],
   ['claude', 'new period', 8, 2],
   ['codex', 'person picked', 99, 2],
@@ -450,7 +451,8 @@ it.each([
     await t.attachOn('session-b', 'b')
   }
   t.updateSettings({ automaticAccountSwitching: false })
-  await t.stop(SESSION, NOW + 4.5 * HOUR, NOW + 4000, true, 'second', true)
+  const second = scenario === 'b signs out' ? 'signed-out' : NOW + 4.5 * HOUR
+  await t.stop(SESSION, second, NOW + 4000, true, 'second', true)
   if (batch) {
     await t.stop('session-b', NOW + 4.5 * HOUR, NOW + 4000, true)
   }
@@ -467,12 +469,9 @@ it.each([
   if (follow) {
     t.readLive(used, end)
   } else {
-    t.readInactive(
-      'a',
-      used,
-      scenario === 'new period' ? RENEWED_UNTIL : scenario === 'both refuse' ? UNTIL : end,
-      scenario === 'both refuse' ? NOW : t.now()
-    )
+    const stale = scenario === 'both refuse' || scenario === 'b signs out'
+    const reset = scenario === 'new period' ? RENEWED_UNTIL : stale ? UNTIL : end
+    t.readInactive('a', used, reset, stale ? NOW : t.now())
   }
   await t.sweep()
   if (batch) {

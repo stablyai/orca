@@ -175,7 +175,7 @@ export function readUsageLimitChain(
   state: JournalSqlStatusContext,
   turnItemId: string,
   initialPosition: JournalStatusItem['position'],
-  { budget, root }: { budget?: JournalCutRowBudget; root?: AgentSessionUsageLimit } = {},
+  { budget }: { budget?: JournalCutRowBudget } = {},
   acceptPredecessor?: (
     current: string,
     previous: JournalStatusItem,
@@ -192,9 +192,6 @@ export function readUsageLimitChain(
     }
   }
   let current = state.displayed(turnItemId)
-  if (root && current) {
-    note(current, root)
-  }
   let currentPosition = initialPosition
   let chain = 0
   let inputBound = Infinity

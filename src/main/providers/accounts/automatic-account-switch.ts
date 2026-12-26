@@ -214,27 +214,27 @@ export async function switchAccountAfterLimit(
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
     const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
-    const lists = affected.map((c) => standingRefusals(c.cut.refused, now, provider, settings, obs))
+    const lists = affected.map((c) =>
+      standingRefusals(onward ? undefined : c.cut.refused, now, provider, settings, obs)
+    )
     const pick = (mode: 'some' | 'every') =>
-      bound(
-        resolveNextHostAccountLogged({
-          provider,
-          settings: deps.settings(),
-          refused: (account) => lists[mode]((list) => list.has(account)),
-          observations: obs,
-          cooldowns: settings.accountCooldowns?.[provider],
-          launchEnv,
-          activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
-          affectedChats: affected.map(recoverySubject),
-          skipHistoryCheck: true,
-          recordsRenewed: true,
-          now,
-          assertCurrent
-        })
-      )
-    let next = await pick('some')
+      resolveNextHostAccountLogged({
+        provider,
+        settings: deps.settings(),
+        refused: (account) => lists[mode]((list) => list.has(account)),
+        observations: obs,
+        cooldowns: settings.accountCooldowns?.[provider],
+        launchEnv,
+        activeAccount: { id, home: launch.path, coveredBySystemDefault: covered },
+        affectedChats: affected.map(recoverySubject),
+        skipHistoryCheck: true,
+        recordsRenewed: true,
+        now,
+        assertCurrent
+      })
+    let next = await bound(pick('some'))
     if ('reason' in next && lists.length > 1 && lists.some((list) => list.size)) {
-      next = await pick('every')
+      next = await bound(pick('every'))
     }
     if (!preparing()) {
       return stop?.('person_or_newer_work')

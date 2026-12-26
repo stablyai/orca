@@ -1,3 +1,4 @@
+import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 // @orca-isolated-worker -- Isolates installed Claude profile router, fake app paths, and AGY_HOST_SELECTION.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -334,6 +335,7 @@ async function setup(o: {
       () => usage,
       isAgy ? undefined : hostAccount
     ),
+    ...onwardAdapterMethods(provider, getSettings),
     followHostMove,
     switch: switchSpy,
     terminal: {
@@ -369,8 +371,11 @@ async function setup(o: {
     settings: getSettings,
     setSettings: updateSettings,
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
-    stop: (i = 0, turn = 0) => {
+    stop: (i = 0, turn = 0, signedOut = false) => {
       const row = rows.get(panes[i]!.paneKey)!
+      if (signedOut) {
+        row.mainAgent!.failure = { error: 'unauthorized', message: 'Signed out' }
+      }
       row.stateStartedAt = row.mainAgent!.stateStartedAt = at(i) + turn
       trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
       return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, row.stateStartedAt))
@@ -440,6 +445,7 @@ describe('terminal limit when host is already on a spent account', () => {
 
 it.each([
   ['both refuse', 'b', 1],
+  ['b signs out', 'a', 1],
   ['fresh pane joins', 'b', 2],
   ['fresh pane joins', 'a', 3],
   ['fresh pane joins', 'a', 4],
@@ -449,6 +455,7 @@ it.each([
 ] as const)(
   'keeps pane refusals local when %s (%s, %i panes)',
   async (scenario, expected, count) => {
+    const signedOut = scenario === 'b signs out'
     const joined = count > 1
     const extra = count > 3
     const moved = scenario === 'host moved' || scenario === 'person picked'
@@ -460,6 +467,7 @@ it.each([
       spent: [],
       noReset: true,
       room: true,
+      resets: signedOut ? [NOW + 3 * HOUR] : undefined,
       paneCount: count,
       accounts: count === 2 ? ['a', 'b'] : extra ? ['c'] : undefined,
       onSwitchStart: () => gate?.promise
@@ -494,7 +502,11 @@ it.each([
       expect(await fresh).toEqual(MOVED)
       expect(h.paneAccount(count - 1)).toBe(count === 2 ? 'a' : 'b')
     } else {
-      expect(await h.stop(0, 10)).toMatchObject(moved ? MOVED : { outcome: 'unmoved' })
+      if (signedOut) {
+        h.setSettings({ accountCooldowns: {} })
+      }
+      const result = await h.stop(0, 10, signedOut)
+      expect(result).toMatchObject(moved || signedOut ? MOVED : { outcome: 'unmoved' })
       expect(h.hostAccount()).toBe(expected)
     }
     expect(h.paneAccount()).toBe(expected)

@@ -285,7 +285,7 @@ export async function createRenewalRig(
       }),
     stop: async (
       id: string,
-      resetsAt: number,
+      resetsAt: number | 'signed-out',
       at: number,
       weekly = false,
       name = 'usage-limited',
@@ -296,7 +296,11 @@ export async function createRenewalRig(
         ? agentJournalSubmissionKey(sent(id).at(-1)![0].clientMessageId)
         : undefined
       const turn = { fence: record(id).lease.runtimeFence, at, name, userItemId }
-      await appendFailedTurn(journal, turn, makeLimitFailure(provider, resetsAt, weekly))
+      const failure =
+        resetsAt === 'signed-out'
+          ? agentSessionFailureFact('notSignedIn')
+          : makeLimitFailure(provider, resetsAt, weekly)
+      await appendFailedTurn(journal, turn, failure)
     },
     dispose: async () => {
       await rig.dispose()
