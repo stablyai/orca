@@ -3136,7 +3136,11 @@
     },
     "filePreviewShare": {
       "preparing": "공유할 파일 준비 중…",
-      "retry": "공유 다시 시도"
+      "retry": "공유 다시 시도",
+      "savingVideo": "동영상 저장 중…",
+      "saveVideoFailed": "동영상을 저장할 수 없습니다",
+      "videoTooLarge": "256MB보다 큰 동영상은 휴대폰에 저장할 수 없습니다",
+      "videoHostOutdated": "동영상을 저장하려면 이 워크스페이스가 실행되는 곳의 Orca를 업데이트하세요"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 편집기"
@@ -3220,7 +3224,9 @@
     },
     "filePreviewActions": {
       "openInSession": "세션에서 열기",
-      "saveFirst": "먼저 변경 사항을 저장하세요"
+      "saveFirst": "먼저 변경 사항을 저장하세요",
+      "saveVideo": "동영상 저장",
+      "videoSaved": "동영상을 저장했습니다"
     },
     "markdownFileLink": {
       "openFailed": "{{path}}을(를) 열 수 없습니다",
