@@ -45,6 +45,7 @@ export function createBotChatSearchHook({
     const chatIds = chats.map((chat) => chat.chatId).join('\n')
     useEffect(() => {
       if (!trimmed) {
+        setAnswer(null)
         return
       }
       let current = true
