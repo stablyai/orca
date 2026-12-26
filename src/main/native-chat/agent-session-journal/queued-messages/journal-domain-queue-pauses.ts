@@ -2,7 +2,7 @@ import {
   isOrchestrationMessage,
   type AgentMessageSource
 } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type Database from '../../../sqlite/sync-database'
 import type { JournalQueuePauseMarks, JournalReopenFloor } from './queued-message-pause-marks'
 import {

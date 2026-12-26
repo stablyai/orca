@@ -6197,6 +6197,7 @@
       "browseProjects": "Browse projects",
       "noItems": "No project items",
       "items": "Items",
+      "currentIteration": "Current",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "issueSubtitle": "Issue · {{repository}}{{number}}",
       "itemSubtitle": "Project item · {{repository}}{{number}}",
@@ -6757,8 +6758,6 @@
     "hostedReview": {
       "priorityUrgent": "Urgent",
       "noReviewers": "No reviewers",
-      "unknownHead": "unknown head",
-      "base": "base",
       "closePullRequestTitle": "Close Pull Request",
       "closePrConfirm": "Close PR #{{number}}?",
       "closePrLabel": "Close PR",

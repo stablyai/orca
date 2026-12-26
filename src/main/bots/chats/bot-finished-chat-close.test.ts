@@ -212,14 +212,14 @@ describe('closeFinishedBotChat', () => {
     automations[0] = makeAuto('auto-1', bot.id, TASK_CHAT, false)
 
     // 7. Active Run with pending worker -> stays open.
-    const run = d.createRun({
+    const run = d.runs.createRun({
       objective: 'worker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: TASK_CHAT
     })
-    const task = d.createTask({ runId: run.id, spec: 'do work' })
-    d.createDispatchContext({
+    const task = d.tasks.createTask({ runId: run.id, spec: 'do work' })
+    d.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term_w1',
       creator: { kind: 'system' },
@@ -231,7 +231,7 @@ describe('closeFinishedBotChat', () => {
 
     // 7b. Unread direct mail addressed to the chat -> stays open.
     const chatAddr = formatOrcaSessionAddress(TASK_CHAT)
-    d.insertMessage({
+    d.messages.insertMessage({
       id: 'msg-direct-unread',
       from: 'owner',
       to: chatAddr,
@@ -382,14 +382,14 @@ describe('closeFinishedBotChat', () => {
     tabPeople.clear()
 
     // Chat with an active pending worker / Run stays open.
-    const run = d.createRun({
+    const run = d.runs.createRun({
       objective: 'worker',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: BG_TASK_CHAT
     })
-    const task = d.createTask({ runId: run.id, spec: 'do work' })
-    d.createDispatchContext({
+    const task = d.tasks.createTask({ runId: run.id, spec: 'do work' })
+    d.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: 'term_w2',
       creator: { kind: 'system' },
