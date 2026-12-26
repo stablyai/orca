@@ -12,7 +12,6 @@ import * as history from './journal-sql-history-items'
 import { readItemsByKind } from '../items/journal-items-by-kind-page'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { latestStructuredAgentContextFacts } from '../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { runningStructuredAgentSessionTurnItemBySequence } from '../../../../shared/agent-session/view/structured-agent-session-live-turn'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -56,7 +55,7 @@ export type JournalSqlItemRead =
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
   | { kind: 'running-turn'; root?: true }
-  | { kind: 'options-context'; includeUsage: boolean }
+  | { kind: 'options-context'; includeUsage: boolean | 'percentage' }
   | { kind: 'thread-goal-source' }
   | { kind: 'claude-snapshot' }
   | { kind: 'named-turn'; turnId: string }
@@ -200,7 +199,9 @@ export function readJournalDomainItems(
         context: {
           floor: journalDomainContextFloor(db, target),
           goalSource: readThreadGoal(db, prefix),
-          ...(operation.includeUsage ? { contextUsage: readContextUsage(db, prefix) } : {})
+          ...(operation.includeUsage
+            ? { contextUsage: readContextUsage(db, prefix, operation.includeUsage) }
+            : {})
         }
       }
     case 'claude-snapshot':
@@ -268,18 +269,15 @@ export function newestJournalDomainTurnOrClear(
 }
 
 /** Walks back to the newest clear, stopping early once older rows can no longer change either fact. */
-function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionContextUsage {
+function readContextUsage(db: Database.Database, prefix: Prefix, mode: true | 'percentage') {
   const turns: AgentJournalRenderItem[] = []
   let used: number | null = null
-  let usedPercentageOnly = false
+  let selfContained = true
   let window: number | null = null
   for (const row of db.prepare(`${TURN_MARKERS} ${NEWEST_TURN_FIRST}`).iterate(...prefix)) {
     const item = readJournalStoredItem(db, prefix, row.payload_json)
-    if (
-      used !== null &&
-      ((usedPercentageOnly && item.sequence < used) ||
-        (window !== null && item.sequence < Math.min(used, window)))
-    ) {
+    const needed = selfContained ? used : window
+    if (used !== null && needed !== null && item.sequence < Math.min(used, needed)) {
       break
     }
     turns.push(item)
@@ -288,11 +286,10 @@ function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionCo
     }
     const facts = readAgentJournalTurn(item.body)?.contextUsage
     if (facts?.used) {
-      if (used === null) {
-        used = item.sequence
-        usedPercentageOnly = facts.used.kind === 'percentage'
-      } else if (item.sequence === used) {
-        usedPercentageOnly &&= facts.used.kind === 'percentage'
+      used ??= item.sequence
+      if (item.sequence === used) {
+        selfContained &&=
+          mode === 'percentage' ? facts.used.kind !== 'estimate' : facts.used.kind === 'percentage'
       }
     }
     window ??= facts?.window ? item.sequence : null

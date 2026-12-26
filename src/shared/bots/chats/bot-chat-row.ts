@@ -19,6 +19,8 @@ export type BotChatRow = {
   homeOf?: BotHomeOf
   /** The chat asking for the list. */
   self: boolean
+  /** The calling chat's context window in use, when the provider reports enough to measure it. */
+  contextUsedPercent?: number
   /** Takes no mail now: the delivery check refuses it (closed, run elsewhere, or not checkable). */
   closed: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */

@@ -2,6 +2,7 @@ import { SHARE_BY_BOT } from '../../../../shared/bots/sharing/bot-share-rpc-meth
 // `bots.chats`: a bot's chats that mail can reach, newest first, so a bot can pick one by title and
 // last ask and send it `--chat <id>`.
 import type { Bot } from '../../../../shared/bot-types'
+import { addCallingChatContextUsage } from './bots-chat-context-usage'
 import type { BotChatRow } from '../../../../shared/bots/chats/bot-chat-row'
 import { botHomeRoots, type BotHomeOf } from '../../../../shared/bots/chats/bot-home-of'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
@@ -71,16 +72,17 @@ const BOT_CHATS_METHOD = defineMethod({
     const asking = botShareScopeOf(context)
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
-    return {
-      bot: bot.name,
-      chats: await readBotChats(
-        runtime,
-        bot,
-        asking ?? null,
-        params.all ?? false,
-        params.excludeWorkers ? 'chats' : 'sessions'
-      )
+    const chats = await readBotChats(
+      runtime,
+      bot,
+      asking ?? null,
+      params.all ?? false,
+      params.excludeWorkers ? 'chats' : 'sessions'
+    )
+    if (params.includeContextUsage) {
+      await addCallingChatContextUsage(chats)
     }
+    return { bot: bot.name, chats }
   }
 })
 

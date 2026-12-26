@@ -21,6 +21,10 @@ export class AgentSessionContextUsageDelivery {
 
   constructor(private readonly port: ContextUsageDeliveryPort) {}
 
+  current(sessionId: string): AgentSessionContextUsage | null {
+    return this.bySession.get(sessionId) ?? null
+  }
+
   publish(sessionId: string, contextUsage: AgentSessionContextUsage | null): void {
     // A clear always goes out: a reader may hold one this map already evicted.
     if (contextUsage === null) {
@@ -51,6 +55,6 @@ export class AgentSessionContextUsageDelivery {
 
   /** Restates the retained value after opening frames; a resumed reader may hold a stale one. */
   opened(subscriber: Subscriber): void {
-    this.port.send(subscriber, this.bySession.get(subscriber.sessionId) ?? null, this.port.now())
+    this.port.send(subscriber, this.current(subscriber.sessionId), this.port.now())
   }
 }
