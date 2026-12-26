@@ -2,6 +2,7 @@ import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectNativeChatRailTicks,
   type NativeChatRailItem
@@ -11,30 +12,18 @@ import { filterNativeChatRailItems } from './native-chat-rail-filter'
 import { NativeChatRailControls, NativeChatRailWheel } from './NativeChatRailWheel'
 import { railWheelHeight, railWheelY } from './native-chat-rail-wheel'
 import { NativeChatRailPreview, railSearchCenter } from './NativeChatRailPreview'
-import { useNativeChatRailInput } from './use-native-chat-rail-input'
+import { railKeyStep, useNativeChatRailInput } from './use-native-chat-rail-input'
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
 import { useNativeChatTranscriptInteractive } from '../../conversation/projection/NativeChatContextClearFade'
 
 type Preview = {
   id: string
   slot: number
+  fromHover?: boolean
   /** The ticks when shown, held so a new prompt can't change the one under a still pointer. */
   ticks: readonly (string | undefined)[]
   travel: number | null
   reply: string
-}
-
-function railKeyStep(key: string, index: number, count: number): number | null {
-  if (key === 'ArrowDown') {
-    return index + 1
-  }
-  if (key === 'ArrowUp') {
-    return index - 1
-  }
-  if (key === 'Home') {
-    return 0
-  }
-  return key === 'End' ? count - 1 : null
 }
 
 export const NativeChatMessageRail = memo(function NativeChatMessageRail({
@@ -50,6 +39,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
 }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
+  const previewOnHover = useAppStoreKey('settings', (s) => s?.nativeChatMessageRailHover !== false)
   const { items, focusId, onPreview, previewId } = rail
   const interactive = useNativeChatTranscriptInteractive()
   const enabled = rail.visible && listEnabled && interactive
@@ -103,6 +93,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     enabled &&
     !search &&
     target !== null &&
+    (previewOnHover || !target.fromHover) &&
     previewId === target.id &&
     index != null &&
     target.slot < slots.length
@@ -123,6 +114,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     (open ? target.id : ticks.find(Boolean)?.id)
   const litId = open ? target.id : (resultId ?? openerId ?? rail.activeId)
   const expanded = open || openerId !== null
+  const canHover = previewOnHover && !search
   const previewIndex = search ? resultIndex : index
   const searchAnchorId = rail.activeId ?? items.at(-1)?.id ?? target?.id ?? null
 
@@ -150,12 +142,12 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     }
   }, [ticks, focusId])
 
-  const show = (item: NativeChatRailItem, slot: number, travel: number | null): void => {
+  const show = (next: Omit<Preview, 'ticks' | 'reply'>): void => {
     if (!enabled || openerId) {
       return
     }
-    setTarget({ id: item.id, slot, ticks: ticks.map((tick) => tick?.id), travel, reply: '' })
-    onPreview(item.id)
+    setTarget({ ...next, ticks: ticks.map((tick) => tick?.id), reply: '' })
+    onPreview(next.id)
   }
   const close = (): void => {
     if (!open) {
@@ -182,7 +174,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
         focusRequest.current = item.id
         rail.onFocusItem(item.id)
       }
-      show(item, target.slot, (target.travel ?? 0) + next - index)
+      show({ id: item.id, slot: target.slot, travel: (target.travel ?? 0) + next - index })
     }
   }
   const { resetWheel, stepTo, browse } = useNativeChatRailInput({
@@ -225,7 +217,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     <div
       className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
       onPointerLeave={close}
-      onWheel={browse}
+      onWheel={expanded ? browse : undefined}
     >
       <div
         ref={railRef}
@@ -307,6 +299,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             return <div key={`gap-${slot}`} style={{ height }} />
           }
           const tabStop = item.id === tabId
+          const itemIndex = positions.get(item.id) ?? 0
           return (
             <button
               key={item.id}
@@ -317,7 +310,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                 'components.native-chat.railTickLabel',
                 'Message {{index}} of {{count}}: {{text}}',
                 {
-                  index: (positions.get(item.id) ?? 0) + 1,
+                  index: itemIndex + 1,
                   count: items.length,
                   text: nativeChatRailItemLabel(item, t)
                 }
@@ -328,9 +321,17 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
               aria-current={item.id === rail.activeId ? 'true' : undefined}
               aria-busy={item.id === pendingId || undefined}
               onPointerMove={(event) => {
-                if (!search && event.pointerType !== 'touch' && item.id !== previewId) {
+                if (canHover && event.pointerType !== 'touch' && item.id !== previewId) {
                   resetWheel()
-                  show(item, slot, open ? target.travel : null)
+                  show({ id: item.id, slot, travel: open ? target.travel : null, fromHover: true })
+                }
+              }}
+              onWheel={(event) => {
+                if (!previewOnHover && !expanded && enabled) {
+                  browse(event, {
+                    index: itemIndex,
+                    preview: (next) => show({ id: items[next].id, slot, travel: next - itemIndex })
+                  })
                 }
               }}
               onMouseDown={(event) => event.preventDefault()}
@@ -341,7 +342,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
                   !openerId &&
                   item.id !== previewId
                 ) {
-                  show(item, slot, null)
+                  show({ id: item.id, slot, travel: null })
                 }
               }}
               onClick={() => pick(item)}
