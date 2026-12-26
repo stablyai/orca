@@ -62,3 +62,4 @@
 1 src/main/runtime/workspaces/removal/project-removal-impact.ts # census: a removed project's live terminals, to say what removal stops
 1 src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts # removal: passes live PTY records to the pre-removal live child-worker guard
 1 src/main/runtime/workspaces/removal/worktree-browser-client-page-close.ts # removal: every page of a removed workspace
+1 src/main/runtime/workspaces/workspace-removal-target.ts # removal: forgets the last output of every ended terminal in the removed workspace

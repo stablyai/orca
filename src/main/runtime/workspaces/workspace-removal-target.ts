@@ -13,6 +13,7 @@ import {
   dropRemovedWorktreeProcessState,
   pruneRemovedWorktreeSnapshots
 } from '../../workspaces/removal/worktree-removal-process-cleanup'
+import { ptyFiledIn } from '../terminal/records/runtime-terminal-state-records'
 import { forgetFailedAgentLaunches } from '../../agent-launch/agent-launch-pane-attachment'
 import { closeClientHostedBrowserPagesForWorktree } from './removal/worktree-browser-client-page-close'
 import { teardownStops } from './removal/owned-session-teardown-policy'
@@ -267,6 +268,11 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     worktreeId: string,
     entryPoint: 'worktree-removal' | 'folder-removal' | 'project-removal'
   ): void {
+    for (const pty of this.ptysById.values()) {
+      if (!pty.connected && ptyFiledIn(pty.worktreeId, worktreeId, 'every')) {
+        pty.endedOutput = null
+      }
+    }
     if (teardownStops(entryPoint, 'launch')) {
       forgetFailedAgentLaunches(worktreeId, null)
     }

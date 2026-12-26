@@ -184,7 +184,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
       this.mobileDisplayModes.forget(ptyId)
       this.terminalSizes.events.forgetResizeListeners(ptyId)
       this.terminalSizes.records.rendererSizes.delete(ptyId)
-      this.recentPtyOutputs.release(ptyId, pty)
+      this.recentPtyOutputs.release(ptyId, pty, !stopRequested && !retainsPane)
       this.launchComposerReadyByPtyId.delete(ptyId)
       this.setupCompletionTokenByPtyId.delete(ptyId)
       this.waitBlockedChecks.forget(ptyId)

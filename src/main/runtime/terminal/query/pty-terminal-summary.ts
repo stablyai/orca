@@ -24,7 +24,7 @@ import { isValidTerminalTabId } from '../../../../shared/workspace-layout/termin
 import { ptyHoldsRecordedSurface } from '../surface/pty-recorded-surface-topology'
 import type { PtySurfaceTopology } from '../surface/pty-recorded-surface-topology'
 import type { TerminalHandleRecord } from '../identity/terminal-handle-records'
-import { readTerminalTail } from '../output/tail/terminal-tail-read'
+import { readPtyTerminalTail } from '../output/tail/ended-terminal-output'
 import { readTerminalTailPreview } from '../output/tail/terminal-tail-state'
 import { structuredWorkerTerminalRefusal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-refusal'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -281,17 +281,7 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     pty: RuntimePtyWorktreeRecord,
     opts: { cursor?: number; limit?: number } = {}
   ): RuntimeTerminalRead {
-    return readTerminalTail({
-      handle,
-      status: pty.connected ? 'running' : pty.lastExitCode !== null ? 'exited' : 'unknown',
-      previewLines: pty.tailBuffer,
-      completedLines: pty.tailTranscriptBuffer,
-      partialLine: pty.tailPartialLine,
-      completedLineCount: pty.tailLinesTotal,
-      bufferTruncated: pty.tailTruncated,
-      cursor: opts.cursor,
-      limit: opts.limit
-    })
+    return readPtyTerminalTail(handle, pty, opts)
   }
   getTerminalHandleForPaneKey(
     paneKey: string,
