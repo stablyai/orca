@@ -1,5 +1,5 @@
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { mkdir, readdir, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -57,7 +57,8 @@ export class ClaudeAgentViewService {
   private writesConfig = false
   private pluginRoot?: string
   private readonly configs = new Set<string>()
-  private defaultConfig = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+  private defaultConfig =
+    process.env.CLAUDE_CONFIG_DIR || defaultAgentHomeDir('CLAUDE_CONFIG_DIR', '.claude')
 
   constructor(
     private readonly userDataPath: string,
@@ -104,7 +105,9 @@ export class ClaudeAgentViewService {
       }
       const cachedEnv = enabled ? undefined : await this.deps.loginEnv({ cachedOnly: true })
       this.defaultConfig =
-        env.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
+        env.CLAUDE_CONFIG_DIR ||
+        process.env.CLAUDE_CONFIG_DIR ||
+        defaultAgentHomeDir('CLAUDE_CONFIG_DIR', '.claude')
       for (const dir of [
         this.defaultConfig,
         cachedEnv?.CLAUDE_CONFIG_DIR,

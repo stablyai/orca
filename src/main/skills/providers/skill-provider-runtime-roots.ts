@@ -13,6 +13,7 @@ import {
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
+import { agentHomeDirIn } from '#shared/app-profiles/app-profile-homes'
 import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
@@ -171,6 +172,15 @@ export function resolveHomeSkillFolderRoot(
   return relocated && override
     ? join(relocated, ...override.subSegments)
     : join(homeDir, ...defaultSegments)
+}
+
+/** A folder in `home`'s Codex folder. */
+export function codexHomePath(
+  home: string,
+  pathApi: Pick<typeof posix, 'join'> = { join },
+  ...segments: string[]
+): string {
+  return pathApi.join(agentHomeDirIn(home, 'CODEX_HOME', '.codex', pathApi.join), ...segments)
 }
 
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {

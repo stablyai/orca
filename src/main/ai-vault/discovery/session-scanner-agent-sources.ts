@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import { basename, dirname, join, relative } from 'node:path'
 import { pathSegments } from './session-file-discovery'
 import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
@@ -47,12 +48,13 @@ import {
 } from './agent-session-directories'
 import type { AiVaultAgentSource } from './ai-vault-agent-source'
 
-export const DEFAULT_CODEX_HOME_DIR = join(homedir(), '.codex')
+export const defaultCodexHomeDir = (): string => defaultAgentHomeDir('CODEX_HOME', '.codex')
 const GEMINI_SESSIONS_DIR = join(homedir(), '.gemini', 'tmp')
-const COPILOT_SESSIONS_DIR = join(
-  resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot')),
-  'session-state'
-)
+const copilotSessionsDir = (): string =>
+  join(
+    resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot')),
+    'session-state'
+  )
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
 export function piSessionHistorySessionsDir(): string {
   return normalizeAgentSessionsDir(
@@ -114,7 +116,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   codex: {
     rootDirs: (options, wslHomeDirs) => {
-      const defaultHome = options.defaultCodexHomeDir ?? DEFAULT_CODEX_HOME_DIR
+      const defaultHome = options.defaultCodexHomeDir ?? defaultCodexHomeDir()
       const rank = (dir: string) => codexSessionRootRank(codexHomeForSessionsDir(dir, defaultHome))
       // Linked roots keep their first spelling, so it must be the home listing prefers.
       const liveDirs = uniqueCodexSessionsDirs([
@@ -152,7 +154,7 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
   },
   copilot: {
     rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(options.copilotSessionsDir ?? COPILOT_SESSIONS_DIR, wslHomeDirs, [
+      sessionRootDirs(options.copilotSessionsDir ?? copilotSessionsDir(), wslHomeDirs, [
         '.copilot',
         'session-state'
       ]),

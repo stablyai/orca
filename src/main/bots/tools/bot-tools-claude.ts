@@ -3,6 +3,7 @@
 // would hand them to every session). Sign-ins need a configured server, so each bot has a sign-in
 // folder of its own, made a git repo so Claude keys it to itself, mirroring the bot's servers; Claude
 // keeps a token by server name and URL, so the chats' launch config finds it.
+import { defaultAgentHomeDir } from '#shared/app-profiles/app-profile-homes'
 import type { McpHttpServerConfig, McpStdioServerConfig } from '@anthropic-ai/claude-agent-sdk'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -75,7 +76,9 @@ export async function readClaudeOwnerTools(
 ): Promise<{ inherited: BotInheritedTool[]; taken: ReadonlySet<string> }> {
   const [config, settings] = await Promise.all([
     claudeAccountConfigFile(configDir).then(readJson),
-    readJson(join(configDir ?? join(homedir(), '.claude'), 'settings.json'))
+    readJson(
+      join(configDir ?? defaultAgentHomeDir('CLAUDE_CONFIG_DIR', '.claude'), 'settings.json')
+    )
   ])
   // Claude only switches servers off via projects[<cwd>].disabledMcpServers (not per-entry flags),
   // and that list disables by name — including dynamic launch-supplied servers of the same name.
