@@ -56,7 +56,9 @@ export function TerminalProcessExitOverlay({
           </Button>
           <Button type="button" size="sm" onClick={onRestart}>
             <RotateCw />
-            {inputClosedCopy.restart}
+            {inputClosed
+              ? inputClosedCopy.restart
+              : t('auto.components.terminal.pane.TerminalProcessExitOverlay.restart', 'Restart')}
           </Button>
         </div>
       </div>

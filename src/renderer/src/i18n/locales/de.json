@@ -6966,7 +6966,8 @@
             "inputClosedDetail": "Das Programm darin läuft möglicherweise noch, aber Eingaben erreichen es nicht mehr. Ein Neustart beendet dieses Programm und öffnet hier ein neues Terminal.",
             "dismiss": "Ausblenden",
             "close": "Schließen",
-            "restart": "Neu starten"
+            "restart": "Neu starten",
+            "inputClosedRestart": "Neu starten"
           },
           "TerminalPane": {
             "ac112e9036": "Titel entfernen",

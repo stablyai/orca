@@ -18,6 +18,9 @@ export function terminalInputClosedCopy(t: Translate): {
       'Its program may still be running, but typing no longer reaches it. Restarting ends that program and opens a new terminal here.'
     ),
     dismiss: t('auto.components.terminal.pane.TerminalProcessExitOverlay.dismiss', 'Dismiss'),
-    restart: t('auto.components.terminal.pane.TerminalProcessExitOverlay.restart', 'Restart')
+    restart: t(
+      'auto.components.terminal.pane.TerminalProcessExitOverlay.inputClosedRestart',
+      'Restart'
+    )
   }
 }

@@ -5821,7 +5821,8 @@
             "inputClosedDetail": "プログラムはまだ実行中の可能性がありますが、入力はもう届きません。再起動するとそのプログラムが終了し、ここに新しいターミナルが開きます。",
             "dismiss": "閉じる",
             "close": "閉じる",
-            "restart": "再起動"
+            "restart": "再起動",
+            "inputClosedRestart": "再起動"
           },
           "TerminalPane": {
             "ac112e9036": "タイトルを削除",
