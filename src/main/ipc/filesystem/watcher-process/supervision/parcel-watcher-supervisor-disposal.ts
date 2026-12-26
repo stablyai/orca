@@ -9,7 +9,7 @@ import {
   requireWatcherChildTermination,
   signalWatcherChild
 } from '../child-lifecycle/parcel-watcher-child-termination'
-import { watcherHostFailure } from '../parcel-watcher-process-failure'
+import { watcherHostFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WatcherRecoveryBindings } from './parcel-watcher-child-recovery'
 
 export type DisposeWatcherSupervisorResult = {

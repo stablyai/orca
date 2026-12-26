@@ -5,6 +5,7 @@ import type {
   CodexAccountCopiesRequest,
   CodexAccountCopiesResponse
 } from './codex-account-copies-worker-protocol'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-codex-account-copies')
 
@@ -18,7 +19,7 @@ port.on('message', (request: CodexAccountCopiesRequest) => {
   void runCodexAccountCopiesRequest(request)
     .catch((error: unknown): CodexAccountCopiesResponse => ({
       ok: false,
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }))
     .then((response) => port.postMessage(response))
 })

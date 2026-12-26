@@ -1,3 +1,4 @@
+import type { KittyPlaceholderImages } from '../output/kitty-placeholder-images'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
@@ -17,6 +18,7 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
+import type { EndedTerminalOutput } from '../output/tail/ended-terminal-output'
 import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
 import type { TerminalTailWaitState } from '../wait/terminal-wait-tail-state'
 import type { TerminalCommandPaint } from '../input/terminal-command-paint'
@@ -132,11 +134,11 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   runtimeSessionOwned: boolean
   readonly isWsl: boolean | null
   readonly wslDistro: string | null
-  /** Window-owned builds only (L80): read through paneOfPty; layout-owner records never carry it. */
+  /** Stripped when recorded; read the pane through paneOfPty. */
   readonly tabId?: string | null
-  /** Window-owned builds only (L80): read through paneOfPty; layout-owner records never carry it. */
+  /** Stripped when recorded; read the pane through paneOfPty. */
   readonly paneKey?: string | null
-  /** Window-owned L80 graphSequence when paneKey was recorded; newer surfaces have no graph statement that could contradict them (pty-recorded-surface-topology.ts). */
+  /** Stripped when recorded; paneOfPty answers recordedAtGraphSequence instead. */
   readonly surfaceRecordedAtGraphSequence?: number
   savedTerminalLaunchResult?: {
     incarnationId: PtyIncarnationId | null
@@ -150,6 +152,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   spawnPaneKey?: string | null
   /** The line count its released transcript reached, where a slept agent's cursors continue from. */
   releasedLinesTotal?: number
+  /** What its process printed last before it ended on its own. */
+  endedOutput?: EndedTerminalOutput | null
   /** The stopped process whose handle (and line cursors) this one took over, counted once. */
   linesContinuedFrom?: string
   launchConfig: SleepingAgentLaunchConfig | null
@@ -166,6 +170,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   disconnectedAt: number | null
   lastExitCode: number | null
   lastExitCause: TerminalExitCause | null
+  /** Orca ended that process unasked, so its `operator_close` is no close someone asked for. */
+  lastExitUnasked?: boolean
   /** What the last command printed before the incarnation's PTY exited. */
   lastExitOutput?: { incarnationId: PtyIncarnationId | null; text: string }
   lastAgentStatus: AgentStatus | null
@@ -181,6 +187,12 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
     /** When OSC 7501 first reported blocked on sign-in: input would go to the login menu. */
     programSignInRequiredSince?: number
   } | null
+  /** The agent whose ready screen, not a report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
+  screenIdleAgent?: 'command-code' | null
+  /** Fresh foreground reads since the last new mail that did not name `screenIdleAgent`. */
+  screenIdleRefusals?: number
+  /** The last fresh foreground read did not name `screenIdleAgent`. */
+  screenIdleUnnamed?: boolean
   lastAgentStatusStartedAtEpochMs: number | null
   /** When lastAgentStatus last turned working: a later title turn starts after an earlier Done. */
   lastAgentStatusWorkingStartedAtEpochMs?: number | null
@@ -206,6 +218,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   /** The name a launch or a rename gave this terminal: display only, never title evidence (#20626). */
   manualTitle?: string | null
   lastOutputAt: number | null
+  /** When output last carried text: a repeated title moves only `lastOutputAt`. */
+  lastTextOutputAt?: number
   /** When main began receiving a stream that had printed nothing yet; silence since then is measured quiet. */
   outputObservedSince?: number | null
   /** See terminal-command-paint.ts; absent until the pane's first output, and again after a gap or a new process. */
@@ -240,6 +254,7 @@ export type RuntimePtyTitleTrackerEntry = {
 
 export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
+  placeholderImages: KittyPlaceholderImages
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror

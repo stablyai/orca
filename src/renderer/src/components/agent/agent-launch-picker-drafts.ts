@@ -26,9 +26,9 @@ import { retireAgentPickerSetups } from './agent-launch-picker-retirement'
 import {
   launchDraftSource,
   nativeChatLaunchPromptDraftScopeKey
-} from '../native-chat/drafts/native-chat-launch-draft-source'
-import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
-import { writeLaunchSetupOptions } from '../native-chat/drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { writeLaunchSetupOptions } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 
 export type AgentPickerSetupIdentity = { model: string; effort?: string }
 const appSession: AgentPickerDraftOwner = {}

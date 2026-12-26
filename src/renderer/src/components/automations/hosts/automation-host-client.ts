@@ -1,9 +1,9 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
-import type { BotReadAuthority } from '@/components/bots/bot-read-authority'
+import type { BotReadAuthority } from '@/components/bots/hosts/bot-read-authority'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { prepareAutomationLaunchSetup } from './automation-capability-probe'
+import { prepareAutomationLaunchSetup, rethrowRerunError } from './automation-capability-probe'
 import type {
   Automation,
   AutomationCreateInput,
@@ -272,5 +272,19 @@ export async function runAutomationNowForTarget(
     { id: automation.id },
     { timeoutMs: 15_000 }
   )
+  return result.run
+}
+
+export async function rerunAutomationForTarget(
+  automation: Pick<Automation, 'id' | 'runContext'>,
+  runId: string,
+  sourceTarget?: AutomationHostTarget | null
+): Promise<AutomationRun> {
+  const result = await callRuntimeRpc<{ run: AutomationRun }>(
+    getAutomationOwnerTarget(automation, sourceTarget),
+    'automation.rerun',
+    { automationId: automation.id, runId },
+    { timeoutMs: 15_000 }
+  ).catch(rethrowRerunError)
   return result.run
 }

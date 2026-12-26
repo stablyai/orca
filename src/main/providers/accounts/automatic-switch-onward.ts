@@ -4,17 +4,16 @@ import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-f
 import {
   automaticAccountSwitchAfter,
   formatHandledSwitchWalkEntry,
-  parseHandledSwitchWalkEntry,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import {
   ANTIGRAVITY_AUTH_ACCOUNT_IDS,
   normalizeAntigravityHitAccountId
-} from '../../antigravity/agy-usage-limit-accounts'
+} from '../../antigravity/accounts/agy-usage-limit-accounts'
 import {
   switchFreeIdentity,
   type HostUsageLimitCut
@@ -28,7 +27,7 @@ import type {
   AutomaticSwitchProvider
 } from './automatic-switch-adapter'
 
-export { formatHandledSwitchWalkEntry, parseHandledSwitchWalkEntry, readHandledSwitchRoot }
+export { formatHandledSwitchWalkEntry, readHandledSwitchRoot }
 
 export const SWITCH_BOUNDED_TIMEOUT = Symbol('switch-bounded-timeout')
 export const SWITCH_LOCAL_OP_TIMEOUT_MS = 15_000

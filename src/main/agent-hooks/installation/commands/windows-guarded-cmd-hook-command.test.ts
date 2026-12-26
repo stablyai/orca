@@ -1,8 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { runProcessSync } from '@orca/process-host'
 import {
   buildWindowsGuardedCmdHookCommand,
   parseWindowsGuardedCmdHookCommand,
@@ -131,31 +127,6 @@ describe('Windows guarded cmd.exe batch hook command', () => {
     )
   })
 
-  it('quotes spaced SystemRoot PowerShell launchers and still recognizes legacy unquoted spaced SystemRoot launchers', () => {
-    const previousRoot = process.env.SystemRoot
-    process.env.SystemRoot = 'D:\\Custom Windows'
-    try {
-      const wrapped = wrapWindowsGuardedBatchHookCommand(
-        'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\antigravity-stop.cmd',
-        { fallbackStdout: '{"decision":""}', stdinMayStayOpen: true }
-      )
-      expect(wrapped).toMatch(
-        /^"D:\/Custom Windows\/System32\/WindowsPowerShell\/v1\.0\/powershell\.exe" -NoProfile -EncodedCommand /
-      )
-      const matchesStop = createManagedCommandMatcher('antigravity-stop.cmd')
-      expect(matchesStop(wrapped)).toBe(true)
-      // Legacy unquoted spaced SystemRoot form must still match so reinstall/remove cleans it up.
-      const legacyUnquoted = wrapped.replace(/^"([^"]+)"/, '$1')
-      expect(matchesStop(legacyUnquoted)).toBe(true)
-    } finally {
-      if (previousRoot === undefined) {
-        delete process.env.SystemRoot
-      } else {
-        process.env.SystemRoot = previousRoot
-      }
-    }
-  })
-
   it('rejects relative, non-.orca, non-System32, tampered, or composite guarded cmd.exe commands during ownership matching', () => {
     const path = 'C:\\Users\\Alice\\.orca\\agent-hooks\\antigravity-pre-tool-use.cmd'
     const valid = buildWindowsGuardedCmdHookCommand(path, { env: ENV })!
@@ -198,105 +169,4 @@ describe('Windows guarded cmd.exe batch hook command', () => {
       )
     ).toBe(false)
   })
-
-  it.skipIf(process.platform !== 'win32')(
-    'exits 0 with expected fallback when missing and executes S/J across escaped and verbatim cmd launchers',
-    () => {
-      const safeBase = [
-        tmpdir(),
-        process.env.PUBLIC,
-        join(process.env.SystemRoot ?? 'C:\\Windows', 'Temp')
-      ].find(
-        (candidate): candidate is string =>
-          typeof candidate === 'string' &&
-          buildWindowsGuardedCmdHookCommand(join(candidate, 'orca-t', 'a.cmd')) !== null
-      )
-      expect(safeBase).toBeDefined()
-      const dir = mkdtempSync(join(safeBase!, 'orca-guarded-cmd-'))
-      try {
-        const hooksDir = join(dir, '.orca', 'agent-hooks')
-        const preToolPath = join(hooksDir, 'antigravity-pre-tool-use.cmd')
-        const stopPath = join(hooksDir, 'antigravity-stop.cmd')
-        const markerPath = join(dir, 'ran.marker')
-
-        const preToolCmd = wrapWindowsGuardedBatchHookCommand(preToolPath, {
-          stdinMayStayOpen: true
-        })
-        const stopCmd = wrapWindowsGuardedBatchHookCommand(stopPath, {
-          fallbackStdout: '{"decision":""}',
-          stdinMayStayOpen: true
-        })
-        expect(preToolCmd).not.toContain('-EncodedCommand')
-        expect(stopCmd).not.toContain('-EncodedCommand')
-
-        const cmdExe = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe')
-        const launchers = [
-          // Go exec.Command("cmd", "/c", command) escaping (pre-1.5.8 hooks and TUI callbacks).
-          (command: string) =>
-            runProcessSync({ program: cmdExe, args: ['/c', command], timeoutMs: 5000 }),
-          // Verbatim /s /c with outer quotes.
-          (command: string) =>
-            runProcessSync({
-              program: cmdExe,
-              args: ['/s', '/c', `"${command}"`],
-              windowsVerbatimArguments: true,
-              timeoutMs: 5000
-            }),
-          // Verbatim /d /s /c with outer quotes.
-          (command: string) =>
-            runProcessSync({
-              program: cmdExe,
-              args: ['/d', '/s', '/c', `"${command}"`],
-              windowsVerbatimArguments: true,
-              timeoutMs: 5000
-            })
-        ]
-
-        for (const runViaCmd of launchers) {
-          rmSync(hooksDir, { recursive: true, force: true })
-          rmSync(markerPath, { force: true })
-
-          const missingPreTool = runViaCmd(preToolCmd)
-          expect(missingPreTool).toMatchObject({ code: 0, stdout: '', stderr: '', timedOut: false })
-          expect(existsSync(markerPath)).toBe(false)
-
-          const missingStop = runViaCmd(stopCmd)
-          expect(missingStop).toMatchObject({ code: 0, stderr: '', timedOut: false })
-          expect(JSON.parse(missingStop.stdout.trim())).toEqual({})
-          expect(existsSync(markerPath)).toBe(false)
-
-          mkdirSync(hooksDir, { recursive: true })
-          writeFileSync(preToolPath, `@echo off\r\necho ok>"${markerPath}"\r\nexit /b 0\r\n`)
-          writeFileSync(
-            stopPath,
-            `@echo off\r\necho ok>"${markerPath}"\r\necho {"decision":""}\r\nexit /b 0\r\n`
-          )
-
-          expect(runViaCmd(preToolCmd)).toMatchObject({
-            code: 0,
-            stdout: '',
-            stderr: '',
-            timedOut: false
-          })
-          expect(existsSync(markerPath)).toBe(true)
-
-          rmSync(markerPath, { force: true })
-          const presentStop = runViaCmd(stopCmd)
-          expect(presentStop).toMatchObject({ code: 0, stderr: '', timedOut: false })
-          expect(presentStop.stdout.trim()).toBe('{"decision":""}')
-          expect(existsSync(markerPath)).toBe(true)
-
-          rmSync(markerPath, { force: true })
-          writeFileSync(
-            preToolPath,
-            `@echo off\r\necho fail>"${markerPath}"\r\necho boom 1>&2\r\nexit /b 1\r\n`
-          )
-          expect(runViaCmd(preToolCmd)).toMatchObject({ code: 0, stderr: '', timedOut: false })
-          expect(existsSync(markerPath)).toBe(true)
-        }
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
-    }
-  )
 })

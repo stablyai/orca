@@ -121,7 +121,7 @@ export function useProjectMemberFolderScan(args: {
         throw new Error('Folder scanning is unavailable for this host.')
       }
       return normalizeNestedRepoScanResult(
-        await callRuntimeRpc<NestedRepoScanResult>(
+        await callRuntimeRpc(
           { kind: 'environment', environmentId: remoteEnvironmentId },
           'projectGroup.scanNested',
           { path: repo.path },

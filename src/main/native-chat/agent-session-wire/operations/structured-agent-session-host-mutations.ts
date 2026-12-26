@@ -32,6 +32,7 @@ import {
 } from './structured-agent-session-send-preparation'
 import {
   cancelPlan,
+  type CancelRequest,
   sendPlan,
   setOptionPlan,
   type MutationPlan
@@ -45,7 +46,7 @@ import {
   type StructuredSendHostParams
 } from '../delivery/structured-agent-session-send-admission'
 import { cancelStructuredAgentSessionPrompt } from './structured-agent-session-prompt-cancel'
-import { mutateWithChatStop } from './structured-agent-session-chat-stop'
+import { mutateWithChatStop, type ChatStopSurface } from './structured-agent-session-chat-stop'
 import {
   runWithReadyStructuredAgentSessionOperation,
   runAfterRewindStart
@@ -139,13 +140,8 @@ export function sendStructuredAgentSessionTurn(
 export function cancelStructuredAgentSessionTurn(
   context: StructuredAgentSessionMutationContext,
   caller: StructuredAgentSessionCaller,
-  params: {
-    envelope: AgentSessionMutationEnvelope
-    turnId?: string
-    scope?: 'background-tasks'
-    taskId?: string
-    prompt?: { itemId: string; expectedRevision: number }
-  }
+  params: CancelRequest,
+  surface: ChatStopSurface = {}
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
     const { sessionId } = params.envelope
@@ -166,11 +162,13 @@ export function cancelStructuredAgentSessionTurn(
             targets.map((target) => target.providerId)
           ),
         // At rest, Stop all can end unlisted work with its agent.
-        ...(params.taskId === undefined
-          ? {
-              unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
-            }
-          : {})
+        ...(params.commandsOnly
+          ? { commandContext: context }
+          : params.taskId === undefined
+            ? {
+                unlisted: { present: () => context.childWorkIncomplete(sessionId), stop: stopAll }
+              }
+            : {})
       }),
       openForProviderWrite(context, params.envelope)
     )
@@ -189,7 +187,7 @@ export function cancelStructuredAgentSessionTurn(
         stoppedPrePrompt: stoppedPrePrompt?.reached === true,
         stoppedSend: stoppedPrePrompt?.handedOver === true
       }
-  return mutateWithChatStop(context, caller, stopped, plan, (ctx, stop) =>
+  return mutateWithChatStop(context, caller, { ...stopped, surface }, plan, (ctx, stop) =>
     prompt
       ? cancelStructuredAgentSessionPrompt(
           ctx,
