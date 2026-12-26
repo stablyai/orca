@@ -6,6 +6,8 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder-repo-git-conversion'
 import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../removal/registered-worktree-roots-cache'
+import { pollMissingRemoteConfigs } from '../../../workspaces/catalog/missing-remote-config'
+import { scheduleMissingRepoGitRemoteIdentityEnrichment } from '../../../workspaces/catalog/lazy-repo-git-enrichment'
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { setFolderRepoGitUpgradeWakeListener } from '../../../workspaces/catalog/folder-repo-git-upgrade-wake'
@@ -40,6 +42,7 @@ type UpgradeWatch = {
   parkedWhileHidden: boolean
   disposed: boolean
   stop: AbortController
+  onRemoteChanged: () => void
 }
 
 let activeWatch: UpgradeWatch | null = null
@@ -124,10 +127,15 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
   // Closed macOS windows leave the app running; keep polling while headless or any full window stays open.
-  const candidates = isParkedOnClosedWindow(watch)
-    ? []
-    : watch.store.getRepos().filter(isUpgradeCandidate)
-  watch.hasCandidates = candidates.length > 0
+  const repos = isParkedOnClosedWindow(watch) ? [] : watch.store.getRepos()
+  const candidates = repos.filter(isUpgradeCandidate)
+  const watchingRemotes = pollMissingRemoteConfigs(repos, watch.stop.signal, (recheckRepoId) => {
+    scheduleMissingRepoGitRemoteIdentityEnrichment(watch.store, {
+      recheckRepoId,
+      onChanged: watch.onRemoteChanged
+    })
+  })
+  watch.hasCandidates = candidates.length > 0 || watchingRemotes
   const liveKeys = new Set(candidates.map((repo) => normalizeRuntimePathForComparison(repo.path)))
   const markers = candidates.length
     ? await readWorktreeStats(
@@ -257,7 +265,8 @@ export function startFolderRepoGitUpgradeWatch(
     timer: null,
     parkedWhileHidden: false,
     disposed: false,
-    stop: new AbortController()
+    stop: new AbortController(),
+    onRemoteChanged: () => notifyReposChanged(watch.mainWindow)
   }
   activeWatch = watch
   setFolderRepoGitUpgradeWakeListener(() => wakeWatch(watch))
