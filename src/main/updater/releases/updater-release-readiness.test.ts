@@ -310,4 +310,18 @@ describe('updater-release-readiness', () => {
     await expect(asyncRead).resolves.toBe('deb')
     expect(mod.getLinuxPackageType()).toBe('deb')
   })
+
+  it('rejects markers exceeding 256 bytes as unusable in both sync-first and async-first order', async () => {
+    setPlatform('linux', 'x64')
+    setResourcesPath(makeTempResourcesDir(`deb${' '.repeat(253)}rpm`))
+
+    const syncFirst = await import('../linux-package/linux-update-package-type')
+    expect(syncFirst.getLinuxPackageType()).toBe('unusable')
+    await expect(syncFirst.readLinuxPackageType()).resolves.toBe('unusable')
+
+    vi.resetModules()
+    const asyncFirst = await import('../linux-package/linux-update-package-type')
+    await expect(asyncFirst.readLinuxPackageType()).resolves.toBe('unusable')
+    expect(asyncFirst.getLinuxPackageType()).toBe('unusable')
+  })
 })

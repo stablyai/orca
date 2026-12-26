@@ -30,12 +30,26 @@ export const mapLinuxPackageTypeTelemetry = (t: LinuxPackageType): LinuxPackageT
 /** Parses /etc/os-release text without executing it, mapping ID and ID_LIKE to the closed allowlist. */
 export function parseLinuxOsRelease(raw: string): LinuxDistroId {
   const f: Record<string, string> = {}
-  for (const [, k, v] of raw.matchAll(/^[ \t]*(ID|ID_LIKE)[ \t]*=[ \t]*(.+?)[ \t]*$/gm)) {
-    f[k] = v
-      .replace(/^"(.*)"$|^'(.*)'$/, (_, d?: string, s?: string) =>
-        d !== undefined ? d.replace(/\\(["\\$`])/g, '$1') : (s ?? '')
-      )
-      .toLowerCase()
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim()
+    if (!line || line.startsWith('#')) {
+      continue
+    }
+    const eq = line.indexOf('=')
+    if (eq <= 0) {
+      continue
+    }
+    const key = line.slice(0, eq).trim()
+    if (key !== 'ID' && key !== 'ID_LIKE') {
+      continue
+    }
+    let val = line.slice(eq + 1).trim()
+    if (val.length >= 2 && val.startsWith('"') && val.endsWith('"')) {
+      val = val.slice(1, -1).replace(/\\(["\\$`])/g, '$1')
+    } else if (val.length >= 2 && val.startsWith("'") && val.endsWith("'")) {
+      val = val.slice(1, -1)
+    }
+    f[key] = val.toLowerCase()
   }
   return (
     DIRECT_IDS.get(f.ID ?? '') ??

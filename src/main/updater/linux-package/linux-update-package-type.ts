@@ -73,6 +73,14 @@ const parseMarker = (raw: string): LinuxPackageType => {
       : (warnMarkerUnusable('marker is not AppImage, deb, or rpm'), 'unusable')
 }
 
+function parseMarkerBuffer(buf: Buffer, bytesRead: number): LinuxPackageType {
+  if (bytesRead > MARKER_MAX_BYTES) {
+    warnMarkerUnusable(`marker exceeds ${MARKER_MAX_BYTES} bytes`)
+    return 'unusable'
+  }
+  return parseMarker(buf.subarray(0, bytesRead).toString('utf8'))
+}
+
 function markerReadError(error: unknown, resourcesPath: string): LinuxPackageType {
   const missing =
     typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
@@ -91,7 +99,8 @@ function readPackageTypeMarker(): LinuxPackageType {
     return 'unusable'
   }
   try {
-    return parseMarker(readFileSync(path.join(resourcesPath, 'package-type'), 'utf8'))
+    const buf = readFileSync(path.join(resourcesPath, 'package-type'))
+    return parseMarkerBuffer(buf, buf.length)
   } catch (error) {
     return markerReadError(error, resourcesPath)
   }
@@ -113,9 +122,16 @@ export function readLinuxPackageType(): Promise<LinuxPackageType> {
   return (pendingPackageTypeRead ??= open(path.join(resourcesPath, 'package-type'), 'r')
     .then(async (h) => {
       try {
-        const buf = Buffer.allocUnsafe(MARKER_MAX_BYTES)
-        const { bytesRead } = await h.read(buf, 0, MARKER_MAX_BYTES, 0)
-        return parseMarker(buf.subarray(0, bytesRead).toString('utf8'))
+        const buf = Buffer.allocUnsafe(MARKER_MAX_BYTES + 1)
+        let totalRead = 0
+        while (totalRead <= MARKER_MAX_BYTES) {
+          const { bytesRead } = await h.read(buf, totalRead, buf.length - totalRead, null)
+          if (bytesRead === 0) {
+            break
+          }
+          totalRead += bytesRead
+        }
+        return parseMarkerBuffer(buf, totalRead)
       } finally {
         await h.close().catch(() => undefined)
       }

@@ -46,6 +46,22 @@ describe('linux-platform-props', () => {
     expect(parseLinuxOsRelease('ID="$(touch /tmp/should-not-run)"\n')).toBe('unlisted')
   })
 
+  it('parses os-release in linear time without regex backtracking on long whitespace, CRLF, quotes, or absent keys', () => {
+    const start = performance.now()
+    expect(parseLinuxOsRelease(`ID_LIKE="debian${' '.repeat(16000)} fedora"\n`)).toBe(
+      'other_debian'
+    )
+    expect(performance.now() - start).toBeLessThan(50)
+
+    expect(parseLinuxOsRelease('ID_LIKE="debian"\r\nID="Ubuntu"\r\n')).toBe('ubuntu')
+    expect(parseLinuxOsRelease("# ID=ubuntu\r\n\r\n  ID = 'fedora'  \r\n")).toBe('fedora')
+    expect(parseLinuxOsRelease('ID="custom-os"\r\nID_LIKE="ubuntu debian"\r\n')).toBe(
+      'other_debian'
+    )
+    expect(parseLinuxOsRelease('NAME="Custom Linux"\r\nVERSION_ID="1.0"\r\n')).toBe('unlisted')
+    expect(parseLinuxOsRelease('')).toBe('unlisted')
+  })
+
   it('falls back across os-release paths, handles unreadable files, and validates app_opened props', async () => {
     const fallbackFile = writeOsRelease('ID=fedora\nVERSION_ID=41\n')
     const missingFile = join(tmpdir(), `orca-missing-os-release-${Date.now()}`)
