@@ -1,4 +1,4 @@
-import { isCurrentPtyExit, ptyOwnership } from './ownership-state'
+import { isCurrentPtyExit, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
 import {
   localBackgroundStreamUnsub,
@@ -10,7 +10,7 @@ import {
   setLocalExitUnsub,
   setLocalWriteUnavailableUnsub
 } from './listener-lifecycle'
-import { localProvider } from './registry'
+import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
 import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
 import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
@@ -140,12 +140,14 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         if (syntheticExit) {
           return
         }
-        // Exit cause belongs to runtime records; forward non-WSL host loss so mounted panes arm reveal recovery without auto-booting stopped WSL distros.
+        // Exit cause belongs to runtime records; forward host loss so mounted panes arm reveal recovery, but not into a stopped WSL distro or a host going down.
         session.sendPtyExitToRenderer({
           id: payload.id,
           code: payload.code,
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
-          ...(payload.hostLost && !wasWslBridgePty ? { hostLost: true } : {})
+          ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
+            ? { hostLost: true }
+            : {})
         })
       } finally {
         settleRestartStop?.(true)

@@ -3,26 +3,28 @@ import { useAppStore } from '@/store/index'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+
+type InlineImageRedrawSession = PaneSessionBase &
+  Pick<ConnectPanePtySession, 'hiddenDropEpisodes' | 'restoreFlood' | 'requestRemoteProgramRedraw'>
 
 /** Main forgets the images once a snapshot is acked, so a pane hidden again meanwhile must keep its restore owed. */
-export function mustRestoreAgainForInlineImages(session: ConnectPanePtySession): boolean {
+export function mustRestoreAgainForInlineImages(session: InlineImageRedrawSession): boolean {
   return (
-    session.hiddenInlineImageRedrawPtyId !== null &&
-    session.hiddenInlineImageRedrawPtyId === session.hiddenOutputRestorePtyId &&
+    session.hiddenDropEpisodes.lostInlineImages &&
     !shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
   )
 }
 
-export function requestInlineImageRedraw(session: ConnectPanePtySession, ptyId: string): void {
+export function requestInlineImageRedraw(session: InlineImageRedrawSession): void {
   if (
-    session.hiddenInlineImageRedrawPtyId !== ptyId ||
+    !session.hiddenDropEpisodes.lostInlineImages ||
     // The flood repaint replays another snapshot over a redraw; its restore asks instead.
-    session.hiddenOutputRestoreFloodRepaintTimer !== null ||
-    session.cancelHiddenOutputRestoreFloodRepaintPark !== null
+    session.restoreFlood.repaintPending
   ) {
     return
   }
-  session.hiddenInlineImageRedrawPtyId = null
+  session.hiddenDropEpisodes.forgetLostInlineImages()
   if (resolveTerminalInlineImagesEnabled(useAppStore.getState().settings?.terminalInlineImages)) {
     session.requestRemoteProgramRedraw('restore-inline-images')
   }

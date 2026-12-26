@@ -1,10 +1,15 @@
 // Fence, Sleep, then prove exit; refusal lifts the fence but leaves already-slept workspaces restorable.
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import {
+  wslMoveRewriteDrives,
+  type WslMoveCutover
+} from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
 import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
 import type { WslMoveExitProof, WslMoveExitProofScope } from './wsl-move-exit-proof'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { decodeSavedLocalPtyId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { wslMovePauseErrorWindow } from './wsl-move-pause-refusal'
 import type {
   WslMoveRestoreHintCapture,
   WslMoveRestoreHintPane
@@ -40,6 +45,8 @@ export type WslMoveQuiesceDeps = {
   ) => Promise<WslMoveSleepResult>
   /** Include degraded-mode PTYs absent from daemon censuses. */
   livePtyIds: (workspaceIds: readonly string[]) => readonly string[]
+  /** The name the user knows a terminal by; null for one in no saved tab. */
+  terminalName?: (sessionId: string) => string | null
   captureRestoreHints: (
     panes: WslMoveQuiesceScope['panes'],
     distro: string,
@@ -64,9 +71,10 @@ export async function sleepUntilPaused(
 ): Promise<WslMoveSleepResult> {
   let pending = workspaceIds
   for (let attempt = 1; ; attempt += 1) {
+    const pendingIds = new Set(pending)
     const slept = await deps.sleepWorkspaces(
       pending,
-      workspaceIds.filter((id) => !pending.includes(id))
+      workspaceIds.filter((id) => !pendingIds.has(id))
     )
     if (slept.failedWorktreeIds.length === 0 || attempt >= SLEEP_ATTEMPTS) {
       return slept
@@ -132,6 +140,7 @@ export type WslMoveQuiesceResult =
       pauseReason?: WslMovePauseReason
       liveSessionIds?: string[]
       terminalNames?: string[]
+      windowTitle?: string
       otherDaemon?: WslMoveOtherDaemon
       detail?: string
       /** False if journal removal failed and the fence remains. */
@@ -231,7 +240,7 @@ async function quiesceUnderLock(
         : detail === 'worktree_sleep_timeout'
           ? 'sleep-timed-out'
           : 'sleep-failed'
-    return refuse({ reason, detail })
+    return refuse({ reason, detail, windowTitle: wslMovePauseErrorWindow(error) })
   }
 
   try {
@@ -250,11 +259,18 @@ async function proveAndRecord(
   // Sleeping removes pane processes, so use live-session evidence rather than the pane gate.
   const live = deps.livePtyIds(scope.workspaceIds)
   if (live.length > 0) {
-    return refuse({ reason: 'terminals-live', liveSessionIds: [...live] })
+    const terminalNames = [
+      ...new Set(live.flatMap((id) => deps.terminalName?.(decodeSavedLocalPtyId(id)) ?? []))
+    ]
+    return refuse({ reason: 'terminals-live', liveSessionIds: [...live], terminalNames })
   }
   const distro = fenced.manifest.source.distro
   const mappedDrives = fenced.mappedDrives ?? []
-  const restoreHints = await deps.captureRestoreHints(scope.panes, distro, mappedDrives)
+  const restoreHints = await deps.captureRestoreHints(
+    scope.panes,
+    distro,
+    wslMoveRewriteDrives(fenced)
+  )
   const sessionIds = new Set(scope.panes.map((pane) => pane.sessionId))
   // Check exit last to catch sessions revived during hint capture.
   const proof = await deps.proveExited({

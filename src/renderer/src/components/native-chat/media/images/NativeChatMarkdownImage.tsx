@@ -28,6 +28,7 @@ import { nativeChatLinkActions } from '../../links/actions/native-chat-link-targ
 import { useNativeChatImageOriginal } from './native-chat-image-original'
 import { NativeChatImageActionsMenu } from './NativeChatImageActionsMenu'
 import { NativeChatImageDownloadButton } from './NativeChatImageDownloadButton'
+import { NativeChatImageSpacer } from './NativeChatImageSpacer'
 import { NativeChatImageUnavailable } from './NativeChatImageUnavailable'
 import {
   NativeChatGalleryMessageContext,
@@ -45,7 +46,7 @@ import { NativeChatMarkdownImageLinkContext } from './native-chat-markdown-image
 import { NativeChatRemoteImageGate } from './NativeChatRemoteImageGate'
 import {
   forgetImageReservation,
-  imageReservationStyle,
+  NATIVE_CHAT_IMAGE_SIZE_CLASS,
   nativeChatImageReservable,
   normalizeNativeChatImageSrc,
   rememberImageReservation,
@@ -192,7 +193,9 @@ function NativeChatMarkdownImagePreview({
   const previewSrc = loadedSrc ?? (localImageStatus === 'loading' ? decodedSrc : undefined)
   const imageSrc = external || attachment ? src : previewSrc
   const candidateSrc = imageSrc === failedSrc ? undefined : imageSrc
-  const { src: displaySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc)
+  const { src: readySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc, true)
+  // A changed file keeps its last picture until the new one is inspected.
+  const displaySrc = readySrc ?? (candidateSrc && !blocked ? decodedSrc : undefined)
   if (decoded && (!decodedSrc || decodedSrc !== displaySrc)) {
     setDecoded(undefined)
   }
@@ -300,7 +303,7 @@ function NativeChatMarkdownImagePreview({
         }
       }}
       triggerLabel={`${t('components.native-chat.composer.viewAttachment', 'View image')}: ${title}`}
-      className="max-h-96 max-w-full rounded-md object-contain outline outline-1 outline-border/70"
+      className={`${NATIVE_CHAT_IMAGE_SIZE_CLASS} rounded-md outline outline-1 outline-border/70`}
       onError={() => {
         setFailedSrc(imageSrc)
         setFootprint(undefined)
@@ -335,11 +338,8 @@ function NativeChatMarkdownImagePreview({
         'data-native-chat-gallery-item': gallery ? '' : undefined
       }}
       triggerRef={triggerRef}
-      triggerStyle={held && footprint ? imageReservationStyle(footprint) : undefined}
-      // Wrapping fallback text must not grow the held box and bring it back into view.
-      triggerClassName={
-        !held ? undefined : footprint ? '[contain:size] overflow-clip' : 'w-full h-24 overflow-clip'
-      }
+      spacer={held && footprint ? <NativeChatImageSpacer {...footprint} /> : undefined}
+      triggerClassName={held && !footprint ? 'w-full h-24 overflow-clip' : undefined}
       onClick={(event) => {
         const modified = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
         if (!modified && gallery?.tryOpen(event.currentTarget)) {

@@ -17,7 +17,7 @@ import {
   isHiddenPtyDeliveryGateEnabled,
   shouldDropHiddenRendererPtyData
 } from './delivery/pty-hidden-delivery-gate'
-import { tryGetProviderForPty } from './provider/registry'
+import { tryGetProviderForPty } from '../../providers/pty/registry'
 import {
   PtyWindowHolderRegistry,
   type MovePtyToWindowOptions,

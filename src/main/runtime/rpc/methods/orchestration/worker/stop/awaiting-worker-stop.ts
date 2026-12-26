@@ -11,7 +11,7 @@ export async function stopAwaitingWorker(
   dispatchId: string,
   handle: string
 ) {
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   const owned = resource?.ownership_state === 'owned' && resource.terminal_handle === handle
   const closed = owned
     ? await runtime.closeTerminal(handle).catch((error: unknown) => ({
@@ -19,13 +19,13 @@ export async function stopAwaitingWorker(
       }))
     : null
   // A concurrent exit already settled it.
-  if (db.getWorkerDispatch(dispatchId)?.state !== 'stopped') {
+  if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'stopped') {
     if (closed && ('error' in closed || !closed.ptyKilled)) {
       const reason =
         'error' in closed
           ? closed.error
           : 'Its terminal closed, but the agent was not proven stopped.'
-      const worker = db.markWorkerStopUnknown(dispatchId, reason)
+      const worker = db.workerStops.markWorkerStopUnknown(dispatchId, reason)
       return {
         dispatchId,
         state: worker.state,
@@ -34,13 +34,13 @@ export async function stopAwaitingWorker(
         lastError: reason
       }
     }
-    db.settleWorkerStop(dispatchId)
+    db.workerStops.settleWorkerStop(dispatchId)
   }
   bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return {
     dispatchId,
-    state: db.getWorkerDispatch(dispatchId)?.state ?? 'stopped',
+    state: db.workerDispatches.getWorkerDispatch(dispatchId)?.state ?? 'stopped',
     alreadySettled: false,
     processAction: closed ? ('closed_agent_terminal' as const) : ('none' as const)
   }

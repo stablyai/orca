@@ -6,7 +6,7 @@ import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { ownerSurfacing } from './terminal-presentation'
-import type { OrcaRuntimeWithCreateTerminal } from './terminal-create'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 // Without a window, the missing piece the caller can supply is the workspace, so name that.
@@ -15,7 +15,15 @@ const NO_WORKSPACE_OR_WINDOW_MESSAGE =
 
 // Workspace-less creates target the window's current view, so only it can perform them.
 export async function createDesktopTerminal(
-  runtime: OrcaRuntimeWithCreateTerminal,
+  runtime: Pick<
+    OrcaRuntimeService,
+    | 'graphAuthority'
+    | 'resolveTerminalWorkspaceLaunchScope'
+    | 'checkFreshTerminalStart'
+    | 'getPtyExecutionHostMetadata'
+    | 'paneWaits'
+    | 'handles'
+  >,
   opts: TerminalCreateOptions,
   presentation: RuntimeTerminalPresentation | undefined
 ): Promise<RuntimeTerminalCreate> {
@@ -26,8 +34,8 @@ export async function createDesktopTerminal(
     )
   }
   opts = applyRemoteViewerLaunchEnv(opts, opts.terminalImageViewerSupported)
-  runtime.assertGraphReady()
-  const windowId = runtime.getAuthoritativeWindowId(NO_WORKSPACE_OR_WINDOW_MESSAGE)
+  runtime.graphAuthority.assertReady()
+  const windowId = runtime.graphAuthority.requireLiveWindowId(NO_WORKSPACE_OR_WINDOW_MESSAGE)
   const request = (payload: object) =>
     getRuntimeDesktopSurface().requestRenderer<TerminalTabCreateReply>(windowId, {
       channel: 'terminal:requestTabCreate',
@@ -79,7 +87,7 @@ export async function createDesktopTerminal(
     throw new Error(response.error)
   }
   const reply = { tabId: response.tabId!, title: response.title ?? opts.title ?? '' }
-  const handle = await runtime.waitForTerminalHandle(reply.tabId)
+  const handle = await runtime.paneWaits.waitForTabHandle(reply.tabId)
   return {
     handle,
     tabId: reply.tabId,

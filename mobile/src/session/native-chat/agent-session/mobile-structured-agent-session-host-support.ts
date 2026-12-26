@@ -2,7 +2,8 @@ import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../src/shared/mcp-se
 import {
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY,
-  AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY
+  AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY,
@@ -131,6 +132,8 @@ export type StructuredAgentSessionHostSupport = {
   switchProvider?: boolean
   stagedTargetSelection?: boolean
   pickedAgentCommands?: boolean
+  /** The host answers `agentSession.agents` with its registered agents and their capabilities. */
+  registeredAgents?: boolean
 }
 
 export type MobileHarnessSwitchUnavailableReason =
@@ -237,6 +240,9 @@ export function structuredAgentSessionHostSupport(
     stagedTargetSelection:
       switchProvider && capabilities.includes(AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY),
     pickedAgentCommands:
-      switchProvider && capabilities.includes(AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY)
+      switchProvider && capabilities.includes(AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY),
+    registeredAgents: capabilities.includes(
+      STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
+    )
   }
 }
