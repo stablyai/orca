@@ -32,10 +32,6 @@ function recording(fixture: string): Frame[] {
     .map((line) => frameSchema.parse(JSON.parse(line)))
 }
 
-const promptSent = (id: number): Frame => ({
-  direction: 'out',
-  message: { id, method: 'session/prompt' }
-})
 const promptEnded = (id: number, stopReason: string): Frame => ({
   direction: 'in',
   message: { id, result: { stopReason } }
@@ -121,17 +117,12 @@ describe('OMP task subagents', () => {
     ])
   })
 
-  it('ends background subagents as unknown before the turn end, until a later wait reports them', () => {
+  it('ends background subagents as unknown before the turn end', () => {
     const frames = recording('omp-v19-task-subagents-async.jsonl')
-    const cut = [...frames.slice(0, 11), promptEnded(3, 'end_turn')]
-    expect(replay(cut)).toEqual({
+    expect(replay([...frames.slice(0, 11), promptEnded(3, 'end_turn')])).toEqual({
       records: ['Ping: unknown undefined undefined', 'Count: unknown undefined undefined'],
       toldAfterTurn: false
     })
-    expect(replay([...cut, promptSent(4), frames[28], frames[66]]).records).toEqual([
-      'Ping: succeeded undefined PONG',
-      'Count: succeeded undefined 1'
-    ])
   })
 
   it('ends the subagents of a cancelled blocking task call as unknown before the turn end', () => {

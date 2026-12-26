@@ -33,9 +33,13 @@ type KnownSubagent = {
   replyDigest?: string
   /** Each call's last published input, so an update that says nothing new is not published again. */
   calls?: BoundedMap<string, string>
+  published?: { report: string; at: number }
   /** Preserve the first terminal state; only completed runs can publish replies. */
   ended?: NativeChatSubagentState
 }
+
+/** An unchanged report still proves the subagent alive, so it is restated this often. */
+const RESTATE_AFTER_MS = 60_000
 
 type SubagentCall = { call: string; toolName: string; input: string | undefined }
 
@@ -195,7 +199,7 @@ export class AcpSubagents {
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
       // Late live reports must not resurrect an ended run after the host retires its record.
-      if (ending || subagent.ended === undefined) {
+      if ((ending || subagent.ended === undefined) && saysMore(subagent, update, at)) {
         this.pending.push(subagentEvidence(update, subagent.run, at))
       }
       const early = this.earlyCalls.get(update.id)
@@ -233,6 +237,18 @@ export class AcpSubagents {
       }
     ]
   }
+}
+
+/** An agent can resend every subagent when one changes; only the changed ones are published. */
+function saysMore(subagent: KnownSubagent, update: AcpSubagentUpdate, at: number): boolean {
+  const { state, label, tokens, reply, error, ownerId } = update
+  const report = JSON.stringify([state, label, tokens, reply, error, ownerId])
+  const last = subagent.published
+  if (!update.restart && last?.report === report && at - last.at < RESTATE_AFTER_MS) {
+    return false
+  }
+  subagent.published = { report, at }
+  return true
 }
 
 // Subagents outlive their spawning prompt.

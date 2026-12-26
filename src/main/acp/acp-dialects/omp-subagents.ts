@@ -133,9 +133,9 @@ export function ompToolSubagents(update: ToolCallUpdate): AcpSubagentUpdate[] {
   if (details?.projectAgentsDir === undefined) {
     return []
   }
-  // One call can hold both blocking subagents, ended in `results`, and background ones in `progress`.
-  return [
-    ...(details.results ?? []).flatMap(resultUpdate),
-    ...(details.progress ?? []).flatMap(progressUpdate)
-  ]
+  // A call with blocking and background subagents repeats the blocking ones' `results` in `progress`.
+  const ended = (details.results ?? []).flatMap(resultUpdate)
+  const endedIds = new Set(ended.map(({ id }) => id))
+  const progress = (details.progress ?? []).flatMap(progressUpdate)
+  return [...ended, ...progress.filter(({ id }) => !endedIds.has(id))]
 }
