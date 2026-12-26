@@ -4,11 +4,7 @@ import { join } from 'node:path'
 import type { McpServer } from '../../../../shared/mcp-servers/mcp-servers'
 import {
   McpServerAdd,
-  McpServerAgentFilesAllow,
   McpServerConnect,
-  McpServerDiscover,
-  McpServerImport,
-  McpServerMove,
   McpServerProblems,
   McpServerProblemsCancel,
   McpServerRemove,
@@ -31,7 +27,6 @@ import { resolveBotToolInput } from '../../../bots/tools/bot-tool-details'
 import { MCP_HOST_LIST_RELAY_OWNER } from '../../../bots/tool-relay/bot-tool-relay'
 import {
   readMcpHostList,
-  setMcpAgentFileAllowed,
   mcpServerDetails,
   setMcpServerAgentEnabled,
   setMcpServerSharedProcess,
@@ -51,13 +46,6 @@ import { MCP_STALE_SESSIONS_METHOD } from './mcp-stale-sessions'
 import { toolsHomeFor } from './bots-tools'
 import { problemsClient } from './problems-client'
 import { mcpServersOfPaste } from '../../../mcp-servers/mcp-server-paste'
-import {
-  agentMcpImportHost,
-  copyAgentMcpServer,
-  importAgentMcpServer,
-  listAgentMcpServers,
-  moveAgentMcpServer
-} from './mcp-servers-import'
 
 /** The list's last epoch told to clients: concurrent calls that see the same write tell them once. */
 let announcedEpoch: number | null = null
@@ -102,6 +90,8 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.list',
     ...notShared('workspace'),
+    // A phone shows and edits the list of the host it names; gated on mcp-servers.v1.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServersList,
     handler: (_params, context) =>
       onHost(context, async () => {
@@ -113,6 +103,7 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.add',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerAdd,
     handler: (params, context) =>
       onHost(
@@ -140,12 +131,14 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.details',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerTarget,
     handler: (params, context) => onHost(context, () => mcpServerDetails(params.id))
   }),
   defineMethod({
     name: 'mcpServers.update',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerUpdate,
     handler: (params, context) =>
       onHost(
@@ -162,6 +155,7 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.remove',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerRemove,
     handler: (params, context) =>
       onHost(context, () => removeForCaller(params, context), 'written', { approves: true })
@@ -169,6 +163,7 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.problems',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerProblems,
     handler: (params, context) =>
       onHost(context, async () => {
@@ -209,6 +204,7 @@ export const MCP_SERVER_METHODS = [
     // The asking window let go; the check's CLI and servers close once no other client waits on it.
     name: 'mcpServers.cancelProblems',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerProblemsCancel,
     handler: (params, context) =>
       onHost(context, async () => {
@@ -219,6 +215,7 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.setAgentEnabled',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetAgentEnabled,
     handler: (params, context) =>
       onHost(
@@ -231,6 +228,7 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.setWorkspaces',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetWorkspaces,
     handler: (params, context) =>
       onHost(
@@ -245,6 +243,7 @@ export const MCP_SERVER_METHODS = [
   defineMethod({
     name: 'mcpServers.setSharedProcess',
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSetSharedProcess,
     handler: (params, context) =>
       onHost(
@@ -254,44 +253,11 @@ export const MCP_SERVER_METHODS = [
       )
   }),
   defineMethod({
-    name: 'mcpServers.discover',
-    ...notShared('workspace'),
-    params: McpServerDiscover,
-    handler: (_params, context) =>
-      onHost(context, async () => ({
-        servers: await listAgentMcpServers(agentMcpImportHost(context.runtime))
-      }))
-  }),
-  defineMethod({
-    name: 'mcpServers.move',
-    ...notShared('workspace'),
-    params: McpServerMove,
-    handler: (params, context) =>
-      onHost(context, () => importAgentMcpServer(context, params, moveAgentMcpServer), true)
-  }),
-  defineMethod({
-    name: 'mcpServers.copy',
-    ...notShared('workspace'),
-    params: McpServerImport,
-    handler: (params, context) =>
-      onHost(context, () => importAgentMcpServer(context, params, copyAgentMcpServer), 'written')
-  }),
-  defineMethod({
-    name: 'mcpServers.agentFiles.allow',
-    ...notShared('workspace'),
-    params: McpServerAgentFilesAllow,
-    handler: (params, context) =>
-      onHost(
-        context,
-        async () => ({ agentFiles: await setMcpAgentFileAllowed(params.agent, params.allowed) }),
-        'written'
-      )
-  }),
-  defineMethod({
     // `orca mcp connect` in Grok's, Cursor's and Droid's own MCP files. The answer carries the
     // relay token or a command's secret env, so this host's own CLI is the only caller it serves.
     name: 'mcpServers.connect',
     ...notShared('workspace'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: McpServerConnect,
     handler: (params, context) =>
       onHost(context, () =>
@@ -308,6 +274,7 @@ export const MCP_SERVER_METHODS = [
     name: 'mcpServers.sessions.restart',
     requires: ['unshownPlacement'],
     ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSessions,
     handler: (_params, context) =>
       onHost(context, () => context.runtime.mcpStaleTerminals.restartIdle())

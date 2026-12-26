@@ -26,6 +26,7 @@ import { readRuntimeMetadata } from '../server/runtime-metadata'
 import { OrcaRuntimeRpcServer } from '../server/runtime-rpc'
 import { openFramedSession } from '../server/runtime-rpc-test-harness'
 import { MCP_SERVER_METHODS } from './mcp-servers'
+import { MCP_SERVER_AGENT_FILE_METHODS } from './mcp-servers-agent-files'
 import { MCP_SERVER_SIGN_IN_METHODS } from './mcp-servers-sign-in'
 
 const place = vi.hoisted(() => ({ folder: '' }))
@@ -116,7 +117,11 @@ beforeEach(() => {
   )
   dispatcher = new RpcDispatcher({
     runtime,
-    methods: [...MCP_SERVER_METHODS, ...MCP_SERVER_SIGN_IN_METHODS]
+    methods: [
+      ...MCP_SERVER_METHODS,
+      ...MCP_SERVER_AGENT_FILE_METHODS,
+      ...MCP_SERVER_SIGN_IN_METHODS
+    ]
   })
 })
 afterEach(() => {

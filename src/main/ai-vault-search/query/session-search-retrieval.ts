@@ -12,6 +12,11 @@ import {
   scopedExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
+import {
+  innerWordsExpression,
+  sentenceEndExpression,
+  writesInnerWords
+} from './session-search-inner-words'
 import type { SessionRowFilter } from './session-search-row-filter'
 import {
   SessionSearchTypoRepair,
@@ -23,6 +28,8 @@ const RECENT_PAGE_ROWS = 512
 // Leave SQLite parameter capacity for filter values as well as session IDs.
 const SESSION_ID_BATCH = 500
 const RECENT_SCAN_FACTOR = 20
+// Far above any BM25 score, so one look's rows never mix with the next look's.
+const LOOK_SCORE_GAP = 10_000
 
 // BM25 column order: user, assistant, tool, identifiers.
 const FULL_WEIGHTS = '3.0, 2.0, 1.0, 1.0'
@@ -59,6 +66,19 @@ export type RetrievalScope = {
   candidateLimit: number
 }
 
+type SearchRoutes = {
+  match: (expression: string) => MessageRow[]
+  /** Rows holding the words inside longer ones, such as a file name inside a path. */
+  matchInner: (words: readonly string[]) => MessageRow[]
+}
+
+type Found = {
+  rows: MessageRow[]
+  route: 'phrase' | 'and' | 'or'
+  /** A message writes out what was typed, so the spelling needs no repair. */
+  written: boolean
+}
+
 export type Retrieved = {
   sessions: SessionRow[]
   rows: MessageRow[]
@@ -84,39 +104,40 @@ export class SessionSearchRetrieval {
   run(plan: SessionSearchQueryPlan, scope: RetrievalScope): Retrieved {
     let incomplete = false
     const sessionCache = new Map<number, SessionRow | null>()
-    const postings = new SessionSearchPostings(this.db, scope.scope, (id) => {
+    const acceptsSession = (id: number): boolean => {
       if (!sessionCache.has(id)) {
         sessionCache.set(id, this.loadSessions([id], scope)[0] ?? null)
       }
       return sessionCache.get(id) !== null
-    })
+    }
+    const postings = new SessionSearchPostings(this.db, scope.scope, acceptsSession)
     const match = (expression: string): MessageRow[] => {
       const rows = this.match(expression, scope, postings)
       incomplete ||= rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
       return rows
     }
+    // Its own allowance, so this wider look never takes rows from the routes after it.
+    const innerPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const matchInner = (words: readonly string[]): MessageRow[] => {
+      const expression = innerWordsExpression(words, scope.scope)
+      if (expression === null) {
+        return []
+      }
+      const candidates = this.match(expression, { ...scope, scope: 'all' }, innerPostings)
+      incomplete ||=
+        innerPostings.exhausted || candidates.length >= SESSION_SEARCH_MESSAGE_CANDIDATES
+      const writesThem = writesInnerWords(this.db, words)
+      return candidates.filter((row) => writesThem(row.rowid))
+    }
+    const routes: SearchRoutes = { match, matchInner }
     const sessionsFor = (rows: MessageRow[]): SessionRow[] =>
       [...new Set(rows.map((row) => row.session_row_id))].flatMap(
         (id) => sessionCache.get(id) ?? []
       )
-    const exact = this.phraseThenAnd(plan, match)
-    if (exact) {
-      return {
-        ...exact,
-        plan,
-        incomplete: incomplete || postings.exhausted,
-        sessions: sessionsFor(exact.rows)
-      }
-    }
-    const original = { rows: match(orExpression(plan.terms)), route: 'or' as const }
+    const original = this.look(plan, routes)
     const vocabulary = new SessionSearchVocabularyBudget()
-    const repaired = this.repair(plan, scope.scope, postings, vocabulary)
-    const attempted = repaired
-      ? (this.phraseThenAnd(repaired, match) ?? {
-          rows: match(orExpression(repaired.terms)),
-          route: 'or' as const
-        })
-      : null
+    const repaired = original.written ? null : this.repair(plan, scope.scope, postings, vocabulary)
+    const attempted = repaired ? this.look(repaired, routes) : null
     const successfulRepair = attempted && attempted.rows.length > 0 ? repaired : null
     const found = successfulRepair && attempted ? attempted : original
     return {
@@ -242,24 +263,28 @@ export class SessionSearchRetrieval {
   }
 
   /** Try phrase/AND for prose too, before common OR terms can crowd out an exact sentence. */
-  private phraseThenAnd(
-    plan: SessionSearchQueryPlan,
-    match: (expression: string) => MessageRow[]
-  ): { rows: MessageRow[]; route: 'phrase' | 'and' } | null {
+  private look(plan: SessionSearchQueryPlan, { match, matchInner }: SearchRoutes): Found {
     const tokens = plan.phrase
+    const wider: MessageRow[][] = []
     // Single-token literals get an exact attempt before identifier expansion; single prose words go to OR.
-    if (tokens.length === 0 || (tokens.length < 2 && !plan.literal)) {
-      return null
+    if (tokens.length > 1 || (tokens.length === 1 && plan.literal)) {
+      const phrase = match(phraseExpression(tokens))
+      if (phrase.length >= SESSION_SEARCH_MESSAGE_CANDIDATES) {
+        return { rows: phrase, route: 'phrase', written: true }
+      }
+      wider.push(match(sentenceEndExpression(tokens)))
+      if (phrase.length > 0) {
+        const inner = tokens.length === 1 ? matchInner(tokens) : []
+        return { rows: inOrder([phrase, ...wider, inner]), route: 'phrase', written: true }
+      }
+      const and = tokens.length > 1 ? match(andExpression(tokens)) : []
+      if (and.length > 0) {
+        return { rows: inOrder([...wider, and]), route: 'and', written: true }
+      }
+      wider.push(matchInner(tokens))
     }
-    const phrase = match(phraseExpression(tokens))
-    if (phrase.length > 0) {
-      return { rows: phrase, route: 'phrase' }
-    }
-    if (tokens.length < 2) {
-      return null
-    }
-    const and = match(andExpression(tokens))
-    return and.length > 0 ? { rows: and, route: 'and' } : null
+    const written = wider.some((rows) => rows.length > 0)
+    return { rows: inOrder([...wider, match(orExpression(plan.terms))]), route: 'or', written }
   }
 
   private match(
@@ -293,4 +318,19 @@ export class SessionSearchRetrieval {
     }
     return rows
   }
+}
+
+/** Ranks each look's rows after those of the looks before it, and keeps a row where it came first. */
+function inOrder(looks: readonly MessageRow[][]): MessageRow[] {
+  const found = new Map<number, MessageRow>()
+  looks
+    .filter((rows) => rows.length > 0)
+    .forEach((rows, at) => {
+      for (const row of rows) {
+        if (!found.has(row.rowid)) {
+          found.set(row.rowid, { ...row, score: row.score - at * LOOK_SCORE_GAP })
+        }
+      }
+    })
+  return [...found.values()]
 }

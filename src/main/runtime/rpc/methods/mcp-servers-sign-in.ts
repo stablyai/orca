@@ -36,6 +36,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     name: 'mcpServers.signIn.start',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSignInStart,
     handler: (params, context): Promise<BotToolSignInAttemptView> =>
       onHost(context, async () => {
@@ -60,6 +61,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     name: 'mcpServers.signOut',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerTarget,
     handler: (params, context) =>
       // Sign-in state changes notify clients and advance epoch through `onMcpHostListSignInChanged`.
@@ -72,6 +74,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     name: 'mcpServers.signIn.wait',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSignInWait,
     handler: (params, context) =>
       onHost(context, () =>
@@ -87,6 +90,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     name: 'mcpServers.signIn.finish',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSignInFinish,
     handler: (params, context) =>
       onHost(context, async () => {
@@ -98,6 +102,7 @@ export const MCP_SERVER_SIGN_IN_METHODS = [
     name: 'mcpServers.signIn.cancel',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: McpServerSignInFlow,
     handler: (params, context) =>
       onHost(context, async () => cancelBotToolSignInAttempt(signInOwner(context), params.flowId))
