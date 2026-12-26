@@ -19,6 +19,7 @@ import {
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { ORCA_SENDER } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { useOtherPersonTypist } from '@/components/native-chat/NativeChatTypedByTag'
 import { QueuedMessageSender } from '@/components/native-chat/queue/NativeChatQueuedMessageSender'
 import { QueuedMessageSwitchBadge } from '@/components/native-chat/queue/NativeChatQueuedMessageSwitchBadge'
@@ -136,7 +137,17 @@ export function NativeChatQueuedMessageCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const caption = queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking)
-  const cardText = queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
+  const words =
+    card.orca === 'bot-created'
+      ? t('components.native-chat.botCreated.unnamed', 'Bot created')
+      : card.orca === 'took-over' && card.text
+        ? t('components.native-chat.tookOver', 'Took over {{workspace}}', { workspace: card.text })
+        : queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
+  const unnamed =
+    card.automationRun && !words
+      ? t('components.native-chat.queuedMessages.automationSender', 'Automation')
+      : ORCA_SENDER
+  const cardText = card.orca ? words || unnamed : words
   // A reply's card leads with the user's own words; its quote sits under them, muted, and opens
   // in full so the user can check what the agent will read.
   const replyQuote = nativeChatReplyQuoteOf(cardText)
@@ -155,8 +166,10 @@ export function NativeChatQueuedMessageCard({
   const textId = useId()
   const typist = useOtherPersonTypist(card.typist)
   const sender =
-    card.from || card.automationRun || card.itemOwner || typist ? (
+    card.from || (card.orca ? words && card.automationRun : card.itemOwner || typist) ? (
       <QueuedMessageSender card={card} typist={typist} chatWorktreeId={chatWorktreeId} />
+    ) : card.orca && words ? (
+      <div className="text-xs text-chat-foreground-faint">{ORCA_SENDER}</div>
     ) : null
   if (editor) {
     return (

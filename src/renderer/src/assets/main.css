@@ -2323,8 +2323,8 @@ body[data-modal-overlay-open]
 
 [data-shell-card]
   [data-tab-group-strip-id]
-  [data-tab-strip-slot]:not([data-active-tab-dock], :hover):has(
-    + [data-tab-strip-slot]:not([data-active-tab-dock], :hover)
+  [data-tab-strip-slot]:not([data-active-tab-dock], [data-agent-driving], :hover):has(
+    + [data-tab-strip-slot]:not([data-active-tab-dock], [data-agent-driving], :hover)
   )::after,
 /* The pinned Home sits outside the scroller, so its neighbour is the strip's first slot (none while a scroll chevron
    sits between them); the scroller's inset equals the gap, so the shared offset centers it. */
@@ -2332,7 +2332,11 @@ body[data-modal-overlay-open]
   [data-tab-group-strip-id]
   [data-pinned-home-slot]:has(+ * > [data-tab-strip-scroller] > [data-tab-strip-slot]):not(
     :has(
-      + * > [data-tab-strip-scroller] > [data-tab-strip-slot]:first-child:is([data-active-tab-dock], :hover)
+      + * > [data-tab-strip-scroller] > [data-tab-strip-slot]:first-child:is(
+          [data-active-tab-dock],
+          [data-agent-driving],
+          :hover
+        )
     )
   )
   > [data-tab-strip-slot]:not([data-active-tab-dock], :hover)::after {
