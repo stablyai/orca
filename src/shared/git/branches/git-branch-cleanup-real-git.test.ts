@@ -221,6 +221,33 @@ describe('branch cleanup with real Git', () => {
     ).resolves.toBe(false)
   })
 
+  it.each([
+    ['keeps a branch whose edit a merge driver would drop', false],
+    ['still finds a squashed branch when its file has a merge driver', true]
+  ])('%s', async (_label, squashed) => {
+    await writeFile(join(remote, '.gitattributes'), 'lines.txt merge=ours')
+    await git(remote, ['add', '.gitattributes'])
+    await commitLines(tenLines, 'lines')
+    await git(remote, ['config', 'merge.ours.driver', 'true'])
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(['branch', ...tenLines.slice(1)], 'branch edit')
+    await git(remote, ['checkout', '-q', 'main'])
+    const landed = squashed ? ['branch', ...tenLines.slice(1)] : tenLines
+    if (squashed) {
+      await commitLines(landed, 'squash')
+    }
+    await commitLines([...landed.slice(0, -1), 'main'], 'main edit')
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(squashed)
+  })
+
   // Lines 3 and 10 start equal and their hunks have the same shape, so only context tells their diffs apart.
   it.each([
     [

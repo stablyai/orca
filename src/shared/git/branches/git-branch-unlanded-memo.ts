@@ -1,4 +1,5 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
+import { findGitSubcommandIndex } from '../commands/git-command-classification'
 import type { BranchTargetProofMemo, GitBranchCleanupExec } from './git-branch-cleanup'
 import { printedMergedTreeId } from './git-branch-tree-proof'
 
@@ -50,7 +51,7 @@ export function isProofAnswerExit(argv: string[], error: unknown): boolean {
   if (argv[0] === 'merge-base' && argv[1] === '--is-ancestor') {
     return true
   }
-  return argv[0] === 'merge-tree' && printedMergedTreeId(error)
+  return argv[findGitSubcommandIndex(argv)] === 'merge-tree' && printedMergedTreeId(error)
 }
 
 /** Serves and stores conclusive "not landed" answers; `scope` must name the object store and everything else the proof reads. */
