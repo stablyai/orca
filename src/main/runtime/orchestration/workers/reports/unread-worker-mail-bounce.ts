@@ -259,14 +259,13 @@ export class StrandedWorkerMailMonitor {
   }
 }
 
-const monitors = new WeakMap<StrandedWorkerMailRuntime, StrandedWorkerMailMonitor>()
+const monitors = new WeakMap<WeakKey, StrandedWorkerMailMonitor>()
 export const retireStrandedWorkerMailMonitor = (
-  r: StrandedWorkerMailRuntime,
+  r: WeakKey,
   getDb: () => OrchestrationDb | null,
   id: string | null
 ): void => monitors.get(r)?.retire(getDb, id)
-export const disposeStrandedWorkerMailMonitor = (r: StrandedWorkerMailRuntime): void =>
-  monitors.get(r)?.dispose()
+export const disposeStrandedWorkerMailMonitor = (r: WeakKey): void => monitors.get(r)?.dispose()
 
 export function armStrandedDispatchMail(
   runtime: StrandedWorkerMailRuntime,

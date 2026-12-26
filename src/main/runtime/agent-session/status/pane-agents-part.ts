@@ -95,7 +95,7 @@ export class PaneAgentsPart implements PaneAgents {
     this.agentOrchestrationProjection = this.agentProjections.orchestration
     this.terminalActivity = createTerminalActivity(deps)
     this.agentTransitions = new AgentTransitionDetector({
-      resolveTabWorktreeId: (tabId) => deps.records.tabs.get(tabId)?.worktreeId,
+      resolveTabWorktreeId: (tabId) => deps.records.windowTabs.get(tabId)?.worktreeId,
       subscribeToPtyExit: (ptyId, listener) => deps.ptyHost.subscribeToPtyExit(ptyId, listener),
       now: Date.now
     })

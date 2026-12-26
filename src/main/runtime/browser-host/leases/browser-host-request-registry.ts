@@ -187,7 +187,7 @@ export class BrowserHostRequestRegistry {
   }
 }
 
-const registries = new WeakMap<object, BrowserHostRequestRegistry>()
+const registries = new WeakMap<WeakKey, BrowserHostRequestRegistry>()
 
 export function peekBrowserHostRequestRegistry(runtime: {
   getRuntimeId(): string
@@ -195,9 +195,7 @@ export function peekBrowserHostRequestRegistry(runtime: {
   return registries.get(runtime)
 }
 
-export function getBrowserHostRequestRegistry(runtime: {
-  getRuntimeId(): string
-}): BrowserHostRequestRegistry {
+export function getBrowserHostRequestRegistry(runtime: WeakKey): BrowserHostRequestRegistry {
   let registry = registries.get(runtime)
   if (!registry) {
     registry = new BrowserHostRequestRegistry()

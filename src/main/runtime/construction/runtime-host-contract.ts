@@ -34,7 +34,9 @@ export type RuntimeHost = {
   readonly ownStoreInstallationId: string | undefined
   /** What the host passed in, with its defaults. */
   readonly inputs: RuntimeInputs
-  /** Only for the maps keyed by the runtime and the helpers that take all of it; never call it. */
+  /** Names this runtime in the maps kept per runtime; there is nothing to call on it. */
+  readonly key: WeakKey
+  /** The whole runtime, only for the bot, mail, worker and removal code that still takes all of it. */
   readonly service: OrcaRuntimeService
 
   requireStore(): RuntimeStore
@@ -60,7 +62,7 @@ export type RuntimeHostDeps = {
   inputs: RuntimeInputs
   window: RuntimeWindow
 
-  records: Late<TerminalRecords, 'leaves' | 'tabs'>
+  records: Late<TerminalRecords, 'leaves' | 'windowTabs'>
   events: Late<RuntimeEvents, 'mobileNotifications'>
   agents: Late<PaneAgents, 'agentProjections'>
   browser: Late<RuntimeBrowser, 'browserHostBindings'>
@@ -95,11 +97,11 @@ export const RUNTIME_HOST_API = [
   'openAgentSessionRecordStore',
   'openedAgentSessionRecordStore',
   'pairedDeviceAccount',
+  'pairedDeviceName',
   'peekStore',
   'publishingServerName',
   'readMachineName',
   'readObservedAgentStatusPaneIdentityFn',
-  'readPairedDeviceName',
   'readStoreInstallationId',
   'requireStore',
   'servesWithoutWindow',

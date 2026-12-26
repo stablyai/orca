@@ -43,6 +43,7 @@ export async function executePtySpawn(
   chooseFresh: (inherited?: ResumeSpawnRefusal) => Promise<void>
 ): Promise<void> {
   const args = ctx.args
+  const { runtime } = ctx.deps
   let awaitingAnotherStart = false
   // A terminal start proves its distro started only if it began after any stop of it.
   const spawnStartedAt = performance.now()
@@ -57,7 +58,7 @@ export async function executePtySpawn(
         : excludeAbsentOwnerReplay(
             excludeReplacedPaneOwner(
               resolveStablePaneOwner(
-                ctx.deps.runtime,
+                runtime,
                 ctx.deps.store,
                 facts.paneKey,
                 args.worktreeId,
@@ -72,18 +73,18 @@ export async function executePtySpawn(
     }
     const expectedPtyId = ctx.effectiveSessionAppId ?? facts.sessionId
     if (expectedPtyId) {
-      ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(expectedPtyId)
+      ctx.pendingRegistrationClaim = runtime?.beginPtyRegistration?.(expectedPtyId)
       ctx.pendingRegistrationPtyId = expectedPtyId
     }
     if (ctx.isDaemonHostSpawn && expectedPtyId) {
       ctx.preparedProvisionalExecutionContext =
-        ctx.deps.runtime?.preparePtyExecutionContext?.(expectedPtyId, ctx.expectedWslDistro, {
+        runtime?.parts?.ptyHost.ptyExecutionContexts.prepare(expectedPtyId, ctx.expectedWslDistro, {
           resetIncarnation: ctx.ownsNewIncarnation && !stablePaneOwnerCandidate,
           preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
         }) ?? false
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
-      ? (ctx.deps.runtime?.getPtyOutputSequence?.(expectedPtyId) ?? 0)
+      ? (runtime?.getPtyOutputSequence?.(expectedPtyId) ?? 0)
       : 0
     ctx.spawnTiming?.mark('options')
     const validateDispatch = (): void => {
@@ -124,13 +125,13 @@ export async function executePtySpawn(
       const recoveredOwner = agentSessionOwners.find(args.agentSessionEnsure.claim)
       if (recoveredOwner && ctx.pendingRegistrationPtyId !== recoveredOwner.ptyId) {
         if (ctx.pendingRegistrationPtyId) {
-          ctx.deps.runtime?.cancelPendingPtyRegistration?.(
+          runtime?.cancelPendingPtyRegistration?.(
             ctx.pendingRegistrationPtyId,
             undefined,
             ctx.pendingRegistrationClaim
           )
         }
-        ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
+        ctx.pendingRegistrationClaim = runtime?.beginPtyRegistration?.(
           recoveredOwner.ptyId,
           ptyIncarnationById.get(recoveredOwner.ptyId)
         )
@@ -154,7 +155,7 @@ export async function executePtySpawn(
             // Lower-owner success proves physical commit even when registration observes an early exit.
             facts.reportPtySpawnCommitted?.()
             assertSpawnReplyWasLive(providerResult)
-            assertSpawnRegistrationAllowed(ctx.deps.runtime, providerResult)
+            assertSpawnRegistrationAllowed(runtime, providerResult)
             if (providerResult.incarnationId) {
               // In-process providers cannot list controller claims; record exact incarnation before ownership promotion.
               ptyIncarnationById.set(providerResult.id, providerResult.incarnationId)
@@ -221,7 +222,7 @@ export async function executePtySpawn(
     if (ctx.result.isReattach || ctx.result.agentSessionEnsure?.disposition === 'adopted') {
       ctx.result.isReattach = true
       ctx.resumeAdmission = null
-      Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
+      Object.assign(ctx.result, runtime?.getTerminalLaunchResult?.(ctx.result.id))
     }
     // Hosts that record their own shells say so; a daemon kept from an older build doesn't.
     if (!ctx.result.isReattach && !ctx.result.releaseUsersRecorded) {
@@ -234,13 +235,13 @@ export async function executePtySpawn(
     ctx.rejectedRegistrationCandidate ??= ctx.result
     if (ctx.pendingRegistrationPtyId !== ctx.result.id) {
       if (ctx.pendingRegistrationPtyId) {
-        ctx.deps.runtime?.cancelPendingPtyRegistration?.(
+        runtime?.cancelPendingPtyRegistration?.(
           ctx.pendingRegistrationPtyId,
           undefined,
           ctx.pendingRegistrationClaim
         )
       }
-      ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
+      ctx.pendingRegistrationClaim = runtime?.beginPtyRegistration?.(
         ctx.result.id,
         ctx.result.incarnationId
       )
@@ -250,7 +251,7 @@ export async function executePtySpawn(
     // Admit registration before mutating sequence/context or publishing durable state.
     if (
       ctx.pendingRegistrationClaim &&
-      !ctx.deps.runtime?.narrowPtyRegistration(
+      !runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(
         ctx.result.id,
         ctx.pendingRegistrationClaim,
         ctx.result.incarnationId
@@ -258,18 +259,17 @@ export async function executePtySpawn(
     ) {
       throw new PaneOwnerContentionError()
     }
-    assertSpawnRegistrationAllowed(ctx.deps.runtime, ctx.result)
+    assertSpawnRegistrationAllowed(runtime, ctx.result)
     if (ctx.result.providerSequence) {
-      const runtimeSequenceBeforeReconcile =
-        ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
-      const continuedSnapshotSeq = ctx.deps.runtime?.resolveProviderSnapshotSequence?.(
+      const runtimeSequenceBeforeReconcile = runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
+      const continuedSnapshotSeq = runtime?.resolveProviderSnapshotSequence?.(
         ctx.result.id,
         ctx.result.providerSequence,
         sequenceBeforeProviderSpawn
       )
       // Keyboard flags require the snapshot boundary translated into the renderer sequence domain.
       const translatedSnapshotSeq =
-        ctx.deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
+        runtime?.synchronizePtyOutputSequenceFromProvider?.(
           ctx.result.id,
           ctx.result.providerSequence,
           sequenceBeforeProviderSpawn
@@ -294,7 +294,7 @@ export async function executePtySpawn(
       shellOverride: ctx.spawnOptions.shellOverride,
       cwd: ctx.spawnOptions.cwd
     })
-    ctx.deps.runtime?.preparePtyExecutionContext?.(ctx.result.id, spawnedWslDistro)
+    runtime?.parts?.ptyHost.ptyExecutionContexts.prepare(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')
   } catch (err) {
     throw failPtySpawnExecute(ctx, err, {

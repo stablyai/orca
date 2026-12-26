@@ -16,7 +16,7 @@ export function createCrewOrchestrationChanges(
     workerProgressed: (dispatchId) => bots.announceBotWorkerProgress(dispatchId),
     workerStatusChanged: (dispatchId, change, workerSessionId) => {
       workers.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
-      retireStrandedWorkerMailMonitor(host.service, () => orchestration.openedDb, dispatchId)
+      retireStrandedWorkerMailMonitor(host.key, () => orchestration.openedDb, dispatchId)
       tellBotsOfDispatch(deps, dispatchId, change, workerSessionId)
     },
     federatedWorkersChanged: (dispatchIds) => tellBotsOfPairedWorkers(deps, dispatchIds),

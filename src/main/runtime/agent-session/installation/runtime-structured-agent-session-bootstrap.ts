@@ -62,7 +62,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   requireStore: () => RuntimeStore & FirstWorkRenameStore & NamingStore
   resolveRuntimeFileTarget: PrWatchSourcesRuntime['resolveRuntimeFileTarget']
   getCommitMessageAgentEnvironmentResolvers: NamingRuntime['getAgentEnvResolvers']
-  getOrchestrationDbIfAvailable: () => OrchestrationDb | null
+  openedDb: () => OrchestrationDb | null
   getExistingOrchestrationDb: () => OrchestrationDb | null
   withOrchestrationDb: (write: (db: OrchestrationDb) => void) => void
   readWorkerDockSource: (
@@ -139,10 +139,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
               agent,
               context.requireStore().getSettings()
             ),
-          workerTaskTitle: (record) =>
-            structuredWorkerOpenTaskTitle(context.getOrchestrationDbIfAvailable(), record),
-          isWorkerChat: (record) =>
-            isStructuredWorkerChat(context.getOrchestrationDbIfAvailable(), record),
+          workerTaskTitle: (record) => structuredWorkerOpenTaskTitle(context.openedDb(), record),
+          isWorkerChat: (record) => isStructuredWorkerChat(context.openedDb(), record),
           retitleOpenTab: (workspaceId, sessionId) =>
             context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
         },
@@ -241,14 +239,14 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         }),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
       hasOpenDispatch: (record, settlement) => {
-        const db = context.getOrchestrationDbIfAvailable()
+        const db = context.openedDb()
         if (!db || !structuredWorkerOwesWork(db, record)) {
           return false
         }
         if (settlement) {
           const revision = db.workerStatusRevision
           settlement.dispatchBlocked = () =>
-            context.getOrchestrationDbIfAvailable() === db && db.workerStatusRevision === revision
+            context.openedDb() === db && db.workerStatusRevision === revision
         }
         return true
       },

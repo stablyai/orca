@@ -17,7 +17,6 @@ import {
   groupHomeMemberBot
 } from '../../../bots/groups/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   botCreatedLineage,
   resolveBotCaller,
@@ -183,13 +182,10 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
       ...deps,
       readBotWorkspacePlace: (id, host) =>
         readHostBotWorkspacePlace(deps.getStore(), id, host, () =>
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
-          loadedBotGroupHomeFolderIds(runtime as unknown as OrcaRuntimeService)
+          loadedBotGroupHomeFolderIds(runtime)
         ),
       getSessionWorkspaceKey: (id) => readActingSessionWorkspaceKey(runtime, id, 'worktree.create'),
-      groupHomeMemberBot: (key, sessionId) =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
-        groupHomeMemberBot(runtime as unknown as OrcaRuntimeService, key, sessionId),
+      groupHomeMemberBot: (key, sessionId) => groupHomeMemberBot(runtime, key, sessionId),
       resolveOriginChatSessionId: (sessionId) =>
         resolveVisibleOriginChatSessionId(sessionId, deps.getDb)
     })

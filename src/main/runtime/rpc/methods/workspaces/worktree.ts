@@ -262,7 +262,7 @@ export const WORKTREE_METHODS = [
               ...(beforeCallerStop ? { beforeCallerStop } : {})
             }
             return params.approvedNestedWorktrees
-              ? runtime.removeManagedWorktreeWithNested(
+              ? runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(
                   `id:${target.id}`,
                   params.approvedNestedWorktrees,
                   options
@@ -280,7 +280,7 @@ export const WORKTREE_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreePreviewNestedRemoval,
     handler: async (params, { runtime }) =>
-      runtime.previewNestedManagedWorktreeRemoval(
+      runtime.parts.workspaceRemoval.nestedWorktreeRemoval.preview(
         params.worktree,
         resolvePairedCallerHostId(() => runtime.listRepos(), params.worktree, params.hostId)
       )
@@ -293,7 +293,7 @@ export const WORKTREE_METHODS = [
     handler: async ({ worktree, branchName, expectedHead, hostId }, { runtime }) => {
       const selector = removalSelector(worktree, runtime, branchName)
       const owner = resolvePairedCallerHostId(() => runtime.listRepos(), selector, hostId)
-      return runtime.forceDeletePreservedBranch(
+      return runtime.parts.workspaceRemoval.preservedBranchCleanup.forceDelete(
         selector,
         branchName,
         expectedHead,
