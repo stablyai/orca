@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
+import { ALL_SURFACES, spec } from './plugin-host-method-spec'
+import {
+  PLUGIN_HOST_ID_MAX_LENGTH,
+  pluginWorkspaceIdSchema
+} from './plugin-host-api-workspace-methods'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const PLUGIN_WORKSPACE_TERMINAL_LIMIT = 50
@@ -34,3 +38,33 @@ export const pluginWorkspaceContextSchema = lazyZodSchema(() =>
     .strict()
     .nullable()
 )
+
+/** Keep workspace.changed and frames on the strict, path-free context schema. */
+const workerWorkspaceContextSchema = lazyZodSchema(() =>
+  pluginWorkspaceContextSchema
+    .unwrap()
+    .extend({
+      path: z.string().min(1).max(PLUGIN_HOST_ID_MAX_LENGTH).optional()
+    })
+    .nullable()
+)
+
+export const frameWorkspaceReadContext = spec({
+  summary:
+    'Id, branch, name and terminal ids of the focused workspace, or null when none is focused.',
+  since: 0,
+  scope: 'active-workspace',
+  capability: 'workspace:read',
+  mutation: false,
+  surfaces: ALL_SURFACES,
+  params: lazyZodSchema(() => z.strictObject({}).optional()),
+  result: pluginWorkspaceContextSchema
+})
+
+export const workspaceReadContext = spec({
+  ...frameWorkspaceReadContext,
+  summary: `${frameWorkspaceReadContext.summary} Workers can pass \`includePath: true\` for the directory on the owning host. Never resolve a remote path locally. The \`path\` field is absent by default, in frames, in \`workspace.changed\` and for missing paths or paths over ${PLUGIN_HOST_ID_MAX_LENGTH} characters.`,
+  params: lazyZodSchema(() => z.strictObject({ includePath: z.boolean().optional() }).optional()),
+  paramsSince: { includePath: 11 },
+  result: workerWorkspaceContextSchema
+})

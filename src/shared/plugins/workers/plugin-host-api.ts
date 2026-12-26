@@ -6,7 +6,8 @@ import { PLUGIN_WORKER_ACTIONS_API } from './plugin-host-api-worker-actions'
 import { PLUGIN_EDITOR_TYPOGRAPHY_API } from './plugin-host-api-editor-typography'
 import {
   PLUGIN_TERMINAL_ID_MAX_LENGTH,
-  pluginWorkspaceContextSchema
+  frameWorkspaceReadContext,
+  workspaceReadContext
 } from './plugin-host-api-workspace-context'
 import {
   ALL_SURFACES,
@@ -44,8 +45,6 @@ export {
  */
 
 export const PANEL_ACTION_TEXT_MAX_LENGTH = 4096
-const workspaceReadContextParams = z.strictObject({}).optional()
-
 const terminalSendTextParams = z.strictObject({
   /** Explicit target prevents delayed writes following focus changes into another pane. */
   terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH),
@@ -119,17 +118,7 @@ export function isPluginExternalUrl(url: string): boolean {
 }
 
 export const PLUGIN_HOST_API = {
-  'workspace.readContext': spec({
-    summary:
-      'Id, branch, name and terminal ids of the focused workspace, or null when none is focused.',
-    since: 0,
-    scope: 'active-workspace',
-    capability: 'workspace:read',
-    mutation: false,
-    surfaces: ALL_SURFACES,
-    params: workspaceReadContextParams,
-    result: pluginWorkspaceContextSchema
-  }),
+  'workspace.readContext': workspaceReadContext,
   'terminal.sendText': spec({
     summary: 'Types text into one terminal named by id, optionally pressing Enter.',
     since: 0,
@@ -307,15 +296,23 @@ export function isPluginHostMethodName(name: string): name is PluginHostMethodNa
   return Object.hasOwn(PLUGIN_HOST_API, name)
 }
 
-export function getPluginHostMethodSpec(name: string): PluginHostMethodSpec | null {
-  return isPluginHostMethodName(name) ? PLUGIN_HOST_API[name] : null
+export function pluginHostMethodForSurface(
+  name: PluginHostMethodName,
+  surface: PluginSurface = 'worker'
+): PluginHostMethodSpec {
+  return name === 'workspace.readContext' && surface !== 'worker'
+    ? frameWorkspaceReadContext
+    : PLUGIN_HOST_API[name]
+}
+
+export function getPluginHostMethodSpec(name: string, surface?: PluginSurface) {
+  return isPluginHostMethodName(name) ? pluginHostMethodForSurface(name, surface) : null
 }
 
 /** The minor this host implements: the newest `since` or `paramsSince` among frozen methods. */
-export const PLUGIN_HOST_API_MINOR = Math.max(
-  ...PLUGIN_STABLE_HOST_METHOD_NAMES.map((name) =>
-    Math.max(PLUGIN_HOST_API[name].since, ...Object.values(PLUGIN_HOST_API[name].paramsSince ?? {}))
-  )
+export const PLUGIN_HOST_API_MINOR = pluginHostApiMinorFor(
+  PLUGIN_STABLE_HOST_METHOD_NAMES,
+  'worker'
 )
 
 /** Methods a surface may call, for `hello` and `host.has`; proposed ones only when allowed. */
@@ -336,13 +333,15 @@ export function pluginFrameMethodsFor(
   )
 }
 
-/** The minor a frame reports: the newest method it is actually offered, so iframes stay at 0. */
+/** The newest method or optional parameter offered on this surface. */
 export function pluginHostApiMinorFor(
   methods: readonly PluginHostMethodName[],
   surface: PluginSurface = 'panel'
 ): number {
   return Math.max(
     0,
-    ...methods.map((name) => pluginHostMethodNewestMinorFor(PLUGIN_HOST_API[name], surface))
+    ...methods.map((name) =>
+      pluginHostMethodNewestMinorFor(pluginHostMethodForSurface(name, surface), surface)
+    )
   )
 }
