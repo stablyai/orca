@@ -120,7 +120,7 @@ const SHOW = defineMethod({
     const last = page.at(-1)
     const chat = attendedChatOf(context)
     if (chat) {
-      await claimShownCommentUploads(chat, page)
+      await claimShownCommentUploads(runtime.botItems, chat, page)
     }
     return {
       item: item!,

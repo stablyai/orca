@@ -6,9 +6,13 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botItemEventId, type BotItemActor } from '../../../../shared/bots/items/bot-items'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../shared/bots/items/bot-item-note-runs'
 import { nativeChatBotNoteAskedItems } from '../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/items/bot-item-mail-sender'
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/chats/bot-mail-chat'
-import { ownerCommentAttachmentBody } from '../../../bots/items/bot-item-comment-attachment-body'
+import {
+  ownerCommentAttachmentBody,
+  type CommentUpload
+} from '../../../bots/items/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/items/bot-item-comment-admitted-claims'
 import {
   claimItemMailUploads,
@@ -28,6 +32,7 @@ import {
   botItemMailImages,
   botItemMailWithoutExpiredImages
 } from '../../../bots/items/bot-items-mail-text'
+import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
 import type { BotItemMail } from '../../../bots/items/bot-items-schema'
 import {
   isBotItemChatQuestion,
@@ -79,6 +84,38 @@ async function mailRecipient(
   return askedByChatId && asker
     ? { chatId: askedByChatId, sessionId: asker.sessionId }
     : { chatId, sessionId: await botMailSession(runtime, bot, chatId) }
+}
+
+/** `mailRecipient`, with the earlier files of items this write hands to a chat that did not hold them. */
+async function recipientTakingOver(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  owed: BotItemMail,
+  items: BotItemsRemote | null
+): Promise<{ chatId: string; sessionId: string; takenOver: readonly CommentUpload[] }> {
+  const recipient = await mailRecipient(runtime, bot, owed)
+  const takesOver =
+    recipient.sessionId !== owed.chatId ||
+    owed.changes.some(({ event }) => event.kind === 'reassigned')
+  if (!items || !takesOver) {
+    return { ...recipient, takenOver: [] }
+  }
+  const uids = owed.changes.map(({ item }) => item.uid)
+  const takenOver = await itemCommentUploads(items, uids)
+  return { ...(await mailRecipient(runtime, bot, owed)), takenOver }
+}
+
+/** The first change that brings files the owner attached. */
+function ownerAttachments(
+  owed: BotItemMail
+): { eventId: number; body: AgentJournalMessageItem } | null {
+  for (const { event } of owed.changes) {
+    const body = ownerCommentAttachmentBody(event)
+    if (body) {
+      return { eventId: event.id, body }
+    }
+  }
+  return null
 }
 
 /** The chat whose conversation's turn asked the question the owner's comment in this write answers. */
@@ -153,26 +190,12 @@ export async function sendBotItemMail(
       console.warn('[bots] could not settle an answered chat question', error)
     }
   }
-  let { chatId, sessionId } = await mailRecipient(runtime, bot, owed)
+  // Never opens a store: a drain only runs on one already open.
+  const items = selfEcho ? null : runtime.botItems.openedStore()
+  let { chatId, sessionId, takenOver } = await recipientTakingOver(runtime, bot, owed, items)
   if (!selfEcho) {
-    // Never opens a store: a drain only runs on one already open.
-    const items = runtime.botItems.openedStore()
-    let takenOver: readonly string[] = []
-    if (
-      items &&
-      (sessionId !== owed.chatId || owed.changes.some(({ event }) => event.kind === 'reassigned'))
-    ) {
-      takenOver = await itemCommentUploads(
-        items,
-        owed.changes.map(({ item }) => item.uid)
-      )
-      ;({ chatId, sessionId } = await mailRecipient(runtime, bot, owed))
-    }
     const expired = new Set<string>()
-    const comment = owed.changes.find(
-      ({ event }) => ownerCommentAttachmentBody(event) !== null
-    )?.event
-    const attachment = comment ? ownerCommentAttachmentBody(comment) : null
+    const attachment = ownerAttachments(owed)
     if (attachment || takenOver.length > 0) {
       const store = getAgentSessionAttachmentStore()
       const claim = getAgentSessionAttachmentClaimer()
@@ -180,22 +203,23 @@ export async function sendBotItemMail(
         return false
       }
       const uploadIds = attachment
-        ? agentSessionAttachmentReferences(store.rootDir, attachment)
+        ? agentSessionAttachmentReferences(store.rootDir, attachment.body)
         : new Set<string>()
       if (uploadIds.size > 0 || takenOver.length > 0) {
         // The outbox keeps the uploads until the actual recipient claims them.
         for (let attempt = 0; ; attempt++) {
           if (
-            comment &&
             attachment &&
             uploadIds.size > 0 &&
             (attempt > 0 ||
               !items ||
-              !takeAdmittedCommentClaim(items, comment.id, { sessionId, uploadIds }))
+              !takeAdmittedCommentClaim(items, attachment.eventId, { sessionId, uploadIds }))
           ) {
-            await claimItemMailUploads(claim, store.rootDir, sessionId, attachment, expired)
+            await claimItemMailUploads(claim, store.rootDir, sessionId, attachment.body, expired)
           }
-          await claimTakenOverItemUploads(sessionId, takenOver)
+          // The chat that asked is not taking the item over.
+          const from = chatId === owed.chatId ? [chatId] : []
+          await claimTakenOverItemUploads(runtime.botItems, sessionId, takenOver, from)
           if (botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
             break
           }

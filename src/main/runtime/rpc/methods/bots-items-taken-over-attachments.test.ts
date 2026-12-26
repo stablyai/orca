@@ -8,13 +8,17 @@ import { agentSessionConversationView } from '../../../../shared/agent-session/l
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { handOverReplacedBotChatRuns } from '../../../bots/chats/bot-chat-replacement'
+import { botItemCommentAttachmentBody } from '../../../bots/items/bot-item-comment-attachment-body'
 import { botItemViewsFromRows, type BotItemViewDeps } from '../../../bots/items/bot-item-views'
 import { eventViewOf } from '../../../bots/items/bot-items-rows'
 import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
 import { BotItemsStore } from '../../../bots/items/bot-items-store'
 import { handOverBotChatToHome } from '../../../bots/runs/bot-side-chat-handover'
 import { claimAgentSessionAttachmentsInTransaction } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
-import { agentSessionAttachmentStoreRoot } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
+import {
+  agentSessionAttachmentStoreRoot,
+  type AgentSessionAttachmentReferrer
+} from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
@@ -33,6 +37,7 @@ import { memoryBotItemsRemote } from './orchestration/messaging/bot-recipient.te
 const SIDE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1301')
 const HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1302')
 const OTHER_HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1303')
+const PRIVATE = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1304')
 const MAKER = makeTestBot({
   id: 'maker',
   folderWorkspaceId: 'maker-home',
@@ -49,7 +54,8 @@ let dir: string
 let items: BotItemsStore
 let mail: OrchestrationDb
 let attachments: AgentSessionAttachmentStore
-let claims: () => string[]
+let claims: (sessionId: string) => string[]
+let claim: (sessionId: string, path: string) => void
 let runtime: OrcaRuntimeService
 const closed = new Set<string>()
 const looks = new Map<string, string>()
@@ -65,10 +71,19 @@ beforeEach(async () => {
   items = BotItemsStore.open(join(dir, 'items.sqlite'))
   mail = new OrchestrationDb(':memory:')
   const journal = openTestJournalHostDatabase(dir)
+  const claimRows = (column: 'session_id' | 'upload_id', where: string, id: string) =>
+    journal.db
+      .prepare(`SELECT ${column} AS id FROM agent_session_attachment_claims WHERE ${where} = ?`)
+      .all(id)
+      .map((row) => String(row.id))
+      .sort()
+  claims = (sessionId) => claimRows('upload_id', 'session_id', sessionId)
   attachments = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(dir), {
-    hasSession: () => true
+    hasSession: () => true,
+    claimingSessions: async (uploadId) => claimRows('session_id', 'upload_id', uploadId),
+    claimedUploads: async (sessionId) => claims(sessionId)
   })
-  setAgentSessionAttachmentStore(attachments, async (sessionId, body) => {
+  const claimBody = (sessionId: string, body: AgentSessionAttachmentReferrer) =>
     journal.writeAutocommit((db) =>
       claimAgentSessionAttachmentsInTransaction(db, {
         stateDirectory: dir,
@@ -78,13 +93,10 @@ beforeEach(async () => {
         now: 1
       })
     )
+  claim = (sessionId, path) => void claimBody(sessionId, botItemCommentAttachmentBody(path, []))
+  setAgentSessionAttachmentStore(attachments, async (sessionId, body) => {
+    claimBody(sessionId, body)
   })
-  claims = () =>
-    journal.db
-      .prepare('SELECT session_id, upload_id FROM agent_session_attachment_claims')
-      .all()
-      .map((row) => `${String(row.session_id)} ${String(row.upload_id)}`)
-      .sort()
   closed.clear()
   looks.clear()
   const chats = new Map(
@@ -148,7 +160,8 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-/** An item in the side chat with an owner image, a bot file and a lost file; returns the kept uploads. */
+/** An item in the side chat with an owner image, a bot file, a lost file, and another chat's file the
+ *  bot only wrote the path of; returns the uploads a chat it goes to may open. */
 async function itemWithFiles(title: string) {
   const { uid } = items.add(
     {
@@ -163,18 +176,19 @@ async function itemWithFiles(title: string) {
   )
   const image = await attachments.storeFile('proof.png', Buffer.from('png'))
   const file = await attachments.storeFile('build log.txt', Buffer.from('log'))
+  const foreign = await attachments.storeFile('salary.txt', Buffer.from('secret'))
+  claim(SIDE, file)
+  claim(PRIVATE, foreign)
   const lost = join(attachments.rootDir, '11111111-1111-4111-8111-111111111111', 'lost.png')
   items.ownerComment(uid, 'Match this', { kind: 'owner' }, [
     { path: image, name: 'proof.png', bytes: 3 },
     { path: lost, name: 'lost.png', bytes: 3 }
   ])
-  items.comment(uid, `Built it\n\n@"${file}"`, SIDE_BOT, [])
+  items.comment(uid, `Built it\n\n@"${file}" @"${foreign}"`, SIDE_BOT, [])
   items.markMailSent(items.owedMail(0).mails.flatMap((m) => m.changes.map(({ event }) => event.id)))
-  return { uid, uploads: [image, file].map((path) => agentSessionAttachmentUploadIdOfPath(path)!) }
+  const uploads = [image, file].map((path) => agentSessionAttachmentUploadIdOfPath(path)!).sort()
+  return { uid, uploads }
 }
-
-const claimedBy = (sessionId: string, uploads: readonly string[]) =>
-  uploads.map((upload) => `${sessionId} ${upload}`).sort()
 
 it("claims a reassigned item's earlier files for the chat it goes to, and no other item's", async () => {
   await itemWithFiles('Unrelated')
@@ -189,7 +203,7 @@ it("claims a reassigned item's earlier files for the chat it goes to, and no oth
 
   expect(await sendBotItemMail(runtime, owed!)).toBe(true)
 
-  expect(claims()).toEqual(claimedBy(OTHER_HOME, uploads))
+  expect(claims(OTHER_HOME)).toEqual(uploads)
   const sent = mail.inbox.getMessageById(botItemMailId(owed!.id))
   expect(sent?.to_handle).toBe(`orca_session_id:${OTHER_HOME}`)
   expect(sent?.body).not.toContain('expired')
@@ -203,13 +217,13 @@ it("claims a closed side chat's item files for Home Chat", async () => {
     chatId: SIDE,
     reason: 'closed'
   })
-  expect(claims()).toEqual(claimedBy(HOME, uploads))
+  expect(claims(HOME)).toEqual(uploads)
 })
 
 it("claims a replaced chat's item files for the chat that takes its place", async () => {
   const { uploads } = await itemWithFiles('Keep the PR green')
   await handOverReplacedBotChatRuns(runtime, MAKER, SIDE, HOME)
-  expect(claims()).toEqual(claimedBy(HOME, uploads))
+  expect(claims(HOME)).toEqual(uploads)
 })
 
 it("claims a shown item's files only for the verified chat that reads it", async () => {
@@ -226,9 +240,9 @@ it("claims a shown item's files only for the verified chat that reads it", async
   await showTo()
   looks.set(OTHER_HOME, 'fixer')
   await showTo({ sessionId: OTHER_HOME })
-  expect(claims()).toEqual([])
+  expect(claims(OTHER_HOME)).toEqual([])
 
   looks.clear()
   await showTo({ sessionId: OTHER_HOME })
-  expect(claims()).toEqual(claimedBy(OTHER_HOME, uploads))
+  expect(claims(OTHER_HOME)).toEqual(uploads)
 })

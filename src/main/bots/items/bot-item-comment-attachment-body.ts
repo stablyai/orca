@@ -21,7 +21,7 @@ export function botItemCommentAttachmentBody(
   }
 }
 
-type BotItemComment = Pick<BotItemEventRecord, 'kind' | 'data'>
+type BotItemComment = Pick<BotItemEventRecord, 'kind' | 'data' | 'actor'>
 
 /** Null unless the event is a comment that may name an attachment. */
 function commentAttachmentBody(event: BotItemComment): AgentJournalMessageItem | null {
@@ -35,10 +35,25 @@ function commentAttachmentBody(event: BotItemComment): AgentJournalMessageItem |
     : null
 }
 
+/** An upload a comment names. The host admits an owner's files and every image; a path in a bot's text
+ *  may be any chat's, so `writerChatId` has yet to prove it. */
+export type CommentUpload = { uploadId: string; admitted: boolean; writerChatId: string | null }
+
 /** The uploads this event names, when it is a comment. */
-export function commentUploads(root: string, event: BotItemComment): Set<string> {
+export function commentUploads(root: string, event: BotItemComment): CommentUpload[] {
   const body = commentAttachmentBody(event)
-  return body ? agentSessionAttachmentReferences(root, body) : new Set()
+  if (!body) {
+    return []
+  }
+  const { actor } = event
+  const images = { ...body, blocks: body.blocks.filter(({ type }) => type === 'image-ref') }
+  const named = agentSessionAttachmentReferences(root, body)
+  const admitted = actor.kind === 'owner' ? named : agentSessionAttachmentReferences(root, images)
+  return [...named].map((uploadId) => ({
+    uploadId,
+    admitted: admitted.has(uploadId),
+    writerChatId: actor.kind === 'bot' ? actor.chatId : null
+  }))
 }
 
 export function ownerCommentAttachmentBody(

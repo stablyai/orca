@@ -1,6 +1,6 @@
 // Allows a chat's own attachment Reads (#53896) where the CLI was not given their folders.
 import { lstat, realpath } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute } from 'node:path'
 import { isAgentSessionAttachmentStorePath } from '../../../../shared/agent-session/agent-session-attachments'
 import { parseAgentSessionAttachmentStorePath } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -8,7 +8,7 @@ import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-sessi
 
 export type ClaudeAttachmentReadStore = Pick<
   AgentSessionAttachmentStore,
-  'rootDir' | 'whenWritten' | 'messageClaims'
+  'rootDir' | 'whenWritten' | 'uploadClaims'
 >
 
 function hasParentTraversalSegment(filePath: string): boolean {
@@ -52,7 +52,7 @@ export async function claimedAttachmentRealPath(
     if (!stored || !(await lstat(realFile)).isFile()) {
       return null
     }
-    const claiming = await store.messageClaims(join(store.rootDir, stored.uploadId, stored.name))
+    const claiming = await store.uploadClaims(stored.uploadId)
     return claiming.includes(sessionId) ? realFile : null
   } catch {
     return null

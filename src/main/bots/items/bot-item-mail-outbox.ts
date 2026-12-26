@@ -2,7 +2,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-session/agent-session-attachments'
 import { askingSiblingChat } from './bot-item-chat-questions'
-import { commentUploads } from './bot-item-comment-attachment-body'
+import { commentUploads, type CommentUpload } from './bot-item-comment-attachment-body'
 import { eventRecordOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
@@ -72,11 +72,12 @@ export class BotItemMailOutbox {
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */
   owedCommentAttachmentUploads(root: string): string[] {
-    return this.commentUploads(root, OWED_ATTACHMENT_COMMENTS)
+    const uploads = this.commentUploads(root, OWED_ATTACHMENT_COMMENTS)
+    return [...new Set(uploads.map(({ uploadId }) => uploadId))]
   }
 
   /** Every upload these items' comments name, whoever wrote them. */
-  commentAttachmentUploads(uids: readonly string[], root: string): string[] {
+  commentAttachmentUploads(uids: readonly string[], root: string): CommentUpload[] {
     return this.commentUploads(
       root,
       `item_uid IN (SELECT value FROM json_each(?)) AND kind = 'commented' AND ${NAMES_ATTACHMENT}`,
@@ -84,16 +85,14 @@ export class BotItemMailOutbox {
     )
   }
 
-  private commentUploads(root: string, where: string, ...args: string[]): string[] {
-    const uploads = new Set<string>()
+  private commentUploads(root: string, where: string, ...args: string[]): CommentUpload[] {
+    const uploads: CommentUpload[] = []
     const rows = this.db
       .prepare(`SELECT ${this.tables.columns.event} FROM item_events WHERE ${where} ORDER BY id`)
       .iterate(...args)
     for (const row of rows) {
-      for (const id of commentUploads(root, eventRecordOf(row))) {
-        uploads.add(id)
-      }
+      uploads.push(...commentUploads(root, eventRecordOf(row)))
     }
-    return [...uploads]
+    return uploads
   }
 }
