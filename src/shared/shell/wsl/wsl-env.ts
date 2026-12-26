@@ -22,13 +22,13 @@ export function addWslEnvKeys(
     }
   }
 
-  // An explicit empty list opts out of inheritance. Keep the first flags for each name.
-  const tokens: string[] = []
-  const names = new Set<string>()
-  for (const entry of [...(existing ?? process.env.WSLENV ?? '').split(':'), ...keys]) {
-    const name = entry.split('/')[0]
-    if (name && !names.has(name)) {
-      tokens.push(entry)
+  // An explicit empty list opts out of inheritance. A name may repeat: WSL reads each entry's flags.
+  const tokens = (existing ?? process.env.WSLENV ?? '').split(':').filter(Boolean)
+  const names = new Set(tokens.map((token) => token.split('/')[0]))
+  for (const key of keys) {
+    const name = key.split('/')[0]
+    if (!names.has(name)) {
+      tokens.push(key)
       names.add(name)
     }
   }

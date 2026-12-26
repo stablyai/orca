@@ -28,13 +28,13 @@ describe('worker-composed Git env recipe', () => {
     await entry.dispose()
   })
 
-  it('keeps a Windows WSLENV override and its path flag in both Git launchers', () => {
-    const base = { WslEnv: 'BUILD_DIR/p:BUILD_DIR', GIT_SSH_COMMAND: 'ssh' }
+  it('keeps every entry of a Windows WSLENV override in both Git launchers', () => {
+    const base = { WslEnv: 'BUILD_DIR/p:FOO/u:FOO/wp', GIT_SSH_COMMAND: 'ssh' }
     for (const env of [
       nonInteractiveGitEnv(base, 'win32'),
       applyWorkerGitEnvRecipe({ nonInteractive: true }, base, 'win32')
     ]) {
-      expect(env.WSLENV).toBe('BUILD_DIR/p:GIT_TERMINAL_PROMPT:GCM_INTERACTIVE')
+      expect(env.WSLENV).toBe('BUILD_DIR/p:FOO/u:FOO/wp:GIT_TERMINAL_PROMPT:GCM_INTERACTIVE')
       expect(env).not.toHaveProperty('WslEnv')
     }
   })
@@ -51,7 +51,7 @@ describe('worker-composed Git env recipe', () => {
         GIT_CONFIG_VALUE_0: '*'
       },
       { PATH: '/usr/bin', GIT_CONFIG_COUNT: undefined },
-      { WSLENV: 'A/p:a', wslenv: 'B/u:A/w' },
+      { WSLENV: 'A/p:a:A/p:GIT_TERMINAL_PROMPT/u', wslenv: 'B/u:A/w:gcm_interactive' },
       { WslEnv: '' },
       Object.assign(Object.create({ GIT_ASKPASS: '/proto/askpass', SSH_ASKPASS: '/proto/ssh' }), {
         PATH: '/usr/bin'
