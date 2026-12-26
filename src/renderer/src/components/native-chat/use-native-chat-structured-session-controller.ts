@@ -7,7 +7,7 @@ import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/c
 import { botQueueFollowUps } from '../../../../shared/bots/settings/bot-follow-up-behavior'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useNativeChatTabVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
-import type { NativeChatComposerHandle } from './composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatRewindHost } from './messages/actions/use-native-chat-rewind-host'

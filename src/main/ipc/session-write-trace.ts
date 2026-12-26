@@ -23,7 +23,10 @@ import {
 } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
+import {
+  applyRemoteDesktopOverlayPatch,
+  runtimeEnvIdOf
+} from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { projectWindowSessionForRead } from '../runtime/window-ownership/window-view-session-read-projection'
 import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
 import { canForgetWaitingText } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
@@ -159,6 +162,14 @@ export function registerSessionReadAndFlushHandlers(
       // Scoped move-in reads and deferred-confirm reads keep unhydrated protection armed until the
       // renderer confirms apply via `session:confirm-rehydration`.
       if (!requestedWorkspaceKeys && options?.deferHydrationConfirm !== true) {
+        const environmentId = runtimeEnvIdOf(hostId)
+        if (environmentId) {
+          runtime.remoteServerLayouts?.partitions.overlay.moved.noteWindowRead(
+            environmentId,
+            senderWindowKey,
+            stored
+          )
+        }
         runtime.windowOwnership.runtimeRehydration?.markPartitionHydrated(senderWindowKey, hostId)
       }
       return projected

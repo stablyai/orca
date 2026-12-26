@@ -6,6 +6,7 @@ import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-vis
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import type { RuntimeWorktreePsSummaryLookup } from './runtime-worktree-summary-paths'
 import type { WorkspaceOverview, WorkspaceOverviewDeps } from './workspace-overview-contract'
+import { worktreePsChatStatus } from './worktree-ps-chat-status'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 
 type PsHelpers = Awaited<ReturnType<typeof loadWorktreePsHelpers>>
@@ -130,7 +131,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     getSummary
   }: OverviewDraft): ReturnType<PsHelpers['collectRuntimeWorktreeAgentSources']> {
     const { host, records, agents } = this.deps
-    const readStructuredSummary = getStructuredAgentSessionHost()?.readStatusSummary
+    const chatHost = getStructuredAgentSessionHost()
     const { mirroredWorktreeIdByTabId, connectedPtyEvidence, savedAgentRecords } =
       ps.applyRuntimeWorktreePsSessionActivity({
         store: host.store,
@@ -140,7 +141,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
         tabs: records.tabs,
         paneOf: (pty) => records.paneOfPty(pty),
         getTerminalHandlesForPty: (ptyId) => records.getExistingTerminalHandlesForPtyId(ptyId),
-        readChatStatus: readStructuredSummary,
+        readChatStatus: worktreePsChatStatus(chatHost),
         getSummary
       })
     this.markSecondaryWindowWorkspaces(getSummary)
@@ -148,7 +149,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
       hookSnapshots: agents.paneAgentStatuses.list(undefined, savedAgentRecords),
-      readStructuredSummary,
+      readStructuredSummary: chatHost?.readStatusSummary,
       screenMayHoldDialog: (ptyId) => agents.restoredAgentDialogs.mayStand(ptyId)
     })
   }

@@ -3,7 +3,8 @@ import type { AgentPromptControls } from './agent-prompt-controls'
 import {
   agentPromptObservationSignal,
   assertAgentPromptRequestActive,
-  createAgentPromptSignals
+  createAgentPromptSignals,
+  holdForLaunchComposer
 } from './agent-prompt-signals'
 import {
   buildAcceptedAgentPromptDelivery,
@@ -45,18 +46,18 @@ export class AgentPromptWriter {
     const lifecycleSignal = records.ptyGenerations.signal(ptyId)
     const signals = createAgentPromptSignals(observationSignal, options.signal, lifecycleSignal)
     const incarnationId = records.ptysById.get(ptyId)?.incarnationId
-    const permission = await permissionGuards.create(
-      handle,
-      ptyId,
-      signals.admissionSignal,
-      options
+    const prePasteSignal = await holdForLaunchComposer(
+      options.composerReady ? undefined : this.deps.startupPrompts().launchComposerReady(ptyId),
+      signals,
+      () => writability.assertGeneration(ptyId, generation)
     )
+    const permission = await permissionGuards.create(handle, ptyId, prePasteSignal, options)
     const attempt = new AgentPromptAttempt(
       this.deps,
       this.controls,
       { handle, ptyId, generation },
       incarnationId,
-      { ...signals, lifecycleSignal },
+      { ...signals, prePasteSignal, lifecycleSignal },
       permission,
       options
     )

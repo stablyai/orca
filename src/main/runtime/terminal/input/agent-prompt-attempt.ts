@@ -28,8 +28,10 @@ export type AgentPromptTarget = { handle: string; ptyId: string; generation: num
 export type AgentPromptAttemptSignals = {
   /** Until Enter is written: the caller's cancel or the process's end stops it. */
   deliverySignal: AbortSignal
-  /** For the paste and for later Enter retries: also ends when the caller stops watching. */
+  /** For later Enter retries: also ends when the caller stops watching. */
   admissionSignal: AbortSignal
+  /** For everything up to the paste: `admissionSignal`, or `deliverySignal` once a launch held it. */
+  prePasteSignal: AbortSignal
   lifecycleSignal: AbortSignal
 }
 
@@ -85,17 +87,17 @@ export class AgentPromptAttempt {
 
   /** The process check before the paste. `submit` runs a second one before Enter. */
   checkProcessBeforePaste(): Promise<void> {
-    return this.guard.beforeWrite(this.signals.admissionSignal)
+    return this.guard.beforeWrite(this.signals.prePasteSignal)
   }
 
   /** Throws when the agent asks for permission; a promise only when its screen must catch up first. */
   checkPermission(): Promise<void> | null {
-    const { admissionSignal } = this.signals
-    this.guard.assertWritable(admissionSignal)
+    const { prePasteSignal } = this.signals
+    this.guard.assertWritable(prePasteSignal)
     const catchUp = this.permission.checkSafe()
     return (
       catchUp?.then(() => {
-        this.guard.assertWritable(admissionSignal)
+        this.guard.assertWritable(prePasteSignal)
         this.permission.assertSafe()
       }) ?? null
     )
@@ -103,7 +105,7 @@ export class AgentPromptAttempt {
 
   prepareWrite(pastePayload: string): Promise<ResolvedTerminalAgentPromptWrite> {
     const { promptForSchedule, inputKind } = this.options
-    const { admissionSignal } = this.signals
+    const { prePasteSignal } = this.signals
     return waitForAgentPromptPromise(
       prepareWindowsAntigravityPromptWrite({
         platform: this.writeHostPlatform,
@@ -111,9 +113,9 @@ export class AgentPromptAttempt {
         pastePayload,
         prompt: promptForSchedule,
         inputKind,
-        signal: admissionSignal
+        signal: prePasteSignal
       }),
-      admissionSignal
+      prePasteSignal
     )
   }
 
@@ -161,8 +163,6 @@ export class AgentPromptAttempt {
       signal: deliverySignal,
       suffixFailureError: options.suffixFailureError,
       readAgent: () => this.deps.agents.getPtyAgent(ptyId),
-      readLaunchWatch: () =>
-        this.deps.startupPrompts().launchComposerReady(ptyId) ?? Promise.resolve(true),
       guardSubmit: (pastedAt) =>
         controls.submitHolds.guardSubmit(
           handle,
@@ -249,13 +249,13 @@ export class AgentPromptAttempt {
 
   // Built from the prepared write, so it waits for the bytes the agent really gets.
   private armRenderGate(): AgentPromptRenderGate | null {
-    const { records, ptyHost, output, screens } = this.deps
+    const { agents, ptyHost, output, screens } = this.deps
     this.renderGate?.dispose()
     this.renderGate = this.options.composerReady
       ? null
       : createAgentPromptRenderGate(
           {
-            getPty: (ptyId) => records.ptysById.get(ptyId),
+            getPtyAgent: (ptyId) => agents.getPtyAgent(ptyId),
             catchUpScreen: (ptyId) => screens.terminalScreens.readForWait(ptyId),
             readComposerTypedText: (ptyId) => screens.readCaughtUpComposerTypedText(ptyId),
             getTerminalSize: (ptyId) => ptyHost.getTerminalSize(ptyId),
