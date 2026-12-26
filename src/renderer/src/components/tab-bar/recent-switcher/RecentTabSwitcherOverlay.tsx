@@ -63,7 +63,9 @@ export function RecentTabSwitcherOverlay({
               >
                 <TabIcon item={item} />
                 <span className="min-w-0 flex-1 truncate">
-                  {item.type === 'simulator' ? formatSimulatorTabLabel(item.label, t) : item.label}
+                  {item.contentType === 'simulator'
+                    ? formatSimulatorTabLabel(item.label, t)
+                    : item.label}
                 </span>
                 {item.ownerWindowKey ? <WindowMarkerBadge windowKey={item.ownerWindowKey} /> : null}
                 {item.isDirty === true ? (
