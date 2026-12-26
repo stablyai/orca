@@ -2,7 +2,8 @@ import { AcpHiddenContextReport } from '../turns/acp-hidden-context-report'
 import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
-  type AgentSessionContextUsed
+  type AgentSessionContextUsed,
+  type AgentSessionLiveSpend
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type {
   ProviderTimelineEvent,
@@ -10,16 +11,42 @@ import type {
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 
 import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
-import type { SessionUpdate, UsageUpdate } from '../generated/acp-protocol.generated'
+import type {
+  PromptResponse,
+  SessionUpdate,
+  UsageUpdate
+} from '../generated/acp-protocol.generated'
+import {
+  acpUsedFromPromptUsage,
+  mergeAcpPromptResponseSpend,
+  mergeAcpUsageUpdateSpend
+} from './acp-session-spend'
 
 export class AcpContextTimeline {
   readonly hidden = new AcpHiddenContextReport()
   loading = false
   private window?: { tokens: number; capturedAt: number }
+  private spend?: AgentSessionLiveSpend
+  private missingBaseline = false
+  private spendGap = false
   private replayed?: { usage: AgentSessionContextUsage; join: ProviderTimelineJoin }
   private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
   private responded = false
   private reportsUsed = false
+  private liveRequestsInPrompt = 0
+  private endedTurnHadLiveRequests = false
+
+  // A failed read (null) must not replace journal totals with partial post-resume counts.
+  restoreSpend(spend: AgentSessionLiveSpend | undefined | null): void {
+    this.missingBaseline = spend === null
+    this.spendGap = false
+    this.spend = spend ?? undefined
+  }
+
+  beginPrompt(): void {
+    this.liveRequestsInPrompt = 0
+    this.endedTurnHadLiveRequests = false
+  }
 
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
@@ -27,6 +54,8 @@ export class AcpContextTimeline {
     }
     this.loading = true
     this.replayed = undefined
+    this.liveRequestsInPrompt = 0
+    this.endedTurnHadLiveRequests = false
   }
 
   finishLoad(): ProviderTimelineEvent[] {
@@ -42,6 +71,9 @@ export class AcpContextTimeline {
 
   clearEmitted(): void {
     this.lastEmitted = undefined
+    // Snapshot whether the closing turn already counted live usage updates, then reset for the next turn.
+    this.endedTurnHadLiveRequests = this.liveRequestsInPrompt > 0
+    this.liveRequestsInPrompt = 0
   }
 
   models(
@@ -54,14 +86,45 @@ export class AcpContextTimeline {
     return tokens === undefined ? [] : this.update({ window: { tokens, capturedAt: at } }, join)
   }
 
+  /** Live per-step `usage_update` during a prompt/tool loop; updates running spend and request count. */
+  usageUpdate(
+    update: UsageUpdate,
+    at: number,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] {
+    this.liveRequestsInPrompt += 1
+    this.spend = mergeAcpUsageUpdateSpend(this.spend, update, at, true)
+    return this.update({ ...acpWindowUsage(update, at), sessionSpend: this.spend }, join)
+  }
+
   /** The count some agents report with a prompt's result; it lands on the thread. */
   promptResult(
-    meta: unknown,
+    response: Pick<PromptResponse, '_meta' | 'usage'>,
     at: number,
     dialect: AcpDialect,
     thread: string
   ): ProviderTimelineEvent[] {
-    const usage = dialect.promptUsage?.(meta, at)
+    const responseUsage = response.usage
+    const dialectUsage = dialect.promptUsage?.(response._meta, at)
+    const fallbackUsed =
+      !dialectUsage?.used && responseUsage ? acpUsedFromPromptUsage(responseUsage, at) : undefined
+    const countPromptRequest = this.liveRequestsInPrompt === 0 && !this.endedTurnHadLiveRequests
+    const nextSpend = responseUsage
+      ? mergeAcpPromptResponseSpend(this.spend, responseUsage, at, countPromptRequest)
+      : undefined
+    if (nextSpend) {
+      this.spend = nextSpend
+    }
+    this.liveRequestsInPrompt = 0
+    this.endedTurnHadLiveRequests = false
+    const usage: AgentSessionContextUsage | undefined =
+      dialectUsage || fallbackUsed || nextSpend
+        ? {
+            ...dialectUsage,
+            ...(fallbackUsed ? { used: fallbackUsed } : {}),
+            ...(nextSpend ? { sessionSpend: nextSpend } : {})
+          }
+        : undefined
     this.reportsUsed ||= usage?.used !== undefined
     return this.live(usage, dialect, { thread })
   }
@@ -104,11 +167,18 @@ export class AcpContextTimeline {
     }
     const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
     this.window = validWindow ?? this.window
-    const merged: AgentSessionContextUsage = {
-      ...(usage.used ? { used: usage.used } : {}),
-      ...(this.window ? { window: this.window } : {})
+    if (usage.sessionSpend) {
+      this.spend = usage.sessionSpend
     }
-    if (!merged.used && !merged.window) {
+    // Replay alone does not create a gap. Mark the first unaccounted live request.
+    this.spendGap ||= this.missingBaseline && (this.spend?.requestCount ?? 0) > 0
+    const merged: AgentSessionContextUsage = {
+      ...(this.spendGap ? { sessionSpendGap: true } : {}),
+      ...(usage.used ? { used: usage.used } : {}),
+      ...(this.window ? { window: this.window } : {}),
+      ...(!this.missingBaseline && this.spend ? { sessionSpend: this.spend } : {})
+    }
+    if (!merged.used && !merged.window && !merged.sessionSpend && !merged.sessionSpendGap) {
       return []
     }
     if (
@@ -130,18 +200,27 @@ export class AcpContextTimeline {
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
     const windowUpdate =
-      update?.sessionUpdate === 'usage_update' ? acpWindowUsage(update, at) : undefined
+      update?.sessionUpdate === 'usage_update'
+        ? {
+            ...acpWindowUsage(update, at),
+            sessionSpend: mergeAcpUsageUpdateSpend(this.spend, update, at, false)
+          }
+        : undefined
     const next = usage && windowUpdate ? { ...usage, ...windowUpdate } : (windowUpdate ?? usage)
     if (!next) {
       return []
     }
     const validWindow = next.window && next.window.tokens > 0 ? next.window : undefined
     this.window = validWindow ?? this.window
+    if (next.sessionSpend) {
+      this.spend = next.sessionSpend
+    }
     const sanitized: AgentSessionContextUsage = {
       ...(next.used ? { used: next.used } : {}),
-      ...(this.window ? { window: this.window } : {})
+      ...(this.window ? { window: this.window } : {}),
+      ...(!this.missingBaseline && this.spend ? { sessionSpend: this.spend } : {})
     }
-    if (!sanitized.used && !sanitized.window) {
+    if (!sanitized.used && !sanitized.window && !sanitized.sessionSpend) {
       return []
     }
     if (this.loading) {
@@ -186,5 +265,8 @@ export function acpUsedEstimate(tokens: number, at: number): AgentSessionContext
 function windowUsage(
   usage: AgentSessionContextUsage | undefined
 ): AgentSessionContextUsage | undefined {
-  return usage?.window ? { window: usage.window } : undefined
+  if (!usage?.window && !usage?.sessionSpend) {
+    return undefined
+  }
+  return { window: usage.window, sessionSpend: usage.sessionSpend }
 }

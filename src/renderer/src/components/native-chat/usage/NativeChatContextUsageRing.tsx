@@ -9,6 +9,10 @@ import {
   keyContextUsageRows,
   type NativeChatContextUsageSummary
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import {
+  NativeChatSessionSpendSection,
+  compactSpendTriggerText
+} from './NativeChatSessionSpendSection'
 
 const RING_SIZE = 16
 const RING_STROKE = 2
@@ -152,15 +156,20 @@ export function NativeChatContextUsageRing({
   const t = useTranslate()
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
   const percent = String(Math.round(usage.percentage * 10) / 10)
-  const label = tokens
-    ? t(
-        'components.native-chat.contextUsage.label',
-        'Context {{used}} of {{window}} tokens, {{percent}}% used',
-        { ...tokens, percent }
-      )
-    : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
-        percent
-      })
+  const liveSpend =
+    usage.sessionSpend && usage.sessionSpend.requestCount > 0 ? usage.sessionSpend : null
+  const spendOnly = usage.spendOnly === true && liveSpend !== null
+  const label = spendOnly
+    ? t('components.native-chat.contextUsage.sessionSpendTitle', 'Session spend')
+    : tokens
+      ? t(
+          'components.native-chat.contextUsage.label',
+          'Context {{used}} of {{window}} tokens, {{percent}}% used',
+          { ...tokens, percent }
+        )
+      : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
+          percent
+        })
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
   const rows = keyContextUsageRows(usage.rows)
   const counted = rows.filter(({ row }) => !row.deferred)
@@ -190,8 +199,9 @@ export function NativeChatContextUsageRing({
             data-native-chat-context-usage={usage.percentage}
             data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
             className={cn(
-              'flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
-              critical && 'text-destructive'
+              'flex h-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11',
+              liveSpend ? 'gap-1.5 px-1.5' : 'w-7 pointer-coarse:w-11',
+              !spendOnly && critical && 'text-destructive'
             )}
             // A read-only readout: clicking it must not pull focus out of the composer.
             onMouseDown={(event) => event.preventDefault()}
@@ -201,34 +211,44 @@ export function NativeChatContextUsageRing({
               setOpen(true)
             }}
           >
-            <svg
-              width={RING_SIZE}
-              height={RING_SIZE}
-              viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-              aria-hidden="true"
-              className="-rotate-90"
-            >
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                className="opacity-25"
-              />
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
-              />
-            </svg>
+            {!spendOnly ? (
+              <svg
+                width={RING_SIZE}
+                height={RING_SIZE}
+                viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+                aria-hidden="true"
+                className="-rotate-90"
+              >
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  className="opacity-25"
+                />
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
+                />
+              </svg>
+            ) : null}
+            {liveSpend ? (
+              <span
+                data-native-chat-live-spend=""
+                className="tabular-nums text-2xs text-muted-foreground"
+              >
+                {compactSpendTriggerText(liveSpend, t)}
+              </span>
+            ) : null}
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -242,28 +262,37 @@ export function NativeChatContextUsageRing({
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
           <div className="p-4">
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="font-medium text-foreground">
-                {t('components.native-chat.contextUsage.title', 'Context')}
-              </span>
-              <span className="tabular-nums text-muted-foreground">
-                {tokens ? `${tokens.used}/${tokens.window} (${percent}%)` : `${percent}%`}
-              </span>
-            </div>
-            <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
-            {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
-            {deferred.length > 0 ? (
-              <div className="mt-3 border-t border-border pt-3">
-                <p className="text-2xs text-muted-foreground">
-                  {t(
-                    'components.native-chat.contextUsage.deferredNote',
-                    'Loaded on demand. Not counted in the used total.'
-                  )}
-                </p>
-                <ContextUsageRowList rows={deferred} className="mt-2" />
-              </div>
+            {!spendOnly ? (
+              <>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="font-medium text-foreground">
+                    {t('components.native-chat.contextUsage.title', 'Context')}
+                  </span>
+                  <span className="tabular-nums text-muted-foreground">
+                    {tokens ? `${tokens.used}/${tokens.window} (${percent}%)` : `${percent}%`}
+                  </span>
+                </div>
+                <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
+                {counted.length > 0 ? (
+                  <ContextUsageRowList rows={counted} className="mt-3" />
+                ) : null}
+                {deferred.length > 0 ? (
+                  <div className="mt-3 border-t border-border pt-3">
+                    <p className="text-2xs text-muted-foreground">
+                      {t(
+                        'components.native-chat.contextUsage.deferredNote',
+                        'Loaded on demand. Not counted in the used total.'
+                      )}
+                    </p>
+                    <ContextUsageRowList rows={deferred} className="mt-2" />
+                  </div>
+                ) : null}
+              </>
             ) : null}
-            {usage.estimated ? (
+            {liveSpend ? (
+              <NativeChatSessionSpendSection spend={liveSpend} standalone={spendOnly} />
+            ) : null}
+            {!spendOnly && usage.estimated ? (
               <p className="mt-3 text-2xs text-muted-foreground">
                 {t(
                   'components.native-chat.contextUsage.estimated',
