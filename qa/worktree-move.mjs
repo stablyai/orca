@@ -252,8 +252,8 @@ const part = async (title, work) => { if (wantedParts && !wantedParts.test(title
 const orcas = () => q.ps(`Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? { $_.CommandLine -notmatch '--type=' } | % { "$($_.ProcessId)@$($_.CreationDate.ToUniversalTime().ToString('HH:mm:ss'))" }`).split(/\s+/).filter(Boolean)
 /** after the answer "restarting": does the old Orca end, does a new one come up without help, does its window show */
 async function comesBack(name) {
-  const was = String(readFileSync(join(q.tmp, 'app.pid'), 'utf8')).trim(), t = Date.now(), seen = []; let fresh = null
-  while (Date.now() - t < 90000) { const l = orcas(), x = J(l); if (x !== seen.at(-1)?.[1]) seen.push([Date.now() - t, x]); fresh = l.find((row) => !row.startsWith(was + '@')) ?? fresh; if (fresh && Date.now() - t > 45000) break; await sleep(1500) }
+  const was = String(readFileSync(join(q.tmp, 'app.pid'), 'utf8')).trim(), t = Date.now(), clicked = new Date(t).toISOString().slice(11, 19), seen = []; let fresh = null, looked = false
+  while (Date.now() - t < 90000) { const l = orcas(), x = J(l); if (x !== seen.at(-1)?.[1]) seen.push([Date.now() - t, x]); fresh = l.find((row) => !row.startsWith(was + '@') && row.split('@')[1] > clicked) ?? fresh; if (!looked && Date.now() - t > 10000) { looked = true; await q.openAfterQuit(10) } if (fresh && Date.now() - t > 45000) break; await sleep(1500) }
   const stays = fresh ? orcas().includes(fresh) : false; log(`RESULT restart after the move of ${name}: old Orca ${was} ${orcas().some((row) => row.startsWith(was + '@')) ? 'STILL RUNS' : 'ended'}; a new Orca ${fresh ? `came up by itself (${fresh}), still running ${stays}` : 'DID NOT COME UP by itself in 90 s'}; main processes over time [ms, list] ${J(seen)}; page answers ${J(await js('return document.title').catch((e) => String(e).slice(0, 80)))}; journal ${journalOf(name)?.phase}`)
 }
 /** a terminal the user opens now, not a restored one */

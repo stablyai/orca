@@ -184,7 +184,7 @@ export async function run() {
     const answer = await agree('u-go'); log('answer ' + J(answer)); plan = journals()[0]?.text ?? null
     verdict('u-go accepted', { 'asked about the worktree': answer.asked, restarting: answer.outcome === 'restarting' })
     if (answer.outcome !== 'restarting') return
-    await finished(); log(killAll()); await sleep(4000); await start('start after the conversion'); await finished()
+    await sleep(10000); await q.openAfterQuit(10); await finished(); log(killAll()); await sleep(4000); await start('start after the conversion'); await finished()
     await converted('u-go converted', 'u-go', before['u-go'])
     for (const name of LEFT) await untouched(`${name} after u-go`, name, before[name])
   })

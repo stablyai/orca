@@ -59,7 +59,7 @@ export const dropFocus = () => { kept?.close(); kept = null }
 let wanted = true
 export const wantFocus = (v) => { wanted = v }
 // what every window shows, and system message boxes, while Orca is still open after Quit
-async function openAfterQuit(t) {
+export async function openAfterQuit(t) {
   const w = (p, ms = 8000) => Promise.race([p.catch((e) => 'does not answer: ' + e.message), sleep(ms).then(() => 'no answer in 8 s')])
   log(`STILL OPEN ${t} s after Quit, windows: ` + JSON.stringify(await w(mainJs(`return [require('electron').BrowserWindow.getAllWindows().map(w=>[w.id,w.getTitle(),w.isVisible()]),globalThis.__qaBoxes||[]]`))))
   log(`STILL OPEN ${t} s, on screen: ` + JSON.stringify(await w(eachWindow(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog],[data-sonner-toast]')].map(e=>e.innerText.replace(/\\n+/g,' | ').slice(0,600))`))))
