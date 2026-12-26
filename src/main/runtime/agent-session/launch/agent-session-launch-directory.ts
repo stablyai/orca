@@ -12,6 +12,7 @@ import { getStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { wslMovedChatLaunchFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { wslMovedChatSource } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { providerRelayRunLiveness } from '../../../provider-relay/provider-relay-run-liveness'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
 
 /** Resuming a missing floating launch directory elsewhere would change the conversation. */
@@ -25,7 +26,8 @@ export function agentSessionLaunchFolderMissing(
 }
 
 /** A moved project's chats stay on this computer and keep starting in their old folder. */
-function assertLaunchFolderOnline({ location }: AgentSessionRecord, folder: string): void {
+async function assertLaunchFolderOnline(record: AgentSessionRecord, folder: string): Promise<void> {
+  const { location } = record
   if (
     location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
     wslMovedChatSource(location.workspaceId) !== null
@@ -35,7 +37,10 @@ function assertLaunchFolderOnline({ location }: AgentSessionRecord, folder: stri
   try {
     assertWslBridgePathOnline(folder)
   } catch (error) {
-    throw launchPreparationFailure(error)
+    // An agent kept over a restart is reattached, not started; refusing would orphan it.
+    if ((await providerRelayRunLiveness(record, { observe: true })) === 'gone') {
+      throw launchPreparationFailure(error)
+    }
   }
 }
 
@@ -63,7 +68,7 @@ export async function resolveAgentSessionLaunchDirectory(
   if (pinned !== undefined) {
     const folder = movedFolder ?? pinned
     // Before the folder check, which would read the offline share.
-    assertLaunchFolderOnline(record, folder)
+    await assertLaunchFolderOnline(record, folder)
     if (!(await isChatFolder(folder))) {
       throw agentSessionLaunchFolderMissing(folder)
     }
@@ -80,7 +85,7 @@ export async function resolveAgentSessionLaunchDirectory(
       ? agentSessionLaunchFolderMissing(workspaceId)
       : error
   })
-  assertLaunchFolderOnline(record, resolved)
+  await assertLaunchFolderOnline(record, resolved)
   const shouldPin =
     record.launchDirectory === undefined &&
     (isFloatingWorkspaceId(record.location.workspaceId) ||

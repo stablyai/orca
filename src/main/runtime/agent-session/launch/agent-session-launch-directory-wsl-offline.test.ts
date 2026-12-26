@@ -16,6 +16,19 @@ import {
   resetWslBridgeOfflineForTests,
   setWslBridgeOfflineProjectRoots
 } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import {
+  installProviderRelayRoute,
+  providerRelayRunLiveness,
+  registerReattachableProviderRelayAgent
+} from '../../../provider-relay/app-provider-relays'
+import {
+  INSTANCE,
+  SESSION as KEPT_SESSION,
+  chat,
+  daemon,
+  relay,
+  relayed
+} from '../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
@@ -34,6 +47,7 @@ beforeEach(() => {
 afterEach(async () => {
   Object.defineProperty(process, 'platform', platform)
   resetWslBridgeOfflineForTests()
+  installProviderRelayRoute(null)
   await rig?.dispose()
   rig = undefined
   clearMoves()
@@ -58,8 +72,41 @@ it('refuses a chat start in an offline WSL project, except for a moved chat', as
     MOVED_REPO_PATH
   )
 
+  const pinned = { sessionId: 'chat', location, launchDirectory: MOVED_REPO_PATH }
+  await expect(
+    resolveAgentSessionLaunchDirectory(deps, agentSessionRecordFixture(pinned))
+  ).rejects.toMatchObject({ cause: { code: 'WSL_BRIDGE_OFFLINE' } })
+
   clearMoves = (await seedRecordedWslMove()).cleanup
   await expect(start()).resolves.toBe(MOVED_REPO_PATH)
+})
+
+it('reattaches an agent kept over the restart offline, and refuses once it ended', async () => {
+  let kept = [relay('r-1')]
+  registerReattachableProviderRelayAgent('codex-test', { provider: 'codex' })
+  const client = daemon(INSTANCE, () => kept)
+  installProviderRelayRoute({
+    current: async () => client,
+    all: async () => [client],
+    appVersion: 'test',
+    idleStopMs: () => null
+  })
+  const start = () =>
+    resolveAgentSessionLaunchDirectory(deps, {
+      ...agentSessionRecordFixture({
+        sessionId: KEPT_SESSION,
+        provider: 'codex',
+        location: { workspaceId: MOVED_REPO_WORKTREE_ID }
+      }),
+      lastRunPlacement: relayed(1, 1)
+    })
+  onWindows()
+  noteWslBridgeOffline(true)
+  await expect(start()).resolves.toBe(MOVED_REPO_PATH)
+
+  kept = [relay('r-1', { code: 0, signal: null })]
+  await providerRelayRunLiveness(chat(relayed(1, 1)), { fresh: true })
+  await expect(start()).rejects.toMatchObject({ cause: { code: 'WSL_BRIDGE_OFFLINE' } })
 })
 
 it('hands back a message whose chat could not start offline, and sends it once it can', async () => {
