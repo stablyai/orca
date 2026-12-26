@@ -12,7 +12,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
-import { RemovalUnsavedFilesNotice } from '../../workspace-actions/deletion/RemovalUnsavedFilesNotice'
+import { RemovalUnsavedFilesWarning } from '@/components/sidebar/workspace-actions/deletion/RemovalUnsavedFilesNotice'
+import { useRemovalUnsavedFiles } from '@/components/sidebar/workspace-actions/deletion/use-removal-unsaved-files'
 
 const NO_UNSAVED_TARGETS: readonly WorktreePurgeTarget[] = []
 
@@ -21,6 +22,8 @@ type ProjectGroupDeleteDialogProps = {
   groupName: string
   projectCount: number
   projectNames: string[]
+  /** Removing a contained project can destroy a recipe VM, or that is not known yet. */
+  touchesRecipeVm: boolean
   removeContainedProjects: boolean
   onRemoveContainedProjectsChange: (removeContainedProjects: boolean) => void
   onOpenChange: (open: boolean) => void
@@ -34,6 +37,7 @@ export function ProjectGroupDeleteDialog({
   groupName,
   projectCount,
   projectNames,
+  touchesRecipeVm,
   removeContainedProjects,
   onRemoveContainedProjectsChange,
   onOpenChange,
@@ -49,6 +53,7 @@ export function ProjectGroupDeleteDialog({
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const removeProjectsId = useId()
   const unsavedWarningId = useId()
+  const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, open)
   const removeContainedProjectCopy = t(
     'auto.components.sidebar.ProjectGroupDeleteDialog.removeContainedProjects',
     'Remove {{count}} contained projects',
@@ -109,9 +114,12 @@ export function ProjectGroupDeleteDialog({
         ref={handleDialogContentRef}
         size="confirm"
         scrollable
-        // The disk note and the unsaved-files warning, without the project and file lists.
+        busy={deleting}
+        // What removing the projects does, without the project and file lists.
         aria-describedby={
-          projectCount > 0 ? `${removeProjectsId}-description ${unsavedWarningId}` : undefined
+          removeContainedProjects && projectCount > 0
+            ? `${removeProjectsId}-description${unsavedFiles.length > 0 ? ` ${unsavedWarningId}` : ''}`
+            : undefined
         }
         onOpenAutoFocus={(event) => {
           event.preventDefault()
@@ -164,10 +172,15 @@ export function ProjectGroupDeleteDialog({
                   id={`${removeProjectsId}-description`}
                   className="block text-muted-foreground"
                 >
-                  {t(
-                    'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
-                    'Project folders on disk are not deleted.'
-                  )}
+                  {touchesRecipeVm
+                    ? t(
+                        'auto.components.settings.RepositoryRemoveProjectSection.filesNoteVmRecipe',
+                        'VM recipes decide whether their environments and files are deleted.'
+                      )
+                    : t(
+                        'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
+                        'Project folders on disk are not deleted.'
+                      )}
                 </span>
               </span>
             </div>
@@ -175,11 +188,7 @@ export function ProjectGroupDeleteDialog({
         )}
         {/* Out of flow while empty, so it adds no gap yet still announces the files when they appear. */}
         <div role="status" className="empty:absolute">
-          <RemovalUnsavedFilesNotice
-            targets={unsavedTargets}
-            enabled={open}
-            warningId={unsavedWarningId}
-          />
+          <RemovalUnsavedFilesWarning files={unsavedFiles} warningId={unsavedWarningId} />
         </div>
         <DialogFooter>
           <Button
