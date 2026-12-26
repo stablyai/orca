@@ -7,7 +7,7 @@ import {
   sessionTabPlaceCheck,
   type SessionTabPlace
 } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
-import type { BotHomeRecords, RecordWorkspaceChange } from '../bot-home-records'
+import type { BotHomeRecords, RecordWorkspaceChange } from '../workspaces/bot-home-records'
 import { changedChatOrigins, setBotBaseChat } from '../automations/bot-chat-automation-origin'
 import {
   botChatBaseChat,

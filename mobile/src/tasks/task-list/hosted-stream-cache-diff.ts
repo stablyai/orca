@@ -16,10 +16,7 @@ import {
 import { taskListStorage, taskStreamStorage } from '../screen-state/task-query-storage'
 import { matchesStreamProvider } from './task-stream-state-match'
 
-export {
-  resolveActiveGitHubListReload,
-  type ActiveGitHubListReloadPlan
-} from './active-github-list-reload'
+export { resolveActiveGitHubListReload } from './active-github-list-reload'
 
 export function createTaskCacheMatchers(args: {
   provider?: TaskProvider

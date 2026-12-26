@@ -60,11 +60,32 @@ export async function getReviewBranchSource(
     true,
     force
   )
-  const source = snapshot.reviewSourceResolver?.(branchName)
+  const source = snapshot.reviewSourceResolver?.resolve(branchName)
   if (snapshot.probeFailed || !source || source instanceof Error) {
     throw new Error('Cannot establish the branch review source')
   }
   return source
+}
+
+/** Remotes `git push <remote> <branch>` could have reached unrecorded; none when tracking names the branch. */
+export async function getUntrackedPushRemoteNames(
+  repoPath: string,
+  branchName: string,
+  connectionId?: string | null,
+  localGitOptions: TrackedUpstreamLocalGitOptions = {}
+): Promise<string[]> {
+  const snapshot = await getTrackedUpstreamSnapshot(
+    repoPath,
+    branchName,
+    connectionId,
+    localGitOptions,
+    true,
+    false
+  )
+  const tracked = parseTrackedUpstreamRef(snapshot.rawUpstreamsByBranchName?.get(branchName) ?? '')
+  return snapshot.probeFailed || tracked?.branchName === branchName
+    ? []
+    : (snapshot.reviewSourceResolver?.remoteNames ?? [])
 }
 
 async function getTrackedUpstreamSnapshot(

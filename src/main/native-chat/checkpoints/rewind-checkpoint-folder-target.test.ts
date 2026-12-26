@@ -225,7 +225,7 @@ it.each([
   ['a folder through subst, on an older checkpoint', null, 'C:\\repos', 'folder-changed'],
   ['a local disk, on an older checkpoint', null, 'Q:', null]
 ])('restores by where the letter leads: %s', async (_case, before, now, refusal) => {
-  vi.stubGlobal('process', { ...process, platform: 'win32' })
+  vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
   const read = (answer: string | null) => {
     setWindowsSecurityForTests({
       ...createFakeWindowsSecurity(),

@@ -5,11 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../agent-hook-server'
-import {
-  HOOK_REQUEST_MAX_BYTES,
-  readRequestBody
-} from '../../../../shared/agent-hook-listener/request-body'
-import { isHookRequestTruncatedError } from '../../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
+import { HOOK_REQUEST_MAX_BYTES, readRequestBody } from '#shared/agent-hook-listener/request-body'
+import { isHookRequestTruncatedError } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))

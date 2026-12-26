@@ -3,7 +3,7 @@ import {
   isWindowNativelyHidden,
   queryNativeWindowShown,
   registerStaleDocumentVisibilityRecovery
-} from '@/components/terminal-pane/viewport/visibility/stale-document-visibility'
+} from '@/lib/window-activity/stale-document-visibility'
 import {
   getWindowParkVisible,
   subscribeWindowParkVisibility

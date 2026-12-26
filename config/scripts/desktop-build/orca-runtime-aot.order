@@ -161,7 +161,7 @@ F 64 0 b0 - 1:1
 F 36 16 b0 - 171:5
 M 65 src/main/memory/host-malloc-tunables.ts
 F 65 0 b0 - 1:1
-M 66 src/main/ipc/pty/host-env/host-process-token.ts
+M 66 src/main/pty/host-env/host-process-token.ts
 F 66 0 b0 - 1:1
 M 67 src/shared/agent-session/identity/orca-session-address-prefix.ts
 F 67 0 b0 - 1:1
@@ -1275,7 +1275,7 @@ M 590 src/main/daemon/process-scopes/daemon-scope-death-watch.ts
 F 590 0 b0 - 1:1
 M 591 src/main/daemon/process-scopes/terminal-host-scope.ts
 F 591 0 b0 - 1:1
-M 592 src/main/startup/linux-runtime/linux-rttime-limit.ts
+M 592 src/main/system/linux-rttime-limit.ts
 F 592 0 b0 - 1:1
 M 593 src/shared/terminal/pty/native-process/pty-process-ceiling-state.ts
 F 593 0 b0 - 1:1
@@ -1354,7 +1354,7 @@ M 627 src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
 F 627 0 b0 - 1:1
 M 628 src/main/claude-accounts/runtime-auth/claude-refresh-lock.ts
 F 628 0 b0 - 1:1
-M 629 src/main/startup/quit/host-shutdown-state.ts
+M 629 src/main/host/host-shutdown-state.ts
 F 629 0 b0 - 1:1
 M 630 src/shared/agent-session/failures/agent-session-failure-details.ts
 F 630 0 b0 - 1:1
@@ -3531,13 +3531,13 @@ M 1148 src/main/memory/host-memory-sample-tick.ts
 F 1148 0 b0 - 1:1
 M 1149 src/main/memory/darwin-process-footprint.ts
 F 1149 0 b0 - 1:1
-M 1150 src/main/runtime/bun-aot-helper-memory.ts
+M 1150 src/main/bun-runtime/bun-aot-helper-memory.ts
 F 1150 0 b0 - 1:1
-M 1151 src/main/runtime/bun-aot-helper-session-health.ts
+M 1151 src/main/bun-runtime/bun-aot-helper-session-health.ts
 F 1151 0 b0 - 1:1
-M 1152 src/main/runtime/bun-aot-runtime-health.ts
+M 1152 src/main/bun-runtime/bun-aot-runtime-health.ts
 F 1152 0 b0 - 1:1
-M 1153 src/main/runtime/bun-aot-circuit-breaker.ts
+M 1153 src/main/bun-runtime/bun-aot-circuit-breaker.ts
 F 1153 0 b0 - 1:1
 M 1154 src/main/backend/backend-desktop-owner-watch.ts
 F 1154 0 b0 - 1:1
@@ -4678,9 +4678,9 @@ M 1478 src/shared/bots/avatars/bot-avatar-color.ts
 F 1478 0 b0 - 1:1
 M 1479 src/shared/bots/avatars/bot-avatar-outfit.ts
 F 1479 0 b0 - 1:1
-M 1480 src/shared/bots/bot-agents.ts
+M 1480 src/shared/bots/core/bot-agents.ts
 F 1480 0 b0 - 1:1
-M 1481 src/shared/bots/bot-team-shares.ts
+M 1481 src/shared/bots/sharing/bot-team-shares.ts
 F 1481 0 b0 - 1:1
 M 1482 src/shared/connector-bot-discord-contract.ts
 F 1482 0 b0 - 1:1
@@ -4688,7 +4688,7 @@ M 1483 src/shared/connector-bot-telegram-contract.ts
 F 1483 0 b0 - 1:1
 M 1484 src/shared/connector-bot-lark-contract.ts
 F 1484 0 b0 - 1:1
-M 1485 src/shared/bots/bot-record-schemas.ts
+M 1485 src/shared/bots/core/bot-record-schemas.ts
 F 1485 0 b0 - 1:1
 F 1485 1 b0 - 28:79
 M 1486 src/shared/bots/folders/bot-folder-name.ts
@@ -4782,7 +4782,7 @@ M 1529 src/shared/bots/automations/bot-automation-result-note.ts
 F 1529 0 b0 - 1:1
 M 1530 src/shared/bots/turns/bot-context-note.ts
 F 1530 0 b0 - 1:1
-M 1531 src/shared/bots/bot-failure-copy.ts
+M 1531 src/shared/bots/core/bot-failure-copy.ts
 F 1531 0 b0 - 1:1
 F 1531 6 b0 - 136:1
 M 1532 src/shared/bots/look-around/bot-look-around-off-note.ts
@@ -5043,7 +5043,7 @@ M 1650 src/main/native-chat/agent-session-journal/database/journal-async-questio
 F 1650 0 b0 - 1:1
 M 1651 src/main/native-chat/agent-session-journal/chat-reads/journal-sql-run-only-chats.ts
 F 1651 0 b0 - 1:1
-M 1652 src/shared/bots/bot-memory-source.ts
+M 1652 src/shared/bots/turns/bot-memory-source.ts
 F 1652 0 b0 - 1:1
 M 1653 src/main/native-chat/agent-session-journal/chat-reads/journal-domain-bot-memory-sources.ts
 F 1653 0 b0 - 1:1
@@ -5111,23 +5111,23 @@ M 1682 src/shared/bots/groups/bot-group-mention-starts.ts
 F 1682 0 b0 - 1:1
 M 1683 src/shared/bots/groups/bot-group-reply-address.ts
 F 1683 0 b0 - 1:1
-M 1684 src/shared/bots/bot-group-mentions.ts
+M 1684 src/shared/bots/groups/bot-group-mentions.ts
 F 1684 0 b0 - 1:1
-M 1685 src/shared/bots/bot-group-turn-takeovers.ts
+M 1685 src/shared/bots/groups/bot-group-turn-takeovers.ts
 F 1685 0 b0 - 1:1
-M 1686 src/shared/bots/bot-group-turn-operations.ts
+M 1686 src/shared/bots/groups/bot-group-turn-operations.ts
 F 1686 0 b0 - 1:1
-M 1687 src/shared/bots/bot-group-journal.ts
+M 1687 src/shared/bots/groups/bot-group-journal.ts
 F 1687 0 b0 - 1:1
 M 1688 src/shared/bots/groups/bot-group-record-schema.ts
 F 1688 0 b0 - 1:1
-M 1689 src/shared/bots/bot-group-schema.ts
+M 1689 src/shared/bots/groups/bot-group-schema.ts
 F 1689 0 b0 - 1:1
 M 1690 src/shared/bots/groups/bot-group-command-schemas.ts
 F 1690 0 b0 - 1:1
 M 1691 src/shared/bots/groups/bot-group-turn-end.ts
 F 1691 0 b0 - 1:1
-M 1692 src/shared/bots/bot-group.ts
+M 1692 src/shared/bots/groups/bot-group.ts
 F 1692 0 b0 - 1:1
 M 1693 src/main/native-chat/agent-session-journal/submissions/journal-sql-accepted-inputs.ts
 F 1693 0 b0 - 1:1

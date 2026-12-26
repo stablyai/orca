@@ -1,8 +1,8 @@
 // The card a send to an agent on a paired computer leaves in the asking chat: the same bot-request
 // card bot-to-bot requests leave, naming that computer, its outcome read from this Orca's own record.
-import { writeInChat } from '../../../../../bots/bot-chat-status-line'
+import { writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { isBotRequestPurpose } from '../../../../../bots/requests/bot-request-policy'
-import { isBotAnswer } from '../../../../../bots/bot-group-remote-answers'
+import { isBotAnswer } from '../../../../../bots/groups/bot-group-remote-answers'
 import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import {

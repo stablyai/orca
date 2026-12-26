@@ -22,7 +22,7 @@ import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
 import { SettingsInsetGroup } from '../settings-view/BotSettingsRows'
-import { useBotConnectorPaged } from '../connectors/bot-connector-page'
+import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-[13px]'
 

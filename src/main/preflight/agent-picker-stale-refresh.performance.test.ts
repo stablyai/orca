@@ -12,7 +12,8 @@ const mockState = vi.hoisted(() => {
   const runProcessCalls: { program: string; args: readonly string[] }[] = []
   return {
     spawnProcessCalls: 0,
-    failNextShellProbe: false,
+    shellProbesToFail: 0,
+    shellPath: '',
     failRegExe: false,
     runProcessCalls,
     nativeRegistryReads: 0,
@@ -24,20 +25,21 @@ const mockState = vi.hoisted(() => {
 vi.mock('@orca/process-host', () => ({
   spawnProcess: vi.fn(() => {
     mockState.spawnProcessCalls += 1
-    const fail = mockState.failNextShellProbe
-    mockState.failNextShellProbe = false
+    const fail = mockState.shellProbesToFail > 0
+    mockState.shellProbesToFail -= fail ? 1 : 0
     const child = Object.assign(new EventEmitter(), {
       stdout: new PassThrough(),
       kill: vi.fn(),
       pid: 42_000 + mockState.spawnProcessCalls
     })
     queueMicrotask(() => {
-      if (!fail) {
-        child.stdout.end(
-          Buffer.from(`__ORCA_PATH_START__${process.env.PATH ?? ''}__ORCA_PATH_END__`)
-        )
-      }
-      child.emit('close', fail ? 1 : 0)
+      // The real 'close' event follows the last stdout chunk.
+      child.stdout.once('end', () => child.emit('close', fail ? 1 : 0))
+      child.stdout.end(
+        fail
+          ? ''
+          : `__ORCA_SHELL_PATH__${mockState.shellPath || process.env.PATH}__ORCA_SHELL_PATH__`
+      )
     })
     return child
   }),
@@ -104,7 +106,10 @@ vi.mock('../command-path/command-path-directory-worker-client', () => ({
   readDetectionDirectoryViaWorker: vi.fn(async () => null)
 }))
 
-import { _resetHydrateShellPathCache } from '../startup/shell-environment/hydrate-shell-path'
+import {
+  _resetHydrateShellPathCache,
+  hydrateShellPath
+} from '../shell-environment/hydrate-shell-path'
 import { invalidatePersistedWindowsPathCache } from '../pty/environment/windows-environment-path'
 import { invalidateWslGuestEnvironment } from '../wsl/execution/wsl-guest-environment'
 import { resetCodexAppDiscoveryCachesForTests } from '../../shared/shell/command-resolution/codex-app-launcher'
@@ -138,7 +143,8 @@ describe('passive stale local agent inventory revalidation', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
     mockState.spawnProcessCalls = 0
-    mockState.failNextShellProbe = false
+    mockState.shellProbesToFail = 0
+    mockState.shellPath = ''
     mockState.failRegExe = false
     mockState.runProcessCalls.length = 0
     mockState.nativeRegistryReads = 0
@@ -286,6 +292,75 @@ describe('passive stale local agent inventory revalidation', () => {
         // Explicit manual Refresh still forces a fresh login-shell probe.
         await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, true)
         expect(mockState.spawnProcessCalls).toBe(1)
+      } finally {
+        await rm(tempRoot, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(originalPlatform === 'win32')(
+    'retries a failed login-shell read once on the next passive reopen, then reuses it (#9011)',
+    async () => {
+      Object.defineProperty(process, 'platform', { value: 'linux' })
+      process.env.SHELL = '/bin/bash'
+      const tempRoot = await mkdtemp(path.join(tmpdir(), 'orca-agent-retry-'))
+      const profileBin = path.join(tempRoot, 'profile-bin')
+      await mkdir(profileBin)
+      await writeFile(path.join(profileBin, 'qwen'), '#!/bin/sh\nexit 0\n', { mode: 0o755 })
+      process.env.PATH = path.join(tempRoot, 'seeded-bin')
+      process.env.HOME = tempRoot
+      mockState.shellPath = profileBin
+      mockState.shellProbesToFail = 1
+
+      try {
+        const initial = await detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION)
+        expect(initial).not.toContain('qwen-code')
+        expect(mockState.spawnProcessCalls).toBe(1)
+
+        vi.advanceTimersByTime(60_000)
+        const [reopened, unforced] = await Promise.all([
+          refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, false, {
+            previousAgents: initial
+          }),
+          hydrateShellPath()
+        ])
+        expect(reopened.agents).toContain('qwen-code')
+        // Launch checks must not wait for the retry.
+        expect(unforced.failureReason).toBe('empty_path')
+        expect(mockState.spawnProcessCalls).toBe(2)
+
+        vi.advanceTimersByTime(60_000)
+        await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, false, {
+          previousAgents: reopened.agents
+        })
+        expect(mockState.spawnProcessCalls).toBe(2)
+      } finally {
+        await rm(tempRoot, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(originalPlatform === 'win32')(
+    'starts 1 more login shell across 3 passive reopens when every login-shell read fails',
+    async () => {
+      Object.defineProperty(process, 'platform', { value: 'linux' })
+      process.env.SHELL = '/bin/bash'
+      mockState.shellProbesToFail = Infinity
+      const tempRoot = await mkdtemp(path.join(tmpdir(), 'orca-agent-failing-'))
+      process.env.PATH = path.join(tempRoot, 'bin')
+      process.env.HOME = tempRoot
+
+      try {
+        const initial = await detectAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION)
+        expect(mockState.spawnProcessCalls).toBe(1)
+
+        for (let i = 0; i < 3; i += 1) {
+          vi.advanceTimersByTime(60_000)
+          await refreshAgentsOnHost(HOST_DEFAULT_AGENT_DETECTION, undefined, false, {
+            previousAgents: initial
+          })
+        }
+        expect(mockState.spawnProcessCalls).toBe(2)
       } finally {
         await rm(tempRoot, { recursive: true, force: true })
       }

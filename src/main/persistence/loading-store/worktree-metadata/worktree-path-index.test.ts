@@ -1,9 +1,9 @@
 import { resolve } from 'node:path'
 import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getLocalRepoForRegisteredWorktree } from '../../../ipc/worktrees/local-worktree-runtime-options'
-import { getLocalTaskFolderRoots } from '../../../ipc/filesystem/access/local-task-folder-roots'
-import { isRecordedLocalRoot } from '../../../ipc/worktrees/removal/registered-worktree-root-match'
+import { getLocalRepoForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
+import { getLocalTaskFolderRoots } from '../../../filesystem/access/local-task-folder-roots'
+import { isRecordedLocalRoot } from '../../../workspaces/authorized-roots/registered-worktree-root-match'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 import { local, pathStore } from './worktree-path-index.test-fixture'
 import { loadNoWslMoves } from '../../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
@@ -80,7 +80,7 @@ it.each(['worktree removal', 'project removal', 'adoption'])(
         })
       ).toBe(true)
     } else {
-      store['state'].workspaceSession = {
+      store['runtime'].state.workspaceSession = {
         ...store.getWorkspaceSession(),
         activeWorktreeId: target.id
       }

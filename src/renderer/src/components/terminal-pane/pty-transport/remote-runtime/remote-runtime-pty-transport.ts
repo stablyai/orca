@@ -343,6 +343,7 @@ export function createRemoteRuntimePtyTransport(
   // A terminal this pane just created has no history, so an empty first image there is not a gap.
   let spawnedHandle: string | null = null
   let inputReadySubscription: number | null = null
+  let gridHoldSubscription: number | null = null
 
   function setAttachmentReady(ready: boolean): void {
     attachmentReady = ready
@@ -390,7 +391,8 @@ export function createRemoteRuntimePtyTransport(
       if (!destroyed) {
         opts.onTypingDiscardedBeforeBind?.()
       }
-    }
+    },
+    onTypingDiscardedAtReplacement: reportTypingLostToReplacement
   })
   let isFirstConnect = true
   // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
@@ -423,7 +425,12 @@ export function createRemoteRuntimePtyTransport(
   const inputJournal = createRemoteRuntimeInputJournal({
     currentStream: sequencedInputTarget,
     // Why: a refusal that never clears would drop every keystroke behind a connected-looking pane.
-    onRefusalsPersist: () => notifyWriteUnavailable()
+    onRefusalsPersist: () => notifyWriteUnavailable(),
+    onHostReplaced: (droppedInput) => {
+      if (takeUnconfirmedOneShotInput() || droppedInput) {
+        reportTypingLostToReplacement()
+      }
+    }
   })
   const disconnectedInputGrace = createRemoteRuntimeDisconnectedInputGrace()
   let previousRecoveryPhase: RemoteRuntimePtyRecoveryPhase = 'idle'
@@ -993,6 +1000,7 @@ export function createRemoteRuntimePtyTransport(
     let pollMs = HOST_SESSION_ATTACH_POLL_MS
     let nextRequest: 'activate' | 'list' = 'list'
     let activationOutcomeUnknown = false
+    let siblingOnlyAbsenceSeen = false
     while (isCurrent()) {
       const remainingMs = HOST_SESSION_ATTACH_TIMEOUT_MS - (Date.now() - startedAt)
       if (remainingMs <= 0) {
@@ -1056,12 +1064,17 @@ export function createRemoteRuntimePtyTransport(
             matchRequestedLeaf: false
           }).length > 0
         if (siblingStillExists) {
-          return false
+          // One listing can predate this leaf's split, so only a second one proves it closed (#20917).
+          if (siblingOnlyAbsenceSeen) {
+            return false
+          }
+          siblingOnlyAbsenceSeen = true
         }
-        // Sibling-present inventory can prove this leaf absent; missing tab surfaces during republish remain unknown and use bounded polling.
+        // Missing tab surfaces during republish remain unknown and use bounded polling.
         nextRequest = 'list'
         continue
       }
+      siblingOnlyAbsenceSeen = false
       // Why: a host relaunch republishes the surface unmaterialized, and only activation can mint its PTY — list-only polling waits forever.
       nextRequest = activationOutcomeUnknown ? 'list' : 'activate'
     }
@@ -1996,6 +2009,7 @@ export function createRemoteRuntimePtyTransport(
           if (replacedPtyId !== remotePtyId) {
             replaceFitOverridePtyId(replacedPtyId, remotePtyId)
             replaceDriverPtyId(replacedPtyId, remotePtyId)
+            discardUnconfirmedInput()
             opts.onTerminalReplaced?.()
           }
           if (authoritativePtyIncarnationId) {
@@ -2105,10 +2119,54 @@ export function createRemoteRuntimePtyTransport(
     return true
   }
 
-  function discardPendingInput(): void {
+  function discardPendingInput(replaced?: 'replaced'): void {
     heldInputRelease = null
-    recoveryInputHold.discard()
+    recoveryInputHold.discard(replaced)
+    if (replaced) {
+      discardUnconfirmedInput()
+    } else {
+      inputJournal.discard()
+    }
+  }
+
+  // Sent to the old terminal but never confirmed, so it may be lost; the new one must not get it.
+  function discardUnconfirmedInput(): void {
+    const mayBeLost = takeUnconfirmedOneShotInput() || inputJournal.hasUnacknowledgedInput()
     inputJournal.discard()
+    if (mayBeLost) {
+      reportTypingLostToReplacement()
+    }
+  }
+
+  // Input sent without a stream has no replay copy: a failed send is lost, a pending one may be.
+  const oneShotInputInFlight = new Set<symbol>()
+  let oneShotInputFailed = false
+  function takeUnconfirmedOneShotInput(): boolean {
+    const mayBeLost = oneShotInputFailed || oneShotInputInFlight.size > 0
+    oneShotInputFailed = false
+    oneShotInputInFlight.clear()
+    return mayBeLost
+  }
+  async function trackOneShotInput<TResult>(send: Promise<TResult>): Promise<TResult> {
+    const id = Symbol('one-shot input')
+    oneShotInputInFlight.add(id)
+    try {
+      const result = await send
+      oneShotInputInFlight.delete(id)
+      return result
+    } catch (error) {
+      // Why only if still listed: a replacement meanwhile has already reported it.
+      if (oneShotInputInFlight.delete(id)) {
+        oneShotInputFailed = true
+      }
+      throw error
+    }
+  }
+
+  function reportTypingLostToReplacement(): void {
+    if (!destroyed) {
+      opts.onTypingDiscardedAtReplacement?.()
+    }
   }
 
   // Why: these bytes never reached a stream, so holding them for the reattach cannot duplicate them.
@@ -2166,6 +2224,8 @@ export function createRemoteRuntimePtyTransport(
       // Why: without acks, delivery of earlier bytes is unknown; replaying could run them twice.
       inputJournal.discard()
     }
+    // Any replacement is reported by now; a later one must not count input meant for this terminal.
+    takeUnconfirmedOneShotInput()
   }
 
   function sequencedInputTarget() {
@@ -2412,14 +2472,18 @@ export function createRemoteRuntimePtyTransport(
           return false
         }
         // Why: acknowledged sends order behind pending debounce text but must not collapse large paste back into one remote RPC.
-        const result = await trackTerminalSend(
-          targetHandle,
-          callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
-            terminal: targetHandle,
-            text: chunk,
-            client: { id: clientId, type: 'desktop' },
-            ...(desiredViewport ? { viewport: desiredViewport, claimViewport: true as const } : {})
-          })
+        const result = await trackOneShotInput(
+          trackTerminalSend(
+            targetHandle,
+            callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
+              terminal: targetHandle,
+              text: chunk,
+              client: { id: clientId, type: 'desktop' },
+              ...(desiredViewport
+                ? { viewport: desiredViewport, claimViewport: true as const }
+                : {})
+            })
+          )
         )
         if (result.send.accepted !== true) {
           return false
@@ -2496,7 +2560,7 @@ export function createRemoteRuntimePtyTransport(
       return true
     }
     fallbackSendsInFlight += 1
-    void trackTerminalSend(
+    const send = trackTerminalSend(
       targetHandle,
       callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
         terminal: targetHandle,
@@ -2505,6 +2569,7 @@ export function createRemoteRuntimePtyTransport(
         ...(desiredViewport ? { viewport: desiredViewport, claimViewport: true as const } : {})
       })
     )
+    void (queryReply ? send : trackOneShotInput(send))
       .then((result) => {
         fallbackInputRefused = result.send.accepted !== true
         if (
@@ -2874,7 +2939,7 @@ export function createRemoteRuntimePtyTransport(
       inputJournal.discard()
       recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
     } else if (changed) {
-      discardPendingInput()
+      discardPendingInput('replaced')
       opts.onTerminalReplaced?.()
     }
 
@@ -3445,6 +3510,9 @@ export function createRemoteRuntimePtyTransport(
           }
         },
         onSnapshot: (data, meta) => {
+          if (meta?.mode2031Subscribed && isCurrentSubscription()) {
+            storedCallbacks.onMode2031Subscribed?.()
+          }
           // Why: an empty snapshot can still carry a pending mid-escape tail that must replay so the next live chunk completes it.
           if ((data || meta?.pendingEscapeTailAnsi) && isCurrentSubscription()) {
             // Why printable: a host model holding only mode/cursor bytes paints a cursor-only pane.
@@ -3644,6 +3712,7 @@ export function createRemoteRuntimePtyTransport(
             unconfirmedClaim = null
           }
           if (isCurrentSubscription() && subscribedPtyId) {
+            gridHoldSubscription = generation
             setFitOverride(subscribedPtyId, event.mode, event.cols, event.rows)
           }
         },
@@ -3652,6 +3721,8 @@ export function createRemoteRuntimePtyTransport(
             unconfirmedClaim = null
           }
           if (isCurrentSubscription() && subscribedPtyId) {
+            // Why: it follows the first grid report, which goes unheard when its size is still 0x0.
+            gridHoldSubscription = generation
             setDriverForPty(subscribedPtyId, driver)
           }
         },
@@ -4480,6 +4551,8 @@ export function createRemoteRuntimePtyTransport(
       clearPublishedHandleWait()
       inputBatcher.flush()
       inputBatcher.clear()
+      // Why again: the flush journals its keys, and no ack can reach a pane that has left.
+      inputJournal.discard()
       viewportBatcher.flush()
       outputProcessor.clearAccumulatedState()
       if (!connected && !handle) {
@@ -4522,6 +4595,8 @@ export function createRemoteRuntimePtyTransport(
       clearPublishedHandleWait()
       inputBatcher.flush()
       inputBatcher.clear()
+      // Why again: the flush journals its keys, and no ack can reach a pane that has left.
+      inputJournal.discard()
       viewportBatcher.flush()
       outputProcessor.clearAccumulatedState()
       unregisterShutdownHandlers(remotePtyId)
@@ -4655,6 +4730,8 @@ export function createRemoteRuntimePtyTransport(
       viewportBatcher.queue(cols, rows)
       return true
     },
+
+    isGridHoldKnown: () => gridHoldSubscription === subscriptionGeneration,
 
     isConnected() {
       return (

@@ -13,16 +13,19 @@ export class RuntimeRepositorySparsePresets {
 
   async list(repoSelector: string) {
     const store = this.deps.getStore()
-    if (!store?.getSparsePresets) {
+    if (!store?.parts.sparsePresets?.getSparsePresets) {
       throw new Error('runtime_unavailable')
     }
     const repo = await this.deps.resolveRepo(repoSelector)
-    return store.getSparsePresets(repo.id)
+    return store.parts.sparsePresets.getSparsePresets(repo.id)
   }
 
   async save(repoSelector: string, args: { id?: string; name: string; directories: string[] }) {
     const store = this.deps.getStore()
-    if (!store?.getSparsePresets || !store.saveSparsePreset) {
+    if (
+      !store?.parts.sparsePresets?.getSparsePresets ||
+      !store.parts.sparsePresets.saveSparsePreset
+    ) {
       throw new Error('runtime_unavailable')
     }
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -33,9 +36,9 @@ export class RuntimeRepositorySparsePresets {
     const directories = normalizeSparsePresetDirectories(args.directories)
     const now = Date.now()
     const existing = args.id
-      ? store.getSparsePresets(repo.id).find((preset) => preset.id === args.id)
+      ? store.parts.sparsePresets.getSparsePresets(repo.id).find((preset) => preset.id === args.id)
       : undefined
-    return store.saveSparsePreset({
+    return store.parts.sparsePresets.saveSparsePreset({
       id: existing?.id ?? randomUUID(),
       repoId: repo.id,
       name,
@@ -47,11 +50,11 @@ export class RuntimeRepositorySparsePresets {
 
   async remove(repoSelector: string, presetId: string): Promise<void> {
     const store = this.deps.getStore()
-    if (!store?.removeSparsePreset) {
+    if (!store?.parts.sparsePresets?.removeSparsePreset) {
       throw new Error('runtime_unavailable')
     }
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
-    store.removeSparsePreset(repo.id, presetId)
+    store.parts.sparsePresets.removeSparsePreset(repo.id, presetId)
   }
 }

@@ -86,6 +86,7 @@ export async function scanRuntimeAiVaultSessions(
     'aiVault.listSessions',
     {
       includeAntigravityIdeSessions: args.includeAntigravityIdeSessions,
+      includeArchived: args.includeArchived,
       limit: args.limit,
       unlimited: args.unlimited,
       force: args.force,

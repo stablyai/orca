@@ -57,7 +57,7 @@ let [nextRateExp, rand, hostDenialSeq] = [Infinity, Math.random, 0]
 export const hashClaudeUsageToken = (t: string) => createHash('sha256').update(t).digest('hex')
 export const getClaudeRateLimitSeq = (k: string) => byHome.get(k)?.rate?.seq ?? 0
 export const getClaudeUsageHostDenialSeq = () => hostDenialSeq
-export const clearClaudeUsageHomeHolds = (k: string) => {
+const clearClaudeUsageHomeHolds = (k: string) => {
   const h = byHome.get(k)
   if (h) {
     void ((h.rate = null), h.blk.clear(), syncHome(k, h))
@@ -80,8 +80,6 @@ export function clearUnsharedClaudeHomeHolds<T>(
     clearClaudeUsageHomeHolds(k)
   }
 }
-export const setClaudeUsageAdmissionRandomForTests = (fn: (() => number) | null) =>
-  void (rand = fn ?? Math.random)
 const normP = (p: string) => path.posix.normalize(p).replace(/\/+$/, '') || '/'
 export function resolveClaudeUsageHomeKey(i?: ClaudeHomeIn): string {
   const raw = i?.configDir?.trim() ? i.configDir : path.join(homedir(), '.claude')

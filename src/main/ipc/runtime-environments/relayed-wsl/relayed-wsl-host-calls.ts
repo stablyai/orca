@@ -21,7 +21,8 @@ import {
 } from './relayed-wsl-host-runtime-ids'
 import {
   clearRelayedWslHostIdleMark,
-  isRelayedWslHostListedIdle
+  isRelayedWslHostListedIdle,
+  mayRelayedWslHostBeIdle
 } from './relayed-wsl-host-idle-marks'
 import {
   relayedWslHostCallBudgets,
@@ -192,7 +193,7 @@ export async function callRelayedWslHost<TResult = unknown>(
   )
   // A caller that forgot to tag its call still can't wake a host listed idle: only a person's may.
   const idlePassive =
-    call.background === true || (call.wake !== true && isRelayedWslHostListedIdle(target))
+    call.background === true || (call.wake !== true && mayRelayedWslHostBeIdle(target))
   // A follow-up to a call that already asked never spends a second reconnect attempt.
   const personAsked =
     call.personAsked === true && call.background !== true && call.wakeBudget !== false
@@ -248,7 +249,7 @@ function isPersonStatusWakeOfIdleHost(target: RelayedWslHostTarget, call: Relaye
     call.wake === true &&
     call.background !== true &&
     call.wakeBudget !== false &&
-    isRelayedWslHostListedIdle(target)
+    mayRelayedWslHostBeIdle(target)
   )
 }
 

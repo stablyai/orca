@@ -15,7 +15,7 @@ import { usePdfViewerFindShortcut } from './use-pdf-viewer-find-shortcut'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { useTranslate } from '@/i18n/use-translate'
 import { createPdfDocumentLoader, type PdfDocumentLoader } from './pdf-document-loader'
-import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import { createPdfViewerSession } from './pdf-viewer-session'
 import { useViewerPendingFocus, type ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { usePdfFormEditing } from './use-pdf-form-editing'
@@ -23,8 +23,11 @@ import {
   applyPdfScalePreference,
   stepPdfScalePreference,
   type PdfScalePreference
-} from './pdf-scale-preference'
-import { readPdfScalePreference, writePdfScalePreference } from './pdf-scale-preference-storage'
+} from '@/lib/editor/view-state/pdf-scale-preference'
+import {
+  readPdfScalePreference,
+  writePdfScalePreference
+} from '@/lib/editor/view-state/pdf-scale-preference-storage'
 import { EditorCommandOwnerContext } from '../commands/editor-command-owner-context'
 import { listenForViewerZoomRequests } from '../viewer-viewport/viewer-zoom-request'
 import { runSyncWithFinally } from '@/lib/run-with-finally'

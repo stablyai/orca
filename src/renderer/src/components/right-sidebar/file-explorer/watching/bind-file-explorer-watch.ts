@@ -2,13 +2,17 @@ import type { FsChangedPayload } from '../../../../../../shared/file-watch/files
 import {
   fileExplorerTreeOwner,
   fileExplorerWorktreeSnapshotKey
-} from '../tree/file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 import { useAppStore } from '@/store/index'
 import { isWorktreeCatchUpPayload } from '@/runtime/files/watching/worktree-file-change-event'
+import { isExplorerLinkedFolder } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { createFileExplorerWatchRefresh } from './file-explorer-watch-refresh'
 import { processFileExplorerFsPayload } from './file-explorer-watch-reconcile'
-import { applyUnownedFileExplorerCleanup } from './file-explorer-watcher-reconcile'
+import {
+  applyUnownedFileExplorerCleanup,
+  createSubtreeMatcher
+} from './file-explorer-watcher-reconcile'
 import {
   deferFileExplorerWatchEvents,
   getDeferredDisplayRootFate
@@ -35,6 +39,7 @@ type WatchBindingParams = Pick<
   activeWorktreeId: string
   activeRuntimeEnvironmentId: string | null
   watchConnectionId: string | null
+  recheckRepointedLinks: (payload: FsChangedPayload) => void
   refs: WatchRefs
 }
 
@@ -51,6 +56,7 @@ export function bindFileExplorerWatch({
   invalidateDirLoads,
   isDirLoadOutstanding,
   subscribeRestoreSettled,
+  recheckRepointedLinks,
   refs
 }: WatchBindingParams): () => void {
   const {
@@ -131,12 +137,13 @@ export function bindFileExplorerWatch({
     (isDirLoadOutstanding(path) ||
       (!purgedCacheKeysRef.current.has(path) && dirCacheRef.current[path]?.error !== undefined))
 
-  function processPayload(payload: FsChangedPayload): void {
+  function processPayload(payload: FsChangedPayload, fromLinkedFolder = false): void {
     if (ownsCache()) {
       const displayRoot = displayRootPathRef.current
       let needsFullRefresh = false
       const purged = processFileExplorerFsPayload({
         payload,
+        fromLinkedFolder,
         currentWorktreePath,
         worktreeId: currentWorktreeId,
         ...currentTreeView(),
@@ -211,10 +218,10 @@ export function bindFileExplorerWatch({
   }
 
   const handleFsChanged = (payload: FsChangedPayload): void => {
-    if (
+    const fromLinkedFolder =
       normalizeRuntimePathForComparison(payload.worktreePath) !==
       normalizeRuntimePathForComparison(currentWorktreePath)
-    ) {
+    if (fromLinkedFolder && !isExplorerLinkedFolder(currentWorktreeId, payload.worktreePath)) {
       return
     }
     if (disposed) {
@@ -228,6 +235,11 @@ export function bindFileExplorerWatch({
         debt.record()
       }
       return
+    }
+    // This window's own catch-up for a link: its watch just started, so any folder listed below it may be out of date.
+    const linkWatchStarted = fromLinkedFolder && isWorktreeCatchUpPayload(payload)
+    if (!linkWatchStarted) {
+      recheckRepointedLinks(payload)
     }
     // Defer during inline input and both drag types so reconciliation cannot shift rows.
     if (
@@ -251,7 +263,16 @@ export function bindFileExplorerWatch({
       return
     }
 
-    processPayload(payload)
+    // A linked folder's own watch reports paths under the link, which is inside the worktree.
+    const events = linkWatchStarted
+      ? Object.keys(currentTreeView().cache)
+          .filter(createSubtreeMatcher(new Set([payload.worktreePath])))
+          .map((absolutePath) => ({ kind: 'update' as const, absolutePath, isDirectory: true }))
+      : payload.events
+    processPayload(
+      fromLinkedFolder ? { ...payload, worktreePath: currentWorktreePath, events } : payload,
+      fromLinkedFolder
+    )
   }
 
   const unsubscribeWatch = subscribeFileExplorerWatch(

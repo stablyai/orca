@@ -1,18 +1,14 @@
-// Opening one of the bot's chats from this screen: Home Chat switches to its live tab (a /clear moved
 // it past the chat id others name), and any other chat opens as its tab, as the desktop's does.
+// Opening one of the bot's chats from this screen: Home Chat switches to its live tab (a /clear moved
 import { ensureBotHomeChat } from '../bots/core/host-bots-read'
-import type { MobileSessionController } from './use-mobile-session-controller'
+import type { MobileSessionGroups } from './mobile-session-groups'
 
-export type BotChatTabScope = Pick<
-  MobileSessionController,
-  | 'client'
-  | 'routeBot'
-  | 'sessionTabs'
-  | 'activeSessionTabId'
-  | 'switchSessionTab'
-  | 'openNativeSession'
-  | 'worktreeId'
->
+export type BotChatTabScope = Pick<MobileSessionGroups['route'], 'worktreeId'> &
+  Pick<MobileSessionGroups['connection'], 'client'> &
+  Pick<MobileSessionGroups['tabState'], 'sessionTabs' | 'activeSessionTabId'> &
+  Pick<MobileSessionGroups['tabSwitching'], 'switchSessionTab'> &
+  Pick<MobileSessionGroups['bot'], 'routeBot'> &
+  MobileSessionGroups['nativeSessions']
 
 export function openBotChatTab(
   chat: { chatId: string | null; home: boolean },

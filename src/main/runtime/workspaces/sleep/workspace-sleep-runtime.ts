@@ -9,9 +9,9 @@ import {
   type RecipeVmState,
   type VmOperation
 } from './recipe-vm-operations'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { AgentResume } from '../../agent-session/lifecycle/agent-resume-contract'
+import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
   WorkspaceSleepNotice,
@@ -27,7 +27,8 @@ import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
-import type { RestoredPane, StartedPty } from '../../terminal/recovery/restored-pane-start'
+import type { RestoredPanes } from '../../session-lifecycle/restored-panes-contract'
+import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
 import {
   explicitKey,
   observeTerminals,
@@ -48,17 +49,17 @@ export type WorkspaceSleepRuntime = {
     limit: number,
     opts: { requireFreshPtyLiveness?: boolean }
   ) => Promise<unknown>
-  sleepTerminalsForWorktree: OrcaRuntimeService['sleepTerminalsForWorktree']
   ensureStructuredAgentSessionHost: () => Promise<void>
   notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) => void
-  wakeRecordsForWorktree: (worktreeId: string) => SleepingAgentSessionRecord[]
-  resumeSleptWorkspaceAgents: (worktreeId: string) => Promise<void>
-  ensureRestoredPaneStarted: (
-    pane: RestoredPane,
-    trigger?: { automatic?: boolean }
-  ) => Promise<StartedPty | null>
-  /** The window's wake of its own completed-agent hibernation, which main does not hold. */
-  wakeWindowHibernatedAgents: (worktreeId: string) => void
+}
+
+type WorkspaceSleepParts = {
+  restoredPanes: Pick<RestoredPanes, 'ensureRestoredPaneStarted'>
+  stops: Pick<TerminalStops, 'sleepTerminalsForWorktree'>
+  resume: Pick<
+    AgentResume,
+    'wakeRecordsForWorktree' | 'resumeSleptWorkspaceAgents' | 'wakeWindowHibernatedAgents'
+  >
 }
 
 /** The paired server's answer, as a call that throws its refusal with the code kept. */
@@ -99,7 +100,10 @@ export class WorkspaceSleepCoordinator {
   private readonly pendingVmOperations = new Map<string, VmOperation[]>()
   private readonly sleepRequests = new WorkspaceSleepRequests()
 
-  constructor(private readonly runtime: WorkspaceSleepRuntime) {}
+  constructor(
+    private readonly runtime: WorkspaceSleepRuntime,
+    private readonly parts: WorkspaceSleepParts
+  ) {}
 
   sleep(request: LocalSleepRequest, admit?: WorkspaceChatStopAdmission) {
     for (const { worktreeId } of request.targets) {
@@ -151,8 +155,8 @@ export class WorkspaceSleepCoordinator {
     return queueTerminalWorkspaceCommand(this.runtime, `id:${worktreeId}`, {
       kind: 'wake',
       run: async () => {
-        await this.runtime.resumeSleptWorkspaceAgents(worktreeId)
-        this.runtime.wakeWindowHibernatedAgents(worktreeId)
+        await this.parts.resume.resumeSleptWorkspaceAgents(worktreeId)
+        this.parts.resume.wakeWindowHibernatedAgents(worktreeId)
       }
     })
   }
@@ -278,16 +282,18 @@ export class WorkspaceSleepCoordinator {
   resumePane(pane: RestoredPane, automatic = false): Promise<boolean> {
     return queueTerminalWorkspaceCommand(this.runtime, `id:${pane.worktreeId}`, {
       kind: 'wake',
-      run: async () => (await this.runtime.ensureRestoredPaneStarted(pane, { automatic })) !== null
+      run: async () =>
+        (await this.parts.restoredPanes.ensureRestoredPaneStarted(pane, { automatic })) !== null
     })
   }
 
   private deps(workerRelease?: ChatWorkerRelease): WorkspaceSleepDeps {
     const { runtime } = this
+    const { stops, resume } = this.parts
     const platform = runtime.workspaceSleepPlatform
     return {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
-      sleepOwnTerminals: (id) => runtime.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
+      sleepOwnTerminals: (id) => stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
       stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.ensureStructuredAgentSessionHost()
@@ -302,7 +308,7 @@ export class WorkspaceSleepCoordinator {
         : null,
       vmWakeSettled: (worktreeId) =>
         pendingVmWake(this.pendingVmOperations.get(worktreeId) ?? []).catch(() => {}),
-      ownRecords: (worktreeId) => runtime.wakeRecordsForWorktree(worktreeId),
+      ownRecords: (worktreeId) => resume.wakeRecordsForWorktree(worktreeId),
       watchReopen: (worktreeId) => {
         const at = this.reopenings.get(worktreeId) ?? 0
         return () => (this.reopenings.get(worktreeId) ?? 0) !== at

@@ -1,7 +1,7 @@
 // A bot's chat search over everything its host holds: every chat by title, place and last message,
 // and every worker by title. Pure, so the host runs it and a test can time it.
-import type { BotChatTreeChat } from '../bot-chat-tree'
-import { isBotGroupMemberSession } from '../bot-group'
+import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
+import { isBotGroupMemberSession } from '../groups/bot-group'
 
 /** Chat blocks a search returns at most; the rest only count. */
 export const BOT_CHAT_SEARCH_LIMIT = 30

@@ -3,11 +3,9 @@ import type { BrowserSetGrabModeResult } from '../../../shared/browser/element-g
 import type { BrowserCleanPageCapture } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
 import { grabDocumentScope, retireGrabOverlay } from './grab-guest-execution'
 import {
-  disposeGrabModeStateForPage,
   grabModeIntents as intents,
   grabModeOperationByPageId,
   grabModeOwners as owners,
-  resetGrabModeState,
   retireGrabModeAdmission,
   queueGrabModeOperation,
   supersededGrabMode,
@@ -22,7 +20,6 @@ type ModeOptions = {
   onPolicyRetired?: () => void
   afterClean?: (guest: Electron.WebContents, signal: AbortSignal) => Promise<boolean>
 }
-export { disposeGrabModeStateForPage, resetGrabModeState }
 
 /** The same bounded request/document owner for a local renderer or an authorized runtime viewer. */
 export async function setBrowserGrabMode(

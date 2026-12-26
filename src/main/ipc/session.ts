@@ -1,5 +1,7 @@
+import type { ReconnectFactsFor } from '../persistence/window-save-view'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { runtimeEnvIdOf } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 import { createWindowSessionFencer } from '../runtime/window-ownership/window-view-session-fencer'
 import { runWithDraftWriteWindow } from '../runtime/terminal/surface/window-layout-editor-drafts'
 import {
@@ -65,13 +67,26 @@ export function registerSessionHandlers(
   const isFenced = (hostId?: string | null): boolean =>
     isSessionPartitionFenced(store, runtime, hostId)
 
+  const noteSaved = (
+    hostId: string | null | undefined,
+    windowKey: string,
+    save: WorkspaceSessionPatch
+  ): void => {
+    const environmentId = runtimeEnvIdOf(hostId)
+    if (environmentId) {
+      void runtime.remoteServerLayouts?.partitions.overlay.noteSavedSession(
+        environmentId,
+        windowKey,
+        save.openFilesByWorktree !== undefined
+      )
+    }
+  }
+
   const fencer = createWindowSessionFencer(runtime.windowOwnership, store)
   registerSessionReadAndFlushHandlers(store, runtime, fencer.noteHydrated, ipc, resolveSender)
 
-  const reconnectFactsFor =
-    typeof runtime.shutdownReconnectFactsFor === 'function'
-      ? runtime.shutdownReconnectFactsFor.bind(runtime)
-      : undefined
+  const reconnectFactsFor: ReconnectFactsFor = (session, partition) =>
+    runtime.parts.resume.shutdownReconnectFactsFor(session, partition)
   const sessionForMain = (
     args: WorkspaceSessionState,
     hostId: string | null | undefined,
@@ -140,8 +155,9 @@ export function registerSessionHandlers(
         ? { ...stored, ...unsavedTextOnly(stored, full) }
         : full
       runWithDraftWriteWindow(senderWindowKey, () => {
-        store.setWorkspaceSession(next, hostId)
+        store.parts.sessionSnapshots.setWorkspaceSession(next, hostId)
       })
+      noteSaved(hostId, senderWindowKey, own)
       recordSessionWriteTrace({
         op: 'set',
         hostId,
@@ -180,11 +196,13 @@ export function registerSessionHandlers(
     const partitionAdvance = textOnly ? undefined : whole.partitionAdvance
     if (Object.keys(save).length === 0 || isNoopWindowSessionPatch(stored, save)) {
       noteWindowSessionSaveUnchangedIfLoaded(hostId)
+      noteSaved(hostId, senderWindowKey, own)
       return { status: 'unchanged', ...(unkept ? { unkept } : {}) }
     }
     runWithDraftWriteWindow(senderWindowKey, () => {
-      store.patchWorkspaceSession(save, hostId, written)
+      store.parts.sessionSnapshots.patchWorkspaceSession(save, hostId, written)
     })
+    noteSaved(hostId, senderWindowKey, own)
     if (partitionAdvance) {
       advanceSavedPartitionForViewWrite({
         hostId: normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID,

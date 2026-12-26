@@ -38,7 +38,7 @@ export async function readClaudeMacOsPolicyPlist(plistPath: string): Promise<str
   if (!info.isFile() || info.size > MAX_CLAUDE_POLICY_BYTES) {
     throw new Error(`Unreadable Claude policy profile: ${plistPath}`)
   }
-  const fingerprint = `${info.mtimeMs}:${info.size}`
+  const fingerprint = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
   const converted = convertedPlists.get(plistPath)
   if (converted?.fingerprint === fingerprint) {
     return converted.json

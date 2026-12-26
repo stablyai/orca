@@ -1,13 +1,14 @@
 import { readAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { withChatModel } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 
 /** A manual Send's options: a pick's own, filtered for its agent, when Send switches to it;
  *  otherwise the card's turn options, as the queue reads them. A returned card's Retry takes the
- *  session's model and effort together, since a stale effort may not fit the new model. */
+ *  session's model and effort. */
 export function queuedSendOptions(
   context: StructuredAgentSessionMutationContext,
   record: AgentSessionRecord | null,
@@ -32,11 +33,6 @@ export function queuedSendOptions(
   if (!followsSession) {
     return base
   }
-  const { model: _model, effort: _effort, ...rest } = base ?? {}
-  const next: Record<string, string> = {
-    ...rest,
-    ...(session?.model ? { model: session.model } : {}),
-    ...(session?.effort ? { effort: session.effort } : {})
-  }
+  const next = withChatModel(base, session)
   return Object.keys(next).length > 0 ? next : undefined
 }
