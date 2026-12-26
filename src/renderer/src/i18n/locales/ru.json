@@ -9772,12 +9772,7 @@
           "removeContainedProjects_one": "Удалить {{count}} входящий в группу проект из списка",
           "removeContainedProjects_other": "Удалить {{count}} входящего в группу проекта из списка",
           "removeContainedProjects_few": "Удалить {{count}} входящих в группу проекта из списка",
-          "removeContainedProjects_many": "Удалить {{count}} входящих в группу проектов из списка",
-          "deleteGroupDescription": "Удалить <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} ещё",
-          "moreProjects_other": "+{{count}} ещё",
-          "moreProjects_few": "+{{count}} ещё",
-          "moreProjects_many": "+{{count}} ещё"
+          "removeContainedProjects_many": "Удалить {{count}} входящих в группу проектов из списка"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Отмена",

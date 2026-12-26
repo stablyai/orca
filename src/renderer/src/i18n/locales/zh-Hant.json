@@ -9302,10 +9302,7 @@
           "0e0e6764af": "包含的專案",
           "55f75628c0": "不會刪除磁碟上的專案資料夾。",
           "removeContainedProjects_other": "移除內含的 {{count}} 個專案",
-          "deleteGroupDescription": "刪除 <name>{{name}}</name>。",
-          "moreProjects_other": "另有 {{count}} 個",
-          "removeContainedProjects_one": "移除內含的 {{count}} 個專案",
-          "moreProjects_one": "另有 {{count}} 個"
+          "removeContainedProjects_one": "移除內含的 {{count}} 個專案"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "取消",

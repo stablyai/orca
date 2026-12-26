@@ -8345,11 +8345,7 @@
           "55f75628c0": "Las carpetas de los proyectos en el disco no se eliminan.",
           "removeContainedProjects_one": "Quitar {{count}} proyecto del grupo",
           "removeContainedProjects_other": "Quitar {{count}} proyectos del grupo",
-          "removeContainedProjects_many": "Quitar {{count}} proyectos del grupo",
-          "deleteGroupDescription": "Eliminar <name>{{name}}</name>.",
-          "moreProjects_one": "+{{count}} más",
-          "moreProjects_other": "+{{count}} más",
-          "moreProjects_many": "+{{count}} más"
+          "removeContainedProjects_many": "Quitar {{count}} proyectos del grupo"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Cancelar",
