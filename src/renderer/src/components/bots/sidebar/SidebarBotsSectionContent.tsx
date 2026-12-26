@@ -118,7 +118,7 @@ export function SidebarBotsSectionContent({
     tabScoped,
     foldersEnabled
   )
-  const { entries, arranged, grouped, rows, facts, layout } = list
+  const { arranged, grouped, rows, facts, layout, visibleRows: shown, visibleBots: entries } = list
   const canReorder = !search.showingResults
   const canDragFolders =
     canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
@@ -152,16 +152,13 @@ export function SidebarBotsSectionContent({
     canReorder,
     list.manual,
     list.showOrder,
-    grouped
-      ? { layout, rows, order, visibleEntries: arranged, selectedEntries, clearSelection }
-      : undefined,
+    grouped ? { layout, rows: shown, order, visibleEntries: arranged, selectedEntries, clearSelection } : undefined,
     { selectedEntries, clearSelection },
     windowScoped || list.pinned ? allEntries : undefined,
     list.pinned?.listed
   )
   const draggingId = drag.state.draggingGroupId
-  const showNoFolder =
-    draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
+  const showNoFolder = draggingId && grouped && drag.draggedKeys.some((key) => grouped.byKey.has(key))
   const listShown = !collapsed && rows.length > 0
   // Previous/Next workspace reaches the bot rows on screen, and a held key previews them as in Projects.
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
@@ -179,7 +176,7 @@ export function SidebarBotsSectionContent({
     foldersEnabled,
     endForReveal,
     focusRequest?.entryId,
-    cancelRename
+    cancelRename, list.clearFilter
   )
   const toggleBots = (): void => {
     if (!collapsed) {
@@ -226,7 +223,7 @@ export function SidebarBotsSectionContent({
             standalone={standalone}
             reorderable={reorderable}
             collapsed={collapsed}
-            preview={summarizeBotPreview(facts)}
+            preview={{ ...summarizeBotPreview(facts), working: list.workingBots }}
             toggleBots={toggleBots}
             collapseAll={collapseAll && { ...collapseAll, toggle: toggleAll }}
             searchOpen={searchOpen}
@@ -241,9 +238,9 @@ export function SidebarBotsSectionContent({
             newMenuOpen={newMenuOpen}
             onNewMenuOpenChange={setNewMenuOpen}
             canCreateGroup={bots.length >= 2}
-            onNewBot={creation.openNew}
-            onImport={creation.openImport}
+            onNewBot={creation.openNew} onImport={creation.openImport}
             onNewGroup={() => setEditingGroup('new')}
+            foldAllFolders={{ expand: list.expandAllFolders, collapse: list.collapseAllFolders }}
           />
         ) : null}
         {!collapsed && offlineStripDown ? (
@@ -275,6 +272,7 @@ export function SidebarBotsSectionContent({
             >
               {/* Shares offered to this account sit first, where each agent will join the list. */}
               {collapsed || windowScoped ? null : <SharedBotRequestRows />}
+              {collapsed ? null : list.filterBar}
               {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
               {collapsed ? null : (
                 <>
@@ -291,15 +289,17 @@ export function SidebarBotsSectionContent({
                       getPendingEntry={
                         recoveryEnabled ? BotEntry.WithFallback.getPending : undefined
                       }
-                      entries={rows}
+                      entries={list.visibleRows}
                       draggingId={draggingId}
                       drag={drag.listDrag}
                       revealId={revealId}
                       previewId={keyboardPreview?.botEntryKey}
                       renderEntry={(entry, index, fallback, previewRef) => {
                         if (entry.kind === 'folder') {
-                          const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
-                            drag.onHandlePointerDown(event, entry.id)
+                          const onPointerDown = canDragFolders
+                            ? (event: React.PointerEvent<HTMLElement>) =>
+                                drag.onHandlePointerDown(event, entry.id)
+                            : undefined
                           return (
                             <BotFolderRow
                               row={entry}
@@ -307,8 +307,8 @@ export function SidebarBotsSectionContent({
                               onReview={review}
                               filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
                               showFilterHint={arranged.length > 0}
-                              dragging={draggingId === entry.id}
-                              onPointerDown={canDragFolders ? onPointerDown : undefined}
+                              dragging={draggingId === entry.id} onPointerDown={onPointerDown}
+                              {...list.folderProps(entry)}
                             />
                           )
                         }

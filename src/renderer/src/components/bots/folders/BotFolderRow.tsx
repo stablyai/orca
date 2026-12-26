@@ -25,8 +25,15 @@ import {
   ContextMenuSeparator
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
-import { useFolderAttention, type BotAskPanes, type FolderReview } from './bot-folder-attention'
+import {
+  useFolderAttention,
+  useFolderRunning,
+  type BotAskPermissions,
+  type FolderReview
+} from './bot-folder-attention'
+import { FolderBadges, FolderSize } from '../FolderBadges'
 import { saveFolders, toggleBotFolder } from './bot-folder-storage'
+import { rowMembers } from '../folder-filter-state'
 import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
@@ -108,25 +115,17 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   )
 }
 
-function FolderSize({ members }: { members: Entry[] }) {
-  const count = members.length
-  const t = useTranslate()
-  return (
-    <span className="truncate">
-      {members.some((entry) => entry.kind === 'group')
-        ? t('bots.folders.items', '{{count}} items', { count, defaultValue_one: '{{count}} item' })
-        : t('bots.folders.size', '{{count}} bots', { count, defaultValue_one: '{{count}} bot' })}
-    </span>
-  )
-}
+/** A row outside the section (tests, fixtures) has no filter state to toggle. */
+const noop = (): void => {}
 
+/** The Pinned header's folded state: how many decisions wait on the owner. */
 function PinnedNeedsYou({
   members,
   permissions,
   onReview
 }: {
   members: Entry[]
-  permissions: BotAskPanes
+  permissions: BotAskPermissions
   onReview: (review: FolderReview, pinned?: boolean) => void
 }) {
   const t = useTranslate()
@@ -179,26 +178,44 @@ export function BotFolderRow({
   onPointerDown,
   dragging,
   filtered,
-  showFilterHint = true
+  showFilterHint = true,
+  globalPressed = false,
+  folderPressed = false,
+  onToggleGlobal = noop,
+  onToggleFolder = noop,
+  onJumpDone = noop
 }: {
   row: FolderRow<Entry>
-  permissions: BotAskPanes
+  permissions: BotAskPermissions
   onReview: (review: FolderReview) => void
   onPointerDown?: PointerEventHandler<HTMLElement>
   dragging: boolean
   filtered: boolean
   showFilterHint?: boolean
+  /** G is on: every folder's dot badge shows pressed. */
+  globalPressed?: boolean
+  /** F(this folder) is on: this folder's spinner badge shows pressed. */
+  folderPressed?: boolean
+  /** Optional so render-only callers (tests, fixtures) need no filter state; absent means no-op. */
+  onToggleGlobal?: () => void
+  onToggleFolder?: () => void
+  onJumpDone?: () => void
 }) {
   const t = useTranslate()
   const menu = useContext(FolderMenuContext)
-  const { folder, members } = row
+  const { folder } = row
+  // A filtered row keeps its full members in `all`: size and badge counts never shrink.
+  const members = rowMembers(row)
   const own = menu?.pins?.own
   const separate = own ? members.filter(({ id }) => own.has(id)) : []
   const asking = separate.length ? members.filter(({ id }) => !own?.has(id)) : members
-  // Open or folded, so its controls keep their place as it folds.
-  const attention = useFolderAttention(asking, permissions)
+  // Open or folded, so its controls keep their place as it folds. Bots popped out elsewhere are
+  // left out of the drag-preview size below.
   const elsewhere = poppedOutBotEntryKeys(members, useWindowOwnershipIndex())
   const unread = folder.folded && members.some((e) => e.home.isUnread)
+  // One call feeds the second-line needs badge and the row-name emphasis (needsYou only).
+  const { count: needsYou, waiting } = useFolderAttention(asking, permissions)
+  const { sessions: runningSessions, runningBots, doneUnread } = useFolderRunning(members)
   return (
     <div data-bot-folder={folder.id} className={cn('rounded-lg', dragging && 'opacity-50')}>
       <ContextMenu>
@@ -251,17 +268,21 @@ export function BotFolderRow({
                     )}
                   >
                     <FolderSize members={members} />
+                    <FolderBadges
+                      needsYou={needsYou}
+                      waiting={waiting}
+                      runningBots={runningBots}
+                      runningSessions={runningSessions}
+                      doneUnread={doneUnread}
+                      globalPressed={globalPressed}
+                      folderPressed={folderPressed}
+                      onReview={onReview}
+                      onToggleGlobal={onToggleGlobal}
+                      onToggleFolder={onToggleFolder}
+                      onJumpDone={onJumpDone}
+                    />
                   </div>
                 </>
-              }
-              badge={
-                attention.count ? (
-                  <BotFolderNeedsYou
-                    name={folder.name}
-                    count={attention.count}
-                    onPress={() => onReview(attention.waiting())}
-                  />
-                ) : null
               }
               menu={
                 // Menu clicks bubble here through the portal; they must not fold the folder.
@@ -293,8 +314,10 @@ export function BotFolderRow({
                 className={cn(
                   // Pointer events fall to the row, so a drag can start on the name.
                   'pointer-events-none min-w-0 truncate rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  // A read bot's grey, and an unread one's weight.
-                  unread ? 'font-semibold text-foreground' : 'font-normal text-foreground/80'
+                  // A read bot's grey, and an unread or needs-you folder's weight.
+                  unread || needsYou > 0
+                    ? 'font-semibold text-foreground'
+                    : 'font-normal text-foreground/80'
                 )}
                 aria-expanded={!folder.folded}
                 onKeyDown={(event) => movePinByKey(event, menu?.pins ?? null, row.id)}
@@ -330,7 +353,9 @@ export function BotFolderRow({
           ))}
         </div>
       )}
-      {!folder.folded && !members.length && (!filtered || showFilterHint) && (
+      {/* A G-kept needs-you row (S-DOT-7) has no member rows to show: it is not a filtered empty
+          folder, so no "no bots match" line either, even when it is not folded. */}
+      {!folder.folded && !members.length && !('all' in row) && (!filtered || showFilterHint) && (
         <div className="pl-3">
           {filtered ? (
             <p className="px-2.5 py-1 text-xs text-muted-foreground">
