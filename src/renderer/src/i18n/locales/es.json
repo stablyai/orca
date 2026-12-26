@@ -7898,7 +7898,8 @@
         },
         "SkillSharedLinksView": {
           "loading": "Cargando enlaces compartidos…",
-          "noMatches": "Ningún enlace coincide con esta búsqueda."
+          "noMatches": "Ningún enlace coincide con esta búsqueda.",
+          "refreshFailed": "No se pudieron actualizar los enlaces"
         },
         "managedInstall": {
           "versionLabel": "Versión",
@@ -14759,7 +14760,7 @@
           "keywordMarkdown": "Markdown",
           "keywordUpload": "subir",
           "09f41ce46c": "Botón Mostrar artefactos",
-          "7b2b114099": "Artefactos abiertos"
+          "7b2b114099": "Abrir artefactos"
         },
         "orcaAccount": {
           "keywordLogin": "acceso",
@@ -14813,7 +14814,7 @@
           "keywordSchedule": "cronograma",
           "keywordRuns": "corre",
           "d92f253d2d": "Mostrar botón de Automatizaciones",
-          "9cb6e73d53": "Automatizaciones abiertas"
+          "9cb6e73d53": "Abrir automatizaciones"
         },
         "shareSkills": {
           "description": "Comparte tus skills con un enlace no listado. Cualquiera que lo tenga puede instalarlos.",
@@ -14859,7 +14860,7 @@
           "keywordRevoke": "revocar",
           "ca754fefa1": "Compartir skills",
           "57e360b791": "Gestionar en Habilidades",
-          "c07ba8ab0b": "Habilidades abiertas"
+          "c07ba8ab0b": "Abrir habilidades"
         },
         "bitbucket": {
           "credentials": {
@@ -23206,6 +23207,10 @@
         "imageCount_many": "{{count}} imágenes",
         "queued": "En cola",
         "clearAll": "Borrar todo",
+        "autoResumes": "se reanudará automáticamente",
+        "waitsForLimit": "espera a que se restablezca el límite",
+        "pausedStopped": "detenido",
+        "pausedFailed": "con error",
         "editReturned": "Tu edición está en el cuadro de chat.",
         "commandsUnsupported": "Los comandos no se pueden guardar en un mensaje en cola.",
         "moveChanged": "La cola cambió antes de este movimiento. Intenta arrastrar el mensaje de nuevo.",
@@ -23923,6 +23928,8 @@
         "tooltip": "Crear una rama desde esta respuesta. El nuevo chat incluye esta respuesta completa, hasta el final de su turno.",
         "unconfirmed": "{{agent}} no pudo confirmar la creación de la rama",
         "unconfirmedDetail": "Es posible que se haya abierto. Revisa el historial de sesiones antes de volver a intentarlo.",
+        "sourceRuns": "Los trabajadores siguen informando al chat original",
+        "sourceRunsDetail": "Las preguntas y los informes de los trabajadores de {{runs}} se quedan allí. Para coordinar desde la rama, pídele que ejecute {{command}}. La rama libera entonces cualquier otra ejecución que coordine.",
         "failed": "{{agent}} no pudo crear una rama de este chat",
         "hostUnsupported": "Este host ejecuta una versión anterior de Orca. Actualiza Orca en el host y vuelve a intentarlo.",
         "failedDetail": "Tu chat no ha cambiado. Inténtalo de nuevo.",
@@ -24025,7 +24032,9 @@
       "cardKindHidden": {
         "description": "Puedes cambiar esto en cualquier momento en",
         "settingsLink": "Ajustes > Interfaz de chat > Actividad de turnos",
-        "failed": "No se pudo guardar. Puedes desactivarlo en Ajustes > Interfaz de chat > Actividad de turnos."
+        "failed": "No se pudo guardar. Puedes desactivarlo en Ajustes > Interfaz de chat > Actividad de turnos.",
+        "behaviorSettingsLink": "Ajustes > Interfaz de chat > Comportamiento",
+        "behaviorFailed": "No se pudo guardar. Puedes desactivarlo en Ajustes > Interfaz de chat > Comportamiento."
       },
       "ciResultLine": {
         "failingLead": "CI fallando en",
@@ -24274,9 +24283,11 @@
       },
       "signInNotice": {
         "signedIn": "Sesión iniciada. Vuelve a enviarlo.",
+        "signedInNextAccount": "Sesión iniciada. Tu próximo mensaje usará la cuenta «{{nextAccount}}».",
         "notSent": "No se envió: {{agent}} no ha iniciado sesión.",
         "notSignedIn": "{{agent}} no ha iniciado sesión.",
         "notSignedInOnAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}».",
+        "notSignedInNextAccount": "{{agent}} no ha iniciado sesión en la cuenta «{{account}}». Tu próximo mensaje usará la cuenta «{{nextAccount}}».",
         "notSignedInOnHost": "{{agent}} no ha iniciado sesión en {{host}}.",
         "switchedAccountNotSignedIn": "Orca cambió este chat a la cuenta «{{account}}», en la que no se ha iniciado sesión.",
         "opensAntigravitySettings": "Abre Ajustes → Cuentas → Antigravity",
@@ -25024,6 +25035,7 @@
           "line_other": "Se descartarán las ediciones sin guardar de {{count}} archivos: {{files}}",
           "line_many": "Se descartarán las ediciones sin guardar de {{count}} archivos: {{files}}"
         },
+        "archiveHookOnlyInCheckout": "El script de archivado no se ejecutará: está en el orca.yaml del checkout, pero la raíz del proyecto no tiene orca.yaml. Para ejecutarlo, guarda primero el mismo comando en Configuración del proyecto › Hooks.",
         "localOnlyFiles": {
           "countPlus": "{{count}}+ archivos solo locales",
           "count_one": "{{count}} archivo solo local",
@@ -28477,6 +28489,10 @@
       "madeWithCli": "Creado con la CLI de Orca",
       "stopPort": "Detener",
       "stopNamedPort": "Detener {{name}}"
+    },
+    "workspaceDelete": {
+      "startFailed": "No se pudo iniciar la eliminación",
+      "startFailedDetail": "No se eliminó nada. Inténtalo de nuevo."
     }
   },
   "rendererRecovery": {
@@ -28688,7 +28704,11 @@
       "dismiss": "Descartar"
     },
     "paneMove": {
-      "failed": "No se pudo mover el panel a una pestaña nueva."
+      "failed": "No se pudo mover el panel a una pestaña nueva.",
+      "pending": "Moviendo el panel… La entrada está en pausa.",
+      "toTabFailed": "No se pudo mover el panel a esta pestaña.",
+      "unconfirmed": "Orca no pudo confirmar que el panel se haya movido. Revisa tus pestañas antes de volver a intentarlo.",
+      "draftsUnavailable": "Este panel solo se puede mover cuando Orca haya cargado los borradores de chat guardados."
     },
     "paneTopBanner": {
       "openNewTerminal": "Abrir terminal nuevo",
@@ -29532,6 +29552,8 @@
       "failedHowToRun": "La eliminación continuó igualmente. Ejecuta el script de archivado manualmente desde el repositorio o revisa Configuración del proyecto › Hooks.",
       "failedToStart": "El script de archivado no se ejecutó: falló al iniciarse o al finalizar antes de la eliminación.",
       "manualHowToRun": "Ejecuta el script de archivado manualmente desde el repositorio o revisa Configuración del proyecto › Hooks.",
+      "checkoutOnly": "El script de archivado no se ejecutó: solo lo tenía el orca.yaml del checkout eliminado.",
+      "checkoutOnlyHowToRun": "Guarda el mismo comando en Configuración del proyecto › Hooks para que se ejecute antes de la próxima eliminación.",
       "checkoutMissing": "El script de archivado no se ejecutó: ya faltaba el checkout del worktree.",
       "checkoutMissingHowToRun": "Ejecuta el script de archivado manualmente desde el repositorio si aún se necesita limpieza.",
       "hostUnsupported": "El script de archivado no se ejecutó: el host del espacio de trabajo necesita una actualización para ejecutar scripts de archivado.",
@@ -30887,6 +30909,7 @@
       "hostRow": "Mover proyectos de esta distro…",
       "projectMenu": "Mover al host {{distro}}…",
       "hostRowOfferMove": "Mover proyectos…",
+      "seeWhyNot": "Ver por qué no se puede mover…",
       "hostRowOffer_one": "{{count}} proyecto abre archivos de esta distro desde Windows.",
       "hostRowOffer_many": "{{count}} proyectos abren archivos de esta distro desde Windows.",
       "hostRowOffer_other": "{{count}} proyectos abren archivos de esta distro desde Windows."
@@ -31069,7 +31092,12 @@
       "gitUnreadable": "Orca no pudo leer a tiempo sus detalles de Git para comprobarlos, así que se queda en este equipo. Vuelve a comprobarlo en un momento.",
       "mappedDriveUnverifiable": "Orca no ha podido comprobar a dónde apunta la letra de unidad del proyecto. Abre la unidad en File Explorer para que Windows vuelva a conectarla y luego selecciona «Verificar de nuevo».",
       "hostPathConflict": "Su carpeta ya corresponde a otro proyecto en el host WSL, por lo que permanece en este equipo. Elimina uno de ellos y luego elige Verificar de nuevo.",
-      "movePathDuplicate": "Otro proyecto de este traslado usa la misma carpeta, por lo que permanece en este equipo. Elimina uno de ellos y luego elige Verificar de nuevo."
+      "movePathDuplicate": "Otro proyecto de este traslado usa la misma carpeta, por lo que permanece en este equipo. Elimina uno de ellos y luego elige Verificar de nuevo.",
+      "savedStateBlocked": "Orca aún no puede mover parte de sus datos guardados, así que se queda en este equipo.",
+      "sharedAutomationBlocked": "Comparte una automatización con otro proyecto y Orca aún no puede mover parte de sus datos guardados, así que ambos se quedan en este equipo.",
+      "savedStateClash": "Sus datos guardados entran en conflicto con otro proyecto de este traslado, así que se queda en este equipo.",
+      "outsideWorkspaceTabsMore": "Tiene pestañas abiertas en carpetas a las que esta distro no puede acceder ({{paths}} y {{more}} más). Monta sus unidades en WSL o cierra los terminales, archivos y pestañas del navegador de esos espacios de trabajo, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos.",
+      "outsideWorkspaceTabs": "Tiene pestañas abiertas en una carpeta a la que esta distro no puede acceder ({{paths}}). Monta su unidad en WSL o cierra allí los terminales, archivos y pestañas del navegador, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos."
     },
     "reloadToast": {
       "title": "Recarga para terminar el traslado"
@@ -31124,6 +31152,12 @@
       "autoMovedNoticeOk": "Aceptar",
       "autoStoppedNotice": "Orca dejó de mover tus proyectos de {{distro}} por su cuenta.",
       "autoStoppedNoticeDetail": "Revisa el host {{distro}} en Configuración y luego selecciona Verificar de nuevo.",
+      "pausedStep": {
+        "exportIncomplete": "Para ver qué los retiene aquí, elige Mover proyectos de esta distro en el menú del host {{distro}} en Ajustes.",
+        "manifestTooLarge": "Cierra las pestañas que no necesites o mueve menos proyectos cada vez: elige Mover proyectos de esta distro en el menú del host {{distro}} en Ajustes."
+      },
+      "earlierMoveWaitsForText": "Un traslado anterior al host {{distro}} espera por cambios sin guardar. Guarda o deshaz tus cambios sin guardar. Si un archivo no está abierto, vuelve a abrir la vista de cambios donde lo editaste, como Todos los cambios.",
+      "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar algunos cambios sin guardar. Guarda o deshaz tus cambios sin guardar. Si un archivo no está abierto, vuelve a abrir la vista de cambios donde lo editaste, como Todos los cambios.",
       "autoLeftBehindNotice": "Algunos proyectos de {{distro}} permanecen en este equipo.",
       "autoMovedNoticeSkipped_one": "{{count}} proyecto permaneció en este equipo porque su carpeta ya es un proyecto en el host de WSL. Elimina la copia que no necesites. Para conservar la copia de este equipo, elimina primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Configuración.",
       "autoMovedNoticeSkipped_many": "{{count}} proyectos permanecieron en este equipo porque su carpeta ya es un proyecto en el host de WSL. Elimina la copia que no necesites. Para conservar la copia de este equipo, elimina primero el proyecto en el host {{distro}} y luego usa Mover proyectos en ese host en Configuración.",
@@ -31224,8 +31258,16 @@
       "removeFailed": "No se pudo quitar {{name}} de Orca",
       "removeLeavesHistory": "No cambia nada en el host {{distro}}. Las pestañas y el historial de terminal de esta copia se quitan de Orca, y sus chats ya no aparecen bajo un proyecto. Sus automatizaciones siguen en la lista, pero dejan de ejecutarse. Nada de esto pasa al host.",
       "nowInHostProject": "En el host {{distro}}, su carpeta se abre en el proyecto de {{path}}.",
+      "outsideFoldersStay": "Sus carpetas fuera de {{distro}} tampoco se trasladan. Orca las deja intactas en el disco.",
       "openTerminals_many": "Se cerrarán {{count}} terminales abiertas de este proyecto.",
       "openChats_many": "Se cerrarán {{count}} chats abiertos de este proyecto."
+    },
+    "outside": {
+      "worktreeLocation": "{{folder}} (su ajuste «Ubicación del worktree»)",
+      "more": "y {{count}} más",
+      "changeSettingToo": "Cambiar «Ubicación del worktree» no basta por sí solo: sus otras carpetas de arriba también están fuera de {{distro}}.",
+      "changeSetting": "En la configuración del proyecto, cambia «Ubicación del worktree» a una carpeta dentro de {{distro}} o déjala vacía. Luego vuelve a verificar.",
+      "openSettings": "Abrir la configuración del proyecto"
     }
   },
   "automations": {
@@ -37148,6 +37190,8 @@
       "runsOnTargetHost": "La clonación se ejecuta sin interacción (BatchMode=yes) en la máquina donde se guardará el repositorio, usando las claves SSH y el agente de esa máquina en lugar de los de este equipo.",
       "sshPassphrase": "Una clave protegida con una frase de contraseña no puede solicitarla allí, así que cárgala en un agente de esa máquina (ssh-add) y vuelve a intentarlo.",
       "untrustedHostKey": "Esa máquina aún no confía en esta clave de host: conéctate una vez desde una shell de esa máquina para registrarla en su archivo known_hosts.",
+      "destinationNotEmpty": "El destino ya existe y no está vacío. Clona con otro nombre de carpeta, elimina la carpeta existente o agrega el repositorio existente en su lugar.",
+      "destinationNotEmptyAtPath": "El destino ya existe y no está vacío: {{path}}. Clona con otro nombre de carpeta, elimina la carpeta existente o agrega el repositorio existente en su lugar.",
       "httpsSignIn": "Esta clonación no puede pedirte que inicies sesión, por lo que Git necesita una credencial guardada para este host en la máquina que realiza la clonación (para GitHub, inicia sesión con gh auth login y luego ejecuta gh auth setup-git). Si hay varias cuentas guardadas, indica cuál usar en la URL: https://<username>@<host>/<owner>/<repo>.git"
     }
   }
