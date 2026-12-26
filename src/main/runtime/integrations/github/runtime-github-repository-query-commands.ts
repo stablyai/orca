@@ -1,5 +1,6 @@
 import { readCachedRemoteVerbose } from '../../../git/remotes/remote-verbose-cache'
 import {
+  isLocalFilesystemRemote,
   normalizeGitRemoteUrl,
   parseGitRemoteVerboseOutput
 } from '#shared/git/remotes/git-remote-identity'
@@ -201,14 +202,21 @@ export class RuntimeGitHubRepositoryQueryCommands {
     if (!source && confirmNoGitHubRemote && !getRepoRoutingConnectionId(repo)) {
       const output = await readCachedRemoteVerbose(repo.path, options)
       const remotes = parseGitRemoteVerboseOutput(output)
-      const otherForges =
+      const excluded =
         remotes.length > 0 &&
         remotes.every(({ url }) => {
+          if (isLocalFilesystemRemote(url) || !url.includes(':') || /^file:\/\//i.test(url)) {
+            return true
+          }
+          // An SSH alias can point at an entirely different host.
+          if (!/^https?:\/\//i.test(url)) {
+            return false
+          }
           const host = normalizeGitRemoteUrl(url)?.split('/')[0]
           const forge = host && getPublicForgeProviderForHost(host)
           return forge && forge !== 'github'
         })
-      if (!output.trim() || otherForges) {
+      if (!output.trim() || excluded) {
         return 'no-github-remote'
       }
     }
