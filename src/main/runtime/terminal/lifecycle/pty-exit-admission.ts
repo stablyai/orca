@@ -5,6 +5,7 @@ import {
   resolveUnreportedExitCause,
   type TerminalExitCause
 } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { exitedOnSetupSuccess } from '#shared/agent-launch/startup/setup-runner-command'
 import { forgetAgyTerminalAuthority } from '../../../antigravity/credentials/agy-terminal-authority'
 import { isSshOwnedPtyId } from '../../session-lifecycle/projection/runtime-owned-pty-id'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -44,6 +45,8 @@ export type PtyExit = Omit<PtyExitReport, 'cause'> & {
   isUnconfirmedSshExit: boolean
   /** No close, kill, lost host or repeated report explains it. */
   endedOnItsOwn: boolean
+  /** The setup auto-close clause ended the shell, so the pane asked to close. */
+  setupSucceeded: boolean
   lastOutput: string | undefined
   paneKeys: Set<string>
   closedPane: ClosedPaneOfExit | null
@@ -113,6 +116,7 @@ export function admitPtyExit(
       hostExitConfirmed !== true,
     endedOnItsOwn:
       processDeathCertified && !stopRequested && report.hostLost !== true && !alreadyReported,
+    setupSucceeded: exitedOnSetupSuccess(records.spawnCommandOf(ptyId), exitCode),
     lastOutput,
     paneKeys,
     closedPane

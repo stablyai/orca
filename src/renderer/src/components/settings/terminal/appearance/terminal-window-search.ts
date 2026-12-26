@@ -88,3 +88,26 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
     ])
   }
 ])
+
+export const getTerminalSetupScriptSearchEntries = createLocalizedCatalog(() => [
+  {
+    title: translate(
+      'components.settings.TerminalSetupScript.closeOnSuccess',
+      'Close Setup tab when it succeeds'
+    ),
+    description: translate(
+      'components.settings.TerminalSetupScript.closeOnSuccessDescription',
+      'Close the Setup tab once the script exits successfully. A failed setup stays open so you can read the error.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.TerminalSetupScript.keywords.setup', 'setup'],
+      ['components.settings.TerminalSetupScript.keywords.script', 'script'],
+      ['components.settings.TerminalSetupScript.keywords.workspace', 'workspace'],
+      ['components.settings.TerminalSetupScript.keywords.close', 'close'],
+      ['components.settings.TerminalSetupScript.keywords.auto', 'auto'],
+      ['components.settings.TerminalSetupScript.keywords.success', 'success'],
+      ['components.settings.TerminalSetupScript.keywords.exit', 'exit'],
+      ['components.settings.TerminalSetupScript.keywords.tab', 'tab']
+    ])
+  }
+])

@@ -22,18 +22,23 @@ export type ExitedSplitPaneFacts = {
   orchestrationInputSeen: boolean
   /** Orca was asked to stop the process, so its exit code is no failure. */
   stopRequested: boolean
+  /** The setup auto-close clause ended the shell. */
+  setupSucceeded: boolean
   outputSeen: boolean
   /** A client's view of the pane was showing when it ended. */
   shown: boolean
 }
 
-/** Keep unverified exits and untouched fresh startup failures/newborns; close interactive exits and dead reattaches. */
+/** Keep unverified exits and untouched fresh startup failures/newborns; close interactive exits, dead reattaches and a setup that closed itself on success. */
 export function exitedSplitPaneOutcome(
   facts: ExitedSplitPaneFacts,
   lastPane = false
 ): 'close' | 'keep' {
   if (!isProvenProcessExit(facts.exitCode)) {
     return 'keep'
+  }
+  if (facts.setupSucceeded) {
+    return 'close'
   }
   return shouldKeepProvenExitedPane({
     exitCode: facts.exitCode,
@@ -56,7 +61,12 @@ export function exitedSplitPaneFacts(
     | undefined,
   ptyId: string,
   exitCode: number,
-  options: { viewShown?: boolean; stopRequested: boolean; cause?: TerminalExitCause }
+  options: {
+    viewShown?: boolean
+    stopRequested: boolean
+    setupSucceeded: boolean
+    cause?: TerminalExitCause
+  }
 ): ExitedSplitPaneFacts {
   const run = runs.read(ptyId, pty?.incarnationId)
   const clientInputSeen =
@@ -73,6 +83,7 @@ export function exitedSplitPaneFacts(
     stopRequested:
       options.stopRequested ||
       (options.cause !== undefined && isDeliberateTerminalExit(options.cause)),
+    setupSucceeded: options.setupSucceeded,
     outputSeen: pty?.lastOutputAt != null,
     shown: options.viewShown === true
   }
