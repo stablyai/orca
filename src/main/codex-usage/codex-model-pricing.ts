@@ -1,7 +1,9 @@
-type CodexTokenRates = { input: number; cachedInput: number; output: number }
+export type CodexTokenRates = { input: number; cachedInput: number; output: number }
 export type CodexModelPricing = CodexTokenRates & {
   /** Long-context rates apply to the entire request, including cached input and output. */
   longContext?: CodexTokenRates
+  /** Fast price relative to standard for models before GPT-5.6; later ones are always 2. */
+  fast?: number
 }
 
 export const LONG_CONTEXT_THRESHOLD_TOKENS = 272_000
@@ -30,6 +32,7 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     input: 2.5,
     cachedInput: 0.25,
     output: 15,
+    fast: 2,
     longContext: { input: 5, cachedInput: 0.5, output: 22.5 }
   },
   'gpt-5.5-pro': {
@@ -42,14 +45,14 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     input: 5,
     cachedInput: 0.5,
     output: 30,
+    fast: 2.5,
     longContext: { input: 10, cachedInput: 1, output: 45 }
   },
-  // Promotional Sol rates are listed through at least 2026-11-21.
   'gpt-5.6-sol': {
-    input: 4,
-    cachedInput: 0.4,
-    output: 20,
-    longContext: { input: 8, cachedInput: 0.8, output: 30 }
+    input: 5,
+    cachedInput: 0.5,
+    output: 30,
+    longContext: { input: 10, cachedInput: 1, output: 45 }
   },
   'gpt-5.6-terra': {
     input: 2,
@@ -111,6 +114,41 @@ export const MODEL_PRICING: Record<string, CodexModelPricing> = {
     output: 0.5,
     longContext: { input: 0.2, cachedInput: 0.02, output: 0.75 }
   }
+}
+
+/**
+ * https://developers.openai.com/api/docs/pricing: from GPT-5.6 on, cache writes cost 1.25x input
+ * and Fast 2x every rate. Older models have no published long-context Fast price.
+ */
+export function getCodexPriceFactors(pricingModel: string): {
+  cacheWrite: number
+  fast: number
+  longContextFast: number
+} {
+  return /^gpt-5(\.[1-5])?(-|$)/.test(pricingModel)
+    ? { cacheWrite: 1, fast: MODEL_PRICING[pricingModel].fast ?? 1, longContextFast: 1 }
+    : { cacheWrite: 1.25, fast: 2, longContextFast: 2 }
+}
+
+export const CODEX_FAST_LABEL = ' (fast)'
+
+/** The model as users see it; the Fast label only steers pricing. */
+export function withoutFastLabel(model: string): string {
+  return model.endsWith(CODEX_FAST_LABEL) ? model.slice(0, -CODEX_FAST_LABEL.length) : model
+}
+
+/** Fast turns (tier "priority") get their own label because they cost more than standard ones. */
+export function labelCodexModelForTier(
+  model: string | null,
+  serviceTier: string | null | undefined
+): string | null {
+  if (serviceTier !== 'priority' && serviceTier !== 'fast') {
+    return model
+  }
+  const pricingModel = normalizeModelForPricing(model)
+  return pricingModel && getCodexPriceFactors(pricingModel).fast > 1
+    ? `${model}${CODEX_FAST_LABEL}`
+    : model
 }
 
 const REASONING_TIER_SUFFIXES = ['minimal', 'low', 'medium', 'high', 'xhigh', 'auto', 'none']

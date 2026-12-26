@@ -1,26 +1,5 @@
 import type { HookCheckResult } from '../../../../../shared/rpc-contract/repo-rpc-results'
-import type { ComposerModel } from '../composer-model'
-
-export type ComposerProviderRuntimeSyncInput = Pick<
-  ComposerModel,
-  | 'promptCaretFrameRef'
-  | 'repoId'
-  | 'selectedRepo'
-  | 'selectedRepoExecutionHostId'
-  | 'selectedRepoHookContextKey'
-  | 'selectedRepoIsGit'
-  | 'selectedRepoPath'
-  | 'selectedRepoTarget'
-  | 'setCheckedHooksContextKey'
-  | 'setSelectedRepoSlug'
-  | 'setSetupAgentStartupPolicy'
-  | 'setYamlHooks'
-  | 'setupAgentStartupPolicyDraftRef'
-  | 'setupAgentStartupPolicyRef'
-  | 'setupAgentStartupPolicySaveRef'
-  | 'updateRepo'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useEffect, useCallback, useRef } from 'react'
 import type {
   SetupAgentStartupPolicy,
@@ -37,25 +16,31 @@ import {
   buildSetupAgentStartupHookSettings
 } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 
-export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyncInput) {
+export function useComposerProviderRuntimeSync(
+  groups: Pick<
+    ComposerGroups,
+    'composerTargetStore' | 'runtimeTargetSelection' | 'asyncComposerState'
+  >
+) {
+  const { updateRepo } = groups.composerTargetStore
   const {
-    promptCaretFrameRef,
     repoId,
     selectedRepo,
     selectedRepoExecutionHostId,
     selectedRepoHookContextKey,
     selectedRepoIsGit,
+    selectedRepoTarget
+  } = groups.runtimeTargetSelection
+  const {
     selectedRepoPath,
-    selectedRepoTarget,
     setCheckedHooksContextKey,
     setSelectedRepoSlug,
     setSetupAgentStartupPolicy,
     setYamlHooks,
     setupAgentStartupPolicyDraftRef,
     setupAgentStartupPolicyRef,
-    setupAgentStartupPolicySaveRef,
-    updateRepo
-  } = input
+    setupAgentStartupPolicySaveRef
+  } = groups.asyncComposerState
 
   // Depend on persisted hook-policy value; refetched repo identities must not replay stale toggles.
   const persistedSetupAgentStartupPolicy = getRepoSetupAgentStartupPolicy(selectedRepo)
@@ -164,24 +149,6 @@ export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyn
     ]
   )
 
-  const cancelPromptCaretFrame = useCallback((): void => {
-    if (promptCaretFrameRef.current === null) {
-      return
-    }
-    cancelAnimationFrame(promptCaretFrameRef.current)
-    promptCaretFrameRef.current = null
-  }, [promptCaretFrameRef])
-
-  const handleComposerNodeChange = useCallback(
-    (node: HTMLDivElement | null): void => {
-      // Why: cancel the queued caret restoration once the composer root (its target's ancestor) leaves the DOM.
-      if (!node) {
-        cancelPromptCaretFrame()
-      }
-    },
-    [cancelPromptCaretFrame]
-  )
-
   const hookCheckRef = useRef<{
     key: string
     promise: Promise<HookCheckResult>
@@ -270,12 +237,8 @@ export function useComposerProviderRuntimeSync(input: ComposerProviderRuntimeSyn
   ])
 
   return {
-    persistedSetupAgentStartupPolicy,
     persistSetupAgentStartupPolicy,
     handleSetupAgentStartupPolicyChange,
-    cancelPromptCaretFrame,
-    handleComposerNodeChange,
-    hookCheckRef,
     loadHookCheckForRepo,
     commitHookCheckIfCurrent
   }

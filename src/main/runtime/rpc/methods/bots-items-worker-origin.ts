@@ -2,9 +2,9 @@
 // computer (never a worker or background run), on an open item; the worker is the caller's own. The Dispatch then keeps
 // `bot-item:<uid>`, and the items host links it from orchestration's own record.
 import { isOpenBotItemStatus } from '../../../../shared/bots/items/bot-items'
-import { BotItemError } from '../../../bots/bot-item-error'
-import { assertBotItemLinkRoom } from '../../../bots/bot-items-input'
-import { lineageAncestors } from '../../../bots/bot-item-dispatch-facts'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import { assertBotItemLinkRoom } from '../../../bots/items/bot-items-input'
+import { lineageAncestors } from '../../../bots/items/bot-item-dispatch-facts'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../core'
 import { itemsWriter } from './bots-items-caller'

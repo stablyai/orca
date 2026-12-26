@@ -78,7 +78,7 @@ export function withWorktreeTabEntry<K extends PresentationWorktreeRecordKey>(
   batch?: WebSessionTabsBatchContext
 ): Record<string, PresentationValue<K>> {
   const records: Partial<PresentationRecords> = state
-  const source = records[key] ?? {}
+  const source: Record<string, PresentationValue<K>> = records[key] ?? {}
   if (equal(source[worktreeId], value)) {
     return source
   }

@@ -221,6 +221,8 @@ export function buildAgentStatusLiveEntry(
         : state.sleepingAgentSessionsByPaneKey[paneKey]?.connectionId !== undefined
           ? { connectionId: state.sleepingAgentSessionsByPaneKey[paneKey].connectionId }
           : {}),
+    // This client's own bytes for a mirrored pane still describe its server's agent.
+    ...(existing?.mirroredFromHostId ? { mirroredFromHostId: existing.mirroredFromHostId } : {}),
     tabId: statusTabId,
     terminalTitle: effectiveTitle,
     stateHistory: history,
