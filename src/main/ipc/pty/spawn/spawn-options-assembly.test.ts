@@ -7,6 +7,12 @@ import { resumeAccountErrors } from '#shared/terminal/pty/lifecycle/pane-attach-
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type {
+  Batch,
+  Pick
+} from '../../../runtime/agent-session/installation/manual-switch-selection'
+import { discoverWaitingPanes } from '../../../runtime/agent-session/installation/manual-switch-waiting-panes'
+import { PaneStartStatuses } from '../../../runtime/terminal/surface/pane-start-statuses'
 import { prepareSavedPtyResume } from './spawn-resume'
 import { createDaemonPtyEnvironment } from '../../../daemon/pty-subprocess/spawn-environment'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
@@ -397,6 +403,9 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
     const paneKey = `tab:${id}`
     const press = { worktreeId: 'w', paneKey, conversationId: id, sessionId: id }
     const started = vi.fn(async () => null)
+    const running = new PaneStartStatuses(() => {})
+    const refused = new PaneStartStatuses(() => {})
+    refused.set(paneKey, { status: 'failed', reason: resumeAccountErrors.removed })
     const paneWith = (mainAgent?: object) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pane's row, saved record and start status are all these calls read.
       ({
@@ -404,16 +413,14 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
           { agentType: 'claude', providerSession, paneKey, stateStartedAt: 2, mainAgent }
         ],
         getAgentRowsForProviderSession: () => [],
-        requireStore: () => ({ getSettings: () => accounts.settings }),
+        requireStore: () => ({
+          getSettings: () => accounts.settings,
+          getWorkspaceSession: () => ({
+            sleepingAgentSessionsByPaneKey: { [paneKey]: { worktreeId: 'w', providerSession } }
+          })
+        }),
         parts: {
-          records: {
-            paneStarts: {
-              startStatuses: {
-                peek: () =>
-                  mainAgent ? null : { status: 'failed', reason: resumeAccountErrors.removed }
-              }
-            }
-          },
+          records: { paneStarts: { startStatuses: mainAgent ? running : refused } },
           restoredPanes: { ensureRestoredPaneStarted: started }
         }
       }) as unknown as OrcaRuntimeService
@@ -429,6 +436,22 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       continueKeptPane(paneWith(), { ...press, accountId: 'a' }, false)
     ).rejects.toThrow()
     expect(started).not.toHaveBeenCalled()
+    // Move all counts it and starts it the ordinary way, though accepting ended Keep.
+    const waiting: Batch = { rows: new Map() }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: discovery reads only these fields of the pick.
+    discoverWaitingPanes({ runtime: paneWith(), provider: 'claude', route: 'b' } as Pick, waiting)
+    const inspect = waiting.rows.get(`waiting:${paneKey}`)!
+    expect(await inspect()).toMatchObject({ key: id, live: false })
+    pick('person')
+    started.mockImplementationOnce(async () => {
+      refused.clear(paneKey)
+      return null
+    })
+    expect(await (await inspect(true))!.run!()).toBeUndefined()
+    expect(started).toHaveBeenCalledOnce()
+    started.mockClear()
+    refused.set(paneKey, { status: 'failed', reason: resumeAccountErrors.removed })
+    pick('person', true)
     const pinned = async () => {
       const { spawnOptions, applyTeamRules } = await resume(
         undefined,
