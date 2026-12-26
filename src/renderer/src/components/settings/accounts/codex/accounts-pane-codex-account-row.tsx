@@ -74,6 +74,7 @@ export function renderCodexAccountRow(
     lastAuthenticatedAt: account.lastAuthenticatedAt
   })
   const signedOutLabel = signedOut ? t('accounts.codex.usageSignInLabel', 'Signed out') : undefined
+  const needsSignInLabel = t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
   const plan = getObservedCodexAccountPlan(codexAccountUsage, account, accountRuntimeView)
   const isEditing = renameTarget?.provider === 'codex' && renameTarget.id === account.id
   const isRenaming = model.renamingAccountKeys.has(`codex:${account.id}`)
@@ -161,7 +162,10 @@ export function renderCodexAccountRow(
           ) : null}
         </>
       }
-      stateLabel={signedOutLabel}
+      // The re-auth tag already says this account needs signing in.
+      stateLabel={
+        signedOutLabel ?? (needsSignIn && !needsReauthentication ? needsSignInLabel : undefined)
+      }
       active={isActive}
       paused={isPaused}
       editing={isEditing}
@@ -174,11 +178,7 @@ export function renderCodexAccountRow(
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
-          {needsSignIn ? (
-            <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
-          ) : (
-            <AccountUsageDetails limits={reading} />
-          )}
+          {needsSignIn ? <div>{needsSignInLabel}</div> : <AccountUsageDetails limits={reading} />}
         </>
       }
       usage={

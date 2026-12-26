@@ -97,6 +97,7 @@ export function renderClaudeAccountRow(
     )
 
   const needsSignIn = account.needsSignIn === true
+  const needsSignInLabel = t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
   const selectAccount = needsSignIn
     ? undefined
     : () => {
@@ -137,6 +138,7 @@ export function renderClaudeAccountRow(
       orderHandle={orderHandle}
       stackActions={needsSignIn}
       label={copy.identity}
+      stateLabel={needsSignIn ? needsSignInLabel : undefined}
       selecting={claudeAction === `select:${account.id}`}
       tags={
         accountRuntimeView.runtime === 'wsl' ? (
@@ -160,7 +162,7 @@ export function renderClaudeAccountRow(
               )}
             </div>
           ) : needsSignIn ? (
-            <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
+            <div>{needsSignInLabel}</div>
           ) : (
             <AccountUsageDetails limits={reading} />
           )}
