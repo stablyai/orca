@@ -120,3 +120,17 @@ async function driveCase() {
   log('chat tab ' + await q.click(q.rect(`[...document.querySelectorAll('[data-tab-id]')].find(e=>e.getClientRects().length&&/turn-1/.test(e.innerText))`))); await sleep(6000); const c = await js(`return {history:document.body.innerText.includes('turn-1 edit-2'),composer:composer()?.innerText??null}`); await q.shot('drive-chat'); verdict(`${t}: the chat is there with its history and its typed text`, c.history && !!c.composer?.includes(UNSENT), c); const r = await q.say('turn-1 edit-4', 15000), mem = await js(`return (document.body.innerText.match(/I remember [^\\n]*/g)||[]).slice(-1)[0]??''`); await q.shot('drive-chat-answer'); verdict(`${t}: the chat answers with its memory`, /edit-1/.test(mem) && /edit-4/.test(mem), [mem, r])
 }
 export async function drive() { app(); await cases(['Windows drive opened through WSL', driveCase]) }
+
+/** bridge online, distro stopped between a normal quit and the next start: the tab is held until Start is clicked. where: bridge | host; old: all of it in v1.4.323 */
+function heldCase(where, old) {
+  return async () => {
+    const t = `${old ? 'v1.4.323' : 'new build'}, ${where === 'host' ? 'project on the host' : 'project on the bridge'}, online`, p = where === 'host' ? INL : IN, env = { ...off, ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }; back(TAG); q.hold('qarun')
+    if (old) use(OLD); else { use(NEW); asPrerelease() } await step(`start, ${t}`, () => q.startApp(TAG, env)); await sleep(15000); const s = await look(TAG, W, `${t}, start`); if (s.offline === true) throw new Error('SETUP: offline')
+    if (where === 'host') { await u.move(`${t}, Move`, 'card'); await sleep(8000) } await known50(p); await sleep(4000); log(`LAYOUT ${t}, before the quit ` + short(await layout(p), 1500)); await logMainSession(`${t}, before the quit`, 'grp/in')
+    await endNormally(); await sleep(3000); logHistories(`${t}, after the quit`, TAG, 'LINE50QA'); for (let i = 0; i < 6 && runs('qarun'); i++) await q.stopDistro('qarun'); if (runs('qarun')) throw new Error('SETUP: the distro does not stay stopped')
+    await step(`start with the distro stopped, ${t}`, () => q.startApp(TAG, env)); await sleep(15000); const a = await measure(`${t}, stopped, tab opened`, p, false); verdict(`${t}: the distro stays stopped while the tab is opened`, !runs('qarun'), distros()); log('BUTTONS ' + short(await js(`return [...document.querySelectorAll('button')].filter(e=>e.getClientRects().length&&e.innerText.trim()).map(e=>e.innerText.trim())`), 1500))
+    const c = await u.press(`[...document.querySelectorAll('button')].find(b=>/^(Start|Connect)( qarun| distro)?$/.test(b.innerText.trim())&&b.getClientRects().length&&!b.disabled)`, 10); log('Start ' + c); if (!/clicked/.test(String(c))) { await q.shot(file(`${t}-no-start`)); return verdict(`${t}: Start`, null, 'no Start button, see BUTTONS') }
+    for (let i = 0; i < 60 && !runs('qarun'); i++) await sleep(2000); await sleep(25000); const d = await measure(`${t}, after Start`, p); verdict(`${t}, after Start: the 50 lines are back`, d.pane >= 50, { before: a.pane, after: d.pane }); verdict(`${t}, after Start: the terminal is in sub`, new RegExp(`${INL}/sub`).test(String(d.pwd)), d.pwd)
+  }
+}
+export async function held(where, old = false) { app(); globalThis.NORMAL_QUIT = true; await make(TAG, W, { extra: async () => { await addOld(IN) } }); await cases([`held terminal, ${where}`, heldCase(where, old)]) }
