@@ -14,6 +14,8 @@ export type AgentModelCatalogConfiguredDefault = {
   sameModelIds?: string[]
   effort?: string
   at: number
+  /** Last concrete launch/config stamp observed while this default stood. */
+  inputStamp?: string
 }
 
 /** The listed row a configured model runs: an exact row first, else the row a configured alias

@@ -1,6 +1,7 @@
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
+import { withoutAgentModelCatalogConfiguredDefault } from './agent-model-catalog-inputs'
 
 export const AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS = 6 * 60 * 60_000
 
@@ -31,7 +32,8 @@ export function hydratePersistedAgentModelCatalogEntries(
     dueEntries: Set<string>
     failures: AgentModelCatalogFailures
     inputStampFor: (fingerprint: string) => string | null | undefined
-    hydrateStamp: (fingerprint: string, stamp: string) => void
+    hydrateStamp: (fingerprint: string, stamp: string, seedObserved?: boolean) => void
+    noteInputChange?: (fingerprint: string) => void
     evict: () => boolean
     now: () => number
     persistenceTtlMs: number
@@ -41,27 +43,53 @@ export function hydratePersistedAgentModelCatalogEntries(
   if (loaded.length === 0) {
     return false
   }
-  const hydratedStamps: [string, string][] = []
+  const hydratedStamps: [string, string, boolean][] = []
   const clock = state.now()
   const inProcess = new Map(state.entries)
   state.entries.clear()
   let invalidated = false
   for (const saved of loaded) {
-    const entry = state.failures.get(saved.fingerprint)?.unavailable
-      ? withAgentModelCatalogVerification(saved)
-      : saved
-    if (!inProcess.has(entry.fingerprint)) {
-      invalidated ||= entry !== saved
-      state.entries.set(entry.fingerprint, entry)
-      const observedStamp = state.inputStampFor(entry.fingerprint)
-      if (
-        !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs) ||
-        (observedStamp !== undefined && observedStamp !== entry.inputStamp)
-      ) {
-        state.dueEntries.add(entry.fingerprint)
-      }
-      if (entry.inputStamp !== undefined && observedStamp === undefined) {
-        hydratedStamps.push([entry.fingerprint, entry.inputStamp])
+    if (inProcess.has(saved.fingerprint)) {
+      continue
+    }
+    const observedStamp = state.inputStampFor(saved.fingerprint)
+    const hasObservedConcrete = observedStamp !== undefined && observedStamp !== null
+    const configuredStamp = saved.configured?.inputStamp ?? saved.inputStamp
+    const configuredChanged =
+      hasObservedConcrete &&
+      saved.configured !== null &&
+      configuredStamp !== undefined &&
+      observedStamp !== configuredStamp
+    const discoveryChanged =
+      hasObservedConcrete && saved.inputStamp !== undefined && observedStamp !== saved.inputStamp
+    let entry = configuredChanged ? withoutAgentModelCatalogConfiguredDefault(saved) : saved
+    if (
+      state.failures.get(saved.fingerprint)?.unavailable ||
+      (discoveryChanged && saved.configured !== null)
+    ) {
+      entry = withAgentModelCatalogVerification(entry)
+    }
+    if (configuredChanged || (discoveryChanged && saved.configured === null)) {
+      state.noteInputChange?.(entry.fingerprint)
+    }
+    invalidated ||= entry !== saved
+    state.entries.set(entry.fingerprint, entry)
+    if (
+      !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs) ||
+      (observedStamp !== undefined && observedStamp !== entry.inputStamp)
+    ) {
+      state.dueEntries.add(entry.fingerprint)
+    }
+    if (observedStamp === undefined || observedStamp === null) {
+      const configuredSeed = entry.configured?.inputStamp
+      if (configuredSeed !== undefined) {
+        hydratedStamps.push([
+          entry.fingerprint,
+          configuredSeed,
+          observedStamp === undefined && configuredSeed === saved.inputStamp
+        ])
+      } else if (saved.inputStamp !== undefined) {
+        hydratedStamps.push([entry.fingerprint, saved.inputStamp, observedStamp === undefined])
       }
     }
   }
@@ -69,9 +97,9 @@ export function hydratePersistedAgentModelCatalogEntries(
     state.entries.set(fingerprint, entry)
   }
   const evicted = state.evict()
-  for (const [fingerprint, stamp] of hydratedStamps) {
-    if (state.entries.has(fingerprint) && state.inputStampFor(fingerprint) === undefined) {
-      state.hydrateStamp(fingerprint, stamp)
+  for (const [fingerprint, stamp, seedObserved] of hydratedStamps) {
+    if (state.entries.has(fingerprint)) {
+      state.hydrateStamp(fingerprint, stamp, seedObserved)
     }
   }
   return evicted || invalidated

@@ -91,7 +91,8 @@ export async function recordConfiguredDefault(
   fingerprint: string,
   choice: AgentModelCatalogConfiguredChoice | null,
   current: () => boolean,
-  source?: AgentModelCatalogListing | null
+  source?: AgentModelCatalogListing | null,
+  expectedInputRevision?: number
 ): Promise<void> {
   // DSH's launch-time .env provenance cannot be recovered from the current filesystem.
   if (record.provider === 'dsh') {
@@ -118,7 +119,7 @@ export async function recordConfiguredDefault(
     current() &&
     deps.getRecord(record.sessionId)?.lease.runtimeFence === record.lease.runtimeFence
   ) {
-    deps.store.recordConfiguredDefault(fingerprint, choice, source)
+    deps.store.recordConfiguredDefault(fingerprint, choice, source, expectedInputRevision)
   }
 }
 

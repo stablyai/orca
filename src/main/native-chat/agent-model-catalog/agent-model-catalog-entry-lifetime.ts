@@ -11,13 +11,10 @@ import type { AgentModelCatalogPersistence } from './agent-model-catalog-persist
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
 import {
   agentModelCatalogEntryWithSuccess,
-  entryWithConfiguredDefault,
-  type AgentModelCatalogConfiguredChoice,
   type AgentModelCatalogEntry,
   type AgentModelCatalogSuccess,
   type AgentModelCatalogSource
 } from './agent-model-catalog-entry'
-import { agentModelCatalogListingKey } from './agent-model-catalog-listing-key'
 
 export function evictAgentModelCatalogEntries(
   entries: Map<string, AgentModelCatalogEntry>,
@@ -202,7 +199,7 @@ function writeAgentModelCatalogSuccess(
   const factsChanged = agentModelCatalogFactsChanged(previous, observed)
   const stamp = state.inputStampFor(fingerprint) ?? undefined
   const now = state.now()
-  const entry =
+  const built =
     source === 'live'
       ? withAgentModelCatalogVerification(observed, previous?.inputStamp, previous?.verifiedAt)
       : verifiedDiscoveryEntry(observed, success, reading, {
@@ -212,6 +209,13 @@ function writeAgentModelCatalogSuccess(
           now,
           ttlMs: state.persistenceTtlMs
         })
+  const configuredStamp = stamp ?? previous?.inputStamp ?? previous?.configured?.inputStamp
+  const entry =
+    built.configured !== null &&
+    built.configured.inputStamp === undefined &&
+    configuredStamp !== undefined
+      ? { ...built, configured: { ...built.configured, inputStamp: configuredStamp } }
+      : built
   state.retiredObservations.delete(fingerprint)
   state.entries.delete(fingerprint)
   state.entries.set(fingerprint, entry)
@@ -225,34 +229,12 @@ function writeAgentModelCatalogSuccess(
     previous !== entry &&
     (factsChanged ||
       previous?.inputStamp !== entry.inputStamp ||
-      previous?.verifiedAt !== entry.verifiedAt)
+      previous?.verifiedAt !== entry.verifiedAt ||
+      previous?.configured?.inputStamp !== entry.configured?.inputStamp)
   ) {
     state.persistence?.save(() => [...state.entries.values()], evicted ? undefined : [entry])
   }
   return halfFinished ? null : entry
-}
-
-export function recordAgentModelCatalogConfiguredDefault(
-  state: {
-    entries: Map<string, AgentModelCatalogEntry>
-    persistence: AgentModelCatalogPersistence | null
-    notify: (fingerprint: string) => void
-    now: () => number
-  },
-  fingerprint: string,
-  choice: AgentModelCatalogConfiguredChoice | null,
-  source?: AgentModelCatalogEntry['live']
-): void {
-  const previous = state.entries.get(fingerprint)
-  const entry = previous && entryWithConfiguredDefault(previous, choice, state.now(), source)
-  if (!previous || !entry) {
-    return
-  }
-  state.entries.set(fingerprint, entry)
-  if (agentModelCatalogListingKey(previous) !== agentModelCatalogListingKey(entry)) {
-    state.persistence?.save(() => [...state.entries.values()], [entry])
-  }
-  state.notify(fingerprint)
 }
 
 export function createAgentModelCatalogSuccessWriter(

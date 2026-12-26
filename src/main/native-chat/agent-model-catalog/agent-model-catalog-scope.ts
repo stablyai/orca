@@ -36,24 +36,26 @@ async function probeListingInputs(
   current: () => boolean,
   lookUp: ProbeLookup
 ): Promise<{ resolved: AgentModelCatalogResolvedProbe | null | undefined } | null> {
-  const observe = (resolved: AgentModelCatalogResolvedProbe | null | undefined): void => {
-    if (!params.savedOnly || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(fingerprint, resolved?.inputStamp)
-    }
-  }
+  const observe = (
+    resolved: AgentModelCatalogResolvedProbe | null | undefined,
+    generation: number
+  ): boolean =>
+    !params.savedOnly || resolved?.inputStamp !== undefined
+      ? deps.store.observeInputs(fingerprint, resolved?.inputStamp, generation)
+      : true
+  let generation = deps.store.beginInputObservation()
   let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch(() => null)
-  if (!current()) {
+  if (!current() || !observe(resolved, generation)) {
     return null
   }
-  observe(resolved)
   if (!params.savedOnly && (params.relistRequested() || deps.store.probeDue(fingerprint))) {
     params.onRecover()
+    generation = deps.store.beginInputObservation()
     resolved = await lookUp('recover')?.catch(() => null)
   }
-  if (!current()) {
+  if (!current() || !observe(resolved, generation)) {
     return null
   }
-  observe(resolved)
   return { resolved }
 }
 
@@ -141,12 +143,17 @@ export async function resolveAgentModelCatalogScope(
     agentModelCatalogScopeFingerprint(base, listIn, resolved?.identity)
   // Fixed when its readers asked: no chat closing later turns a shared refresh passive.
   const savedOnly = () => !!params.savedOnly
+  let generation = deps.store.beginInputObservation()
   let resolved = await resolve(savedOnly() ? 'saved' : 'snapshot')
   if (!current()) {
     return null
   }
-  if (resolved && (!savedOnly() || resolved.inputStamp !== undefined)) {
-    deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp)
+  if (
+    resolved &&
+    (!savedOnly() || resolved.inputStamp !== undefined) &&
+    !deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp, generation)
+  ) {
+    return null
   }
   // Rerun shells only for reads due to list or refresh; saved-only reads must remain passive.
   const recovering =
@@ -158,9 +165,17 @@ export async function resolveAgentModelCatalogScope(
   if (recovering) {
     params.onRecover()
     const snapshot = resolved
+    const snapshotGeneration = generation
     failure = undefined
+    const recoverGeneration = deps.store.beginInputObservation()
     const recovered = await resolve('recover')
-    resolved = recovered ?? (agentModelCatalogCommandRefusal(failure) ? null : snapshot)
+    if (recovered) {
+      resolved = recovered
+      generation = recoverGeneration
+    } else {
+      resolved = agentModelCatalogCommandRefusal(failure) ? null : snapshot
+      generation = snapshotGeneration
+    }
   }
   if (!current()) {
     return null
@@ -177,8 +192,12 @@ export async function resolveAgentModelCatalogScope(
       ? { base, fingerprint: refusedKey, exact: false, cwd: listIn, unavailable }
       : null
   }
-  if (resolved && (!savedOnly() || resolved.inputStamp !== undefined)) {
-    deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp)
+  if (
+    resolved &&
+    (!savedOnly() || resolved.inputStamp !== undefined) &&
+    !deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp, generation)
+  ) {
+    return null
   }
   return {
     base,

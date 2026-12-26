@@ -101,10 +101,11 @@ export function invalidateAgentModelCatalogVerification(
     entries: Map<string, AgentModelCatalogEntry>
     persistence: AgentModelCatalogPersistence | null
   },
-  fingerprint: string
+  fingerprint: string,
+  forceSave = false
 ): void {
   const entry = state.entries.get(fingerprint)
-  if (entry?.inputStamp) {
+  if (entry && (entry.inputStamp || forceSave)) {
     const unverified = withAgentModelCatalogVerification(entry)
     state.entries.set(fingerprint, unverified)
     state.persistence?.save(() => [...state.entries.values()], [unverified])
