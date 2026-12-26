@@ -235,10 +235,10 @@ describe('WindowOwnershipService project-window invariants', () => {
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({
       runtime,
-      sessions: runtime.parts.sessions,
       userDataPath: tmpdir(),
       identity: { deviceRegistry: null },
-      nativeChatDefault: () => false
+      nativeChatDefault: () => false,
+      savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId)
     })
     const { hosts, pairingRevisions, watches } = createProjectCatalogTestHosts(['box', 'other'])
     let runtimeId = 'rt-box'
