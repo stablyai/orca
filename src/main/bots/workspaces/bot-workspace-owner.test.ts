@@ -243,8 +243,9 @@ describe('durable workspace botOwner', () => {
     expect(readHostBotWorkspacePlace(store, workerId)).toBeNull()
   })
 
-  it('follows a move under a bot home, keeps its own workspace origin, and waits for a hand-over', async () => {
-    const workerId = 'repo-demo::/work/wt-handed-over'
+  it('changes hands under a bot home only when the move asks for it', async () => {
+    const createdId = 'repo-demo::/work/wt-created'
+    const unownedId = 'repo-demo::/work/wt-unowned'
     const created: WorkspaceBotOwner = {
       installationId: INST_ALPHA,
       botId: BOT_NOVA_ID,
@@ -253,27 +254,23 @@ describe('durable workspace botOwner', () => {
     }
     const { store, metas } = makeInMemoryStore({
       metas: {
-        [workerId]: makeMeta(workerId, { botOwner: { ...created, placement: 'top-level' } })
+        [createdId]: makeMeta(createdId, { botOwner: created }),
+        [unownedId]: makeMeta(unownedId)
       }
     })
-    const workerRow = makeWorktreeRow(workerId)
-    const move = async (home: string | null, keepBotOwner?: boolean) => {
+    const move = async (workerId: string, folderId: string, takeBotOwnership?: true) => {
+      const workerRow = makeWorktreeRow(workerId)
       await updateRuntimeManagedWorktreeMetadata({
         selector: `id:${workerId}`,
-        updates: {
-          lineage: {
-            ...(home ? { parentWorktree: `folder:${home}` } : { noParent: true }),
-            keepBotOwner
-          }
-        },
+        updates: { lineage: { parentWorktree: `folder:${folderId}`, takeBotOwnership } },
         store,
         ports: {
           resolveWorktree: async () => workerRow,
           resolveParent: async () => ({
             type: 'folder',
-            workspaceKey: `folder:${home}`,
-            folderWorkspace: makeFolder(home!),
-            instanceId: home!
+            workspaceKey: `folder:${folderId}`,
+            folderWorkspace: makeFolder(folderId),
+            instanceId: folderId
           }),
           validateParent: () => {},
           readStoreInstallationId: async () => INST_ALPHA,
@@ -286,18 +283,21 @@ describe('durable workspace botOwner', () => {
       return metas[workerId]?.botOwner
     }
 
-    expect(await move(HOME_NOVA)).toEqual(created)
-    // Hand to bot: the move and its undo leave the owner alone until the bot accepts.
-    expect(await move(HOME_ORION, true)).toEqual(created)
-    expect(await move(null, true)).toEqual(created)
+    // A sidebar drag or Hand to bot's own move, and its way back out.
+    expect(await move(unownedId, HOME_ORION)).toBeUndefined()
+    expect(await move(unownedId, HOME_GROUP)).toBeUndefined()
+    expect(await move(createdId, HOME_ORION)).toEqual(created)
+    expect(await move(createdId, HOME_GROUP)).toEqual(created)
+
+    expect(await move(createdId, HOME_NOVA, true)).toEqual(created)
     // `worktree set --parent-worktree current` from Orion's Home Chat (#82063).
-    expect(await move(HOME_ORION)).toEqual({
+    expect(await move(createdId, HOME_ORION, true)).toEqual({
       installationId: INST_ALPHA,
       botId: BOT_ORION_ID,
       how: 'handed-over'
     })
     expect(
-      botOwnerOf(store, { workspaceId: workerId }, { ownInstallationId: INST_ALPHA })
+      botOwnerOf(store, { workspaceId: createdId }, { ownInstallationId: INST_ALPHA })
     ).toMatchObject({ kind: 'bot', botId: BOT_ORION_ID })
   })
 })

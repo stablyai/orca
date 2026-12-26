@@ -135,15 +135,12 @@ export function registerWorktreeMetadataHandlers(
         parentWorktreeId?: string
         noParent?: boolean
         ifParentWorkspace?: string
-        keepBotOwner?: boolean
       }
     ) => {
-      const condition = {
-        ...(typeof args.ifParentWorkspace === 'string'
+      const condition =
+        typeof args.ifParentWorkspace === 'string'
           ? { ifParentWorkspace: args.ifParentWorkspace }
-          : {}),
-        ...(args.keepBotOwner === true ? { keepBotOwner: true } : {})
-      }
+          : {}
       await runtime.updateManagedWorktreeMeta(
         args.worktreeId,
         {

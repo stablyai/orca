@@ -136,11 +136,7 @@ export function handWorkspaceToBot(args: {
   return handOverWorkspace({
     move: async () => {
       worktreeParentWrite.interpret(
-        await worktreeParentWrite.request(client, {
-          worktree,
-          parentWorktree: `id:${home}`,
-          keepBotOwner: true
-        })
+        await worktreeParentWrite.request(client, { worktree, parentWorktree: `id:${home}` })
       )
     },
     notify: async () => {
@@ -171,12 +167,7 @@ export function handWorkspaceToBot(args: {
         throw refusal
       }
       worktreeParentWrite.interpret(
-        await worktreeParentWrite.request(client, {
-          worktree,
-          ...before,
-          ifParentWorkspace: home,
-          keepBotOwner: true
-        })
+        await worktreeParentWrite.request(client, { worktree, ...before, ifParentWorkspace: home })
       )
     }
   })

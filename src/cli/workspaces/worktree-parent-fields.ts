@@ -268,6 +268,7 @@ export async function resolveSetParentFields(
   botOwner?: WorkspaceBotOwner
   parentWorktree?: string
   matchFolderWorkspaces?: true
+  takeBotOwnership?: true
 }> {
   const environment = await resolveParentEnvironment(flags, client)
   if (environment) {
@@ -276,7 +277,10 @@ export async function resolveSetParentFields(
   const raw = getOptionalStringFlag(flags, 'parent-worktree')
   const rawKey = raw?.startsWith('id:') ? raw.slice('id:'.length) : raw
   if (rawKey && parseWorkspaceKey(rawKey)?.type === 'folder') {
-    return { parentWorktree: await assertFolderParentSetSupportedBy(client, rawKey) }
+    return {
+      parentWorktree: await assertFolderParentSetSupportedBy(client, rawKey),
+      takeBotOwnership: true
+    }
   }
   const parentWorktree = await withWorktreeSelectorRecovery(
     getOptionalParentSelector(flags, cwd, client),
@@ -284,10 +288,13 @@ export async function resolveSetParentFields(
     raw
   )
   if (parentWorktree && parseWorkspaceKey(parentWorktree)?.type === 'folder') {
-    return { parentWorktree: await assertFolderParentSetSupportedBy(client, parentWorktree) }
+    return {
+      parentWorktree: await assertFolderParentSetSupportedBy(client, parentWorktree),
+      takeBotOwnership: true
+    }
   }
   return parentWorktree && mayNameFolderWorkspace(parentWorktree)
-    ? { parentWorktree, matchFolderWorkspaces: true }
+    ? { parentWorktree, matchFolderWorkspaces: true, takeBotOwnership: true }
     : { parentWorktree }
 }
 

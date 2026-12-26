@@ -93,7 +93,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
                   ...(params.ifParentWorkspace !== undefined
                     ? { ifParentWorkspace: params.ifParentWorkspace }
                     : {}),
-                  ...(params.keepBotOwner ? { keepBotOwner: true } : {})
+                  ...(params.takeBotOwnership ? { takeBotOwnership: true } : {})
                 }
               : undefined
         },

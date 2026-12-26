@@ -150,7 +150,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
         throw explicitParentError(error)
       })
     const installationId =
-      parent.type === 'folder' && !lineage.keepBotOwner
+      parent.type === 'folder' && lineage.takeBotOwnership
         ? await args.ports.readStoreInstallationId?.()
         : undefined
     assertParentUnchanged()
@@ -173,7 +173,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
   const botOwner = handedOverBotOwner
     ? pairedBotOwner(args.store, target, handedOverBotOwner, lineage)
     : homeOwner
-  if (botOwner || (lineage?.noParent === true && !lineage.keepBotOwner)) {
+  if (botOwner || lineage?.noParent === true) {
     metadataUpdates.botOwner = botOwner
   }
   // Recheck removal: an earlier resolution snapshot may still contain this workspace (#22712).

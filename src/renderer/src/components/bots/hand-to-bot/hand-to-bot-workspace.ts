@@ -32,7 +32,7 @@ export function botHomeParentFor(child: Worktree, bot: Bot): Worktree | null {
 }
 
 /** Moves `child` under `parent`, as Set Parent does: a cross-machine ref for a paired computer's
- *  workspace. Its owner stays until the bot accepts, so putting it back is only a move. With `ifParentWorkspace`, the owning store writes only while that is still its parent. */
+ *  workspace. With `ifParentWorkspace`, the owning store writes only while that is still its parent. */
 export async function moveUnderParent(
   child: Worktree,
   parent: Worktree,
@@ -47,7 +47,6 @@ export async function moveUnderParent(
   await state.assignWorktreeParent(child.id, {
     parentWorktreeId: parent.id,
     ...(child.hostId ? { executionHostId: child.hostId } : {}),
-    keepBotOwner: true,
     ...condition
   })
 }
@@ -83,7 +82,6 @@ export async function restorePlacement(
   await useAppStore.getState().updateWorktreeLineage(child.id, {
     noParent: true,
     ifParentWorkspace: handedTo,
-    keepBotOwner: true,
     ...(child.hostId ? { executionHostId: child.hostId } : {})
   })
 }

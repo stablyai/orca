@@ -176,8 +176,6 @@ export type WorktreeApi = {
     noParent?: boolean
     /** Apply only while the current parent is this workspace key. */
     ifParentWorkspace?: string
-    /** Leave the bot owner stamp to `bots.takeOver`. */
-    keepBotOwner?: boolean
   }) => Promise<{ lineage: WorktreeLineage | null; workspaceLineage?: WorkspaceLineage | null }>
   persistSortOrder: (args: { orderedIds: string[]; hostIds?: string[] }) => Promise<void>
   /** Last failure output; memory-only, cleared on restart or when the failure clears. */
