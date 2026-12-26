@@ -169,6 +169,7 @@ const PORTABLE_SETTINGS = {
     'markdown.defaultView',
     oneOf('markdownDefaultViewMode')('source', 'rich')
   ),
+  markdownFrontmatterVisibleByDefault: setting('markdown.showFrontMatter', bool),
   markdownReviewToolsEnabled: setting('markdown.reviewNotes', bool),
   diffDefaultView: setting('diff.defaultView', oneOf('diffDefaultView')('inline', 'side-by-side')),
   diffWordWrap: setting('diff.wordWrap', bool),

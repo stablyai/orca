@@ -3599,6 +3599,10 @@
     "openIn": {
       "labelRequired": "Enter a menu label to save this app.",
       "commandRequired": "Enter a terminal command to save this app."
+    },
+    "markdownFrontmatter": {
+      "title": "Show Markdown front matter",
+      "description": "Show YAML and TOML metadata by default in the rich editor and preview."
     }
   },
   "menu": {

@@ -51,6 +51,7 @@ If you go back to an Orca version without the settings file, it starts from your
 - **Default host for new worktrees** — choose **Automatic** or a saved local, SSH, WSL, or Remote Orca Server host. Orca preselects it in **Run on** when that project is set up on the host; choose **Automatic** to keep selecting the host for each workspace.
 - **Format on Save** — off by default. Enable it and configure a formatter and include patterns for each project. See [Monaco editor → Format on save](/docs/editing/monaco#format-on-save).
 - **Default Markdown view** — choose how Markdown files open. See [Rich markdown editor](/docs/editing/markdown).
+- **Show Markdown front matter** — show YAML or TOML metadata by default in the rich editor and preview. You can override this for each file.
 - **Editor Word Wrap** — default wrap for file editors (on by default). Toggle from a file tab's **⋯** menu or `Alt+Z`. Separate from **Diff Word Wrap**.
 - **Insert Final Newline** — add a missing line break when saving a non-empty file from the code editor; off by default.
 - **End of Line** — line ending for new files and files with no line breaks yet: Auto (follows the system that runs the file's workspace: LF for Linux, macOS, and WSL, CRLF for Windows), LF, or CRLF. Files with line breaks keep theirs.
@@ -341,6 +342,7 @@ A missing line means the default.
 | `editor.insertFinalNewline`           | `true`, `false`                        | `false`              |
 | `editor.endOfLine`                    | `"auto"`, `"lf"`, `"crlf"`             | `"auto"`             |
 | `markdown.defaultView`                | `"rich"`, `"source"`                   | `"rich"`             |
+| `markdown.showFrontMatter`            | `true`, `false`                        | `true`               |
 | `markdown.spellcheck`                 | `true`, `false`                        | `true`               |
 | `markdown.reviewNotes`                | `true`, `false`                        | `true`               |
 | `diff.defaultView`                    | `"inline"`, `"side-by-side"`           | `"inline"`           |

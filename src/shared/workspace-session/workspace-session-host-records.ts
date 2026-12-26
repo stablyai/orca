@@ -1,5 +1,5 @@
 import { isPersonWorkspaceKey } from '../workspace/identity/person-workspace-key'
-import { ownedEditorFileId } from './workspace-session-pane-ownership'
+import { ownedEditorFileId, savedBareEditorFiles } from './workspace-session-pane-ownership'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
 
 export type WorkspaceSessionRecord = Record<string, unknown>
@@ -66,9 +66,13 @@ export function worktreeIdForPaneKey(
 }
 
 export function buildWorktreeIdByFileId(
-  state: Partial<Pick<WorkspaceSessionState, 'openFilesByWorktree'>>
+  state: Pick<
+    WorkspaceSessionState,
+    'openFilesByWorktree' | 'unifiedTabs' | 'activeFileIdByWorktree'
+  >
 ): Map<string, string> {
   const byFile = new Map<string, string>()
+  let bare: ReturnType<typeof savedBareEditorFiles> | undefined
   for (const files of Object.values(state.openFilesByWorktree ?? {})) {
     for (const file of files) {
       byFile.set(
@@ -80,7 +84,14 @@ export function buildWorktreeIdByFileId(
         !file.runtimeEnvironmentId?.trim() &&
         (!byFile.has(file.filePath) || !isPersonWorkspaceKey(file.worktreeId))
       ) {
-        byFile.set(file.filePath, file.worktreeId)
+        // Only contested paths need tab evidence to route the preference to the right host.
+        const owner = byFile.has(file.filePath)
+          ? (bare ??= savedBareEditorFiles(state)).get(file.filePath)
+          : undefined
+        byFile.set(
+          file.filePath,
+          owner && !isPersonWorkspaceKey(owner.worktreeId) ? owner.worktreeId : file.worktreeId
+        )
       }
     }
   }
