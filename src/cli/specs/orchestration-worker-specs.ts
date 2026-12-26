@@ -10,7 +10,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Start a supervised worker locally or on a connected Orca server'
     },
     usage:
-      'orca orchestration worker-start (--task <task_id> | --spec <text> | --spec-file <path|->) [--keep-open] [--on <saved-environment>] [--worktree <current|selector|new-child|new-top-level>] (--agent <agent> | --terminal <handle>) [--task-title <text>] [--deps <json_array>] [--parent <task_id>] [--model <id>] [--effort <level>] [--name <name>] [--repo <selector>] [--base-branch <ref>] [--display-name <text>] [--comment <text>] [--setup <run|skip|inherit>] [--retry-of <dispatch_id>] [--timeout-ms <n>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--item <n>] [--for <message_id>] [--json]',
+      'orca orchestration worker-start (--task <task_id> | --spec <text> | --spec-file <path|->) [--keep-open] [--on <saved-environment>] [--worktree <current|selector|new-child|new-top-level>] (--agent <agent> | --terminal <handle>) [--task-title <text>] [--deps <json_array>] [--parent <task_id>] [--model <id>] [--effort <level>] [--fallback-agent <agent[:model[@effort]][,…]>] [--name <name>] [--repo <selector>] [--base-branch <ref>] [--display-name <text>] [--comment <text>] [--setup <run|skip|inherit>] [--retry-of <dispatch_id>] [--timeout-ms <n>] [--run <run_id>] [--from <handle>] [--retry-request <id>] [--item <n>] [--for <message_id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'task',
@@ -31,6 +31,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'agent',
       'model',
       'effort',
+      'fallback-agent',
       'terminal',
       'retry-of',
       'timeout-ms',
@@ -40,6 +41,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'item',
       'for'
     ],
+    repeatableFlags: ['fallback-agent'],
     identityFlagRoles: { from: 'caller', terminal: 'target' },
     notes: [
       "--item <n> (from a bot's own chat) links the worker to that item and moves your own item to In progress, unless it still asks your owner a question (it stays Needs you); another bot's item keeps its status. It can't be combined with --on. Link every worker you start for an item, reviewers included.",
@@ -51,6 +53,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
       'A terminal the user kept open takes --terminal work and stays kept open.',
       '--agent takes an Orca agent id enabled on the worker server, such as claude, codex, copilot, cursor, antigravity, dsh, muse, kiro, zcode, opencode, or opencode2.',
       '--model supports Claude, Codex, Copilot, Cursor, Antigravity, Grok, and Muse opaque provider model ids; --effort requires --model. OMP also takes its model roles and selectors (such as @worker or provider/model:level), with --effort as its thinking level. Neither can combine with --terminal. OpenCode model selection requires an existing worktree, a verified execution-host CLI, and an available model, with optional --effort (none, minimal, low, medium, high, xhigh, max, default; terminal non-default effort requires OpenCode 2.x). Pi takes a provider/id --model and maps --effort to its --thinking level (off, minimal, low, medium, high, xhigh, max). DeepSeek Harness (dsh) takes a provider/model or bare model id and optional --effort in Chat mode. Other agents, including zcode, launch with the model from their own config.',
+      "--fallback-agent <agent[:model[@effort]][,…]> (repeat it or comma-separate) gives the worker an ordered list of other agents, each optionally on a model and effort, for example claude:opus@high,claude:sonnet,codex; no model is the agent's default. The model id is the one --model takes; only a last @ followed by an effort word splits off the effort, so ids holding : or @ still work. The same agent may appear again on another model. The worker starts and stays on --agent. When that agent hits a confirmed usage, quota or rate limit, or cannot start because it waits on an interactive sign-in, Orca stops it and starts the same Task on the next agent in the list, in the same workspace, and tells the coordinator; worker-show names the agent that actually ran. An ordinary error, a failed build, a review comment or a worker started with --model (a model belongs to one agent) never moves it. Without the flag the worker uses the host's shared Fallback agents list from Settings; --fallback-agent a,b replaces it for this worker, and --fallback-agent none (or an empty shared list) keeps the worker on --agent. The agent and model it starts on, and an entry with no model for that agent, are dropped from the list. A move to an entry with a model is Orca's, so that worker may move on again. An explicit list can't be combined with --terminal or --on; those starts and --model starts ignore the shared list.",
       'Finished workers close on their own unless started with --keep-open; a worker started in a new worktree (new-child or new-top-level) is kept open when the receipt says keepOpenByDefault, so release it when no one will use its chat.',
       'New worktrees use agent-first creation; without --setup, setup runs only when the project runs it by default, and setup that includes shared orca.yaml commands is skipped until they are approved for the repository (approve them in Orca or pass --setup run). Repository start-immediately runs setup beside the agent; wait-for-setup gates agent readiness and task input.',
       'New worktrees without --name get the name Orca gives an unnamed workspace; the receipt names it. Servers older than this change still require --name.',

@@ -14,6 +14,7 @@ import {
   reportNeverReadyWorkerStart,
   readWorkerStartScreen
 } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+import { workerAgentFallbackHandOff } from '../../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
 import {
   freshLaunchPtyId,
   waitForWorkerAgentReady
@@ -152,7 +153,8 @@ async function watch(
       dispatchId,
       terminalHandle,
       reason,
-      start.reusedProcess ? undefined : clock.readyBy()
+      start.reusedProcess ? undefined : clock.readyBy(),
+      workerAgentFallbackHandOff(runtime)
     )
   // The clock ran out, or Setup failed and no agent will start: the start ends here, unless only a
   // person's question or draft holds the reused terminal's running agent, which it then waits on.

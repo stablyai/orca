@@ -23,6 +23,7 @@ import { GoogleAccountsNeedHostUpdate } from '../google/set-bot-google'
 import type { AgentSessionRefusalReference } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { BOT_MEMORY_NO_FACT } from '../../../../../shared/bot-memory-quick-add'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { isUnsupportedBotFallbackMessage } from '#shared/bots/bot-fallback-agents'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
 export function botAgentLabel(agent: TerminalAgent): string {
@@ -123,6 +124,12 @@ export function botErrorMessage(error: unknown): string {
   const coded = botFailureMessage(error)
   if (coded) {
     return coded
+  }
+  if (error instanceof Error && isUnsupportedBotFallbackMessage(error.message)) {
+    return translate(
+      'bots.errors.fallbackHostTooOld',
+      'The host running this bot is on an older Orca build that does not support fallback agents yet. Update Orca on that host and try again.'
+    )
   }
   if (error instanceof GoogleAccountsNeedHostUpdate) {
     return error.message

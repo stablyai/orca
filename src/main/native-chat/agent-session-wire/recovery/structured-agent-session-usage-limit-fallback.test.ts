@@ -1,0 +1,368 @@
+/* oxlint-disable typescript/consistent-type-assertions -- SAFETY: fixtures supply only the fields usage-limit recovery reads. */
+import { describe, expect, it } from 'vitest'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { RestartContinuationSupersededError } from './structured-agent-session-restart-continuation'
+import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import type { UsageLimitFallbackEntry } from './structured-agent-session-usage-limit-fallback-types'
+import {
+  sendUsageLimitProviderFallback,
+  UsageLimitProviderFallbackRunner,
+  type UsageLimitFallbackAttempt
+} from './structured-agent-session-usage-limit-fallback'
+
+const RESET_AT = 1_800_000_000_000
+
+const record = {
+  sessionId: 'chat-1',
+  provider: 'claude',
+  lease: { runtimeFence: 7 },
+  location: { kind: 'local', workspaceId: 'w1', executionHostId: 'local' }
+} as unknown as AgentSessionRecord
+
+const limited: HostUsageLimitCut = {
+  turnItemId: 'turn-1',
+  resetsAt: RESET_AT,
+  turnEndedAt: RESET_AT - 1000,
+  chain: 0,
+  fence: 7
+}
+
+type Step = StructuredAgentId | UsageLimitFallbackEntry
+const entry = (step: Step): UsageLimitFallbackEntry =>
+  typeof step === 'string' ? { agent: step } : step
+
+function harness(initialOrder: Step[], unavailable: StructuredAgentId[] = []) {
+  let order = initialOrder
+  const sends: Record<string, unknown>[] = []
+  const events: string[] = []
+  let current: HostUsageLimitCut | null = limited
+  let currentRecord = record
+  let asleep = false
+  const deps = {
+    sessions: new Map(),
+    readLoadedCut: async () => current,
+    readSavedCut: async () => current,
+    host: {
+      logger: { warn: () => {}, error: () => {} },
+      launchAccountHome: undefined,
+      usageLimitAutoContinue: {
+        isEnabled: () => false,
+        isAccountSwitchingEnabled: () => false,
+        subscribe: () => () => {},
+        isWorkspaceAsleep: () => asleep,
+        isSupersededRun: () => false
+      },
+      usageLimitProviderFallback: {
+        candidates: () => order.map(entry),
+        begin: (id: string, to: UsageLimitFallbackEntry) =>
+          events.push(`begin ${id} ${[to.agent, to.model].filter(Boolean).join(':')}`),
+        abort: (id: string) => events.push(`abort ${id}`)
+      },
+      store: {
+        hostId: 'local',
+        listVisibleSessionIds: () => ['chat-1'],
+        listBackgroundSessionIds: () => [],
+        isSessionTabVisible: () => true,
+        isSessionInBackground: () => false,
+        getRecord: () => currentRecord,
+        cancelUsageLimitContinue: async () => record,
+        clearUsageLimitContinueCancel: async () => record
+      }
+    },
+    serialize: async (_id: string, run: () => Promise<unknown>) => run(),
+    canSwitchTo: (_record: AgentSessionRecord, agent: StructuredAgentId) =>
+      !unavailable.includes(agent),
+    send: async (params: Record<string, unknown>) => {
+      sends.push(params)
+      return { ok: true }
+    },
+    publish: () => {},
+    now: () => RESET_AT - 500
+  } as unknown as UsageLimitContinueDeps
+  const cold = {
+    has: () => true,
+    read: async () => current,
+    readForSweep: async () => current
+  } as unknown as UsageLimitColdCuts
+  const attempts = new Map<string, UsageLimitFallbackAttempt>()
+  const move = (cut: HostUsageLimitCut | null = current) =>
+    sendUsageLimitProviderFallback({ deps, cold, attempts, id: 'chat-1', cut: cut! })
+  return {
+    deps,
+    cold,
+    attempts,
+    sends,
+    events,
+    move,
+    setCut: (cut: HostUsageLimitCut | null) => (current = cut),
+    setRecord: (next: AgentSessionRecord) => (currentRecord = next),
+    setAsleep: (next: boolean) => (asleep = next),
+    setOrder: (next: Step[]) => (order = next)
+  }
+}
+
+/** Sends through the admission guard after `meanwhile`, refusing only when the guard supersedes it. */
+function admitAfter(rig: ReturnType<typeof harness>, meanwhile: () => void) {
+  const admitted: boolean[] = []
+  ;(rig.deps as { send: unknown }).send = async (params: { beforeRun?: () => Promise<void> }) => {
+    const beforeRun = params.beforeRun
+    expect(beforeRun).toBeTypeOf('function')
+    meanwhile()
+    try {
+      await beforeRun!()
+    } catch (error) {
+      expect(error).toBeInstanceOf(RestartContinuationSupersededError)
+      admitted.push(false)
+      return { ok: false, refusal: { details: { reason: 'continuationSuperseded' } } }
+    }
+    admitted.push(true)
+    return { ok: true }
+  }
+  return admitted
+}
+
+describe('usage-limit provider fallback', () => {
+  it('continues the same chat on the next agent, once', async () => {
+    const rig = harness(['codex', 'gemini'])
+    expect(await rig.move()).toBe('sent')
+    expect(rig.sends).toHaveLength(1)
+    expect(rig.sends[0]).toMatchObject({
+      usageLimitContinuationOfTurnItemId: 'turn-1',
+      targetSelection: { agent: 'codex' },
+      envelope: { sessionId: 'chat-1', expectedRuntimeFence: 7 },
+      expectedContinuationLaunch: { runtimeFence: 7 }
+    })
+    expect(rig.events).toEqual(['begin chat-1 codex'])
+    expect(await rig.move()).toBe('waiting')
+    expect(rig.sends).toHaveLength(1)
+  })
+
+  it('moves to the entry’s model and effort, skipping the agent and model it runs on', async () => {
+    const opus = { agent: 'claude', model: 'opus', effort: 'high' } as const
+    const rig = harness([opus, { agent: 'claude', model: 'sonnet' }, 'codex'])
+    expect(await rig.move()).toBe('sent')
+    expect(rig.sends[0]).toMatchObject({
+      targetSelection: { agent: 'claude', options: { model: 'opus', effort: 'high' } }
+    })
+    const onOpus = harness([opus, { agent: 'claude', model: 'sonnet' }, 'codex'])
+    onOpus.setRecord({ ...record, options: { model: 'opus' } } as AgentSessionRecord)
+    expect(await onOpus.move()).toBe('sent')
+    expect(onOpus.sends[0]?.targetSelection).toEqual({
+      agent: 'claude',
+      options: { model: 'sonnet' }
+    })
+    expect(onOpus.events).toEqual(['begin chat-1 claude:sonnet'])
+  })
+
+  it('resumes the goal the limit stopped once the move is accepted', async () => {
+    const rig = harness(['codex'])
+    const resumed: [string, string][] = []
+    Object.assign(rig.deps, {
+      resumeStoppedGoal: async (id: string, clientMessageId: string) => {
+        resumed.push([id, clientMessageId])
+      }
+    })
+    expect(await rig.move()).toBe('sent')
+    const sent = rig.sends[0] as { envelope: { clientOperationId: string } }
+    expect(resumed).toEqual([['chat-1', sent.envelope.clientOperationId]])
+  })
+
+  it('skips an agent the host cannot run', async () => {
+    const rig = harness(['codex', 'gemini'], ['codex'])
+    await rig.move()
+    expect(rig.sends[0]).toMatchObject({ targetSelection: { agent: 'gemini' } })
+  })
+
+  it.each([
+    ['no fallback agents', [], limited],
+    [
+      'a model the person picked for that turn',
+      ['codex'],
+      { ...limited, explicitPick: true as const }
+    ],
+    [
+      'a failed continue on a switched account',
+      ['codex'],
+      { ...limited, signedOut: { at: RESET_AT - 900 } }
+    ],
+    ['a limit that is no usage limit', ['codex'], { ...limited, switchOnly: true as const }],
+    ['a chain already spent', ['codex'], { ...limited, chain: 5 }]
+  ] as const)('leaves %s to the usual continue', async (_name, order, cut) => {
+    const rig = harness([...order])
+    expect(await rig.move(cut)).toBe('none')
+    expect(rig.sends).toHaveLength(0)
+  })
+
+  it('waits while the chat’s workspace is asleep', async () => {
+    const rig = harness(['codex'])
+    rig.setAsleep(true)
+    expect(await rig.move()).toBe('none')
+    expect(rig.sends).toHaveLength(0)
+  })
+
+  it('waits without launching while the chat’s distro is stopped', async () => {
+    const rig = harness(['codex'])
+    Object.assign(rig.deps, { distroAsleep: async () => true })
+    expect(await rig.move()).toBe('waiting')
+    expect(rig.sends).toHaveLength(0)
+    expect(rig.events).toEqual([])
+  })
+
+  it('refuses the move at admission when the person cancelled it meanwhile', async () => {
+    const rig = harness(['codex'])
+    const admitted = admitAfter(rig, () =>
+      rig.setRecord({
+        ...record,
+        usageLimitContinueCancel: { turnItemId: 'turn-1', resetsAt: RESET_AT }
+      } as AgentSessionRecord)
+    )
+    expect(await rig.move()).toBe('waiting')
+    expect(admitted).toEqual([false])
+    expect(rig.events).toEqual(['begin chat-1 codex', 'abort chat-1'])
+  })
+
+  it('refuses the move at admission when the owner withdrew that fallback meanwhile', async () => {
+    const rig = harness(['codex'])
+    const admitted = admitAfter(rig, () => rig.setOrder([]))
+    expect(await rig.move()).toBe('waiting')
+    expect(admitted).toEqual([false])
+    expect(rig.events).toEqual(['begin chat-1 codex', 'abort chat-1'])
+  })
+
+  it('admits an unchanged fallback through the same guard', async () => {
+    const rig = harness(['codex'])
+    const admitted = admitAfter(rig, () => {})
+    expect(await rig.move()).toBe('sent')
+    expect(admitted).toEqual([true])
+  })
+
+  it('takes a restart slot for the new agent even while the old one is live', async () => {
+    const rig = harness(['codex'])
+    Object.assign(rig.deps, { agentBusy: () => true, hasLiveAgent: () => true })
+    const restarts = new Map<string, { at: number }>(
+      Array.from({ length: 12 }, (_, i) => [`busy-${i}`, { at: RESET_AT - 500 }])
+    )
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      restarts
+    )
+    expect(await runner.remaining(['chat-1'])).toEqual([])
+    expect(rig.sends).toHaveLength(0)
+    restarts.delete('busy-0')
+    await runner.remaining(['chat-1'])
+    expect(rig.sends).toHaveLength(1)
+    expect(restarts.has('chat-1')).toBe(true)
+  })
+
+  it('never moves a failed switched-account continue that reads as a plain quota limit', async () => {
+    const rig = harness(['codex'])
+    rig.setCut({ ...limited, signedOut: { at: RESET_AT - 900 } })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read && { ...limited, chain: 1 },
+      new Map()
+    )
+    expect(await runner.remaining(['chat-1'])).toEqual(['chat-1'])
+    expect(rig.sends).toHaveLength(0)
+  })
+
+  it('spends the usual continue’s per-pass sends and leaves the rest for a later pass', async () => {
+    const rig = harness(['codex'])
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    const budget = { sent: 0 }
+    expect(await runner.remaining(['a', 'b', 'c'], undefined, budget)).toEqual([])
+    expect(rig.sends).toHaveLength(2)
+    expect(budget.sent).toBe(2)
+    await runner.remaining(['a', 'b', 'c'])
+    expect(rig.sends).toHaveLength(3)
+  })
+
+  it('gives back the launch of a refused move, so a later chat in the pass still moves', async () => {
+    const rig = harness(['codex'])
+    const chat = (params: unknown) =>
+      (params as { envelope: { sessionId: string } }).envelope.sessionId
+    ;(rig.deps as { send: unknown }).send = async (params: Record<string, unknown>) => {
+      rig.sends.push(params)
+      return chat(params) === 'c'
+        ? { ok: true }
+        : { ok: false, refusal: { details: { reason: 'pickUnavailable' } } }
+    }
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    const budget = { sent: 0 }
+    await runner.remaining(['a', 'b', 'c'], undefined, budget)
+    expect(rig.sends.map(chat)).toEqual(['a', 'b', 'c'])
+    expect(budget.sent).toBe(1)
+  })
+
+  it('tries each next agent after a refusal and stops after three refused sends', async () => {
+    const rig = harness(['codex', 'gemini', 'grok', 'opencode'])
+    let now = RESET_AT
+    ;(rig.deps as { now: () => number }).now = () => now
+    ;(rig.deps as { send: unknown }).send = async (params: Record<string, unknown>) => {
+      rig.sends.push(params)
+      return { ok: false, refusal: { details: { reason: 'pickUnavailable' } } }
+    }
+    expect(await rig.move()).toBe('waiting')
+    now += 61_000
+    expect(await rig.move()).toBe('waiting')
+    now += 61_000
+    expect(await rig.move()).toBe('none')
+    now += 61_000
+    expect(await rig.move()).toBe('none')
+    expect(rig.sends.map((send) => (send.targetSelection as { agent: string }).agent)).toEqual([
+      'codex',
+      'gemini',
+      'grok'
+    ])
+  })
+
+  it('hands the cut back once every listed agent refused, without starting the list over', async () => {
+    const rig = harness(['codex'])
+    let now = RESET_AT
+    ;(rig.deps as { now: () => number }).now = () => now
+    ;(rig.deps as { send: unknown }).send = async (params: Record<string, unknown>) => {
+      rig.sends.push(params)
+      return { ok: false, refusal: { details: { reason: 'pickUnavailable' } } }
+    }
+    expect(await rig.move()).toBe('waiting')
+    now += 61_000
+    expect(await rig.move()).toBe('none')
+    now += 61_000
+    expect(await rig.move()).toBe('none')
+    expect(rig.sends).toHaveLength(1)
+  })
+
+  it('hands the sweep only the chats whose limit did not move them', async () => {
+    const rig = harness(['codex'])
+    const moved: string[] = []
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    const note = (id: string) => void moved.push(id)
+    expect(await runner.remaining(['chat-1'], undefined, undefined, note)).toEqual([])
+    expect(moved).toEqual(['chat-1'])
+    expect(rig.sends).toHaveLength(1)
+    rig.setCut(null)
+    expect(await runner.remaining(['chat-1'])).toEqual(['chat-1'])
+    expect(rig.sends).toHaveLength(1)
+  })
+})

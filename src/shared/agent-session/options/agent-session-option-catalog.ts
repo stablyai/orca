@@ -38,7 +38,9 @@ const CATALOGS: AgentSessionOptionCatalogMap = {
 }
 
 export function getAgentSessionOptionCatalog(agent: AgentType): AgentSessionOptionCatalog | null {
-  return CATALOGS[optionCatalogAgent(agent)] ?? null
+  const key = optionCatalogAgent(agent)
+  // Own keys only, so an agent id like `constructor` finds no catalog.
+  return Object.hasOwn(CATALOGS, key) ? (CATALOGS[key] ?? null) : null
 }
 
 export function findCatalogModel(

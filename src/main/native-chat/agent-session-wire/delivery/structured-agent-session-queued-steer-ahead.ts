@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { clientTargetFields } from '../../agent-session-journal/journal-sql-turn-pick'
 import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { queuePauseHolding } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import {
@@ -31,11 +32,24 @@ export async function handOverQueuedCard(
   sent: Pick<QueuedMessageRow, 'options' | 'targetSelection'> &
     Pick<NonNullable<AppendSubmission[1]>, 'expect' | 'owed'> & {
       clientMessageId: string
+      /** The target as the card picked it, before a retry added the chat's options. */
+      pick?: QueuedMessageRow['targetSelection']
       switchesAgent: boolean
+      provider: string | undefined
       receipt: AppendSubmission[2]
     }
 ): Promise<void> {
-  const { clientMessageId, options, targetSelection, expect, owed, switchesAgent, receipt } = sent
+  const {
+    clientMessageId,
+    options,
+    targetSelection,
+    pick,
+    expect,
+    owed,
+    switchesAgent,
+    provider,
+    receipt
+  } = sent
   await ctx.journal.appendSubmission(
     {
       clientMessageId,
@@ -43,7 +57,13 @@ export async function handOverQueuedCard(
       payloadFingerprint: card.fingerprint,
       body: card.body,
       ...(options ? { options } : {}),
-      ...(targetSelection ? { targetSelection } : {}),
+      ...clientTargetFields(
+        targetSelection,
+        provider,
+        pick,
+        // A staged retarget replaced the queued pick, so the queue-time pin no longer applies.
+        card.defaultTarget === true && (pick ?? targetSelection) === card.targetSelection
+      ),
       fence: ctx.fence,
       handoverRecorded: true
     },
@@ -115,6 +135,7 @@ export async function handOverSteersAheadOfSend(
       targetSelection: fit.targetSelection,
       expect: 'waiting',
       switchesAgent: false,
+      provider: record.provider,
       receipt: deps.store.submissionReceipt(ctx.sessionId)
     })
     deps.onMessageAdmitted?.({

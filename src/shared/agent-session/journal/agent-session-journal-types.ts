@@ -467,6 +467,12 @@ export type AgentJournalSubmission = {
   options?: AgentSessionExecutionOptions
   /** Target agent pick captured on acceptance and applied at handover; absent on older builds. */
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** Host-only: the client's target only pinned the agent the chat already ran, with no choices
+   *  of its own, so nobody picked an agent. Absent on older submissions, which count as picks. */
+  defaultTarget?: true
+  /** Host-only: a host send of a person's queued card whose target is their pick, so it counts
+   *  as one as their immediate send would. Absent on older submissions. */
+  personPick?: true
 }
 /** Durable answer to "did my send land?", keyed by client message id. Only an
  *  `accepted` dispatch mints one, and it outlives the journal tail. */
