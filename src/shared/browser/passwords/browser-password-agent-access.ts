@@ -111,11 +111,3 @@ export type BrowserPasswordAgentAuditRecord = {
    */
   result: BrowserPasswordAgentLoginStatus | 'error' | 'started'
 }
-
-/** Settings asks for the newest records first, optionally for one entry. */
-export type BrowserPasswordAgentAuditQuery = { entryId?: string; limit?: number }
-export const BROWSER_PASSWORD_AGENT_AUDIT_READ_MAX = 500
-
-export type BrowserPasswordAgentAccessResult =
-  | { ok: true }
-  | { ok: false; reason: 'auth-failed' | 'not-found' | 'invalid' | 'unavailable' }

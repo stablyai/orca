@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('electron', () => ({ app: { getPath: () => '/nonexistent' } }))
 
-import type { ApiKeyAddInput } from '../../shared/api-keys/api-keys-types'
-import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import type { ApiKeyAddInput } from '#shared/api-keys/api-keys-types'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { ApiKeyAuditLog, apiKeyAuditRecord, readApiKeyAuditRecord } from './api-key-audit-log'
 import { apiKeyReachChanged, sameApiKeyReach } from './api-key-reach'
 import { ApiKeyStore } from './api-key-store'
