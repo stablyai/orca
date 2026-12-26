@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { repairWslDriveProjectWorktrees } from './wsl-drive-project-worktree-repair'
+import { windowsDrivePathOf } from './wsl-drive-unc-mounts'
+import { parseWindowsDriveMountInfoWithNested } from './wsl-guest-drive-mountinfo'
 
 const repo = { id: 'r1', path: 'C:\\src\\app' }
 const project = { id: 'p1', sourceRepoIds: ['r1'] }
@@ -24,7 +26,7 @@ function fixture(worktrees: Worktree[], options: { gitVersion?: string; repairs?
   const records = worktrees.map(({ id, link }) => ({ entry: `${ADMIN}\\${id}`, link }))
   const drivePath = (link: string): string =>
     link
-      .replace(/^\/mnt\/c/, 'C:')
+      .replace(/^(\/mnt)?\/c\//, 'C:/')
       .replace(/\/\.git$/, '')
       .replaceAll('/', '\\')
   const gitFiles = new Map(
@@ -137,5 +139,26 @@ describe('repairWslDriveProjectWorktrees', () => {
       records: [{ path: '/mnt/c/src/locked', reason: 'unreadable' }]
     })
     expect(repairCalls(runWindowsGit)).toEqual([])
+  })
+
+  // Only the distro knows its mount root; a guessed one would point Git at another folder.
+  it('goes by where the distro mounts its drives, not by /mnt', async () => {
+    const mounts = parseWindowsDriveMountInfoWithNested(
+      '80 60 0:30 / /c rw,noatime - 9p C:\\134 rw,aname=drvfs;path=C:\\;uid=1000'
+    )
+    const { deps, records, runWindowsGit } = fixture([
+      { id: 'own', link: '/mnt/c/src/own/.git', gitFile: '../app/.git/worktrees/own' },
+      { id: 'wt', link: '/c/src/wt/.git', gitFile: '/c/src/app/.git/worktrees/wt' }
+    ])
+    expect(
+      await repairWslDriveProjectWorktrees(
+        { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) },
+        request
+      )
+    ).toEqual({ outcome: 'repaired', repaired: 1, skipped: ['/mnt/c/src/own'] })
+    expect(repairCalls(runWindowsGit)).toEqual([
+      [['worktree', 'repair', '--', 'C:\\src\\wt'], 'C:\\src\\app']
+    ])
+    expect(records.map((record) => record.link)).toEqual(['/mnt/c/src/own/.git', 'C:/src/wt/.git'])
   })
 })

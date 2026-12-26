@@ -27,11 +27,19 @@ import {
   settledDriveLetterKinds
 } from '../../wsl/filesystem/drive-letter-kinds'
 import { noWslForMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-verification'
+import {
+  readRunningDistroDriveMounts,
+  windowsDrivePathOf
+} from '../../wsl/filesystem/wsl-drive-unc-mounts'
 import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/wsl-drive-converted-worktree-links'
 import { readWorktreeRecordsInUse } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-kept-records'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
-import { distroWorktreeMovePlanDeps, startProjectDistro } from './distro-worktree-move-wiring'
+import {
+  distroWorktreeMovePlanDeps,
+  projectDistro,
+  startProjectDistro
+} from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export function registerWslDriveProjectHandlers(
@@ -69,10 +77,19 @@ export function registerWslDriveProjectHandlers(
   ipc.handle('wslDriveProject:repairWorktrees', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
     const target = readTarget('target' in request ? request.target : undefined)
-    return repairWslDriveProjectWorktreesForRuntime(gatedDeps(store, target), {
-      projectId: requireId('projectId' in request ? request.projectId : undefined),
-      repoId: requireId('repoId' in request ? request.repoId : undefined)
-    })
+    const deps = gatedDeps(store, target)
+    const projectId = requireId('projectId' in request ? request.projectId : undefined)
+    const repoId = requireId('repoId' in request ? request.repoId : undefined)
+    const distro = projectDistro(deps, projectId)
+    const mounts = distro ? await readRunningDistroDriveMounts(distro) : null
+    const result = await repairWslDriveProjectWorktreesForRuntime(
+      mounts ? { ...deps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) } : deps,
+      { projectId, repoId }
+    )
+    // Unasked, the distro may still have those on a drive.
+    return distro && !mounts && result.outcome === 'repaired' && !result.repaired && result.skipped
+      ? { outcome: 'distro-stopped', distro }
+      : result
   })
 }
 

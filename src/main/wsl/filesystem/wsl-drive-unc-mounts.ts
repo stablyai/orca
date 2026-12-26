@@ -7,13 +7,19 @@ import { runProcess } from '@orca/process-host'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { toWindowsWslNameChars, wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
+import {
+  fromWindowsWslNameChars,
+  toWindowsWslNameChars,
+  wslUncPathToLinux
+} from '../../../shared/file-access/wsl-paths'
 import {
   parseWindowsDriveMountInfoWithNested,
   type WindowsDriveMount
 } from './wsl-guest-drive-mountinfo'
-import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
-import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
+import { resolveWslInteropSpawnCwdAsync } from '../execution/wsl-interop-spawn-directory'
+import { resolveWslExecutablePathAsync } from '../execution/wsl-executable-path'
+import { isWslDistroRunning } from '../discovery/wsl-background-distro-gate'
+import { wslDrivePathUnderRoots } from './wsl-automount-roots'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
 const READ_TIMEOUT_MS = 10_000
@@ -24,16 +30,30 @@ export async function readWslDistroDriveMounts(
 ): Promise<WindowsDriveMount[] | null> {
   const fence = buildPosixStdoutFence('cat /proc/self/mountinfo', 'WSL')
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program: await resolveWslExecutablePathAsync(),
     args: buildWslExecArgs(distro, ['sh', '-c', fence.command]),
     env: { ...process.env, WSL_UTF8: '1' },
-    cwd: resolveWslInteropSpawnCwd(),
+    cwd: await resolveWslInteropSpawnCwdAsync(),
     timeoutMs: READ_TIMEOUT_MS,
     maxOutputBytes: 1_048_576
   })
   signalWslDistroLaunched(distro)
   const mountInfo = result.timedOut || result.code !== 0 ? null : fence.readStdout(result.stdout)
   return mountInfo === null ? null : parseWindowsDriveMountInfoWithNested(mountInfo)
+}
+
+/** The same from a distro seen running just now; null, and no start, for a stopped one. Throws when unreadable. */
+export async function readRunningDistroDriveMounts(
+  distro: string
+): Promise<WindowsDriveMount[] | null> {
+  if (!(await isWslDistroRunning(distro, { startedAfter: performance.now() }))) {
+    return null
+  }
+  const mounts = await readWslDistroDriveMounts(distro)
+  if (mounts === null) {
+    throw new Error('wsl_drive_mounts_unreadable')
+  }
+  return mounts
 }
 
 /** True when the innermost mount holding `path`'s folder is the whole drive `windowsPath` names. */
@@ -53,22 +73,88 @@ export function linuxPathIsWindowsDriveFolder(
   windowsPath: string,
   mounts: readonly WindowsDriveMount[]
 ): boolean {
-  const normalized = posix.normalize(linuxPath).replace(/(.)\/+$/, '$1')
-  // Linux paths are case-sensitive: a real /mnt/C directory is not the /mnt/c drive mount.
-  const mount = mounts
-    .filter(
-      ({ mountPoint }) => normalized === mountPoint || normalized.startsWith(`${mountPoint}/`)
-    )
+  const drivePath = mountedDrivePathOf(linuxPath, mounts)
+  return (
+    drivePath !== null &&
+    normalizeRuntimePathForComparison(drivePath) === normalizeRuntimePathForComparison(windowsPath)
+  )
+}
+
+/** Where Windows has a path the distro names; null for one of the distro's own. */
+export function windowsDrivePathOf(
+  linuxPath: string,
+  mounts: readonly WindowsDriveMount[]
+): string | null {
+  const path = normalizeLinuxPath(linuxPath)
+  if (mountOver(path, mounts)) {
+    return mountedDrivePathOf(path, mounts)
+  }
+  // A drive plugged in or out since the distro started belongs where the mounted ones are.
+  const root = reportedRoots(mounts).find((prefix) => /^[a-z](\/|$)/.test(pathUnder(path, prefix)))
+  const drivePath = root ? wslDrivePathUnderRoots(toWindowsWslNameChars(path), [root]) : null
+  const isMountedElsewhere = mounts.some(
+    ({ windowsRoot }) => windowsRoot !== null && drivePath?.startsWith(windowsRoot)
+  )
+  return isMountedElsewhere ? null : drivePath
+}
+
+/** Where the distro has a Windows path, or would with its drive mounted; null when that can't be told. */
+export function linuxPathOf(
+  windowsPath: string,
+  mounts: readonly WindowsDriveMount[]
+): string | null {
+  const drive = windowsPath.slice(0, 3).toUpperCase()
+  const tail = fromWindowsWslNameChars(windowsPath.slice(3).replaceAll('\\', '/'))
+  const mountPoints = mounts
+    .filter(({ windowsRoot }) => windowsRoot === drive)
+    .map(({ mountPoint }) => mountPoint)
+  const expected = reportedRoots(mounts).map((root) => `${root}${drive[0].toLowerCase()}`)
+  const candidates = mountPoints.length > 0 ? mountPoints : expected
+  return (
+    candidates
+      .map((mountPoint) => `${mountPoint}/${tail}`)
+      .find(
+        (path) =>
+          mountPoints.length === 0 || linuxPathIsWindowsDriveFolder(path, windowsPath, mounts)
+      ) ?? null
+  )
+}
+
+/** The folders the distro mounts drives in by letter, such as `/mnt/` or `/`. */
+function reportedRoots(mounts: readonly WindowsDriveMount[]): string[] {
+  return mounts.flatMap(({ mountPoint, windowsRoot }) =>
+    windowsRoot !== null && mountPoint.endsWith(`/${windowsRoot[0].toLowerCase()}`)
+      ? [mountPoint.slice(0, -1)]
+      : []
+  )
+}
+
+const pathUnder = (path: string, prefix: string): string =>
+  path.startsWith(prefix) ? path.slice(prefix.length) : ''
+
+const normalizeLinuxPath = (path: string): string => posix.normalize(path).replace(/(.)\/+$/, '$1')
+
+// Linux paths are case-sensitive: a real /mnt/C directory is not the /mnt/c drive mount.
+const mountOver = (
+  path: string,
+  mounts: readonly WindowsDriveMount[]
+): WindowsDriveMount | undefined =>
+  mounts
+    .filter(({ mountPoint }) => path === mountPoint || path.startsWith(`${mountPoint}/`))
     .sort((a, b) => b.mountPoint.length - a.mountPoint.length)[0]
+
+function mountedDrivePathOf(
+  linuxPath: string,
+  mounts: readonly WindowsDriveMount[]
+): string | null {
+  const path = normalizeLinuxPath(linuxPath)
+  const mount = mountOver(path, mounts)
   if (!mount?.windowsRoot) {
-    return false
+    return null
   }
   // A `\` is part of a Linux name, so it is encoded with the other characters Windows can't hold.
   const tail = toWindowsWslNameChars(
-    normalized.slice(mount.mountPoint.length).replace(/^\/+/, '')
+    path.slice(mount.mountPoint.length).replace(/^\/+/, '')
   ).replace(/\//g, '\\')
-  return (
-    normalizeRuntimePathForComparison(`${mount.windowsRoot}${tail}`) ===
-    normalizeRuntimePathForComparison(windowsPath)
-  )
+  return `${mount.windowsRoot}${tail}`
 }

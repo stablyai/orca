@@ -42,7 +42,7 @@ export type DistroWorktreeMovePlanDeps = Pick<
       linuxPath: string
     ) => ReturnType<DistroWorktreeCheckDeps['checkDistroFolder']>
     /** A Linux path the distro mounts a Windows drive at, as Windows names it; null inside the distro. */
-    drivePathOf: (distro: string, linuxPath: string) => string | null
+    drivePathOf: (distro: string, linuxPath: string) => string | null | Promise<string | null>
     /** Each record under `<commonDir>/worktrees`: its folder (`entry`) and its `gitdir` link. */
     readWorktreeRecords?: (commonDir: string) => ReturnType<typeof readWorktreeLinks>
     /** Where the project puts a new Windows worktree of this name. */
@@ -226,7 +226,7 @@ async function checkRepo(
       return stopped
     }
     // Repair is for those on a drive; which ones are is known only once the distro runs.
-    if (deps.drivePathOf(distro, link) !== null) {
+    if ((await deps.drivePathOf(distro, link)) !== null) {
       continue
     }
     let check: DistroWorktreeMoveCheck

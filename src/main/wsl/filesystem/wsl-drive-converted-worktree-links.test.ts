@@ -1,6 +1,7 @@
 import { join, win32 } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { repairWslDriveProjectWorktreesForRuntime } from './wsl-drive-converted-worktree-links'
+import { windowsDrivePathOf } from './wsl-drive-unc-mounts'
 import type { WorktreeLinkIo } from './wsl-drive-unc-worktree-links'
 
 const ADMIN = 'C:\\src\\app\\.git\\worktrees'
@@ -94,6 +95,30 @@ describe('Repair on a project already on Git for Windows', () => {
     ).resolves.toEqual({ outcome: 'repaired', repaired: 1, skipped: ['/home/me/a'] })
     expect(written.sort()).toEqual([B_GIT, B_RECORD].sort())
     expect(files.get(A_RECORD)).toBe('/home/me/a/.git\n')
+  })
+
+  // Only the distro knows its mount root; a guessed one would point Git at another folder.
+  it('goes by where the distro mounts its drives, not by /mnt', async () => {
+    const files = drive()
+    files.set(A_RECORD, '/mnt/c/src/a/.git\n')
+    files.set(B_RECORD, '/c/src/b/.git\n')
+    files.set(B_GIT, 'gitdir: /c/src/app/.git/worktrees/b\n')
+    const drivePathOf = (path: string) =>
+      windowsDrivePathOf(path, [{ mountPoint: '/c', windowsRoot: 'C:\\' }])
+    await expect(
+      repairWslDriveProjectWorktreesForRuntime(
+        { ...deps(files), drivePathOf },
+        { projectId: 'p', repoId: 'r' }
+      )
+    ).resolves.toEqual({ outcome: 'repaired', repaired: 1, skipped: ['/mnt/c/src/a'] })
+    expect([files.get(A_RECORD), files.get(A_GIT)]).toEqual([
+      '/mnt/c/src/a/.git\n',
+      'gitdir: ../app/.git/worktrees/a\n'
+    ])
+    expect([files.get(B_RECORD), files.get(B_GIT)]).toEqual([
+      'C:/src/b/.git\n',
+      'gitdir: ../app/.git/worktrees/b\n'
+    ])
   })
 
   it('never calls a pair it could not rewrite repaired', async () => {

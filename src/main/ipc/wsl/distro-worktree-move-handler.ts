@@ -71,13 +71,16 @@ export function registerDistroWorktreeMoveHandler(
             plan,
             previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
             alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
-            inDistro: (name, windowsPath) => {
+            inDistro: async (name, windowsPath) => {
               distro = name
               const mounted = windowsDrivePathToLinux(windowsPath)
               if (mounted === null) {
                 throw new Error('distro_worktree_target_not_on_drive')
               }
-              return `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+              return (
+                (await plan.linuxPathOf(name, windowsPath)) ??
+                `${wslAutomountRootFor(name)}${mounted.slice(DEFAULT_WSL_AUTOMOUNT_ROOT.length)}`
+              )
             },
             readProfileState: async () => {
               await store.flushPendingOrThrowAsync()

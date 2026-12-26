@@ -29,13 +29,17 @@ const isDriveLetterPath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path
 
 /** `blocked`: WSL-written worktrees Git for Windows can't take over, each with why. */
 export async function planWslDriveUncWorktreeLinks(
-  deps: Pick<WslDriveProjectRepairDeps, 'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder'> & {
+  deps: Pick<
+    WslDriveProjectRepairDeps,
+    'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder' | 'drivePathOf'
+  > & {
     driveRootExists?: WorktreeLinkIo['driveRootExists']
   },
   repoPath: string,
   /** The distro's mounts, when read: only on the drive's own mount does missing mean gone. */
   mounts?: readonly WindowsDriveMount[]
 ): Promise<{ links: WslDriveUncWorktreeLink[]; blocked: WslWorktreeRepairBlockedRecord[] }> {
+  const { drivePathOf = toWindowsWslDrivePath } = deps
   const commonDir = win32.resolve(
     repoPath,
     (await deps.runWindowsGit(['rev-parse', '--git-common-dir'], repoPath)).trim()
@@ -48,6 +52,7 @@ export async function planWslDriveUncWorktreeLinks(
   const { reachable } = checked
   const blocked = await withoutInertRecords(
     checked.blocked,
+    drivePathOf,
     deps.driveRootExists ?? nodeWorktreeLinkIo.driveRootExists,
     mounts
   )
@@ -60,7 +65,7 @@ export async function planWslDriveUncWorktreeLinks(
     links.push({
       record: { file: join(entry, 'gitdir'), from: link, to: `${gitPath(drivePath)}/.git` },
       // A relative or drive `.git` link already resolves for Git for Windows.
-      worktree: toWindowsWslDrivePath(backlink)
+      worktree: drivePathOf(backlink)
         ? {
             file: win32.join(drivePath, '.git'),
             from: backlink,
@@ -78,12 +83,13 @@ export async function planWslDriveUncWorktreeLinks(
  */
 async function withoutInertRecords(
   blocked: WslWorktreeRepairBlockedRecord[],
+  drivePathOf: (linuxPath: string) => string | null,
   driveRootExists: WorktreeLinkIo['driveRootExists'],
   mounts: readonly WindowsDriveMount[] | undefined
 ): Promise<WslWorktreeRepairBlockedRecord[]> {
   const kept: WslWorktreeRepairBlockedRecord[] = []
   for (const record of blocked) {
-    const drivePath = record.reason === 'missing' ? toWindowsWslDrivePath(record.path) : null
+    const drivePath = record.reason === 'missing' ? drivePathOf(record.path) : null
     if (!drivePath) {
       kept.push(record)
     } else if (!(await driveRootExists(drivePath))) {

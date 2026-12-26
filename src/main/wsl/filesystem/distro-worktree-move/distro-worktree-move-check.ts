@@ -21,7 +21,7 @@ export type DistroWorktreeCheckDeps = {
   runDistroGit: (args: string[], linuxPath: string) => Promise<string>
   checkDistroFolder: (linuxPath: string) => Promise<WorktreeFolderCheck>
   /** A Linux path the distro mounts a Windows drive at, as Windows names it; null inside the distro. */
-  drivePathOf: (linuxPath: string) => string | null
+  drivePathOf: (linuxPath: string) => string | null | Promise<string | null>
   /** The Windows folder a worktree of this name would get, or why there is none. */
   pickTarget: (folderName: string) => Promise<{ path: string } | DistroWorktreeMoveBlocker>
   /** Whether this Windows account may create symlinks. */
@@ -55,7 +55,7 @@ export async function checkDistroWorktree(
   if (folder.state !== 'present') {
     return blocked({ kind: folder.state === 'missing' ? 'folder-missing' : 'folder-unreadable' })
   }
-  if (!folder.link || !isSameFolder(deps.drivePathOf(folder.link) ?? folder.link, entry)) {
+  if (!folder.link || !isSameFolder((await deps.drivePathOf(folder.link)) ?? folder.link, entry)) {
     return blocked({ kind: 'other-repo' })
   }
   if (await isThere(join(entry, 'locked'))) {
