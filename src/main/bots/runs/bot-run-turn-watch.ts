@@ -359,6 +359,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             if (end.fallback.kind === 'moved') {
               // The move's turn is the run's now; a limit there may move it again.
               send.clientMessageId = end.fallback.clientMessageId
+              undecidedIn = undefined
               fallbackWait.moved()
               continue
             }
