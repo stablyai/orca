@@ -41,7 +41,7 @@ import { asRecord, extractGitBranch, extractModel } from '../../parsing/session-
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { readCodexTimelineOnlyRecord } from './session-scanner-codex-record-fast-path'
-import { extractCodexSessionMetadataTitle } from './session-scanner-codex-session-meta'
+import { extractCodexSessionMetadataTitle, threadCwd } from './session-scanner-codex-session-meta'
 import {
   readCodexNonUserOrigin,
   type CodexNonUserOrigin
@@ -174,10 +174,7 @@ function consumeCodexRecordLine(state: CodexSessionParseState, line: string): vo
   }
 
   if (payload.type === 'thread_settings_applied') {
-    // A resume can change folders before the next turn. Forks may carry their parent's settings.
-    if (payload.thread_id == null || payload.thread_id === accumulator.sessionId) {
-      accumulator.cwd = extractString(asRecord(payload.thread_settings)?.cwd) ?? accumulator.cwd
-    }
+    accumulator.cwd = threadCwd(payload, accumulator.sessionId) ?? accumulator.cwd
     return
   }
 
