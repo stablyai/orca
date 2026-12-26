@@ -20,7 +20,7 @@ it('drops an open preview when the chat, turn or draft changes before dismissal'
   expect(currentPromptSuggestionPreview(preview, 'chat-a', 'mine', null)).toBeUndefined()
 })
 
-it('leaves a composing draft and its selected text alone', () => {
+it('rejects composing or modified preview keys and refuses insertion over a selected draft', () => {
   const space = new KeyboardEvent('keydown', { key: ' ', code: 'Space', ctrlKey: true })
   expect(promptSuggestionPreviewKey(space, false, () => true)).toBe(false)
   expect(promptSuggestionPreviewKey(space, false, () => false)).toBe(true)
@@ -35,4 +35,5 @@ it('leaves a composing draft and its selected text alone', () => {
   input.select()
   expect(insertNativeChatPromptSuggestion('replacement', input)).toBe(false)
   expect(input.value).toBe('mine')
+  expect([input.selectionStart, input.selectionEnd]).toEqual([0, 4])
 })
