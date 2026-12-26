@@ -146,7 +146,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     worktreeMap,
     worktreeLineageById,
     getWorktreeDragGroups: session.getWorktreeDragGroups,
-    getSidebarRows: () => rows,
+    sidebarRows: rows,
     keepsParent: rowGeometry.keepsParent,
     captureParentRetention: rowGeometry.captureParentRetention
   })
