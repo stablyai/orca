@@ -1,6 +1,6 @@
 // A run's launch counts as taken the moment its agent has the prompt: the chat's journal admitted it,
 // or its terminal started. A send its limit outran is never admitted after the run already failed.
-import { closeTestStores, testState } from '../persistence/persistence-test-harness'
+import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,7 +11,15 @@ import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { STRUCTURED_AGENT_SESSION_START_WAIT_MS } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-settlement'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { failThenWake, hold, storeWith } from './automation-launch.test-fixture'
+import { runtimeBotChats } from '../bots/chats/bot-chat-session'
+import { runtimeBotRunResults } from '../bots/runs/bot-run-results'
+import {
+  agentIdentityDispatcher,
+  bot,
+  failThenWake,
+  hold,
+  storeWith
+} from './automation-launch.test-fixture'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -131,6 +139,37 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it('distinguishes quiet from empty turns after reopening history with delivery disabled', async () => {
+    const { store, automation } = await storeWith({
+      bot: { botId: bot.id, runsIn: 'new', resultsTo: 'none' }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fresh run with delivery disabled needs no live runtime services
+    const runtime = {} as OrcaRuntimeService
+    const { dispatcher, results } = agentIdentityDispatcher(runtimeBotChats(runtime))
+    results.deliver.mockImplementation(runtimeBotRunResults(runtime).deliver)
+    const service = new AutomationService(store, { botDispatcher: dispatcher })
+    async function runWith(message: string) {
+      results.watch = async () => ({
+        next: async () => ({ outcome: 'success', message }),
+        dispose: () => {}
+      })
+      const run = await service.runNow(automation.id)
+      await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        expect(saved?.status).toBe('completed')
+      })
+      return run.id
+    }
+    const quiet = await runWith('NO_REPLY')
+    const empty = await runWith('')
+    service.stop()
+    await closeTestStores()
+    expect(createStore().listAutomationRuns(automation.id)).toMatchObject([
+      { id: empty, resultKind: 'empty', outputSnapshot: null },
+      { id: quiet, resultKind: 'quiet', outputSnapshot: null }
+    ])
   })
 
   it("never admits a reused chat's prompt once its limit ran out while the journal was busy", async () => {
