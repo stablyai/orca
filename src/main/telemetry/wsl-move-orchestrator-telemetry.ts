@@ -13,7 +13,11 @@ import type {
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
-import { wslMoveLeftOutReasonProps, wslMovePauseReasonProps } from './wsl-move-telemetry'
+import {
+  wslMoveLeftOutReasonProps,
+  wslMovePauseReasonProps,
+  wslMoveRefusalReason
+} from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
 
@@ -62,6 +66,17 @@ function parkReason(reason: WslMoveOrchestratorParkReason): Props['park_reason']
   }
 }
 
+const PRESENCE: Record<
+  Extract<WslMoveOrchestratorEvent, { kind: 'away-wait' }>['presence'],
+  NonNullable<Props['presence']>
+> = {
+  active: 'active',
+  'idle-unreadable': 'idle_unreadable',
+  resumed: 'resumed',
+  'relayed-phone': 'relayed_phone',
+  'relayed-phone-unreadable': 'relayed_phone_unreadable'
+}
+
 const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transition']> = {
   'away-wait': 'away_wait',
   'notice-shown': 'notice_shown',
@@ -94,14 +109,14 @@ export function wslMoveOrchestratorEventProps(
   const resetReason =
     cause?.outcome === 'reset' || cause?.outcome === 'waiting-for-host'
       ? wslMoveResetReason(cause.detail, cause.errorCode)
-      : 'none'
+      : cause?.outcome === 'refused'
+        ? wslMoveRefusalReason(cause)
+        : 'none'
   return {
     trigger:
       trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
     transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
-    ...(event?.kind === 'away-wait'
-      ? { presence: event.presence === 'idle-unreadable' ? 'idle_unreadable' : event.presence }
-      : {}),
+    ...(event?.kind === 'away-wait' ? { presence: PRESENCE[event.presence] } : {}),
     refusal,
     reset_reason: resetReason,
     ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),

@@ -6,7 +6,7 @@ import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/hos
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import type * as ConnectionRecord from './wsl-host-connection-record'
-import { withWslHostIdleStop } from './wsl-host-idle-stop'
+import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 import { phoneWakeFor, WslHostPhoneGate } from './wsl-host-phone-reach'
 import { WslHostService } from './wsl-host-service'
 import {
@@ -253,4 +253,17 @@ it('drops an attempt that hangs once the user connects, and never connects for i
   read.resolve()
   await expect(hung).resolves.toBe(false)
   expect(connect).toHaveBeenCalledTimes(2)
+})
+
+it('wakes a host Orca stopped idle for a workspace switch, never for one Orca opened itself', async () => {
+  const { connect, created, distro, environmentId } = await crashedHost()
+  noteWslHostIdleStop(environmentId)
+  withWslHostIdleStop(distro, null, { state: 'idle', terminals: 'unverifiable' })
+  await created.focusHost(environmentId, true)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(connect).not.toHaveBeenCalled()
+
+  await created.focusHost(environmentId)
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(connect).toHaveBeenCalledOnce()
 })

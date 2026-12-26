@@ -108,6 +108,8 @@ export type WslMovePreview =
       blockers: WslMoveBlocker[]
       /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
+      /** A phone reaches this computer through another one, which won't show it the host. */
+      relayedPhonesLoseProjects?: true
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
       /** What the move would carry, counted from the export the move itself sends. */
@@ -126,6 +128,11 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
+  /**
+   * With `wsl_move_export_incomplete`: the caught failure's code, or the code-shaped word its text
+   * starts with. Telemetry sends only the fixed reason it maps to.
+   */
+  errorCode?: string
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
   /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
