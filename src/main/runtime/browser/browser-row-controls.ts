@@ -15,7 +15,7 @@ import type { RuntimeBrowser, RuntimeBrowserDeps } from './runtime-browser-contr
 /** What the rows ask of the part that owns them. */
 type BrowserRowOwner = Pick<
   RuntimeBrowser,
-  'browserHostBindings' | 'cancelBrowserMetadataChanges' | 'serveBrowserTabs'
+  'browserHostBindings' | 'browserTabClose' | 'cancelBrowserMetadataChanges' | 'serveBrowserTabs'
 > & {
   /** A page changed in this list and its rows do not show that yet. */
   hasPendingMetadata(list: string): boolean
@@ -56,7 +56,7 @@ export function createBrowserRowControls(
   const clientHostedBrowserRows = createClientHostedRows(deps)
   const clientBrowserPageSaves = new ClientHostedBrowserPageSaves({
     getStore: () => host.store,
-    getRegistry: () => getRuntimeBrowserPageRegistry(host.service),
+    getRegistry: () => getRuntimeBrowserPageRegistry(host.key),
     getWorkspaceSession: (list) => sessions.getWorkspaceSessionForWorktree(list),
     setWorkspaceSession: (list, session) => sessions.setWorkspaceSessionForWorktree(list, session)
   })
@@ -87,8 +87,15 @@ export function createBrowserRowControls(
   })
   const mobileBrowserTabClose = new MobileBrowserTabClose(
     {
-      getClientPage: (pageId) => getRuntimeBrowserPageRegistry(host.service).getPage(pageId),
-      closeEngineTab: (...tab) => tryCloseRuntimeBrowserEngineTab(host.service, ...tab),
+      getClientPage: (pageId) => getRuntimeBrowserPageRegistry(host.key).getPage(pageId),
+      closeEngineTab: (...tab) =>
+        tryCloseRuntimeBrowserEngineTab(
+          {
+            browserTabClose: (params) => owner.browserTabClose(params),
+            retireRuntimeOwnedBrowserSessionTab: (...row) => browserRowRetirement.retire(...row)
+          },
+          ...tab
+        ),
       getAgentBridge: () => browserHostBindings.agentBridge,
       getOffscreenBrowser: () => browserHostBindings.offscreenBackend,
       isHeadlessOwned: (...tab) => mobileBrowserTabs.isHeadlessOwned(...tab),
@@ -122,7 +129,7 @@ function createHeadlessRows(
     listUnstartedServeTabs: (worktreeId) => serveBrowserTabs.listUnstarted(worktreeId),
     listClientHostedTabs: (worktreeId) =>
       buildRuntimeClientBrowserTabs(
-        getRuntimeBrowserPageRegistry(host.service).pagesOf(worktreeId),
+        getRuntimeBrowserPageRegistry(host.key).pagesOf(worktreeId),
         getBrowserHostLeaseRegistry(host.service)
       ),
     getWorkspaceSession: (worktreeId) => sessions.getWorkspaceSessionForWorktree(worktreeId)
@@ -134,10 +141,9 @@ function createClientHostedRows({
   host
 }: RuntimeBrowserDeps): ClientHostedBrowserRowPublisher {
   return new ClientHostedBrowserRowPublisher({
-    listClientPages: (worktreeId) =>
-      getRuntimeBrowserPageRegistry(host.service).pagesOf(worktreeId),
+    listClientPages: (worktreeId) => getRuntimeBrowserPageRegistry(host.key).pagesOf(worktreeId),
     getClientPage: (browserPageId) =>
-      getRuntimeBrowserPageRegistry(host.service).getPage(browserPageId),
+      getRuntimeBrowserPageRegistry(host.key).getPage(browserPageId),
     hasLivePlacement: (browserPageId) =>
       getBrowserHostLeaseRegistry(host.service).getPlacement(browserPageId) !== undefined,
     resolveDeviceName: (pairedDeviceId) => host.pairedDeviceName(pairedDeviceId),

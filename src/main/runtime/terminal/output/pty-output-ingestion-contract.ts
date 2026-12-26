@@ -12,6 +12,7 @@ import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { TerminalInput } from '../input/terminal-input-contract'
 import type { PtyHost } from '../lifecycle/pty-host-contract'
+import type { PtyPruning } from '../lifecycle/pty-pruning-contract'
 import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { TerminalViews } from '../view/terminal-views-contract'
@@ -55,6 +56,7 @@ export type PtyOutputIngestionDeps = {
   tabs: SessionTabLists
   workers: AgentWorkers
 
+  pruning: Late<PtyPruning, 'resetStateLeftByExitedProcess'>
   registry: Late<PtyRegistry, 'ensurePtyRecord' | 'recordPtyWorktree'>
 }
 
