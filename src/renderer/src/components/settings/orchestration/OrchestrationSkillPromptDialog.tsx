@@ -1,5 +1,5 @@
 // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,11 +22,13 @@ export function OrchestrationSkillPromptDialog(props: {
   const { command, open, onOpenChange } = props
 
   const [copied, setCopied] = useState(false)
+  const latestCopyRef = useRef(0)
   if (!open && copied) {
     setCopied(false)
   }
 
   const copyCommand = async (): Promise<void> => {
+    const copy = ++latestCopyRef.current
     const didCopy = await copyClipboardText({
       text: command,
       failureMessage: t(
@@ -34,7 +36,9 @@ export function OrchestrationSkillPromptDialog(props: {
         'Failed to copy install command.'
       )
     })
-    setCopied(didCopy)
+    if (copy === latestCopyRef.current) {
+      setCopied(didCopy)
+    }
   }
 
   return (
