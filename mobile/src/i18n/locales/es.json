@@ -6327,6 +6327,7 @@
       "moreFields_other": "+{{count}} campos",
       "loading": "Cargando proyecto…",
       "noMatches": "Ningún elemento del proyecto coincide.",
+      "noField": "Sin {{field}}",
       "noItems": "No hay elementos en el proyecto",
       "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}} más"
