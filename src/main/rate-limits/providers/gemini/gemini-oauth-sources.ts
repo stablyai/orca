@@ -1,32 +1,55 @@
 import { readFile } from 'node:fs/promises'
+import * as z from 'zod'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { getMainHttpClient } from '../../../network/http-client'
 import { extractOAuthClientCredentials } from './gemini-cli-oauth-extractor'
 import { writeCredentialFileAtomic } from '../../../credentials/integration-credential-file'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 
 const API_TIMEOUT_MS = 10_000
+
+/** Each request's deadline, ended early when the usage cycle is cancelled. */
+export function requestSignal(signal: AbortSignal | undefined): AbortSignal {
+  const timeout = AbortSignal.timeout(API_TIMEOUT_MS)
+  return signal ? AbortSignal.any([signal, timeout]) : timeout
+}
 const OAUTH_CREDS_PATH = path.join(homedir(), '.gemini', 'oauth_creds.json')
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const LOAD_CODE_ASSIST_URL = 'https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist'
 
-export type GeminiCredentials = {
-  access_token: string
-  refresh_token: string
-  expiry_date: number
-}
+// Loose: a refreshed token is written back into Gemini CLI's own file, keeping its other fields.
+const GeminiCredentialsSchema = lazyZodSchema(() =>
+  z.looseObject({ access_token: z.string(), refresh_token: z.string(), expiry_date: z.number() })
+)
+export type GeminiCredentials = z.infer<typeof GeminiCredentialsSchema>
 
-export type GoogleAuthEntry = {
-  type: 'oauth'
-  access: string
-  expires: number
-  refresh: string
-}
+const GoogleAuthEntrySchema = lazyZodSchema(() =>
+  z.object({
+    type: z.literal('oauth'),
+    access: z.string(),
+    expires: z.number(),
+    refresh: z.string()
+  })
+)
+export type GoogleAuthEntry = z.infer<typeof GoogleAuthEntrySchema>
 
-type AuthJson = {
-  google?: GoogleAuthEntry
-  'opencode-go'?: { type: 'api'; key: string }
-}
+const AuthJsonSchema = lazyZodSchema(() =>
+  z.object({ google: GoogleAuthEntrySchema.optional().catch(undefined) }).catch({})
+)
+type AuthJson = z.infer<typeof AuthJsonSchema>
+
+const TokenRefreshResponseSchema = lazyZodSchema(() =>
+  z.object({
+    access_token: z.string().optional().catch(undefined),
+    refresh_token: z.string().optional().catch(undefined),
+    expires_in: z.number().optional().catch(undefined)
+  })
+)
+
+const LoadCodeAssistResponseSchema = lazyZodSchema(() =>
+  z.object({ cloudaicompanionProject: z.string() })
+)
 
 export async function readAuthJson(): Promise<AuthJson | null> {
   const candidates = [
@@ -41,7 +64,7 @@ export async function readAuthJson(): Promise<AuthJson | null> {
   for (const candidate of candidates) {
     try {
       const raw = await readFile(candidate, 'utf-8')
-      return JSON.parse(raw) as AuthJson
+      return AuthJsonSchema.parse(JSON.parse(raw))
     } catch (err) {
       if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
         continue
@@ -53,23 +76,14 @@ export async function readAuthJson(): Promise<AuthJson | null> {
   return null
 }
 
-export async function readGeminiCredentials(): Promise<GeminiCredentials | null> {
+/** Gemini CLI's own login, with the text it was read from so a write back can't replace a newer one. */
+export type GeminiCredentialsSnapshot = { credentials: GeminiCredentials; raw: string }
+
+export async function readGeminiCredentials(): Promise<GeminiCredentialsSnapshot | null> {
   try {
     const raw = await readFile(OAUTH_CREDS_PATH, 'utf-8')
-    const parsed = JSON.parse(raw) as unknown
-    if (
-      parsed &&
-      typeof parsed === 'object' &&
-      'access_token' in parsed &&
-      typeof parsed.access_token === 'string' &&
-      'refresh_token' in parsed &&
-      typeof parsed.refresh_token === 'string' &&
-      'expiry_date' in parsed &&
-      typeof parsed.expiry_date === 'number'
-    ) {
-      return parsed as GeminiCredentials
-    }
-    return null
+    const parsed = GeminiCredentialsSchema.safeParse(JSON.parse(raw))
+    return parsed.success ? { credentials: parsed.data, raw } : null
   } catch (err) {
     if (err && typeof err === 'object' && 'code' in err && err.code === 'ENOENT') {
       return null
@@ -79,11 +93,21 @@ export async function readGeminiCredentials(): Promise<GeminiCredentials | null>
 }
 
 // Atomic replacement must preserve owner-only credentials despite orcad's login umask (#31125).
-export async function saveGeminiCredentials(creds: GeminiCredentials): Promise<void> {
-  await writeCredentialFileAtomic(
+/** Publishes only while the file still holds `readFrom`, so a sign-in or sign-out Gemini CLI made
+ *  meanwhile is kept; returns the snapshot now on disk, or null when the file changed. */
+export async function saveGeminiCredentials(
+  credentials: GeminiCredentials,
+  readFrom: string
+): Promise<GeminiCredentialsSnapshot | null> {
+  const raw = JSON.stringify(credentials, null, 2)
+  const unchanged = async (): Promise<boolean> =>
+    (await readFile(OAUTH_CREDS_PATH, 'utf-8').catch(() => null)) === readFrom
+  const published = await writeCredentialFileAtomic(
     OAUTH_CREDS_PATH,
-    Buffer.from(JSON.stringify(creds, null, 2), 'utf-8')
+    Buffer.from(raw, 'utf-8'),
+    unchanged
   )
+  return published ? { credentials, raw } : null
 }
 
 export type RefreshTokenResult = {
@@ -95,7 +119,8 @@ export type RefreshTokenResult = {
 export async function refreshAccessToken(
   refreshToken: string,
   clientId: string,
-  clientSecret: string
+  clientSecret: string,
+  signal?: AbortSignal
 ): Promise<RefreshTokenResult> {
   const res = await getMainHttpClient().fetch(GOOGLE_TOKEN_URL, {
     method: 'POST',
@@ -106,26 +131,22 @@ export async function refreshAccessToken(
       refresh_token: refreshToken,
       grant_type: 'refresh_token'
     }).toString(),
-    signal: AbortSignal.timeout(API_TIMEOUT_MS)
+    signal: requestSignal(signal)
   })
 
   if (!res.ok) {
     return { accessToken: null, newRefreshToken: null }
   }
 
-  const data = (await res.json()) as {
-    access_token?: string
-    refresh_token?: string
-    expires_in?: number
-  }
+  const data = TokenRefreshResponseSchema.safeParse(await res.json())
   return {
-    accessToken: typeof data.access_token === 'string' ? data.access_token : null,
-    newRefreshToken: typeof data.refresh_token === 'string' ? data.refresh_token : null,
-    expiresIn: typeof data.expires_in === 'number' ? data.expires_in : undefined
+    accessToken: data.success ? (data.data.access_token ?? null) : null,
+    newRefreshToken: data.success ? (data.data.refresh_token ?? null) : null,
+    expiresIn: data.success ? data.data.expires_in : undefined
   }
 }
 
-export async function loadProjectId(accessToken: string): Promise<string> {
+export async function loadProjectId(accessToken: string, signal?: AbortSignal): Promise<string> {
   const res = await getMainHttpClient().fetch(LOAD_CODE_ASSIST_URL, {
     method: 'POST',
     headers: {
@@ -133,32 +154,33 @@ export async function loadProjectId(accessToken: string): Promise<string> {
       Authorization: `Bearer ${accessToken}`
     },
     body: JSON.stringify({ metadata: { ideType: 'GEMINI_CLI', pluginType: 'GEMINI' } }),
-    signal: AbortSignal.timeout(API_TIMEOUT_MS)
+    signal: requestSignal(signal)
   })
 
   if (!res.ok) {
     throw new Error(`Failed to load Gemini project ID (HTTP ${res.status})`)
   }
 
-  const data = (await res.json()) as { cloudaicompanionProject?: string }
-  if (typeof data.cloudaicompanionProject !== 'string') {
+  const data = LoadCodeAssistResponseSchema.safeParse(await res.json())
+  if (!data.success) {
     throw new Error('Gemini project ID not found in API response')
   }
-  return data.cloudaicompanionProject
+  return data.data.cloudaicompanionProject
 }
 
 // A plain refresh token lets both credential-file formats share bundle extraction.
 export async function tryRefreshTokenFromBundle(
   refreshToken: string,
-  allowCliOAuth = true
+  allowCliOAuth = true,
+  signal?: AbortSignal
 ): Promise<RefreshTokenResult | null> {
   if (!allowCliOAuth) {
     return null
   }
   const clientCreds = await extractOAuthClientCredentials()
-  if (!clientCreds) {
+  if (!clientCreds || signal?.aborted) {
     return null
   }
 
-  return refreshAccessToken(refreshToken, clientCreds.clientId, clientCreds.clientSecret)
+  return refreshAccessToken(refreshToken, clientCreds.clientId, clientCreds.clientSecret, signal)
 }

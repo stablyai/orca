@@ -6,6 +6,7 @@ import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/pro
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+import type { RuntimeTerminalAgentPresenceOptions } from './runtime-terminal-agent-presence'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type {
@@ -22,7 +23,7 @@ import {
 } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
 import { getTerminalState } from '../wait/terminal-wait-results'
-import { buildTerminalWaitText } from '../wait/terminal-wait-tail-state'
+import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
 
 export type RuntimeTerminalAgentStatusSnapshot = {
   waitText: string
@@ -31,6 +32,11 @@ export type RuntimeTerminalAgentStatusSnapshot = {
   titleStatus: AgentStatus | null
   titleStatusIsLive: boolean
 }
+
+export type RuntimeTerminalAgentStatusOptions = Pick<
+  RuntimeTerminalAgentPresenceOptions,
+  'retryForegroundWrappers'
+>
 
 type Dependencies = {
   getController(): RuntimePtyController | null
@@ -45,12 +51,12 @@ type Dependencies = {
   getLifecycleStatus(
     ptyId: string
   ): { status: AgentStatus | null; updatedAt: number } | null | undefined
-  isRunning(handle: string): Promise<boolean>
+  isRunning(handle: string, options?: RuntimeTerminalAgentStatusOptions): Promise<boolean>
   getTitleDisplayClear(ptyId: string): TitleDisplayClear | null
   /** Stamps blocked text the PTY's throttled scan has not yet judged. */
   flushPendingBlockedStamp(ptyId: string): void
   /** The settled screen when it proves blocked tail text was erased; null keeps the tail. */
-  readScreenClearingBlockedTail(ptyId: string): string | null
+  readScreenClearingBlockedTail(ptyId: string, tailText: string): string | null
 }
 
 export class RuntimeTerminalAgentStatusQuery {
@@ -58,7 +64,14 @@ export class RuntimeTerminalAgentStatusQuery {
 
   constructor(private readonly deps: Dependencies) {}
 
-  async getStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
+  async getStatus(
+    handle: string,
+    options?: RuntimeTerminalAgentStatusOptions
+  ): Promise<RuntimeTerminalAgentStatus> {
+    // Not shared: it must not wait on a retrying read, nor answer one without the retry.
+    if (options?.retryForegroundWrappers === false) {
+      return this.readStatus(handle, options)
+    }
     const existing = this.inFlight.get(handle)
     if (existing) {
       return existing
@@ -74,7 +87,10 @@ export class RuntimeTerminalAgentStatusQuery {
     }
   }
 
-  private async readStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
+  private async readStatus(
+    handle: string,
+    options?: RuntimeTerminalAgentStatusOptions
+  ): Promise<RuntimeTerminalAgentStatus> {
     const ptyId = this.getPtyId(handle)
     // Use display state: stale-spinner clearing leaves foreground evidence to identify agents that exited behind it.
     const clear = this.deps.getTitleDisplayClear(ptyId)
@@ -126,7 +142,7 @@ export class RuntimeTerminalAgentStatusQuery {
         isOpenCodeNativeTitle(terminal.title) ||
         isQuarterCircleSpinnerOnlyAgentTitle(terminal.title)
       ) {
-        const isRunningAgent = await this.deps.isRunning(handle)
+        const isRunningAgent = await this.deps.isRunning(handle, options)
         this.assertTerminalAgentStatusPtyBinding(handle, ptyId)
         return {
           handle,
@@ -137,7 +153,7 @@ export class RuntimeTerminalAgentStatusQuery {
       return { handle, isRunningAgent: true, status: terminal.titleStatus }
     }
 
-    const isRunningAgent = await this.deps.isRunning(handle)
+    const isRunningAgent = await this.deps.isRunning(handle, options)
     this.assertTerminalAgentStatusPtyBinding(handle, ptyId)
     return { handle, isRunningAgent, status: null }
   }
@@ -233,17 +249,13 @@ export class RuntimeTerminalAgentStatusQuery {
   // Why the screen may only clear: the line tail keeps a dialog the TUI erased in place (#24187).
   private readWaitText(
     ptyId: string,
-    record: Pick<RuntimeLeafRecord, 'tailBuffer' | 'tailPartialLine' | 'preview'>
+    record: Pick<RuntimeLeafRecord, 'tailBuffer' | 'tailPartialLine' | 'tailPreview'>
   ): string {
-    const tailText = buildTerminalWaitText(
-      record.tailBuffer,
-      record.tailPartialLine,
-      record.preview
-    )
+    const tailText = readTerminalWaitText(record)
     if (detectTerminalWaitBlockedReason(tailText) === null) {
       return tailText
     }
-    return this.deps.readScreenClearingBlockedTail(ptyId) ?? tailText
+    return this.deps.readScreenClearingBlockedTail(ptyId, tailText) ?? tailText
   }
 
   private async terminalHasShellForegroundProcess(handle: string, ptyId: string): Promise<boolean> {

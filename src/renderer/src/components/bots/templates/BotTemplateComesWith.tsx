@@ -6,8 +6,11 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotAppBrandLogo, hasBotAppBrand } from '../apps/BotAppBrandLogo'
-import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../../../shared/bots/bot-templates'
-import { botTemplatePartWords } from '../../../../../shared/bots/bot-template-text'
+import {
+  BOT_CONNECTOR_NAMES,
+  type BotTemplate
+} from '../../../../../shared/bots/create/bot-templates'
+import { botTemplatePartWords } from '../../../../../shared/bots/create/bot-template-text'
 
 export function BotTemplateComesWithHeading(): React.JSX.Element {
   const t = useTranslate()
@@ -50,7 +53,7 @@ function Row({
   mono?: boolean
 }): React.JSX.Element {
   return (
-    <li className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-x-3 border-b border-border/60 py-2.5 last:border-b-0">
+    <li className="grid grid-cols-[16px_minmax(0,1fr)_fit-content(40%)] items-start gap-x-3 border-b border-border/60 py-2.5 last:border-b-0">
       <span className="mt-0.5 text-muted-foreground" aria-hidden>
         {icon}
       </span>
@@ -60,7 +63,7 @@ function Row({
         </span>
         {line ? <span className="block text-xs text-muted-foreground">{line}</span> : null}
       </span>
-      {state ? <span className="text-xs">{state}</span> : null}
+      {state ? <span className="text-right text-xs">{state}</span> : null}
     </li>
   )
 }

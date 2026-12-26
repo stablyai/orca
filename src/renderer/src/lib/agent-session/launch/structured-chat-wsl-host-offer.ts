@@ -7,20 +7,21 @@ import type { Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { readWslHostOfferGate } from '@/components/sidebar/project-admission/host-selection/wsl-host-offer'
+import { readWslHostOfferGate } from '@/runtime/hosts/wsl/wsl-host-offer'
 import {
   runningWslDistroAsHost,
   runWslDistroAsHost,
   subscribeWslDistroHostRuns
-} from '@/components/sidebar/project-admission/host-selection/wsl-host-offer-actions'
-import { addWslHostDistro } from '@/components/sidebar/host-admission/wsl/add-wsl-host-distro'
-import { wslHostAddRefusalMessage } from '@/components/sidebar/host-admission/wsl/wsl-host-failure-text'
+} from '@/runtime/hosts/wsl/wsl-host-offer-actions'
+import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
+import { wslHostAddRefusalMessage } from '@/runtime/hosts/wsl/wsl-host-failure-text'
 import { openWslMoveDialogFor } from '@/components/wsl-move/wsl-move-entry'
 import {
   findWslHostForDistro,
   wslMoveProjectOfWorkspace
 } from '@/components/wsl-move/wsl-move-scope-rows'
 import type { WslMoveRowRef } from '../../../../../shared/wsl-move/wsl-move-driver-types'
+import { isWslHostsSettingOn } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 /** Flat so a shallow-compared selector can return it. */
 export type WslHostChatOffer = {
@@ -64,7 +65,7 @@ export function readWslHostChatOffer(
     projectKind: project.ref.kind,
     projectId: project.ref.id,
     hostReady:
-      state.settings?.experimentalWslHosts === true &&
+      isWslHostsSettingOn(state.settings) &&
       findWslHostForDistro(state.runtimeEnvironments, project.distro) !== null
   }
 }
@@ -145,7 +146,7 @@ async function setUpWslHostForChat(distro: string): Promise<boolean> {
   )
   try {
     const refusal = await runWslDistroAsHost(distro, {
-      readWslHostsSetting: () => useAppStore.getState().settings?.experimentalWslHosts === true,
+      readWslHostsSetting: () => isWslHostsSettingOn(useAppStore.getState().settings),
       updateSettings: (updates) => useAppStore.getState().updateSettingsOrThrow(updates),
       addWslHost: addWslHostDistro
     })

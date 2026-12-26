@@ -1,9 +1,9 @@
 // One Linear workspace's page in Connectors: the desktop's BotLinearCard with the workspace's part of
 // LinearAccountSettings. How to ask, who the host is linked as and its default bot, Who can ask, Remove.
-import { saveRemovingMembers } from '../bot-sheet-operations'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { saveRemovingMembers } from '../core/bot-sheet-operations'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { useRef, useState, type ReactNode } from 'react'
-import { Ellipsis, Plus, Unlink } from 'lucide-react-native'
+import { Ellipsis, LogIn, Plus, Unlink } from 'lucide-react-native'
 import {
   botLinearWorkspaces,
   botMemberSource,
@@ -21,8 +21,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import type { BotAccessRequests } from '../use-bot-access-requests'
+import type { PhoneBot } from '../core/host-bots-operations'
+import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { linearSetDefaultBot, linearUnlink } from './bot-connector-account-operations'
 import { slackCall } from './bot-slack-operations'
 import { ConnectorDefaultBotPage, useConnectorPeople } from './MobileConnectorAccountParts'
@@ -44,8 +44,8 @@ export function MobileBotLinearPage(props: {
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
   removeMember: (member: BotMember) => void
   onBack: () => void
-  /** Finish setup in this workspace, or with none, add another. */
-  onSetUp: (workspaceId: string | undefined) => void
+  /** Finish setup in this workspace, or with none, add another; `signIn` opens on Linear's sign-in. */
+  onSetUp: (workspaceId: string | undefined, signIn?: boolean) => void
 }) {
   const t = useMobileTranslation()
   const { bot, workspace, linear, hostName } = props
@@ -161,7 +161,8 @@ export function MobileBotLinearPage(props: {
     )
   }
 
-  const unlink = () => {
+  /** `reconnect`: a wrong user is fixed by signing in again as the right one, as the desktop's Reconnect. */
+  const unlink = (reconnect: boolean) => {
     const client = props.client
     if (!client) {
       return
@@ -177,6 +178,8 @@ export function MobileBotLinearPage(props: {
     ).then((result) => {
       if (!result.ok) {
         props.showToast(connectorAccountErrorMessage('linear', result.error, hostName, t), 2400)
+      } else if (reconnect) {
+        props.onSetUp(workspace.workspaceId, true)
       }
       return linear.refresh()
     })
@@ -275,10 +278,16 @@ export function MobileBotLinearPage(props: {
             ...(linked
               ? [
                   {
+                    label: t('bots.linear.account.reconnect', 'Reconnect'),
+                    icon: LogIn,
+                    disabled: !props.online,
+                    onPress: () => unlink(true)
+                  },
+                  {
                     label: t('bots.linear.account.unlink', 'Unlink Linear account'),
                     icon: Unlink,
                     disabled: !props.online,
-                    onPress: unlink
+                    onPress: () => unlink(false)
                   }
                 ]
               : [])

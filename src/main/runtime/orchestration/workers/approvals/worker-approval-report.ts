@@ -1,6 +1,7 @@
 /** Approvals as Orca's own stop reports stored them. Only a row whose id is the report's stable id
  *  for that approval counts: a worker's `send` can carry any payload, but cannot choose a message id. */
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
   WorkerApprovalPayloadSchema,
   closedApproval,
@@ -28,7 +29,7 @@ export function approvalReportId(
   return stopReportId(dispatchId, `approval:${approvalId}${kind === 'open' ? '' : `:${kind}`}`)
 }
 
-const Carrier = z.object({ approval: WorkerApprovalPayloadSchema })
+const Carrier = lazyZodSchema(() => z.object({ approval: WorkerApprovalPayloadSchema }))
 
 /** The approval a stored row carries, when Orca's own report wrote it; null for anything else. */
 export function readApprovalReport(row: {
@@ -60,7 +61,7 @@ export function recentOpenApprovalReports(
       db.db
         // Both sides read only Orca's stop reports through their partial index, never all mail.
         .prepare(`SELECT o.id, o.payload, o.from_handle
-          FROM messages o INDEXED BY idx_messages_stop_reports
+          FROM messages o INDEXED BY idx_messages_stop_reports_type_seq
           WHERE o.type = 'escalation' AND o.id LIKE 'msg\\_stop\\_%' ESCAPE '\\'
             AND json_valid(o.payload) AND json_extract(o.payload, '$.approval.state') = 'open'
             -- A closed approval keeps its open report; leave it out before the bound.
@@ -74,7 +75,9 @@ export function recentOpenApprovalReports(
     )
   return rows.flatMap((row) => {
     const approval = readApprovalReport(row)
-    const dispatch = approval ? db.getDispatchContextById(approval.worker.dispatchId) : undefined
+    const dispatch = approval
+      ? db.dispatches.getDispatchContextById(approval.worker.dispatchId)
+      : undefined
     return approval && dispatch ? [{ approval, dispatch, from: row.from_handle }] : []
   })
 }
@@ -88,7 +91,7 @@ export function closeReportedApproval(
   outcome: WorkerApprovalOutcome,
   deps: Pick<WorkerTurnStopReportDeps, 'notify'>
 ): boolean {
-  const row = db.getMessageById(approvalReportId(dispatch.id, approvalId, 'open'))
+  const row = db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'open'))
   const open = row ? readApprovalReport(row) : null
   if (!row || !open) {
     return true
@@ -99,7 +102,7 @@ export function closeReportedApproval(
     { from: row.from_handle, approval: closedApproval(open, outcome) },
     deps
   )
-  return db.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed')) !== undefined
+  return db.inbox.getMessageById(approvalReportId(dispatch.id, approvalId, 'closed')) !== undefined
 }
 
 function parseJson(text: string | null): unknown {

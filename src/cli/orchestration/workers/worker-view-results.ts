@@ -7,11 +7,16 @@ export type WorkerProjection = {
   host: { id: string }
   workspace?: { id: string } | null
   /** `backgroundWait`: its turn ended while its own background tasks still run (absent from older hosts). */
-  stage: { activity: string; backgroundWait?: { since: number; commands: string[] } }
+  /** `modelWait`: working, but its model has sent nothing since `since` (absent from older hosts). */
+  stage: {
+    activity: string
+    backgroundWait?: { since: number; commands: string[] }
+    modelWait?: { since: number; toolReturnedAt?: number }
+  }
   liveness: { verdict: string; detail?: string }
   evidence?: { lastObservedAt: number | null }
   nextAction: { argv: string[] }
-  attention?: { categories: string[] }
+  attention?: { categories: string[]; requiresAction?: boolean }
   // An absent resource carries only its state.
   resource?: { state?: string; terminalState?: string | null } | null
   autoReleaseAt?: string
@@ -24,8 +29,11 @@ export type WorkerShowResult = {
     runId?: string
     status: string
     followUpOf?: string | null
+    progressNote?: string | null
+    progressUpdatedAt?: string | null
   } | null
   worker: {
+    startOptions?: unknown
     dispatchId?: string
     state: string
     stage: string
@@ -38,6 +46,8 @@ export type WorkerShowResult = {
     releaseState?: string | null
     terminalHandle?: string | null
   } | null
+  /** The follow-up this worker's terminal went to. */
+  handedOnTo?: string | null
   observation?: { agentWait?: { source: string; reason?: string } | null; reason?: string }
   /** Present only for a worker a paired server runs, which this Orca's record answers. */
   server?: RemoteWorkerServer & { reachable?: boolean }

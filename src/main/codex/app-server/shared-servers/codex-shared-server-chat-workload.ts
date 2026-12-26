@@ -10,6 +10,7 @@ import {
   terminateCodexBackgroundTerminals
 } from '../../structured/background-work/codex-background-terminals'
 import { CODEX_SHARED_LEASE_ENV } from './codex-shared-server-lease-requests'
+import type { CodexThreadClosings } from '../codex-thread-closings'
 
 /** Requests one close keeps in flight on the shared pipe. */
 const CLOSE_RPC_CONCURRENCY = 8
@@ -29,6 +30,7 @@ export async function stopCodexSharedChatWorkload(input: {
   serverPid: number | undefined
   watcherPid?: number
   timeoutMs: number
+  quietOnly?: () => void
   /** Stops and checks this lease's processes under the server; true only when none is left. */
   sweep?: CodexSharedServerProcessSweep
 }): Promise<boolean> {
@@ -37,28 +39,46 @@ export async function stopCodexSharedChatWorkload(input: {
     return false
   }
   // Codex's own list misses a command that detached from it, and older Codex can't list at all.
-  const leftovers = await (input.sweep ?? codexLeaseProcessesGone)(
-    input.serverPid,
-    input.leaseId,
-    input.watcherPid
-  )
-  // macOS has no process proof, so there only a confirmed terminal stop counts.
+  const gone = input.sweep
+    ? await input.sweep(input.serverPid, input.leaseId, input.watcherPid)
+    : await codexLeaseProcessesGone(
+        input.serverPid,
+        input.leaseId,
+        input.watcherPid,
+        process.platform,
+        input.quietOnly
+      )
+  if (input.quietOnly && terminalsGone !== true) {
+    return false
+  }
+  // macOS and Windows have no process proof, so there only a confirmed terminal stop counts.
   return (
-    (process.platform === 'darwin' ? terminalsGone === true : terminalsGone !== false) && leftovers
+    (attributesProcesses(process.platform) ? terminalsGone !== false : terminalsGone === true) &&
+    gone
   )
+}
+
+/** Only Linux can tie a process to a chat (by its environment). */
+function attributesProcesses(platform: NodeJS.Platform): boolean {
+  return platform !== 'darwin' && platform !== 'win32'
 }
 
 /** Lets the server drop these threads; true when Codex confirmed each (or can't unsubscribe). */
 export async function unsubscribeCodexThreads(
   rpc: Pick<CodexAppServerConnection, 'request'>,
   threads: readonly string[],
-  timeoutMs: number
+  timeoutMs: number,
+  closings?: CodexThreadClosings,
+  confirmUnload = false
 ): Promise<boolean> {
-  const results = await mapSettledWithConcurrency(threads, CLOSE_RPC_CONCURRENCY, (threadId) =>
-    rpc.request('thread/unsubscribe', { threadId }, { timeoutMs })
-  )
+  const results = await mapSettledWithConcurrency(threads, CLOSE_RPC_CONCURRENCY, (threadId) => {
+    const request = () => rpc.request('thread/unsubscribe', { threadId }, { timeoutMs })
+    return closings ? closings.unsubscribe(threadId, request, confirmUnload) : request()
+  })
   return results.every(
-    (result) => result.status === 'fulfilled' || isCodexAppServerUnsupportedError(result.reason)
+    (result) =>
+      result.status === 'fulfilled' ||
+      (!confirmUnload && isCodexAppServerUnsupportedError(result.reason))
   )
 }
 
@@ -68,6 +88,7 @@ async function stopListedTerminals(input: {
   rpc: Pick<CodexAppServerConnection, 'request'>
   threads: readonly string[]
   timeoutMs: number
+  quietOnly?: () => void
 }): Promise<boolean | null> {
   try {
     // A thread whose listing failed doesn't stop the others' known terminals from being stopped.
@@ -81,6 +102,9 @@ async function stopListedTerminals(input: {
       result.status === 'fulfilled' ? [result.value] : []
     )
     if (listed.some((terminals) => terminals === null)) {
+      if (input.quietOnly) {
+        return null
+      }
       await forEachWithConcurrency(input.threads, CLOSE_RPC_CONCURRENCY, async (threadId) => {
         await input.rpc
           .request('thread/backgroundTerminals/clean', { threadId }, { timeoutMs: input.timeoutMs })
@@ -96,6 +120,10 @@ async function stopListedTerminals(input: {
     if (terminals.length === 0) {
       return !unchecked
     }
+    if (input.quietOnly) {
+      input.quietOnly()
+      return false
+    }
     const result = await terminateCodexBackgroundTerminals(input.rpc, terminals, {
       timeoutMs: input.timeoutMs,
       isCurrent: () => true
@@ -109,15 +137,17 @@ async function stopListedTerminals(input: {
 /** Proves none of this lease's processes is left; signals nothing, since a pid that isn't ours to
  *  reap can be reused before any signal lands. On Linux any tagged survivor, or an own process
  *  whose environment couldn't be read, leaves it unproven (the server then drains and its exit
- *  reaps the tree). macOS can't attribute a process to a chat, so there, as Codex's own clients
- *  do, the interrupted turns and the confirmed stop of the listed terminals are the proof. */
+ *  reaps the tree). macOS and Windows can't attribute a process to a chat, so there, as Codex's
+ *  own clients do, the interrupted turns and the confirmed stop of the listed terminals are the
+ *  proof; on Windows the server's job ends most of what a finished command left running. */
 export async function codexLeaseProcessesGone(
   serverPid: number,
   leaseId: string,
   watcherPid?: number,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  onLive?: () => void
 ): Promise<boolean> {
-  if (platform === 'darwin') {
+  if (!attributesProcesses(platform)) {
     return true
   }
   try {
@@ -127,12 +157,11 @@ export async function codexLeaseProcessesGone(
       platform,
       watcherPid
     )
-    return (
-      scan !== null &&
-      scan.bounded &&
-      scan.unreadable.length === 0 &&
-      scan.tagged(leaseId).length === 0
-    )
+    const live = (scan?.tagged(leaseId).length ?? 0) > 0
+    if (live) {
+      onLive?.()
+    }
+    return !!scan?.bounded && scan.unreadable.length === 0 && !live
   } catch {
     return false
   }

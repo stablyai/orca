@@ -1,15 +1,16 @@
 import os from 'node:os'
 import { app, ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readFeedbackImagesDelivered, validateFeedbackImages } from './feedback-image-attachments'
 import type {
   FeedbackRequestFailure,
   FeedbackSubmitArgs,
   FeedbackSubmitResult
 } from '../../../shared/feedback/feedback-submit-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   errorFailure,
   FEEDBACK_API_URL,
-  messageFromError,
   postFeedback,
   responseFailure,
   type FeedbackDiagnosticBundleAttachment,
@@ -67,17 +68,17 @@ async function retryFeedbackOnPrimary(
     return {
       ok: false,
       status: retry.status,
-      error: `${messageFromError(primaryError)}; retry: ${retryMessage}`
+      error: `${errorMessage(primaryError)}; retry: ${retryMessage}`
     }
   } catch (retryError) {
-    const message = messageFromError(retryError)
+    const message = errorMessage(retryError)
     if (primaryError === undefined) {
       return { ok: false, status: null, error: message }
     }
     return {
       ok: false,
       status: null,
-      error: `${messageFromError(primaryError)}; retry: ${message}`
+      error: `${errorMessage(primaryError)}; retry: ${message}`
     }
   }
 }
@@ -210,9 +211,11 @@ export async function submitFeedback(
   }
 }
 
-export function registerFeedbackHandlers(): void {
-  ipcMain.removeHandler('feedback:submit')
-  ipcMain.handle('feedback:submit', (_event, args: FeedbackSubmitArgs) => {
+export function registerFeedbackHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  if (ipc === ipcMain) {
+    ipcMain.removeHandler('feedback:submit')
+  }
+  ipc.handle('feedback:submit', (_event, args: FeedbackSubmitArgs) => {
     // Validate before typed-array normalization can expand hostile renderer input.
     if (args.images !== undefined) {
       const imageError = validateFeedbackImages(args.images)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { AlertCircle, Check, Copy } from 'lucide-react'
 import {
   Dialog,
@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { cn } from '@/lib/class-names'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 
@@ -34,6 +35,8 @@ type AgentCommandFailedDialogProps = {
   announcementPaused?: boolean
   /** Lets an action that moves elsewhere (Settings) keep focus from returning to the trigger. */
   onCloseAutoFocus?: (event: Event) => void
+  /** The dialog's own content element, so a caller can tell its focus apart from another modal's. */
+  contentRef?: Ref<HTMLDivElement>
 }
 
 /** A failed agent command: what ran, its output with Copy, and the caller's next step. */
@@ -50,7 +53,8 @@ export function AgentCommandFailedDialog({
   tone = 'error',
   detailsFinishedAt = null,
   announcementPaused = false,
-  onCloseAutoFocus
+  onCloseAutoFocus,
+  contentRef
 }: AgentCommandFailedDialogProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -108,25 +112,30 @@ export function AgentCommandFailedDialog({
       : (reason ?? `${detailsLabel}. ${error.split('\n')[0] ?? ''}`)
 
   const handleCopy = useCallback(async () => {
-    try {
-      // Use Electron clipboard IPC because navigator.clipboard fails silently in Radix dialogs.
-      await window.api.ui.writeClipboardText(detailText)
-      setCopied(true)
-      if (copiedResetTimerRef.current !== null) {
-        window.clearTimeout(copiedResetTimerRef.current)
-      }
-      copiedResetTimerRef.current = window.setTimeout(() => {
-        copiedResetTimerRef.current = null
-        setCopied(false)
-      }, 1500)
-    } catch {
-      /* best-effort */
+    // Use Electron clipboard IPC because navigator.clipboard fails silently in Radix dialogs.
+    const didCopy = await copyClipboardText({
+      text: detailText,
+      failureMessage: t(
+        'auto.components.settings.serverList.copyFailed',
+        'Couldn’t copy the error.'
+      )
+    })
+    if (!didCopy) {
+      return
     }
-  }, [detailText])
+    setCopied(true)
+    if (copiedResetTimerRef.current !== null) {
+      window.clearTimeout(copiedResetTimerRef.current)
+    }
+    copiedResetTimerRef.current = window.setTimeout(() => {
+      copiedResetTimerRef.current = null
+      setCopied(false)
+    }, 1500)
+  }, [detailText, t])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl" onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogContent ref={contentRef} className="sm:max-w-xl" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>
             <span className={cn('flex items-center gap-2', tone === 'error' && 'text-destructive')}>

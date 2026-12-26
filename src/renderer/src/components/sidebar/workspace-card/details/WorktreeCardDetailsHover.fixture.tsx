@@ -11,6 +11,7 @@ import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hove
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
 import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
 import { makeWorktree } from '../../../worktree-jump/worktree-jump-palette-test-fixtures'
+import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 
 const noop = (): void => {}
 
@@ -161,27 +162,6 @@ export const jiraIssueOnly = defineFixture({
   )
 })
 
-export const closedIssueManyLabels = defineFixture({
-  width: 400,
-  render: () => (
-    <OpenHover
-      issue={{
-        ...issue,
-        number: 9021,
-        state: 'closed',
-        title: 'Terminal paste drops trailing newline',
-        labels: ['bug', 'terminal', 'good first issue', 'needs-repro', 'os:Linux', 'priority:high']
-      }}
-      linearIssue={null}
-      review={null}
-      onManageLinks={noop}
-      onEditIssue={noop}
-      onOpenGitHubIssueInOrca={noop}
-      onOpenIssueInBrowser={noop}
-    />
-  )
-})
-
 export const linkedCollection = defineFixture({
   width: 400,
   render: () => (
@@ -202,6 +182,48 @@ export const linkedCollection = defineFixture({
       review={review}
       onManageLinks={noop}
       onOpenReviewInOrca={noop}
+    />
+  )
+})
+
+const storedPr: WorkspaceAttachment = {
+  provider: 'github',
+  type: 'pr',
+  number: 801,
+  url: 'https://github.com/example/sample/pull/801'
+}
+const storedReview = {
+  ...review,
+  number: 801,
+  title: 'Earlier change on this workspace',
+  url: storedPr.url!
+}
+
+// A stored PR that is not the branch's live one stays listed beside it.
+export const storedAndLiveReview = defineFixture({
+  width: 400,
+  render: () => (
+    <OpenHover
+      workspace={workspaceWith([storedPr])}
+      referenceDetails={{
+        [getWorkspaceAttachmentKey(storedPr)]: {
+          title: storedReview.title,
+          url: storedReview.url,
+          review: storedReview
+        }
+      }}
+      issue={null}
+      linearIssue={null}
+      review={{
+        ...review,
+        number: 802,
+        title: 'Follow-up change on the same branch',
+        state: 'open',
+        url: 'https://github.com/example/sample/pull/802'
+      }}
+      onManageLinks={noop}
+      onOpenReviewInOrca={noop}
+      onUnlinkReview={noop}
     />
   )
 })
@@ -227,22 +249,5 @@ export const narrowLongMetadata = defineFixture({
         onOpenReviewInOrca={noop}
       />
     </>
-  )
-})
-
-export const longLabels = defineFixture({
-  width: 400,
-  render: () => (
-    <OpenHover
-      issue={{
-        ...issue,
-        url: 'https://github.com/some-very-long-organization-name/an-equally-long-repository/issues/14882',
-        labels: ['needs-investigation-from-platform', 'regression', 'p1']
-      }}
-      linearIssue={null}
-      review={null}
-      onManageLinks={noop}
-      onEditIssue={noop}
-    />
   )
 })
