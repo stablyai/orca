@@ -10,6 +10,7 @@ export type HostMessageFields = {
   accepted?: unknown
   retryAfterMs?: unknown
   colorScheme?: unknown
+  locale?: unknown
   visible?: unknown
   panelId?: unknown
   plugin?: unknown
@@ -33,6 +34,7 @@ export function readHostMessage(payload: unknown): HostMessageFields {
     accepted: 'accepted' in payload ? payload.accepted : undefined,
     retryAfterMs: 'retryAfterMs' in payload ? payload.retryAfterMs : undefined,
     colorScheme: 'colorScheme' in payload ? payload.colorScheme : undefined,
+    locale: 'locale' in payload ? payload.locale : undefined,
     visible: 'visible' in payload ? payload.visible : undefined,
     panelId: typeof panel === 'object' && panel !== null && 'id' in panel ? panel.id : undefined,
     plugin: 'plugin' in payload ? payload.plugin : undefined,

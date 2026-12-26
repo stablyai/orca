@@ -7,7 +7,7 @@ import type { OrcaBridge, OrcaDisposable, OrcaTheme } from './declarative-render
 
 /** The same facade frames get as `window.orca`, typed in orca.d.ts. */
 export type OrcaHostCallOptions = { signal?: AbortSignal; timeoutMs?: number }
-type SdkSource = { bridge: () => OrcaBridge | null; theme: () => OrcaTheme }
+type SdkSource = { bridge: () => OrcaBridge | null; theme: () => OrcaTheme; locale: () => string }
 
 function hostError(code: string, message: string): Error {
   return Object.assign(new Error(message), { code, retryable: code === 'timeout' })
@@ -72,7 +72,7 @@ export function createOrcaSdk(source: SdkSource) {
   const env = Object.freeze({
     /** Orca's UI language (BCP-47); the guest's `navigator.language` follows the OS instead. */
     get locale(): string {
-      return source.bridge()?.locale ?? 'en'
+      return source.locale()
     },
     /** Reading it while rendering re-renders on light/dark switches. */
     get theme(): OrcaTheme {

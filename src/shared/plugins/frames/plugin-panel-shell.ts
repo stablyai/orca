@@ -179,6 +179,9 @@ function frameApiScript(surface: PluginFrameSurface, transport: FrameTransport):
       start()
     } else if (m.kind === 'evt' && m.event === E.theme) {
       applyTheme(m.payload)
+    } else if (m.kind === 'evt' && m.event === E.locale) {
+      if (m.payload && typeof m.payload.locale === 'string') locale = m.payload.locale.slice(0, 64)
+      emit(E.locale, { locale: locale })
     } else if (m.kind === 'evt' && m.event === E.push) {
       receivePush(m.payload)
     } else if (m.kind === 'evt' && m.event === E.editorViewState && C.surface === 'editor') {

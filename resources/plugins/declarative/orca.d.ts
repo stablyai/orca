@@ -144,7 +144,7 @@ declare module 'orca' {
   /** The host API this Orca implements. */
   export const api: { readonly major: number; readonly minor: number }
   export const env: {
-    /** Orca's UI language (BCP-47). */
+    /** Orca's UI language (BCP-47); changes re-render components that read it. */
     readonly locale: string
     /** Reading it while rendering re-renders on light/dark switches. */
     readonly theme: Theme
