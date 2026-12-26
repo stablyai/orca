@@ -69,6 +69,9 @@ export function TerminalErrorToast({
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
   const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
+  const showNewTerminal =
+    onOpenNewTerminal &&
+    (paneOwnerUnverified || (!hostState && /\bparked_pane_history_not_restorable\b/.test(error)))
   const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
@@ -239,7 +242,8 @@ export function TerminalErrorToast({
         ) : null}
         {showDaemonRestart ||
         onConnectHost ||
-        (paneOwnerUnverified && (onRetry || onOpenNewTerminal)) ||
+        (paneOwnerUnverified && onRetry) ||
+        showNewTerminal ||
         (onClosePane && isRemoteTerminalClosedError(error)) ? (
           <div className="mt-4 flex flex-wrap gap-2">
             {onConnectHost ? (
@@ -266,7 +270,7 @@ export function TerminalErrorToast({
                   : t('auto.components.terminal.pane.TerminalErrorToast.retry', 'Retry')}
               </Button>
             ) : null}
-            {paneOwnerUnverified && onOpenNewTerminal ? (
+            {showNewTerminal ? (
               <Button
                 variant={onRetry ? 'secondary' : 'default'}
                 size="sm"
