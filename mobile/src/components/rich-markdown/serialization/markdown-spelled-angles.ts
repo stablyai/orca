@@ -35,8 +35,13 @@ export const SPELLED_ANGLE = new RegExp(`${ANGLE_REFERENCE.source}|${HELD_SPELLI
 
 /** A text node's text, its bracket held for the reference the source spelled it with, unless edited away. */
 export function holdSpelledAngle(node: Node, text: string): string {
-  const span = node.parentElement
-  const spelled = span?.firstChild === node ? span.getAttribute(SPELLED_ANGLE_ATTRIBUTE) : null
+  if (!/[<>]/.test(text)) {
+    return text
+  }
+  // Formatting the bracket alone puts its mark inside the span.
+  const spelled = node.parentElement
+    ?.closest(`[${SPELLED_ANGLE_ATTRIBUTE}]`)
+    ?.getAttribute(SPELLED_ANGLE_ATTRIBUTE)
   // Text typed at either edge of the bracket can land in its span.
   const at = spelled ? text.indexOf(decodeMarkdownEntities(spelled)) : -1
   if (!spelled || at === -1) {

@@ -44,3 +44,12 @@ it.each([
   span.nextSibling!.textContent = after
   expect(currentMarkdown(scope)).toBe(saved)
 })
+
+it('keeps a tag name visible after its bracket is made bold apart from the rest', () => {
+  const { editor, scope } = surface('- the &lt;br> tag')
+  const span = editor.querySelector('span')!
+  span.innerHTML = '<b>&lt;</b>'
+  span.nextSibling!.textContent = ' tag'
+  span.insertAdjacentHTML('afterend', '<b>br&gt;</b>')
+  expect(currentMarkdown(scope)).toBe('- the **&lt;br>** tag')
+})
