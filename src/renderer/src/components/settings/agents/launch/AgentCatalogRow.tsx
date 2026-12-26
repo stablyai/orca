@@ -1,18 +1,10 @@
 import { useId } from 'react'
-import { ExternalLink, MoreHorizontal } from 'lucide-react'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { Switch } from '../../../ui/switch'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '../../../ui/dropdown-menu'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import {
   type AgentSessionSourceHomeControl,
@@ -33,16 +25,17 @@ import { useShownPermissionChoice } from '../../../agent/launch-settings/AgentPe
 import { agentPermissionChoiceLabel } from '../../../agent/launch-settings/agent-permission-choice-label'
 import { AgentPermissionMenu } from '../../../agent/launch-settings/AgentPermissionMenu'
 import type { AgentPermissionChoiceRow } from '../../../agent/launch-settings/agent-permission-choice-row'
-import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import type { AgentOpensAs } from '../../../../lib/agent-session/launch/native-chat-provider-choice'
 import { useAgentCatalogRowExpansion } from './agent-catalog-row-expansion'
 import { AgentOpensAsControl } from '../../../agent/launch-settings/AgentChatChoiceControls'
 import { AgentRowDetailsToggle } from './AgentRowDetailsToggle'
+import { AgentCopyBadge, type AgentCopyCardProps } from './AgentCopyCardParts'
+import { AgentRowActionsMenu } from './AgentRowActionsMenu'
 import { acpChatCommandIgnoringTerminal } from '../../../../../../shared/agent-launch/catalog/acp-chat-command-display'
 
 const OPENS_AS_PLACEHOLDER: AgentOpensAs = { value: 'chat', cliMissing: false, onChange: () => {} }
 
-export type AgentCatalogRowProps = {
+export type AgentCatalogRowProps = AgentCopyCardProps & {
   agentId: TuiAgent
   label: string
   homepageUrl: string
@@ -110,6 +103,9 @@ export function AgentCatalogRow({
   reserveOpensAsSlot = false,
   chatRuntime,
   cliUpdate,
+  onDuplicate,
+  rowId = agentId,
+  copy,
   expanded: cmdOpen,
   onExpandedChange: setCmdOpen
 }: AgentCatalogRowViewProps): React.JSX.Element {
@@ -135,7 +131,7 @@ export function AgentCatalogRow({
       defaultCmd={defaultCmd}
       cmdOverride={cmdOverride}
       onSaveOverride={onSaveOverride}
-      undoField={`${agentId}:command`}
+      undoField={`${rowId}:command`}
       disabled={isDetected && chatCommand !== undefined}
       note={chatCommandNote}
     />
@@ -188,6 +184,7 @@ export function AgentCatalogRow({
             >
               {label}
             </button>
+            {copy && <AgentCopyBadge baseLabel={copy.baseLabel} />}
             {permissionChoice?.source === 'agent' && (
               <button
                 type="button"
@@ -270,36 +267,13 @@ export function AgentCatalogRow({
               }
             )}
           />
-          <DropdownMenu modal={false}>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t('settings.agents.agentActions', '{{agent}} actions', {
-                  agent: label
-                })}
-                className="size-7 text-muted-foreground hover:text-foreground"
-              >
-                <MoreHorizontal className="size-3.5" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-44">
-              <DropdownMenuItem asChild>
-                <a
-                  href={homepageUrl}
-                  target="_blank"
-                  onClick={openAppHttpLinkFromAnchor}
-                  rel="noopener noreferrer"
-                >
-                  {isDetected
-                    ? t('auto.components.settings.AgentsPane.fe4d630c94', 'Docs')
-                    : t('auto.components.settings.AgentsPane.f95b5c79b8', 'Install')}
-                  <ExternalLink className="ml-auto size-3" />
-                </a>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <AgentRowActionsMenu
+            label={label}
+            homepageUrl={homepageUrl}
+            isDetected={isDetected}
+            onDuplicate={onDuplicate}
+            copy={copy}
+          />
           <AgentRowDetailsToggle
             open={cmdOpen}
             panelId={panelId}
@@ -310,6 +284,7 @@ export function AgentCatalogRow({
       </div>
       {cmdOpen && (
         <div id={panelId} ref={panelRef} className="mt-3 space-y-3 @sm/agent-row:pl-10">
+          {copy?.identity}
           {chatRuntime}
           {!launchChoiceEditor && permissionChoice && (
             <div ref={permissionRef}>
@@ -346,7 +321,7 @@ export function AgentCatalogRow({
                     defaultArgs={defaultArgs}
                     argsOverride={argsOverride}
                     onSaveArgs={onSaveArgs}
-                    undoField={`${agentId}:arguments`}
+                    undoField={`${rowId}:arguments`}
                     choiceChips={
                       permissionChoice?.flag && !permissionChoice.argsSetPermission
                         ? [
@@ -382,7 +357,7 @@ export function AgentCatalogRow({
                     defaultEnv={defaultEnv}
                     envOverride={envOverride}
                     onSaveEnv={onSaveEnv}
-                    undoField={`${agentId}:environment`}
+                    undoField={`${rowId}:environment`}
                   />
                 </div>
               )}

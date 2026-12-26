@@ -1,5 +1,6 @@
 import { TIDY_UP_EVERY_CHOICES, TidyUpTimeSchema } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
+import { isAgentCopyId } from '../agent-launch/catalog/agent-copies'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { BOT_IMPORT_REPLY_MAX, BotImportFromSchema } from '../bots/create/bot-import'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
@@ -182,6 +183,8 @@ export const BotUpdate = lazyZodSchema(() =>
       .object({
         name: BotNameSchema.optional(),
         agent: z.enum(BOT_AGENTS).optional(),
+        /** null runs the agent itself; a new agent clears it, since a copy belongs to its agent. */
+        agentCopy: z.string().refine(isAgentCopyId).nullable().optional(),
         /** Transient partial agent/launch edit resolved atomically on the host; never persisted. */
         setupEdit: BotSetupEditSchema.optional(),
         avatar: SettableBotAvatar.optional(),

@@ -98,8 +98,8 @@ async function syncGroupSeats(
 export function syncBotLaunchOptions(
   runtime: OrcaRuntimeService,
   botId: string,
-  committed: Pick<Bot, 'agent' | 'launch'>,
-  previousSetup?: Pick<Bot, 'agent' | 'launch'>,
+  committed: Pick<Bot, 'agent' | 'launch' | 'agentCopy'>,
+  previousSetup?: Pick<Bot, 'agent' | 'launch' | 'agentCopy'>,
   changedBy?: AgentSessionChangeOrigin
 ): Promise<BotLaunchSyncStatus> {
   return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {

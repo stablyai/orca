@@ -2,6 +2,7 @@ import type { ClientReadableSettings } from '../client/settings/client-readable-
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
 import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
+import type { AgentCopySettings } from '../../../shared/agent-launch/catalog/agent-copies'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
@@ -184,8 +185,6 @@ export type RuntimeStore = {
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
-    agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
-    agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
     agentPermissionDefault?: GlobalSettings['agentPermissionDefault']
     agentPermissionOverrides?: GlobalSettings['agentPermissionOverrides']
     terminalWindowsShell?: GlobalSettings['terminalWindowsShell']
@@ -249,7 +248,8 @@ export type RuntimeStore = {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & NativeChatPromptSuggestionSettingsSlice &
+  } & AgentCopySettings &
+    NativeChatPromptSuggestionSettingsSlice &
     Partial<ClientReadableSettings> &
     Pick<GlobalSettings, 'nativeChatCiResultLines'>
   updateSettings?: (

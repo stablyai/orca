@@ -84,11 +84,12 @@ export function AgentLaunchPickerPane(
     }
   }
   // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.
-  const openSurface = offeredSurface(entry, selected?.surface ?? setup.draft.surface)
+  const formSurface = current ? props.shownSurface : undefined
+  const openSurface = offeredSurface(entry, formSurface ?? selected?.surface ?? setup.draft.surface)
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
-    commit(close, close ? openSurface : undefined, true)
+    commit(close, close && !formSurface ? openSurface : undefined, true)
   }
   const pickSearchResult = (result: AgentPickerSetup, close: boolean) => {
     const edit = { kind: 'choice' as const, patch: result.choices }
@@ -195,7 +196,7 @@ export function AgentLaunchPickerPane(
         }
       }}
       onPickModel={pickModel}
-      onUse={(draft) => commit(true, draft.surface, true, draft)}
+      onUse={(draft) => commit(true, formSurface ? undefined : draft.surface, true, draft)}
     >
       {props.selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn

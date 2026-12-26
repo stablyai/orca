@@ -1,3 +1,5 @@
+import { applyAgentCopyById } from '../../../../shared/agent-launch/catalog/agent-copies'
+import { agentCopySettingsRuntime as copyRuntime } from '../../agent-session/installation/structured-agent-copy-launch-resolver'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -72,7 +74,12 @@ export class StructuredSessionCreates {
     options?: StructuredAgentCreateSupportOptions
   ): ReturnType<typeof structuredAgentCreateSupportAt> {
     const accountHome = () => this.host.accounts.homes.resolve(agent, 'read')
-    const at = { ...options, agent, runtime: this.host.workspaces, accountHome }
+    const at = {
+      ...options,
+      agent,
+      runtime: copyRuntime(this.host.workspaces, options?.agentCopy),
+      accountHome
+    }
     if (typeof place === 'string') {
       const target = () => this.host.workspaces.resolveFileTarget(place)
       const location = await this.host.workspaces.locations.resolve(place)
@@ -142,7 +149,8 @@ export class StructuredSessionCreates {
           ...input,
           forkFrom: input.forkFrom,
           host: getStructuredAgentSessionHost(),
-          location: await this.host.workspaces.locations.resolve(input.worktree)
+          location: await this.host.workspaces.locations.resolve(input.worktree),
+          readAgentCopySettings: () => this.host.workspaces.requireStore().getSettings()
         })
       : await this.resolveLaunchIntent(
           { ...input, structuredAgentCliSourceEvidence },
@@ -162,28 +170,30 @@ export class StructuredSessionCreates {
     input: StructuredAgentSessionCreateIntentInput,
     resolveAccountHome: ReturnType<StructuredAgentAccountHomes['resolverFor']>
   ): Promise<AgentSessionAttachParams & { hostLaunchDirectory?: string }> {
-    const support = await this.support(input.worktree, input.agent, {
-      resumesConversation: input.resumeFrom !== undefined
+    const { agent, agentCopy, resumeFrom, seedSource } = input
+    const support = await this.support(input.worktree, agent, {
+      agentCopy,
+      resumesConversation: resumeFrom !== undefined
     })
     // Adopting a conversation reads the agent's own transcript, so only an agent registered with an
     // importer adopts.
-    const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport
-    if (!resolveAccountHome || !support.supported || (input.resumeFrom && !transcriptImport)) {
+    const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
+    if (!resolveAccountHome || !support.supported || (resumeFrom && !transcriptImport)) {
       throw agentSessionRefusalError('structured_agent_session_unsupported', {
         reason: 'hostUnsupported',
         ...(support.installation ? { agentInstallation: support.installation } : {})
       })
     }
-    await this.host.accounts.prepareLaunch(input.agent)
+    await this.host.accounts.prepareLaunch(agent)
     const settings = this.host.workspaces.requireStore().getSettings()
-    const launchEnv = this.host.accounts.launchEnv(input.agent, settings)
-    const options = structuredLaunchSeedOptions(
-      input.resumeFrom ? { ...settings, agentLaunchChoices: undefined } : settings,
-      input.agent,
-      input.seedSource ?? 'configured'
-    )
+    // A copy's chat seeds and resolves its account from the copy's own values.
+    const ownSettings = applyAgentCopyById(settings, agentCopy)
+    const launchEnv = this.host.accounts.launchEnv(agent, ownSettings)
+    const seed = resumeFrom ? { ...ownSettings, agentLaunchChoices: undefined } : ownSettings
+    const source = agentCopy ? 'configured' : (seedSource ?? 'configured')
+    const options = structuredLaunchSeedOptions(seed, agent, source)
     const location = await this.host.workspaces.locations.resolve(input.worktree)
-    const definition = requireRegisteredStructuredAgent(input.agent)
+    const definition = requireRegisteredStructuredAgent(agent)
     const host = getStructuredAgentSessionHost()
     const committedReplay = resolveCommittedStructuredAgentSessionAdoptionIntent({
       host,
@@ -194,7 +204,6 @@ export class StructuredSessionCreates {
     if (committedReplay) {
       return committedReplay
     }
-    const resumeFrom = input.resumeFrom
     if (resumeFrom) {
       await this.host.cliWriterGuard.assertResumeWritersExited(input.agent, resumeFrom)
     }
@@ -208,19 +217,19 @@ export class StructuredSessionCreates {
       resumeFrom && transcriptImport
         ? await resolveStructuredAgentSessionAdoptionForCreate({
             settings,
-            agent: input.agent,
+            agent,
             transcriptImport,
             providerSessionId: resumeFrom.providerSessionId,
             resolveTranscriptSource: () =>
               structuredAgentCliSourceFromEvidence({
-                agent: input.agent,
+                agent,
                 resumeFrom,
                 workspaceId: location.workspaceId,
                 evidence: input.structuredAgentCliSourceEvidence
               }),
             prepareCodexResume: this.host.getCodexResumePreparer() ?? undefined,
             selectedAccountHome,
-            launchEnv: await resolveHostStructuredAgentLaunchEnvironment(input.agent, settings),
+            launchEnv: await resolveHostStructuredAgentLaunchEnvironment(agent, ownSettings),
             workspaceCwd
           })
         : null
@@ -232,16 +241,16 @@ export class StructuredSessionCreates {
         payloadFingerprint: ''
       },
       location,
-      provider: input.agent,
-      agent: input.agent,
+      provider: agent,
+      agent,
       accountHome: adoption ? adoption.accountHome : selectedAccountHome,
       ...(options ? { options } : {}),
-      ...(input.resumeFrom && adoption
+      ...(resumeFrom && adoption
         ? {
             adopt: structuredAgentSessionAdoptAttach({
               definition,
               handleNamesTranscript: transcriptImport!.handleNamesTranscript,
-              ...(input.agent === 'codex'
+              ...(agent === 'codex'
                 ? {
                     conversationStore:
                       transcriptImport!.conversationStore({
@@ -251,7 +260,7 @@ export class StructuredSessionCreates {
                   }
                 : {}),
               transcriptPath: adoption.transcriptPath,
-              providerSessionId: input.resumeFrom.providerSessionId,
+              providerSessionId: resumeFrom.providerSessionId,
               workspaceCwd: adoption.folder,
               conversationName: adoption.conversationName
             })

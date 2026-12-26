@@ -172,7 +172,7 @@ export function codexStructuredLaunchPart(
       prefixArgs: resolvedPrefixArgs,
       configuredProgram
     } = await resolveCodexStructuredInvocation({
-      ...(deps.resolveCommand ? { resolveCommand: deps.resolveCommand } : {}),
+      resolveCommand: basis.copy?.resolveCommand ?? deps.resolveCommand,
       refreshEnvironmentAfterMiss: basis.refreshAfterMissingProgram,
       resolveWorkingDirectory: basis.launchDirectory,
       resolveEnvironment: basis.environment
@@ -181,7 +181,8 @@ export function codexStructuredLaunchPart(
     if (basis.targetAccount) {
       await checkNamedEnvironment(basis, environment)
     }
-    const args = launchArgs.codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
+    const ownArgs = basis.copy?.launchArgs ?? (await deps.resolveLaunchArgs())
+    const args = launchArgs.codexStructuredLaunchArgs([...ownArgs])
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
     // Match the first turn's model to avoid duplicate prompt injection on a model switch.

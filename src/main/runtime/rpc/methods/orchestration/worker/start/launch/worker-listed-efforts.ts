@@ -1,3 +1,8 @@
+import { isDeepStrictEqual } from 'node:util'
+import {
+  agentCopyBase,
+  findAgentCopy
+} from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
 import { checkAgentLaunchModelPreferences } from '../../../../../../../../shared/agent-launch/choices/agent-launch-model-preferences'
 import { antigravityListedEfforts } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { savedChatAuthIsPersonal } from '../../../../../../../antigravity/chat/antigravity-chat-auth-method'
@@ -14,14 +19,28 @@ export async function readWorkerListedEfforts(
   params: Pick<WorkerStartInput, 'agent' | 'model' | 'effort' | 'terminal'>,
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
 ): Promise<readonly string[] | undefined> {
-  const { agent, model, effort } = params
+  const { agent: selector, model, effort } = params
+  const agent = selector && (agentCopyBase(selector) ?? selector)
   if (agent !== 'antigravity' || !model || !effort || params.terminal) {
     return undefined
   }
   try {
+    const settings = runtime.requireStore().getSettings()
+    // A different command or account cannot borrow the host agent's listing.
+    if (selector && selector !== agent) {
+      const copy = findAgentCopy(settings, selector)
+      if (
+        !copy ||
+        copy.command !== settings.agentCmdOverrides?.[agent] ||
+        copy.args !== settings.agentDefaultArgs?.[agent] ||
+        !isDeepStrictEqual(copy.env, settings.agentDefaultEnv?.[agent])
+      ) {
+        return undefined
+      }
+    }
     // Any other saved method lists a chat's own account, while a terminal worker runs agy's login.
     if (
-      !savedChatAuthIsPersonal(runtime.requireStore().getSettings().antigravityChatAuth) ||
+      !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
       !(await runtime.startsOrchestrationAgentOnNativeHost(agent, await resolveTarget()))
     ) {
       return undefined

@@ -43,11 +43,12 @@ export function botAutomationSetup(
 
 /** The bot as a conversation on `setup` runs it: same folder, identity, memory and connectors. An
  *  explicit setup replaces the launch, on the bot's own agent too. */
-export function botOnSetup<B extends Pick<Bot, 'agent' | 'launch'>>(
-  bot: B,
-  setup: BotAgentSetup
-): B {
-  return { ...bot, agent: setup.agent, launch: setup.launch }
+export function botOnSetup<
+  B extends Pick<Bot, 'agent' | 'launch'> & Partial<Pick<Bot, 'agentCopy'>>
+>(bot: B, setup: BotAgentSetup): B {
+  // A copy runs only on its own agent: another agent starts without it.
+  const copy = setup.agent === bot.agent ? {} : { agentCopy: undefined }
+  return { ...bot, agent: setup.agent, launch: setup.launch, ...copy }
 }
 
 export function chatRunAgentSetupRefusal(): string {

@@ -33,6 +33,7 @@ const PLAIN_FIELDS = [
   'lastAssistantMessage',
   'launchDirectory',
   'hostProgram',
+  'agentCopy',
   'ownLogin',
   'conversationName',
   'conversationNameSource',

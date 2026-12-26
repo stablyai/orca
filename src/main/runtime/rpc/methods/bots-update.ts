@@ -95,9 +95,14 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     (key) => key !== 'agent' && key !== 'launch'
   )
   let projectChanged = false
-  const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
+  const prior: { setup: Pick<Bot, 'agent' | 'launch' | 'agentCopy'> | null } = { setup: null }
   const updatePromise = context.runtime.bots.update(params.botId, (current) => {
-    prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
+    // The copy rides along: a copy-backed bot's previous options are the copy's.
+    prior.setup = {
+      agent: current.agent,
+      ...(current.launch ? { launch: current.launch } : {}),
+      ...(current.agentCopy ? { agentCopy: current.agentCopy } : {})
+    }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
       (preparedSetup && setupFields === null && !hasNonSetupFields) ||

@@ -1,3 +1,4 @@
+import { resolveStructuredAgentCopyLaunch } from '../../agent-session/installation/structured-agent-copy-launch-resolver'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { nativeChatShellEnvironmentPolicy } from '#shared/native-chat/settings/native-chat-shell-environment'
 import { claudeStructuredAuthPolicyForSettings } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
@@ -39,6 +40,12 @@ export function agentModelCatalogDeps(
     resolveClaudeAuthPolicy: () => claudeStructuredAuthPolicyForSettings(getSettings()),
     resolveAgentLaunchEnv: (agent) =>
       isTuiAgent(agent) ? structuredAgentLaunchEnv(agent, getSettings()) : {},
+    resolveAgentCopyLaunch: (agent, id) =>
+      resolveStructuredAgentCopyLaunch(
+        { requireStore: () => host.requireStore(), structuredAgentLaunchEnv },
+        agent,
+        id
+      ),
     resolveAgentCommandSettings: () => getSettings(),
     resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, getSettings()),
     bindClaudeRateLimits: (home, accountId) =>

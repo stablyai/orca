@@ -47,4 +47,4 @@ export async function structuredAgentCreateSupportAt(
 export type StructuredAgentCreateSupportOptions = Pick<
   Parameters<typeof structuredAgentCreateSupportAt>[0],
   'requireInstalledChatProgram' | 'requireChatToolIdentity' | 'resumesConversation'
->
+> & { agentCopy?: string }

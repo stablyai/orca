@@ -314,7 +314,8 @@ export type AgentSessionStatusSummary = {
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
 } & AgentSessionHostExecutionFields &
-  AgentSessionStatusPermissionFields
+  AgentSessionStatusPermissionFields &
+  Pick<AgentSessionRecord, 'agentCopy'>
 
 export type AgentSessionConversationName = {
   sessionId: string
@@ -456,6 +457,4 @@ export type AgentSessionCommandsResult = {
   commandsPending?: boolean
 }
 
-export type AgentSessionContinuationContext =
-  | { status: 'current'; capturedText?: string; transcriptPath?: string; truncated?: boolean }
-  | { status: 'superseded' }
+export type { AgentSessionContinuationContext } from './conversation-context/agent-session-continuation'

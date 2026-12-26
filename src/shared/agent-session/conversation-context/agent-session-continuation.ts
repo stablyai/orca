@@ -185,3 +185,7 @@ function buildContextSection(args: {
     fence
   ]
 }
+
+export type AgentSessionContinuationContext =
+  | { status: 'current'; capturedText?: string; transcriptPath?: string; truncated?: boolean }
+  | { status: 'superseded' }

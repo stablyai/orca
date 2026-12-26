@@ -9,6 +9,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
+import { ComposerAgentCopyChoice } from './ComposerAgentCopyChoice'
+import { quickWorkspacePickSurface } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 
 type NewWorkspaceComposerAgentSectionProps = Pick<
   NewWorkspaceComposerCardProps,
@@ -17,6 +19,8 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
   | 'onQuickAgentChange'
+  | 'agentCopy'
+  | 'onAgentCopyChange'
   | 'detectedAgentIds'
   | 'disabledTuiAgents'
   | 'onOpenAgentSettings'
@@ -38,6 +42,8 @@ export function NewWorkspaceComposerAgentSection({
   agentPickerDraft,
   agentSetupDisabled,
   onQuickAgentChange,
+  agentCopy,
+  onAgentCopyChange,
   onOpenAgentSettings,
   createDisabled,
   onCreate,
@@ -48,6 +54,8 @@ export function NewWorkspaceComposerAgentSection({
   onSetDefaultAgent
 }: NewWorkspaceComposerAgentSectionProps): React.JSX.Element {
   const t = useTranslate()
+  // A picked copy can open elsewhere than its base agent; the field says where the launch goes.
+  const copyRoute = agentCopy ? agentSurfaceRows?.selection.choice?.route : undefined
   const pendingAgents = React.useMemo(
     () =>
       listedAgentIds({
@@ -103,6 +111,7 @@ export function NewWorkspaceComposerAgentSection({
           agent={quickAgent}
           value={agentPickerDraft}
           cli={agentSurfaceRows?.selection.cli === true}
+          shownSurface={copyRoute && (copyRoute === 'terminal-tui' ? 'terminal' : 'chat')}
           getPendingEntries={pending ? getPendingEntries : undefined}
           setupDisabled={agentSetupDisabled}
           onTriggerEnter={createDisabled ? undefined : onCreate}
@@ -110,8 +119,25 @@ export function NewWorkspaceComposerAgentSection({
           defaultAgent={defaultTuiAgent}
           onSetDefault={onSetDefaultAgent}
           onSelectBlankTerminal={() => onQuickAgentChange(null)}
-          onPick={(agent, draft, entry) => onQuickAgentChange(agent, draft?.surface, draft, entry)}
+          onPick={(agent, draft, entry, surface) =>
+            onQuickAgentChange(
+              agent,
+              quickWorkspacePickSurface(
+                { agent, draft, surface },
+                { agent: quickAgent, copyId: agentCopy, surface: agentSurfaceRows?.surface }
+              ),
+              draft,
+              entry
+            )
+          }
         />
+        {quickAgent && onAgentCopyChange ? (
+          <ComposerAgentCopyChoice
+            agent={quickAgent}
+            value={agentCopy ?? null}
+            onChange={onAgentCopyChange}
+          />
+        ) : null}
       </div>
 
       <div className="!mb-2 flex items-center gap-2">

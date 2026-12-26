@@ -1,3 +1,4 @@
+import { withAgentCopyOption } from '../../../../../shared/agent-launch/catalog/agent-copies'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -100,7 +101,12 @@ export class WorkerAgentLaunchers {
     )
   }
 
-  async probeOpenCodeModelSupport(target: { worktree?: string; model?: string }): Promise<boolean> {
+  async probeOpenCodeModelSupport(target: {
+    worktree?: string
+    model?: string
+    /** An OpenCode copy's id: the probe checks the route with the copy's own command and env. */
+    agentCopy?: string
+  }): Promise<boolean> {
     if (!target.model || !target.worktree) {
       return false
     }
@@ -138,7 +144,7 @@ export class WorkerAgentLaunchers {
         platform: launchRuntime.platform,
         isRemote: false,
         shell: undefined,
-        sessionOptions: { model: target.model }
+        sessionOptions: withAgentCopyOption({ model: target.model }, target.agentCopy)
       }),
       cwd: path,
       hostIdentity: this.host.getRuntimeId()

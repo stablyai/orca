@@ -12,6 +12,7 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
 import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/composer-target-store'
 
 export type ComposerModalData = {
@@ -22,6 +23,8 @@ export type ComposerModalData = {
     draft?: AgentPickerDraft
     entry?: AgentPickerEntry
     contextKey?: string
+    /** The agent copy picked for `agent`; absent or null starts the agent itself. */
+    agentCopy?: string | null
   }
   directSetup?: DirectWorkItemSetupRequest
   prefilledName?: string
@@ -48,6 +51,20 @@ export type ComposerModalData = {
   setupGuideTourRequestId?: string
 }
 
+export type ComposerAgentPick = Omit<
+  NonNullable<ComposerModalData['recovery']>,
+  'note' | 'agentCopy'
+>
+
+/** The agent pick and the copy picked for it, as a Reopen snapshot left them. */
+export function composerRecoveryPicks(recovery: ComposerModalData['recovery']): {
+  pick: ComposerAgentPick
+  copy: { agent: TuiAgent; copy: string } | null
+} {
+  const { note: _note, agentCopy, ...pick } = recovery ?? { agent: null }
+  return { pick, copy: pick.agent && agentCopy ? { agent: pick.agent, copy: agentCopy } : null }
+}
+
 export function hasComposerModalUnsavedDraft(
   cardProps: {
     name: string
@@ -72,4 +89,36 @@ export function hasComposerModalUnsavedDraft(
     Boolean(cardProps.sparseSelectedPresetId) ||
     Boolean(pickerDraft?.pendingArguments?.trim() || pickerDraft?.arguments?.trim())
   )
+}
+
+/** The modal data a Reopen after a failed create restores: the form as the user left it. */
+export function composerReopenSnapshot(
+  modalData: ComposerModalData,
+  cardProps: Pick<
+    NewWorkspaceComposerCardProps,
+    | 'name'
+    | 'repoId'
+    | 'selectedProjectId'
+    | 'selectedRepoExecutionHostId'
+    | 'selectedProjectHostSetupId'
+  > & { linkedWorkItem?: LinkedWorkItemSummary | null },
+  base: Pick<ComposerModalData, 'initialBaseBranch' | 'initialBaseBranchStartPoint'>,
+  recovery: NonNullable<ComposerModalData['recovery']>
+): ComposerModalData {
+  return {
+    ...modalData,
+    prefilledName: cardProps.name,
+    initialRepoId: cardProps.repoId,
+    ...base,
+    initialWorkspaceTarget:
+      cardProps.selectedProjectId && cardProps.selectedRepoExecutionHostId
+        ? {
+            projectId: cardProps.selectedProjectId,
+            hostId: cardProps.selectedRepoExecutionHostId,
+            projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
+          }
+        : modalData.initialWorkspaceTarget,
+    linkedWorkItem: cardProps.linkedWorkItem,
+    recovery
+  }
 }

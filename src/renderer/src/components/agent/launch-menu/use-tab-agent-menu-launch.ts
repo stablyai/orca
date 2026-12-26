@@ -11,6 +11,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { AGENT_COPY_OPTION_ID } from '../../../../../shared/agent-launch/catalog/agent-copies'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
@@ -84,7 +85,18 @@ export function useTabAgentMenuLaunch({
       }
       const { agent } = row
       const entry = getCatalogEntry(agent)
-      const label = entry?.label ?? agent
+      const { copy } = row
+      const label = copy?.name ?? entry?.label ?? agent
+      const draftInputs = draft
+        ? agentPickerFreshLaunchInputs(
+            draft,
+            {
+              surface: row.kind === 'chat' ? 'chat' : 'terminal',
+              executionHostId: row.executionHostId
+            },
+            pickerEntry
+          )
+        : undefined
       const result = launchAgentInNewTabWithOutcome({
         requestId: createNonSecureContextUuid(),
         focusIntent: captureNativeChatComposerFocusIntent(),
@@ -95,17 +107,26 @@ export function useTabAgentMenuLaunch({
             }
           : {}),
         agent,
-        ...(draft
-          ? agentPickerFreshLaunchInputs(
-              draft,
-              {
-                surface: row.kind === 'chat' ? 'chat' : 'terminal',
-                executionHostId: row.executionHostId
-              },
-              pickerEntry
-            )
-          : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
-            { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
+        // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices; a
+        // copy starts on its own.
+        ...(draftInputs ??
+          (copy ? {} : { chatSessionOptions: botChatDefaults(worktreeId, agent) })),
+        // After the panel's inputs: its model and effort options must not drop the copy.
+        ...(copy
+          ? {
+              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+              sessionOptions: { ...draftInputs?.sessionOptions, [AGENT_COPY_OPTION_ID]: copy.id },
+              // A chat launch reads its own option view when the panel made one.
+              ...(draftInputs?.chatSessionOptions
+                ? {
+                    chatSessionOptions: {
+                      ...draftInputs.chatSessionOptions,
+                      [AGENT_COPY_OPTION_ID]: copy.id
+                    }
+                  }
+                : {})
+            }
+          : {}),
         worktreeId,
         groupId,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
