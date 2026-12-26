@@ -172,7 +172,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'status-indicators'; indicators: JournalStatusIndicators }
   | { kind: 'status-state'; status: JournalStatusState }
   | { kind: 'terminal-usage-limit-status'; status: { observedAt?: number } | null }
-  | { kind: 'usage-limit-cut'; cut: HostUsageLimitCut | null }
+  | { kind: 'usage-limit-cut'; cut: HostUsageLimitCut | null; unanswered?: true }
   | { kind: 'usage-limit-sweep-cut'; cut: HostUsageLimitCut | null }
   | { kind: 'usage-limit-cut-bounded'; bounded: boolean; cut: HostUsageLimitCut | null }
   | { kind: 'orca-stop-cut'; cut: NativeChatOrcaStopCut | null }

@@ -19,11 +19,14 @@ import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-sess
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { activeUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-disposition'
 import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { refuseUnclassified } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   usageLimitContinueAtForCut,
   usageLimitContinueResetForCut
 } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
+
+const ACCOUNT_LOOKUP_TIMEOUT_MS = 2_000
 
 /** Host-local gate shared by admission, drain and Send-now; automatic mail steering and Send-now may join active work. */
 export type StructuredQueueHold = 'blocked' | 'working' | 'prompt'
@@ -51,27 +54,39 @@ export function structuredQueueHold(
   return input.work.working() ? 'working' : null
 }
 
+/** The limit a press must respect, read before anything else it decides on: behind an unanswered
+ *  message its account is looked up first, which can take a while. */
+export async function readPressUsageLimit(
+  context: Pick<StructuredAgentSessionMutationContext, 'usageLimit'>,
+  { sessionId, journal }: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>
+) {
+  const limit = await journal.reads.standingUsageLimitCut()
+  if (!limit.cut || !limit.unanswered) {
+    return limit
+  }
+  const lookup = context.usageLimit?.lookUpAccount?.(sessionId, limit.cut)
+  await withTimeout(Promise.resolve(lookup), ACCOUNT_LOOKUP_TIMEOUT_MS, undefined)
+  return journal.reads.standingUsageLimitCut()
+}
+
 /** Send, Send all and Resume would only fail into a usage limit until its card offers Continue: at
  *  the reset, later while the account still shows spent, or when a switched account frees the chat.
  *  An unknown reset refuses nothing, and neither does the limit of a provider the chat has left. */
-export async function usageLimitRefusal(
-  context: Pick<StructuredAgentSessionMutationContext, 'now' | 'readUsageLimitContinue'> & {
+export function usageLimitRefusal(
+  context: Pick<StructuredAgentSessionMutationContext, 'now' | 'usageLimit'> & {
     readStatusSummary: (
       sessionId: string
     ) => Pick<AgentSessionStatusSummary, 'usageLimitContinue'> | undefined
   },
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
-  record: AgentSessionRecord | null
+  record: AgentSessionRecord | null,
+  { cut, unanswered }: Awaited<ReturnType<typeof readPressUsageLimit>>
 ) {
-  const cut = await ctx.journal.reads.usageLimitCut()
-  const limited = activeUsageLimitCut(
-    record,
-    cut ?? (await ctx.journal.reads.standingUsageLimitCut())
-  )
-  // The status drops the limit while a message is unanswered.
-  const published = cut
-    ? context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
-    : context.readUsageLimitContinue?.(ctx.sessionId, limited)
+  const limited = activeUsageLimitCut(record, cut)
+  // The status and the sweep drop the limit while a message is unanswered.
+  const published = unanswered
+    ? context.usageLimit?.read(ctx.sessionId, limited)
+    : context.readStatusSummary(ctx.sessionId)?.usageLimitContinue
   const resetsAt = usageLimitContinueResetForCut(published, limited)
   if (!limited || resetsAt === undefined) {
     return null
@@ -95,9 +110,7 @@ export async function queuePauseUsageLimitCut(
   pauses: readonly DerivedQueuePause[],
   cards: readonly QueuedMessageRow[]
 ): Promise<HostUsageLimitCut | null> {
-  return cards.length > 0 && pausesAtUsageLimit(pauses)
-    ? journal.reads.standingUsageLimitCut()
-    : null
+  return cards.length > 0 && pausesAtUsageLimit(pauses) ? journal.reads.usageLimitCut() : null
 }
 
 /** The resumable pause clients see. They show a usage limit as its own wait, not a pause; a

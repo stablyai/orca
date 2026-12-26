@@ -63,8 +63,8 @@ export type StructuredAgentSessionMutationContext = {
   joinChildClose: (sessionId: string) => Promise<AgentSessionMutationSessionPreparation>
   readStopping: (sessionId: string) => Promise<boolean>
   readStatusSummary: (sessionId: string) => AgentSessionStatusSummary | undefined
-  /** When Orca would continue past this limit, whatever the published status says. */
-  readUsageLimitContinue?: UsageLimitDeliveryHooks['read']
+  /** Answers for a limit the published status leaves out. */
+  usageLimit?: UsageLimitDeliveryHooks
   wakeDelivery: (sessionId: string) => void
   awaitDelivery?: (sessionId: string) => Promise<void>
   /** Stop the provider child inside serialization, retaining the conversation. */

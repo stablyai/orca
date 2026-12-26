@@ -229,12 +229,14 @@ function read(
       if (operation.kind === 'usage-limit-sweep-cut') {
         return { kind: 'usage-limit-sweep-cut', cut: readJournalSqlSweepCut(state) }
       }
-      return operation.kind === 'usage-limit-cut'
-        ? {
-            kind: 'usage-limit-cut',
-            cut: readJournalSqlUsageLimitCut(state, 0, operation.standing)
-          }
-        : { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
+      if (operation.kind === 'orca-stop-cut') {
+        return { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
+      }
+      const cut = readJournalSqlUsageLimitCut(state)
+      const behind = !cut && operation.standing ? readJournalSqlUsageLimitCut(state, 0, true) : null
+      return behind
+        ? { kind: 'usage-limit-cut', cut: behind, unanswered: true }
+        : { kind: 'usage-limit-cut', cut }
     }
     case 'input-read':
       return { kind: 'input-read', result: readJournalSqlInput(scope, operation.operation) }

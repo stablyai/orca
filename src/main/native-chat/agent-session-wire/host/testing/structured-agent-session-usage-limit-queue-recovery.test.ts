@@ -26,7 +26,11 @@ import {
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { projectQueuedMessageCards } from '#shared/agent-session/view/structured-agent-session-queued-cards'
-import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
+import { leaveUnfinishedWork } from './structured-agent-session-leftover-settlement.test-fixture'
+import {
+  readPressUsageLimit,
+  usageLimitRefusal
+} from '../../delivery/structured-agent-session-queued-gate'
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
@@ -141,6 +145,11 @@ async function relaunchedChat(
     requested,
     setEnabled: (next: boolean) => {
       enabled = next
+    },
+    /** Moves the clock and the account's reading without a sweep. */
+    at: (offset: number, next: ProviderRateLimits | null) => {
+      clock = NOW + offset
+      limits = next
     },
     pass: async (offset: number, next: ProviderRateLimits | null) => {
       clock = NOW + offset
@@ -316,11 +325,14 @@ it('frees queued sends before the reset once the switched account has room', asy
 
 it('refuses queued sends with no reset of their own until the published continue time', async () => {
   const chat = await relaunchedChat(null)
-  const { current, fence, journal } = chat
-  const record = current.store.getRecord(SESSION)!
+  const { fence, journal } = chat
+  const record = chat.current.store.getRecord(SESSION)!
   const { turnItemId } = (await journal.reads.usageLimitCut())!
   let published = true
-  const refusedAt = (now: number, limitedAccount?: string, chat = record) => {
+  const lookUpAccount = vi.fn(async () => {})
+  const otherRead = vi.spyOn(journal.reads, 'usageLimitCut')
+  const limitRead = vi.spyOn(journal.reads, 'standingUsageLimitCut')
+  const refusedAt = async (now: number, limitedAccount?: string, chat = () => record) => {
     const usageLimitContinue = {
       turnItemId,
       resetsAt: NOW,
@@ -328,16 +340,13 @@ it('refuses queued sends with no reset of their own until the published continue
       limitedAccount,
       state: 'off' as const
     }
-    return usageLimitRefusal(
-      {
-        now: () => now,
-        readStatusSummary: () => (published ? { usageLimitContinue } : {}),
-        readUsageLimitContinue: (_id, cut) =>
-          cut?.turnItemId === turnItemId ? usageLimitContinue : undefined
-      },
-      { sessionId: SESSION, journal },
-      chat
-    )
+    const read = (_id: string, cut: { turnItemId: string } | null) =>
+      cut?.turnItemId === turnItemId ? usageLimitContinue : undefined
+    const readStatusSummary = () => (published ? { usageLimitContinue } : {})
+    const context = { now: () => now, readStatusSummary, usageLimit: { read, lookUpAccount } }
+    const ctx = { sessionId: SESSION, journal }
+    const limit = await readPressUsageLimit(context, ctx)
+    return usageLimitRefusal(context, ctx, chat(), limit)
   }
   expect(await refusedAt(RESET - 1, 'other')).toMatchObject({ refusal: { message: LIMITED } })
   expect(await refusedAt(RESET, 'other')).toBeNull()
@@ -346,14 +355,23 @@ it('refuses queued sends with no reset of their own until the published continue
   expect(await refusedAt(RESET)).toBeNull()
   // The chat has since moved to another provider, which that limit says nothing about.
   const switched = { ...record, providerSwitchedAtFence: fence() + 1 }
-  expect(await refusedAt(RESET - 1, 'other', switched)).toBeNull()
+  expect(await refusedAt(RESET - 1, 'other', () => switched)).toBeNull()
+  expect(limitRead).toHaveBeenCalledTimes(5)
+  expect(otherRead).not.toHaveBeenCalled()
+  expect(lookUpAccount).not.toHaveBeenCalled()
 
   // A pending message hides the limit from the status, not from the queue.
-  await typeUnanswered(chat)
+  const typed = await typeUnanswered(chat)
   published = false
   expect(await refusedAt(RESET - 1)).toMatchObject({ refusal: { message: LIMITED } })
   expect(await refusedAt(RESET)).toBeNull()
-  expect(await refusedAt(RESET - 1, 'other', switched)).toBeNull()
+
+  // What changes during the account lookup decides: a switch, then an answer.
+  let current = record
+  lookUpAccount.mockImplementationOnce(async () => void (current = switched))
+  expect(await refusedAt(RESET - 1, 'other', () => current)).toBeNull()
+  lookUpAccount.mockImplementationOnce(() => completeContinue(chat, typed, NOW))
+  expect(await refusedAt(RESET - 1)).toBeNull()
 })
 
 it.each(['send', 'sendAll'] as const)(
@@ -450,7 +468,7 @@ it('hides a released limit from the pause bar, then shows a later limited /compa
   expect(await journal.reads.usageLimitCut()).toBeNull()
   // The earlier release still stands, yet the bar must not need the cut read for this turn.
   expect(journal.queuedMessages.releasedMailTurn).toBeDefined()
-  vi.spyOn(journal.reads, 'standingUsageLimitCut').mockRejectedValue(new Error('unneeded cut read'))
+  vi.spyOn(journal.reads, 'usageLimitCut').mockRejectedValue(new Error('unneeded cut read'))
   expect(await current.queuePause()).toEqual({ reason: 'failed' })
 })
 
@@ -537,38 +555,78 @@ it.each(['fails', 'succeeds', 'is cut off by a restart'] as const)(
   }
 )
 
-it.each(['the connection drops', 'the app restarts'] as const)(
-  'keeps the limit behind a message left unanswered when %s',
-  async (cause) => {
+it.each([
+  ['the connection drops', 'failed'],
+  ['the app restarts', 'restarted']
+] as const)('keeps the limit behind a message left unanswered when %s', async (cause, reason) => {
+  const chat = await relaunchedChat(RESET, goneAgent)
+  const { current } = chat
+  chat.setEnabled(false)
+  const mine = await queueActions(chat).queue('mine')
+  if (cause === 'the connection drops') {
+    current.dispatch.mockResolvedValueOnce({ state: 'unknown', reason: 'fixture' })
+  }
+  const id = await typeUnanswered(chat)
+  const later = cause === 'the app restarts' ? await afterCrash(chat) : chat
+  await eventually(async () =>
+    expect((await current.submission(id))?.dispatchState).toBe('unknown')
+  )
+  expect(await tryLimited(queueActions(later), mine)).toEqual(limitedOnly)
+
+  // Nothing continues this limit by itself, so the bar must offer the way out after the reset.
+  chat.at(60_000, null)
+  expect(await current.queuePause()).toEqual({ reason })
+  expect(await queueActions(later).resume()).toBe('done')
+  await eventually(async () => expect(await current.queuePause()).toBeNull())
+})
+
+it.each([
+  ['is spent past the reset', 65_000, 100, LIMITED],
+  ['has room before the reset', 20_000, 0, 'done']
+] as const)(
+  'after a restart behind an unanswered message, asks whether the account %s',
+  async (_account, at, used, answer) => {
     const chat = await relaunchedChat(RESET, goneAgent)
-    const { current } = chat
     chat.setEnabled(false)
-    const mine = await queueActions(chat).queue('mine')
-    if (cause === 'the connection drops') {
-      current.dispatch.mockResolvedValueOnce({ state: 'unknown', reason: 'fixture' })
-    }
-    const id = await typeUnanswered(chat)
-    const later = cause === 'the app restarts' ? await afterCrash(chat) : chat
-    await eventually(async () =>
-      expect((await current.submission(id))?.dispatchState).toBe('unknown')
-    )
-    expect(await tryLimited(queueActions(later), mine)).toEqual(limitedOnly)
+    await typeUnanswered(chat)
+    const later = await afterCrash(chat)
+    chat.at(at, reading(used, NOW + at, NOW + 200_000))
+    expect(await queueActions(later).resume()).toBe(answer)
   }
 )
 
 it.each([
-  ['past the reset', RESET, 60_000],
-  ['with no known reset', null, 5_000]
-] as const)(
-  'lets Resume through %s while an ordinary message is pending',
-  async (_when, reset, at) => {
-    const chat = await relaunchedChat(reset)
-    chat.setEnabled(false)
-    await chat.pass(at, null)
-    await typeUnanswered(chat)
-    expect(await queueActions(chat).resume()).toBe('done')
-  }
-)
+  ['fails', () => Promise.reject(new Error('fixture lookup failed'))],
+  ['never answers', () => new Promise<never>(() => {})]
+] as const)('uses the reset itself when the account lookup %s', async (_how, lookup) => {
+  const chat = await relaunchedChat()
+  chat.setEnabled(false)
+  await typeUnanswered(chat)
+  chat.host.deps.launchAccountHome = lookup
+  expect(await queueActions(chat).resume()).toBe(LIMITED)
+  chat.at(60_000, null)
+  expect(await queueActions(chat).resume()).toBe('done')
+})
+
+it('lets Resume through with no known reset while an ordinary message is pending', async () => {
+  const chat = await relaunchedChat(null)
+  chat.setEnabled(false)
+  await chat.pass(5_000, null)
+  await typeUnanswered(chat)
+  expect(await queueActions(chat).resume()).toBe('done')
+})
+
+it('refuses Send when a permission question arrives during the account lookup', async () => {
+  const chat = await relaunchedChat()
+  chat.setEnabled(false)
+  const mine = await queueActions(chat).queue('mine')
+  await typeUnanswered(chat)
+  chat.at(60_000, null)
+  chat.host.deps.launchAccountHome = () =>
+    leaveUnfinishedWork(chat.current, { prompt: true }).then(() => null)
+  const answer = 'Answer the pending request before sending this message.'
+  expect(await queueActions(chat).send(mine)).toBe(answer)
+})
 
 it('lets Resume through a pending message once a later answer ended the limit', async () => {
   const chat = await relaunchedChat()

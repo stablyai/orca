@@ -131,8 +131,8 @@ export type AgentSessionJournalReads = {
   input: JournalInputReader
   terminalUsageLimitStatus(turnItemId: string): Promise<{ observedAt?: number } | null>
   usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
-  /** The limit that holds until a message is accepted, however many are still unanswered. */
-  standingUsageLimitCut(): Promise<HostUsageLimitCut | null>
+  /** The limit that holds until a message is accepted; `unanswered` when messages still wait after it. */
+  standingUsageLimitCut(): Promise<{ cut: HostUsageLimitCut | null; unanswered?: true }>
   usageLimitSweepCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitCutBounded(
     maxRows: number,

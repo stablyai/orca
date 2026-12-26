@@ -257,6 +257,12 @@ export class StructuredAgentSessionUsageLimitContinue {
     })
   }
 
+  /** Learns the account behind a limit the sweep no longer reads; it sends nothing. */
+  lookUpAccount = async (id: string, read: HostUsageLimitCut): Promise<void> => {
+    const cut = this.disposed ? null : this.activeCut(id, read)
+    await (cut && this.holds.attribute(id, this.deps.host, cut, this.deps.now()))
+  }
+
   isSessionCachedOrLoaded = (id: string): boolean => this.deps.sessions.has(id) || this.cold.has(id)
 
   readCleanupUsageLimitWait = (id: string, options?: { signal?: AbortSignal }) =>
