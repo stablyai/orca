@@ -4,7 +4,6 @@ import { signInToClaudeAccount } from '@/lib/provider-accounts/claude-account-si
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
-import { TriangleAlert } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
@@ -74,7 +73,7 @@ export function useOpenClaudeAccountSettings(
   }
 }
 
-/** The account card's status when the card's account read as signed out: one row with its Sign in button. */
+/** The current account's row action when its login read as signed out: the status and its Sign in. */
 export function claudeAccountCardSignIn({
   claude,
   target,
@@ -83,7 +82,7 @@ export function claudeAccountCardSignIn({
   onSignIn
 }: {
   claude: ProviderRateLimits | null
-  /** The account the card shows, if any. */
+  /** The current account, if any. */
   target: { id: string | null; label: string; needsSignIn?: boolean } | undefined
   signingInId: string | null
   disabled: boolean
@@ -94,7 +93,7 @@ export function claudeAccountCardSignIn({
     target?.needsSignIn === true || claude?.usageMetadata?.failureKind === 'missing-credentials'
   const accountId = target?.id
   if (!signedOut || !target || !accountId) {
-    return undefined
+    return target?.needsSignIn ? <AccountSignedOutNote /> : undefined
   }
   return (
     <ClaudeAccountCardSignedOut
@@ -103,6 +102,15 @@ export function claudeAccountCardSignIn({
       disabled={disabled || signingInId !== null}
       onSignIn={() => onSignIn(accountId)}
     />
+  )
+}
+
+export function AccountSignedOutNote(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <span className="text-[11px] text-muted-foreground">
+      {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
+    </span>
   )
 }
 
@@ -123,12 +131,9 @@ function ClaudeAccountCardSignedOut({
     'This account needs you to sign in again.'
   )
   return (
-    <div className="flex items-center justify-between gap-3">
-      <div role="status" className="flex min-w-0 items-center gap-1.5" title={message}>
-        <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
-        <span className="truncate text-[13px] font-medium">
-          {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
-        </span>
+    <div className="flex items-center">
+      <div role="status" title={message}>
+        <AccountSignedOutNote />
         <span className="sr-only">{message}</span>
       </div>
       <InlineUsageSignInAction
@@ -137,7 +142,6 @@ function ClaudeAccountCardSignedOut({
         disabled={disabled}
         onSignIn={onSignIn}
         showBusyLabel
-        filled
       />
     </div>
   )

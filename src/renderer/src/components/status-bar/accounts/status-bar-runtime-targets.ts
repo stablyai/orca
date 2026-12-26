@@ -1,4 +1,11 @@
-import type { RateLimitRuntimeTarget } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  isSameUsageSlot,
+  readingSlot
+} from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { resolveLocalAccountRuntimeTarget } from '../../../../../shared/agent-accounts/local-account-runtime'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { getRendererAppPlatform } from '../../../app-shell/platform/renderer-app-platform'
@@ -29,6 +36,8 @@ export type CodexStatusSwitchGroup = {
 }
 
 export type ClaudeStatusSwitchTarget = {
+  /** Every saved record of this login; the row stands for all of them. */
+  identityIds?: string[]
   usageAccountId?: string
   usableAccountId?: string | null
   runsOnSystemDefault?: boolean
@@ -47,6 +56,39 @@ export type ClaudeStatusSwitchTarget = {
 /** Inactive-usage key: a saved row reads its usable duplicate; System default reads the host login. */
 export function claudeRowUsageId(target: ClaudeStatusSwitchTarget): string | null {
   return target.id ? (target.usageAccountId ?? target.id) : claudeInactiveUsageId(target)
+}
+
+/** The live reading and the listed account it names; unnamed (older hosts), the active account's. */
+export function findLiveUsage<T extends CodexStatusSwitchTarget | ClaudeStatusSwitchTarget>(
+  targets: readonly T[] = [],
+  live: ProviderRateLimits
+): { limits: ProviderRateLimits; target: T | undefined } {
+  const { account: slot, reading: limits } = readingSlot(live) ?? { reading: live }
+  const names = (target: T, accountId: string | null | undefined): boolean => {
+    // A default distro that only one side names is not a mismatch.
+    const wslDistro = target.runtimeTarget.wslDistro ?? slot?.wslDistro ?? 'default'
+    return (
+      accountId !== undefined &&
+      isSameUsageSlot(
+        { ...target.runtimeTarget, accountId, wslDistro },
+        slot && { ...slot, wslDistro: slot.wslDistro ?? wslDistro }
+      )
+    )
+  }
+  const matches = targets.filter((target) =>
+    slot
+      ? names(target, target.id) ||
+        ('identityIds' in target && target.identityIds?.some((id) => names(target, id))) ||
+        ('runsOnSystemDefault' in target && names(target, null))
+      : target.active
+  )
+  return { limits, target: matches.find((target) => target.active) ?? matches[0] }
+}
+
+/** A reset is spent on the host's selected slot, so an offer that names another slot is not its own. */
+export function isOfferOfSlot(live: ProviderRateLimits, accountId: string | null): boolean {
+  const offered = readingSlot(live)?.account
+  return !offered || isSameUsageSlot(offered, { accountId, runtime: 'host', wslDistro: null })
 }
 
 export type ClaudeStatusSwitchGroup = {
