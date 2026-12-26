@@ -1,0 +1,36 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 598784fa2f5e8cdef8281c781a9b89177649be63..3dcc9ccf602e0df59a81c7bbdd11755784a6cf5b 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -125,7 +125,12 @@ var PureEditorContent = class extends react.default.Component {
+ 		const editor = this.props.editor;
+ 		if (!editor) return;
+ 		editor.isEditorContentInitialized = false;
+-		if (!editor.isDestroyed) editor.view.setProps({ nodeViews: {} });
++		if (!editor.isDestroyed) {
++			// Orca patch: this redraws the whole document, which takes seconds on a long one while it is still on the page.
++			const mount = editor.view.dom.parentNode;
++			if (mount) document.createElement("div").append(...mount.childNodes);
++			editor.view.setProps({ nodeViews: {} });
++		}
+ 		editor.contentComponent = null;
+ 		try {
+ 			var _editor$view$dom2;
+diff --git a/dist/index.js b/dist/index.js
+index b6ab232ec8c3307a0c0cc2d0e7e77cb5eae63555..984d4c5c78ebf889602d3655cc899675f915dc4e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -101,7 +101,12 @@ var PureEditorContent = class extends React.Component {
+ 		const editor = this.props.editor;
+ 		if (!editor) return;
+ 		editor.isEditorContentInitialized = false;
+-		if (!editor.isDestroyed) editor.view.setProps({ nodeViews: {} });
++		if (!editor.isDestroyed) {
++			// Orca patch: this redraws the whole document, which takes seconds on a long one while it is still on the page.
++			const mount = editor.view.dom.parentNode;
++			if (mount) document.createElement("div").append(...mount.childNodes);
++			editor.view.setProps({ nodeViews: {} });
++		}
+ 		editor.contentComponent = null;
+ 		try {
+ 			var _editor$view$dom2;
