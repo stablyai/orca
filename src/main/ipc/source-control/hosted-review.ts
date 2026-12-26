@@ -13,7 +13,7 @@ import type {
   CreateStackedHostedReviewArgs,
   HostedReviewCreationEligibilityArgs
 } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { resolveRegisteredWorktreePath } from '../worktrees/removal/registered-worktree-roots-cache'
+import { resolveRegisteredWorktreePath } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   isLocalPathInCurrentWorktreeCatalog,
   listRepoWorktreeGraph

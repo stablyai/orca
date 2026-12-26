@@ -98,14 +98,19 @@ Also part of the changed-code check, with no list. A change fails when it
 
 - makes an `extends` chain of more than 3 classes longer ([script](../preflight/changed-checks/class-chain-growth.mjs)),
   in `src/main` and `src/shared`;
-- touches a file in a finished folder of renderer `lib/`, `store/`, `hooks/` or `runtime/` that imports the layer
-  above: `components/` (except `components/ui/`) or `app-shell/app-commands`, `ipc-events` or `window-ownership`.
-  An import that was already there, or that replaced another, fails too;
-- makes the unfinished folders of those layers, or `src/main/runtime` importing `src/main/ipc`, import more modules
-  of the layer above than before.
+- touches a file in a finished folder that imports the layer above, even if the import was already there or replaced
+  another;
+- makes the unfinished folders of a layer import more modules of the layer above than before.
 
-Upward imports in tests are not checked. The `unfinished` list in the [script](../preflight/changed-checks/upward-import-growth.mjs)
-names the folders that still import up. It may only shrink: delete a folder once nothing in it does.
+The layers are:
+
+- renderer `lib/`, `store/`, `hooks/` and `runtime/`, below `components/` (except `components/ui/`) and
+  `app-shell/app-commands`, `ipc-events` and `window-ownership`;
+- `src/main` code outside `ipc/`, below `src/main/ipc`. Start-up files that register the handlers are exempt:
+  `startup/`, `backend/*-ipc-registration.ts` and `window/attach-main-window-services.ts`.
+
+Upward imports in tests are not checked. The `unfinished` lists in the [script](../preflight/changed-checks/upward-import-growth.mjs)
+name the folders that still import up. They may only shrink: delete a folder once nothing in it does.
 
 If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
 above the import.
