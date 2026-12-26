@@ -72,12 +72,12 @@ function namedFolders(patterns: readonly string[]): NamedFolder[] {
     .filter(({ prefix, suffix }) => prefix || suffix)
 }
 
-/** Levels a pattern such as `?/keep.txt` reaches before a segment that names a folder or is `**`. */
+/** Levels a pattern such as `?/keep.txt` reaches before a segment that names a folder. */
 function leadingWildcardDepth(pattern: string): number {
   const folders = parentSegments(pattern)
   const end = folders.findIndex((segment) => {
     const { prefix, suffix } = literalEnds(segment)
-    return segment === '**' || prefix || suffix
+    return prefix || suffix
   })
   return end === -1 ? folders.length : end
 }
@@ -95,10 +95,13 @@ export function searchScope(
 ): string[] {
   const included = patterns.filter((pattern) => !pattern.startsWith('!'))
   const named = namedFolders(included)
-  const wildcardReaches = included.map((pattern) => ({
-    parentDepth: leadingWildcardDepth(pattern),
-    matchDepth: pattern.includes('**') ? Infinity : parentSegments(pattern).length + 1
-  }))
+  // A `**` pattern has no depth limit, so it would open every ignored folder to all the other patterns.
+  const wildcardReaches = included
+    .filter((pattern) => !pattern.includes('**'))
+    .map((pattern) => ({
+      parentDepth: leadingWildcardDepth(pattern),
+      matchDepth: parentSegments(pattern).length + 1
+    }))
   const isNamed = (path: string): boolean => {
     const names = path.toLowerCase().split('/')
     return named.some(({ prefix, suffix, maxDepth }) =>
@@ -122,10 +125,8 @@ export function searchScope(
       depth,
       ...wildcardReaches.flatMap((reach) => (depth <= reach.parentDepth ? [reach.matchDepth] : []))
     )
-    if (matchDepth !== Infinity) {
-      // Git still searches the levels a wildcard parent can match, but nothing below them.
-      excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/${'*/'.repeat(matchDepth - depth)}**`)
-    }
+    // Git still searches the levels a wildcard parent can match, but nothing below them.
+    excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/${'*/'.repeat(matchDepth - depth)}**`)
   }
   const scope = ['--', '.']
   let remaining = budget

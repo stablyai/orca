@@ -113,6 +113,7 @@ it('includes ignored files matched by a wildcard-only parent directory', async (
   expect(await resolveLines('*/keep.txt')).toEqual(['generated-a/keep.txt'])
   // Another pattern must not copy files from deeper than the wildcard parent reaches.
   expect(await resolveLines('keep*.txt', '*/keep.txt')).toEqual(['generated-a/keep.txt'])
+  expect(await resolveLines('keep*.txt', '*/config/**')).toEqual([])
 })
 
 it('copies exactly the ignored paths the patterns name', async () => {
