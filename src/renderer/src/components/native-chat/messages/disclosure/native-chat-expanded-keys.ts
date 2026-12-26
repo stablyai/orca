@@ -1,4 +1,4 @@
-/** How many turns a reader can hold open; past it the oldest closes. */
+/** How many open choices are remembered; past it the oldest is dropped and that turn goes back to its default. */
 const MAX_EXPANDED_KEYS = 128
 
 /** Remembers the reader's choice for `key`. Only open choices count toward the limit, so a closed turn stays closed. */

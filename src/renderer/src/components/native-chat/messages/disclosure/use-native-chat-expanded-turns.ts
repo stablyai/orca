@@ -5,7 +5,7 @@ import {
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
 import { chooseNativeChatExpanded } from './native-chat-expanded-keys'
-import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 
 const NO_TURN_CHOICES: ReadonlyMap<string, boolean> = new Map()
 const NO_COMPLETED_TURNS: Readonly<Record<string, NativeChatTurnStatus>> = {}
