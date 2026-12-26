@@ -137,7 +137,7 @@ export async function createRenewalRig(
           router,
           syncForCurrentSelection: async () => {},
           publishAll: async () => {},
-          removeAccountFolder: async () => {},
+          removeAccountFolder: async () => 'removed' as const,
           prepareAccountFolder: async () => ({ configDir: root, readPath: root })
         })
       : new CodexAccountSelection(codexDeps)

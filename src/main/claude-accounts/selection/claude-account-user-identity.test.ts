@@ -203,7 +203,7 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
         mkdirSync(home(id), { recursive: true })
         return { configDir: home(id), readPath: home(id) }
       }),
-      removeAccountFolder: vi.fn(async () => {}),
+      removeAccountFolder: vi.fn(async () => 'removed' as const),
       getRuntimeConfigDir: () => join(root, '.claude')
     },
     login

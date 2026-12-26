@@ -14,6 +14,22 @@ export const MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH = 120
 
 export const MANAGED_ACCOUNT_DISPLAY_NAME_TOO_LONG_MESSAGE = `Account names can be at most ${MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH} characters.`
 
+/** Refuses a removal confirmed for a login the row no longer holds (a re-sign-in keeps its ID). */
+export function assertManagedAccountEmail(
+  expectedEmail: string | undefined,
+  readEmail: () => string
+): void {
+  if (expectedEmail === undefined) {
+    return
+  }
+  const email = readEmail()
+  if (email !== expectedEmail) {
+    throw new Error(
+      `This account is now signed in as ${email}, not ${expectedEmail}. Nothing was removed; check it and try again.`
+    )
+  }
+}
+
 /** Blank clears the name; the account then shows its sign-in email. */
 export function normalizeManagedAccountDisplayName(
   input: string | null | undefined

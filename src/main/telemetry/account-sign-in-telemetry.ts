@@ -67,16 +67,24 @@ export function createSignInTracker(
   let active: (() => void) | null = null
   const cancel = (): boolean => cancelFn?.() ?? false
   const label = provider === 'claude' ? 'Claude' : 'Codex'
+  const supersede = (replaced = false): void => {
+    if (cancel()) {
+      void (replaced && active?.())
+      console.info(
+        `[${provider}-accounts] Cancelled a pending ${label} login superseded by a new request.`
+      )
+    }
+  }
   return {
     setCancel: (fn: (() => boolean) | null) => void (cancelFn = fn),
     cancel,
-    supersede: (replaced = false): void => {
-      if (cancel()) {
-        void (replaced && active?.())
-        console.info(
-          `[${provider}-accounts] Cancelled a pending ${label} login superseded by a new request.`
-        )
-      }
+    supersede,
+    /** Once `check` passes, supersedes the login pending now; one started in between is not the caller's. */
+    supersedeAfter: async <T>(check: Promise<T>): Promise<T> => {
+      const held = cancelFn
+      const value = await check
+      void (held && held === cancelFn && supersede())
+      return value
     },
     watch: async <T>(way: Props['way'], t: Target, p: Promise<T>, ch?: Stoppable): Promise<T> => {
       let replaced = false

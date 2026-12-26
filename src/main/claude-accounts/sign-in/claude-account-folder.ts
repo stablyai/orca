@@ -10,7 +10,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
-import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
+import { claudeKeychainService, deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 
 export { isSameClaudeLogin } from './claude-state-login'
@@ -258,46 +258,43 @@ async function readObservedLogin(
   return outcome.kind === 'parsed' ? outcome.login : null
 }
 
-/** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. */
+/** Removes current profiles only; legacy `claude-accounts/` folders stay untouched. Returns the
+ *  Keychain items it could not delete, which outlive the folder. */
 export async function removeClaudeAccountFolder(
   dataRoot: string,
   accountId: string
-): Promise<void> {
+): Promise<string[]> {
   const { home } = describeClaudeProfile(dataRoot, accountId, {
     executionHostId: 'local',
     runtime: 'host'
   })
-  await deleteClaudeKeychainCredentials(home, homedir()).catch((error: unknown) => {
-    console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
-  })
+  // Unknown spellings still name the plain one, so a failure is never reported as clean.
+  const deleteItems = (configDir: string): Promise<string[]> =>
+    deleteClaudeKeychainCredentials(configDir, homedir()).catch((error: unknown) => {
+      console.warn('[claude-accounts] Could not remove Keychain credentials:', error)
+      return [claudeKeychainService(configDir)]
+    })
+  const left = await deleteItems(home)
   const folder = dirname(home)
   if (process.platform === 'darwin') {
-    for (const name of await readdir(folder).catch(() => [])) {
+    for (const name of await readdirUnlessAbsent(folder)) {
       if (name.startsWith('.reauth-')) {
-        await deleteClaudeKeychainCredentials(join(folder, name), homedir()).catch(
-          (error: unknown) => {
-            console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
-          }
-        )
+        left.push(...(await deleteItems(join(folder, name))))
       }
     }
   }
   await unlinkLinks(folder)
   await rm(folder, { recursive: true, force: true })
+  return left
 }
+
+/** Only a missing folder lists nothing; any other failure throws before anything is deleted. */
+const readdirUnlessAbsent = (dir: string): Promise<string[]> =>
+  readdir(dir).catch((error: unknown) => (isDefinitiveAbsence(error) ? [] : Promise.reject(error)))
 
 // Unlink shared history before recursive deletion can follow Windows junctions.
 async function unlinkLinks(dir: string): Promise<void> {
-  let names: string[]
-  try {
-    names = await readdir(dir)
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return
-    }
-    throw error
-  }
-  for (const name of names) {
+  for (const name of await readdirUnlessAbsent(dir)) {
     const path = join(dir, name)
     // Entries may vanish after listing; non-absence errors must abort before recursive rm.
     let entry

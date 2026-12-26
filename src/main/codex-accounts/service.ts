@@ -89,9 +89,7 @@ export class CodexAccountService {
     this.managedHomes = new CodexManagedHomeLifecycle(this.managedHomePaths, (home) =>
       runtimeHome.whenRunningAccountHistoryPassEnds(home)
     )
-    this.identity = new CodexAccountIdentity((path, accountId) =>
-      this.managedHomePaths.assert(path, accountId)
-    )
+    this.identity = new CodexAccountIdentity(this.managedHomePaths)
     this.configMirror = new CodexConfigMirror(store, (path, accountId) =>
       this.managedHomePaths.assert(path, accountId)
     )
@@ -118,6 +116,7 @@ export class CodexAccountService {
           this.managedHomePaths.assertHostOwnership(path, accountId),
           validate
         ),
+      removalHome: this.identity,
       removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
     })
@@ -217,9 +216,11 @@ export class CodexAccountService {
     return this.serializeMutation(() => this.signIn.watch('browser', { accountId }, run()))
   }
 
-  async removeAccount(accountId: string): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.serializeMutation(() => this.selection.remove(accountId))
+  removeAccount(...removal: Parameters<CodexAccountSelection['remove']>) {
+    // A refused removal must not cancel a pending re-auth, and a login started later is not ours to cancel.
+    return this.signIn
+      .supersedeAfter(this.selection.assertRemovalEmail(...removal))
+      .then(() => this.serializeMutation(() => this.selection.remove(...removal)))
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this

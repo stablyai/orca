@@ -13,3 +13,10 @@ export type ClaudeRuntimeAuthPreparation = {
   /** Report unavailable usage without throwing out the entire polling cycle. */
   usageError?: string
 }
+
+/** How deleting an account's folder ended; `keychainLeft` names the macOS Keychain items that stayed. */
+export type ClaudeAccountFolderRemoval =
+  | 'removed'
+  | 'left'
+  | 'unchecked'
+  | { keychainLeft: string[] }

@@ -111,6 +111,32 @@ it('shares a slow guest check across launches and joins it before setup and remo
   }
 })
 
+it('refuses account setup during and after its removal', async () => {
+  const router = savedRouter()
+  const rm = Promise.withResolvers<{ code: number; stdout: string }>()
+  const events: string[] = []
+  guest.run.mockImplementation(async ({ script }: { script: string }) => {
+    if (!script.startsWith('rm -rf')) {
+      return { code: 0, stdout: '' }
+    }
+    events.push('rm')
+    return rm.promise
+  })
+  guest.helper.mockImplementation(async ({ input }) => {
+    if (!input) {
+      events.push('setup')
+    }
+    return ''
+  })
+  const removal = router.removeAccount('Ubuntu', SAVED_ACCOUNT.id)
+  await vi.waitFor(() => expect(events).toEqual(['rm']))
+  await expect(router.prepareAccount('Ubuntu', SAVED_ACCOUNT.id)).rejects.toThrow()
+  rm.resolve({ code: 0, stdout: '' })
+  await expect(removal).resolves.toBe(true)
+  await expect(router.prepareAccount('Ubuntu', SAVED_ACCOUNT.id)).rejects.toThrow()
+  expect(events).toEqual(['rm'])
+})
+
 it('uses guest System default without setup for unsaved, host, or other-distro WSL selections while keeping sign-in', async () => {
   savedRouter()
   const hostAccount = {

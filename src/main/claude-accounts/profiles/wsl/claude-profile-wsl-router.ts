@@ -1,6 +1,6 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { requireRunningNow, WslAddressChecks } from './claude-profile-wsl-address'
-import { lstat, readFile } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { posix } from 'node:path'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
@@ -9,8 +9,6 @@ import {
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { getWslHomeAsync, listRunningWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
-import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
-import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
@@ -26,6 +24,7 @@ import {
 import { runWslClaudeProfileSetup } from './claude-profile-wsl-setup'
 import { wslClaudeProfile, wslClaudeProfilePointer } from './claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthPreparation } from '../../runtime-auth/runtime-auth-types'
+import { runGuest, writePointer } from './claude-profile-wsl-guest'
 import {
   findClaudeAccount,
   findSelectedClaudeAccount,
@@ -35,6 +34,8 @@ import {
 /** Route each distro through guest-owned profiles, history links, and selection pointers. */
 export class ClaudeWslProfileRouter {
   private readonly setups = new Map<string, Promise<void>>()
+  // Never cleared: a removed ID is never set up again, and a launch that resolved it first must not recreate its folder.
+  private readonly removed = new Set<string>()
   private readonly checks = new WslAddressChecks(() => this.args.getSettings(), this.setups)
   constructor(
     private readonly args: {
@@ -217,13 +218,44 @@ export class ClaudeWslProfileRouter {
     return profile.home
   }
 
-  /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history. */
-  async removeAccount(distro: string, accountId: string): Promise<void> {
+  /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history.
+   *  A string verifiedHome deletes only that profile home and null deletes nothing: false when
+   *  nothing was deleted; throws when deleting the folder failed. */
+  async removeAccount(
+    distro: string,
+    accountId: string,
+    verifiedHome?: string | null
+  ): Promise<boolean> {
+    this.removed.add(accountId)
+    const folder = await this.removalFolder(distro, accountId, verifiedHome).catch(
+      (error: unknown) => {
+        console.warn(
+          `[claude-profile] Could not find the Claude account folder in WSL ${distro}:`,
+          error
+        )
+        return null
+      }
+    )
+    if (folder === null) {
+      return false
+    }
+    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    return true
+  }
+
+  /** The folder removal deletes; null when none was checked or the home moved off the checked one. */
+  private async removalFolder(
+    distro: string,
+    accountId: string,
+    verifiedHome: string | null | undefined
+  ): Promise<string | null> {
     await this.setups.get(accountId)?.catch(() => {})
     await this.checks.remove(accountId)
     const { home } = await this.resolve(distro, 'remove')
-    const folder = posix.dirname(wslClaudeProfile(home, distro, accountId).profile.home)
-    await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    const profileHome = wslClaudeProfile(home, distro, accountId).profile.home
+    return verifiedHome !== undefined && verifiedHome !== profileHome
+      ? null
+      : posix.dirname(profileHome)
   }
 
   /** Falling back would run the wrong account. */
@@ -279,6 +311,9 @@ export class ClaudeWslProfileRouter {
     if (running) {
       return running
     }
+    if (this.removed.has(accountId)) {
+      return Promise.reject(new Error('This account was removed.'))
+    }
     const run = this.checks
       .check(distro, home, accountId)
       .then(() => runWslClaudeProfileSetup(distro, home, accountId, requireRunning))
@@ -299,41 +334,6 @@ async function guestStat(distro: string, linuxPath: string) {
 
 async function hasMarker(distro: string, profile: ClaudeProfileDescriptor): Promise<boolean> {
   return (await guestStat(distro, claudeProfileMarkerPath(profile)))?.isFile() ?? false
-}
-
-/** Read over the share first to avoid a guest process when the pointer is unchanged. */
-async function writePointer(
-  distro: string,
-  pointer: string,
-  home: string,
-  requireRunning?: () => Promise<void>
-): Promise<void> {
-  // Bound share reads so startup publication can fall back to a guest write.
-  const current = await Promise.race([
-    readFile(toWindowsWslPath(pointer, distro), 'utf8').catch(() => null),
-    new Promise<null>((resolve) => setTimeout(resolve, 2_000, null).unref())
-  ])
-  if (current === home) {
-    return
-  }
-  await requireRunning?.()
-  // wsl.exe --exec rejects an empty argument (E_INVALIDARG), and System default writes ''; pass content on stdin.
-  await runGuest(distro, {
-    // A selection and the push to the distro's host write at once: a shared temp name fails one.
-    script:
-      'umask 077; mkdir -p -- "${1%/*}" && cat > "$1.$$.tmp" && mv -f -- "$1.$$.tmp" "$1" || { rm -f -- "$1.$$.tmp"; exit 1; }',
-    args: [pointer],
-    input: home,
-    loginPath: 'none'
-  })
-}
-
-async function runGuest(distro: string, spec: WslSpec, timeoutMs = 15_000): Promise<string> {
-  const result = await runWslProcess({ ...spec, distro, timeoutMs, maxOutputBytes: 256 * 1024 })
-  if (result.code !== 0 || result.timedOut) {
-    throw new Error(`WSL ${distro}: ${describeWslProcessFailure(result)}`)
-  }
-  return result.stdout.trim()
 }
 
 /** Run a short guest shell step for WSL re-auth staging. */

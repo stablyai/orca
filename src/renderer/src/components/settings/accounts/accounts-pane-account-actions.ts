@@ -30,6 +30,7 @@ import { getClaudeAccountLabel } from '@/lib/provider-accounts/claude-account-la
 import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
 import { createAccountRenameRunner, type AccountRenameContext } from './account-rename-runner'
 import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partial-update'
+import { takeCleanupWarning } from './account-cleanup-warning'
 
 type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
 type PaneRunners = { codex: CodexAccountActionRunner; claude: ClaudeAccountActionRunner }
@@ -190,7 +191,8 @@ export function createCodexAccountActionRunner(
     const started = beginAction('codex', accountOwner, action, context.setCodexAction)
     const before = current
     try {
-      await applyCodexResult(action, before, await operation(), toRuntimeList(actionRuntime))
+      const next = takeCleanupWarning(await operation())
+      await applyCodexResult(action, before, next, toRuntimeList(actionRuntime))
     } catch (failure) {
       // Lanes that applied before a later one failed still need their roster and restart prompts.
       if (failure instanceof PartialAccountUpdateError) {
@@ -252,7 +254,7 @@ export function createClaudeAccountActionRunner(
     const before = current
     const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
     try {
-      const { runningSessions, ...next } = await operation()
+      const { runningSessions, ...next } = takeCleanupWarning(await operation())
       await syncClaudeAccounts(next)
       context.recordFeatureInteraction('claude-account-switching')
       const nextActiveAccountId = getProviderAccountActiveIdForView(next, actionRuntime)

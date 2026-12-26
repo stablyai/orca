@@ -9,7 +9,7 @@ import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-acco
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
 import { CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE } from './claude-account-registration'
-import type { ClaudeCommandConfig } from './claude-command-process'
+import type { runClaudeCommandProcess } from './claude-command-process'
 
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -57,7 +57,11 @@ it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only 
     ...getDefaultSettings('/tmp'),
     claudeManagedAccounts: [row('a'), row('b')]
   }
-  const runLogin = vi.fn(async (_args: string[], _cfg: ClaudeCommandConfig) => '')
+  const runLogin = vi.fn<typeof runClaudeCommandProcess>(async () => '')
+  const removeAccountFolder = vi.fn(async (id: string) => {
+    rmSync(join(root, 'claude-profiles', id), { recursive: true, force: true })
+    return 'removed' as const
+  })
   const router = new ClaudeProfileRouter({
     getSettings: () => settings,
     dataRoot: root,
@@ -78,9 +82,7 @@ it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only 
         mkdirSync(home(id), { recursive: true })
         return { configDir: home(id), readPath: home(id) }
       }),
-      removeAccountFolder: vi.fn(async (id: string) =>
-        rmSync(join(root, 'claude-profiles', id), { recursive: true, force: true })
-      ),
+      removeAccountFolder,
       getRuntimeConfigDir: () => join(root, '.claude')
     },
     runLogin
@@ -156,4 +158,50 @@ it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only 
   expect(readJson(join(home('a'), '.credentials.json'))).toEqual({
     claudeAiOauth: { accessToken: 'tok-healed' }
   })
+
+  // A removal refused by its email check must not discard a pending desktop re-auth.
+  const pending = await service.beginSignIn({ accountId: 'b', runtime: 'host' })
+  writeLogin(pending.configDir, oauth('b'), { claudeAiOauth: { accessToken: 'tok-b2' } })
+  await expect(service.removeAccount('b', 'stale@example.test')).rejects.toThrow()
+  await service.finishSignIn({ accountId: 'b', runtime: 'host' })
+  expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth).toEqual({
+    accessToken: 'tok-b2'
+  })
+
+  // Nor may it cancel an in-flight hidden re-auth, whose failure deletes its staged login.
+  const release = Promise.withResolvers<void>()
+  runLogin.mockImplementationOnce(async (_a, cfg, _t, opts) => {
+    writeLogin(cfg.windowsPath, oauth('b'), { claudeAiOauth: { accessToken: 'tok-b3' } })
+    const aborted = new Promise((r) => opts?.signal?.addEventListener('abort', r))
+    await Promise.race([release.promise, aborted])
+    if (opts?.signal?.aborted) {
+      throw new Error('cancelled')
+    }
+    return ''
+  })
+  const hidden = service.reauthenticateAccount('b')
+  await vi.waitFor(() => expect(runLogin).toHaveBeenCalledTimes(6))
+  await expect(service.removeAccount('b', 'stale@example.test')).rejects.toThrow()
+  release.resolve()
+  await hidden
+  expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth).toEqual({
+    accessToken: 'tok-b3'
+  })
+  // A removal whose folder deletion fails keeps the pending re-auth's staged login.
+  const staged = await service.beginSignIn({ accountId: 'b', runtime: 'host' })
+  writeLogin(staged.configDir, oauth('b'), { claudeAiOauth: { accessToken: 'tok-b4' } })
+  removeAccountFolder.mockRejectedValueOnce(new Error('in use'))
+  await expect(service.removeAccount('b', 'b@example.test')).rejects.toThrow()
+  await service.finishSignIn({ accountId: 'b', runtime: 'host' })
+  expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth.accessToken).toBe('tok-b4')
+  // A split re-auth outliving its row's removal must neither delete nor publish under that ID.
+  await service.beginSignIn({ accountId: 'b', runtime: 'host' })
+  await service.removeAccount('b', 'b@example.test')
+  writeLogin(home('b'), oauth('b'), { claudeAiOauth: { accessToken: 'left-behind' } })
+  await service.cancelSignIn({ accountId: 'b', runtime: 'host' })
+  expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth.accessToken).toBe(
+    'left-behind'
+  )
+  await expect(service.finishSignIn({ accountId: 'b', runtime: 'host' })).rejects.toThrow()
+  expect(settings.claudeManagedAccounts.map((account) => account.id)).toEqual(['a'])
 })

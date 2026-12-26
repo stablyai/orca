@@ -24,6 +24,7 @@ type AccountsBlock = {
     host: string | null
     wsl: Record<string, string | null>
   }
+  cleanupWarning?: string
 }
 
 export function formatDataAccounts(label: string, state: ManagedDataAccountsState): string {
@@ -40,6 +41,13 @@ export function formatDataAccounts(label: string, state: ManagedDataAccountsStat
 }
 
 export function formatAccountsBlock(label: string, block: AccountsBlock): string {
+  // A removal that left sign-in files behind says so; the row alone would look fully removed.
+  return block.cleanupWarning
+    ? `${formatAccountRows(label, block)}\nWarning: ${block.cleanupWarning}`
+    : formatAccountRows(label, block)
+}
+
+function formatAccountRows(label: string, block: AccountsBlock): string {
   const hostAccountId = block.activeAccountIdsByRuntime?.host ?? block.activeAccountId
   const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}`
   if (block.accounts.length === 0) {

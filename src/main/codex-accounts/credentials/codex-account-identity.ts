@@ -1,6 +1,7 @@
 import { hasChatGptCredential } from './codex-credential-fields'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 import { readFileSync } from 'node:fs'
+import type { CodexManagedHomePath } from '../managed-homes/codex-managed-home-path'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -45,20 +46,18 @@ export function isCodexSubscriptionAuth(auth: unknown): boolean {
 }
 
 export class CodexAccountIdentity {
-  constructor(
-    private readonly assertManagedHomePath: (
-      candidatePath: string,
-      expectedAccountId?: string
-    ) => string | Promise<string>
-  ) {}
+  constructor(private readonly paths: Pick<CodexManagedHomePath, 'assert' | 'hasNoLogin'>) {}
+
+  /** True when the home provably holds no auth.json, its ownership marker gone or not. */
+  hasNoLogin(managedHomePath: string, accountId: string): Promise<boolean> {
+    return this.paths.hasNoLogin(managedHomePath, accountId)
+  }
 
   async readFromHome(
     managedHomePath: string,
     expectedAccountId: string
   ): Promise<ResolvedCodexIdentity> {
-    return this.readFromTrustedHome(
-      await this.assertManagedHomePath(managedHomePath, expectedAccountId)
-    )
+    return this.readFromTrustedHome(await this.paths.assert(managedHomePath, expectedAccountId))
   }
 
   /** `trustedHomePath` has already passed the managed-home ownership check. */

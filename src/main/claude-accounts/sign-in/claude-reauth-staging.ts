@@ -47,11 +47,17 @@ async function invalidateStagingCache(readPath: string): Promise<void> {
   }
 }
 
+/** Rejects when the staged login survives, in the folder or in the macOS Keychain. */
 async function removeHostStagingDir(dirPath: string): Promise<void> {
   await invalidateStagingCache(dirPath)
-  await deleteClaudeKeychainCredentials(dirPath).catch((error: unknown) => {
+  const keychainLeft = await deleteClaudeKeychainCredentials(dirPath).catch((error: unknown) => {
     console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
+    return [dirPath]
   })
+  if (keychainLeft.length > 0) {
+    // The folder names its Keychain items, so keeping it lets the next sign-in's sweep retry them.
+    throw new Error(`Staged Keychain credentials were left: ${keychainLeft.join(', ')}`)
+  }
   await rm(dirPath, {
     recursive: true,
     force: true,

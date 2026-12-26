@@ -30,6 +30,7 @@ import {
   HostAccountSignInCodeParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../../shared/agent-launch/startup/host-account-launch-env'
+import { removalExpectedEmail } from './account-removal-expected-email'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
@@ -234,16 +235,24 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.removeClaude',
     ...notShared('accounts-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    // Removing a saved login asks the person to confirm on the phone first.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
+    handler: async (params, context) =>
+      context.runtime.removeClaudeAccount(params.accountId, removalExpectedEmail(params, context))
   }),
   defineMethod({
     name: 'accounts.removeCodex',
     ...notShared('accounts-admin'),
-    callers: { phone: 'refused', teammate: 'refused' },
+    // Removing a saved login asks the person to confirm on the phone first.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: RemoveAccountParams,
-    handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
+    handler: async (params, context) =>
+      context.runtime.removeCodexAccount(
+        params.accountId,
+        removalExpectedEmail(params, context),
+        params.expectedWorkspaceAccountId
+      )
   }),
   ...ACCOUNT_RENAME_METHODS,
   defineMethod({
