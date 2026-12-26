@@ -17,7 +17,7 @@ import { track } from '../../telemetry/client'
 vi.mock('../../telemetry/client', () => ({ track: vi.fn(() => true) }))
 
 const BALANCE_402 = 'Request failed (402): Grok Build usage balance exhausted'
-const API_402 = 'API error (status 402 Payment Required): Grok Build usage balance exhausted'
+const API_402 = 'API error (status 402 Payment Required): usage balance exhausted'
 const OTHER_402 = 'API error (status 402 Payment Required): update payment method'
 const GROK_SPEC = acpLaunchSpecFor('grok')!
 const WEEKLY = 'USAGE_PERIOD_TYPE_WEEKLY'
@@ -69,8 +69,8 @@ async function openGrokRun(written?: () => Promise<{ ok: true }>) {
     })
   const fail402 = (f: Frame, message = BALANCE_402) =>
     agent.fail(f, -32603, 'Internal error', { http_status: 402, message })
-  const failTurn = (id: string, reply = true) =>
-    agent.on('session/prompt', (f) => (complete(id, 'error', BALANCE_402), reply && fail402(f)))
+  const failTurn = (id: string, reply = true, msg = BALANCE_402) =>
+    agent.on('session/prompt', (f) => (complete(id, 'error', msg), reply && fail402(f, msg)))
   const rows = () =>
     steps.flatMap((s) => {
       const r =
@@ -151,7 +151,7 @@ describe('Grok usage-limit reset recovery', () => {
   it.each([
     ['notice-then-reply', BALANCE_402, WEEKLY, 'weekly'],
     ['reply-then-notice', API_402, MONTHLY, undefined],
-    ['notice-only', BALANCE_402, null, undefined]
+    ['notice-only', 'Request failed (402): usage balance exhausted', null, undefined]
   ] as const)(
     'gives one row, one end and one reset_found on %s',
     async (order, words, type, win) => {
@@ -250,7 +250,16 @@ describe('Grok usage-limit reset recovery', () => {
     const rejected = [
       ['q1', { http_status: 400, message: BALANCE_402 }, false],
       ['q2', { message: `Invalid prompt containing "${BALANCE_402}"` }, true],
-      ['q3', { http_status: 402, message: OTHER_402 }, true]
+      ['q3', { http_status: 402, message: OTHER_402 }, true],
+      [
+        'q4',
+        {
+          http_status: 402,
+          message: 'Request failed (402): invalid input "usage balance exhausted"'
+        },
+        true
+      ],
+      ['q5', { message: 'usage balance exhausted' }, true]
     ] as const
     for (const [id, data, notify] of rejected) {
       r.agent.on('session/prompt', (f) => {
@@ -271,13 +280,7 @@ describe('Grok usage-limit reset recovery', () => {
     ]).toEqual([0, false])
     r.agent.on('session/prompt', (f) => {
       r.complete('p2', 'rate_limit')
-      r.agent.notify('_x.ai/session/prompt_complete', {
-        sessionId: 'agent-1',
-        promptId: 'prompt:p2',
-        stopReason: 'error',
-        agentResult: BALANCE_402
-      })
-      r.fail402(f)
+      r.fail402(f, 'usage balance exhausted')
     })
     await r.send('p2')
     await r.readOf('p2')?.ready
@@ -293,7 +296,11 @@ describe('Grok usage-limit reset recovery', () => {
     let stall: ReturnType<typeof deferred<{ ok: true }>> | null = deferred<{ ok: true }>()
     const r = await openGrokRun(() => stall?.promise ?? Promise.resolve({ ok: true }))
     const end = iso()
-    r.failTurn('p0')
+    r.failTurn(
+      'p0',
+      true,
+      'API error (status 402 Payment Required): Grok Build usage balance exhausted'
+    )
     r.agent.on('_x.ai/billing', (f) => r.agent.reply(f, billing(100, end)))
     await r.send('p0')
     const wait = r.readOf('p0')?.ready
@@ -341,6 +348,9 @@ describe('Grok usage-limit reset recovery', () => {
         expect(r.session.resetReads?.size).toBe(1)
       }
     }
+    // Re-asking an open turn after asked-cache eviction must not overwrite or strand it.
+    r.session.lane.translator.failures.onUnknownReset?.('prompt:p2')
+    expect(r.readOf('p2')).toBe(r2)
     r.session.lane.dispose()
     await r2?.ready
     expect(r.session.resetReads?.size).toBe(0)

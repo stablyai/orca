@@ -2,13 +2,18 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 
-// Grok reports a spent subscription in one of two 402 wrappers; other 402s ask for payment.
-const BALANCE_EXHAUSTED =
-  /^(?:Request failed \(402\)|API error \(status 402 Payment Required\))[:\s][^\n]{0,40}\busage balance exhausted\b/i
+// Grok reports a spent subscription in one of two 402 wrappers, or bare with http_status 402.
+const BALANCE_SENTENCE = /^(?:Grok Build )?usage balance exhausted\b/i
+const WRAPPED_BALANCE =
+  /^(?:Request failed \(402\)|API error \(status 402 Payment Required\))(?::\s*|\s+)(?:Grok Build )?usage balance exhausted\b/i
 
 export function isGrokBalanceExhausted(words: string | null | undefined, data?: unknown): boolean {
   const status = data && typeof data === 'object' && 'http_status' in data ? data.http_status : null
-  return (status == null || status === 402) && BALANCE_EXHAUSTED.test(words?.slice(0, 512) ?? '')
+  if (status != null && status !== 402) {
+    return false
+  }
+  const text = words?.slice(0, 512) ?? ''
+  return WRAPPED_BALANCE.test(text) || (status === 402 && BALANCE_SENTENCE.test(text))
 }
 
 const billingSchema = lazyZodSchema(() =>

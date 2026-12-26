@@ -33,24 +33,26 @@ export function readAcpUsageLimitReset(child: AcpStructuredChild, now = Date.now
   }
   failures.onDispose = () => ((closed = true), [...reads.values()].forEach((e) => e.settle()))
   failures.onUnknownReset = (turn) => {
-    if (closed || asked.has(turn)) {
+    const id = lane.turnItemId(turn)
+    if (closed || asked.has(turn) || reads.has(id)) {
       return
     }
     asked.set(turn, true)
-    const id = lane.turnItemId(turn)
     const open = turn.startsWith(ACP_PROMPT_TURN_PREFIX)
       ? child.turns?.capturePendingSend(turn.slice(ACP_PROMPT_TURN_PREFIX.length))
       : undefined
     const { promise: ready, resolve } = Promise.withResolvers<void>()
     const settle = () => {
-      if (reads.delete(id)) {
-        clearTimeout(timer)
-        resolve()
+      clearTimeout(timer)
+      if (reads.get(id) === entry) {
+        reads.delete(id)
       }
+      resolve()
     }
+    const entry = { ready, settle }
     const timer = setTimeout(settle, RESET_READ_TIMEOUT_MS)
     timer.unref?.()
-    reads.set(id, { ready, settle })
+    reads.set(id, entry)
     void Promise.resolve()
       .then(() => child.connection.requestExtension(source.method, {}, RESET_READ_TIMEOUT_MS))
       .then(
