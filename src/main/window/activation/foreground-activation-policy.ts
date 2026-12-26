@@ -1,4 +1,5 @@
 import { app as electronApp, BaseWindow, type BrowserWindow } from 'electron'
+import { argvRequestsStartHidden } from '../../../shared/app-lifecycle/launch/background-open-argv'
 
 /** Automation must not steal OS foreground. Background/sidecar requests override E2E_FOREGROUND; the hosted-Xvfb benchmark may present explicitly after startup (tests/AGENTS.md), while automatic reveals stay suppressed. */
 
@@ -9,18 +10,42 @@ type ActivationPolicyApp = {
 
 type PolicyEnv = Readonly<Record<string, string | undefined>>
 
+let initialHiddenSuperseded = false
+
 /** orcad's headless browser provider: a serve process on a throwaway profile that no user drives. */
 export function isOrcadSidecarLaunch(env: PolicyEnv = process.env): boolean {
   return env.ORCA_ORCAD_SIDECAR === '1'
 }
 
-function isExplicitBackgroundLaunch(env: PolicyEnv): boolean {
-  return env.ORCA_BACKGROUND_LAUNCH === '1' || isOrcadSidecarLaunch(env)
+export function isStartHiddenLaunch(
+  env: PolicyEnv = process.env,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): boolean {
+  if (env === process.env && initialHiddenSuperseded) {
+    return false
+  }
+  return argvRequestsStartHidden(argv)
+}
+
+function isExplicitBackgroundLaunch(
+  env: PolicyEnv,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): boolean {
+  if (isOrcadSidecarLaunch(env)) {
+    return true
+  }
+  if (env === process.env && initialHiddenSuperseded) {
+    return false
+  }
+  return env.ORCA_BACKGROUND_LAUNCH === '1' || argvRequestsStartHidden(argv)
 }
 
 /** True when this process must not steal focus, raise windows, or activate the app. */
-export function isBackgroundLaunch(env: PolicyEnv = process.env): boolean {
-  if (isExplicitBackgroundLaunch(env)) {
+export function isBackgroundLaunch(
+  env: PolicyEnv = process.env,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): boolean {
+  if (isExplicitBackgroundLaunch(env, argv)) {
     return true
   }
   if (env.ORCA_E2E_FOREGROUND === '1') {
@@ -30,11 +55,34 @@ export function isBackgroundLaunch(env: PolicyEnv = process.env): boolean {
 }
 
 /** Suppresses automatic presentation on launch; this is not a query of current window visibility. */
-export function isWindowlessLaunch(env: PolicyEnv = process.env): boolean {
+export function isWindowlessLaunch(
+  env: PolicyEnv = process.env,
+  argv: readonly string[] = env === process.env ? process.argv : []
+): boolean {
   return (
-    isExplicitBackgroundLaunch(env) ||
-    (isBackgroundLaunch(env) && env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1')
+    isExplicitBackgroundLaunch(env, argv) ||
+    (isBackgroundLaunch(env, argv) && env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1')
   )
+}
+
+/**
+ * Promote an initially hidden/background launch (`--start-hidden`, `--minimized`, or
+ * `ORCA_BACKGROUND_LAUNCH=1`) to interactive once a user explicitly opens or activates
+ * the desktop window, leaving automated E2E and sidecar launches suppressed (#31409, #81758).
+ */
+export function promoteInitialHiddenLaunchToInteractive(env: PolicyEnv = process.env): boolean {
+  if (isOrcadSidecarLaunch(env) || env.ORCA_E2E_HEADLESS === '1' || env.ORCA_E2E_HEADFUL === '1') {
+    return false
+  }
+  const wasSuppressed =
+    !initialHiddenSuperseded &&
+    (env.ORCA_BACKGROUND_LAUNCH === '1' || argvRequestsStartHidden(process.argv))
+  initialHiddenSuperseded = true
+  return wasSuppressed
+}
+
+export function resetInitialHiddenLaunchForTest(): void {
+  initialHiddenSuperseded = false
 }
 
 type ActivationPolicyOptions = {
@@ -64,6 +112,17 @@ export function applyBackgroundActivationPolicy(options: ActivationPolicyOptions
     options.warn?.('[window] Failed to apply background activation policy', error)
     return false
   }
+}
+
+/** Promote initial hidden/background launch and restore Dock/activation policy on macOS if needed. */
+export function restoreInteractiveDesktopActivationPolicy(
+  warn?: (message: string, error: unknown) => void
+): boolean {
+  const promoted = promoteInitialHiddenLaunchToInteractive()
+  if (promoted) {
+    applyServeDesktopWindowActivationPolicy({ warn })
+  }
+  return promoted
 }
 
 /** Gives a serve process its Dock tile and menu bar back while it hosts a desktop window. */
