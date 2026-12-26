@@ -15,7 +15,7 @@ import type {
   BotActingTurnLookups,
   BotWakingPlace
 } from '../access/bot-request-asker'
-import { requestTurnAskedBy } from '../access/bot-request-askers-of'
+import { ownerTypedActsFor, requestTurnAskedBy } from '../access/bot-request-askers-of'
 import { originOf, requestsOriginPlace } from '../requests/bot-request-origin-place'
 import { requestTextOf } from '../requests/bot-request-text'
 import { carriedAskersOf, stampedPerson } from '../access/bot-stamped-askers'
@@ -226,7 +226,11 @@ export function readTurnWindow(
       rootItemId: opener.item.itemId,
       // Every opener's people at once, so a mixed turn is held to the least trusted.
       askers: distinctAskers([
-        ...(conversational.length > 0 ? conversational : lookups.conversationActsFor),
+        ...(typedByOwner
+          ? ownerTypedActsFor(lookups.conversationActsFor)
+          : conversational.length > 0
+            ? conversational
+            : lookups.conversationActsFor),
         ...stamped,
         ...carried
       ]),
