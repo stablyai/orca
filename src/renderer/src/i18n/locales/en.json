@@ -24776,7 +24776,10 @@
         "retry": "Retry",
         "retryKeyHint": "Preview unavailable. Press {{key}} to retry.",
         "bareReferencesStopped": "Orca won't link numbers like #123 anymore",
-        "stopLinkingBareReferences": "Stop showing this preview for numbers like #123"
+        "stopLinkingBareReferences": "Stop showing this preview for numbers like #123",
+        "approved": "approved",
+        "changesRequested": "changes requested",
+        "reviewRequired": "review required"
       },
       "webPeek": {
         "unavailable": "No preview for this page."
@@ -25732,6 +25735,15 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "gitlabPeek": {
+        "mergeRequest": "Merge request"
+      },
+      "reference": {
+        "agent": "Agent",
+        "bot": "Bot",
+        "botNotListed": "This bot is not on any connected computer.",
+        "item": "Item {{number}}"
       },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."

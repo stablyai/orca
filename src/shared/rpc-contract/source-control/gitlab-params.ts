@@ -220,6 +220,8 @@ export const WorkItemByPath = lazyZodSchema(() =>
     host: requiredString('Missing GitLab host'),
     path: requiredString('Missing GitLab project path'),
     iid: z.number().int().positive(),
-    type: z.enum(['issue', 'mr'])
+    type: z.enum(['issue', 'mr']),
+    /** A look at a link, not a visit: the project stays out of the recent projects. */
+    preview: z.boolean().optional()
   })
 )

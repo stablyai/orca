@@ -37,9 +37,12 @@ export function NativeChatLinkPeek({
   side = 'top',
   imageShown = false,
   markdownLink,
+  card,
   children
 }: {
   href: string | undefined
+  /** The card itself, for a link that names something in Orca. */
+  card?: ReactNode
   /** The linked image is already drawn in the message, so the card does not repeat it. */
   imageShown?: boolean
   /** The link as Markdown rendered it: the card of a `#123` chat linked itself offers to stop that. */
@@ -62,7 +65,8 @@ export function NativeChatLinkPeek({
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
   const bareGitHubReference = isBareGitHubReferenceLink(markdownLink)
   const peek = useContext(NativeChatLinkPeekContext)
-  const body = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
+  const urlBody = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
+  const body = card ?? urlBody
   if (!body && !imageFile) {
     return children
   }

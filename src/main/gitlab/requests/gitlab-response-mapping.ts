@@ -1,5 +1,8 @@
 import { gitLabPipelineJobOutcome } from '../../../shared/source-control/checks/gitlab/gitlab-pipeline-checks'
-import type { CheckStatus } from '../../../shared/github/pull-requests/pull-request-types'
+import type {
+  CheckStatus,
+  ProviderCheckSummary
+} from '../../../shared/github/pull-requests/pull-request-types'
 import type {
   GitLabIssueInfo,
   GitLabWorkItem,
@@ -202,6 +205,8 @@ type GitLabMRRawForWorkItem = {
   has_conflicts?: boolean
   changes_count?: string | null
   detailed_merge_status?: string
+  /** Only single merge request reads carry it. */
+  head_pipeline?: { status?: string } | null
 }
 
 export function mapMRToWorkItem(
@@ -233,7 +238,22 @@ export function mapMRToWorkItem(
     ...(data.has_conflicts !== undefined || data.detailed_merge_status !== undefined
       ? { mergeable: deriveMergeable(data) }
       : {}),
+    ...(data.head_pipeline
+      ? { checksSummary: pipelineCheckSummary(derivePipelineStatus(data.head_pipeline)) }
+      : {}),
     ...(projectRef ? { projectRef } : {})
+  }
+}
+
+function pipelineCheckSummary(status: CheckStatus): ProviderCheckSummary {
+  return {
+    state: status,
+    total: 0,
+    passed: 0,
+    failed: 0,
+    pending: 0,
+    neutral: 0,
+    scope: 'pipeline'
   }
 }
 

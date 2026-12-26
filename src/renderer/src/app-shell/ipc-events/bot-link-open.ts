@@ -64,10 +64,15 @@ import {
 
 type LinkConversation = NonNullable<BotDeepLink['conversation']>
 
+/** `known`: the bot the link means, when the caller placed it on one host; ids can repeat across hosts. */
 async function resolveBotLinkCachedOrRefresh(
   botId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  known?: Bot
 ): Promise<BotLinkResolution<Bot, ExecutionHostId> | null> {
+  if (known?.id === botId) {
+    return { kind: 'open', match: { hostId: known.hostId, bot: known } }
+  }
   const cached = resolveBotLink(botId, botLinkHostAnswers())
   if (cached.kind === 'open') {
     return cached
@@ -120,10 +125,11 @@ async function serverThreadSession(
  */
 export function openBotLinkHome(
   botId: string,
-  conversation: LinkConversation | null
+  conversation: LinkConversation | null,
+  known?: Bot
 ): Promise<void> {
   const run = (link?: Parameters<typeof resolveBotLinkHome>[1]): Promise<void> =>
-    resolveBotLinkHome(botId, link).then(
+    resolveBotLinkHome(botId, link, known).then(
       (outcome) => logBotDeepLinkOutcome('home', outcome, { botId }),
       (error: unknown) => logBotDeepLinkOutcome('home', 'failed', { botId }, error)
     )
@@ -141,9 +147,10 @@ export function openBotLinkHome(
 
 async function resolveBotLinkHome(
   botId: string,
-  link?: { conversation: LinkConversation; signal: AbortSignal; navigate: BotThreadNavigate }
+  link?: { conversation: LinkConversation; signal: AbortSignal; navigate: BotThreadNavigate },
+  known?: Bot
 ): Promise<BotDeepLinkOutcomeLog | null> {
-  const resolution = await resolveBotLinkCachedOrRefresh(botId, link?.signal)
+  const resolution = await resolveBotLinkCachedOrRefresh(botId, link?.signal, known)
   if (!resolution || link?.signal.aborted) {
     return 'cancelled'
   }
@@ -215,7 +222,7 @@ async function resolveBotLinkHome(
               navigate(() => activateStructuredAgentSessionById(args))
             )
           },
-          retry: () => openBotLinkHome(botId, conversation)
+          retry: () => openBotLinkHome(botId, conversation, known)
         },
         target
       )
@@ -237,13 +244,13 @@ async function resolveBotLinkHome(
 
 /** An agent's link to its tracked work: that item in its bot's Items tab, on whichever computer
  *  lists the bot. Anyone else's Orca has no such bot: only its owner can open it. */
-export function openBotLinkItem(botId: string, number: number): Promise<void> {
+export function openBotLinkItem(botId: string, number: number, known?: Bot): Promise<void> {
   const log = (outcome: BotDeepLinkOutcomeLog, error?: unknown): void =>
     logBotDeepLinkOutcome('bot-item', outcome, { botId, botItem: number }, error)
   return runBotItemLinkOpen(
     [botId, 'item', number],
     async (signal, openPage) => {
-      const resolution = await resolveBotLinkCachedOrRefresh(botId, signal)
+      const resolution = await resolveBotLinkCachedOrRefresh(botId, signal, known)
       if (!resolution || signal.aborted) {
         return log('cancelled')
       }

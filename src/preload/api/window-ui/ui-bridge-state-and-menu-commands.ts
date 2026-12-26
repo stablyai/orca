@@ -68,6 +68,8 @@ export const uiStateAndMenuCommandsApi = {
   },
   consumePendingBotLink: (): Promise<BotDeepLinkOutcome | null> =>
     ipcRenderer.invoke('ui:consumePendingBotLink'),
+  resolveBotLink: (url: string): Promise<BotDeepLinkOutcome | null> =>
+    ipcRenderer.invoke('ui:resolveBotLink', url),
   onOpenPluginInstallLink: (callback: (link: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, link: string): void => callback(link)
     return subscribeToIpc('ui:openPluginInstallLink', listener)

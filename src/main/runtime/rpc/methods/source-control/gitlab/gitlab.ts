@@ -261,7 +261,8 @@ export const GITLAB_METHODS = [
         params.repo,
         { host: params.host, path: params.path },
         params.iid,
-        params.type
+        params.type,
+        params.preview
       )
   })
 ]
