@@ -10,13 +10,19 @@ import {
 } from '../../../../shared/rpc-contract/bots-look-around-params'
 import {
   botLookAround,
+  lookAroundCustomForEdit,
+  lookAroundSlotMinutes,
   lookAroundSupported,
-  LOOK_AROUND_EVERY_LABELS,
   type BotLookAround
 } from '../../../../shared/bots/look-around/bot-look-around'
+import {
+  lookAroundEveryLabel,
+  lookAroundIntlClock
+} from '../../../../shared/bots/look-around/bot-look-around-every-label'
 import type { Bot } from '../../../../shared/bot-types'
 import { resolve, suggest } from '../../../bots/look-around/bot-look-around-state'
 import { markUpNextSeen, upNextUnseenByBot } from '../../../bots/look-around/bot-look-around-seen'
+import { lookAroundNeverStarts } from '../../../bots/look-around/bot-look-around-schedule'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../bots/look-around/bot-look-around-runtime'
 import { noteInChat } from '../../../bots/chats/bot-chat-status-line'
@@ -38,6 +44,11 @@ function botById(context: RpcContext, botId: string): Bot {
   return bot
 }
 
+/** The English the chat line shows, with the label's `{{values}}` filled in. */
+function plainEnglish(_key: string, fallback: string, values?: Record<string, unknown>): string {
+  return fallback.replace(/{{(\w+)}}/g, (_match, name: string) => String(values?.[name] ?? ''))
+}
+
 /** What changed, in the words the chat line shows. */
 export function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
   if (before.on !== after.on) {
@@ -47,15 +58,33 @@ export function lookAroundChangeText(before: BotLookAround, after: BotLookAround
   if (before.focus !== after.focus) {
     parts.push(after.focus ? `looks for: ${after.focus}` : 'looks for anything waiting on you')
   }
-  if (before.every !== after.every || before.weekdaysOnly !== after.weekdaysOnly) {
-    parts.push(
-      `${LOOK_AROUND_EVERY_LABELS[after.every]}${after.weekdaysOnly ? ', weekdays' : ', every day'}`
-    )
+  const hours = lookAroundEveryLabel(after, plainEnglish)
+  if (
+    hours !== lookAroundEveryLabel(before, plainEnglish) ||
+    before.weekdaysOnly !== after.weekdaysOnly
+  ) {
+    parts.push(`${hours}${after.weekdaysOnly ? ', weekdays' : ', every day'}`)
+  }
+  if (before.timeZone !== after.timeZone && after.timeZone) {
+    parts.push(`times in ${after.timeZone}`)
   }
   return parts.length > 0 ? `Look around updated: ${parts.join('; ')}` : 'Look around unchanged'
 }
 
-async function setLookAround(params: BotLookAroundSetParams, context: RpcContext) {
+/** The change, plus a sentence when this bot's start delay means a chosen time never runs. */
+function withNeverStarts(change: string, setting: BotLookAround, botId: string): string {
+  const never = lookAroundNeverStarts(setting, botId)
+  if (never.length === 0) {
+    return change
+  }
+  if (never.length === lookAroundSlotMinutes(setting).length) {
+    return `${change}. This bot will never look with these hours, because every start would fall after midnight.`
+  }
+  const times = never.map(lookAroundIntlClock(undefined)).join(', ')
+  return `${change}. This bot never looks at ${times}, because that start would fall after midnight.`
+}
+
+export async function setLookAround(params: BotLookAroundSetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
   const caller = callerOf(params.callerSessionId, context)
@@ -74,14 +103,30 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   if (!lookAroundSupported(bot.agent)) {
     throw new InvalidArgumentError('Look around needs a Claude Code or Codex bot.')
   }
-  const { on, every, weekdaysOnly, focus } = params
+  const { on, every, weekdaysOnly, focus, custom, timeZone } = params
   // Read as saved, inside the update queue, so an owner's edit in Settings is not undone.
   let before = botLookAround(bot)
   const saved = await runtime.bots.update(bot.id, (current) => {
     before = botLookAround(current)
-    return { lookAround: { on, every, weekdaysOnly, focus } }
+    const edited = lookAroundCustomForEdit(before, { every, custom })
+    if ('problem' in edited) {
+      throw new InvalidArgumentError(edited.problem)
+    }
+    return {
+      lookAround: {
+        on,
+        ...(every && every !== 'custom' ? { every } : {}),
+        weekdaysOnly,
+        focus,
+        timeZone,
+        ...(edited.custom ? { custom: edited.custom } : {})
+      }
+    }
   })
-  const change = lookAroundChangeText(before, botLookAround(saved))
+  const after = botLookAround(saved)
+  const text = lookAroundChangeText(before, after)
+  // Turning it off needs no word about its hours.
+  const change = on === false ? text : withNeverStarts(text, after, bot.id)
   noteInChat(caller, change)
   return { bot: saved, change }
 }

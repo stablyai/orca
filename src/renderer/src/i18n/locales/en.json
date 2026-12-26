@@ -2330,7 +2330,20 @@
         "focusDescription": "Optional. Leave empty to look for anything waiting on you.",
         "lastLooked": "Last looked",
         "whileRunning": "Orca must be running on this computer.",
-        "looking": "Looking…"
+        "looking": "Looking…",
+        "interval": "Repeat",
+        "intervalHour": "Every hour",
+        "intervalHours": "Every {{hours}} hours",
+        "intervalMinutes": "Every {{minutes}} minutes",
+        "window": "Between",
+        "windowDescription": "From the first time to the second, the same day. Each look may start up to 20 minutes later.",
+        "windowTo": "to",
+        "from": "From",
+        "to": "To",
+        "timeZone": "Time zone",
+        "timeZoneSaved": "The hours above are read on this clock.",
+        "timeZoneHost": "Not saved yet, so the hours follow the computer running this bot.",
+        "useMyTimeZone": "Use {{zone}}"
       },
       "tools": {
         "add": "Add a tool",
@@ -34226,6 +34239,9 @@
     },
     "upcoming": {
       "empty": "Ask {{name}} in chat to run something on a schedule or when something happens.",
+      "customHourWindow": "{{from}} to {{to}}, every hour",
+      "customHoursWindow": "{{from}} to {{to}}, every {{hours}} hours",
+      "customMinutesWindow": "{{from}} to {{to}}, every {{minutes}} minutes",
       "every2hWindow": "{{from}} to {{to}}, every 2 hours",
       "every4hWindow": "{{from}} to {{to}}, every 4 hours",
       "lookFirst": "After your first chat · then {{every}}",
@@ -34524,7 +34540,9 @@
         "every4h": "4h",
         "every2h": "2h",
         "twiceDaily": "Twice a day",
-        "mornings": "Mornings"
+        "mornings": "Mornings",
+        "customHours": "{{hours}}h",
+        "customMinutes": "{{minutes}}m"
       },
       "tidyUpShort": {
         "day": "Every day",
@@ -34987,7 +35005,12 @@
       "every4h": "Every 4 hours, 8 AM to 8 PM",
       "every2h": "Every 2 hours, 8 AM to 8 PM",
       "twiceDaily": "Twice a day, 8 AM and 1 PM",
-      "mornings": "Each morning at 8 AM"
+      "mornings": "Each morning at 8 AM",
+      "custom": "Custom…",
+      "customHour": "Every hour, {{from}} to {{to}}",
+      "customHours": "Every {{hours}} hours, {{from}} to {{to}}",
+      "customMinutes": "Every {{minutes}} minutes, {{from}} to {{to}}",
+      "inZone": "{{schedule}} ({{zone}})"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",

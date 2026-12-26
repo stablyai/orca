@@ -17,16 +17,25 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
   botLookAround,
+  deviceTimeZone,
   LOOK_AROUND_EVERY_CHOICES,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
+  lookAroundCustomOf,
   lookAroundSupported,
-  type BotLookAround,
   type LookAroundEvery,
   type UpNextState
 } from '../../../../../shared/bots/look-around/bot-look-around'
-import { lookAroundEveryLabel } from '../../../../../shared/bots/look-around/bot-look-around-every-label'
+import {
+  lookAroundChoiceLabel,
+  type LookAroundClock
+} from '../../../../../shared/bots/look-around/bot-look-around-every-label'
+import { formatTidyUpTime } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { BotLookAroundCustomRows, BotLookAroundZoneRow } from './BotLookAroundCustomRows'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
 import { lookAroundLine } from '@/components/bots/settings-view/bot-settings-row-states'
@@ -37,8 +46,13 @@ import {
 } from '../form-controls/SettingsFormControls'
 import { useSaveOnClose } from './use-save-on-close'
 
-function isEvery(value: string): value is LookAroundEvery {
-  return LOOK_AROUND_EVERY_CHOICES.some((choice) => choice === value)
+const clock: LookAroundClock = (time) =>
+  formatTidyUpTime(time, (date, options) => uiDateTimeFormat(options).format(date))
+
+type LookAroundUpdate = NonNullable<BotUpdateParams['updates']['lookAround']>
+
+function isChoice(value: string): value is LookAroundEvery | 'custom' {
+  return value === 'custom' || LOOK_AROUND_EVERY_CHOICES.some((choice) => choice === value)
 }
 
 /** "Today, 12:04 PM · took 3 min · 4 suggestions", or when the first look comes. */
@@ -85,10 +99,15 @@ export function BotLookAroundSection({
       setFocus(setting.focus)
     }
   }
+  const supportsCustom = useBotHostHas(bot.hostId, BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY)
   // Only the changed field, so quick edits and the bot's own chat edits never undo each other.
-  const change = (next: Partial<BotLookAround>): void => {
+  const change = (next: LookAroundUpdate): void => {
     void update({ lookAround: next })
   }
+  // A schedule with no zone takes this computer's; a saved one moves only through "Use <zone>".
+  // An older host has no field for it.
+  const changeSchedule = (next: LookAroundUpdate): void =>
+    change(supportsCustom && !setting.timeZone ? { ...next, timeZone: deviceTimeZone() } : next)
   const typedFocus = focus.trim()
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 
@@ -96,12 +115,19 @@ export function BotLookAroundSection({
     return null
   }
   const state = upNext?.state
+  const custom = lookAroundCustomOf(setting)
+  const choices: (LookAroundEvery | 'custom')[] = supportsCustom
+    ? [...LOOK_AROUND_EVERY_CHOICES, 'custom']
+    : [...LOOK_AROUND_EVERY_CHOICES]
   return (
     <section className="space-y-1 wrap-anywhere">
       <SettingsSubsectionHeader
         className="flex-nowrap pb-2"
         title={t('settings.bots.lookAround.title', 'Look around')}
-        description={lookAroundLine(setting, state?.lastLookedAt)}
+        description={lookAroundLine(
+          { ...setting, timeZone: setting.timeZone ?? state?.timeZone },
+          state?.lastLookedAt
+        )}
         action={
           <Switch
             checked={setting.on}
@@ -130,11 +156,14 @@ export function BotLookAroundSection({
             )}
             control={
               <Select
-                value={setting.every}
+                value={custom ? 'custom' : setting.every}
                 onValueChange={(value) => {
-                  if (isEvery(value)) {
-                    change({ every: value })
+                  if (!isChoice(value)) {
+                    return
                   }
+                  // The host turns custom hours off when a preset is picked, and fills them in from
+                  // what it has saved, else the defaults, when Custom is.
+                  changeSchedule(value === 'custom' ? { custom: { on: true } } : { every: value })
                 }}
               >
                 <SelectTrigger
@@ -145,19 +174,31 @@ export function BotLookAroundSection({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {LOOK_AROUND_EVERY_CHOICES.map((choice) => (
+                  {choices.map((choice) => (
                     <SelectItem key={choice} value={choice}>
-                      {lookAroundEveryLabel(choice, t)}
+                      {lookAroundChoiceLabel(choice, t, clock)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             }
           />
+          {custom ? (
+            <BotLookAroundCustomRows
+              custom={custom}
+              onChange={(next) => changeSchedule({ custom: next })}
+            />
+          ) : null}
           <SettingsSwitchRow
             label={t('settings.bots.lookAround.weekdaysOnly', 'Weekdays only')}
             checked={setting.weekdaysOnly}
-            onChange={() => change({ weekdaysOnly: !setting.weekdaysOnly })}
+            onChange={() => changeSchedule({ weekdaysOnly: !setting.weekdaysOnly })}
+          />
+          <BotLookAroundZoneRow
+            setting={setting}
+            hostTimeZone={state?.timeZone}
+            canSet={supportsCustom}
+            onUseDevice={() => change({ timeZone: deviceTimeZone() })}
           />
           <div className="space-y-2 py-3">
             <Label htmlFor={`bot-look-for-${bot.id}`}>

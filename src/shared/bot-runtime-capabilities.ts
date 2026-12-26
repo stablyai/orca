@@ -181,6 +181,10 @@ export const BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY = 'bots.project-binding.v1'
 // so clients enable the time picker only where this is advertised.
 export const BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY = 'bots.tidy-up-time.v1' as const
 
+// Host keeps Look around custom hours and a zone (`bots.update` `lookAround.custom`/`timeZone`; `bots.lookAround.set`
+// `every: 'custom'`, `custom`, `timeZone`); an older host drops them, so clients offer Custom and send a zone only here.
+export const BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY = 'bots.look-around-custom.v1' as const
+
 export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
@@ -227,5 +231,6 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_ITEM_MARK_PRUNE_RUNTIME_CAPABILITY,
   BOTS_ITEM_CLEAR_CURSOR_RUNTIME_CAPABILITY,
   BOTS_PROJECT_BINDING_RUNTIME_CAPABILITY,
-  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY
+  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY,
+  BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY
 ] as const

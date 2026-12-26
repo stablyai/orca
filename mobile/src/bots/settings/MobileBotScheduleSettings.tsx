@@ -2,10 +2,14 @@
 import { useState, type ReactNode } from 'react'
 import {
   botLookAround,
+  deviceTimeZone,
   lookAroundSupported,
   type BotLookAround
 } from '../../../../src/shared/bots/look-around/bot-look-around'
-import { BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import {
+  BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY,
+  BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY
+} from '../../../../src/shared/bot-runtime-capabilities'
 import { botTidyUp, type BotTidyUp } from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
 import { tidyUpSupported } from '../../../../src/shared/bot-types'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
@@ -71,11 +75,21 @@ export function useBotScheduleSettings(
   )
   const tidyUp = useMobileBotTidyUp(settings.client, bot.id, reads, settings.showToast)
   const supportsTidyUpTime = useRouteCapability(BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY)
+  const supportsLookAroundZone = useRouteCapability(BOTS_LOOK_AROUND_CUSTOM_RUNTIME_CAPABILITY)
   const lookAround = lookAroundSupported(bot.agent) ? settings.upNext : null
   if (!tidyUpSupported(bot.agent)) {
     return { rows: [], page: null }
   }
-  const saveLookAround = (change: Partial<BotLookAround>) => void save({ lookAround: change })
+  // A schedule with no zone takes this device's and a saved one stays; an older host has no field.
+  const saveLookAround = (change: Partial<BotLookAround>) =>
+    void save({
+      lookAround:
+        supportsLookAroundZone &&
+        !botLookAround(bot).timeZone &&
+        (change.every !== undefined || change.weekdaysOnly !== undefined)
+          ? { ...change, timeZone: deviceTimeZone() }
+          : change
+    })
   const saveTidyUp = (change: Partial<BotTidyUp>) => void save({ tidyUp: change })
   const rows: SettingsFeature['rows'] = [
     ...(lookAround

@@ -22,6 +22,10 @@ import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/chats/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
+import {
+  botLookAround,
+  lookAroundCustomForUpdate
+} from '../../../../shared/bots/look-around/bot-look-around'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
@@ -112,7 +116,16 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
-    return normalized
+    const named = normalized.lookAround?.custom
+    if (!normalized.lookAround || !named) {
+      return normalized
+    }
+    // Merged onto the hours as saved now, so a client's stale view never writes a field back.
+    const merged = lookAroundCustomForUpdate(botLookAround(current), named)
+    if ('problem' in merged) {
+      throw new InvalidArgumentError(merged.problem)
+    }
+    return { ...normalized, lookAround: { ...normalized.lookAround, custom: merged.custom } }
   })
   const bot = await updatePromise.catch(sw.onFail)
   const agentChanged = prior.setup !== null && prior.setup.agent !== bot.agent
