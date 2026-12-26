@@ -14,6 +14,7 @@ import { BotItemsStore } from '../../../bots/items/bot-items-store'
 import { makeTestBot } from '../../../bots/core/bot.test-fixture'
 import { SLOW_RPC_THRESHOLD_MS } from '../../../observability/slow-rpc-trace'
 import { setActiveSink } from '../../../observability/tracer'
+import { remoteOutcomesEventSchemas } from '../../../../shared/telemetry/schemas/telemetry-remote-outcomes-event-schemas'
 import { defineMethod, type RpcContext, type RpcResponse } from '../core'
 import { RpcDispatcher } from '../dispatcher'
 import { BOT_ITEMS_OWNER_METHODS } from './bots-items-owner-methods'
@@ -162,8 +163,9 @@ describe('bots.items.owner.show', () => {
     const joinSpy = vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
 
     const full = await callOwnerShow(host, { botId: 'bot-1', item: uid, newest: true })
-    expect(joinSpy).toHaveBeenCalledWith(['ctx_1'], { ownerDetail: true })
+    expect(joinSpy).toHaveBeenCalledWith(['ctx_1'], expect.objectContaining({ ownerDetail: true }))
     expect('item' in full && full.item.uid).toBe(uid)
+    expect('workersTimedOut' in full).toBe(false)
 
     joinSpy.mockClear()
     const fast = await callOwnerShow(host, {
@@ -219,6 +221,40 @@ describe('bots.items.owner.show', () => {
     })
     expect(legacy.item?.number).toBe(1)
     expect(legacy.nextCursor).toBe('e1')
+  })
+
+  it('sets workersTimedOut only when ownerDetail worker join expires and accepts worker deadline telemetry', async () => {
+    const store = openStore()
+    const { uid } = seedItem(store, 2)
+    const host = makeHost(store)
+    vi.spyOn(host.join, 'readLinkedWorkers').mockImplementationOnce(async (_refs, options) => {
+      options?.onDeadlineExpired?.()
+      return new Map()
+    })
+
+    const timedOut = BotItemShowReadSchema.parse(
+      await callOwnerShow(host, { botId: 'bot-1', item: uid, newest: true })
+    )
+    expect(timedOut.workersTimedOut).toBe(true)
+    expect(timedOut.item.uid).toBe(uid)
+    expect(timedOut.events).toHaveLength(3)
+    expect(timedOut.item.links[0]).toMatchObject({
+      kind: 'dispatch',
+      ref: 'ctx_1',
+      state: 'unknown'
+    })
+
+    expect(
+      remoteOutcomesEventSchemas.remote_outcome_observed.safeParse({
+        key: 'bot_item_show_worker_deadline'
+      }).success
+    ).toBe(true)
+    expect(
+      remoteOutcomesEventSchemas.remote_outcomes_daily.safeParse({
+        usage_day: '2026-12-26',
+        bot_item_show_worker_deadline: 1
+      }).success
+    ).toBe(true)
   })
 
   it('traces slow unary calls in RpcDispatcher.dispatchStreamingObjects with scope remote-server', async () => {

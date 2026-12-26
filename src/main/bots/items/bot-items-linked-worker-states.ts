@@ -24,6 +24,11 @@ import {
   readLinkedWorkerPrintsOffThread,
   readLinkedWorkerReportsAndReasonsOffThread
 } from './bot-items-linked-worker-keep-queue'
+import {
+  catchLinkedWorkerDeadline,
+  checkLinkedWorkerDeadline,
+  type LinkedWorkerStatesRead
+} from './bot-items-link-join-deadline'
 
 export type LinkedWorkerState = {
   worker: BotWorkWorker | null
@@ -95,15 +100,22 @@ export class LinkedWorkerStates {
 
   /** Each ref's worker, report and stop reason: kept ones when their rows are unchanged, the rest read in
    *  one batch. Left out when unreadable; null when its records are gone. */
-  async readStates(
+  readStates(
+    ...args: Parameters<LinkedWorkerStates['readStatesInner']>
+  ): Promise<LinkedWorkerStatesRead> {
+    return catchLinkedWorkerDeadline(this.readStatesInner(...args), () => ({
+      states: new Map(),
+      keep: () => {},
+      stale: async () => false
+    }))
+  }
+
+  private async readStatesInner(
     unique: readonly string[],
     includeReports = true,
-    includeReportBody = true
-  ): Promise<{
-    states: Map<string, LinkedWorkerState | null>
-    keep: () => void
-    stale: () => Promise<boolean>
-  }> {
+    includeReportBody = true,
+    deadlineMs?: number
+  ): Promise<LinkedWorkerStatesRead> {
     const db = this.workRuntime.getOrchestrationDb()
     if (db !== this.source) {
       this.forgetAll()
@@ -121,6 +133,7 @@ export class LinkedWorkerStates {
       db,
       candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept]))
     )
+    checkLinkedWorkerDeadline(deadlineMs)
     const missing = unique.filter((ref) => !candidateRefs.has(ref))
     const hits: [string, Kept][] = []
     for (const [ref, kept] of candidates) {
@@ -146,8 +159,10 @@ export class LinkedWorkerStates {
     const lineageOf = new Map<string, WorkerLineage>()
     const workers =
       missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
+    checkLinkedWorkerDeadline(deadlineMs)
     let used = hits
     const [changedRefs, checked] = await this.changedSince(db, stamp, hits)
+    checkLinkedWorkerDeadline(deadlineMs)
     if (changedRefs.size > 0) {
       const partitioned = partitionChangedHits(hits, changedRefs, workers, lineageOf)
       used = partitioned.used
@@ -158,6 +173,7 @@ export class LinkedWorkerStates {
       )) {
         workers.set(ref, worker)
       }
+      checkLinkedWorkerDeadline(deadlineMs)
     }
     const vals = includeReports ? [...workers.values()] : []
     const needsReport = (kept: Kept) =>

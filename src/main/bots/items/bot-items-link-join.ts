@@ -20,8 +20,15 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 import type { BotItemLinkRecord } from './bot-items-schema'
 import type { BotWorkWorker } from '../work/bot-work-types'
-import { workspaceReader, type BotWorkRuntime } from '../work/bot-work-runtime'
-import { LinkedWorkerStates, type LinkedWorkerState } from './bot-items-linked-worker-states'
+import type { workspaceReader, BotWorkRuntime } from '../work/bot-work-runtime'
+import { LinkedWorkerStates } from './bot-items-linked-worker-states'
+import {
+  readLinkedWorkersBounded,
+  type ReadLinkedWorkersOptions,
+  type WorkerRead
+} from './bot-items-link-join-deadline'
+
+export type { ReadLinkedWorkersOptions, WorkerRead }
 
 type CacheRecord<T> = Readonly<Record<string, { data: T | null; fetchedAt: number }>>
 
@@ -60,11 +67,6 @@ function urlIndex<T extends { url: string }>(key: (url: string) => string) {
 const prsByUrl = urlIndex<PRInfo>((url) => url.toLowerCase())
 const issuesByUrl = urlIndex<IssueInfo>((url) => url.toLowerCase())
 
-export type WorkerRead = LinkedWorkerState & { pr: BotItemPullRequest | null }
-
-const MAX_STALE_RETRIES = 2
-const STALE_RETRY_BUDGET_MS = 2_000
-
 export class BotItemLinkJoin {
   private readonly states: LinkedWorkerStates
 
@@ -78,67 +80,20 @@ export class BotItemLinkJoin {
 
   /** Each linked Dispatch's worker in one batch, so a follow-up still shows on the item.
    *  `pullRequests: false` skips the workspace and PR reads, for a caller that only needs states. */
-  async readLinkedWorkers(
+  readLinkedWorkers(
     refs: readonly string[],
-    options: {
-      pullRequests?: boolean
-      openPrOnly?: boolean
-      includeReports?: boolean
-      ownerDetail?: boolean
-    } = {},
-    attempt = 0,
-    startedAt = performance.now()
+    options: ReadLinkedWorkersOptions = {}
   ): Promise<Map<string, WorkerRead>> {
-    const { pullRequests = true, openPrOnly = false, includeReports = true, ownerDetail } = options
-    const unique = [...new Set(refs)]
-    const reads = new Map<string, WorkerRead>()
-    if (unique.length === 0) {
-      return reads
-    }
-    let snapshot: Awaited<ReturnType<LinkedWorkerStates['readStates']>>
-    try {
-      snapshot = await this.states.readStates(unique, includeReports, !ownerDetail)
-    } catch (error) {
-      // Orchestration unreadable: every link reads `unknown`, never success or failure.
-      console.warn('[bots] items: could not read linked workers', error)
-      return reads
-    }
-    const { states, keep, stale } = snapshot
-    // Links to one worker (a Dispatch and its follow-ups) read its workspace once; every workspace here
-    // reads its repo's worktrees and checks each path once, not once per worker.
-    const readWorkspace = workspaceReader(this.workRuntime, new Map(), new Map())
-    const prs = new Map<string, Promise<BotItemPullRequest | null>>()
-    await Promise.all(
-      unique.map(async (ref) => {
-        // Left out: it couldn't be read, so its link reads `unknown`.
-        if (!states.has(ref)) {
-          return
-        }
-        const state = states.get(ref) ?? null
-        if (!state?.worker) {
-          reads.set(ref, { worker: null, pr: null, report: null })
-          return
-        }
-        const { worker } = state
-        let pr = prs.get(worker.dispatchId)
-        if (!pr) {
-          pr = pullRequests
-            ? this.workerPr(worker, readWorkspace, openPrOnly)
-            : Promise.resolve(null)
-          prs.set(worker.dispatchId, pr)
-        }
-        reads.set(ref, { ...state, pr: await pr })
-      })
+    return readLinkedWorkersBounded(
+      {
+        states: this.states,
+        workRuntime: this.workRuntime,
+        workerPr: (worker, readWorkspace, openPrOnly) =>
+          this.workerPr(worker, readWorkspace, openPrOnly)
+      },
+      refs,
+      options
     )
-    const withinBudget = () => attempt < 1 && performance.now() - startedAt < STALE_RETRY_BUDGET_MS
-    const retry = ownerDetail
-      ? withinBudget() && (await stale()) && withinBudget()
-      : (await stale()) && attempt < MAX_STALE_RETRIES
-    if (retry) {
-      return this.readLinkedWorkers(refs, options, attempt + 1, startedAt)
-    }
-    setImmediate(keep)
-    return reads
   }
 
   /** Lightweight link views for close-guard and passive-close checks: skips worker report reads. */
