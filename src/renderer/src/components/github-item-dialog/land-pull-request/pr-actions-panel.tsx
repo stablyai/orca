@@ -77,7 +77,6 @@ export function PRActionsPanel({
   const { nextState, statePending, changeState } = usePullRequestStateChange({
     item,
     localState,
-    canMutateState,
     repoPath,
     repoId,
     sourceContext,

@@ -19,7 +19,7 @@ import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-c
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 
-/** Merges a pull request, or turns its auto-merge on or off. Callers offer only what GitHub allows now. */
+/** Merges a pull request, or turns its auto-merge on or off. Callers decide when to offer each. */
 export function usePullRequestMerge({
   address,
   expectedHeadSha,
@@ -44,6 +44,9 @@ export function usePullRequestMerge({
   const [mergePending, setMergePending] = useState(false)
 
   const merge = async (method: GitHubPRMergeMethod): Promise<void> => {
+    if (mergePending) {
+      return
+    }
     const confirmed = await confirm({
       title: getPullRequestMergeConfirmationTitle(method, address.item.number),
       description: t(
@@ -89,6 +92,9 @@ export function usePullRequestMerge({
   }
 
   const setAutoMerge = async (enabled: boolean, method: GitHubPRMergeMethod): Promise<void> => {
+    if (mergePending) {
+      return
+    }
     const failedMessage = (): string =>
       enabled
         ? t('auto.components.GitHubItemDialog.825a8fb8cd', 'Failed to enable auto-merge')

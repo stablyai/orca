@@ -11,11 +11,10 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import type { GitHubItemDialogProjectOrigin } from '../load-item-details/github-item-dialog-types'
 
-/** Closes an open pull request or reopens a closed one, shown at once and taken back if GitHub refuses. */
+/** Closes an open pull request or reopens a closed one, shown at once and taken back if GitHub refuses. Callers decide when to offer it. */
 export function usePullRequestStateChange({
   item,
   localState,
-  canMutateState,
   repoPath,
   repoId,
   sourceContext,
@@ -27,7 +26,6 @@ export function usePullRequestStateChange({
 }: {
   item: GitHubWorkItem
   localState: GitHubWorkItem['state']
-  canMutateState: boolean
   repoPath: string | null
   repoId: string | null
   sourceContext?: TaskSourceContext | null
@@ -43,7 +41,7 @@ export function usePullRequestStateChange({
   const nextState = localState === 'closed' ? 'open' : 'closed'
 
   const changeState = async (): Promise<void> => {
-    if (!canMutateState || statePending) {
+    if (statePending) {
       return
     }
     const confirmed = await confirm({
