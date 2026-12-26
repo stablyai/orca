@@ -67,7 +67,41 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
+// A paragraph ends at a blank line, or becomes a heading at an underline.
+const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
+
+type ParagraphEnd = { fromTail: number; headingFromTail?: number }
+
 class RichMarkdownTokenizer extends Tokenizer {
+  private paragraphEnd: ParagraphEnd | undefined
+
+  /** Run one blockTokens call, whose sources are ever shorter suffixes of the same text. */
+  withFreshParagraphEnd<T>(run: () => T): T {
+    const outer = this.paragraphEnd
+    this.paragraphEnd = undefined
+    try {
+      return run()
+    } finally {
+      this.paragraphEnd = outer
+    }
+  }
+
+  // Marked scans ahead for an underline at every block; keep the paragraph end until it is passed.
+  lheading(source: string): Tokens.Heading | undefined {
+    if (!this.paragraphEnd || source.length <= this.paragraphEnd.fromTail) {
+      const end = PARAGRAPH_END.exec(source)
+      const fromTail = end ? source.length - end.index : 0
+      this.paragraphEnd = {
+        fromTail,
+        ...(end?.[1] ? { headingFromTail: fromTail - end[0].length } : {})
+      }
+    }
+    const { headingFromTail } = this.paragraphEnd
+    return headingFromTail === undefined
+      ? undefined
+      : super.lheading(source.slice(0, source.length - headingFromTail))
+  }
+
   // Marked v18 lazy quotes call list directly then read raw, bypassing Tiptap’s no-break-space list tokenizer.
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
@@ -123,6 +157,18 @@ export function createTiptapMarkedFacade(): typeof marked {
     blockTokens(source: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[]
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {
+      const { tokenizer } = this.options
+      const run = () => this.blockTokensWithCursors(source, tokens, lastParagraphClipped)
+      return tokenizer instanceof RichMarkdownTokenizer
+        ? tokenizer.withFreshParagraphEnd(run)
+        : run()
+    }
+
+    private blockTokensWithCursors(
+      source: string,
+      tokens?: Token[],
+      lastParagraphClipped?: boolean
+    ): Token[] {
       const previousExtensions = this.options.extensions
       const extensions = this.registeredExtensions
       if (!extensions?.startBlock) {

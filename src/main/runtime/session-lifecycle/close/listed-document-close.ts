@@ -1,7 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RuntimeSessionTabCloseReason } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { closeMobileStructuredSessionPresentation } from '../../session-tabs/chat/structured-session-tab-presentation'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   closeMobileEditorSessionTab,
   type MobileEditorSessionTab
@@ -19,7 +18,7 @@ export class ListedDocumentClose {
   constructor(
     private readonly deps: Pick<
       SessionTabClosingDeps,
-      'window' | 'host' | 'sessions' | 'browser' | 'layout' | 'tabs'
+      'mainSurfaces' | 'window' | 'host' | 'sessions' | 'browser' | 'layout' | 'tabs'
     >
   ) {}
 
@@ -69,10 +68,10 @@ export class ListedDocumentClose {
     tab: MobileEditorSessionTab,
     force: boolean | undefined
   ): Promise<true> {
-    const { window, host, layout } = this.deps
+    const { mainSurfaces, window, layout } = this.deps
     const { notifier } = window
     await closeMobileEditorSessionTab(
-      host.service,
+      this.deps,
       {
         ...(notifier?.closeSessionTab
           ? {
@@ -81,7 +80,7 @@ export class ListedDocumentClose {
             }
           : {}),
         ownsMainLayoutTab: (inWorktreeId, tabId) =>
-          startedMainTerminalSurfaces(host.service)?.ownedTabOf(inWorktreeId, tabId)?.id === tabId,
+          mainSurfaces.started?.ownedTabOf(inWorktreeId, tabId)?.id === tabId,
         applyLayoutCommand: (command) => layout.applyLayoutCommand(command)
       },
       worktreeId,
