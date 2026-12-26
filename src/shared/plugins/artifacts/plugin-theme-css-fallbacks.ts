@@ -55,10 +55,7 @@ const PLUGIN_APP_THEME_CSS_FALLBACKS: Record<
     light: { mixForeground: 98, into: '--chat-canvas' },
     dark: { mixForeground: 98, into: '--chat-canvas' }
   },
-  '--chat-user-message': {
-    light: { mixForeground: 4, into: '--chat-canvas' },
-    dark: { mixForeground: 7, into: '--chat-canvas' }
-  },
+  '--chat-user-message': { mixForeground: 10, into: '--chat-canvas' },
   '--chat-bold-foreground': ['--chat-foreground'],
   '--chat-muted-foreground': {
     light: ['--muted-foreground'],
