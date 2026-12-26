@@ -248,7 +248,12 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     openSettingsPage()
   }
   const canSignInFromUsageRow = (provider: ProviderRateLimits['provider']): boolean =>
-    hostScope !== null && usageRowSignInOpensSettings(provider, settings)
+    hostScope !== null &&
+    usageRowSignInOpensSettings(
+      provider,
+      settings,
+      Boolean(ownerUsage.rateLimits.antigravityAccounts?.length)
+    )
   const handleUsageMenuOpenChange = (nextOpen: boolean): void => {
     if (nextOpen) {
       usageMenuFocusHandoff.reset()

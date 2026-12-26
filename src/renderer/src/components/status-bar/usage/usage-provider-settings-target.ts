@@ -39,15 +39,28 @@ export function getUsageProviderAccountsSectionId(
 /** Whether a signed-out usage row is a Sign in shortcut to Settings instead of the provider's menu. */
 export function usageRowSignInOpensSettings(
   provider: ProviderRateLimits['provider'],
-  settings: Pick<GlobalSettings, 'activeRuntimeEnvironmentId' | 'claudeManagedAccounts'> | null
+  settings: Pick<
+    GlobalSettings,
+    'activeRuntimeEnvironmentId' | 'claudeManagedAccounts' | 'codexManagedAccounts'
+  > | null,
+  hasAntigravityAccounts: boolean
 ): boolean {
   if (getUsageProviderAccountsSectionId(provider) === null) {
     return false
   }
-  // Saved local Claude accounts offer inline sign-in; remote rosters are absent from local settings and keep the shortcut.
-  return !(
-    provider === 'claude' &&
-    !settings?.activeRuntimeEnvironmentId?.trim() &&
-    (settings?.claudeManagedAccounts?.length ?? 0) > 0
-  )
+  // Why: with saved accounts the menu lists them, so another one can be picked while this one is signed out.
+  if (provider === 'antigravity') {
+    return !hasAntigravityAccounts
+  }
+  // Remote rosters are absent from local settings and keep the shortcut.
+  if (settings?.activeRuntimeEnvironmentId?.trim()) {
+    return true
+  }
+  const saved =
+    provider === 'claude'
+      ? settings?.claudeManagedAccounts
+      : provider === 'codex'
+        ? settings?.codexManagedAccounts
+        : undefined
+  return !saved?.length
 }
