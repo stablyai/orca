@@ -100,7 +100,7 @@ export class RuntimeSkillInstallCommands {
   private async runCancellableInstall<Result>(
     operationId: string,
     signal: AbortSignal | undefined,
-    install: (signal: AbortSignal) => Promise<Result>
+    install: (installSignal: AbortSignal) => Promise<Result>
   ): Promise<Result> {
     if (this.operations.has(operationId)) {
       throw new Error('skill-install-operation-in-progress')
@@ -127,10 +127,10 @@ export class RuntimeSkillInstallCommands {
     request: SkillInstallRequest,
     signal?: AbortSignal
   ): Promise<SkillInstallResult> {
-    return this.runCancellableInstall(request.operationId, signal, async (signal) =>
+    return this.runCancellableInstall(request.operationId, signal, async (installSignal) =>
       executeSkillInstallRequest(request, {
         ...(await this.prepareInstall(request.destination)),
-        signal
+        signal: installSignal
       })
     )
   }
@@ -145,10 +145,10 @@ export class RuntimeSkillInstallCommands {
         onProgress?.(value)
       } catch {}
     }
-    return this.runCancellableInstall(request.operationId, signal, async (signal) =>
+    return this.runCancellableInstall(request.operationId, signal, async (installSignal) =>
       executeSkillBundleInstallRequest(request, {
         ...(await this.prepareInstall(request.destination)),
-        signal,
+        signal: installSignal,
         onProgress: report
       })
     )

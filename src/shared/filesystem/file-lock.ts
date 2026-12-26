@@ -1,4 +1,5 @@
 import { mkdir, realpath, rm, stat, utimes } from 'node:fs/promises'
+import { sleep } from '../timers/sleep'
 
 export type FileLockRetryOptions = {
   retries?: number
@@ -73,12 +74,6 @@ function computeRetryDelay(attempt: number, config: NormalizedRetries): number {
   const randomFactor = config.randomize ? 1 + Math.random() : 1
   const raw = Math.round(randomFactor * config.minTimeout * config.factor ** attempt)
   return Math.min(raw, config.maxTimeout)
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 }
 
 async function resolveLockPath(filePath: string, options: FileLockOptions): Promise<string> {

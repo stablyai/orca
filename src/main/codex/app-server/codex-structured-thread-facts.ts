@@ -1,11 +1,10 @@
 import { asPlainRecord } from '#shared/validation/plain-record'
 
-// Accept nested and envelope fields for compatibility across Codex versions.
-
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
 
+// Accept nested and envelope fields for compatibility across Codex versions.
 export function readCodexThreadId(payload: unknown): string | null {
   const root = asPlainRecord(payload)
   if (!root) {
