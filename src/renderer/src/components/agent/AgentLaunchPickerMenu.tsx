@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { orderInstalledAgents } from '@/lib/agent-catalog/installed-agent-order'
 import { agentPickerDraftTargetAlive } from './agent-picker-draft-liveness'
 import { Input } from '@/components/ui/input'
 import { Terminal } from 'lucide-react'
@@ -68,6 +70,7 @@ export function AgentLaunchPickerMenu({
   defaultAgent,
   onSetDefault,
   onSelectBlankTerminal,
+  installedAgentOrder,
   choices
 }: {
   model?: NewTabAgentMenuModel
@@ -91,6 +94,7 @@ export function AgentLaunchPickerMenu({
   defaultAgent?: AgentPickerEntry['agent'] | 'blank' | null
   onSetDefault?: (agent: AgentPickerEntry['agent'] | 'blank') => void
   onSelectBlankTerminal?: () => void
+  installedAgentOrder?: readonly string[]
   /** Non-agent rows; a search lists the ones it matches and Enter can pick them. */
   choices?: readonly AgentPickerChoice[]
 }) {
@@ -114,9 +118,10 @@ export function AgentLaunchPickerMenu({
   }, [])
   const matchingSetups = setupDisabled ? [] : searchAgentPickerSetups(entries, query)
   const zeroReady = !query.trim() && isAgentMenuZeroReady(model)
-  const matchingEntries = zeroReady
-    ? []
-    : listAgentPickerEntries(entries, query, [value?.agent, agent])
+  const listed = zeroReady ? [] : listAgentPickerEntries(entries, query, [value?.agent, agent])
+  const matchingEntries = query.trim()
+    ? listed
+    : orderInstalledAgents(listed, installedAgentOrder, (entry) => entry.agent)
   const setups = [...matchingSetups]
   const visible = [...matchingEntries]
   // Filtering changes presentation; an active owner survives its result row disappearing.
@@ -325,9 +330,10 @@ export function AgentLaunchPickerMenu({
 export function SubscribedAgentLaunchPickerMenu({
   inventory,
   ...props
-}: Omit<ComponentProps<typeof AgentLaunchPickerMenu>, 'entries'> & {
+}: Omit<ComponentProps<typeof AgentLaunchPickerMenu>, 'entries' | 'installedAgentOrder'> & {
   inventory: AgentPickerInventorySource
 }) {
   const entries = useAgentPickerInventoryEntries(inventory)
-  return <AgentLaunchPickerMenu {...props} entries={entries} />
+  const order = useAppStoreKey('settings', (settings) => settings?.installedAgentOrder)
+  return <AgentLaunchPickerMenu {...props} entries={entries} installedAgentOrder={order} />
 }

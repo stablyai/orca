@@ -4,10 +4,11 @@ export type NewTabMenuLayout = {
   hidden: string[]
 }
 
-/** Order and visibility of each surface's + menu create row; unset keeps the built-in arrangement. */
+/** Unset layouts keep the built-in arrangement. Both surfaces share the installed agent order. */
 export type NewTabMenuSettings = {
   newTabMenuLayout?: NewTabMenuLayout
   floatingTerminalNewTabMenuLayout?: NewTabMenuLayout
+  installedAgentOrder?: string[]
 }
 
 /** Surfaces offer different items in a different default order, so each keeps its own layout. */
@@ -21,7 +22,7 @@ export const NEW_TAB_MENU_LAYOUT_SETTING = {
 const MAX_LAYOUT_IDS = 128
 const MAX_LAYOUT_ID_LENGTH = 512
 
-function normalizeIds(value: unknown): string[] {
+export function normalizeNewTabMenuIds(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return []
   }
@@ -42,8 +43,18 @@ export function normalizeNewTabMenuLayout(value: unknown): NewTabMenuLayout | un
     return undefined
   }
   return {
-    order: normalizeIds('order' in value ? value.order : undefined),
-    hidden: normalizeIds('hidden' in value ? value.hidden : undefined)
+    order: normalizeNewTabMenuIds('order' in value ? value.order : undefined),
+    hidden: normalizeNewTabMenuIds('hidden' in value ? value.hidden : undefined)
+  }
+}
+
+export function normalizeNewTabMenuSettings(settings?: NewTabMenuSettings): NewTabMenuSettings {
+  return {
+    newTabMenuLayout: normalizeNewTabMenuLayout(settings?.newTabMenuLayout),
+    installedAgentOrder: normalizeNewTabMenuIds(settings?.installedAgentOrder),
+    floatingTerminalNewTabMenuLayout: normalizeNewTabMenuLayout(
+      settings?.floatingTerminalNewTabMenuLayout
+    )
   }
 }
 
@@ -90,9 +101,20 @@ export function buildNewTabMenuLayout(
   previous: NewTabMenuLayout | undefined
 ): NewTabMenuLayout {
   const normalizedPrevious = normalizeNewTabMenuLayout(previous)
-  const arranged = new Set([...visibleIds, ...hiddenIds])
-  const order = [...visibleIds, ...hiddenIds]
-  const previousOrder = normalizedPrevious?.order ?? []
+  const ids = [...visibleIds, ...hiddenIds]
+  const unavailableHidden = (normalizedPrevious?.hidden ?? []).filter((id) => !ids.includes(id))
+  return {
+    order: mergeNewTabMenuOrder(ids, normalizedPrevious?.order),
+    hidden: normalizeNewTabMenuIds([...hiddenIds, ...unavailableHidden])
+  }
+}
+
+export function mergeNewTabMenuOrder(
+  ids: readonly string[],
+  previousOrder: readonly string[] = []
+): string[] {
+  const arranged = new Set(ids)
+  const order = [...ids]
   previousOrder.forEach((id, index) => {
     if (arranged.has(id)) {
       return
@@ -101,11 +123,7 @@ export function buildNewTabMenuLayout(
     const anchor = previousOrder.slice(0, index).findLast((other) => order.includes(other))
     order.splice(anchor === undefined ? 0 : order.indexOf(anchor) + 1, 0, id)
   })
-  const unavailableHidden = (normalizedPrevious?.hidden ?? []).filter((id) => !arranged.has(id))
-  return {
-    order: normalizeIds(order),
-    hidden: normalizeIds([...hiddenIds, ...unavailableHidden])
-  }
+  return normalizeNewTabMenuIds(order)
 }
 
 /** Shows or hides one item without disturbing the rest of the saved arrangement. */

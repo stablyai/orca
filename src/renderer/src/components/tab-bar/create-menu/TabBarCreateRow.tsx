@@ -19,8 +19,9 @@ import { useShortcutRecorderFocus } from '../../settings/shortcuts/use-shortcut-
 import {
   arrangeNewTabMenuItems,
   buildNewTabMenuLayout,
+  type NEW_TAB_MENU_LAYOUT_SETTING,
   type NewTabMenuLayout,
-  type NewTabMenuSettings
+  type NewTabMenuSurface
 } from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 import type { TabBarCreateRowItem } from './tab-bar-create-row-item'
@@ -53,7 +54,7 @@ export function TabBarCreateRow({
 }: {
   items: readonly TabBarCreateRowItem[]
   customizable: boolean
-  layoutSetting: keyof NewTabMenuSettings
+  layoutSetting: (typeof NEW_TAB_MENU_LAYOUT_SETTING)[NewTabMenuSurface]
   /** Content tied to shown items, e.g. an intro for an icon the user has not hidden. */
   renderBelow?: (shownIds: ReadonlySet<string>, anchor: IntroArrowAnchor) => React.ReactNode
 }): React.JSX.Element {

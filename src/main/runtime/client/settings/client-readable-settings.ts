@@ -1,5 +1,8 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
+import {
+  normalizeNewTabMenuIds,
+  normalizeNewTabMenuLayout
+} from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/input/terminal-word-separator'
@@ -61,6 +64,7 @@ const CLIENT_READABLE_SETTINGS = {
   diffShowWhitespace: OFF_UNLESS_ON,
   // Paired clients render the same + menu customization they can edit.
   newTabMenuLayout: { read: normalizeNewTabMenuLayout },
+  installedAgentOrder: { read: normalizeNewTabMenuIds },
   floatingTerminalNewTabMenuLayout: { read: normalizeNewTabMenuLayout },
   nativeChatLinkBareGitHubReferences: {
     ...ON_UNLESS_OFF,
