@@ -9,27 +9,34 @@ import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-lis
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../../git/worktrees/creation/worktree-sparse-add'
-import { localBranchExists } from '../../../git/worktrees/removal/worktree-removal'
-import { pruneGitWorktrees } from '../../../git/worktrees/removal/worktree-prune-guard'
+import {
+  localBranchExists,
+  removeMissingWorktreeRegistration
+} from '../../../git/worktrees/removal/worktree-removal'
+import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import {
   gitExecOptions,
   normalizeLocalBranchRef
 } from '../../../git/worktrees/worktree-operation-options'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
-import { runWorktreeChangeInvalidators } from '../../../ipc/worktrees/listing/worktree-change-invalidators'
+import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
+import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { findPendingWorktreeRemovalConflict } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
+import {
+  isLocalRuntimeWorktreePathMissing,
+  runtimePathExists
+} from '../catalog/runtime-worktree-filesystem'
 import type {
   RemoveManagedWorktreeOptions,
   RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
-import { materializeWorktreeContentPaths } from '../creation/runtime-local-worktree-materialization'
+import { materializeWorktreeContentPaths } from '../../../workspaces/creation/worktree-content-paths'
 
 /** Archive only a live, linked Git checkout on a branch; anything else has nothing to restore. */
 export async function resolveArchivableCheckout(
@@ -47,10 +54,16 @@ export async function resolveArchivableCheckout(
   if (findPendingWorktreeRemovalConflict(repo.path, { worktreePath: target.path })) {
     throw new Error('This workspace is already being deleted.')
   }
-  const registered = (
-    await listWorktreesStrict(repo.path, getLocalProjectWorktreeGitOptions(store, repo))
-  ).find((worktree) => areWorktreePathsEqual(worktree.path, target.path))
-  if (!registered || registered.isMainWorktree || !(await runtimePathExists(target.path))) {
+  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  const registered = (await listWorktreesStrict(repo.path, gitOptions)).find((worktree) =>
+    areWorktreePathsEqual(worktree.path, target.path)
+  )
+  if (
+    !registered ||
+    registered.isMainWorktree ||
+    !(await runtimePathExists(target.path)) ||
+    (await readCheckoutMarkerState(registered.path, gitOptions)).kind !== 'file'
+  ) {
     throw new Error('Only a linked Git worktree that is still on disk can be archived.')
   }
   if (!normalizeLocalBranchRef(registered.branch)) {
@@ -75,6 +88,10 @@ export async function markWorktreeCheckoutArchived(
     isArchived: true,
     archivedCheckout: { branch, archivedAt: Date.now(), ...(wasArchived ? { wasArchived } : {}) }
   })
+  await flushArchiveChange(store)
+}
+
+async function flushArchiveChange(store: RuntimeStore): Promise<void> {
   await (store.flushPendingOrThrowAsync
     ? store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
     : store.flushOrThrow?.())
@@ -103,22 +120,37 @@ export function archiveMarkStep(
 export async function unmarkArchiveIfCheckoutRemains(
   store: RuntimeStore,
   target: RuntimeWorktreeRemovalTarget,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  options?: { checkoutKnownPresent?: boolean }
 ): Promise<void> {
-  const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
   const mark = readWorktreeMetaForHost(store, target.id, hostId)?.archivedCheckout
-  if (owner.kind !== 'resolved' || !mark) {
+  if (!mark) {
     return
   }
-  const registered = await listWorktreesStrict(
-    owner.repo.path,
-    getLocalProjectWorktreeGitOptions(store, owner.repo)
-  ).catch(() => null)
-  if (registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
+  if (!options?.checkoutKnownPresent) {
+    const owner = resolveWorktreeRemovalRepoOwner(store, target.repoId, hostId)
+    if (owner.kind !== 'resolved') {
+      return
+    }
+    const registered = await listWorktreesStrict(
+      owner.repo.path,
+      getLocalProjectWorktreeGitOptions(store, owner.repo)
+    ).catch(() => null)
+    if (!registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
+      return
+    }
+  }
+  try {
     store.setWorktreeMeta(hostWorktreeTarget({ id: target.id, hostId }), {
       isArchived: mark.wasArchived === true,
       archivedCheckout: undefined
     })
+    await flushArchiveChange(store).catch((error) => {
+      console.warn('[archive] Failed to save rollback, retrying', error)
+      return flushArchiveChange(store)
+    })
+  } catch (error) {
+    console.error('[archive] Failed to roll back archive mark', error)
   }
 }
 
@@ -133,11 +165,15 @@ export async function recreateArchivedCheckout(
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   let registered = await listWorktreesStrict(repo.path, gitOptions)
   let atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
-  if (atPath && (atPath.prunable || !(await runtimePathExists(path)))) {
-    // A registration whose folder is gone would block `worktree add`; Git drops it on prune.
-    await pruneGitWorktrees({ cwd: repo.path, ...gitOptions })
-    registered = await listWorktreesStrict(repo.path, gitOptions)
-    atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
+  if (atPath) {
+    if (await isLocalRuntimeWorktreePathMissing(atPath.path, gitOptions)) {
+      // A registration whose folder is gone would block `worktree add`; unregister only this path.
+      await removeMissingWorktreeRegistration(repo.path, atPath.path, gitOptions)
+      registered = await listWorktreesStrict(repo.path, gitOptions)
+      atPath = registered.find((worktree) => areWorktreePathsEqual(worktree.path, path))
+    } else if (atPath.prunable) {
+      throw new Error(staleExistingWorktreeGuidance(atPath.path))
+    }
   }
   if (atPath) {
     if (normalizeLocalBranchRef(atPath.branch) !== branch) {
@@ -145,7 +181,7 @@ export async function recreateArchivedCheckout(
     }
     // Archive only took clean checkouts; anything else is a restore cut short before Git checked out.
     const { stdout } = await gitExecFileAsync(
-      ['status', '--porcelain'],
+      ['status', '--porcelain', '--untracked-files=normal', '--no-renames'],
       gitExecOptions(path, gitOptions)
     )
     if (stdout.trim()) {

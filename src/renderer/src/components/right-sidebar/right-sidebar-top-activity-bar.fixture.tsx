@@ -1,13 +1,18 @@
 import { useState } from 'react'
-import { Activity, Files, PanelRight, Plug } from 'lucide-react'
+import { Activity, Files, GitBranch, ListChecks, Lock, Plug, SquareStack } from 'lucide-react'
+import { SidebarToggleIcon } from '@/components/icons/SidebarToggleIcon'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { CheckStatus } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { ActivityBarItem } from './activity-bar/activity-bar-buttons'
 import { getTopActivityBarLayout } from './activity-bar/activity-bar-overflow'
 import { getPluginPanelActivityItems } from './plugin-panels/plugin-panel-activity-items'
 import { getVisibleRightSidebarActivityItems } from './activity-bar/right-sidebar-activity-visibility'
 import { useMeasuredWidth } from './layout/right-sidebar-measured-width'
-import { RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING } from './layout/right-sidebar-titlebar-drag-regions'
+import {
+  RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING,
+  RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
+} from './layout/right-sidebar-titlebar-drag-regions'
 import { RightSidebarTopActivityBar } from './activity-bar/right-sidebar-top-activity-bar'
 
 const BOT_PAGE_ITEMS: ActivityBarItem[] = [
@@ -34,38 +39,49 @@ const BOT_PAGE_ITEMS: ActivityBarItem[] = [
 function BotPageBar({
   width,
   activeTab: initialTab,
-  items = BOT_PAGE_ITEMS
+  items = BOT_PAGE_ITEMS,
+  checksStatus = null,
+  windowChrome = false
 }: {
   width: number
   activeTab: ActiveRightSidebarTab
   items?: ActivityBarItem[]
+  checksStatus?: CheckStatus | null
+  /** Windows/Linux custom titlebar: the tabs open the panel card instead of sharing the titlebar. */
+  windowChrome?: boolean
 }): React.JSX.Element {
   const [activeTab, setActiveTab] = useState(initialTab)
   const [stripWidth, setStripWidth] = useState<number | null>(null)
   const stripRef = useMeasuredWidth(setStripWidth)
+  const barProps = {
+    hasDesktopWindowChrome: windowChrome,
+    topActivityStripRef: stripRef,
+    topActivityLayout: getTopActivityBarLayout(
+      items,
+      stripWidth,
+      activeTab,
+      windowChrome
+        ? RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
+        : RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING
+    ),
+    effectiveTab: activeTab,
+    onSelectTab: setActiveTab,
+    checksStatus,
+    closeButton: (
+      <button type="button" className="sidebar-toggle mr-1" aria-label="Toggle right sidebar">
+        <SidebarToggleIcon side="right" size={16} />
+      </button>
+    ),
+    activityBarPosition: 'top' as const,
+    onChangeActivityBarPosition: () => {},
+    arrangementItems: items
+  }
   return (
-    <div className="bg-sidebar text-foreground" style={{ width }}>
-      <RightSidebarTopActivityBar
-        hasDesktopWindowChrome={false}
-        topActivityStripRef={stripRef}
-        topActivityLayout={getTopActivityBarLayout(
-          items,
-          stripWidth,
-          activeTab,
-          RIGHT_SIDEBAR_TOP_ACTIVITY_STRIP_PADDING
-        )}
-        effectiveTab={activeTab}
-        onSelectTab={setActiveTab}
-        checksStatus={null}
-        closeButton={
-          <button type="button" className="sidebar-toggle mr-1" aria-label="Toggle right sidebar">
-            <PanelRight size={16} />
-          </button>
-        }
-        activityBarPosition="top"
-        onChangeActivityBarPosition={() => {}}
-      />
-      <div className="h-6" />
+    <div className="bg-app-canvas text-foreground" style={{ width }}>
+      <RightSidebarTopActivityBar {...barProps} />
+      <div className="ml-pane-card-gap h-24 rounded-l-md border-y border-l border-[color-mix(in_srgb,var(--sidebar-border)_50%,var(--app-canvas))] dark:border-transparent bg-sidebar">
+        {windowChrome ? <RightSidebarTopActivityBar {...barProps} placement="card" /> : null}
+      </div>
     </div>
   )
 }
@@ -86,6 +102,11 @@ export const activityOpenWithCount = defineFixture({
       )}
     />
   )
+})
+
+export const desktopWindowChrome = defineFixture({
+  width: 440,
+  render: () => <BotPageBar width={400} activeTab="bot-connectors" windowChrome />
 })
 
 export const narrowest = defineFixture({
@@ -124,7 +145,7 @@ const BOT_PAGE_ITEMS_WITH_PLUGIN = getVisibleRightSidebarActivityItems(
       }
     ]).map((item) => ({ ...item, labeledTab: true }))
   ],
-  { isFolder: true, isFolderWorkspace: true, hasSshHost: false, isBot: true }
+  { isFolder: true, isFolderWorkspace: true, hasRemoteHost: false, isBot: true }
 )
 
 export const withPluginPanel = defineFixture({
@@ -190,7 +211,7 @@ const BOT_PAGE_ITEMS_WITH_SEVEN_PLUGINS = getVisibleRightSidebarActivityItems(
       }))
     ).map((item) => ({ ...item, labeledTab: true }))
   ],
-  { isFolder: true, isFolderWorkspace: true, hasSshHost: false, isBot: true }
+  { isFolder: true, isFolderWorkspace: true, hasRemoteHost: false, isBot: true }
 )
 
 export const pluginPanelOpenFromMore = defineFixture({
@@ -211,18 +232,18 @@ const botPageItemsWithSevenPlugins = (lastTitle: string) =>
     item.id === 'plugin:samples.notes/panel6' ? { ...item, title: lastTitle } : item
   )
 
-async function openLastFromMore(frame: HTMLElement): Promise<void> {
+async function openMore(frame: HTMLElement): Promise<void> {
   frame
     .querySelector('[data-slot="dropdown-menu-trigger"]')
     ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
-  for (let tries = 0; tries < 60; tries++) {
-    const last = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1)
-    if (last) {
-      last.click()
-      return
-    }
+  for (let tries = 0; tries < 60 && !document.querySelector('[role="menuitem"]'); tries++) {
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
+}
+
+async function openLastFromMore(frame: HTMLElement): Promise<void> {
+  await openMore(frame)
+  ;[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1)?.click()
 }
 
 export const oneCharacterTitleOpenFromMore = defineFixture({
@@ -239,4 +260,60 @@ export const oneCharacterTitleOpenFromMoreNarrowest = defineFixture({
     <BotPageBar width={220} activeTab="bot-activity" items={botPageItemsWithSevenPlugins('中')} />
   ),
   interact: openLastFromMore
+})
+
+// A repo's tabs in a bar too narrow for all of them: Checks moves under More, with its status.
+const REPO_OVERFLOW_ITEMS: ActivityBarItem[] = [
+  { id: 'explorer', icon: Files, title: 'Explorer', shortcut: '' },
+  { id: 'source-control', icon: GitBranch, title: 'Source Control', shortcut: '' },
+  { id: 'workspaces', icon: SquareStack, title: 'Workspaces', shortcut: '' },
+  { id: 'vault', icon: Lock, title: 'Vault', shortcut: '' },
+  { id: 'plugin:test:panel', pluginKey: 'test', title: 'Plugin', icon: Plug, shortcut: '' },
+  { id: 'checks', icon: ListChecks, title: 'Checks', shortcut: '' }
+]
+
+export const checksOverflowPassingMenuOpen = defineFixture({
+  width: 260,
+  render: () => (
+    <BotPageBar
+      width={220}
+      activeTab="explorer"
+      items={REPO_OVERFLOW_ITEMS}
+      checksStatus="success"
+    />
+  ),
+  interact: openMore
+})
+
+export const checksOverflowFailingMenuOpen = defineFixture({
+  width: 260,
+  render: () => (
+    <BotPageBar
+      width={220}
+      activeTab="explorer"
+      items={REPO_OVERFLOW_ITEMS}
+      checksStatus="failure"
+    />
+  ),
+  interact: openMore
+})
+
+// A repo's icon tabs with failing checks: the status dot rings the selected pill, then the strip.
+export const repoTabsChecksFailingSelected = defineFixture({
+  width: 440,
+  render: () => (
+    <BotPageBar width={400} activeTab="checks" items={REPO_OVERFLOW_ITEMS} checksStatus="failure" />
+  )
+})
+
+export const repoTabsChecksFailing = defineFixture({
+  width: 440,
+  render: () => (
+    <BotPageBar
+      width={400}
+      activeTab="explorer"
+      items={REPO_OVERFLOW_ITEMS}
+      checksStatus="failure"
+    />
+  )
 })

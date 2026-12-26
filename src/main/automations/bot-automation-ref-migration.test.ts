@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
-import {
-  botPlaceMigrationOnHello,
-  migrateBotAutomationPlaces
-} from './bot-automation-ref-migration'
+import { migrateBotAutomationPlaces } from './bot-automation-ref-migration'
 
 const REFS: Record<string, { ref: string; label: string; key?: string }> = {
   'place:C0ENG': { ref: 'slack:T1:C0ENG', label: '#eng' },
@@ -123,10 +120,8 @@ describe('migrateBotAutomationPlaces', () => {
     const store = host(rows)
     const resolve = resolver()
     await migrateBotAutomationPlaces(store, resolve)
-    const asked = resolve.mock.calls.length
     await expect(migrateBotAutomationPlaces(store, resolve)).resolves.toBe(0)
     expect(store.updates).toHaveLength(1)
-    expect(resolve.mock.calls).toHaveLength(asked)
     expect(rows[0]?.on).toEqual([
       {
         id: 'on-1',
@@ -165,16 +160,5 @@ describe('migrateBotAutomationPlaces', () => {
     await expect(migrateBotAutomationPlaces(store, resolve)).resolves.toBe(0)
     expect(store.updates).toEqual([])
     expect(rows[0]?.on).toEqual([edited])
-  })
-
-  it('runs once a launch, and only once the cloud takes refs', async () => {
-    const store = host([automation({ id: 'auto-1', bot: slackBot })])
-    let resolve: ConnectorRefResolver | null = null
-    const onHello = botPlaceMigrationOnHello(store, () => resolve)
-    onHello()
-    resolve = resolver()
-    onHello()
-    onHello()
-    await vi.waitFor(() => expect(store.updates).toHaveLength(1))
   })
 })

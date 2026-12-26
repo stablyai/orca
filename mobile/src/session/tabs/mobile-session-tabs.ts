@@ -8,6 +8,7 @@ import type {
   RuntimeMobileSessionTerminalTab
 } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeMobileSessionTabsResult } from '../../../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TerminalLayoutSnapshot } from '../../../../src/shared/workspace-layout/terminal-tab-types'
 import type { MirroredEvidenceReceipt } from '../../../../src/shared/agent-status/contracts/agent-status-observation'
 import type { MobileNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 
@@ -25,7 +26,12 @@ export type MobileBrowserTab = Pick<
   | 'canGoForward'
   | 'isActive'
 > &
-  Partial<Pick<RuntimeMobileSessionBrowserTab, 'faviconUrl'>>
+  Partial<
+    Pick<
+      RuntimeMobileSessionBrowserTab,
+      'faviconUrl' | 'certificateFailure' | 'browserProfileId' | 'clientHost'
+    >
+  >
 
 export type MobileSessionTabType = NonNullable<RuntimeMobileSessionTabsResult['activeTabType']>
 
@@ -51,15 +57,29 @@ export type MobileSessionTab =
           | 'launchAgent'
           | 'launchDraft'
           | 'launchDraftCreatedAt'
+          | 'appliedSessionOptions'
           | 'terminalTheme'
+          | 'unread'
+          | 'unreadAt'
+          | 'isPinned'
         >
       > & {
+        parentLayout?: Pick<TerminalLayoutSnapshot, 'activeLeafId'>
         status?: RuntimeMobileSessionTerminalClientTab['status']
         terminal: string | null
       } & MobileTerminalTabPhoneFields)
   | (Pick<
       RuntimeMobileSessionAgentTab,
-      'type' | 'id' | 'title' | 'sessionId' | 'agent' | 'isActive' | 'forked'
+      | 'type'
+      | 'id'
+      | 'title'
+      | 'sessionId'
+      | 'agent'
+      | 'isActive'
+      | 'forked'
+      | 'unread'
+      | 'unreadAt'
+      | 'isPinned'
     > & {
       chatStatus?: RuntimeMobileSessionAgentTabStatus & MirroredEvidenceReceipt
     })
@@ -102,6 +122,11 @@ export type SessionTabsResult = Pick<
   | 'activeTabType'
   | 'navigationIntent'
 > &
-  Partial<Pick<RuntimeMobileSessionTabsResult, 'publicationEpoch'>> & {
+  Partial<
+    Pick<
+      RuntimeMobileSessionTabsResult,
+      'publicationEpoch' | 'agentSenderAssociations' | 'agentSenderAssociationsOmitted'
+    >
+  > & {
     tabs: MobileSessionTab[]
   }

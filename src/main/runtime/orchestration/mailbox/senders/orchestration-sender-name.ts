@@ -14,7 +14,7 @@ import { formatAgentTypeLabel } from '../../../../../shared/agent-status/present
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Bot } from '../../../../../shared/bot-types'
-import { homeBotName } from '../../../../bots/bot-session-tabs'
+import { homeBotName } from '../../../../bots/chats/bot-session-tabs'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type {
   TerminalLayoutSnapshot,
@@ -22,6 +22,8 @@ import type {
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
+import type { RemoteDispatchRow } from '../../db/remote-owned/remote-dispatch-records'
+import { reportedDispatch, reportedRemoteDispatch } from './sender-reported-dispatch'
 import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
@@ -187,6 +189,8 @@ export type SenderObservation = {
   chat: ReturnType<typeof structuredChatNaming>
   terminal: TerminalSenderNaming | null
   dispatch: DispatchContextRow | null
+  /** A paired server's worker has no terminal or Dispatch here: its imported mail names the Dispatch it runs. */
+  remoteDispatch: RemoteDispatchRow | null
 }
 
 /** Resolve nullable sources once; a missing observation is shared by both projections. */
@@ -197,8 +201,8 @@ export function observeOrchestrationSender(
 ): SenderObservation {
   const db = sources.db
   const dispatchId = party.address.startsWith('dispatch:') ? party.address.slice(9) : undefined
-  const role = dispatchId ? db?.getDispatchContextById(dispatchId) : undefined
-  const remote = dispatchId ? db?.getFederatedDispatch(dispatchId) : undefined
+  const role = dispatchId ? db?.dispatches.getDispatchContextById(dispatchId) : undefined
+  const remote = dispatchId ? db?.federatedDispatches.getFederatedDispatch(dispatchId) : undefined
   const scope = readWorkerTerminalHostScope(role?.host_scope)
   const local = !remote && scope.kind !== 'remote' && scope.kind !== 'unreadable'
   const sessionId = !local ? null : (role?.assignee_orca_session_id ?? party.orcaSessionId)
@@ -214,16 +218,27 @@ export function observeOrchestrationSender(
       : null
     : candidate
   let dispatch: DispatchContextRow | null | undefined = role
+  let remoteDispatch: RemoteDispatchRow | null | undefined
   return {
     chat,
     terminal,
+    get remoteDispatch() {
+      if (remoteDispatch === undefined) {
+        remoteDispatch =
+          db && !candidate && !this.dispatch
+            ? reportedRemoteDispatch(db, reportedDispatchId, party.address)
+            : null
+      }
+      return remoteDispatch
+    },
     get dispatch() {
       if (dispatch === undefined) {
+        const paneKey = terminal?.paneKey ?? undefined
         dispatch =
           !db || !handle
             ? null
-            : (db.getActiveDispatchForTerminal(handle, terminal?.paneKey ?? undefined) ??
-              reportedDispatch(db, reportedDispatchId, handle, terminal?.paneKey ?? undefined) ??
+            : (db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) ??
+              reportedDispatch(db, reportedDispatchId, handle, paneKey) ??
               null)
       }
       return dispatch
@@ -236,10 +251,22 @@ export function orchestrationSenderName(
   party: Party,
   sources: SenderNamingSources,
   reportedDispatchId?: string,
-  observation = observeOrchestrationSender(party, sources, reportedDispatchId),
-  taskName?: string | null
+  observation = observeOrchestrationSender(party, sources, reportedDispatchId)
 ): string | null {
   const { chat, terminal } = observation
+  return crewDisplayName(
+    liveSenderName(observation, sources),
+    observedTaskName(observation, sources.db),
+    chat?.fallback,
+    terminal?.agent ? formatAgentTypeLabel(terminal.agent) : null
+  )
+}
+
+/** The name the sender's live chat or terminal tab gives it; null once neither names it. */
+export function liveSenderName(
+  { chat, terminal }: Pick<SenderObservation, 'chat' | 'terminal'>,
+  sources: Pick<SenderNamingSources, 'generatedTitlesEnabled'>
+): string | null {
   const terminalName = terminal?.tab
     ? getAgentRowConversationName(
         terminal.tab,
@@ -249,23 +276,15 @@ export function orchestrationSenderName(
         terminal.providerSessionId
       )
     : null
-  const ownName = crewDisplayName(chat?.ownName, terminalName)
-  if (ownName) {
-    return ownName
-  }
-  return crewDisplayName(
-    taskName !== undefined ? taskName : observedTaskName(observation, sources.db),
-    chat?.fallback,
-    terminal?.agent ? formatAgentTypeLabel(terminal.agent) : null
-  )
+  return crewDisplayName(chat?.ownName, terminalName)
 }
 
 function observedTaskName(
   observation: SenderObservation,
   db: OrchestrationDb | null
 ): string | null {
-  const dispatch = observation.dispatch
-  const task = dispatch ? db?.getTask(dispatch.task_id) : null
+  const taskId = observation.dispatch?.task_id ?? observation.remoteDispatch?.task_id
+  const task = taskId ? db?.tasks.getTask(taskId) : null
   return task?.display_name || task?.task_title || null
 }
 
@@ -284,7 +303,10 @@ export function orchestrationSenderAgent(
   }
   try {
     const dispatch = observation.dispatch
-    return dispatch && sources.db
+    if (!dispatch) {
+      return observation.remoteDispatch?.agent ?? null
+    }
+    return sources.db
       ? (sources.dispatchLaunch ?? senderDispatchLaunch(sources.db))(dispatch)
       : null
   } catch (error) {
@@ -303,25 +325,11 @@ export function structuredChatNaming(
   if (!record) {
     return null
   }
-  const tab = sources.chatTab(record.location.workspaceId, record.sessionId)
-  const fallback = tab?.label.trim() || defaultAgentChatLabel(record.provider)
-  const shownName = sources.records ? agentSessionRecordShownName(sources.records, record) : null
-  const botName = homeBotName(sources.store, record.location.workspaceId)
-  const ownName = botName || structuredChatDisplayName(tab?.customLabel, shownName, '') || null
-  return { ownName, fallback, agent: record.provider, bot: Boolean(botName) }
-}
-
-/** Only the sender's own dispatch: a report's payload is the sender's to write. */
-function reportedDispatch(
-  db: OrchestrationDb,
-  dispatchId: string | undefined,
-  handle: string,
-  paneKey: string | undefined
-): DispatchContextRow | undefined {
-  const dispatch = dispatchId ? db.getDispatchContextById(dispatchId) : undefined
-  return dispatch &&
-    (dispatch.assignee_handle === handle ||
-      (paneKey !== undefined && dispatch.assignee_pane_key === paneKey))
-    ? dispatch
-    : undefined
+  const { location, provider, conversationNameSource } = record
+  const tab = sources.chatTab(location.workspaceId, record.sessionId)
+  const fallback = tab?.label.trim() || defaultAgentChatLabel(provider)
+  const shown = sources.records ? agentSessionRecordShownName(sources.records, record) : null
+  const botName = homeBotName(sources.store, location.workspaceId)
+  const name = structuredChatDisplayName(tab?.customLabel, shown, '', conversationNameSource)
+  return { ownName: botName || name || null, fallback, agent: provider, bot: Boolean(botName) }
 }

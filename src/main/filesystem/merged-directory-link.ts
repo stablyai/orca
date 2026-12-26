@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   link,
   lstat,
@@ -44,8 +45,8 @@ export type MergedDirectoryLinkArgs = {
    * moves whole) or a hard-linked duplicate whose name is dropped.
    */
   beforeShare?: (path: string) => void | Promise<void>
-  /** Empty files that collide with a shared name are dropped (lock files hold no data). */
-  dropEmptyConflicts?: boolean
+  /** Whether an empty file colliding with a shared name is dropped (lock files hold no data). */
+  dropEmptyConflicts?: (path: string) => boolean
   /** Where a file joining `destination` at `to` waits instead; null shares it. */
   setAsidePath?: (from: string, to: string) => Promise<string | null>
   /** False merges a folder file by file, so `setAsidePath` sees each one. */
@@ -155,7 +156,7 @@ async function moveTree(
         // A hard link to the shared file: dropping this name loses no bytes.
         await options.beforeShare?.(from)
         await unlink(from)
-      } else if (options.dropEmptyConflicts && item.isFile() && item.size === 0n) {
+      } else if (item.isFile() && item.size === 0n && options.dropEmptyConflicts?.(from)) {
         await unlink(from)
       } else {
         result.retained += 1
@@ -262,13 +263,19 @@ export async function mergeDirectoryIntoLink(
   return 'linked'
 }
 
-/** Whether `source` is a link (or junction) that resolves to `destination`. */
+/**
+ * Whether `source` is a link (or junction) to a directory that resolves to `destination`; a file
+ * symlink (say a user's linked AGENTS.md) never counts, since sharing only links directories.
+ */
 export async function isLinkedDirectory(source: string, destination: string): Promise<boolean> {
   if (!(await lstatIfPresent(source))?.isSymbolicLink()) {
     return false
   }
   try {
-    return (await realpath(source)) === (await realpath(destination))
+    return (
+      (await stat(source)).isDirectory() &&
+      (await realpath(source)) === (await realpath(destination))
+    )
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return false
@@ -283,5 +290,23 @@ export async function removeDirectoryLink(path: string): Promise<void> {
     await unlink(path)
   } catch {
     await rmdir(path)
+  }
+}
+
+/**
+ * Why this process can't make a junction and go through it, or null when it can: Windows refuses
+ * untrusted mount points (error 448) to some sessions, such as one started over SSH.
+ */
+export async function junctionRefusal(directory: string, target: string): Promise<unknown> {
+  const probe = join(directory, `.orca-junction-probe-${randomUUID()}`)
+  try {
+    await symlink(target, probe, 'junction')
+    await stat(probe)
+    return null
+  } catch (error) {
+    return error
+  } finally {
+    // One left behind is harmless: sharing skips `.orca` names and removals never follow links.
+    await removeDirectoryLink(probe).catch(() => {})
   }
 }

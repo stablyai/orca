@@ -22,7 +22,11 @@ export class ConnectorActiveConversations {
           if (conversation.working) {
             this.turns.add(conversation.paneKey)
           }
-          if (conversation.workersRunning) {
+          if (
+            conversation.workersRunning ||
+            (conversation.workers?.open ?? 0) > 0 ||
+            (conversation.workers?.tasks ?? 0) > 0
+          ) {
             this.workers.add(conversation.paneKey)
           }
         }
@@ -34,7 +38,7 @@ export class ConnectorActiveConversations {
         this.turns.delete(event.paneKey)
         return
       case 'workers':
-        if (event.running) {
+        if (event.running || event.open > 0 || event.tasks > 0) {
           this.workers.add(event.paneKey)
         } else {
           this.workers.delete(event.paneKey)
@@ -44,9 +48,11 @@ export class ConnectorActiveConversations {
         this.turns.delete(event.paneKey)
         this.workers.delete(event.paneKey)
         break
-      // A link starts no work, and a prompt arrives inside a turn turn-started already counts.
+      // A link starts no work; a prompt and what a turn is doing arrive inside a turn turn-started
+      // already counts.
       case 'linked':
       case 'prompt':
+      case 'activity':
         break
     }
   }

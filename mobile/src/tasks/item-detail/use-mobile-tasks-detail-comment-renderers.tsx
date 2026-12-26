@@ -1,3 +1,4 @@
+import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
 import type { TaskCreateActionsModel } from '../task-list/use-mobile-tasks-task-create-actions'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
@@ -8,7 +9,6 @@ import type { DetailCommentGroup } from '../mobile-tasks-view-state-types'
 import { SHOW_MOBILE_COMMENT_THREAD_TOOLS } from '../task-list/mobile-tasks-options'
 import {
   commentAuthor,
-  commentDate,
   commentSourceLabel,
   detailCommentGroupCount,
   detailCommentGroupId,
@@ -16,11 +16,14 @@ import {
   isResolvedDetailCommentGroup,
   renderCommentReactions
 } from './mobile-tasks-item-comments'
-import { styles } from '../mobile-tasks-legacy-styles'
+import { stylesSheet } from '../mobile-tasks-legacy-styles'
+import { formatUpdatedAt } from './mobile-tasks-item-mapping'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../theme/mobile-theme'
+import { useThemedStyles } from '../../theme/themed-styles'
 
 export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsModel) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const {
     actionItem,
@@ -63,15 +66,20 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
         comment.isResolved && styles.commentResolvedBlock
       ]}
     >
-      <Text style={styles.commentSource} numberOfLines={1}>
-        {commentSourceLabel(comment)}
-      </Text>
+      {comment.path ? (
+        // Only a review comment says where it sits; a plain comment needs no label.
+        <Text style={styles.commentSource} numberOfLines={1}>
+          {commentSourceLabel(comment, t)}
+        </Text>
+      ) : null}
       <Text style={styles.commentMeta}>
-        {commentAuthor(comment)}
-        {commentDate(comment.createdAt) ? ` · ${commentDate(comment.createdAt)}` : ''}
+        <Text style={styles.commentAuthor}>{commentAuthor(comment, t)}</Text>
+        {formatUpdatedAt(comment.createdAt ?? '', t)
+          ? ` · ${formatUpdatedAt(comment.createdAt ?? '', t)}`
+          : ''}
       </Text>
-      <MobileMarkdown content={comment.body} />
-      {renderCommentReactions(comment)}
+      <MobileMarkdown content={comment.body} autoLoadRemoteImages />
+      {renderCommentReactions(styles, comment)}
       {SHOW_MOBILE_COMMENT_THREAD_TOOLS &&
       actionItem?.provider === 'github' &&
       detailPayload?.provider === 'github' ? (
@@ -143,16 +151,18 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
                   'tasks.detailCommentRenderers.resolvedThreadBy',
                   'Resolved thread by {{author}}',
                   {
-                    author: commentAuthor(root)
+                    author: commentAuthor(root, t)
                   }
                 )
-              : t(
-                  'tasks.detailCommentRenderers.resolvedCommentBy',
-                  'Resolved comment by {{author}}',
-                  {
-                    author: commentAuthor(root)
-                  }
-                )}
+              : root.hiddenReason
+                ? hiddenCommentLabel(root.hiddenReason, commentAuthor(root, t), t)
+                : t(
+                    'tasks.detailCommentRenderers.resolvedCommentBy',
+                    'Resolved comment by {{author}}',
+                    {
+                      author: commentAuthor(root, t)
+                    }
+                  )}
           </Text>
           <Text style={styles.detailSectionMeta}>
             {count > 1 ? countLabel : t('tasks.detailCommentRenderers.show', 'Show')}
@@ -172,11 +182,12 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       </View>
     )
   }
-  return Object.assign(model, {
+  return {
+    ...model,
     renderCommentComposer,
     renderDetailComment,
     renderDetailCommentGroup
-  })
+  }
 }
 
 export type DetailCommentRenderersModel = ReturnType<typeof useMobileTasksDetailCommentRenderers>

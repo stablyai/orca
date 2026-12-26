@@ -1,15 +1,16 @@
 import { webContents } from 'electron'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { Store } from '../../../persistence/loading-store/store'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import type {
   BrowserPage,
   BrowserWorkspace
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
@@ -17,11 +18,7 @@ import {
   getBrowserExtensionSessionForProfile
 } from '../profile-sessions/browser-extension-session-loader'
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
-import {
-  forgetBrowserPageGuestsGone,
-  noteBrowserPageGuestGone,
-  unloadedPageIds
-} from './browser-extension-unloaded-pages'
+import { noteBrowserPageGuestGone, unloadedPageIds } from './browser-extension-unloaded-pages'
 
 /**
  * Orca mounts a browser page's <webview> only when the page is first shown, so a restored page
@@ -30,10 +27,12 @@ import {
  * host partition) and names each with a synthetic tab id until its guest loads (tabs.onReplaced).
  */
 
-export type SavedBrowserTabsSource = Pick<
-  Store,
-  'getWorkspaceSessionHostIds' | 'getWorkspaceSession' | 'onWorkspaceSessionWritten'
->
+/** Saved-session reads the core answers for main's extension tab listing. */
+export type SavedBrowserTabsSource = {
+  getWorkspaceSessionHostIds(): ExecutionHostId[]
+  getWorkspaceSession(hostId?: string | null): WorkspaceSessionState
+  onWorkspaceSessionWritten(listener: WorkspaceSessionWriteListener): () => void
+}
 
 export type DiscardedBrowserTab = {
   tabId: number
@@ -162,7 +161,7 @@ export function noteWindowSessionSaveUnchanged(hostId: string | null | undefined
 
 function reconcileSavedBrowserPages(
   next: SavedBrowserTabsSource,
-  hostId: ExecutionHostId | null
+  hostId: WorkspaceSessionPartitionId | null
 ): void {
   if (unloadedPageIds.size === 0 && assignedByPageId.size === 0) {
     return
@@ -234,4 +233,4 @@ export function takeDiscardedBrowserTabId(
   return assigned
 }
 
-export { forgetBrowserPageGuestsGone, noteBrowserPageGuestGone }
+export { noteBrowserPageGuestGone }

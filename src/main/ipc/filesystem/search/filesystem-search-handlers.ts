@@ -1,18 +1,20 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { listQuickOpenFiles } from './filesystem-list-files'
+import { searchQuickOpenFilePaths } from './filesystem-search-file-paths'
 import {
   isFileNameFilterQueryTooLarge,
-  pathMatchesFileNameFilterTokens,
   splitFileNameFilterTokens
 } from '../../../../shared/file-listing/file-name-filter-tokens'
+import { QUICK_OPEN_RESULT_LIMIT } from '../../../../shared/quick-open/quick-open-path-search'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import { registerFilesystemContentSearchHandler } from './filesystem-content-search-handler'
 
-export function registerFilesystemSearchHandlers(context: FilesystemHandlerContext): void {
-  registerFilesystemContentSearchHandler(context)
+export function registerFilesystemSearchHandlers(
+  context: FilesystemHandlerContext,
+  ipc: IpcHandleRegistrar
+): void {
   const { store } = context
   const { listFilesCancellations } = context
-  ipcMain.handle(
+  ipc.handle(
     'fs:listFiles',
     async (
       event,
@@ -37,6 +39,15 @@ export function registerFilesystemSearchHandlers(context: FilesystemHandlerConte
         if (args.connectionId) {
           return []
         }
+        if (args.searchQuery) {
+          const { paths } = await searchQuickOpenFilePaths(args.rootPath, store, {
+            ...args,
+            query: args.searchQuery,
+            limit: args.maxResults ?? QUICK_OPEN_RESULT_LIMIT,
+            signal: controller?.signal
+          })
+          return paths
+        }
         if (args.nameFilter !== undefined && isFileNameFilterQueryTooLarge(args.nameFilter)) {
           return []
         }
@@ -48,9 +59,7 @@ export function registerFilesystemSearchHandlers(context: FilesystemHandlerConte
           controller?.signal,
           args.maxResults,
           undefined,
-          nameFilterTokens.length > 0
-            ? (relativePath) => pathMatchesFileNameFilterTokens(relativePath, nameFilterTokens)
-            : undefined,
+          nameFilterTokens,
           args
         )
       } finally {
@@ -59,7 +68,7 @@ export function registerFilesystemSearchHandlers(context: FilesystemHandlerConte
     }
   )
 
-  ipcMain.handle('fs:cancelListFiles', (event, args: { requestToken: string }): void => {
+  ipc.handle('fs:cancelListFiles', (event, args: { requestToken: string }): void => {
     listFilesCancellations.cancel(event, args.requestToken)
   })
 }

@@ -1,82 +1,87 @@
 import type { ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronUp } from 'lucide-react-native'
+import { CircleAlert } from 'lucide-react-native'
 import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
-import { colors, typography } from '../../../theme/mobile-theme'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
-import { scaledType } from './messages/mobile-native-chat-message-styles'
-import { styles as card } from './agent-messages/mobile-agent-message-card-styles'
-import { styles } from './mobile-automation-run-row-styles'
+import { botWaitTimeFormat } from '../../../../../src/shared/bots/sidebar/bot-row-line'
+import { useMobileNativeChatMessageTimeLabel } from './messages/MobileNativeChatMessageTime'
+import {
+  MobileNativeChatDetailsSheet,
+  MobileNativeChatSheetButton,
+  useMobileNativeChatDetailsSheet
+} from './kit/MobileNativeChatDetailsSheet'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from './kit/MobileNativeChatNotificationRow'
 import { MobileAutomationMark } from './MobileAutomationMark'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 
-/** "2:10 PM", as every automation row's time reads on the phone. */
-export function mobileAutomationRowTime(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+/** A time automation wording names ("Runs once at Tue 12:05 AM"): with its day when not today, as
+ *  on the desktop, so a short timer across midnight doesn't read as today. */
+export function mobileAutomationWordingTime(at: number, now = Date.now()): string {
+  return new Intl.DateTimeFormat(undefined, botWaitTimeFormat(at, now)).format(at)
 }
 
-/** Every automation row in a phone chat: mark, name, then label · status on a second line (320 pt
- *  can't fit all on one); opens in place. */
+/** Every automation row in a phone chat: its trigger's mark, its name, what happened and when, on one
+ *  line. A run that failed has a coloured mark; its details, with the one fix, open on tap. */
 export function MobileAutomationRowFrame({
   mark,
+  state,
   name,
-  meta,
-  failed = false,
-  accessibilityLabel,
-  open,
-  onToggle,
-  action,
+  preview,
+  timestamp,
+  fix,
   fontScale,
   testID,
-  children
+  details
 }: {
   mark: AutomationRowMark
+  /** It couldn't start, or couldn't finish. */
+  state?: 'not-started' | 'unfinished'
   name: string
-  meta: string
-  failed?: boolean
-  accessibilityLabel: string
-  open: boolean
-  onToggle: () => void
-  action?: ReactNode
+  /** What happened, such as "Created · Every day at 8:30 AM". */
+  preview: string
+  timestamp: number | null
+  /** Under the details, e.g. Send again. */
+  fix?: { label: string; onPress: () => void; pending?: boolean } | null
   fontScale: number
   testID?: string
-  children?: ReactNode
+  /** What the row opens, in a sheet; none leaves it still. */
+  details?: ReactNode
 }): React.JSX.Element {
-  useMobileColorScheme()
-  const Chevron = open ? ChevronUp : ChevronDown
+  const colors = useMobileColors()
+  const sheet = useMobileNativeChatDetailsSheet()
+  const time = useMobileNativeChatMessageTimeLabel(timestamp, true)
+  const opens = details !== undefined && details !== null && details !== false
   return (
-    <View style={card.compactCard} testID={testID}>
-      <View style={card.compactHeader}>
-        <Pressable
-          style={card.headerToggle}
-          accessibilityRole="button"
-          accessibilityLabel={accessibilityLabel}
-          accessibilityState={{ expanded: open }}
-          onPress={onToggle}
-        />
-        <MobileAutomationMark mark={mark} />
-        <View pointerEvents="none" style={styles.text}>
-          <Text
-            numberOfLines={1}
-            style={[styles.name, scaledType(typography.bodySize, fontScale, 4)]}
-          >
-            {name}
-          </Text>
-          <View style={styles.metaLine}>
-            {failed ? <View style={styles.dot} /> : null}
-            <Text
-              numberOfLines={1}
-              style={[styles.meta, scaledType(typography.metaSize, fontScale, 4)]}
-            >
-              {meta}
-            </Text>
-          </View>
-        </View>
-        {action}
-        <View pointerEvents="none">
-          <Chevron size={14} color={colors.textMuted} />
-        </View>
-      </View>
-      {open && children ? <View style={card.compactBody}>{children}</View> : null}
-    </View>
+    <>
+      <MobileNativeChatNotificationRow
+        leading={
+          state ? (
+            <CircleAlert
+              size={NOTIFICATION_MARK}
+              strokeWidth={2}
+              color={state === 'not-started' ? colors.statusRed : colors.statusAmberText}
+            />
+          ) : (
+            <MobileAutomationMark mark={mark} />
+          )
+        }
+        title={name}
+        preview={preview}
+        onPress={opens ? sheet.show : undefined}
+        fontScale={fontScale}
+        testID={testID}
+      />
+      {opens ? (
+        <MobileNativeChatDetailsSheet
+          sheet={sheet}
+          title={name}
+          subtitle={[preview, time?.short].filter(Boolean).join(' · ')}
+        >
+          {details}
+          {fix ? <MobileNativeChatSheetButton {...fix} /> : null}
+        </MobileNativeChatDetailsSheet>
+      ) : null}
+    </>
   )
 }

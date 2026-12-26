@@ -3,9 +3,12 @@ import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/f
 import type { RuntimeMobileTerminalTheme } from '../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { TerminalOscLinkRange } from '../../../../src/shared/terminal/links/terminal-osc-link-ranges'
 import type { StyleProp, ViewStyle } from 'react-native'
+import type { TerminalFileTapFallback } from '../document/surface-input/surface-tap'
 import type { TerminalCellBox } from '../viewport/terminal-cell-box'
 import type { TerminalFitDimensions } from '../viewport/terminal-grid-fit'
-import type { TerminalFrame } from './terminal-webview-messages'
+import type { TerminalFrame, TerminalHostSettings } from './terminal-webview-messages'
+
+export type { TerminalFileTapFallback }
 
 type TerminalMouseTrackingMode = 'none' | 'x10' | 'vt200' | 'drag' | 'any'
 
@@ -80,16 +83,23 @@ export type TerminalSelectionEvents = {
   onTerminalInteraction?: () => void
   onTerminalTap?: () => void
   // Every reading of the tapped text (hard wraps, overlapping detections); like desktop, the longest that exists opens.
-  onFileTap?: (candidates: readonly ParsedFileLinkLocation[]) => void
+  onFileTap?: (
+    candidates: readonly ParsedFileLinkLocation[],
+    fallback?: TerminalFileTapFallback
+  ) => void
   onOpenUrl?: (url: string) => void
   // Persist snapped text-size presets so Settings and other panes follow terminal pinches.
   onTextScaleChange?: (scale: number) => void
   onCellBoxChange?: () => void
+  // The reader scrolled back from the newest output, or returned to it.
+  onScrolledUpChange?: (scrolledUp: boolean) => void
 }
 
 export type TerminalWebViewProps = {
   style?: StyleProp<ViewStyle>
   terminalTheme?: RuntimeMobileTerminalTheme
+  // Absent until the host's settings are read; the document keeps desktop defaults meanwhile.
+  hostSettings?: TerminalHostSettings
   // Persistent font-size preset; transient CSS pinch zoom is committed into it on release.
   textScale?: number
   // Font, line spacing and weight; a change keeps the grid and reports a new cell box for native to refit.
@@ -130,6 +140,9 @@ export type TerminalWebViewHandle = {
   resetZoom: () => void
   cancelSelect: () => void
   doSelectAll: () => void
+  notifyPredictiveInput?: (data: string, seq?: number) => void
+  notifyPredictiveAck?: (seq: number) => void
+  resetPredictiveEcho?: () => void
   // Await the latest init’s ready notification so follow-up fitting uses its post-layout cell box.
   awaitReady: () => Promise<void>
 }

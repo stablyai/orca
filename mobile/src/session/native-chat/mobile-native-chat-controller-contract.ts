@@ -1,15 +1,21 @@
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { MobileNativeChatRewindUnavailable } from './transcript/message-actions/mobile-native-chat-rewind-context'
 import type { NativeChatSendFollowUp } from '../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { StructuredMobileSendAttachment } from './composer/delivery/use-mobile-structured-send-with-outcome'
 import type { MobileSessionView } from '../../storage/session-view-preferences'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type {
   AskAnswerSelection,
+  NativeChatAnswerSendHooks,
   NativeChatAnswerSource
 } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import type { MobileChatPermission } from './input/prompts/mobile-native-chat-permission'
+import type { MobileWorkerApprovals } from './input/prompts/use-mobile-worker-approvals'
 import type { MobileNativeChatCollapsedPrompt } from './input/prompts/MobileNativeChatPromptStrip'
 import type { MobileChatQuestion } from './input/prompts/mobile-native-chat-question'
 import type {
@@ -33,6 +39,7 @@ import type { MobileNativeChatPendingMessage } from './transcript/sending/mobile
 import type { useMobileNativeChatSession } from './conversation/use-mobile-native-chat-session'
 import type { MobileNativeChatSessionOptionPickersProps } from './input/session-options/MobileNativeChatSessionOptionPickers'
 import type { MobileStructuredMcpPanel } from './mcp/use-mobile-structured-mcp-panel'
+import type { MobileStructuredAccountUsage } from './usage/use-mobile-structured-account-usage'
 import type { MobileNativeChatVisualSource } from './visual/mobile-native-chat-visual-read'
 import type { NativeChatContextUsageSummary } from '../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import type { useMobileStructuredSessionCommands } from './composer/commands/use-mobile-structured-session-commands'
@@ -46,6 +53,7 @@ export type MobileNativeChatController = {
   showNativeChat: boolean
   showNativeChatRef: MutableRefObject<boolean>
   nativeChatAgent: string | null
+  nativeChatPreWorkAgent: string | null
   nativeChatSessionLive: boolean
   chatComposerScopeKey?: string | null
   reportQueuedEditError?: (message: string) => void
@@ -60,6 +68,8 @@ export type MobileNativeChatController = {
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
   nativeChatShowsCiResultLines: boolean
+  /** The paired desktop's choice to link bare `#123`; true until it answers. */
+  nativeChatLinksBareGitHubReferences: boolean
   /** Working or waiting on the reader: keeps the turn clock running. */
   nativeChatTurnActive: boolean
   nativeChatAwaitingInput: NativeChatAwaitingInput | null
@@ -75,20 +85,27 @@ export type MobileNativeChatController = {
   nativeChatSendFollowUp: NativeChatSendFollowUp | null
   nativeChatStreamingText?: string
   nativeChatPermission: MobileChatPermission | null
+  /** A coordinator chat's workers' open permission prompts, answered on their host. */
+  nativeChatWorkerApprovals: MobileWorkerApprovals
+  /** Its current workers, for the strip above the message box. */
+  nativeChatWorkerDock: readonly WorkerDockEntry[]
   // A new prompt occurrence resets local card submission state only.
   nativeChatPromptKey: string | null
   /** Only a structured chat's journal question; a terminal chat's questions are asks. */
   nativeChatQuestion: MobileChatQuestion | null
+  nativeChatQuestionAttachTo: { client: RpcClient; sessionId: string } | null
   // Keep dismissal above chat-view unmounts so toggling views cannot resurrect an answered ask.
   nativeChatAsk: AskPrompt | null
   nativeChatAskSendSource?: NativeChatAnswerSource
   nativeChatAskPending?: boolean
   nativeChatAskKey: string | null
+  /** The host wait's start; null for an ask known only from the transcript. */
+  nativeChatAskStartedAt?: number | null
   dismissNativeChatAsk: () => void
   handleNativeChatAnswerAsk: (
     prompt: AskPrompt,
     selections: AskAnswerSelection[],
-    onCreated?: (id: string) => void
+    hooks?: NativeChatAnswerSendHooks
   ) => Promise<boolean>
   handleNativeChatCancelAsk: () => Promise<boolean>
   // Collapse writes nothing to the terminal and frees Send.
@@ -99,7 +116,7 @@ export type MobileNativeChatController = {
     itemId: string
     expectedRevision: number
   }) => Promise<boolean>
-  handleNativeChatRespondPermission: (text: string) => Promise<boolean>
+  handleNativeChatRespondPermission: (text: string, words?: string) => Promise<boolean>
   handleNativeChatStop: () => void
   nativeChatQueued: MobileStructuredQueuedMessageControls
   nativeChatBackgroundTasks: MobileStructuredBackgroundTasks | null
@@ -107,7 +124,9 @@ export type MobileNativeChatController = {
   nativeChatInterruptedContinue: MobileStructuredInterruptedContinue | null
   nativeChatThreadGoal: MobileStructuredThreadGoal | null
   nativeChatMcpPanel: MobileStructuredMcpPanel | null
+  nativeChatAccountUsage: MobileStructuredAccountUsage | null
   nativeChatRewind: AgentSessionRewindSurface | undefined
+  nativeChatRewindUnavailable?: MobileNativeChatRewindUnavailable | null
   nativeChatFilePaths: string[]
   loadNativeChatFiles: (query: string) => void
   nativeChatSkills: NativeChatSkillDiscoverySnapshot
@@ -132,7 +151,14 @@ export type MobileNativeChatController = {
   nativeChatSessionOptions: MobileNativeChatSessionOptionPickersProps | null
   nativeChatSessionCommands: ReturnType<typeof useMobileStructuredSessionCommands>
   nativeChatAcceptsImages: boolean
+  /** A mid-turn send cancels the running turn first: the agent takes no message mid-turn. */
+  nativeChatSteerInterrupts: boolean
   /** The structured chat's options read on whether its agent forks; absent until it answers. */
   nativeChatForkSupport?: AgentSessionOptionsResult['forkSupport']
   nativeChatUsageLimit: MobileNativeChatUsageLimit | null
+  /** Rows whose failure no later successful turn resolved. */
+  nativeChatUnresolvedFailureRows: ReadonlySet<string>
+  /** Suggested next message for an empty, idle composer; null when unavailable. */
+  nativeChatPromptSuggestion: string | null
+  nativeChatPickedTargetSelection?: StructuredAgentSessionTargetSelection
 }

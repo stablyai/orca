@@ -1,18 +1,23 @@
 import { recordDaemonStreamBacklogEvent } from '../../../daemon/transport/stream/daemon-stream-backlog-probe'
-import { isRuntimeOwnedHiddenRendererPty } from './pty-hidden-delivery-gate'
-import { tryGetProviderForPty } from '../provider/registry'
+import {
+  isRendererRetainingGraphics,
+  isRuntimeOwnedHiddenRendererPty
+} from './pty-hidden-delivery-gate'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   PRODUCER_FLOW_CONTROL_ENABLED,
   rendererVisibilityKnownPtys,
   visibleRendererPtys
 } from './visibility-state'
 import type { PtyIpcSession } from '../session'
+import { pendingPtyDataLength } from './pending-pty-chunks'
 
 export function updateProducerFlowControl(session: PtyIpcSession, id: string): void {
   if (!PRODUCER_FLOW_CONTROL_ENABLED) {
     return
   }
-  session.producerFlowControl.update(id, session.pendingData.get(id)?.data.length ?? 0)
+  const pending = session.pendingData.get(id)
+  session.producerFlowControl.update(id, pending ? pendingPtyDataLength(pending) : 0)
 }
 
 export function syncPtyBackgroundedDelivery(
@@ -24,7 +29,10 @@ export function syncPtyBackgroundedDelivery(
   const knownHidden =
     session.rendererPtyIsKnownHidden(id) ||
     (isRuntimeOwnedHiddenRendererPty(id) && !visibleRendererPtys.has(id))
-  const background = knownHidden && !(session.runtime?.hasRawTerminalViewSubscriber?.(id) ?? false)
+  const background =
+    knownHidden &&
+    !isRendererRetainingGraphics(id) &&
+    !(session.runtime?.hasRawTerminalViewSubscriber?.(id) ?? false)
   if (session.backgroundedDeliverySyncByPty.get(id) === background) {
     return
   }

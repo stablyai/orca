@@ -1,9 +1,5 @@
 import type { RuntimeStore } from '../runtime-store-contract'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { Project } from '../../../../shared/project/project-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 
 type RuntimeSettings = ReturnType<RuntimeStore['getSettings']>
@@ -14,13 +10,13 @@ export type PartialRuntimeStore = Partial<Omit<RuntimeStore, 'getSettings'>> & {
     Partial<Omit<GlobalSettings, keyof RuntimeSettings>>
 }
 
-function unstubbedWrite(member: string): () => never {
+function unstubbed(member: string): () => never {
   return () => {
     throw new Error(`runtime store fake does not stub ${member}`)
   }
 }
 
-/** A runtime store fake: empty reads and refused writes beyond the members a test supplies. */
+/** A runtime store fake: an unstubbed write or project-catalog call throws instead of passing silently. */
 export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): RuntimeStore {
   const { getSettings, ...members } = overrides
   return {
@@ -29,10 +25,26 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined,
     getGitHubCache: () => ({ pr: {}, issue: {} }),
-    addRepo: unstubbedWrite('addRepo'),
-    updateRepo: unstubbedWrite('updateRepo'),
-    setWorktreeMeta: unstubbedWrite('setWorktreeMeta'),
-    removeWorktreeMeta: unstubbedWrite('removeWorktreeMeta'),
+    addRepo: unstubbed('addRepo'),
+    updateRepo: unstubbed('updateRepo'),
+    addRetiredWorktreeName: unstubbed('addRetiredWorktreeName'),
+    setWorktreeMeta: unstubbed('setWorktreeMeta'),
+    setWorktreeMetaBatch: unstubbed('setWorktreeMetaBatch'),
+    removeWorktreeMeta: unstubbed('removeWorktreeMeta'),
+    getProjects: unstubbed('getProjects'),
+    updateProject: unstubbed('updateProject'),
+    getProjectHostSetups: unstubbed('getProjectHostSetups'),
+    createProjectHostSetup: unstubbed('createProjectHostSetup'),
+    updateProjectHostSetup: unstubbed('updateProjectHostSetup'),
+    deleteProjectHostSetup: unstubbed('deleteProjectHostSetup'),
+    getProjectGroups: unstubbed('getProjectGroups'),
+    getProjectGroup: unstubbed('getProjectGroup'),
+    createProjectGroup: unstubbed('createProjectGroup'),
+    updateProjectGroup: unstubbed('updateProjectGroup'),
+    updateProjectGroups: unstubbed('updateProjectGroups'),
+    setProjectGroupParents: unstubbed('setProjectGroupParents'),
+    deleteProjectGroup: unstubbed('deleteProjectGroup'),
+    moveProjectToGroup: unstubbed('moveProjectToGroup'),
     ...members,
     getSettings: () => ({
       workspaceDir: '',
@@ -42,58 +54,6 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
       branchPrefixCustom: '',
       ...getSettings?.()
     })
-  }
-}
-
-/** A persisted repo row as the store returns it. */
-export function storeRepo(fields: Partial<Repo> & Pick<Repo, 'id' | 'path'>): Repo {
-  return { displayName: fields.id, badgeColor: '#737373', addedAt: 0, ...fields }
-}
-
-/** A persisted worktree meta row as the store returns it. */
-export function storeWorktreeMeta(overrides: Partial<WorktreeMeta> = {}): WorktreeMeta {
-  return {
-    displayName: '',
-    comment: '',
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: 0,
-    ...overrides
-  }
-}
-
-/** A persisted project row as the store returns it. */
-export function storeProject(fields: Partial<Project> & Pick<Project, 'id'>): Project {
-  return {
-    displayName: fields.id,
-    badgeColor: '#737373',
-    sourceRepoIds: [],
-    createdAt: 0,
-    updatedAt: 0,
-    ...fields
-  }
-}
-
-/** A persisted project group row as the store returns it. */
-export function storeProjectGroup(
-  fields: Partial<ProjectGroup> & Pick<ProjectGroup, 'id'>
-): ProjectGroup {
-  return {
-    name: fields.id,
-    parentPath: null,
-    parentGroupId: null,
-    createdFrom: 'manual',
-    tabOrder: 0,
-    isCollapsed: false,
-    color: null,
-    createdAt: 0,
-    updatedAt: 0,
-    ...fields
   }
 }
 

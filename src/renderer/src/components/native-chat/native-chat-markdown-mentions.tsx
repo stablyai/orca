@@ -1,13 +1,20 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { botGroupMentionSegments } from '../../../../shared/bots/bot-group-mentions'
+import { botGroupMentionSegments } from '../../../../shared/bots/groups/bot-group-mention-segments'
 import {
   BOT_CHAT_MENTION_PREFIX,
+  botChatIdLabel,
+  botMentionLabel,
   botMentionTokens
-} from '../../../../shared/bots/bot-mention-context'
+} from '../../../../shared/bots/turns/bot-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
-import { SLACK_MENTION_HREF } from '../../../../shared/connectors/slack-message-markup'
+import {
+  showSlackCodeEscapes,
+  SLACK_MENTION_HREF,
+  type SlackPeople
+} from '../../../../shared/connectors/slack-message-markup'
+import { showSlackMentionTokens } from '../../../../shared/connectors/slack-mention-tokens'
 
 /** Room member names whose `@Name` mentions render as chips in this chat's messages. */
 export const NativeChatMentionNamesContext = createContext<readonly string[] | null>(null)
@@ -34,10 +41,8 @@ export const NativeChatBotChatTitleContext = createContext<
   ((botId: string, chatId: string) => ReactNode) | null
 >(null)
 
-/** How a chat no title can be found for reads: by the start of its id, never dropped. */
-export function botChatIdLabel(chatId: string): string {
-  return `chat ${chatId.slice(0, 6)}`
-}
+/** The Slack people this chat knows; with them, Slack's `<@U…>` tokens in its text draw as names. */
+export const NativeChatSlackPeopleContext = createContext<SlackPeople | null>(null)
 
 /** Whether `@everyone` is a chip too: a group's, never a bot's own chat. */
 export const NativeChatMentionEveryoneContext = createContext(true)
@@ -63,20 +68,25 @@ type MarkdownNode = {
   children?: MarkdownNode[]
 }
 
-function mentionNode(text: string, chat?: string): MarkdownNode {
+function mentionNode(text: string, chat?: string, bot = false): MarkdownNode {
   return {
     type: 'text',
     value: text,
     data: {
       hName: 'span',
-      hProperties: { [MENTION_PROPERTY]: 'true', ...(chat ? { [BOT_CHAT_PROPERTY]: chat } : {}) }
+      hProperties: {
+        [MENTION_PROPERTY]: bot ? 'bot' : 'true',
+        ...(chat ? { [BOT_CHAT_PROPERTY]: chat } : {})
+      }
     }
   }
 }
 
 function mentionNodes(value: string, names: readonly string[], everyone: boolean): MarkdownNode[] {
   return botGroupMentionSegments(value, names, everyone).map((segment) =>
-    segment.mention ? mentionNode(segment.text) : { type: 'text', value: segment.text }
+    segment.mention
+      ? mentionNode(segment.text, undefined, segment.match !== 'everyone')
+      : { type: 'text', value: segment.text }
   )
 }
 
@@ -92,8 +102,8 @@ function pickedBot(node: MarkdownNode, source: string): MarkdownNode | null {
     return null
   }
   return token.chatId
-    ? mentionNode(`@${token.name} › ${botChatIdLabel(token.chatId)}`, `${token.id}/${token.chatId}`)
-    : mentionNode(`@${token.name}`)
+    ? mentionNode(botMentionLabel(token), `${token.id}/${token.chatId}`, true)
+    : mentionNode(botMentionLabel(token), undefined, true)
 }
 
 function plainText(node: MarkdownNode): string {
@@ -118,7 +128,7 @@ function splitMentions(
     return
   }
   node.children = node.children.flatMap((child) => {
-    if (child.type === 'text' && child.value !== undefined) {
+    if (child.type === 'text' && child.value !== undefined && !child.data) {
       return mentionNodes(child.value, names, everyone)
     }
     const bot = (slackMentions ? slackMention(child) : null) ?? pickedBot(child, source)
@@ -173,16 +183,25 @@ function BotChatMentionChip({
   )
 }
 
-/** Chips room members' `@Name`s; with `slackMentions`, a Slack message's drawn mentions too. */
+/** Chips room members' `@Name`s; with `slackMentions`, a Slack message's drawn mentions and code too;
+ *  with `slackPeople`, Slack's mention tokens. */
 export function createNativeChatMentionExtension(
   names: readonly string[],
   everyone = true,
-  slackMentions = false
+  slackMentions = false,
+  slackPeople: SlackPeople | null = null
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
   return {
     remarkPlugins: [
-      () => (tree: MarkdownNode, file: { value: unknown }) =>
+      () => (tree: MarkdownNode, file: { value: unknown }) => {
+        if (slackMentions) {
+          showSlackCodeEscapes(tree)
+        }
+        if (slackPeople) {
+          showSlackMentionTokens(tree, slackPeople, mentionNode)
+        }
         splitMentions(tree, names, everyone, String(file.value), slackMentions)
+      }
     ],
     sanitizeAttributes: { span: [MENTION_PROPERTY, BOT_CHAT_PROPERTY] },
     components: { span: MentionSpan }

@@ -1,3 +1,4 @@
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession,
@@ -6,11 +7,15 @@ import {
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentProcessVerdict } from '../../../../shared/agent-status/process/agent-process-presence'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import {
+  parseLegacyNumericPaneKey,
+  parsePaneKey
+} from '../../../../shared/workspace-layout/stable-pane-id'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { isWorkspaceSleepRecord } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
+import { agentPaneSleepStatus } from '../../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
+import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 
 /** Per slept PTY: the resume records captured, and the panes the hook store proves moved on. */
 export type WorktreeSleepResumeCapture = Map<
@@ -33,6 +38,17 @@ export type WorktreeSleepResumeRecorder = {
   ): Promise<void>
 }
 
+/** What resumes a pane's agent after its terminal stops; null when nothing would. */
+export function paneSleepResumeTarget(identity: ReturnType<typeof paneAgentIdentity>) {
+  if (!identity || identity.ended || identity.executionHost === 'shared') {
+    return null
+  }
+  const row = identity.status
+  const agent = row.agentType
+  const providerSession = normalizeAgentProviderSession(row.providerSession)
+  return isResumableTuiAgent(agent) && providerSession ? { row, agent, providerSession } : null
+}
+
 /** Capture resume records on the host: paired-renderer saves never reach the host that later reopens the tab, leaving a plain shell without them. */
 export async function captureWorktreeSleepResumeRecords(args: {
   worktreeId: string
@@ -41,6 +57,12 @@ export async function captureWorktreeSleepResumeRecords(args: {
   launchByPtyId: ReadonlyMap<string, PtyLaunchFacts | undefined>
   /** Read after each presence probe, so a conversation started during it is the one captured. */
   readRowsForPane: (paneKey: string) => readonly AgentStatusIpcPayload[]
+  readSavedRecord?: (paneKey: string) => Promise<SleepingAgentSessionRecord | undefined>
+  /** `savedRecord` null: read and absent. */
+  readIdentity?: (
+    paneKey: string,
+    savedRecord?: SleepingAgentSessionRecord | null
+  ) => ReturnType<typeof paneAgentIdentity>
   checkAgentPresence:
     | ((paneKey: string, exitedSince?: number) => Promise<AgentProcessVerdict | null>)
     | null
@@ -57,22 +79,29 @@ export async function captureWorktreeSleepResumeRecords(args: {
     const launch = args.launchByPtyId.get(ptyId)
     let launchUnknown = false
     for (const { paneKey, tabId } of panes) {
-      // Why: the one holder rule — an agent the hook store proved exited left a plain shell.
-      if ((await args.checkAgentPresence?.(paneKey, 0).catch(() => null)) === 'exited') {
-        retiredPaneKeys.push(paneKey)
+      const savedBeforeProbe = await args.readSavedRecord?.(paneKey)
+      const presence = await args
+        .checkAgentPresence?.(paneKey, savedBeforeProbe?.updatedAt ?? 0)
+        .catch(() => null)
+      const savedRecord = await args.readSavedRecord?.(paneKey)
+      const identity = args.readIdentity
+        ? args.readIdentity(paneKey, savedRecord ?? (args.readSavedRecord ? null : undefined))
+        : paneAgentIdentity({
+            paneKey,
+            row: args.readRowsForPane(paneKey).find((candidate) => candidate.paneKey === paneKey),
+            savedRecord,
+            worktreeId: args.worktreeId,
+            ended: presence === 'exited'
+          })
+      const exited = presence === 'exited' && !identity?.status.paneSleep
+      const target = exited ? null : paneSleepResumeTarget(identity)
+      if (!target) {
+        if (identity || exited) {
+          retiredPaneKeys.push(paneKey)
+        }
         continue
       }
-      const row = args.readRowsForPane(paneKey).find((candidate) => candidate.paneKey === paneKey)
-      const agent = row?.agentType
-      const providerSession = normalizeAgentProviderSession(row?.providerSession)
-      if (!row) {
-        continue
-      }
-      if (!isResumableTuiAgent(agent) || !providerSession) {
-        // Why: the hook store names another agent here now, so an older capture no longer applies.
-        retiredPaneKeys.push(paneKey)
-        continue
-      }
+      const { row, agent, providerSession } = target
       const statement = launchStatement(launch, agent)
       launchUnknown ||= statement === undefined
       const launchConfig = statement ?? undefined
@@ -85,6 +114,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
         prompt: row.prompt,
         // Why done: a pane-owned capture whose `--resume` waits for the tab open (#11598).
         state: 'done',
+        ...agentVerdictFields(agentPaneSleepStatus(row, args.capturedAt)),
         capturedAt: args.capturedAt,
         updatedAt: row.receivedAt,
         origin: 'worktree-sleep',
@@ -101,6 +131,23 @@ export async function captureWorktreeSleepResumeRecords(args: {
     })
   }
   return capture
+}
+
+/** Whether the record's pane still exists, bound to the stopped terminal or to none. */
+function paneStillHeldBy(
+  session: WorkspaceSessionState,
+  record: SleepingAgentSessionRecord,
+  ptyId: string
+): boolean {
+  const tabId = record.tabId ?? parsePaneKey(record.paneKey)?.tabId
+  const row = tabId && session.tabsByWorktree?.[record.worktreeId]?.find((tab) => tab.id === tabId)
+  if (!row) {
+    return false
+  }
+  const layout = session.terminalLayoutsByTabId?.[row.id]
+  const leafId = parsePaneKey(record.paneKey)?.leafId
+  const bound = layout ? (leafId ? layout.ptyIdsByLeafId?.[leafId] : undefined) : row.ptyId
+  return !bound || bound === ptyId
 }
 
 /** The session with the stopped panes' records replaced, or null when nothing changes. */
@@ -121,6 +168,10 @@ export function applyWorktreeSleepResumeRecords(
       }
     }
     for (const record of entry?.records ?? []) {
+      // A tab close or another terminal took the pane while the stop ran: its saved state is theirs.
+      if (!paneStillHeldBy(session, record, ptyId)) {
+        continue
+      }
       // Only a terminal main can't tell about keeps an earlier capture's recipe for the same session.
       const previous = next[record.paneKey]
       const keptLaunchConfig =
@@ -171,20 +222,27 @@ export function clearClosedWorktreeResumeRecords(
     : null
 }
 
-/** The session without a workspace-sleep record whose tab it no longer lists, or null when the record is still placed. */
-export function dropStrandedSleepRecord(
+/** The session without the named records whose tab it no longer lists, or null when none is dropped. */
+export function dropStrandedSleepRecords(
   session: WorkspaceSessionState,
   worktreeId: string,
-  paneKey: string
+  paneKeys: readonly string[]
 ): WorkspaceSessionState | null {
-  const record = session.sleepingAgentSessionsByPaneKey?.[paneKey]
-  const tabId = record?.tabId ?? parsePaneKey(paneKey)?.tabId
-  const tabListed = Object.values(session.tabsByWorktree).some((tabs) =>
-    tabs.some((tab) => tab.id === tabId)
+  const listedTabIds = new Set(
+    Object.values(session.tabsByWorktree).flatMap((tabs) => tabs.map((tab) => tab.id))
   )
-  if (!record || record.worktreeId !== worktreeId || !isWorkspaceSleepRecord(record) || tabListed) {
-    return null
+  const kept = { ...session.sleepingAgentSessionsByPaneKey }
+  let dropped = false
+  for (const paneKey of paneKeys) {
+    const record = kept[paneKey]
+    const pane = parsePaneKey(paneKey) ?? parseLegacyNumericPaneKey(paneKey)
+    // The two tab ids can drift apart, so neither may still be listed.
+    const tabListed = [record?.tabId, pane?.tabId].some((id) => id && listedTabIds.has(id))
+    if (record?.worktreeId !== worktreeId || tabListed) {
+      continue
+    }
+    delete kept[paneKey]
+    dropped = true
   }
-  const { [paneKey]: _dropped, ...rest } = session.sleepingAgentSessionsByPaneKey ?? {}
-  return { ...session, sleepingAgentSessionsByPaneKey: rest }
+  return dropped ? { ...session, sleepingAgentSessionsByPaneKey: kept } : null
 }

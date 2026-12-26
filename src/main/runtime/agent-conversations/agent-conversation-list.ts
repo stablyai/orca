@@ -11,18 +11,15 @@ import type {
   RuntimeWorktreePsResult
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session/view/structured-agent-session-tab-id'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { runtimeWorktreeAgentRowNames } from '../workspaces/process-listing/runtime-worktree-agent-rows'
 import type { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
+import type { SavedSessionsPart } from '../workspaces/session-hosts/saved-sessions-part'
 
 /** `worktree.ps` agent rows as one flat list of chats and terminal agents, oldest state first. */
 export function projectAgentConversationList(
@@ -44,6 +41,8 @@ export function projectAgentConversationList(
         kind: structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat',
         agent: row.agentType,
         state: row.state,
+        ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
+        ...(row.workingMode ? { workingMode: row.workingMode } : {}),
         worktreeId: worktree.worktreeId,
         workspace: worktree.displayName,
         ...(worktree.repo && worktree.workspaceKind !== 'folder-workspace'
@@ -77,16 +76,13 @@ function agentConversationTitle(
  *  of every workspace. A closed chat or a terminal agent with no live or sleeping pane has none. */
 export async function agentConversationPlaces(
   runtime: {
-    getWorkspaceLabel(
-      worktreeId: string,
-      hostId: ExecutionHostId
-    ): { workspace: string; repo?: string } | null
     orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'>
     getAgentStatusOrchestrationContextForPaneKey(
       paneKey: string
     ): AgentStatusOrchestrationContext | undefined
     getTerminalPtyIdForHandle(handle: string): string | null
   },
+  sessions: Pick<SavedSessionsPart, 'getWorkspaceLabel'>,
   resolved: ResolvedAgentConversation
 ): Promise<AgentConversationRow[]> {
   const { orcaSessionId } = resolved
@@ -124,8 +120,10 @@ export async function agentConversationPlaces(
       kind: resolved.kind,
       agent: status.agentType ?? null,
       state: status.state,
+      ...(status.mainAgent ? { mainAgentState: status.mainAgent.state } : {}),
+      ...(status.workingMode ? { workingMode: status.workingMode } : {}),
       worktreeId,
-      ...(runtime.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
+      ...(sessions.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
       hostId,
       paneKey: status.paneKey,
       title,
@@ -141,15 +139,7 @@ async function agentConversationStatuses(resolved: ResolvedAgentConversation) {
   if (resolved.kind === 'chat') {
     // A chat's status row is keyed by the session that runs its conversation now.
     const running = resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
-    paneKeys =
-      running.kind === 'here'
-        ? [
-            structuredAgentSessionPaneKey(
-              structuredAgentSessionTabId(running.sessionId),
-              running.sessionId
-            )
-          ]
-        : []
+    paneKeys = running.kind === 'here' ? [chatPaneKey(running.sessionId)] : []
   } else {
     // Sleeping panes too, as `agent list` lists them.
     paneKeys = (

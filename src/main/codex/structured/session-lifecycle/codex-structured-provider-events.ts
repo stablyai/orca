@@ -2,6 +2,8 @@ import type { CodexAppServerServerRequest } from '../../app-server/codex-app-ser
 import { disposeCodexServerRequest } from '../prompts/codex-server-request-disposition'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import * as codexRewind from '../threads/codex-structured-rewind'
+import { noteCodexAnswerWriting } from '../turns/codex-answer-writing'
+import { noteCodexGoalTurn } from '../turns/codex-goal-turn'
 import type { CodexSession, CodexStructuredSessionEvent } from './codex-structured-session-state'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 
@@ -21,6 +23,7 @@ export function translateCodexNotification(input: {
 }): CodexJournalTranslationAdmission {
   const { sessionId, session, method, params, observedAt, dispatchSequenceAtReceipt } = input
   codexRewind.observeCodexRewindActivity(session, method, params)
+  noteCodexGoalTurn(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
   return deliverCodexNotification(
     sessionId,
@@ -47,15 +50,20 @@ export function deliverCodexNotification(
   }
   const threadId = readCodexThreadId(params) ?? session.threadId
   // Settle echoes in the translator, where replay-stable ordinals are assigned.
-  return emit(session, {
-    type: 'notification',
+  const event = {
+    type: 'notification' as const,
     sessionId,
     threadId,
     method,
     params,
     ...(observedAt !== undefined ? { observedAt } : {}),
     ...(dispatchSequenceAtReceipt !== undefined ? { dispatchSequenceAtReceipt } : {})
-  })
+  }
+  const admission = emit(session, event)
+  if (admission.accepted) {
+    noteCodexAnswerWriting(session, event)
+  }
+  return admission
 }
 
 export function deliverCodexServerRequest(

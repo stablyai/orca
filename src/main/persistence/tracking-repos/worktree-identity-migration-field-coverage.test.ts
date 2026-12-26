@@ -41,14 +41,38 @@ function persistedState(session: WorkspaceSessionState): PersistedState {
 }
 
 describe('migrateWorktreeIdentity worktree-reference coverage', () => {
-  // Collector checks keys only; rehydration also requires each row's workspaceId to match.
-  it('re-points the workspaceId inside each client-hosted browser page row', () => {
-    const session: WorkspaceSessionState = {
+  it('preserves unsaved files when Windows startup merges two spellings of a checkout', () => {
+    const oldId = 'repo::C:\\work\\app'
+    const newId = 'repo::C:/work/app'
+    const file = (worktreeId: string, name: string) => ({
+      worktreeId,
+      filePath: `C:/work/app/${name}`,
+      relativePath: name,
+      language: 'typescript'
+    })
+    const state = persistedState({
       ...getDefaultWorkspaceSession(),
-      ...REFERENCE_FIXTURES.clientHostedBrowserPagesByWorktree
-    }
-    migrateWorktreeIdentity(persistedState(session), OLD, NEW)
-    expect(session.clientHostedBrowserPagesByWorktree?.[NEW]?.[0]?.workspaceId).toBe(NEW)
+      openFilesByWorktree: {
+        [newId]: [
+          { ...file(newId, 'main.ts'), dirtyDraftContent: '' },
+          file(newId, 'main.ts'),
+          file(newId, 'shared.ts')
+        ],
+        [oldId]: [
+          { ...file(oldId, 'shared.ts'), dirtyDraftContent: 'edited' },
+          { ...file(oldId, 'notes.ts'), dirtyDraftContent: 'unsaved' }
+        ]
+      }
+    })
+
+    migrateWorktreeIdentity(state, oldId, newId, true)
+    expect(state.workspaceSession.openFilesByWorktree).toEqual({
+      [newId]: [
+        { ...file(newId, 'main.ts'), dirtyDraftContent: '' },
+        { ...file(newId, 'shared.ts'), dirtyDraftContent: 'edited' },
+        { ...file(newId, 'notes.ts'), dirtyDraftContent: 'unsaved' }
+      ]
+    })
   })
 
   it('migrates host partitions, not just the local blob', () => {
@@ -59,7 +83,10 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
     const state = persistedState(getDefaultWorkspaceSession())
     state.workspaceSessionsByHostId = { 'ssh:target': hostSession }
     expect(migrateWorktreeIdentity(state, OLD, NEW)).toBe(true)
-    expect(hostSession.closedTerminalTabTombstonesByTabId?.['tab-1']?.worktreeId).toBe(NEW)
+    expect(
+      state.workspaceSessionsByHostId?.['ssh:target']?.closedTerminalTabTombstonesByTabId?.['tab-1']
+        ?.worktreeId
+    ).toBe(NEW)
   })
 
   it('re-keys a cross-store link by its child and never touches a parent in another store', () => {

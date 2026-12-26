@@ -7,23 +7,32 @@ import {
   botItemPrRefOfUrl,
   parseBotItemPrRef,
   type BotItem
-} from '../../../../shared/bots/bot-items'
-import { botNotFound } from '../../../bots/bot-request-policy'
-import { BotItemError } from '../../../bots/bot-item-error'
-import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'
-import type { BotItemsRemote } from '../../../bots/bot-items-ops'
-import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
+} from '../../../../shared/bots/items/bot-items'
+import {
+  terminalItemLinkRefusal,
+  terminalWorkerTargetOfRef
+} from '../../../../shared/bots/items/bot-item-terminal-ref'
+import type { BotItemAskAdvice } from '../../../../shared/bots/items/bot-item-ask-advice'
+import { botNotFound } from '../../../bots/requests/bot-request-policy'
+import { BotItemError } from '../../../bots/items/bot-item-error'
+import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/items/bot-items-input'
+import type { BotItemsRemote } from '../../../bots/items/bot-items-ops'
+import type { BotItemRecord } from '../../../bots/items/bot-items-schema'
+import { noteBotItemWrite } from '../../../bots/items/bot-item-chat-notes'
+import { askingMove, notifyBotItemQuestion } from '../../../bots/items/bot-item-question-notice'
+import { runtimeBotOwnerNotice } from '../../../bots/automations/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../core'
 import { itemsWriter, type BotItemWriter } from './bots-items-caller'
+import { botItemsForClient } from './bots-items-waiting-compat'
 
 export type BotItemWriteResult = {
   item: BotItem
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
+  advice?: BotItemAskAdvice
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session
@@ -61,21 +70,42 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 }
 
 /** What a write answers with: the item as it is now, and what the write did. The writer's chat shows
- *  the write as an item note. */
+ *  the write as an item note; a write that asks the owner tells them. */
 export async function writeResult(
-  runtime: OrcaRuntimeService,
+  context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
   outcome: BotItemWriteOutcome,
   writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
+  const { runtime } = context
   const store = runtime.botItems.store()
   const record = await store.get(outcome.uid)
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
-  runtime.botItems.changed([record.ownerBotId])
-  const [item] = await runtime.botItems.views([record])
+  runtime.botItems.numbers.saw(record.number)
+  runtime.botItems.changed([record])
+  const [view] = await runtime.botItems.views([record])
+  const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {
-    await noteBotItemWrite(store, writer.sessionId, record, outcome.eventId, item!.links)
+    const write = await noteBotItemWrite(
+      store,
+      writer.sessionId,
+      record,
+      outcome.eventId,
+      item!.links
+    )
+    // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
+    const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
+    if (!later.some((event) => event.kind === 'status')) {
+      const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
+      notifyBotItemQuestion(
+        runtimeBotOwnerNotice(runtime),
+        owner,
+        item!,
+        write,
+        record.actsForAccounts
+      )
+    }
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
@@ -93,14 +123,14 @@ export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot 
   return bot
 }
 
-/** `dispatch:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a path. One form per
- *  thing, so `item list --link` finds it however it was written. */
+/** `dispatch:<id>`, `automation:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
+ *  path. One form per thing, so `item list --link` finds it however it was written. */
 export function parseItemLink(ref: string): BotItemLinkInput {
   const value = ref.trim()
   const [scheme = '', ...rest] = value.split(':')
   const body = rest.join(':')
-  if (scheme === 'dispatch' && body) {
-    return { kind: 'dispatch', ref: body }
+  if ((scheme === 'dispatch' || scheme === 'automation') && body) {
+    return { kind: scheme, ref: body }
   }
   if (scheme === 'pr') {
     if (!parseBotItemPrRef(body)) {
@@ -110,12 +140,35 @@ export function parseItemLink(ref: string): BotItemLinkInput {
   }
   if (/^https?:\/\//i.test(value)) {
     const pr = botItemPrRefOfUrl(value)
-    return pr ? { kind: 'pr', ref: pr } : { kind: 'url', ref: value }
+    if (!pr) {
+      return { kind: 'url', ref: value }
+    }
+    return {
+      kind: 'pr',
+      ref: pr,
+      ...(/^https?:\/\/www\./i.test(value) ? { legacyUrl: value } : {})
+    }
   }
   if (!value) {
     throw new BotItemError('invalid_argument', 'An empty link.')
   }
   return { kind: 'file', ref: scheme === 'file' && body ? body : value }
+}
+
+/** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs
+ *  (which the CLI sends when a matching bare file exists in the caller's folder) are kept. */
+export function parseWritableItemLink(ref: string, item: number | string): BotItemLinkInput {
+  const parsed = parseItemLink(ref)
+  const value = ref.trim()
+  const [scheme = '', ...rest] = value.split(':')
+  const explicitFile = scheme === 'file' && rest.join(':').length > 0
+  if (parsed.kind === 'file' && !explicitFile) {
+    const terminal = terminalWorkerTargetOfRef(value)
+    if (terminal !== null) {
+      throw new BotItemError('invalid_argument', terminalItemLinkRefusal(terminal, item))
+    }
+  }
+  return parsed
 }
 
 /** A list cursor as a list printed it. */

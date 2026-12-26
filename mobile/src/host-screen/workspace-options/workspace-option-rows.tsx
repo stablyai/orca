@@ -30,6 +30,7 @@ export function ChoiceRows<Id extends string>(props: {
   choices: readonly WorkspaceViewChoice<Id>[]
   selected: Id
   onSelect: (id: Id) => void
+  disabled?: boolean
 }) {
   return (
     <ListGroup>
@@ -40,6 +41,7 @@ export function ChoiceRows<Id extends string>(props: {
           detail={choice.description}
           radio
           checked={choice.id === props.selected}
+          disabled={props.disabled}
           onPress={() => props.onSelect(choice.id)}
         />
       ))}
@@ -83,6 +85,8 @@ export function DrillRow(props: {
   onPress: () => void
   detail?: boolean
   disabled?: boolean
+  /** Opens a picker over this page instead of pushing one. */
+  picker?: boolean
 }) {
   return (
     <ListRow
@@ -90,7 +94,8 @@ export function DrillRow(props: {
       value={(!props.detail && props.value) || undefined}
       subtitle={(props.detail && props.value) || undefined}
       accessibilityLabel={props.detail ? `${props.label}, ${props.value}` : undefined}
-      navigates
+      navigates={!props.picker}
+      picker={props.picker}
       onPress={props.onPress}
       disabled={props.disabled}
     />

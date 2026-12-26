@@ -7,9 +7,9 @@ import { ClaimedAgentPtyOwnerRegistry } from '../../../../shared/agent-session/l
 import { isPtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { registeredPtyProviders, tryGetProviderForPty } from '../provider/registry'
+import { registeredPtyProviders, tryGetProviderForPty } from '../../../providers/pty/registry'
 
 // Coordinate claims across provider boundaries, including shared namespaces reached through different relays.
 export const agentSessionOwners = new ClaimedAgentPtyOwnerRegistry()
@@ -42,8 +42,13 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
     })
   }
   if (result.isReattach === true) {
-    runtime?.startReattachedOutputClock?.(result.id)
+    runtime?.startReattachedOutputClock?.(result.id, {
+      pid: result.pid,
+      ...(result.incarnationId ? { incarnationId: result.incarnationId } : {})
+    })
     runtime?.restoreReattachedAgentStatus?.(result.id)
+  } else {
+    runtime?.vouchSpawnedTerminal?.(result.id)
   }
 }
 

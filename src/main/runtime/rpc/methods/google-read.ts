@@ -14,57 +14,86 @@ import {
   ContactsFindParams,
   GmailAttachmentParams,
   GmailReadParams,
-  GmailSearchParams
+  GmailSearchParams,
+  GoogleDownloadPartParams
 } from '../../../../shared/rpc-contract/google-read-params'
 import { defineMethod } from '../core'
 import { googleApiForCaller } from '../google-caller-api'
+import {
+  googleDownloadLimits,
+  googleDownloadReply,
+  readGoogleDownloadPart
+} from '../google-download-parts'
 
 export const GOOGLE_READ_METHODS = [
   defineMethod({
     name: 'google.gmail.search',
     permission: 'workspace',
+    share: 'not-shared',
     params: GmailSearchParams,
-    handler: async (params, context) => searchGmail(googleApiForCaller(params, context), params)
+    handler: async (params, context) =>
+      searchGmail(await googleApiForCaller(params, context), params)
   }),
   defineMethod({
     name: 'google.gmail.read',
     permission: 'workspace',
+    share: 'not-shared',
     params: GmailReadParams,
-    handler: async (params, context) => readGmail(googleApiForCaller(params, context), params)
+    handler: async (params, context) =>
+      readGmail(await googleApiForCaller(params, context, [params.ref]), params)
   }),
   defineMethod({
     name: 'google.gmail.attachment',
     permission: 'workspace',
+    share: 'not-shared',
     params: GmailAttachmentParams,
     handler: async (params, context) =>
-      downloadGmailAttachment(googleApiForCaller(params, context), params.ref)
+      googleDownloadReply(
+        params,
+        await downloadGmailAttachment(
+          await googleApiForCaller(params, context),
+          params.ref,
+          googleDownloadLimits(params)
+        )
+      )
+  }),
+  defineMethod({
+    name: 'google.readDownload',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GoogleDownloadPartParams,
+    handler: async (params) => readGoogleDownloadPart(params)
   }),
   defineMethod({
     name: 'google.calendar.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: CalendarListParams,
     handler: async (params, context) =>
-      listCalendarEvents(googleApiForCaller(params, context), { ...params, now: Date.now() })
+      listCalendarEvents(await googleApiForCaller(params, context), { ...params, now: Date.now() })
   }),
   defineMethod({
     name: 'google.calendar.calendars',
     permission: 'workspace',
+    share: 'not-shared',
     params: CalendarCalendarsParams,
     handler: async (params, context) =>
-      listCalendars(googleApiForCaller(params, context), Date.now())
+      listCalendars(await googleApiForCaller(params, context), Date.now())
   }),
   defineMethod({
     name: 'google.calendar.get',
     permission: 'workspace',
+    share: 'not-shared',
     params: CalendarGetParams,
     handler: async (params, context) =>
-      getCalendarEvent(googleApiForCaller(params, context), { ...params, now: Date.now() })
+      getCalendarEvent(await googleApiForCaller(params, context), { ...params, now: Date.now() })
   }),
   defineMethod({
     name: 'google.contacts.find',
     permission: 'workspace',
+    share: 'not-shared',
     params: ContactsFindParams,
     handler: async (params, context) =>
-      findContacts(googleApiForCaller(params, context), params.query)
+      findContacts(await googleApiForCaller(params, context), params.query)
   })
 ] as const

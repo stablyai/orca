@@ -1,37 +1,40 @@
 // The seam's watch, as the cloud reads it. Turn ends wait in an owner-only file so a restart still reports them.
-import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { z } from 'zod'
 import {
   CONNECTOR_CLIENT_LIMITS,
   CONNECTOR_AUDIENCE_EVENTS_VERSION,
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
-  CONNECTOR_TURN_ORIGINS,
-  ConnectorConversation,
-  ConnectorFailure,
+  type ConnectorConversation,
   type ConnectorEvent
 } from '../../shared/connectors/connector-cloud-contract'
-import { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
-import { writeSecureJsonFile } from '../../shared/secure-storage/secure-file'
 import type {
   ConversationEvent,
   ConversationSnapshot
 } from '../external-conversations/external-conversation-events'
-import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
-import { SIGNED_OUT } from './connector-cloud-request'
+import { SIGNED_OUT, type ConnectorFailure } from './connector-cloud-request'
 import { ConnectorOutbox, type ConnectorOutboxHead, type ConnectorStamp } from './connector-outbox'
+import { ConnectorTurnEndFile } from './connector-turn-outbox-file'
 import { connectorSnapshot, jsonBytes } from './connector-snapshot'
 import {
   ConnectorSnapshotTrace,
   type ConnectorSnapshotExpectation
 } from './connector-snapshot-trace'
 import { ConnectorPromptPublications } from './connector-prompt-publications'
-import { toConnectorEvent } from './connector-event-wire'
+import {
+  answerFor,
+  answerTextFor,
+  isReplyOrTurnEndFor,
+  settledSlackExternalIds,
+  toConnectorEvent
+} from './connector-event-wire'
+import { slackReplyBody } from './connector-slack-text'
+import { installedLeaveLines } from '../external-conversations/external-conversation-leave-lines'
 import type { ConnectorCallObserver } from './connector-transport'
 import {
   ConnectorReplyOutbox,
   isReplyEvent,
+  replyDeliveryIds,
   type ConnectorReplyClient,
   type ConnectorReplyJournal,
   type ConnectorReplyRoute
@@ -46,32 +49,13 @@ const EVENTS_BUDGET_BYTES = CONNECTOR_CLIENT_LIMITS.maxRequestBytes - 1024
 
 type TurnEnded = Extract<ConnectorEvent, { kind: 'turn-ended' }>
 
-// Tagged with the account that produced them, so another account never sends them after a relaunch.
-const StoredOutbox = z.object({
-  account: z.string().min(1),
-  turnEnds: z.array(
-    z.object({
-      kind: z.literal('turn-ended'),
-      conversation: ConnectorConversation,
-      paneKey: z.string().min(1),
-      turnId: z.number(),
-      at: z.number(),
-      stopReason: z.string().min(1).nullable(),
-      lastAssistantMessage: z.string().optional(),
-      origin: z.enum(CONNECTOR_TURN_ORIGINS).optional(),
-      failure: ConnectorFailure.optional().catch(undefined),
-      links: z.array(ConnectorWorkLink).optional().catch(undefined),
-      mirror: z.literal(true).optional().catch(undefined),
-      stateOnly: z.literal(true).optional().catch(undefined)
-    })
-  )
-})
-
 /** The reply outbox's journal, the kill switch's /replies post, and a cold start's wake. */
-export type ConnectorTurnEventsReplies = Pick<ConnectorReplyClient, 'post' | 'hostName'> & {
+type ConnectorTurnEventsReplies = Pick<ConnectorReplyClient, 'post' | 'hostName'> & {
   journal: () => ConnectorReplyJournal | null
   /** Whether anything is owed changed, e.g. a cold start's filled rows. */
   onOwed: () => void
+  /** A Slack reply or turn-end settled (accepted after journal.sent, or dropped). */
+  onRepliesSettled?: (externalId?: string) => void
 }
 
 const NO_REPLIES: ConnectorTurnEventsReplies = {
@@ -86,8 +70,6 @@ const isTurnEnded = (event: ConnectorEvent): event is TurnEnded => event.kind ==
 const isLive = (event: ConnectorEvent): boolean =>
   event.kind !== 'turn-ended' && event.kind !== 'snapshot' && event.kind !== 'reply'
 
-export { capUtf8 } from './connector-snapshot'
-
 /** As many leading events as fit in one request, and at least one. */
 function eventsHeadSize(events: readonly ConnectorEvent[]): number {
   let bytes = 0
@@ -98,6 +80,22 @@ function eventsHeadSize(events: readonly ConnectorEvent[]): number {
     }
   }
   return events.length
+}
+
+/** Only a pane's newest unsent activity is worth sending: each one replaces the last in the thread. */
+function newestActivities(events: ConnectorEvent[], sent: number): ConnectorEvent[] {
+  const newest = new Map<string, number>()
+  events.forEach((event, index) => {
+    if (event.kind === 'activity') {
+      newest.set(event.paneKey, index)
+    }
+  })
+  return newest.size === 0
+    ? events
+    : events.filter(
+        (event, index) =>
+          index < sent || event.kind !== 'activity' || newest.get(event.paneKey) === index
+      )
 }
 
 /**
@@ -122,7 +120,7 @@ function boundEvents(events: ConnectorEvent[], sent: number): ConnectorEvent[] {
  */
 export class ConnectorTurnEvents {
   private readonly outbox: ConnectorOutbox<ConnectorEvent>
-  private readonly filePath: string
+  private readonly stored: ConnectorTurnEndFile
   // Something owed was dropped to stay within the caps; only a fresh snapshot restates it.
   private readonly publications = new ConnectorPromptPublications()
   private dropped = false
@@ -135,6 +133,8 @@ export class ConnectorTurnEvents {
   private replyFlush: (() => void) | null = null
   // Whether the current hello's answer listed replies.outbox; undefined before one.
   private repliesOutbox: boolean | undefined
+  // Delivery ids of replies refused as invalid under the current hello, held until the next one.
+  private readonly setAside = new Set<string>()
 
   constructor(
     userDataPath: string,
@@ -142,40 +142,59 @@ export class ConnectorTurnEvents {
     private readonly trace = new ConnectorSnapshotTrace(),
     private readonly replyDeps: ConnectorTurnEventsReplies = NO_REPLIES
   ) {
-    this.filePath = join(userDataPath, TURN_OUTBOX_FILE)
+    this.stored = new ConnectorTurnEndFile(join(userDataPath, TURN_OUTBOX_FILE), account)
     this.replies = new ConnectorReplyOutbox(account, replyDeps.journal, {
       owed: replyDeps.onOwed,
       wake: () => void this.drainReplies(),
-      route: () => this.replyRoute()
+      route: () => this.replyRoute(),
+      settled: (externalId) => replyDeps.onRepliesSettled?.(externalId)
     })
     this.outbox = new ConnectorOutbox<ConnectorEvent>({
       headSize: eventsHeadSize,
-      initial: this.readStored(),
-      bound: (events, sent) => {
+      initial: this.stored.read(),
+      bound: (queued, sent) => {
+        // A superseded activity is no loss, so it owes no snapshot.
+        const events = newestActivities(queued, sent)
         const kept = boundEvents(events, sent)
         this.dropped ||= kept.length < events.length
         return kept
       },
-      onChange: (events) => this.store(events),
+      // Only a change to the turn ends touches the disk.
+      onChange: (events) => this.stored.save(events.filter(isTurnEnded)),
       onStamped: (batch, stamp) => this.trace.stamped(batch, stamp),
       onAccepted: (batch, stamp) => {
         this.trace.accepted(batch, stamp)
-        void this.replies.accepted(batch)
+        // A leave's line follows its turn's answer, once the cloud took it and its rows are sent.
+        void this.replies.accepted(batch).then(() => {
+          installedLeaveLines()?.turnEndsTaken(batch)
+          settledSlackExternalIds(batch).forEach((id) => this.replyDeps.onRepliesSettled?.(id))
+        })
       },
       onSplit: (batch) => this.trace.split(batch),
-      onDropped: (item, stamp) => {
+      onDropped: (item, stamp, failure) => {
         this.trace.dropped(item, stamp)
-        // Its row stays unsent until the cloud takes it: a later drain hands it over again.
-        this.replies.forget([item])
-        this.replies.retryLater()
+        // A turn end the cloud won't take lets its leave's line go.
+        if (isTurnEnded(item)) {
+          installedLeaveLines()?.turnEndsTaken([item])
+        }
+        // A reply refused as invalid can't succeed as sent under this hello: it stays in flight
+        // until the next one (its row stays unsent). Any other refusal (a 413, or a 503 outcome
+        // that doesn't stand yet) goes again later.
+        if (failure?.status === 400) {
+          replyDeliveryIds([item]).forEach((id) => this.setAside.add(id))
+        } else {
+          // A sibling of a held reply (one answer split across events) leaves the held ids held.
+          this.replies.forget(replyDeliveryIds([item]).filter((id) => !this.setAside.has(id)))
+          this.replies.retryLater()
+        }
+        settledSlackExternalIds([item]).forEach((id) => this.replyDeps.onRepliesSettled?.(id))
       }
     })
   }
 
   /** Why the next watch's snapshot is taken, said just before that watch. */
-  expectSnapshot(expectation: ConnectorSnapshotExpectation): void {
+  readonly expectSnapshot = (expectation: ConnectorSnapshotExpectation): void =>
     this.trace.expect(expectation)
-  }
 
   /** Watches an events request carrying a snapshot, for its trace; undefined for any other. */
   requestsFor(batch: readonly ConnectorEvent[]): ConnectorCallObserver | undefined {
@@ -231,32 +250,34 @@ export class ConnectorTurnEvents {
     this.dropped = true
   }
 
+  /** A new hello rebuilds the snapshot; other work cannot be dropped when a setup hold ends. */
+  readonly hasWorkBeyondSnapshot = (): boolean =>
+    this.replies.owed > 0 || this.outbox.holds((event) => event.kind !== 'snapshot')
+
   /** Events not yet accepted by the cloud, and filled replies not yet handed to it. */
   get owed(): number {
     return this.outbox.size + this.replies.owed
   }
 
   /** The running client's flush, or null once it stops. */
-  useReplyFlush(flush: (() => void) | null): void {
-    this.replyFlush = flush
-  }
+  readonly useReplyFlush = (flush: (() => void) | null): void => void (this.replyFlush = flush)
 
   /** The account whose outbox admits deliveries under the current hello; null for the legacy way. */
-  replyAccount(): string | null {
-    return this.repliesOutbox ? this.account : null
-  }
+  readonly replyAccount = (): string | null => (this.repliesOutbox ? this.account : null)
 
   /** Sends the journal's filled, unsent replies the way the current hello takes them. */
-  drainReplies(): Promise<void> {
-    return this.replies.drain()
-  }
+  readonly drainReplies = (): Promise<void> => this.replies.drain()
 
   private replyRoute(): ConnectorReplyRoute {
     const flush = this.replyFlush
     const { post, hostName } = this.replyDeps
     return {
       client: flush && {
-        post,
+        // As the events path sends it: within the older cap for a cloud without answers.long.
+        post: (reply) => {
+          const shown = slackReplyBody(reply)
+          return post({ ...shown, text: answerTextFor(shown.text, this.cloudFeatures) })
+        },
         hostName,
         push: (events) => {
           this.outbox.push(...events)
@@ -280,7 +301,8 @@ export class ConnectorTurnEvents {
       }
       return kept
     })
-    this.replies.forget(released)
+    this.replies.forget([...this.setAside, ...replyDeliveryIds(released)])
+    this.setAside.clear()
   }
 
   /** True until the next snapshot once the caps dropped an event. */
@@ -306,6 +328,13 @@ export class ConnectorTurnEvents {
       return
     }
     const wire = toConnectorEvent(event, this.cloudFeatures)
+    if (event.kind === 'turn-ended' && event.turnId === null) {
+      // Its start predates the watch, so the cloud can't place it and nothing posts.
+      console.info('[connector] turn end without its start left out', {
+        hadReply: Boolean(event.lastAssistantMessage),
+        stopReason: event.stopReason
+      })
+    }
     if (wire) {
       this.publications.bind(event, wire)
       this.outbox.push(wire)
@@ -313,53 +342,47 @@ export class ConnectorTurnEvents {
   }
 
   next(helloRev: number): ConnectorOutboxHead<ConnectorEvent> | null {
-    return this.outbox.next(helloRev)
+    const head = this.outbox.next(helloRev)
+    return (
+      head && { ...head, batch: head.batch.map((event) => answerFor(event, this.cloudFeatures)) }
+    )
   }
 
-  accepted(stamp: ConnectorStamp): void {
-    this.outbox.accepted(stamp)
-  }
+  readonly accepted = (stamp: ConnectorStamp): void => this.outbox.accepted(stamp)
 
-  refused(stamp: ConnectorStamp): ConnectorEvent | null {
-    return this.outbox.refused(stamp)
-  }
+  /** Whether `turnId`'s end in `conversation` still waits for the cloud to take it. */
+  readonly turnEndPending = (conversation: ConnectorConversation, turnId: number): boolean =>
+    this.outbox.holds(
+      (e) => isTurnEnded(e) && e.turnId === turnId && isReplyOrTurnEndFor(e, conversation)
+    )
+
+  /** Whether any reply or turn-end in `conversation` still waits in the outbox. */
+  readonly replyOrTurnEndPending = (conversation: {
+    source: string
+    externalId: string
+  }): boolean => this.outbox.holds((e) => isReplyOrTurnEndFor(e, conversation))
+
+  /** Delivery ids excluded from pending-reply checks: 400-refused or accepted awaiting `journal.sent`. */
+  readonly setAsideReplyIds = (): readonly string[] => [
+    ...new Set([...this.setAside, ...this.replies.sentPendingIds()])
+  ]
+
+  readonly refused = (stamp: ConnectorStamp, failure?: ConnectorFailure): ConnectorEvent | null =>
+    this.outbox.refused(stamp, failure)
 
   /** Drops everything, file included: no other account can report these turns. */
   clear(): void {
+    this.stored.clear()
     this.replies.retire()
+    this.setAside.clear()
     this.outbox.restart([], () => false)
     this.trace.flush()
   }
 
   /** The same, before any owner exists in this process. */
-  static clearStored(userDataPath: string): void {
-    rmSync(join(userDataPath, TURN_OUTBOX_FILE), { force: true })
-  }
+  static readonly clearStored = (userDataPath: string): void =>
+    ConnectorTurnEndFile.clearAt(join(userDataPath, TURN_OUTBOX_FILE))
 
-  private readStored(): ConnectorEvent[] {
-    let raw: string
-    try {
-      raw = readFileSync(this.filePath, 'utf8')
-    } catch (error) {
-      if (isMissingFileError(error)) {
-        return []
-      }
-      throw error
-    }
-    try {
-      const parsed = StoredOutbox.safeParse(JSON.parse(raw))
-      return parsed.success && parsed.data.account === this.account ? parsed.data.turnEnds : []
-    } catch {
-      return []
-    }
-  }
-
-  private store(events: readonly ConnectorEvent[]): void {
-    const turnEnds = events.filter(isTurnEnded)
-    if (turnEnds.length === 0) {
-      rmSync(this.filePath, { force: true })
-    } else {
-      writeSecureJsonFile(this.filePath, { account: this.account, turnEnds })
-    }
-  }
+  /** Every queued save of pending turn ends, landed; for quit. */
+  static readonly settled = (): Promise<void> => ConnectorTurnEndFile.settled()
 }

@@ -31,6 +31,10 @@ WHEN NOT EXISTS (SELECT 1 FROM sessions WHERE id = OLD.session_row_id) BEGIN
 END;
 `
 
+export function bumpIndexGeneration(db: SyncDatabase): void {
+  db.exec(BUMP)
+}
+
 /** Read the committed generation on each check, including other processes' writes. */
 export function readIndexGeneration(db: SyncDatabase): number {
   const row = db.prepare('SELECT value FROM meta WHERE key = ?').get(GENERATION_KEY) as

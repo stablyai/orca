@@ -1,3 +1,4 @@
+import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   pickHostTurnEnd,
@@ -11,7 +12,11 @@ import type { AgentProviderSessionMetadata } from '../../../../shared/agent-sess
 import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from './runtime-worktree-status-projection'
-import { mainAgentState } from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import {
+  mainAgentDoneAt,
+  mainAgentState
+} from '../../../../shared/agent-status/lifecycle/main-agent-status'
+import { publishedSessionFields } from '../../session-lifecycle/projection/published-session-fields'
 
 /** One hook-server row projected into the shape the runtime's own readers consume. */
 export type RuntimeAgentRowSnapshot = {
@@ -27,13 +32,21 @@ export type RuntimeAgentRowSnapshot = {
   updatedAt: number
   evidenceObservedAt?: number
   providerSession?: AgentProviderSessionMetadata
+  executionHost?: 'shared'
   orcaSessionId?: string | null
   programStatus?: ProgramStatusFacet
 }
 
 function isLiveObservation(row: AgentStatusIpcPayload): boolean {
+  if (row.structuredHost) {
+    return row.restoredUnconfirmed !== true
+  }
   // Restored rows cannot prove current liveness; resume-identity rows carry no status.
-  return row.restoredUnconfirmed !== true && row.providerSessionOnly !== true
+  if (row.restoredUnconfirmed === true || row.providerSessionOnly === true) {
+    return false
+  }
+  const identity = paneAgentIdentity({ paneKey: row.paneKey, row })
+  return identity !== null && !identity.ended
 }
 
 type HookRowJoin = {
@@ -49,7 +62,10 @@ function isPermissionState(state: AgentStatusEntry['state']): boolean {
 }
 
 // No input reaches a pane while its runtime is down, so a dialog open at shutdown is still open (#35962).
-function isHeldRestoredPermission(row: AgentStatusIpcPayload, join: HookRowJoin): boolean {
+export function isHeldRestoredPermission(
+  row: Pick<AgentStatusIpcPayload, 'restoredUnconfirmed' | 'providerSessionOnly' | 'state'>,
+  join: Pick<HookRowJoin, 'screenMayHoldDialog'>
+): boolean {
   return (
     row.restoredUnconfirmed === true &&
     row.providerSessionOnly !== true &&
@@ -58,8 +74,14 @@ function isHeldRestoredPermission(row: AgentStatusIpcPayload, join: HookRowJoin)
   )
 }
 
+/** A caller that confirms the row on screen may accept stale rows. */
+export type HookRowSelectionOptions = { ignoreStaleness?: boolean }
+
 /** The freshest live hook row for a terminal, joined on any of its handles or pane keys. */
-export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatusIpcPayload | null {
+export function selectFreshExplicitAgentStatusRow(
+  args: HookRowJoin,
+  options: HookRowSelectionOptions = {}
+): AgentStatusIpcPayload | null {
   const now = Date.now()
   const handles = new Set(args.handles)
   const paneKeys = new Set(args.paneKeys)
@@ -72,6 +94,7 @@ export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatu
       !row.state ||
       typeof row.receivedAt !== 'number' ||
       (!row.paneSleep &&
+        !options.ignoreStaleness &&
         now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS) ||
       !(isLiveObservation(row) || isHeldRestoredPermission(row, args))
     ) {
@@ -109,25 +132,20 @@ export function selectLatestAgentStatusRow(args: {
   return latest
 }
 
-/** The freshest explicit state for a terminal, matched on its handle or its pane key. */
-export function selectFreshExplicitAgentStatus(args: {
-  handle: string
-  paneKey: string | null
-  hookRows: readonly AgentStatusIpcPayload[]
-  screenMayHoldDialog?: () => boolean
-}): {
+/** The freshest explicit state for a terminal, joined on any of its handles or pane keys. */
+export function selectFreshExplicitAgentStatus(
+  args: HookRowJoin,
+  options?: HookRowSelectionOptions
+): {
   status: NonNullable<RuntimeTerminalAgentStatus['status']>
   updatedAt: number
   stateStartedAt: number
   /** When the main agent's own turn began; null while it rests, even if child work keeps the row working. */
   mainAgentWorkingStartedAt: number | null
+  /** When the main agent's last turn ended; null while it runs or before its first. */
+  mainAgentRestedAt: number | null
 } | null {
-  const row = selectFreshExplicitAgentStatusRow({
-    handles: [args.handle],
-    paneKeys: args.paneKey ? [args.paneKey] : [],
-    hookRows: args.hookRows,
-    screenMayHoldDialog: args.screenMayHoldDialog
-  })
+  const row = selectFreshExplicitAgentStatusRow(args, options)
   if (!row) {
     return null
   }
@@ -138,7 +156,10 @@ export function selectFreshExplicitAgentStatus(args: {
     updatedAt: row.receivedAt,
     stateStartedAt,
     mainAgentWorkingStartedAt:
-      mainAgentState(row) === 'working' ? (row.mainAgent?.stateStartedAt ?? stateStartedAt) : null
+      mainAgentState(row) === 'working' ? (row.mainAgent?.stateStartedAt ?? stateStartedAt) : null,
+    mainAgentRestedAt: row.sessionBoundary
+      ? null
+      : (mainAgentDoneAt({ ...row, stateStartedAt }) ?? null)
   }
 }
 
@@ -186,8 +207,7 @@ export function selectFreshAgentRowForMobileTab(args: {
     stateStartedAt: match.stateStartedAt ?? match.receivedAt,
     ...pickHostTurnEnd(match),
     updatedAt: match.receivedAt,
-    ...(match.providerSession ? { providerSession: match.providerSession } : {}),
-    ...(match.orcaSessionId !== undefined ? { orcaSessionId: match.orcaSessionId } : {}),
+    ...publishedSessionFields(match),
     ...(match.programStatus ? { programStatus: match.programStatus } : {}),
     ...(match.evidenceObservedAt !== undefined
       ? { evidenceObservedAt: match.evidenceObservedAt }
