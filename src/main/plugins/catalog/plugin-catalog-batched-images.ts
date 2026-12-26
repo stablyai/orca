@@ -91,7 +91,8 @@ export async function loadCatalogFiles(
   { files, listed, failed }: CatalogLoadState
 ): Promise<boolean> {
   const heldByObject = new Map<string, Buffer>()
-  for (const [path, blob] of listed) {
+  // Single reads share a growing listing but hold no files, so there is nothing to index.
+  for (const [path, blob] of files.size > 0 ? listed : []) {
     const bytes = files.get(path)?.bytes
     if (blob && bytes) {
       heldByObject.set(blob.object, bytes)

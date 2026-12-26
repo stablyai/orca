@@ -196,7 +196,7 @@ async function prepareNetworkServerForCall(
     // Fail with the reason instead of waiting out the status timeout against a stopped server.
     throw new OrcadCrashLoopError(crashLoop)
   }
-  const createDeps = () => ({
+  const createDeps: Parameters<typeof redeployStoppedManagedOrcad>[1] = () => ({
     ...managedServerUpdateDeps(userDataPath),
     target: () => {
       const targetId = getOrcadSshDeployment(environment)?.sshTargetId

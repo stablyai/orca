@@ -6,12 +6,12 @@ import {
 } from '../../../../shared/concurrency/abort-signal-reason'
 import { resolveBundledRipgrepWslRouting } from '../../../ripgrep/bundled-ripgrep-wsl-routing'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
-import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolution'
+import { resolveDesktopAuthorizedPath } from '../../../filesystem/access/local-file-access-resolution'
 import { createSenderScopedRequestCancellations } from '../../renderer-requests/sender-scoped-request-cancellation'
 import { stopBundledRipgrep } from '../../../ripgrep/bundled-ripgrep-stop'
 import { runBundledRipgrepTextSearch } from '../../../ripgrep/bundled-ripgrep-text-search'
 import { assertBundledRipgrepRootDistroRunning } from '../../../ripgrep/bundled-ripgrep-wsl-distro-gate'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 const VALID_SEARCH_LANES = new Set(['sidebar', 'navigation', 'quick-open'])

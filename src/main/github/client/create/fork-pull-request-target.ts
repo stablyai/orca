@@ -8,9 +8,12 @@ import {
   resolveGitHubRepoExecution,
   type GitHubRepoExecOptions
 } from '../../repositories/github-api-repository'
-import { getGitHubApiRepositoryForRemote } from '../../repositories/github-api-repository-remote-probe'
+import {
+  getGitHubApiRepositoryForRemote,
+  getOriginGitHubApiRepository
+} from '../../repositories/github-api-repository-remote-probe'
 import { resolveOriginWithStandIn } from '../../../git/remotes/origin-stand-in-remote'
-import { getRepoSlug, queryGitHubForkParent } from '../fetch/repo-slug-upstream'
+import { queryGitHubForkParent } from '../fetch/repo-slug-upstream'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../../../source-control/hosted-review-execution-host'
 import {
@@ -67,7 +70,11 @@ export async function getGitHubCreationTarget(
   hasReview: boolean
 ): Promise<Pick<HostedReviewCreationEligibility, 'fork' | 'stackedCreationSupported'>> {
   const connectionId = hostedReviewSshConnectionId(args.executionHostId)
-  const origin = await getRepoSlug(args.repoPath, connectionId, args).catch(() => null)
+  const origin = await getOriginGitHubApiRepository(
+    args.repoPath,
+    connectionId,
+    getHostedReviewLocalGitOptions(args)
+  ).catch(() => null)
   const fork = hasReview ? undefined : await getPullRequestFork(args.repoPath, origin, args)
   if (fork) {
     return { fork }
