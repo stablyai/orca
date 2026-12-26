@@ -1,7 +1,6 @@
 import { Laptop, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { useClientOnlyBrowserPlacement } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { resolveBrowserSourceUnifiedTab } from '@/lib/browser/workspace/browser-workspace-source-resolution'
@@ -37,7 +36,6 @@ export function BrowserPageDeviceMoveItem({
   target: BrowserPageDeviceMoveTarget
 }): React.JSX.Element | null {
   const { environmentId, destination } = target
-  const clientOnly = useClientOnlyBrowserPlacement(environmentId)
   const available = useAppStoreWithHostStatuses((state, statuses) =>
     destination === 'client'
       ? runtimeHostsPagesOnThisDesktop(state, environmentId, statuses, 'client')
@@ -54,12 +52,7 @@ export function BrowserPageDeviceMoveItem({
       resolveBrowserSourceUnifiedTab(state, target.browserPageId, target.worktreeId)?.isPinned ===
       true
   )
-  if (
-    !available ||
-    (clientOnly && destination === 'server') ||
-    pinned ||
-    !resolveBrowserPageMoveUrl(target.url)
-  ) {
+  if (!available || pinned || !resolveBrowserPageMoveUrl(target.url)) {
     return null
   }
   return (
