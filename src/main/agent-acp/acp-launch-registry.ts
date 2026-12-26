@@ -1,3 +1,5 @@
+// Kept out of acp/, which the agents listed here import. Renaming this folder changes desktop module order.
+
 import { join } from 'node:path'
 import { GROK_ACP_DIALECT } from '../acp/acp-dialects/grok-dialect'
 import { OMP_ACP_DIALECT } from '../acp/acp-dialects/omp-dialect'

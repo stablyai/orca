@@ -45,6 +45,11 @@ list and no `--prune`:
 | [`render-path-translate`](ratchets/renderer-state/check-render-path-translate-ratchet.mjs)               | `translate()` or `getIntlLocale()` during render                                                         |
 | [`ts-nocheck`](ratchets/source-budget/check-ts-nocheck-ratchet.mjs)                                      | the `@ts-nocheck` header                                                                                 |
 
+## Compared with the base
+
+[`main-folder-cycle`](process-boundaries/check-main-folder-cycle-ratchet.mjs) has no list: it fails when a change raises
+the number of `src/main` folder pairs that import each other, types included.
+
 ## Lists
 
 Each list is `config/<list>-baseline.txt`.
@@ -62,7 +67,6 @@ Each list is `config/<list>-baseline.txt`.
 | `legacy-relay-compat-tags`, `legacy-relay-importers`                  | code outside the legacy SSH relay folder that its retirement must edit                                    | [script](process-boundaries/check-legacy-relay-fence-ratchet.mjs)              |
 | `main-blocking-atomics`, `-compression`, `-crypto`, `-ipc`, `-sqlite` | synchronous calls of each kind on an event loop                                                           | [script](ratchets/runtime-lifecycle/check-main-blocking-api-ratchet.mjs)       |
 | `main-blocking-helper`                                                | event-loop calls to helpers that block inside                                                             | [script](ratchets/runtime-lifecycle/check-main-blocking-helper-ratchet.mjs)    |
-| `main-folder-cycle`                                                   | `src/main` folders that import each other, types included                                                 | [script](process-boundaries/check-main-folder-cycle-ratchet.mjs)               |
 | `main-layout-writer`, `renderer-layout-writer`                        | workspace layout writes outside the runtime                                                               | [script](ratchets/renderer-state/check-layout-writer-ratchets.mjs)             |
 | `main-sync-fs`                                                        | synchronous file calls on an event loop                                                                   | [script](ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs)            |
 | `main-sync-spawn`                                                     | synchronous process launches, which freeze every window (own CI step)                                     | [script](process-boundaries/check-main-sync-spawn-ratchet.mjs)                 |

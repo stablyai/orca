@@ -167,7 +167,7 @@ function writeEntryBaseline(root, ratchet, entries) {
 // Entry ratchet fails new/stale entries; --prune only removes stale entries, never grants new allowances.
 export function runEntryRatchet(ratchet, root, arg) {
   const baselineFile = path.join(root, ratchet.baselinePath)
-  const prune = ratchet.pruneCommand ?? `pnpm check:${ratchet.name}-ratchet --prune`
+  const prune = `pnpm check:${ratchet.name}-ratchet --prune`
   if (arg === '--init') {
     const entries = ratchet.collect(root)
     writeEntryBaseline(root, ratchet, entries)
@@ -195,9 +195,6 @@ export function runEntryRatchet(ratchet, root, arg) {
   }
   for (const entry of added) {
     console.error(`::error::New ${ratchet.name} entry not allowed: ${entry}`)
-    if (ratchet.detail) {
-      console.error(ratchet.detail(entry))
-    }
   }
   if (added.length > 0) {
     console.error(`\n${ratchet.fix.join('\n')}`)
