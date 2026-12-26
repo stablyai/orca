@@ -48,6 +48,20 @@ export default defineConfig({
       // Phone/host contract tests import original sources at runtime; only their Node type check reads declarations.
       { find: '@orca/test-mobile', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
       { find: '@orca/test-host', replacement: fileURLToPath(new URL('../src', import.meta.url)) }
+    ],
+    // The vendored A2UI catalog's platform-split components (Card, Modal, …) resolve like Metro does.
+    extensions: [
+      '.mjs',
+      '.js',
+      '.mts',
+      '.ts',
+      '.jsx',
+      '.tsx',
+      '.json',
+      '.ios.tsx',
+      '.android.tsx',
+      '.ios.ts',
+      '.android.ts'
     ]
   },
   test: {
