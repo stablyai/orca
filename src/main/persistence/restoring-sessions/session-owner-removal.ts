@@ -5,11 +5,11 @@ import {
 } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { workspaceSessionPartitionIdsForHost } from '../../../shared/workspace-session/workspace-session-partition-owner'
-export { workspaceSessionPartitionIdsForHost }
 import { isWslMoveWorkspaceSessionFrozen } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import type { WorkspaceSessionOwnerRemovalOptions } from './session-owner-fields'
 export type { WorkspaceSessionOwnerRemovalOptions }
 import { noteSlicedSessionPatch } from '../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { withMissingWorkspaceTexts } from './missing-workspace-unsaved-texts'
 import { removeWorkspaceSessionOwnersStructurally } from './session-owner-removal-structural'
 
 /** Frozen WSL sessions must survive pruning for downgrade. */
@@ -85,7 +85,11 @@ export function removeWorkspaceSessionOwners(
     return session
   }
 
-  return removeWorkspaceSessionOwnersStructurally(session, ownerKeys, options)
+  const next = removeWorkspaceSessionOwnersStructurally(session, ownerKeys, options)
+  const { keepsUnsavedTexts } = options
+  return keepsUnsavedTexts && next !== session
+    ? withMissingWorkspaceTexts(session, next, [...ownerKeys].filter(keepsUnsavedTexts))
+    : next
 }
 
 export function removeWorkspaceSessionOwnersEverywhere(

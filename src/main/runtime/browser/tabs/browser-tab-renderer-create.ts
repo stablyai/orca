@@ -18,16 +18,18 @@ const TAB_CREATE_TIMEOUT_MS = 10_000
 
 type BrowserTabCreatePlace = {
   browserTabId?: string
+  targetGroupId?: string
   afterTabId?: string
   hostId?: ExecutionHostId
   ownerPageId?: string
+  signal?: AbortSignal
 }
 
 export async function createBrowserTabInRenderer(
   host: BrowserTargetWindowHost,
   url: string,
   worktreeId: string | undefined,
-  profileId: string | undefined,
+  profileId: string | null | undefined,
   sessionPartition: string | undefined,
   activate?: boolean,
   requestedPageId?: string,
@@ -53,26 +55,36 @@ export async function createBrowserTabInRenderer(
     totalTimeoutMs
   )
   assertNotRevoked()
+  place?.signal?.throwIfAborted()
   if (targetWindow.remainingMs <= 0) {
     throw new Error('Tab creation timed out')
   }
   const windowId = targetWindow.windowId
-  if (profileId !== undefined && !browserSessionRegistry.resolveKnownPartition(profileId)) {
+  if (typeof profileId === 'string' && !browserSessionRegistry.resolveKnownPartition(profileId)) {
     throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
   }
+  const hostDefault =
+    profileId === undefined ? browserSessionRegistry.getDefaultNewTabProfile() : undefined
   const withCaller = captureActiveRpcCall()
   const request: Omit<BrowserTabCreateRequest, 'requestId'> = {
     url,
     worktreeId,
     ...(requestedPageId ? { browserPageId: requestedPageId } : {}),
-    // undefined preserves renderer default-profile inheritance; null would override it.
+    // undefined preserves renderer default-profile inheritance; null explicitly selects built-in Default.
     sessionProfileId: profileId,
     sessionPartition,
+    ...(hostDefault
+      ? {
+          hostDefaultProfileId: browserSessionRegistry.getDefaultProfileId(),
+          ...(hostDefault.id !== 'default' ? { hostDefaultPartition: hostDefault.partition } : {})
+        }
+      : {}),
     activate,
     ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
     ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
     ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
+    ...(place?.targetGroupId ? { targetGroupId: place.targetGroupId } : {}),
     ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})
   }
   const reply = await desktop.requestRenderer<{

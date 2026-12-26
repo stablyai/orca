@@ -1,15 +1,13 @@
 import { useMemo } from 'react'
 import { useNativeChatMcpAppAsksShown } from '../mcp-apps/native-chat-mcp-app-chat'
-import { Server } from 'lucide-react'
-import { Trans } from 'react-i18next'
-import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   usePairedServerAsks,
   usePairedServerCardsForHosts
-} from '@/components/bots/use-paired-server-asks'
-import { usePairedServerHosts } from '@/components/bots/use-paired-server-client-mentions'
+} from '@/components/bots/hosts/use-paired-server-asks'
+import { usePairedServerHosts } from '@/components/bots/hosts/use-paired-server-client-mentions'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
+import { NativeChatPairedServerAccessCard } from './NativeChatPairedServerAccessCard'
 import {
   usePairedServerAskDecisions,
   type PairedServerAskDecision
@@ -22,7 +20,6 @@ import {
   senderChatReceivingHosts,
   type PairedServerAskEntry
 } from './sender-chat-paired-server-asks'
-import { NativeChatPromptPill } from '../composer/editor/NativeChatPromptPill'
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { PairedServerAskCard } from '../../../../../shared/rpc-contract/paired-server-asks-params'
@@ -134,65 +131,39 @@ export function PairedServerAskCardView({
   onDecide: (decision: Decision) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const legacy = card.kind !== 'server_access'
-  // Each title takes the fallback in its own grammatical case, as the Needs you row's does.
-  const server =
-    card.serverName ||
-    (legacy
-      ? t('components.native-chat.pairedServerAsk.thisServer', 'this server')
-      : t('bots.needs.pairedAskThisServer', 'this server'))
+  if (card.kind === 'server_access') {
+    return (
+      <NativeChatPairedServerAccessCard
+        serverName={card.serverName}
+        submitting={submitting}
+        onDecide={onDecide}
+      />
+    )
+  }
   // An older host asks per message, so its card keeps its own choices.
-  const options = legacy
-    ? [
-        { label: t('components.native-chat.pairedServerAsk.once', 'Allow once'), send: 'once' },
-        {
-          label: t('components.native-chat.pairedServerAsk.always', 'Always allow {{server}}', {
-            server
-          }),
-          send: 'always'
-        },
-        { label: t('components.native-chat.pairedServerAsk.deny', 'Deny'), send: 'deny' }
-      ]
-    : [
-        { label: t('components.native-chat.pairedServerAsk.once', 'Allow once'), send: 'once' },
-        {
-          label: t('components.native-chat.pairedServerAsk.alwaysAllow', 'Always allow'),
-          send: 'allow'
-        },
-        { label: t('components.native-chat.pairedServerAsk.notNow', 'Not now'), send: 'not_now' }
-      ]
-  const title = legacy
-    ? t(
-        'components.native-chat.pairedServerAsk.title',
-        '{{from}} wants to message {{to}} on this computer',
-        {
-          from: card.from.sender?.bot?.name ?? card.from.sender?.name ?? card.from.label,
-          to: botName
-        }
-      )
-    : t(
-        'components.native-chat.pairedServerAsk.serverTitle',
-        'Let agents on {{server}} message bots here?',
-        { server }
-      )
+  const server =
+    card.serverName || t('components.native-chat.pairedServerAsk.thisServer', 'this server')
+  const options = [
+    { label: t('components.native-chat.pairedServerAsk.once', 'Allow once'), send: 'once' },
+    {
+      label: t('components.native-chat.pairedServerAsk.always', 'Always allow {{server}}', {
+        server
+      }),
+      send: 'always'
+    },
+    { label: t('components.native-chat.pairedServerAsk.deny', 'Deny'), send: 'deny' }
+  ]
+  const title = t(
+    'components.native-chat.pairedServerAsk.title',
+    '{{from}} wants to message {{to}} on this computer',
+    {
+      from: card.from.sender?.bot?.name ?? card.from.sender?.name ?? card.from.label,
+      to: botName
+    }
+  )
   return (
     <NativeChatApprovalCard
       approval={{ title, options }}
-      titleContent={
-        legacy ? undefined : (
-          <Trans
-            i18n={i18n}
-            defaults={t(
-              'components.native-chat.pairedServerAsk.serverTitlePills',
-              'Let agents on <server>{{server}}</server> message bots here?'
-            )}
-            values={{ server }}
-            components={{
-              server: <NativeChatPromptPill icon={Server} label={server} selected={false} />
-            }}
-          />
-        )
-      }
       onChoose={(option) => {
         if (isDecision(option)) {
           onDecide(option)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { readRuntimeFileRange } from '@/runtime/files/reads/runtime-file-range-client'
 import { useTranslate } from '@/i18n/use-translate'
-import { detectCsvDelimiter } from '../document/csv-delimiter-detection'
+import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 import { CsvFooter, csvChosenDelimiter } from '../CsvViewer'
 import { CsvGrid } from '../grid/CsvGrid'
 import { markCsvPreviewFailed, type CsvFilePreview } from './csv-file-content'
@@ -9,11 +9,12 @@ import type { CsvDelimiterChoice } from '../csv-delimiter-picker'
 import { useCsvPagedPreview } from './useCsvPagedPreview'
 import { EditorFileLoadErrorView } from '../../loading/EditorFileLoadErrorView'
 import { useCsvColumnWidths } from '../grid/columns/useCsvColumnWidths'
-import { buildFileViewPreferenceKey } from '../../view-mode/file-view-preference-storage'
+import { buildFileViewPreferenceKey } from '@/lib/editor/appearance/file-view-preference-storage'
 import { openCsvHttpLink } from '../csv-link-routing'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { formatCsvPreviewError } from '../csv-preview-error-message'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 const CSV_SNIFF_PREFIX_BYTES = 64 * 1024
 
@@ -55,7 +56,7 @@ export default function CsvPagedViewer({
           markCsvPreviewFailed(file)
           setSniff({
             delimiter: ',',
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           })
         }
       })

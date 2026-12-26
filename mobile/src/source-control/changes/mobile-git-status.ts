@@ -67,10 +67,6 @@ export function buildMobileSourceControlSections<TEntry extends MobileGitStatusE
   }))
 }
 
-export function countStagedEntries(entries: readonly MobileGitStatusEntry[]): number {
-  return entries.filter((entry) => entry.area === 'staged').length
-}
-
 export function countUnstagedEntries(entries: readonly MobileGitStatusEntry[]): number {
   return entries.filter((entry) => entry.area === 'unstaged' || entry.area === 'untracked').length
 }

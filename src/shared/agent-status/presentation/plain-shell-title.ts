@@ -5,15 +5,13 @@ const DEFAULT_TERMINAL_TITLE_RE = /^terminal(?: \d+)?$/i
 const LEADING_SHELL_SPINNER_RE =
   /^(?:[\u2733\u2726\u23F2\u25C7\u270B\u25B2\u2800-\u28FF\u25D0-\u25D3]+\s*|\*\s+)/
 
+function isLoginShellTitle(trimmed: string): boolean {
+  return trimmed.length > 1 && trimmed.startsWith('-') && isShellProcess(trimmed.slice(1))
+}
+
 export function isBareShellTitle(value: string): boolean {
   const trimmed = value.trim()
-  if (!trimmed) {
-    return false
-  }
-  const withoutLoginDash = trimmed.startsWith('-') ? trimmed.slice(1) : trimmed
-  return (
-    isShellProcess(trimmed) || (withoutLoginDash.length > 0 && isShellProcess(withoutLoginDash))
-  )
+  return trimmed.length > 0 && (isShellProcess(trimmed) || isLoginShellTitle(trimmed))
 }
 
 export function isNonMeaningfulTerminalTitle(
@@ -25,9 +23,9 @@ export function isNonMeaningfulTerminalTitle(
     return true
   }
   return (
-    isBareShellTitle(trimmed) ||
+    DEFAULT_TERMINAL_TITLE_RE.test(trimmed) ||
     titleShowsNoAgent(trimmed, defaultTitle) ||
-    DEFAULT_TERMINAL_TITLE_RE.test(trimmed)
+    isLoginShellTitle(trimmed)
   )
 }
 

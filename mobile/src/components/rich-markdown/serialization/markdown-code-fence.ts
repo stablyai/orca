@@ -35,7 +35,31 @@ export function closesFence(line: string, fence: string): boolean {
   return run !== undefined && run[0] === fence[0] && run.length >= fence.length
 }
 
-// Text lines the reader would open a ~~~ fence on encode their third tilde, so a leading `~~` strike delimiter still pairs.
-export function escapeFenceLikeLines(markdown: string): string {
-  return markdown.replace(/^( {0,3}~~)~/gm, '$1&#126;')
+// Encodes a line the reader would open a fence on, returning `[escapedLine, entityOffset]`.
+// Tilde fences encode from the third tilde onward so a leading `~~` strike delimiter still pairs without trailing `~~` closing it; backtick fences encode the whole run.
+export function escapeFenceLikeLine(
+  line: string,
+  sweepBackticks = false,
+  safeOpeners?: Set<number>,
+  lineStart = 0
+): [string, number] {
+  const fence = openingFence(line)
+  if (!fence) {
+    const m = sweepBackticks ? line.match(/^( {0,3})(`{3,})/) : null
+    if (!m || safeOpeners?.has(lineStart + m[1]!.length)) {
+      return [line, -1]
+    }
+    const at = m[1]!.length
+    return [
+      `${line.slice(0, at)}${'&#96;'.repeat(m[2]!.length)}${line.slice(at + m[2]!.length)}`,
+      at
+    ]
+  }
+  const tilde = fence.fence[0] === '~'
+  const at = fence.indent + (tilde ? 2 : 0)
+  const count = fence.fence.length - (tilde ? 2 : 0)
+  return [
+    `${line.slice(0, at)}${(tilde ? '&#126;' : '&#96;').repeat(count)}${line.slice(at + count)}`,
+    at
+  ]
 }

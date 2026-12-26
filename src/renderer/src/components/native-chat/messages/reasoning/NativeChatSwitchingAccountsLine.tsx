@@ -16,7 +16,7 @@ import type {
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatSettledTurns } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 import { structuredAgentTurnAnchors } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { sayAgentSessionFailureTranslated } from '../notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
 
 /** While another saved account may take a usage-limit turn over, a divider under it says so, where
@@ -108,7 +108,7 @@ export function NativeChatAutomaticSwitchDivider({
       <span
         className={cn(
           'min-w-0 text-pretty text-center [overflow-wrap:anywhere]',
-          running && 'shimmer motion-reduce:animate-none'
+          running && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
         )}
       >
         {label}

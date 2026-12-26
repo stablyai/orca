@@ -1,3 +1,5 @@
+import { errorMessage } from '../../../../shared/errors/error-message'
+
 export type FederationEffect = {
   kind: 'worktree' | 'terminal' | 'setup' | 'dispatch_input'
   action?: string
@@ -9,6 +11,8 @@ export type FederationEffect = {
   createdAt?: number
   /** JSON WorkerTerminalHostScope where a created worktree lives. */
   hostScope?: string
+  /** Ref a created worktree's branch started from. */
+  baseRef?: string
   state?: string
   tabId?: string
   leafId?: string
@@ -81,6 +85,6 @@ export function isFederationEffectUnknown(error: unknown, stage: string): boolea
   if (!['worktree_create', 'terminal_create', 'dispatch_input'].includes(stage)) {
     return false
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return /connection|disconnect|timed?\s*out|runtime changed|outcome unknown/i.test(message)
 }

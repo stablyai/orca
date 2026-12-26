@@ -1,5 +1,8 @@
 import { unrefTimer } from '../../shared/timers/unref-timer'
+import { UTILITY_WORKER_HOST_PAUSED } from '../utility-worker-host/utility-worker-host-protocol'
 import type { WorkerRequestTransport, WorkerThreadFactory } from './worker-thread-transport'
+
+const RETIREMENT_WAIT_MS = 2_000
 
 function ignoreRetiredWorkerError(): void {}
 
@@ -7,6 +10,7 @@ function ignoreRetiredWorkerError(): void {}
 export class LazyWorkerThreadHost<TResponse> {
   private worker: WorkerRequestTransport | null = null
   private idleTimer: ReturnType<typeof setTimeout> | null = null
+  private retirementWait = false
   private cleanupListeners: (() => void) | null = null
   private reportedUnavailable = false
   private lastSpawnFailure: unknown
@@ -14,6 +18,7 @@ export class LazyWorkerThreadHost<TResponse> {
 
   constructor(
     private readonly options: {
+      name?: string
       factory: WorkerThreadFactory
       idleTeardownMs: number
       onMessage: (response: TResponse) => void
@@ -127,6 +132,45 @@ export class LazyWorkerThreadHost<TResponse> {
     if (this.retiring === retirement && retirement?.failure !== undefined) {
       throw retirement.failure
     }
+  }
+
+  waitForRetirement(onReady: () => void, onUnavailable: () => void): void {
+    if (this.retirementWait) {
+      return
+    }
+    this.retirementWait = true
+    let settled = false
+    const settle = (canResume: boolean): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      clearTimeout(timer)
+      this.retirementWait = false
+      return (canResume ? onReady : onUnavailable)()
+    }
+    const timer = setTimeout(() => settle(false), RETIREMENT_WAIT_MS)
+    unrefTimer(timer)
+    void this.retired().then(
+      () => settle(!this.isRetiring),
+      () => settle(false)
+    )
+  }
+
+  warnUnavailable(queueLength: number): string {
+    if (this.isRetiring) {
+      const reason = 'previous worker still exiting'
+      console.warn(
+        `[worker-threads] ${this.options.name ?? 'worker-thread'} unavailable (${reason}); failing ${queueLength} queued call(s)`
+      )
+      return reason
+    }
+    const failure = this.lastSpawnFailure
+    return failure instanceof Error &&
+      'code' in failure &&
+      failure.code === UTILITY_WORKER_HOST_PAUSED
+      ? failure.message
+      : 'worker spawn failed'
   }
 
   scheduleIdleTeardown(): void {

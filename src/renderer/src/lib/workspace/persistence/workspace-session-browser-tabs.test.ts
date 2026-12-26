@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import { buildPersistedBrowserPagesByWorkspace } from './workspace-session-browser-tabs'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from './workspace-session-host-hydration'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
@@ -23,24 +22,6 @@ const savedPage: BrowserPage = {
 }
 
 describe('buildPersistedBrowserPagesByWorkspace', () => {
-  it('saves placed-here only while the live handle still carries it', () => {
-    const save = (placedHere: boolean) =>
-      buildPersistedBrowserPagesByWorkspace(
-        { w1: [savedPage] },
-        {
-          p1: {
-            environmentId: 'env-1',
-            remotePageId: 'p1',
-            restoredClientHosted: true,
-            ...(placedHere ? { placedHere: true as const } : {})
-          }
-        },
-        {}
-      )?.['w1']?.[0]?.remoteBrowserPagePlacedHere
-    expect(save(true)).toBe(true)
-    expect(save(false)).toBeUndefined()
-  })
-
   it('deduplicates duplicate browser workspaces when hydrating runtime host partitions', async () => {
     const wt = 'folder:home-1'
     const hostId = 'runtime:env-1' as const

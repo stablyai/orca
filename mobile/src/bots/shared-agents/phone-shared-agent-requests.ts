@@ -4,7 +4,7 @@ import {
   SHARED_BOTS_PHONE_ACCEPT_METHOD,
   SHARED_BOTS_PHONE_DECLINE_METHOD,
   SharedBotsPhoneAnswer
-} from '../../../../src/shared/bots/bot-share-phone'
+} from '../../../../src/shared/bots/sharing/bot-share-phone'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 
 /** Whether the computer took the phone's Accept or Decline of `shareId`; once it did, its shares are

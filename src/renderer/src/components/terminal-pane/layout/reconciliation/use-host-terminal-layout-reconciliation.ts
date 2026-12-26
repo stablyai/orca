@@ -7,40 +7,48 @@ import {
   trackRetiredLeafIds
 } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { TerminalPaneMountedController } from '../../mounting/use-terminal-pane-lifecycle-stage'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useAppStore } from '@/store/index'
+import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
+import {
+  takeOwnSplitPane,
+  takePaneMountFocused
+} from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { withoutLayoutPersist } from '../persistence/without-layout-persist'
 
 export function useHostTerminalLayoutReconciliation({
-  executeClosePane,
-  hostRetiredLeafIdsRef,
-  isActive,
-  managerRef,
-  terminalManager,
-  paneCount,
-  paneTransportsRef,
-  persistLayoutSnapshot,
-  ptyRecoveryStatesByPaneId,
-  restoredLayout,
-  suppressLayoutPersistRef,
-  worktreeId,
+  tabSurface,
+  paneHost,
+  expansion,
+  paneProcess,
+  savedTab,
+  persistence,
+  expandActions,
+  closeActions,
+  mount,
   hostLayoutLeafIdsRef
 }: Pick<
-  TerminalPaneMountedController,
-  | 'executeClosePane'
-  | 'hostRetiredLeafIdsRef'
-  | 'isActive'
-  | 'managerRef'
-  | 'terminalManager'
-  | 'paneCount'
-  | 'paneTransportsRef'
-  | 'persistLayoutSnapshot'
-  | 'ptyRecoveryStatesByPaneId'
-  | 'restoredLayout'
-  | 'suppressLayoutPersistRef'
-  | 'worktreeId'
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'expansion'
+  | 'paneProcess'
+  | 'savedTab'
+  | 'persistence'
+  | 'expandActions'
+  | 'closeActions'
+  | 'mount'
 > & { hostLayoutLeafIdsRef: React.RefObject<ReadonlySet<string>> }): void {
+  const { isActive, tabId, worktreeId } = tabSurface
+  const { managerRef, paneCount, paneTransportsRef } = paneHost
+  const { expandedPaneIdRef } = expansion
+  const { ptyRecoveryStatesByPaneId } = paneProcess
+  const { restoredLayout } = savedTab
+  const { hostRetiredLeafIdsRef, persistLayoutSnapshot, suppressLayoutPersistRef } = persistence
+  const { toggleExpandPane } = expandActions
+  const { executeClosePane } = closeActions
+  const { terminalManager } = mount
   useEffect(() => {
     const manager = managerRef.current
     if (!terminalManager || manager !== terminalManager || !restoredLayout.root) {
@@ -75,6 +83,9 @@ export function useHostTerminalLayoutReconciliation({
     if (insertions.length === 0 && removals.length === 0) {
       return
     }
+    let requestedPaneId: number | null = null
+    let ownSplitPaneId: number | null = null
+    let ownSplitExpectedLeafIds: readonly string[] = []
     const insertPanes = (): boolean => {
       let appliedInsertion = false
       for (const insertion of insertions) {
@@ -102,6 +113,15 @@ export function useHostTerminalLayoutReconciliation({
         )
         if (createdPane) {
           appliedInsertion = true
+          if (takePaneMountFocused(tabId, insertion.newLeafId)) {
+            requestedPaneId = createdPane.id
+            continue
+          }
+          const expectedActiveLeafIds = takeOwnSplitPane(tabId, insertion)
+          if (expectedActiveLeafIds) {
+            ownSplitPaneId = createdPane.id
+            ownSplitExpectedLeafIds = expectedActiveLeafIds
+          }
         }
       }
       return appliedInsertion
@@ -127,13 +147,31 @@ export function useHostTerminalLayoutReconciliation({
       }
       persistLayoutSnapshot()
     }
+    // Why re-activate: a later pane of the same frame may have taken the activation from the user's own
+    // split; the frame's active leaf is the pre-split one. A frame whose active leaf is another pane means
+    // the user moved there before the frame arrived: keep it, as in a frame without an own split.
+    const ownSplitActivePaneId =
+      ownSplitPaneId !== null && ownSplitExpectedLeafIds.includes(restoredLayout.activeLeafId ?? '')
+        ? ownSplitPaneId
+        : null
     const activePaneId = restoredLayout.activeLeafId
       ? manager.getNumericIdForLeaf(restoredLayout.activeLeafId)
       : null
     const fallbackActivePaneId = manager.getActivePane()?.id ?? manager.getPanes()[0]?.id ?? null
-    const nextActivePaneId = activePaneId ?? fallbackActivePaneId
+    // The server frame can still carry this client's selection from before its drop or split.
+    const nextActivePaneId =
+      requestedPaneId ?? ownSplitActivePaneId ?? activePaneId ?? fallbackActivePaneId
     if (nextActivePaneId !== null) {
-      manager.setActivePane(nextActivePaneId, { focus: isActive })
+      // An expanded sibling would keep the activated pane hidden; setActivePane alone decides focus.
+      const expandedPaneId = expandedPaneIdRef.current
+      if (expandedPaneId !== null && expandedPaneId !== nextActivePaneId) {
+        toggleExpandPane(expandedPaneId, { focus: false })
+      }
+      const takesKeyboard =
+        requestedPaneId !== null ||
+        ownSplitActivePaneId !== null ||
+        manager.getPanes().some((pane) => isFocusInsideOrUnclaimed(pane.container))
+      manager.setActivePane(nextActivePaneId, { focus: isActive && takesKeyboard })
     }
     // Why ptyRecoveryStatesByPaneId: a host-retired pane whose PTY has not yet
     // finished ending is kept until this re-run, when its transport reports a new
@@ -141,6 +179,7 @@ export function useHostTerminalLayoutReconciliation({
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- hostLayoutLeafIdsRef keeps the same mount-owned identity.
   }, [
     executeClosePane,
+    expandedPaneIdRef,
     isActive,
     paneCount,
     persistLayoutSnapshot,
@@ -151,6 +190,8 @@ export function useHostTerminalLayoutReconciliation({
     terminalManager,
     paneTransportsRef,
     suppressLayoutPersistRef,
+    tabId,
+    toggleExpandPane,
     worktreeId
   ])
 }

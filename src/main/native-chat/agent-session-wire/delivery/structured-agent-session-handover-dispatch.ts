@@ -1,4 +1,8 @@
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import {
+  isExternalStagedTarget,
+  isStructuredAgentSessionTargetSelection
+} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-checkpoint-workspace-scope'
 import { isAgentSessionOptionRejectedError } from '../options/structured-agent-session-option-error'
@@ -18,6 +22,7 @@ import {
   agentSessionFailureFact,
   providerDiagnosticOf
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** Adapter throws may be lost replies; never resend. Only explicit rejection proves non-delivery. */
 export async function dispatchSafely(
@@ -82,7 +87,7 @@ export async function dispatchSafely(
         )
       }
     }
-    return { state: 'unknown', reason: error instanceof Error ? error.message : String(error) }
+    return { state: 'unknown', reason: errorMessage(error) }
   }
 }
 
@@ -159,11 +164,13 @@ export function effectiveHandoverExecutionOptions(
   record: { providerSwitchedAtFence?: number } | null | undefined,
   submission: { fence: number; targetSelection?: unknown; options?: AgentSessionExecutionOptions }
 ): AgentSessionExecutionOptions | undefined {
-  return record?.providerSwitchedAtFence !== undefined &&
-    submission.fence < record.providerSwitchedAtFence &&
-    !submission.targetSelection
-    ? undefined
-    : submission.options
+  const switched =
+    record?.providerSwitchedAtFence !== undefined &&
+    submission.fence < record.providerSwitchedAtFence
+  const ext =
+    isStructuredAgentSessionTargetSelection(submission.targetSelection) &&
+    isExternalStagedTarget(submission.targetSelection)
+  return switched && (!submission.targetSelection || ext) ? undefined : submission.options
 }
 
 /** Run pre-dispatch baseline capture/restore-fence wait; fail closed with a rejected outcome on fence timeout. */

@@ -1,5 +1,6 @@
 import type { BrowserWindow } from 'electron'
 import { pickBotChatFoldsForClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
+import { encodeWindowOwnershipPayload } from '../../../shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import type {
@@ -22,12 +23,21 @@ export function registerDesktopWindowOwnershipRestore(params: {
   readonly nativeSettings?: NativeSettingsProjection | null
 }): () => void {
   const { restoredWindow, openSecondaryWindow, nativeSettings } = params
+  const isSidebarKind = (kind: string): boolean => kind === 'bot' || kind === 'workspace'
   const unregisterRestoreFilter = appWindowList.registerRestoreFilter((record) => {
     const restored = restoredWindow(record.windowKey)
-    if (!restored || restored.kind !== record.kind) {
+    if (
+      !restored ||
+      (restored.kind !== record.kind &&
+        !(isSidebarKind(restored.kind) && isSidebarKind(record.kind)))
+    ) {
       return { restorable: false }
     }
-    return { restorable: true, payload: restored.payload }
+    return {
+      restorable: true,
+      ...(restored.kind !== record.kind ? { kind: restored.kind } : {}),
+      payload: encodeWindowOwnershipPayload(restored.payload)
+    }
   })
 
   const openRestored = (planned: PlannedSecondaryRestoreWindow): BrowserWindow | null => {
@@ -42,11 +52,10 @@ export function registerDesktopWindowOwnershipRestore(params: {
     const restored = restoredWindow(planned.windowKey)
     const restoredClaims = restored?.payload.claims
     if (
-      planned.kind === 'bot' &&
       planned.ui?.botChatFolds === undefined &&
       nativeSettings &&
       restoredClaims &&
-      restoredClaims.length > 0
+      restoredClaims.some((claim) => claim.kind === 'bot')
     ) {
       // Upgrade restore records saved before botChatFolds became per-window without copying unrelated bots.
       const legacyChatFolds = pickBotChatFoldsForClaims(

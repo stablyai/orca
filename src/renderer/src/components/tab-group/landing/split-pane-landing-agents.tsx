@@ -8,7 +8,7 @@ import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
@@ -17,6 +17,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { useNewTabAgentMenuRows } from '../../agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useTabAgentMenuLaunch } from '../../agent/launch-menu/use-tab-agent-menu-launch'
 
@@ -128,6 +129,7 @@ export function LandingDefaultAgentItem({
                 groupId={groupId}
                 onFocusTerminal={focusTerminalTabSurface}
               />
+              <DropdownMenuLateItemsFocus />
             </Suspense>
           </DropdownMenuContent>
         ) : null}

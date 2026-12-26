@@ -2,10 +2,10 @@
 // drilling in to the exact text Create writes. The desktop's BotShareReviewDialog and its pages.
 import { Text, View } from 'react-native'
 import { ShieldAlert, TriangleAlert } from 'lucide-react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
-import type { BotShareFlagSpot } from '../../../../src/shared/bots/bot-share-flag-spots'
-import { toolHost } from '../../../../src/shared/bots/bot-share-review-files'
-import { textLineCount } from '../../../../src/shared/bots/bot-text-scan'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
+import type { BotShareFlagSpot } from '../../../../src/shared/bots/sharing/bot-share-flag-spots'
+import { toolHost } from '../../../../src/shared/bots/sharing/bot-share-review-files'
+import { textLineCount } from '../../../../src/shared/bots/sharing/bot-text-scan'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -14,7 +14,7 @@ import { SettingsSection } from '../../settings/settings-screen-frame'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { BOT_HERO_FACE } from '../MobileBotAvatar'
+import { BOT_HERO_FACE } from '../avatars/MobileBotAvatar'
 import { MobileBotShareHero } from './MobileBotShareHero'
 import { botShareCheckSummary, botShareFlagLabel, botShareLines } from './bot-share-copy'
 import type { PhoneShareReview } from './bot-share-receive-operations'
@@ -270,6 +270,7 @@ export function ReviewToolTicks(props: {
   review: PhoneShareReview
   toolIds: string[]
   setToolIds: (ids: string[]) => void
+  disabled?: boolean
   first?: boolean
 }) {
   const t = useMobileTranslation()
@@ -285,6 +286,7 @@ export function ReviewToolTicks(props: {
             })}
             subtitle={tool.name}
             on={on}
+            disabled={props.disabled}
             onToggle={(next) =>
               props.setToolIds(
                 next ? [...props.toolIds, tool.id] : props.toolIds.filter((id) => id !== tool.id)

@@ -6,7 +6,16 @@ import type {
   AgentChildWorkEvidence,
   AgentChildWorkEvidenceHandle
 } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { AGENT_CHILD_WORK_ID_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
+import {
+  deriveFallbackToolInputPreview,
+  deriveToolInputPreview
+} from '../../../shared/agent-hook-listener/tool-input-preview'
+import { AGENT_STATUS_TOOL_INPUT_MAX_LENGTH } from '#shared/agent-status/contracts/agent-status-field-normalization'
+import {
+  AGENT_CHILD_WORK_ID_MAX_LENGTH,
+  normalizeChildWorkText
+} from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { MAX_SUBAGENT_FIELD_CHARS } from '../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
 import { boundSubagentLabel } from '../../native-chat/agent-session-journal/item-lifecycle/journal-subagent-item'
@@ -22,9 +31,13 @@ type KnownSubagent = {
   /** ACP names no run, and the host keys a run's saved reply by its handle, so each started run gets its own. */
   run?: string
   replyDigest?: string
+  /** Each call's last published input, so an update that says nothing new is not published again. */
+  calls?: BoundedMap<string, string>
   /** Preserve the first terminal state; only completed runs can publish replies. */
   ended?: NativeChatSubagentState
 }
+
+type SubagentCall = { call: string; toolName: string; input: string | undefined }
 
 const OUTCOMES: Record<
   Exclude<NativeChatSubagentState, 'working' | 'idle'>,
@@ -46,6 +59,17 @@ export class AcpSubagents {
   private readonly known = new Map<string, KnownSubagent>()
   private readonly pending: AgentChildWorkEvidence[] = []
   private openCount = 0
+  /** Calls that arrived before their subagent's start. */
+  private readonly earlyCalls = new BoundedMap<string, SubagentCall>({ maxEntries: 128 })
+
+  acknowledgeStop(id: string): void {
+    const subagent = this.known.get(id)
+    if (subagent && subagent.ended === undefined) {
+      subagent.ended = 'stopped'
+      subagent.calls = undefined
+      this.openCount -= 1
+    }
+  }
 
   /** Include settled subagents so they cannot be reclassified as background tasks. */
   has(id: string): boolean {
@@ -73,11 +97,48 @@ export class AcpSubagents {
   dispose(): void {
     this.known.clear()
     this.pending.length = 0
+    this.earlyCalls.clear()
     this.openCount = 0
   }
 
   drainEvidence(): AgentChildWorkEvidence[] {
     return this.pending.splice(0)
+  }
+
+  /** The tool a running subagent called last: what every agent list shows it doing. */
+  toolCalled(id: string, call: string, tool: { name: string; input: unknown }, at: number): void {
+    if (!tool.name) {
+      return
+    }
+    // Some agents name a tool by its kind, which has no input keys of its own.
+    const preview =
+      deriveToolInputPreview(tool.name, tool.input) ?? deriveFallbackToolInputPreview(tool.input)
+    const input = normalizeChildWorkText(preview, AGENT_STATUS_TOOL_INPUT_MAX_LENGTH)
+    this.recordCall(id, { call, toolName: tool.name, input }, at)
+  }
+
+  private recordCall(id: string, said: SubagentCall, at: number): void {
+    const subagent = this.known.get(id)
+    if (!subagent) {
+      this.earlyCalls.set(id, said)
+      return
+    }
+    if (subagent.ended !== undefined) {
+      return
+    }
+    const { call, toolName, input } = said
+    subagent.calls ??= new BoundedMap({ maxEntries: 128 })
+    const published = subagent.calls.get(call)
+    if (published !== undefined && (input === undefined || input === published)) {
+      return
+    }
+    subagent.calls.set(call, input ?? '')
+    this.pending.push({
+      type: 'operation',
+      observedAt: at,
+      childId: subagentHandle(id).id,
+      operation: { toolName, ...(input ? { input } : {}), basis: 'open', observedAt: at }
+    })
   }
 
   reconcile(
@@ -119,14 +180,23 @@ export class AcpSubagents {
         subagent.run = `acp-child-run:${randomUUID()}`
         subagent.ended = undefined
         subagent.replyDigest = undefined
+        subagent.calls = undefined
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {
         this.pending.push(subagentEvidence(update, subagent.run, at))
       }
+      const early = this.earlyCalls.get(update.id)
+      if (early) {
+        this.earlyCalls.delete(update.id)
+        if (!ending) {
+          this.recordCall(update.id, early, at)
+        }
+      }
       if (ending && subagent.ended === undefined) {
         subagent.ended = update.state
+        subagent.calls = undefined
         this.openCount -= 1
       }
       if (update.result && subagent.ended === 'completed') {

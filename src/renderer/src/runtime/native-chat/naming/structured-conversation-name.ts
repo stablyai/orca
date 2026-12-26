@@ -1,7 +1,8 @@
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   useAppStateViewActive,
-  useAppViewExternalStore,
-  useAppStateValue
+  useAppViewExternalStore
 } from '@/store/retained-views/app-state-view'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -29,26 +30,11 @@ import {
   readNativeChatComposerDraft,
   setNativeChatComposerTargetSelection,
   subscribeToNativeChatComposerDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-store'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-export { resolvePreWorkChatTabPresentation }
-
-const noSubscription = (): (() => void) => () => {}
-
-/**
- * The owning host's saved name for one native chat, read from that host's status feed. Its naming
- * snapshot carries every saved chat's name, so the name outlives tabs and Vault results; null while
- * unnamed, unpublished, or from a host that predates the field.
- */
-export function useStructuredConversationName(
-  executionHostId: string | null | undefined,
-  sessionId: string | null | undefined
-): string | null {
-  return useStructuredChatNaming(executionHostId, sessionId).name
-}
-
-export type StructuredChatNaming = Readonly<{
+type StructuredChatNaming = Readonly<{
   /** The shown name: an older fork's appended " fork" is dropped, as its mark replaces it. */
   name: string | null
   /** The chat this one was forked from; null when it is not a fork or its host predates the mark. */
@@ -63,6 +49,13 @@ export function useStructuredChatNaming(
   executionHostId: string | null | undefined,
   sessionId: string | null | undefined
 ): StructuredChatNaming {
+  return useStructuredChatNameRecord(executionHostId, sessionId).chatNaming
+}
+
+function useStructuredChatNameRecord(
+  executionHostId: string | null | undefined,
+  sessionId: string | null | undefined
+) {
   const note = useStructuredSessionSummaryField(executionHostId, sessionId, (summary) => summary)
   const sourceId = structuredChatNameReadsSource(note ?? undefined)
   const sourceSavedName = useStructuredSessionSummaryField(
@@ -70,7 +63,7 @@ export function useStructuredChatNaming(
     sourceId,
     (_summary, feed) => (note ? (structuredChatForkSourceSavedName(feed, note) ?? null) : null)
   )
-  return useMemo(() => {
+  const chatNaming = useMemo(() => {
     // Unchecked wire data from a paired host: drop a name no record store would hold.
     const shown = note ? agentSessionShownName(note, sourceSavedName ?? undefined) : null
     return {
@@ -79,25 +72,20 @@ export function useStructuredChatNaming(
       userNamed: note?.conversationNameSource === 'user'
     }
   }, [note, sourceSavedName])
+  return { chatNaming, note }
 }
 
 const NAMING_ERROR_MESSAGE_LIMIT = 1024
 
-/** Why the owning host could not name this chat, while it still applies; null otherwise. */
-export function useStructuredConversationNamingError(
-  executionHostId: string | null | undefined,
-  sessionId: string | null | undefined
-): AgentSessionNamingError | null {
-  return useStructuredSessionSummaryField(executionHostId, sessionId, (summary) => {
-    const error = summary?.namingError
-    // Unchecked wire data: keep the published object itself so the snapshot stays stable.
-    return typeof error?.message === 'string' &&
-      error.message.length > 0 &&
-      error.message.length <= NAMING_ERROR_MESSAGE_LIMIT &&
-      typeof error.failedAt === 'number'
-      ? error
-      : null
-  })
+function namingError(summary: AgentSessionConversationName | null): AgentSessionNamingError | null {
+  const error = summary?.namingError
+  // Unchecked wire data: keep the published object itself so the snapshot stays stable.
+  return typeof error?.message === 'string' &&
+    error.message.length > 0 &&
+    error.message.length <= NAMING_ERROR_MESSAGE_LIMIT &&
+    typeof error.failedAt === 'number'
+    ? error
+    : null
 }
 
 function useStructuredSessionSummaryField<T>(
@@ -117,7 +105,7 @@ function useStructuredSessionSummaryField<T>(
   useEffect(() => (viewActive ? watched?.activate() : undefined), [viewActive, watched])
   const subscribe = useCallback(
     (listener: () => void) =>
-      watched && sessionId ? watched.subscribeSession(sessionId, listener) : noSubscription(),
+      watched && sessionId ? watched.subscribeSession(sessionId, listener) : subscribeToNothing(),
     [watched, sessionId]
   )
   return useAppViewExternalStore(
@@ -130,36 +118,25 @@ function useStructuredSessionSummaryField<T>(
   )
 }
 
-/** The saved name for the chat an open tab shows, from the host recorded on that tab. */
-export function useStructuredChatTabConversationName(
-  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
-): string | null {
-  return useStructuredChatTabNaming(tab).name
+/** A null owner means the strip already checked. Only undefined leaves an unstamped tab to resolve its own workspace. */
+export function useChatTabOwner(
+  tab: Pick<Tab, 'worktreeId' | 'executionHostId'> | undefined,
+  legacyOwner?: string | null
+) {
+  return useAppStoreFieldsWhen(
+    tab !== undefined && tab.executionHostId == null && legacyOwner === undefined,
+    workspaceOwnerKeys,
+    (state) => (tab ? structuredAgentSessionOwnerForTab(state, tab) : null),
+    tab?.executionHostId ?? legacyOwner ?? null
+  )
 }
 
 /** The open tab's shown name and fork mark, from the host recorded on that tab. */
 export function useStructuredChatTabNaming(
   tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
 ): StructuredChatNaming {
-  const owner = useAppStateValue((state) =>
-    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
-  )
+  const owner = useChatTabOwner(tab)
   return useStructuredChatNaming(owner, tab?.entityId)
-}
-
-/** The tab's chat, its owning host and its naming failure, for the tab's hover card. */
-export function useStructuredChatTabNamingFailure(
-  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
-): StructuredChatTabNamingFailure | null {
-  const owner = useAppStateValue((state) =>
-    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
-  )
-  const error = useStructuredConversationNamingError(owner, tab?.entityId)
-  const sessionId = tab?.entityId
-  return useMemo(
-    () => (error && sessionId ? { sessionId, executionHostId: owner, error } : null),
-    [error, owner, sessionId]
-  )
 }
 
 export type StructuredChatTabNamingFailure = {
@@ -170,11 +147,9 @@ export type StructuredChatTabNamingFailure = {
 
 /** Next-turn agent staged on a pre-work empty chat tab (`summary.status === null`), or null. */
 export function useStructuredChatTabPreWorkStagedAgent(
-  tab: Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId'> | undefined
+  tab: { entityId: string; executionHostId: string | null } | undefined
 ): string | null {
-  const owner = useAppStateValue((state) =>
-    tab ? structuredAgentSessionOwnerForTab(state, tab) : null
-  )
+  const owner = tab?.executionHostId ?? null
   const sessionId = tab?.entityId
   const viewActive = useAppStateViewActive()
   const feed = useMemo(() => {
@@ -185,7 +160,7 @@ export function useStructuredChatTabPreWorkStagedAgent(
   useEffect(() => (viewActive ? watched?.activate() : undefined), [viewActive, watched])
   const subscribeFeed = useCallback(
     (listener: () => void) =>
-      watched && sessionId ? watched.subscribeSession(sessionId, listener) : noSubscription(),
+      watched && sessionId ? watched.subscribeSession(sessionId, listener) : subscribeToNothing(),
     [watched, sessionId]
   )
   const hostState = useAppViewExternalStore(
@@ -207,7 +182,7 @@ export function useStructuredChatTabPreWorkStagedAgent(
     (listener: () => void) =>
       scopeKey && hostState !== null
         ? subscribeToNativeChatComposerDraft(scopeKey, listener)
-        : noSubscription(),
+        : subscribeToNothing(),
     [scopeKey, hostState]
   )
   const draftSelection = useAppViewExternalStore(
@@ -278,27 +253,39 @@ export function useStructuredChatTabPreWorkStagedAgent(
   return hostState || effectiveDraft || null
 }
 
-/** Reactive pre-work icon agent and default label for an agent-session tab row. */
-export function useStructuredChatTabPreWorkPresentation(
+/** Read one owner and one naming record for the label, hover card and staged agent. */
+export function useStructuredChatTabPresentation(
   tab:
     | Pick<Tab, 'entityId' | 'worktreeId' | 'executionHostId' | 'agentSessionAgent' | 'customLabel'>
     | undefined,
   liveAgent: string | undefined,
   tabLabel: string,
-  conversationName: string | null,
-  userNamed: boolean,
-  isBotChat: boolean
-): { agent: string | undefined; label: string } | null {
-  const preWorkStagedAgent = useStructuredChatTabPreWorkStagedAgent(isBotChat ? undefined : tab)
-  return tab
+  isBotChat: boolean,
+  homeTitle: string | undefined,
+  legacyOwner?: string | null
+) {
+  const owner = useChatTabOwner(tab, legacyOwner)
+  const sessionId = tab?.entityId
+  const { chatNaming, note } = useStructuredChatNameRecord(owner, sessionId)
+  const error = namingError(note)
+  const namingFailure = useMemo(
+    () => (error && sessionId ? { sessionId, executionHostId: owner, error } : null),
+    [error, owner, sessionId]
+  )
+  const conversationName = homeTitle ?? chatNaming.name
+  const preWorkStagedAgent = useStructuredChatTabPreWorkStagedAgent(
+    isBotChat || !tab ? undefined : { entityId: tab.entityId, executionHostId: owner }
+  )
+  const preWork = tab
     ? resolvePreWorkChatTabPresentation({
         baseAgent: liveAgent ?? tab.agentSessionAgent,
         preWorkStagedAgent,
         tabLabel,
         conversationName,
         customLabel: tab.customLabel,
-        userNamed,
+        userNamed: chatNaming.userNamed,
         isBotChat
       })
     : null
+  return { chatNaming, conversationName, namingFailure, preWork }
 }

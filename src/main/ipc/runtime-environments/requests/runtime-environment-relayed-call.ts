@@ -53,8 +53,7 @@ export function callRelayedRuntimeEnvironment(
     })
   }
   // A poll or a preflight read never wakes the host. A call tagged wake (a person's) does; an
-  // untagged one wakes only a host not listed idle, and is passive while the machine lists it
-  // idle. A caller's own background tag wins over its wake.
+  // untagged one wakes only a host its machine listed as not idle, and is passive before that. A caller's own background tag wins over its wake.
   const background =
     options?.background === true ||
     options?.preparation?.background === true ||
@@ -72,6 +71,7 @@ export function callRelayedRuntimeEnvironment(
     expectedEnvironmentRuntimeId: options?.expectedEnvironmentRuntimeId,
     ...(background ? { background: true } : {}),
     ...(wake ? { wake: true } : {}),
+    ...(!background && options?.personAsked ? { personAsked: true } : {}),
     ...(envelope?.orchestrationRequestId
       ? { orchestrationRequestId: envelope.orchestrationRequestId }
       : {}),

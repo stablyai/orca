@@ -22,12 +22,14 @@ import { useNativeChatVideoPlayer } from './use-native-chat-video-player'
  *  rules that keep each note on its own frame. Inert while `active` is false (an image). */
 export function useNativeChatVideoNotes({
   active,
+  tabPlayer,
   src,
   editor,
   place,
   showPanel
 }: {
   active: boolean
+  tabPlayer?: HTMLMediaElement
   src: string | null
   editor: NativeChatNotesEditor
   /** Starts a note on `mark` at `time` (the viewer's own placing). */
@@ -47,7 +49,7 @@ export function useNativeChatVideoNotes({
     showPanel()
     requestAnimationFrame(() => document.getElementById(NATIVE_CHAT_NOTES_ERROR_ID)?.focus())
   }
-  const player = useNativeChatVideoPlayer(active ? src : null, editor.editing?.time)
+  const player = useNativeChatVideoPlayer(active ? src : null, editor.editing?.time, tabPlayer)
   const layerRef = useRef<HTMLDivElement | null>(null)
   const { notes, pending, historyTimes } = editor
   // The frames notes are on, a note still being written and notes Undo or Redo can bring back
@@ -61,7 +63,12 @@ export function useNativeChatVideoNotes({
     ],
     [historyTimes, notes, pending]
   )
-  const frames = useNativeChatVideoFrames({ video: player.videoRef, layer: layerRef, keepTimes })
+  const frames = useNativeChatVideoFrames({
+    video: player.videoRef,
+    layer: layerRef,
+    keepTimes,
+    timeOnly: Boolean(tabPlayer)
+  })
   // Said only once a capture takes long enough to notice: a quick one would just flicker the line.
   const capturingSlow = useNativeChatDelayedFlag(
     frames.capturing,
@@ -160,7 +167,7 @@ export function useNativeChatVideoNotes({
             // Play and seek are refused meanwhile: this line says why, once it takes long enough.
             adding: addingSlow,
             moved,
-            size: player.size,
+            size: tabPlayer ? null : player.size,
             shownScale,
             devicePixelRatio: window.devicePixelRatio
           })

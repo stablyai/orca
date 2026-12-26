@@ -20,7 +20,7 @@ import type {
   KeybindingOverrides
 } from '../../../../../shared/keybindings/types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { NewTabAgentMenuModel } from './new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 export function useAgentMenuShortcutLabels(
   model: NewTabAgentMenuModel | undefined

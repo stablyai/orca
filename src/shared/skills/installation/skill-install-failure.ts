@@ -15,8 +15,6 @@ export const SkillInstallFailureCategorySchema = lazyZodSchema(() =>
   ])
 )
 
-export type SkillInstallFailureCategory = z.infer<typeof SkillInstallFailureCategorySchema>
-
 export const SkillInstallFailureSchema = lazyZodSchema(() =>
   z
     .object({

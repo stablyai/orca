@@ -120,7 +120,8 @@ export function consumeHangDetectionMarker(markerPath: string): StoredHangMarker
 }
 
 export type HangMarkerWriter = {
-  write: (marker: StoredHangMarker) => void
+  /** `transition` marks a new fact, tried at once even in backoff; repeats of known state wait. */
+  write: (marker: StoredHangMarker, options?: { transition?: boolean }) => void
   /** Resolves once all currently queued async writes finish (whether they succeed or fail). */
   settled: () => Promise<void>
   /** Retries writing the latest state when a prior async write failed and no write is active. */
@@ -168,8 +169,11 @@ export function createHangMarkerWriter(
   // Non-zero when the latest async write failed, so retries back off and shutdown still flushes.
   let failedAttempts = 0
   let nextRetryAt = 0
+  // Survives later repeats that replace `latest`, since those carry the transition too.
+  let transitionQueued = false
   const idleWaiters: (() => void)[] = []
-  const isBackedOff = (): boolean => failedAttempts > 0 && Date.now() < nextRetryAt
+  const isBackedOff = (): boolean =>
+    !transitionQueued && failedAttempts > 0 && Date.now() < nextRetryAt
   const run = (): void => {
     const marker = latest
     if (!marker || isBackedOff()) {
@@ -179,6 +183,11 @@ export function createHangMarkerWriter(
       return
     }
     latest = null
+    if (transitionQueued) {
+      transitionQueued = false
+      // Its own retries start from the shortest delay, not one earned by older failures.
+      failedAttempts = 0
+    }
     writing = true
     const attemptStartedAt = Date.now()
     void writeHangDetectionMarkerAsync(markerPath, marker, renameFile)
@@ -200,8 +209,9 @@ export function createHangMarkerWriter(
       })
   }
   return {
-    write: (marker) => {
+    write: (marker, options) => {
       latest = marker
+      transitionQueued ||= options?.transition === true
       if (!writing && !isBackedOff()) {
         run()
       }
@@ -225,6 +235,7 @@ export function createHangMarkerWriter(
       }
       // A separate file: an already-submitted async rename can land after this and must not undo it.
       latest = null
+      transitionQueued = false
       try {
         writeSync(finalHangMarkerPath(markerPath), marker)
       } catch {
@@ -254,7 +265,7 @@ export function createHangObservationStore(
   let existingUnavailable = initial === undefined
   const writer = markerPath ? createHangMarkerWriter(markerPath, writeSync, renameFile) : null
   // Neither the read nor the queued async write throws, so a failure cannot stop the observer.
-  const save = (activeId: string | null): boolean => {
+  const save = (activeId: string | null, transition: boolean): boolean => {
     const existing = existingUnavailable && markerPath ? readAvailable(markerPath) : null
     if (!writer || existing === undefined) {
       return false
@@ -264,7 +275,7 @@ export function createHangObservationStore(
       observations = mergeHangObservations(stored, observations, activeId)
       existingUnavailable = false
     }
-    writer.write(observations)
+    writer.write(observations, { transition })
     return true
   }
   const find = (id: string): HangObservation | undefined =>
@@ -274,7 +285,7 @@ export function createHangObservationStore(
     findLast: (predicate) => observations.observations.findLast(predicate),
     add: (record, live, activeId) => {
       observations = retainHangObservation(observations, record, { reserve: live })
-      return save(activeId)
+      return save(activeId, true)
     },
     update: (id, change, activeId) => {
       const record = find(id)
@@ -282,7 +293,9 @@ export function createHangObservationStore(
         return false
       }
       observations = retainHangObservation(observations, { ...record, ...change })
-      return save(activeId)
+      // Tick stamps recur on every check, so only they wait out a failing disk's backoff.
+      const transition = Object.keys(change).some((key) => key !== 'watchdogTickAt')
+      return save(activeId, transition)
     },
     waitSettled: (timeoutMs) => waitForHangMarkerSettled(writer, timeoutMs),
     retryIfUnsettled: () => {

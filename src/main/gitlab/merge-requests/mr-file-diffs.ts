@@ -1,10 +1,14 @@
 import type { GitLabMRFile } from '../../../shared/gitlab/gitlab-types'
 import { encodedProject } from '../projects/project-path-encoding'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
-import { classifyGlabError, isRejectedPerPage } from '../requests/glab-error-classification'
+import {
+  classifyGlabError,
+  isGlabInternalServerError,
+  isRejectedPerPage
+} from '../requests/glab-error-classification'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 
 /** Count unified hunks only; header-less agent diffs need the separate shared/native-chat-diff parser. */
@@ -90,7 +94,7 @@ export async function fetchMRFiles(
         ...glabHostnameArgs(projectRef, connectionId),
         `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}/${endpoint}`
       ],
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     return JSON.parse(stdout)
   }
@@ -130,6 +134,9 @@ export async function fetchMRFiles(
       } else if (isRejectedPerPage(detail.stderr, detail.stdout)) {
         files = await readCappedDiffs()
         cappedPerPageHosts.add(projectRef.host)
+      } else if (isGlabInternalServerError(detail.stderr)) {
+        // A 500 can be one heavy MR rather than the host's page limit, so it never caps the host.
+        files = await readCappedDiffs()
       } else {
         throw error
       }

@@ -6,17 +6,17 @@ import { ArrowUpRight } from 'lucide-react-native'
 import { botLinearWorkspaces, type BotLinearLink } from '../../../../src/shared/bot-types'
 import type { ConnectorLinearWorkspace } from '../../../../src/shared/connector-bot-linear-contract'
 import { BOT_LINEAR_OFF } from '../../../../src/shared/connector-bot-linear-contract'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { useClipboardWriter } from '../../platform/clipboard/clipboard'
+import { useMobileCopyFeedback } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ConnectorHandoff, useFollowHost } from './MobileConnectorAccountParts'
 import { connectorAccountErrorMessage, linearWorkspaceLabel } from './mobile-connector-account-copy'
 import { MobileConnectorTryIt } from './MobileConnectorTryIt'
@@ -75,7 +75,7 @@ export function MobileBotLinearSetup(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, linear, hostName } = props
-  const clipboard = useClipboardWriter()
+  const { copyText, copiedText, copiedLabel, copyAnnouncement } = useMobileCopyFeedback()
   const [picked, setPicked] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   /** The workspace it turned on in: Try it shows. */
@@ -316,13 +316,17 @@ export function MobileBotLinearSetup(props: {
           >
             {workspaceRow(step.workspace)}
             <ListRow
-              title={t('bots.linear.setup.copyForAdmin', 'Copy admin link')}
+              title={
+                copiedText === step.installUrl
+                  ? copiedLabel
+                  : t('bots.linear.setup.copyForAdmin', 'Copy admin link')
+              }
               accent
               value={t('bots.linear.setup.installing', 'Waiting for the install…')}
               onPress={() =>
-                void clipboard
-                  .writeText(step.installUrl)
-                  .then(() => props.showToast(t('bots.linear.setup.copied', 'Link copied.')))
+                void copyText(step.installUrl, () =>
+                  props.showToast(t('bots.share.copyFailed', 'Couldn’t copy the link'))
+                )
               }
             />
             {another}
@@ -339,6 +343,7 @@ export function MobileBotLinearSetup(props: {
   })()
   return (
     <>
+      {copyAnnouncement}
       <SheetHeader
         title={t('bots.linear.setup.connectTitle', 'Connect Linear')}
         subtitle={t('bots.setup.for', 'for {{name}}', { name: bot.name })}

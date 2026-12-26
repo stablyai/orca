@@ -12,11 +12,12 @@ import {
   BotItemCommentMayHaveArrived,
   botItemPendingCommentText,
   createBotItemPendingCommentsHook
-} from '../../../../src/shared/bots/bot-item-pending-comments'
+} from '../../../../src/shared/bots/items/bot-item-pending-comments'
 import type { Bot } from '../../../../src/shared/bot-types'
-import { botSharePersonName } from '../../../../src/shared/bots/bot-home-of'
-import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
-import { rereadBotItemViews } from '../../../../src/shared/bots/bot-item-view-rereads'
+import { botSharePersonName } from '../../../../src/shared/bots/chats/bot-home-of'
+import type { BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
+import { rereadBotItemViews } from '../../../../src/shared/bots/items/bot-item-view-rereads'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -87,9 +88,7 @@ export function usePhoneBotItemPendingComments({
       showToast(
         replaced
           ? t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
-          : error instanceof Error
-            ? error.message
-            : String(error)
+          : errorMessage(error)
       ),
     returnText: phoneBotItemReturnText(key, draftKey),
     // The host has a question the page hasn't read: the page open now (maybe not the one this was

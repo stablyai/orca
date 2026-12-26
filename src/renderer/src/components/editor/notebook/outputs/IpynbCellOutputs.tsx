@@ -1,5 +1,4 @@
 import { cn } from '@/lib/class-names'
-import '@/lib/terminal/appearance/terminal-theme'
 import { getTheme } from '@/lib/terminal/appearance/terminal-themes-data'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -17,7 +16,7 @@ import { parseAnsiSegments } from './ipynb-ansi'
 import type { AnsiColor } from './ipynb-ansi'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import type { ITheme } from '@xterm/xterm'
-import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
+import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '@/lib/editor/notebook/ipynb-parse'
 
 const ANSI_PALETTE_KEYS = [
   'black',

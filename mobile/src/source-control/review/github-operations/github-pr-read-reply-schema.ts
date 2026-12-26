@@ -237,7 +237,9 @@ export const githubWorkItemDetailsSchema = z
   .looseObject({
     item: workItemSchema,
     body: prText('body'),
+    bodyUnavailable: prFlag('bodyUnavailable'),
     comments: prCommentList('comments'),
+    commentsLoaded: prFlag('commentsLoaded'),
     headSha: prText('headSha'),
     baseSha: prText('baseSha'),
     pullRequestId: prText('pullRequestId'),
@@ -255,7 +257,9 @@ export const githubWorkItemDetailsSchema = z
       : {
           item: details.item,
           body: details.body ?? '',
+          ...(details.bodyUnavailable === true ? { bodyUnavailable: true } : {}),
           comments: details.comments ?? [],
+          ...(details.commentsLoaded === false ? { commentsLoaded: false } : {}),
           headSha: details.headSha,
           baseSha: details.baseSha,
           pullRequestId: details.pullRequestId,

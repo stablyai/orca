@@ -15,6 +15,7 @@ import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
+import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {
   normalizeVisibleExecutionHostIds,
@@ -59,7 +60,10 @@ export function getPersistedUI(
     workspaceBoardOpacity: clampWorkspaceBoardOpacity(state.ui?.workspaceBoardOpacity),
     workspaceBoardColumnWidth: clampWorkspaceBoardColumnWidth(state.ui?.workspaceBoardColumnWidth),
     sidebarBotsHeight: normalizeSidebarBotsHeight(state.ui?.sidebarBotsHeight) ?? undefined,
+    sidebarThreadsHeight: normalizeSidebarBotsHeight(state.ui?.sidebarThreadsHeight) ?? undefined,
+    sidebarThreadsSizedWithoutProjects: state.ui?.sidebarThreadsSizedWithoutProjects === true,
     sidebarProjectsFirst: state.ui?.sidebarProjectsFirst === true,
+    sidebarThreadsPosition: normalizeSidebarThreadsPosition(state.ui?.sidebarThreadsPosition),
     syncTaskStatusFromWorkspaceBoard: state.ui?.syncTaskStatusFromWorkspaceBoard === true,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(state.ui?.usagePercentageDisplay),
     statusBarUsageMode: normalizeStatusBarUsageMode(state.ui?.statusBarUsageMode),
@@ -88,6 +92,6 @@ export function getPersistedUI(
     featureTipsSeenIds: normalizeFeatureTipIds(state.ui?.featureTipsSeenIds),
     contextualToursSeenIds: normalizeContextualTourIds(state.ui?.contextualToursSeenIds),
     featureInteractions: normalizeFeatureInteractions(state.ui?.featureInteractions),
-    activeView: activeView
+    activeView
   }
 }

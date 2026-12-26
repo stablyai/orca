@@ -1,3 +1,10 @@
+import {
+  hashParkedOpenCodeGoApiKey,
+  migrateLegacyOpenCodeGoApiKey,
+  type OpenCodeGoApiKeyTarget
+} from '../profile-loading/legacy-opencode-go-api-key-migration'
+import type { SettingsAppliedListener, SettingsChangedListener } from './settings-listeners'
+import { SettingsFlush, type SettingsFlushOptions } from './settings-flush'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
@@ -21,204 +28,156 @@ import {
 } from '../../applying-settings/feature-interaction-recording'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
-import { persistGithubCache } from '../github-cache/github-cache-persistence'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
-import { scheduleSave } from '../profile-writing/write-scheduling'
-import {
-  recordSwitchWrites,
-  createSettingsFlushRollback,
-  type SwitchWrites
-} from './settings-flush-rollback'
+import type { PrimaryStateWriteOperations } from '../profile-writing/primary-state-writes'
+import { observe } from '../profile-writing/profile-write-listeners'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
 type ProfilePreferencesRuntime = Pick<
   StoreRuntimeState,
-  | 'activeViewPreference'
-  | 'dataFile'
-  | 'githubCacheDirty'
-  | 'githubCachePersistedAt'
-  | 'githubCacheLegacyFileHash'
-  | 'githubCachePersistenceDisabled'
-  | 'githubCachePersistTimer'
-  | 'githubCacheRetryDelayMs'
-  | 'githubCacheWriteListeners'
-  | 'profileMaintenancePending'
-  | 'quitFlushStarted'
-  | 'writesFrozen'
-  | 'protectedSecrets'
-  | 'runDurableMutation'
-  | 'settingsChangeListeners'
-  | 'state'
-  | 'uiChangeListeners'
+  'activeViewPreference' | 'githubCache' | 'protectedSecrets' | 'settingsListeners' | 'state'
 >
 
-const profilePreferencesContext = Symbol('ProfilePreferences')
-type ProfilePreferencesContext = {
-  runtime: ProfilePreferencesRuntime
-  scheduling: WriteSchedulingOperations
-  switchWrites: SwitchWrites
-}
-
 export class ProfilePreferences {
-  readonly [profilePreferencesContext]: ProfilePreferencesContext
+  private readonly uiListeners = new Set<(ui: PersistedState['ui']) => void>()
+  private readonly settingsFlush: SettingsFlush
 
-  constructor(runtime: ProfilePreferencesRuntime, scheduling: WriteSchedulingOperations) {
-    this[profilePreferencesContext] = {
-      runtime,
-      scheduling,
-      switchWrites: {}
-    }
+  constructor(
+    private readonly runtime: ProfilePreferencesRuntime,
+    private readonly scheduling: WriteSchedulingOperations,
+    writes: PrimaryStateWriteOperations
+  ) {
+    this.settingsFlush = new SettingsFlush(runtime, writes)
   }
 
   getSettings(): GlobalSettings {
-    return this[profilePreferencesContext].runtime.state.settings
+    return this.settingsFlush.confirmedSettings()
   }
 
-  onSettingsChanged(
-    listener: (
-      updates: Partial<GlobalSettings>,
-      settings: GlobalSettings,
-      originWebContentsId?: number
-    ) => void
-  ): () => void {
-    const listeners = this[profilePreferencesContext].runtime.settingsChangeListeners
-    listeners.add(listener)
-    return () => listeners.delete(listener)
+  onSettingsChanged(listener: SettingsChangedListener): () => void {
+    return this.runtime.settingsListeners.onChanged(listener)
+  }
+
+  /** Retain the legacy settings key until migration to the main-owned store succeeds. */
+  async migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): Promise<void> {
+    const { runtime, scheduling } = this
+    const parkedHash = hashParkedOpenCodeGoApiKey(runtime.protectedSecrets)
+    if (!parkedHash || runtime.state.settings.legacyOpencodeGoApiKeySupersededHash === parkedHash) {
+      return
+    }
+    const outcome = await migrateLegacyOpenCodeGoApiKey(runtime.protectedSecrets, target)
+    if (outcome === 'superseded') {
+      runtime.state.settings = {
+        ...runtime.state.settings,
+        legacyOpencodeGoApiKeySupersededHash: parkedHash
+      }
+    }
+    if (outcome !== 'retained') {
+      scheduling.scheduleSave(['settings'])
+    }
+  }
+
+  /** Runs inside every settings write, including those that notify nobody, before its save, and
+   *  again when a failed save takes the change back. */
+  onSettingsApplied(listener: SettingsAppliedListener): () => void {
+    return this.runtime.settingsListeners.onApplied(listener)
   }
 
   onUIChanged(listener: (ui: PersistedState['ui']) => void): () => void {
-    const listeners = this[profilePreferencesContext].runtime.uiChangeListeners
-    listeners.add(listener)
-    return () => listeners.delete(listener)
+    return observe(this.uiListeners, listener)
   }
 
   updateSettings(
     updates: Partial<GlobalSettings>,
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
-    const { runtime, scheduling, switchWrites } = this[profilePreferencesContext]
+    const { runtime, scheduling } = this
     const ui = runtime.state.ui
-    return updateSettingsOperation(
+    const previous = runtime.state.settings
+    updateSettingsOperation(
       {
         state: runtime.state,
         bumpLocalWorktreeScanGeneration,
         removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
         scheduleSave: () => {
-          recordSwitchWrites(switchWrites, updates)
-          scheduleSave(scheduling, ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
+          this.settingsFlush.recordWrite(updates)
+          scheduling.scheduleSave(ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
         notifySettingsChanged: (changed, originWebContentsId) =>
-          notifySettingsChanged(this, changed, originWebContentsId)
+          this.notifySettingsChanged(changed, originWebContentsId)
       },
       updates,
       options
     )
+    runtime.settingsListeners.settingsApplied(previous, runtime.state.settings)
+    return runtime.state.settings
   }
 
-  async updateSettingsAndFlush(
+  updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
-    options: {
-      notifyListeners?: boolean
-      originWebContentsId?: number
-      shouldUpdate?: (current: GlobalSettings) => boolean
-    } = {}
+    options: SettingsFlushOptions = {}
   ): Promise<GlobalSettings> {
-    const { runtime, switchWrites } = this[profilePreferencesContext]
-    let changed: [string, unknown][] = []
-    const enablingRail =
-      updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
-    const publishLiveChanges = (originWebContentsId?: number): void => {
-      if (options.notifyListeners && changed.length) {
-        const live = new Map(Object.entries(runtime.state.settings))
-        const matches = changed.filter(([key, value]) => Object.is(live.get(key), value))
-        if (matches.length) {
-          notifySettingsChanged(this, Object.fromEntries(matches), originWebContentsId)
-        }
-      }
-    }
-    await runtime.runDurableMutation(() => {
-      const previous = runtime.state.settings
-      if (options.shouldUpdate && !options.shouldUpdate(previous)) {
-        return { value: undefined, persist: false }
-      }
-      const next = this.updateSettings(updates)
-      const previousEntries = new Map(Object.entries(previous))
-      const updateKeys = new Set(Object.keys(updates))
-      changed = Object.entries(next).filter(
-        ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-      )
-      const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
-      // Never let a later unrelated flush persist an unconfirmed choice.
-      return {
-        value: undefined,
-        writtenHostIds: [],
-        rollback: () => {
-          rollback()
-          // A later matching edit looked unchanged against the tentative settings.
-          if (enablingRail) {
-            try {
-              publishLiveChanges()
-            } catch (error) {
-              console.error('[preferences] Settings rollback listener failed:', error)
-            }
-          }
-        },
-        rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
-      }
-    })
-    publishLiveChanges(options.originWebContentsId)
-    return this.getSettings()
-  }
-
-  getFeatureTipsSeenIds(): string[] {
-    return normalizeFeatureTipIds(
-      this[profilePreferencesContext].runtime.state.ui?.featureTipsSeenIds
+    return this.settingsFlush.flush(
+      updates,
+      options,
+      (changes) => this.updateSettings(changes),
+      (changed, origin) => this.notifySettingsChanged(changed, origin)
     )
   }
 
+  getFeatureTipsSeenIds(): string[] {
+    return normalizeFeatureTipIds(this.runtime.state.ui?.featureTipsSeenIds)
+  }
+
   isStatusBarItemEnabled(item: StatusBarItem): boolean {
-    const items = this[profilePreferencesContext].runtime.state.ui?.statusBarItems
+    const items = this.runtime.state.ui?.statusBarItems
     return (items ?? DEFAULT_STATUS_BAR_ITEMS).includes(item)
   }
 
+  getActivityBarPosition(): PersistedState['ui']['activityBarPosition'] {
+    return this.runtime.state.ui?.activityBarPosition
+  }
+
   getReleaseChannelOverride(): PersistedState['ui']['releaseChannelOverride'] {
-    return this[profilePreferencesContext].runtime.state.ui?.releaseChannelOverride
+    return this.runtime.state.ui?.releaseChannelOverride
   }
 
   getOnboardingProgress(): OnboardingProgress {
-    return this[profilePreferencesContext].runtime.state.ui ?? {}
+    return this.runtime.state.ui ?? {}
+  }
+
+  getActivityMarkRecords(): Partial<PersistedState['ui']> {
+    return this.runtime.state.ui ?? {}
   }
 
   saveStarNagCleanAgentRuns(runs: number): void {
     // Main-only accounting must not broadcast the whole UI snapshot to every window.
-    const { runtime, scheduling } = this[profilePreferencesContext]
+    const { runtime, scheduling } = this
     runtime.state.ui = { ...runtime.state.ui, starNagCleanAgentRuns: runs }
-    scheduleSave(scheduling, ['ui'])
+    scheduling.scheduleSave(['ui'])
   }
 
   getUI(): PersistedState['ui'] {
-    return getPersistedUI(
-      this[profilePreferencesContext].runtime.state,
-      this[profilePreferencesContext].runtime.activeViewPreference.get()
-    )
+    const { state, activeViewPreference } = this.runtime
+    return getPersistedUI(state, activeViewPreference.get())
   }
 
   updateUI(updates: Partial<PersistedState['ui']>): void {
-    updatePersistedUI(getUIUpdateOperations(this), updates)
+    updatePersistedUI(this.getUIUpdateOperations(), updates)
   }
 
   recordFeatureInteraction(id: FeatureInteractionId): PersistedState['ui'] {
-    return recordFeatureInteractionOperation(getFeatureInteractionOperations(this), id)
+    return recordFeatureInteractionOperation(this.getFeatureInteractionOperations(), id)
   }
 
   getOnboarding(): PersistedState['onboarding'] {
     const defaults = getDefaultOnboardingState()
     return {
       ...defaults,
-      ...this[profilePreferencesContext].runtime.state.onboarding,
+      ...this.runtime.state.onboarding,
       checklist: {
         ...defaults.checklist,
-        ...this[profilePreferencesContext].runtime.state.onboarding?.checklist
+        ...this.runtime.state.onboarding?.checklist
       }
     }
   }
@@ -229,7 +188,7 @@ export class ProfilePreferences {
     }
   ): PersistedState['onboarding'] {
     const current = this.getOnboarding()
-    const { runtime, scheduling } = this[profilePreferencesContext]
+    const { runtime, scheduling } = this
     runtime.state.onboarding = {
       ...current,
       ...updates,
@@ -246,87 +205,77 @@ export class ProfilePreferences {
       ui.launchesSinceOnboardingClosed
     ) {
       runtime.state.ui = { ...ui, launchesSinceOnboardingClosed: 0 }
-      scheduleSave(scheduling, ['onboarding', 'ui'])
+      scheduling.scheduleSave(['onboarding', 'ui'])
     } else {
-      scheduleSave(scheduling, ['onboarding'])
+      scheduling.scheduleSave(['onboarding'])
     }
     return this.getOnboarding()
   }
 
   getChatUiLaunchTipVariant(): ChatUiLaunchTipVariant {
-    return chatUiLaunchTipVariant(
-      parseChatUiLaunchTipAudience(
-        this[profilePreferencesContext].runtime.state.chatUiLaunchTipAudience
-      )
-    )
+    const { state } = this.runtime
+    return chatUiLaunchTipVariant(parseChatUiLaunchTipAudience(state.chatUiLaunchTipAudience))
   }
 
   getGitHubCache(): PersistedState['githubCache'] {
-    return this[profilePreferencesContext].runtime.state.githubCache
+    return this.runtime.state.githubCache
   }
 
   setGitHubCache(cache: PersistedState['githubCache']): void {
     // Cache polls write a sidecar at flush; scheduling a full profile save here amplifies every poll.
-    this[profilePreferencesContext].runtime.state.githubCache = cache
-    this[profilePreferencesContext].runtime.githubCacheDirty = true
-    persistGithubCache(this[profilePreferencesContext].runtime)
-    for (const listener of this[profilePreferencesContext].runtime.githubCacheWriteListeners) {
-      listener()
-    }
+    this.runtime.state.githubCache = cache
+    this.runtime.githubCache.recordWrite()
   }
 
   onGitHubCacheWritten(listener: () => void): () => void {
-    const listeners = this[profilePreferencesContext].runtime.githubCacheWriteListeners
-    listeners.add(listener)
-    return () => listeners.delete(listener)
+    return this.runtime.githubCache.onWritten(listener)
   }
-}
 
-export function notifySettingsChanged(
-  owner: ProfilePreferences,
-  updates: Partial<GlobalSettings>,
-  originWebContentsId?: number
-): void {
-  for (const listener of owner[profilePreferencesContext].runtime.settingsChangeListeners) {
-    listener(updates, owner[profilePreferencesContext].runtime.state.settings, originWebContentsId)
+  private notifySettingsChanged(
+    updates: Partial<GlobalSettings>,
+    originWebContentsId?: number
+  ): void {
+    this.runtime.settingsListeners.settingsChanged(
+      updates,
+      () => this.getSettings(),
+      originWebContentsId
+    )
   }
-}
 
-export function notifyUIChanged(owner: ProfilePreferences): void {
-  if (owner[profilePreferencesContext].runtime.uiChangeListeners.size === 0) {
-    return
-  }
-  const ui = owner.getUI()
-  for (const listener of owner[profilePreferencesContext].runtime.uiChangeListeners) {
-    // State is already applied; a broadcast failure must not fail the update (e.g. the shutdown checkpoint).
-    try {
-      listener(ui)
-    } catch (error) {
-      console.error('[preferences] UI change listener failed:', error)
+  private notifyUIChanged(): void {
+    if (this.uiListeners.size === 0) {
+      return
+    }
+    const ui = this.getUI()
+    for (const listener of this.uiListeners) {
+      // State is already applied; a broadcast failure must not fail the update (e.g. the shutdown checkpoint).
+      try {
+        listener(ui)
+      } catch (error) {
+        console.error('[preferences] UI change listener failed:', error)
+      }
     }
   }
-}
 
-export function getUIUpdateOperations(owner: ProfilePreferences): UIUpdateOperations {
-  const { runtime, scheduling } = owner[profilePreferencesContext]
-  return {
-    state: runtime.state,
-    removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
-    setActiveView: (activeView) => runtime.activeViewPreference.set(activeView),
-    getUI: () => owner.getUI(),
-    scheduleSave: () => scheduleSave(scheduling, ['ui']),
-    notifyUIChanged: () => notifyUIChanged(owner)
+  private getUIUpdateOperations(): UIUpdateOperations {
+    const { runtime, scheduling } = this
+    return {
+      state: runtime.state,
+      removeRetainedBlob: (slot) => runtime.protectedSecrets.removeRetainedBlob(slot),
+      setActiveView: (activeView) => runtime.activeViewPreference.set(activeView),
+      getUI: () => this.getUI(),
+      scheduleSave: () => scheduling.scheduleSave(['ui']),
+      notifyUIChanged: () => this.notifyUIChanged()
+    }
   }
-}
 
-export function getFeatureInteractionOperations(
-  owner: ProfilePreferences
-): FeatureInteractionOperations {
-  const { runtime, scheduling } = owner[profilePreferencesContext]
-  return {
-    state: runtime.state,
-    scheduleSave: (domains) => scheduleSave(scheduling, domains),
-    notifyUIChanged: () => notifyUIChanged(owner),
-    getUI: () => owner.getUI()
+  private getFeatureInteractionOperations(): FeatureInteractionOperations {
+    const { runtime, scheduling } = this
+    return {
+      state: runtime.state,
+      scheduleSave: (domains) => scheduling.scheduleSave(domains),
+      notifyUIChanged: () => this.notifyUIChanged(),
+      getUI: () => this.getUI()
+    }
   }
 }

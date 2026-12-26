@@ -68,7 +68,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   // Why: PATH detection describes this viewer, not the remote host whose bars are shown.
   const detectedAgentIds = remoteOwned ? null : localDetectedAgentIds
   const { ensureDetectedAgents, toggleStatusBarItem, refreshDetectedAgents } = appStoreActions
-  // Why: pet segment is driven purely by experimentalPet, not statusBarItems, to avoid double-toggling the surface (see design doc).
+  // Why: pet segment is driven purely by experimentalPet, not statusBarItems, to avoid double-toggling the surface.
   const petEnabled = useAppStoreKey('settings', (settings) => settings?.experimentalPet === true)
   const usageEmptyStateDismissed = useAppStoreKey('usageEmptyStateDismissed')
   const mountedRef = useRef(true)
@@ -122,13 +122,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     rateLimits.antigravity,
     usageSettings
   )
-  const visibleMiniMax = getVisibleUsageProvider('minimax', rateLimits.minimax, usageSettings)
   const visibleGrok = getVisibleUsageProvider('grok', rateLimits.grok, usageSettings)
-  const visibleCursor = getVisibleUsageProvider('cursor', rateLimits.cursor, usageSettings)
-  const visibleCopilot = getVisibleUsageProvider('copilot', rateLimits.copilot, usageSettings)
   const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
   const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
-  const visibleDeepSeek = getVisibleUsageProvider('deepseek', rateLimits.deepseek, usageSettings)
   const showCliProvider = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     visible: ProviderRateLimits | null
@@ -149,26 +145,18 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       rateLimits.antigravityTarget,
       usageSettings.antigravityConfigured
     )
-  // MiniMax supports cookie/API-key usage without an installed CLI.
-  const showMiniMax = visibleMiniMax !== null && statusBarItems.includes('minimax')
   const showGrok = showCliProvider('grok', visibleGrok)
-  // Cursor IDE sessions can supply usage without cursor-agent on PATH.
-  const showCursor = visibleCursor !== null && statusBarItems.includes('cursor')
-  const showCopilot = visibleCopilot !== null && statusBarItems.includes('copilot')
   const showZcode =
     visibleZcode !== null &&
     statusBarItems.includes('zcode') &&
     isZcodeStatusBarItemAvailable(detectedAgentIds, rateLimits.zcodePlanApiKeyConfigured)
   const showMuse = showCliProvider('muse', visibleMuse)
-  // DeepSeek balance uses an API key (saved or env) without requiring an installed CLI.
-  const showDeepSeek = visibleDeepSeek !== null && statusBarItems.includes('deepseek')
-  // OpenCode Go usage can use web credentials independently of CLI detection.
-  const visibleOpencodeGo = getVisibleUsageProvider(
-    'opencode-go',
-    rateLimits.opencodeGo,
-    usageSettings
-  )
-  const showOpencodeGo = visibleOpencodeGo !== null && statusBarItems.includes('opencode-go')
+  // These credentials establish usage even when the CLI is absent from PATH.
+  const credentialUsage = (
+    id: ProviderRateLimits['provider'],
+    limits: ProviderRateLimits | null
+  ): ProviderRateLimits | null =>
+    statusBarItems.includes(id) ? getVisibleUsageProvider(id, limits, usageSettings) : null
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
@@ -182,15 +170,16 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       showCodex ? visibleCodex : null,
       showGemini ? visibleGemini : null,
       showAntigravity ? visibleAntigravity : null,
-      showOpencodeGo ? visibleOpencodeGo : null,
+      credentialUsage('opencode-go', rateLimits.opencodeGo),
       showKimi ? visibleKimi : null,
-      showMiniMax ? visibleMiniMax : null,
+      credentialUsage('minimax', rateLimits.minimax),
       showGrok ? visibleGrok : null,
-      showCursor ? visibleCursor : null,
-      showCopilot ? visibleCopilot : null,
+      credentialUsage('cursor', rateLimits.cursor),
+      credentialUsage('copilot', rateLimits.copilot),
       showZcode ? visibleZcode : null,
       showMuse ? visibleMuse : null,
-      showDeepSeek ? visibleDeepSeek : null
+      credentialUsage('deepseek', rateLimits.deepseek),
+      credentialUsage('mistral-vibe', rateLimits.mistralVibe)
     ].filter((p): p is ProviderRateLimits => p !== null)
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0

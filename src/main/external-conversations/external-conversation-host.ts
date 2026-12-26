@@ -81,4 +81,6 @@ export type ExternalConversationSeamDeps = {
   /** A watch began, after its snapshot: turn ends held while none watched (the Slack mirror's
    *  among them) are told now. */
   watched?: () => void
+  /** A Slack chat's turn end finished settling. */
+  onTurnEndSettled?: (externalId: string) => void
 }

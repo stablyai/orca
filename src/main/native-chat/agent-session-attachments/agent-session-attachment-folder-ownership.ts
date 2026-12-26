@@ -58,3 +58,30 @@ export async function removeOwnedUpload(upload: OwnedUploadFolder): Promise<void
   }
   await rmdir(upload.uploadDir).catch(() => {})
 }
+
+export async function writeNewAttachment(
+  rootDir: string,
+  name: string,
+  write: (partPath: string) => Promise<void>,
+  signal?: AbortSignal
+): Promise<string> {
+  const upload = { uploadDir: join(rootDir, randomUUID()), owned: false, part: false }
+  const finalPath = join(upload.uploadDir, name)
+  try {
+    await createUploadFolder(rootDir, upload.uploadDir)
+    upload.owned = true
+    upload.part = true
+    const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
+    await write(partPath)
+    await renameFileWithWindowsRetryAsync(partPath, finalPath, undefined, { signal })
+    if (signal?.aborted) {
+      // A rename already in flight can outlive the renderer. This path was never handed out.
+      await rm(finalPath, { force: true }).catch(() => {})
+      signal.throwIfAborted()
+    }
+  } catch (error) {
+    await removeOwnedUpload(upload)
+    throw error
+  }
+  return finalPath
+}

@@ -5,13 +5,14 @@ import {
   readProviderRetry,
   type AgentSessionProviderRetry
 } from '../../../shared/agent-session/failures/agent-session-failure'
-import type { AcpAgentError } from '../transport/acp-errors'
+import { AcpAgentError } from '../transport/acp-errors'
 import type {
   CompactionUpdate,
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
+import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import {
   opencodeToolBackgroundTasks,
   opencodeToolReceiptRunning
@@ -87,7 +88,7 @@ function promptFailure(error: AcpAgentError, at: number) {
 
 // OpenCode 2.x refuses a session/load outside the session's folder with exactly this data.
 const otherFolderRefusalSchema = lazyZodSchema(() =>
-  z.strictObject({ sessionId: z.string(), cwd: z.string() })
+  z.strictObject({ sessionId: z.string(), cwd: z.string(), directory: z.string().optional() })
 )
 
 function sessionInOtherFolder(error: AcpAgentError, sessionId: string, cwd: string): boolean {
@@ -196,6 +197,24 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
 }
 
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
+  // Older OpenCode versions, Kilo and MiMo do not advertise steering, so they stay queue-only.
+  sessionSteering: {
+    ...ACP_EXTENSION_SESSION_STEERING,
+    live: true,
+    injectsCommandsAsText: true,
+    steer: async (...steer) => {
+      try {
+        const outcome = await ACP_EXTENSION_SESSION_STEERING.steer(...steer)
+        // Refused while its prompt runs on, maybe for subagents a cancel would stop.
+        return outcome === 'promptRequired' || outcome === 'failed' ? 'turnEndRequired' : outcome
+      } catch (error) {
+        if (error instanceof AcpAgentError) {
+          return 'turnEndRequired'
+        }
+        throw error
+      }
+    }
+  },
   clientCapabilities: {
     elicitation: { form: {} },
     _meta: { [OPENCODE_CHILD_SESSION_CAPABILITY]: true }
@@ -221,6 +240,9 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
 /** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */
 export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
   ...OPENCODE_ACP_DIALECT,
+  // A plugin permission hook's `message`.
+  permissionContentIsReason: true,
+  pinInitialModel: true,
   reactiveWakeups: true,
   // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
   wakeSettlesBackgroundTasks: true,

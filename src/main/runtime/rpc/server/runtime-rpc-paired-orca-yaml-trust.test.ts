@@ -23,11 +23,11 @@ vi.mock('electron', () => ({
 }))
 
 const cleanups: (() => void)[] = []
-afterEach(() => {
+afterEach(async () => {
   for (const cleanup of cleanups.splice(0).toReversed()) {
-    cleanup()
+    await cleanup()
   }
-  closeTestStores()
+  await closeTestStores()
 })
 
 it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-person self-approval', async () => {

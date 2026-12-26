@@ -1,10 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { XTERM_PREFIXES } from './pr-xterm-patch-prefixes.mjs'
 import { prAddsPackageImport } from './pr-added-package-imports.mjs'
 import {
-  isCloudTestRunnerInput,
   isWindowsBoundaryPath,
   LINUX_PACKAGE_PREFIXES,
   WINDOWS_PACKAGE_PREFIXES
@@ -27,7 +25,7 @@ const DOCS_ONLY_PREFIXES = ['docs/', '.github/ISSUE_TEMPLATE/']
 export const PR_CHECK_JOBS = [
   'static_analysis',
   'typecheck',
-  'xterm_patch_sync',
+  'xterm_build',
   'test',
   'orcad_browser',
   'mobile_web_app',
@@ -49,7 +47,6 @@ const GLOBAL_FORCE_PREFIXES = [
   '.github/actions/prepare-native-runtime/',
   'config/scripts/pr-code-change-scope',
   'config/scripts/workflow/source-routing/pr-code-change-scope',
-  'config/scripts/workflow/source-routing/pr-xterm-patch-prefixes.mjs',
   'config/scripts/workflow/source-routing/pr-added-package-imports',
   'config/scripts/pr-package-test-paths',
   'config/scripts/workflow/source-routing/pr-package-test-paths'
@@ -112,7 +109,15 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/pnpm-lock.yaml',
   'mobile/modules/orca-mobile-web-shell/',
   // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
-  'src/shared/native-chat/visuals/'
+  'src/shared/native-chat/visuals/',
+  // The web shell's session ids.
+  'src/shared/text/base64-url.ts'
+]
+
+// The page's builder, not its content: these can break on Windows alone, so Windows packaging builds its own copy.
+const MOBILE_WEB_BUILDER_PREFIXES = [
+  'config/scripts/build/mobile-web-app/',
+  'config/scripts/mobile-web-app/mobile-web-app-'
 ]
 
 function changesMobileWebApp(changedFiles) {
@@ -125,14 +130,14 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/ssh/legacy-relay/',
   'config/scripts/stable-release-tags',
   'config/scripts/release/versioning/stable-release-tags',
-  // The R1 daemon protocol crossing gate runs in this job.
+  // The daemon protocol crossing gate runs in this job.
   'config/scripts/daemon-protocol-facts',
   'config/scripts/daemon-protocol/schema-facts/daemon-protocol-facts',
   'config/scripts/daemon-protocol/schema-facts/daemon-protocol-revision-facts',
   'config/scripts/runtime-verification/daemon-lifecycle/git-baseline-sources',
   'config/scripts/check-daemon-protocol-crossing',
   'config/scripts/daemon-protocol/admission/check-daemon-protocol-crossing',
-  // R3 runtime launcher protocol ratchet; a bump always routes here via the protocol file.
+  // Runtime launcher protocol ratchet; a bump always routes here via the protocol file.
   'config/scripts/check-runtime-launcher-protocol-ratchet',
   'config/scripts/daemon-protocol/admission/check-runtime-launcher-protocol-ratchet',
   'src/main/daemon/protocol/daemon-protocol-version.ts',
@@ -158,6 +163,8 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/agent-session/lifecycle/resume/agent-session-resume-marker.ts',
   'src/shared/agent-session/failures/agent-session-wire-refusals.ts',
   'src/shared/agent-session-mutation-envelope',
+  // Mutation fingerprints hash this text.
+  'src/shared/json/canonical-json.ts',
   // Cover client sends to release hosts and fingerprints re-derived by host ledger/journal.
   'src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation.ts',
   'src/shared/agent-session/requests/structured-agent-session-send-mutation.ts',
@@ -175,7 +182,8 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/native-chat/agent-model-catalog/agent-model-catalog-listing-waiters.ts',
   'src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts',
   'src/main/claude/model-catalog/claude-model-catalog-probe.ts',
-  'src/main/runtime/agent-session/records/agent-session-record-store',
+  'src/main/runtime/agent-session/records/agent-session-journal-chat-reads',
+  'src/main/runtime/agent-session/records/agent-session-record-',
   'src/main/runtime/agent-session/records/agent-session-recovery-capsule',
   'src/shared/agent-session-resume-marker',
   'src/main/runtime/rpc/dispatcher',
@@ -300,6 +308,17 @@ const DESKTOP_IRRELEVANT_PREFIXES = [
   '.github/workflows/mobile-android-release.yml'
 ]
 
+// Desktop unit tests compare src/shared/connector-slack-card*.ts with this copy.
+const MIRRORED_SLACK_CARD_PREFIX = 'cloud/packages/connector-contract/src/slack-card'
+
+// The main and preload builds read these from inside otherwise skipped trees.
+const MAIN_BUNDLE_PREFIXES = [
+  'src/renderer/src/i18n/locales/',
+  'cloud/packages/connector-contract/'
+]
+
+const MAIN_BUNDLE_IRRELEVANT_PREFIXES = [...DESKTOP_IRRELEVANT_PREFIXES, 'src/renderer/', 'tests/']
+
 const STATIC_ANALYSIS_AUDIT_SCRIPTS = [
   'lint:js-plugins',
   'audit:code-quality:native',
@@ -422,8 +441,14 @@ export function classifyPrJobs(
   jobs.static_analysis =
     jobs.static_analysis ||
     changedFiles.some((file) => isStaticAnalysisScannedPath(file) || isFormatCheckedPath(file))
+  // code quality hosts the main bundle build, so it must run whenever the build does.
+  const mainBundle = forceAll || changedFiles.some(isMainBundleInput)
+  jobs.static_analysis = jobs.static_analysis || mainBundle
   // Page-bundle gate must bypass desktop should_run or mobile-only diffs skip the very build they change.
   jobs.mobile_web_app = jobs.mobile_web_app || changesMobileWebApp(changedFiles)
+  const mobileWebBuilder =
+    forceAll || changedFiles.some((file) => isPackageInput(file, MOBILE_WEB_BUILDER_PREFIXES))
+  jobs.package_windows = jobs.package_windows || mobileWebBuilder
   return {
     should_run: shouldRun,
     // Relay contracts exercise host/cloud code; any input outside the renderer keeps them.
@@ -432,6 +457,8 @@ export function classifyPrJobs(
       (forceAll ||
         changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
+    main_bundle: mainBundle,
+    mobile_web_builder: mobileWebBuilder,
     mobile_dependencies:
       (shouldRun || jobs.static_analysis) && needsMobileDependencies(changedFiles),
     ...jobs
@@ -440,8 +467,8 @@ export function classifyPrJobs(
 
 function jobDetector(job) {
   switch (job) {
-    case 'xterm_patch_sync':
-      return (files) => files.some((file) => matchesPrefix(file, XTERM_PREFIXES))
+    case 'xterm_build':
+      return (files) => files.some((file) => file.startsWith('src/packages/xterm/'))
     case 'orcad_browser':
       return (files) => files.some((file) => matchesPrefix(file, ORCAD_BROWSER_PREFIXES))
     // Handle inside map too: default detector otherwise runs this job on every desktop-relevant PR.
@@ -474,6 +501,16 @@ function isCrossVersionWireInput(file) {
   return !isTestFile(file) && matchesPrefix(file, CROSS_VERSION_WIRE_PREFIXES)
 }
 
+function isMainBundleInput(file) {
+  if (isTestFile(file) || isDocsOnlyPath(file)) {
+    return false
+  }
+  return (
+    matchesPrefix(file, MAIN_BUNDLE_PREFIXES) ||
+    !matchesPrefix(file, MAIN_BUNDLE_IRRELEVANT_PREFIXES)
+  )
+}
+
 function isPackageInput(file, prefixes) {
   return !isTestFile(file) && matchesPrefix(file, prefixes)
 }
@@ -495,15 +532,15 @@ export function isTestFile(file) {
 }
 
 function isDesktopIrrelevantPath(file) {
-  return matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES)
+  return (
+    matchesPrefix(file, DESKTOP_IRRELEVANT_PREFIXES) && !file.startsWith(MIRRORED_SLACK_CARD_PREFIX)
+  )
 }
 
 function isStaticAnalysisScannedPath(file) {
   // Fail closed: roots we failed to parse must keep the gate, not silently drop it.
   return (
-    STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 ||
-    matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES) ||
-    isCloudTestRunnerInput(file)
+    STATIC_ANALYSIS_SCAN_PREFIXES.length === 0 || matchesPrefix(file, STATIC_ANALYSIS_SCAN_PREFIXES)
   )
 }
 

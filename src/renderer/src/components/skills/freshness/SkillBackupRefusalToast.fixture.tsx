@@ -8,7 +8,11 @@ import type {
   BundledSkillOpOutcome
 } from '../../../../../shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
-import { reportPreservedEdits, reportUncertainOutcome } from './skill-freshness-auto-update'
+import {
+  reportPreservedEdits,
+  reportUncertainOutcome
+} from '@/lib/skills/presentation/skill-update-backup-warnings'
+import { skillHostLabel } from '@/lib/skills/presentation/skill-backup-location'
 
 const SKILLS = '/Users/sam/.agents/skills'
 const BACKUPS = '/Users/sam/.agents/.orca-skill-backups'
@@ -108,16 +112,12 @@ export const backupOnlyAndUpdated = defineFixture({
   interact: toastsMounted
 })
 export const uncertainLocal = defineFixture({
-  render: () => (
-    <Toasts show={() => reportUncertainOutcome(LOCAL, { homeDirectory: '/Users/sam' })} />
-  ),
+  render: () => <Toasts show={() => reportUncertainOutcome(skillHostLabel(LOCAL), '/Users/sam')} />,
   width: 1280,
   interact: toastsMounted
 })
 export const uncertainRemote = defineFixture({
-  render: () => (
-    <Toasts show={() => reportUncertainOutcome(REMOTE, { homeDirectory: '/home/sam' })} />
-  ),
+  render: () => <Toasts show={() => reportUncertainOutcome(skillHostLabel(REMOTE), '/home/sam')} />,
   width: 1280,
   interact: toastsMounted
 })

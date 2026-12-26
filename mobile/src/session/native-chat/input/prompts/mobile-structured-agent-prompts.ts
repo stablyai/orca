@@ -3,8 +3,8 @@ import { agentSessionPromptQuestions } from '../../../../../../src/shared/agent-
 import { chatApprovalFromJournal } from '../../../../../../src/shared/native-chat/input/native-chat-interactive-prompt'
 import { approvalDeclineOptionId } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-decline'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { isPiCompatibleAgentType } from '../../../../../../src/shared/agent-launch/catalog/pi-agent-kind'
 import type { NativeChatApprovalJournalSay } from '../../../../../../src/shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { mobileNativeChatPromptDraftKey } from './mobile-native-chat-prompt-drafts'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
 
@@ -68,6 +68,17 @@ export type StructuredPermissionContext = {
   agent?: string | null
   appendComposerText?: unknown
   hostSupport?: { promptCancel?: boolean } | null
+  /** The chat on its host, which keeps a note typed on the card. */
+  sessionKey?: string
+}
+
+function promptDraftKey(
+  sessionKey: string | undefined,
+  { itemId, revision }: AgentJournalRenderItem
+): { draftKey?: string } {
+  return sessionKey === undefined
+    ? {}
+    : { draftKey: mobileNativeChatPromptDraftKey(sessionKey, itemId, revision) }
 }
 
 export function projectStructuredPermission(
@@ -84,11 +95,12 @@ export function projectStructuredPermission(
     typeof context === 'string' ? context : context?.appendComposerText ? context.agent : null
   // Only a chat's own card offers the reply field, which names its agent.
   const optionId = replyAgent ? approvalDeclineOptionId(prompt.body) : null
+  const sessionKey = typeof context === 'object' ? context?.sessionKey : undefined
   // Claude and Pi prompt-cancel routes only dismiss approvals without stopping the turn.
   const cancelDismissesOnly =
     typeof context === 'object' &&
     context?.hostSupport?.promptCancel === true &&
-    (agent === 'claude' || agent === 'claude-agent-teams' || isPiCompatibleAgentType(agent))
+    (agent === 'claude' || agent === 'claude-agent-teams' || agent === 'pi')
   return {
     ...approval,
     prompt: { itemId: prompt.itemId, expectedRevision: prompt.revision },
@@ -105,12 +117,14 @@ export function projectStructuredPermission(
     ...(replyAgent && optionId !== null
       ? { declineWords: { optionId, agentLabel: tuiAgentDisplayName(replyAgent) ?? replyAgent } }
       : {}),
-    ...(cancelDismissesOnly ? { cancelDismissesOnly: true as const } : {})
+    ...(cancelDismissesOnly ? { cancelDismissesOnly: true as const } : {}),
+    ...promptDraftKey(sessionKey, prompt)
   }
 }
 
 export function projectStructuredQuestion(
-  prompt: StructuredQuestionItem | null
+  prompt: StructuredQuestionItem | null,
+  sessionKey?: string
 ): MobileChatQuestion | null {
   if (prompt?.body.kind !== 'question') {
     return null
@@ -119,7 +133,8 @@ export function projectStructuredQuestion(
   return {
     question: prompt.body.question,
     prompt: { itemId: prompt.itemId, expectedRevision: prompt.revision },
-    questions: agentSessionPromptQuestions(prompt.body)
+    questions: agentSessionPromptQuestions(prompt.body),
+    ...promptDraftKey(sessionKey, prompt)
   }
 }
 

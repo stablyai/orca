@@ -25,7 +25,7 @@ import {
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { normalizeDictationTerms } from '../../../shared/speech/dictation/dictation-dictionary'
-import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
 import {
   assertWslMoveProjectWritable,
@@ -80,6 +80,8 @@ export function registerRepoUpdateHandler(
           hiddenAt?: Repo['hiddenAt'] | null
           ghAccount?: GhAccountBinding | null
           browserProfileId?: string | null
+          importedExternalWorktreePathsBase?: string[]
+          forgottenWorktreePathsRestore?: string[]
         }
       }
     ): Promise<Repo | null> => {
@@ -237,13 +239,17 @@ export function registerRepoUpdateHandler(
           delete updates.externalWorktreeInboxBaselinePaths
         }
       }
-      if (
-        'importedExternalWorktreePaths' in updates &&
-        updates.importedExternalWorktreePaths !== undefined
-      ) {
-        const value = updates.importedExternalWorktreePaths as unknown
-        if (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string')) {
-          delete updates.importedExternalWorktreePaths
+      for (const key of [
+        'importedExternalWorktreePaths',
+        'importedExternalWorktreePathsBase',
+        'forgottenWorktreePathsRestore'
+      ] as const) {
+        const value: unknown = updates[key]
+        if (
+          value !== undefined &&
+          (!Array.isArray(value) || !value.every((entry) => typeof entry === 'string'))
+        ) {
+          delete updates[key]
         }
       }
       // Null clears Source Control AI; retain the field as undefined for the store update.

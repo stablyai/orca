@@ -1,5 +1,6 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -276,15 +277,15 @@ export function CrashReportDialogSurface({
 
         <DialogFooter
           start={
-            <Button
-              type="button"
+            <CopyActionButton
+              key={report?.id}
               variant="ghost"
               size="sm"
-              onClick={() => void copyCrashReportDetails()}
+              copy={copyCrashReportDetails}
               disabled={loading}
             >
               {t('crashReport.copyDetails', 'Copy details')}
-            </Button>
+            </CopyActionButton>
           }
         >
           <DialogCancel>{t('crashReport.dontSend', 'Don’t send')}</DialogCancel>

@@ -19,7 +19,11 @@ import type { WorkspaceLayoutStreamFrame } from '../../../shared/workspace-layou
 import { WindowGroupShareProjector } from '../terminal/surface/window-layout-group-share'
 import { createWindowShareFrames } from '../terminal/surface/window-layout-share-frames'
 import type { RemoteCacheApplyResult, RemoteServerLayoutCache } from './remote-server-layout-cache'
-import { createRemoteOverlayDrafts, projectRemoteOwnerChange } from './remote-server-overlay-drafts'
+import {
+  createRemoteOverlayDrafts,
+  projectRemoteOwnerChange,
+  projectRemoteRecordChanges
+} from './remote-server-overlay-drafts'
 
 const NONE: WorkspaceShare = { kind: 'none' }
 
@@ -74,7 +78,7 @@ export class RemoteServerWindowFanout {
       shareOf,
       drawn,
       groups,
-      drafts: createRemoteOverlayDrafts(this.readOverlay),
+      drafts: createRemoteOverlayDrafts(this.readOverlay, this.cache.environmentId),
       getShownLayout: (key) => this.cache.get(key)
     })
     const sub: WindowSubscription = {
@@ -155,7 +159,12 @@ export class RemoteServerWindowFanout {
           continue
         }
         try {
-          const filtered = unheld.flatMap((change) => sub.shareFrames.project(change) ?? [])
+          const filtered = projectRemoteRecordChanges(
+            sub.shareFrames,
+            sub.shareOf,
+            (key) => this.cache.get(key),
+            unheld
+          )
           if (filtered.length === 0 && sub.drawn.size === 0) {
             continue
           }
@@ -272,22 +281,15 @@ export class RemoteServerWindowFanout {
     const share = sub.shareOf(key)
     const seqField = sourceSeq !== undefined ? { sourceSeq } : {}
     if (share.kind !== 'none' && layout) {
-      sub.emit({
-        type: 'workspace',
-        key,
-        layout: sub.shareFrames.whole(key, share, layout),
-        seq: ++sub.localSeq,
-        ...seqField
-      })
+      const whole = sub.shareFrames.whole(key, share, layout)
+      sub.emit({ type: 'workspace', key, layout: whole, seq: ++sub.localSeq, ...seqField })
     } else if (sub.shareFrames.drop(key)) {
       sub.emit({ type: 'removed', key, seq: ++sub.localSeq, ...seqField })
     }
   }
 
   private sendSnapshot(sub: WindowSubscription): void {
-    for (const key of sub.drawn) {
-      sub.shareFrames.drop(key)
-    }
+    sub.drawn.forEach((key) => sub.shareFrames.drop(key))
     sub.drawn.clear()
     sub.localSeq = 0
     sub.sentSnapshot = true

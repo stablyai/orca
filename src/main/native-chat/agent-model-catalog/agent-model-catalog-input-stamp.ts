@@ -20,7 +20,7 @@ export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
 const MAX_WRAPPER_BYTES = 16384
 const PACKAGE_SUBDIRS = new Set(['bundle', 'dist', 'bin', 'lib', 'cli', 'build', 'out'])
 const CATALOG_ENV =
-  /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
+  /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY|GOOSE|KIMI|KILO|MIMOCODE)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
 
 const wrapperTargetCache = new BoundedMap<string, string | null>({ maxEntries: 64 })
 
@@ -223,7 +223,7 @@ async function installPackageStamps(
 async function fileStamp(
   path: string,
   byContent = false,
-  onBytes?: (bytes: Buffer) => void
+  digestFor?: (bytes: Buffer) => string | undefined
 ): Promise<unknown> {
   if (!byContent) {
     return (await fileIdentity(path))?.stamp ?? [path, 'unknown']
@@ -244,8 +244,7 @@ async function fileStamp(
       // A launch may atomically rewrite settings with identical bytes; a new inode or time with the
       // same bytes must not look like a change, or every probe would expire its own listing.
       const bytes = await readLocalFileBounded(handle, MAX_HASHED_CONFIG_BYTES, info.size)
-      onBytes?.(bytes)
-      const digest = createHash('sha256').update(bytes).digest('hex')
+      const digest = digestFor?.(bytes) ?? createHash('sha256').update(bytes).digest('hex')
       return [target, 'sha256', digest]
     } catch {
       // A config that grew past the cap or cannot be read (e.g. Windows EBUSY) keeps the identity stamp.
@@ -279,7 +278,8 @@ export async function agentModelCatalogInputStamp(input: {
   cwd: string
   env: NodeJS.ProcessEnv
   configFiles?: readonly string[]
-  referencedFileFor?: (bytes: Buffer) => string | undefined
+  configDigest?: (bytes: Buffer) => string
+  referencedFileFor?: (bytes: Buffer, file: string) => string | undefined
   credentialFiles?: readonly string[]
   onConfigFileRead?: (file: string, bytes: Buffer) => void
   /** Follow static wrapper scripts, JS launcher stubs, and owning package.json (opt-in to preserve persisted stamps). */
@@ -304,9 +304,11 @@ export async function agentModelCatalogInputStamp(input: {
     await Promise.all(
       (input.configFiles ?? []).map(async (file) => {
         let referenced: string | undefined
-        const stamp = await fileStamp(resolve(input.cwd, file), true, (bytes) => {
+        const resolvedFile = resolve(input.cwd, file)
+        const stamp = await fileStamp(resolvedFile, true, (bytes) => {
           input.onConfigFileRead?.(file, bytes)
-          referenced = input.referencedFileFor?.(bytes)
+          referenced = input.referencedFileFor?.(bytes, resolvedFile)
+          return input.configDigest?.(bytes)
         })
         return referenced ? [stamp, await fileStamp(referenced, true)] : stamp
       })

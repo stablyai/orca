@@ -22,9 +22,9 @@ import { Store } from '../store'
 import { DelayedAuthority } from './profile-state-delayed-authority-fixture'
 
 export const LOCAL_HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
-export const REMOTE_HOST: ExecutionHostId = toSshExecutionHostId('host-a')
+const REMOTE_HOST: ExecutionHostId = toSshExecutionHostId('host-a')
 export const LOCAL_WS = 'repo-local::/tmp/wt-local-1'
-export const REMOTE_WS = 'repo-a::/tmp/wt-a-1'
+const REMOTE_WS = 'repo-a::/tmp/wt-a-1'
 
 const cleanups: (() => Promise<void>)[] = []
 let appDir = ''
@@ -43,13 +43,7 @@ export function deterministicUuid(n: number): string {
   return `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
 }
 
-export function normalizeDynamicFields(value: unknown): unknown {
-  return JSON.parse(
-    JSON.stringify(value, (key, entry) => (key === 'createdAt' || key === 'closedAt' ? 0 : entry))
-  )
-}
-
-export type FrameTracker = {
+type FrameTracker = {
   stream: WorkspaceLayoutStream
   layouts: Map<string, PublishedWorkspaceLayout>
   events: WorkspaceLayoutStreamEvent[]
@@ -105,7 +99,7 @@ function attachLayoutStream(store: Store): FrameTracker {
   }
 }
 
-export type AdversarialHarness = {
+type AdversarialHarness = {
   store: Store
   authority: DelayedAuthority
   frames: FrameTracker
@@ -197,19 +191,5 @@ export async function createAdversarialHarness(): Promise<AdversarialHarness> {
     pauseWrite,
     readDiskState,
     seedTabs: { localTab1, localTab2, remoteTab1 }
-  }
-}
-
-export function snapshotAll(harness: AdversarialHarness) {
-  const disk = harness.readDiskState()
-  return {
-    memoryLocal: normalizeDynamicFields(harness.store.getWorkspaceSession(LOCAL_HOST)),
-    memoryRemote: normalizeDynamicFields(harness.store.getWorkspaceSession(REMOTE_HOST)),
-    heldLocal: normalizeDynamicFields(harness.store.getHeldLayouts(LOCAL_HOST) ?? {}),
-    heldRemote: normalizeDynamicFields(harness.store.getHeldLayouts(REMOTE_HOST) ?? {}),
-    frameLocal: normalizeDynamicFields(harness.frames.layouts.get(LOCAL_WS) ?? null),
-    frameRemote: normalizeDynamicFields(harness.frames.layouts.get(REMOTE_WS) ?? null),
-    diskLocal: normalizeDynamicFields(disk.workspaceSession),
-    diskRemote: normalizeDynamicFields(disk.workspaceSessionsByHostId?.[REMOTE_HOST])
   }
 }

@@ -72,7 +72,10 @@ export function teammateActivityMarkRegistry(
  *  (client-events delivers a teammate's notice to them alone). */
 export function publishEveryonesActivityMarkChanges(
   store: Partial<MarkStore> | null | undefined,
-  emit: (event: { type: 'activityMarksChanged'; accountId?: string }) => void
+  emit: (
+    event: { type: 'activityMarksChanged'; accountId?: string },
+    paneKeys?: ReadonlySet<string>
+  ) => void
 ): void {
   publishActivityMarkChanges(store, emit)
   if (store) {

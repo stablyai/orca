@@ -94,7 +94,6 @@ function drawnFacts(message: NativeChatMessage): string {
     message.role,
     content.hasText,
     content.hasImages,
-    content.markdown.trim() !== '',
     // A bot's answer that is only the quiet marker takes no slot.
     isQuietBotResult(content.markdown),
     content.tools.length,

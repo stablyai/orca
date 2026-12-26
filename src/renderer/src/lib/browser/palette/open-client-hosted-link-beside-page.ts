@@ -50,7 +50,7 @@ export async function createClientHostedTabBesideBrowserPage(args: {
     {
       worktreeId,
       url: args.url,
-      ...(profileId ? { profileId } : {}),
+      profileId: profileId ?? 'default',
       ...(args.placementPreference ? { placementPreference: args.placementPreference } : {}),
       ...(sourceUnifiedTab ? { clientAfterTabId: sourceUnifiedTab.id } : {}),
       onMaterialized: (pageId) => {

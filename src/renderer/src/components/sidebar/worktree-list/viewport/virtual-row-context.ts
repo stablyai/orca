@@ -12,14 +12,12 @@ import type { WorktreeDragSession } from '../drag/use-session'
 import type { useFolderWorkspacePathStatusRows } from '../listing/use-folder-path-statuses'
 import type { usePrimaryActiveWorktreeRow } from '../navigation/use-active-row'
 import type { useWorkspaceStatusRowDrag } from '../drag/use-status-row-drag'
-import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
 import type { VirtualizedWorktreeViewportProps } from './viewport-props'
 import type { WorktreeVirtualRowContext } from '../rows/virtual-row-dispatch'
 import type { RepoHeaderProjectActions } from '../rows/repo-header-project-actions'
 
-import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectHeaderHostContext } from '../rows/project-header-host-context'
 
 type BuildArgs = {
@@ -43,7 +41,6 @@ type BuildArgs = {
   primaryActive: ReturnType<typeof usePrimaryActiveWorktreeRow>
   reveal: SidebarRevealHighlight
   statusDrag: ReturnType<typeof useWorkspaceStatusRowDrag>
-  nativeDrag: ReturnType<typeof useWorktreeNativeDrag>
   projectHeaderHostContexts: ReadonlyMap<string, ProjectHeaderHostContext>
   headerDrag: WorktreeSidebarHeaderDrag
   getCachedFolderWorkspacePathStatus: ReturnType<typeof useFolderWorkspacePathStatusRows>
@@ -114,9 +111,8 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       defaultHostId: props.defaultHostId,
       ownershipIndex: args.ownershipIndex,
       groupBy: props.groupBy,
-      multipleProjects: hasMultipleVisibleProjects(props.repoMap.values()),
+      multipleProjects: props.multipleProjects,
       groupKeyByRowKey: session.groupKeyByRowKey,
-      groupIndexByRowKey: session.groupIndexByRowKey,
       agentSendTargetWorktreeId: props.agentSendTargetWorktreeId,
       worktreeDragState: runtime.worktreeDragState,
       nativeLineageDropTargetIdentity: runtime.nativeLineageDropTargetIdentity,
@@ -133,9 +129,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       onContextMenuSelect: props.onContextMenuSelect,
       onImmediateActivate: primaryActive.handleImmediateWorktreeRowActivate,
       onRowClickCapture: args.onRowClickCapture,
-      onRowPointerDown: args.onRowPointerDown,
-      onCardDragStart: args.nativeDrag.handleWorktreeCardDragStart,
-      onCardDragEnd: runtime.clearWorktreeDrag
+      onRowPointerDown: args.onRowPointerDown
     },
     folderWorkspace: {
       getActiveSurfaceVariant: primaryActive.getActiveSurfaceVariant,

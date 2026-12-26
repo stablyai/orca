@@ -12,8 +12,12 @@ import {
   type PtySessionListScope
 } from '../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import { isTeammatePty } from '../../../runtime/terminal/records/pty-audience'
-import { ptyOwnership } from '../provider/ownership-state'
-import { getProvider, registeredPtyProviders, type ResolvedPtyHost } from '../provider/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import {
+  getProvider,
+  registeredPtyProviders,
+  type ResolvedPtyHost
+} from '../../../providers/pty/registry'
 import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID

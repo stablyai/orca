@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import { RuntimeRpcCallError } from '../rpc/calls/runtime-rpc-result'
+import { replaceRuntimeEnvironmentRevisions } from '../rpc/environment-revisions/runtime-environment-revision'
 
 const callRuntimeRpcMock = vi.fn()
 
@@ -17,6 +18,11 @@ import {
 describe('paired host orca.yaml hook trust concurrency invariants', () => {
   beforeEach(() => {
     callRuntimeRpcMock.mockReset()
+    replaceRuntimeEnvironmentRevisions([
+      { id: 'env-serialize', createdAt: 1 },
+      { id: 'env-stale-read', createdAt: 1 },
+      { id: 'env-repair', createdAt: 1 }
+    ])
   })
 
   it('serializes concurrent legacy fallback writes so neither mutation clobbers the other', async () => {
@@ -103,7 +109,7 @@ describe('paired host orca.yaml hook trust concurrency invariants', () => {
     })
 
     const hostId = 'runtime:env-stale-read' as const
-    const observed: PersistedTrustedOrcaHooks[] = []
+    const observed: (PersistedTrustedOrcaHooks | null)[] = []
     const unsubscribe = subscribePairedHostOrcaHookTrust(hostId, (trust) => {
       observed.push(trust)
     })
@@ -113,14 +119,45 @@ describe('paired host orca.yaml hook trust concurrency invariants', () => {
       expect(staleReadStarted).toBe(true)
     })
 
-    // Write finishes while the earlier ui.get is still in flight.
+    // Write finishes while the earlier ui.get is still in flight; the reader re-reads fresh state.
+    let getCalls = 0
+    callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) => {
+      if (method === 'ui.get') {
+        getCalls += 1
+        return { ui: { trustedOrcaHooks: freshTrust } }
+      }
+      if (method === 'ui.mutateOrcaHookTrust') {
+        return { ui: { trustedOrcaHooks: freshTrust } }
+      }
+      throw new Error(`Unexpected method: ${method}`)
+    })
     await mutatePairedHostOrcaHookTrust(hostId, { action: 'alwaysTrust', repoId: 'repo-x' })
     staleReadGate.resolve({ ui: { trustedOrcaHooks: {} } })
 
     const readResult = await staleReadPromise
     unsubscribe()
 
+    expect(getCalls).toBe(1)
     expect(readResult).toEqual(freshTrust)
-    expect(observed).toEqual([freshTrust])
+    expect(observed.at(-1)).toEqual(freshTrust)
+  })
+
+  it('invalidates cached trust and notifies subscribers with null when a paired environment is re-paired', async () => {
+    const hostId = 'runtime:env-repair' as const
+    callRuntimeRpcMock.mockResolvedValue({
+      ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 10 } } } }
+    })
+
+    const observed: (PersistedTrustedOrcaHooks | null)[] = []
+    const unsubscribe = subscribePairedHostOrcaHookTrust(hostId, (trust) => {
+      observed.push(trust)
+    })
+
+    await readPairedHostOrcaHookTrust(hostId)
+    expect(observed).toEqual([{ 'repo-1': { all: { approvedAt: 10 } } }])
+
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-repair', createdAt: 2 }])
+    expect(observed).toEqual([{ 'repo-1': { all: { approvedAt: 10 } } }, null])
+    unsubscribe()
   })
 })
