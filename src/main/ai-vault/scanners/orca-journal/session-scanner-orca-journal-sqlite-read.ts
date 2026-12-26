@@ -5,7 +5,7 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { extractString } from '../../../../shared/text/trimmed-string'
-import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
+import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../parsing/session-record-fields'
@@ -25,7 +25,6 @@ import { resolveOrcaJournalRecordCwd } from './orca-journal-sqlite-protocol'
 import { decodeStoredJournalMessage } from './session-scanner-orca-journal-message-decode'
 
 const PREVIEW_TURNS = 12
-const REQUIRED_TABLES = ['agent_session_records', 'journal_chat_state', 'journal_items'] as const
 export const VISIBLE_MESSAGE_WHERE =
   "session_id = ? AND epoch = ? AND hidden = 0 AND root = 1 AND kind = 'message' AND message_role IN ('user', 'assistant')"
 const CONTEXT_CLEAR_FLOOR_SQL =
@@ -40,11 +39,6 @@ export type OrcaJournalReadArgs = {
   taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   onSnapshot?: (durationMs: number) => void
 }
-
-type OrcaJournalHeaderArgs = Omit<
-  OrcaJournalReadArgs,
-  'dbPath' | 'platform' | 'fullFirstUserPrompt'
->
 
 type OrcaJournalHeader = {
   provider: AiVaultSession['agent']
@@ -73,9 +67,13 @@ function decodedTextParts(message: DecodedSessionMessage): string[] {
 
 function readOrcaJournalHeader(
   db: SyncDatabase,
-  args: OrcaJournalHeaderArgs
+  args: Omit<OrcaJournalReadArgs, 'dbPath' | 'platform' | 'fullFirstUserPrompt'>
 ): OrcaJournalHeader | null {
-  if (!REQUIRED_TABLES.every((table) => tableExists(db, table))) {
+  if (
+    !tableExists(db, 'agent_session_records') ||
+    !tableExists(db, 'journal_chat_state') ||
+    !tableExists(db, 'journal_items')
+  ) {
     return null
   }
   const hasMeta = tableExists(db, 'agent_session_store_meta')
@@ -112,11 +110,12 @@ function readOrcaJournalHeader(
   const location = asRecord(parsedRecord.location)
   const options = asRecord(parsedRecord.options)
   const createdAt = Number(parsedRecord.createdAt ?? 0)
+  const updatedAt = Number(parsedRecord.updatedAt ?? 0)
+  const lastActivity = Number(header.last_activity_at ?? 0)
   const mtimeMs = Math.max(
-    ...[header.last_activity_at, parsedRecord.updatedAt, createdAt].map((value) => {
-      const n = Number(value ?? 0)
-      return Number.isFinite(n) ? n : 0
-    })
+    Number.isFinite(lastActivity) ? lastActivity : 0,
+    Number.isFinite(updatedAt) ? updatedAt : 0,
+    Number.isFinite(createdAt) ? createdAt : 0
   )
   return {
     provider,
@@ -148,7 +147,7 @@ export type OrcaJournalVisibleMessages = {
 /** Visible messages after the latest /clear; null when the chat has none. */
 export function readOrcaJournalVisibleMessages(
   db: SyncDatabase,
-  args: OrcaJournalHeaderArgs
+  args: Omit<OrcaJournalReadArgs, 'dbPath' | 'platform' | 'fullFirstUserPrompt'>
 ): OrcaJournalVisibleMessages | null {
   const header = readOrcaJournalHeader(db, args)
   if (!header) {

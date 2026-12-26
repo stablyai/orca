@@ -149,11 +149,14 @@ function expandsVariable(line: string, backslashEscapes: boolean): boolean {
       }
       continue
     }
-    if (backslashEscapes && char === '\\' && index + 1 < line.length) {
-      if (quote === null || '$`"\\'.includes(line[index + 1]!)) {
-        index += 1
-        continue
-      }
+    if (
+      backslashEscapes &&
+      char === '\\' &&
+      index + 1 < line.length &&
+      (quote === null || '$`"\\'.includes(line[index + 1]!))
+    ) {
+      index += 1
+      continue
     }
     if (quote === '"') {
       if (char === '"') {

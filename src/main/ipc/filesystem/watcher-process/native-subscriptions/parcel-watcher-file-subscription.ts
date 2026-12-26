@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import type { Event as ParcelWatcherEvent } from '@parcel/watcher'
-import { WATCHER_ROOT_DELETED } from '../parcel-watcher-process-failure'
+import { WATCHER_ROOT_DELETED } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { watchFileAcrossReplacement } from './rebinding-file-watch'
 
 /** One regular file, followed across atomic replacement; deletion ends the watch as a deleted root does. */

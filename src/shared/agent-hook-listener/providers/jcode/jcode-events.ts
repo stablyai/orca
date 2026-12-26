@@ -11,7 +11,7 @@ import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 import { readString } from '../../tool-input-preview'
 import { isJcodeUserInputTool } from './jcode-tool-fields'
 
-// Lifecycle mapping follows docs/reference/jcode-hook-events.md; idle session_start takes the early path.
+// Lifecycle events captured from jcode v0.87.1; idle session_start takes the early path.
 const JCODE_EVENT_STATES: Record<string, AgentStatusState> = {
   turn_start: 'working',
   pre_tool: 'working',

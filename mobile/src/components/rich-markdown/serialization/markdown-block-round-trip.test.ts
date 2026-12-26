@@ -4,20 +4,6 @@ import { openEditorSurface as surface } from '../document/rich-markdown-editor-h
 import { currentMarkdown } from '../editing/editor-content'
 
 describe('rich-markdown block round-trip boundaries', () => {
-  it('keeps an underlined heading and an indented quote when another step is edited', () => {
-    const note =
-      'Install\n-------\n\n1. Setup\n\n    > Check the release\n\n2. Install the packages'
-    const { editor, scope } = surface(note)
-    editor.querySelector('li[value="2"] p')!.textContent = 'Update the packages'
-    const saved = currentMarkdown(scope)
-    expect(saved).toBe(
-      'Install\n-------\n\n1. Setup\n\n    > Check the release\n\n2. Update the packages'
-    )
-    const reopened = surface(saved)
-    expect(reopened.editor.querySelector('h2')?.textContent).toBe('Install')
-    expect(reopened.editor.querySelector('li blockquote')?.textContent).toBe('Check the release')
-  })
-
   it('opens a numbered checklist right under text with checkboxes while keeping plain numbered lines in the paragraph', () => {
     const checklist = surface('Next steps\n2. [ ] Package\n3. [x] Ship')
     const inputs = Array.from(

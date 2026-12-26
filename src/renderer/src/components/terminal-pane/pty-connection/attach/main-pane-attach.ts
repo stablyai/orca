@@ -1,4 +1,4 @@
-// Layout-owner build: the one connect of a window tab main starts. It attaches to what main holds and never starts.
+// The one connect of a window tab main starts. It attaches to what main holds and never starts.
 
 import { useAppStore } from '@/store/index'
 import {
@@ -8,29 +8,40 @@ import {
 } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
-import { onPaneAttachMiss } from './main-pane-attach-miss'
+import { onPaneAttachMiss, type MainPaneAttachMissSession } from './main-pane-attach-miss'
 import {
   awaitAgentStatusStartupSnapshot,
   isAgentStatusStartupSnapshotReady
 } from '@/hooks/ipc-events/agent-status/agent-status-startup-snapshot'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
-import {
-  reattachRoutedPaneAfterStart,
-  ROUTED_RESTART_BIND_TIMEOUT_MS
-} from './routed-pane-restart-reattach'
+import { reattachRoutedPaneAfterStart } from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-groups'
+
+export type MainPaneAttach = {
+  mainStartAttach?: object | null
+  paneStartOwnerWait?: (() => void) | null
+}
+
+type WaitsForPaneStartOwnerSession = PaneSessionBase &
+  MainPaneAttach &
+  Pick<
+    ConnectPanePtySession,
+    'waitTeardowns' | 'ownsStartupDraftPaste' | 'claimStartupDraftPasteDelivery'
+  >
 
 /**
  * Holds the connect while main is still answering who starts the pane; true while it waits. A
  * pane main declines (`window`) runs the window's own start with the startup it captured.
  */
 export function waitsForPaneStartOwner(
-  session: ConnectPanePtySession,
+  session: WaitsForPaneStartOwnerSession,
   connect: () => void
 ): boolean {
   if (paneStartOwner(session.cacheKey) !== 'asking') {
@@ -60,16 +71,30 @@ export function waitsForPaneStartOwner(
   return true
 }
 
-export function attachesMainStartedPane(session: ConnectPanePtySession): boolean {
+export function attachesMainStartedPane(session: Pick<ConnectPanePtySession, 'cacheKey'>): boolean {
   return paneStartOwner(session.cacheKey) === 'main'
 }
 
-export function attachMainStartedPane(session: ConnectPanePtySession): void {
+export type MainPaneAttachSession = PaneAttachAttempt &
+  MainPaneAttachMissSession &
+  Pick<
+    ConnectPanePtySession,
+    | 'claimPendingReplacedPtyId'
+    | 'resetFreshSpawnFollowOutput'
+    | 'pendingSpawnDeferral'
+    | 'enterSpawnDeferredSleep'
+    | 'mergeStartupEnvWithPaneIdentity'
+    | 'spawnedFreshPtyId'
+    | 'applyInitialAgentStatus'
+    | 'startFreshColdRestoreAgentResume'
+  >
+
+export function attachMainStartedPane(session: MainPaneAttachSession): void {
   void reattachMainStartedPane(session)
 }
 
 /** Resolves true once the pane is bound to main's terminal. */
-export function reattachMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
+export function reattachMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
   const generation = session.transportStreamGeneration
   return (async () => {
     if (!isAgentStatusStartupSnapshotReady()) {
@@ -80,7 +105,7 @@ export function reattachMainStartedPane(session: ConnectPanePtySession): Promise
       : false
   })().catch((error: unknown) => {
     if (!session.disposed) {
-      session.reportError(error instanceof Error ? error.message : String(error))
+      session.reportError(errorMessage(error))
     }
     return false
   })
@@ -91,7 +116,7 @@ export function reattachMainStartedPane(session: ConnectPanePtySession): Promise
  * pane again through the same per-pane starter, as a new start; the pane then attaches to it.
  */
 export function restartMainStartedPane(
-  session: ConnectPanePtySession,
+  session: MainPaneAttachSession,
   /** Main ran nothing (a paired server's twin): the window restarts it, as before. */
   asToday?: () => void
 ): void {
@@ -102,6 +127,7 @@ export function restartMainStartedPane(
     null
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
+  session.userRestart = false
   const today = asToday
     ? () => {
         if (session.disposed) {
@@ -151,9 +177,7 @@ export function restartMainStartedPane(
   }
 }
 
-export { ROUTED_RESTART_BIND_TIMEOUT_MS }
-
-async function connectMainStartedPane(session: ConnectPanePtySession): Promise<boolean> {
+async function connectMainStartedPane(session: MainPaneAttachSession): Promise<boolean> {
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> ATTACH MAIN-STARTED PANE`)
   session.allowInitialIdleCacheSeed = true
   // Main judged this terminal at its start: the reattach result never asks main to start it again.
@@ -260,7 +284,7 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
     return accepted
   } catch (error) {
     await abandon()
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (isCurrent() && isPaneOwnerRefusal(message)) {
       session.reportError(message)
       armPaneOwnerRetry(session, outputCallbacks.generation, () => reattachMainStartedPane(session))
