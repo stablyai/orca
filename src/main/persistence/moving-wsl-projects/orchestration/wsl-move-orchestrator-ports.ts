@@ -32,9 +32,16 @@ export type WslMoveHostReadiness = 'ready' | 'not-running' | 'unverifiable' | 'f
 
 /**
  * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,
- * an idle time the OS couldn't give, or the computer just woke (its idle time can't be trusted).
+ * an idle time the OS couldn't give, the computer just woke (its idle time can't be trusted), or a
+ * phone connected through another computer would lose the project (or the phones can't be read).
  */
-export type WslMovePresence = 'away' | 'active' | 'idle-unreadable' | 'resumed'
+export type WslMovePresence =
+  | 'away'
+  | 'active'
+  | 'idle-unreadable'
+  | 'resumed'
+  | 'relayed-phone'
+  | 'relayed-phone-unreadable'
 
 /** A row that is not a state change: a move waiting for the user, or its notice shown or seen. */
 export type WslMoveOrchestratorEvent =
@@ -82,13 +89,19 @@ export type WslMoveOrchestratorPorts = {
   hostRemovalPending: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro has a WSL host record or bridge projects; a distro with neither is pruned. */
   isDistroInUse: (distro: string, check?: WslMoveInUseCheck) => boolean | Promise<boolean>
+  /**
+   * Whether a move could have anything to take, finish or report, from this computer's records;
+   * never contacts the distro. True when they can't say.
+   */
+  mayHaveWork: (distro: string) => Promise<boolean>
   /** Whether the distro still has a WSL host record; never connects. */
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** Whether the distro's host connection is ready now; never connects. Gates timer steps. */
   isHostReady: (distro: string) => boolean
   /**
    * Whether the user is away (idle a while, or the window hidden): Orca's own move sleeps their
-   * terminals, so it starts only then. Cheap, no subprocess: it is asked on every automatic step.
+   * terminals, so it starts only then, and not while it would take projects from a relayed phone.
+   * Cheap, no subprocess: it is asked on every automatic step.
    */
   presence: () => WslMovePresence
   /** `userAsked`: the user's own step may finish a committed earlier move now, reloading the window. */

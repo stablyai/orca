@@ -231,6 +231,9 @@ export class DaemonPtyAdapter implements IPtyProvider {
   /** Starts re-checking a daemon kept at launch: a stale one is replaced once it drains. */
   watchStaleBundleDaemon = (): void => this.parts.replacement.watchStaleBundleDaemon()
 
+  replaceIdleDaemonForFreshSpawns = (): Promise<boolean> =>
+    this.parts.replacement.replaceIdleDaemonForFreshSpawns()
+
   async getDefaultShell(): Promise<string> {
     if (process.platform === 'win32') {
       return process.env.COMSPEC || 'powershell.exe'

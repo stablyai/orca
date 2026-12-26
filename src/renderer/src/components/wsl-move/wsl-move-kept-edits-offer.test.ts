@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
 import { keptEditsToOffer, openKeptEdits } from './wsl-move-kept-edits-offer'
 
@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => {
   const openedIn: (object | undefined)[] = []
   const disk = { isFull: false, drafts: 0 }
   return {
+    /** Ids no longer kept here: handed over since the card was drawn. */
+    handedOver: new Set<string>(),
     state,
     read: vi.fn(),
     refused: new Set<string>(),
@@ -71,7 +73,16 @@ const edit = (text: string, file: Partial<WslMoveKeptEdit['file']> = {}): WslMov
 const offered = async (...edits: WslMoveKeptEdit[]) =>
   (await keptEditsToOffer(edits, new Map())).map(({ file }) => file.dirtyDraftContent)
 
+const open = (edits: WslMoveKeptEdit[]): ReturnType<typeof openKeptEdits> => {
+  const listKeptEdits = async () => edits.filter(({ id }) => !mocks.handedOver.has(id))
+  vi.stubGlobal('window', { api: { wslMove: { listKeptEdits } } })
+  return openKeptEdits(edits)
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
 beforeEach(() => {
+  mocks.handedOver.clear()
   mocks.connected = true
   mocks.refused.clear()
   mocks.opened = []
@@ -94,7 +105,7 @@ beforeEach(() => {
 })
 
 it('leaves out texts that were saved, are open here, or were answered', async () => {
-  mocks.state.openFiles = [{ id: 'tab' }]
+  mocks.state.openFiles = [{ ...edit('open').file, id: 'tab' }]
   // The orphan has no tab to reach it, so it still needs the offer.
   mocks.state.editorDrafts = { tab: 'open', gone: 'orphan' }
   mocks.state.strandedEditorDrafts = { ws: [edit('stranded').file] }
@@ -109,6 +120,14 @@ it('leaves out texts that were saved, are open here, or were answered', async ()
       edit('lost')
     )
   ).toEqual(['orphan', 'lost'])
+})
+
+it('still opens a text that another file here also holds', async () => {
+  mocks.state.openFiles = [{ ...edit('same').file, id: 'tab', filePath: '/home/dev/app/b.txt' }]
+  mocks.state.editorDrafts = { tab: 'same' }
+  expect(await offered(edit('same'))).toEqual(['same'])
+  await open([edit('same')])
+  expect(mocks.opened).toEqual(['same'])
 })
 
 it('asks no host that is not connected, and offers without asking when there is none to ask', async () => {
@@ -138,13 +157,13 @@ it('never wakes the host to compare, and offers a text whose file is gone there'
 it('opens ten at a time and keeps offering the ones that did not open', async () => {
   const edits = Array.from({ length: 12 }, (_, index) => edit(`${index}`))
   mocks.refused.add('3')
-  expect(await openKeptEdits(edits)).toBe(false)
+  expect(await open(edits)).toMatchObject({ failed: 1 })
   expect(mocks.opened).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
   expect(await offered(...edits)).toEqual(['3', '10', '11'])
 })
 
 it('marks a text as answered only once its new copy is saved', async () => {
-  await openKeptEdits([edit('one'), edit('two')])
+  await open([edit('one'), edit('two')])
   expect(mocks.state.settings).toEqual({
     wslMoveKeptEditsAnswered: ['id-one', 'id-two'],
     draftsSavedBefore: 2
@@ -153,20 +172,35 @@ it('marks a text as answered only once its new copy is saved', async () => {
 
 it('does not open a text twice when the first answer could not be saved', async () => {
   mocks.disk.isFull = true
-  await expect(openKeptEdits([edit('one')])).rejects.toThrow('disk full')
-  mocks.state.openFiles = [{ id: 'recovered' }]
+  await expect(open([edit('one')])).rejects.toThrow('disk full')
+  mocks.state.openFiles = [{ id: 'recovered', filePath: '/home/dev/app/a (recovered).txt' }]
   mocks.state.editorDrafts = { recovered: 'one' }
   mocks.disk.isFull = false
-  expect(await openKeptEdits([edit('one')])).toBe(true)
+  expect(await open([edit('one')])).toMatchObject({ failed: 0 })
   expect(mocks.opened).toEqual(['one'])
   expect(mocks.state.settings).toMatchObject({ wslMoveKeptEditsAnswered: ['id-one'] })
 })
 
 it('opens a text in its moved workspace, also another host’s file, and in the current one when that is gone', async () => {
-  await openKeptEdits([
+  await open([
     edit('own'),
     edit('ssh', { runtimeEnvironmentId: undefined, externalSshTargetId: 'box' }),
     edit('stayed', { worktreeId: 'app::\\\\nas\\app' })
   ])
   expect(mocks.openedIn).toEqual([hostRow, hostRow, undefined])
+})
+
+it('opens nothing that was handed over since it was offered, and nothing at all when it cannot tell', async () => {
+  const edits = Array.from({ length: 11 }, (_, index) => edit(`${index}`))
+  mocks.handedOver.add('id-0')
+  expect(await open(edits)).toEqual({ failed: 0, handedOver: 1 })
+  expect(mocks.opened).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'])
+
+  mocks.opened = []
+  const listKeptEdits = async () => {
+    throw new Error('journal unreadable')
+  }
+  vi.stubGlobal('window', { api: { wslMove: { listKeptEdits } } })
+  await expect(openKeptEdits([edit('one')])).rejects.toThrow('journal unreadable')
+  expect(mocks.opened).toEqual([])
 })

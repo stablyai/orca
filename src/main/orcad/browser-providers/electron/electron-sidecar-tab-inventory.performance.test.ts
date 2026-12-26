@@ -127,7 +127,7 @@ async function setupFleet() {
     getProjectGroups: () => [],
     getRepo: () => undefined,
     getWorkspaceSession: layout.read,
-    setWorkspaceSession: layout.write,
+    parts: { sessionSnapshots: { setWorkspaceSession: layout.write } },
     applyLayoutCommand: layout.apply,
     getFolderWorkspace: (id: string) => {
       const ws = workspaceById.get(folderWorkspaceKey(id))

@@ -17,7 +17,7 @@ import { isReplacedIntentionalStop } from '../stop/terminal-intentional-stops'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { isOwnerPty } from '../records/pty-audience'
-import { forgetAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
+import { forgetAgyTerminalAuthority } from '../../../antigravity/credentials/agy-terminal-authority'
 
 export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
   protected abstract pruneDisconnectedPtyRecords(): void
@@ -226,7 +226,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeReplacedPaneStop {
         if (mailboxHandle) {
           this.mailPointerRepointScheduler.schedule(mailboxHandle)
         }
-        for (const boundRun of this._orchestrationDb?.runsBoundToPane?.(
+        for (const boundRun of this._orchestrationDb?.runs.runsBoundToPane(
           `${leaf.tabId}:${leaf.leafId}`
         ) ?? []) {
           this.mailPointerRepointScheduler.schedule(`run:${boundRun.id}`)

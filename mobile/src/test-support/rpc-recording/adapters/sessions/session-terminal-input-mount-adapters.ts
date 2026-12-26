@@ -58,17 +58,38 @@ function mountTerminalClipboard(
   const screen = hookScreenMount(() => {
     const model = useAccessorySelection(
       mountFixture<Parameters<typeof useAccessorySelection>[0]>({
-        client,
-        connState: 'connected',
-        worktreeId: WORKTREE,
-        isFloatingWorkspaceRoute: false,
-        activeHandleRef: { current: HANDLE },
-        terminalRefs: { current: new Map() },
-        ptyModesRef,
-        setCanPaste: (value) => effect('can-paste', { value }),
-        setSelectModeActive: (value) => effect('select-mode', { value }),
-        showToast: (toast: string | ToastContent, durationMs?: number) =>
-          effect('toast', { message: toastContent(toast).message, durationMs: durationMs ?? null })
+        route: {
+          worktreeId: WORKTREE,
+          isFloatingWorkspaceRoute: false
+        },
+        connection: {
+          client,
+          connState: 'connected'
+        },
+        tabState: {},
+        terminalState: {
+          setCanPaste: (value) => effect('can-paste', { value }),
+          setSelectModeActive: (value) => effect('select-mode', { value })
+        },
+        connectionRefs: {},
+        streams: {
+          terminalRefs: { current: new Map() },
+          ptyModesRef
+        },
+        selection: {
+          activeHandleRef: { current: HANDLE }
+        },
+        liveInput: {},
+        deferredActions: {},
+        feedback: {
+          showToast: (toast: string | ToastContent, durationMs?: number) =>
+            effect('toast', {
+              message: toastContent(toast).message,
+              durationMs: durationMs ?? null
+            })
+        },
+        subscriptions: {},
+        terminalSend: {}
       })
     )
     selection = model
@@ -159,26 +180,50 @@ function mountTerminalInputSend(
   const screen = hookScreenMount(() => {
     actions = useSendActions(
       mountFixture<Parameters<typeof useSendActions>[0]>({
-        sendTerminalOrderedInput: terminalInputSend.request,
-        terminalRefs: { current: new Map() },
-        client,
-        activeHandle: HANDLE,
-        activeSessionTab,
-        canSend: true,
-        deviceTokenRef: { current: DEVICE_TOKEN },
-        clientRef: { current: client },
-        connStateRef: { current: 'connected' },
-        liveInputRef: { current: null },
-        ptyModesRef: { current: new Map([[HANDLE, PTY_MODES]]) },
-        liveInputFocusTimerRef: { current: null },
-        sendLiveTerminalInputRef: { current: null },
-        sessionTabActionSheetKeyboardHideSubRef: { current: null },
-        sessionTabActionSheetRequestSeqRef: { current: 0 },
-        activeHandleRef,
-        activeSessionTabTypeRef: { current: 'terminal' },
-        getSendCompletionGeneration: () => 0,
-        showToast: (toast: string | ToastContent, durationMs?: number) =>
-          effect('toast', { message: toastContent(toast).message, durationMs: durationMs ?? null })
+        connection: {
+          client
+        },
+        tabState: {
+          activeHandle: HANDLE
+        },
+        connectionRefs: {
+          deviceTokenRef: { current: DEVICE_TOKEN },
+          clientRef: { current: client },
+          connStateRef: { current: 'connected' }
+        },
+        streams: {
+          terminalRefs: { current: new Map() },
+          ptyModesRef: { current: new Map([[HANDLE, PTY_MODES]]) }
+        },
+        selection: {
+          activeSessionTab,
+          activeHandleRef,
+          activeSessionTabTypeRef: { current: 'terminal' }
+        },
+        liveInput: {
+          canSend: true,
+          liveInputRef: { current: null },
+          liveInputFocusTimerRef: { current: null },
+          sendLiveTerminalInputRef: { current: null }
+        },
+        deferredActions: {
+          sessionTabActionSheetKeyboardHideSubRef: { current: null },
+          sessionTabActionSheetRequestSeqRef: { current: 0 }
+        },
+        feedback: {
+          showToast: (toast: string | ToastContent, durationMs?: number) =>
+            effect('toast', {
+              message: toastContent(toast).message,
+              durationMs: durationMs ?? null
+            })
+        },
+        nativeChat: {
+          getSendCompletionGeneration: () => 0
+        },
+        terminalWebview: {
+          sendTerminalOrderedInput: terminalInputSend.request
+        },
+        hostSettings: {}
       })
     )
   }, effect)
