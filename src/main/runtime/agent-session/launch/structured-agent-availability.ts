@@ -236,6 +236,7 @@ export function installStructuredAgentAvailability(
 ) {
   const readers = new Set<StructuredAgentAvailabilityReader>()
   let latest: readonly AgentSessionAgentAvailability[] | undefined
+  let latestSettled: readonly AgentSessionAgentAvailability[] | undefined
   let latestVersionsPending = false
   let pass = 0
   const derive = (capture = true): void => {
@@ -248,7 +249,7 @@ export function installStructuredAgentAvailability(
           // Why: each `--version` check can take up to 5 s, and the + menu shows loading rows until
           // a snapshot arrives. Publish once every chat program is known, with an agent's earlier
           // answer (or `unknown`) until its check finishes, then update as checks settle.
-          const earlier = new Map(latest?.map((entry) => [entry.agent, entry]))
+          const earlier = new Map((latestSettled ?? latest)?.map((entry) => [entry.agent, entry]))
           const rows: {
             agent: string
             host: AgentSessionAgentAvailability | undefined
@@ -273,6 +274,9 @@ export function installStructuredAgentAvailability(
             )
             latest = agents
             latestVersionsPending = versionsPending
+            if (!versionsPending) {
+              latestSettled = agents
+            }
             readers.forEach((read) => read(agents, { versionsPending }))
           }
           return Promise.all(
@@ -307,7 +311,14 @@ export function installStructuredAgentAvailability(
     /** Reads the latest snapshot and every later one; returns the release. */
     subscribe(read: StructuredAgentAvailabilityReader): () => void {
       readers.add(read)
-      if (latest) {
+      // Preserve replay of the last settled roster during an in-flight provisional refresh so
+      // settled-only callers (e.g. bots.agentChoices) do not block on superseding refreshes.
+      if (latestSettled && latestVersionsPending) {
+        read(latestSettled, { versionsPending: false })
+        if (readers.has(read) && latest) {
+          read(latest, { versionsPending: true })
+        }
+      } else if (latest) {
         read(latest, { versionsPending: latestVersionsPending })
       }
       return () => readers.delete(read)

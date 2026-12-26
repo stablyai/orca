@@ -194,7 +194,7 @@ export async function acquireAgentLaunchChoices(
       : detected
     return {
       detected: trustworthy,
-      offered: agentsOfferedForLaunch(getState(), workspace, trustworthy)
+      offered: agentsOfferedForLaunch(getState(), workspace, trustworthy, undefined, true)
     }
   } finally {
     ended = true

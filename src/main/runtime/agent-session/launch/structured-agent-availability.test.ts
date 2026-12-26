@@ -2,9 +2,10 @@
 // check can take up to 5 s. The list must go out once the installed agents are known, while
 // `bots.agentChoices` still waits for the version-checked answer so a too-old CLI is not offered.
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentSessionAgentAvailability } from '../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
+import type { AgentSessionAgentAvailability } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { hostBotAgentChoices } from '../../rpc/methods/bots-agent-choices'
+import { notifyAgentsRefreshedOnHost } from '../../../preflight/agents-refreshed-on-host'
 import { installStructuredAgentAvailability } from './structured-agent-availability'
 
 const versions = vi.hoisted(() => ({
@@ -92,4 +93,32 @@ it('keeps bots.agentChoices waiting for the version-checked answer and leaves ou
     agent: 'codex',
     unavailable: 'too-old'
   })
+})
+
+it('replays the last settled roster to bots.agentChoices while a later refresh is pending', async () => {
+  const service = runtime()
+  const availability = installStructuredAgentAvailability(null, service)
+  const initial: { pending: boolean }[] = []
+  const release = availability.subscribe((_agents, publication) => {
+    initial.push({ pending: publication?.versionsPending === true })
+  })
+  await vi.waitFor(() => expect(initial.some((entry) => !entry.pending)).toBe(true))
+
+  // Start a refresh whose codex version check stays pending.
+  const refreshCodex = Promise.withResolvers<{ status: 'ready' | 'tooOld' }>()
+  versions.held.set('codex', refreshCodex.promise)
+  notifyAgentsRefreshedOnHost()
+  await vi.waitFor(() => expect(initial.at(-1)?.pending).toBe(true))
+
+  // A new subscriber (like bots.agentChoices) still receives the previously settled snapshot immediately.
+  const replayed: boolean[] = []
+  const releaseLate = availability.subscribe((_agents, publication) => {
+    replayed.push(publication?.versionsPending === true)
+  })
+  expect(replayed[0]).toBe(false)
+  expect(replayed[1]).toBe(true)
+
+  releaseLate()
+  release()
+  refreshCodex.resolve({ status: 'ready' })
 })

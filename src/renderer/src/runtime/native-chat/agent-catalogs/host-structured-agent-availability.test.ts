@@ -4,9 +4,16 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { acquireAgentLaunchChoices } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
-import { readHostStructuredAgentAvailability } from './host-structured-agent-availability'
+import {
+  acquireHostStructuredAgentAvailability,
+  firstHostStructuredAgentAvailability,
+  readHostStructuredAgentAvailability,
+  readSettledHostStructuredAgentAvailability
+} from './host-structured-agent-availability'
 
-const streams = vi.hoisted((): { method: string; onEvent: (frame: unknown) => void }[] => [])
+const streams = vi.hoisted(
+  (): { method: string; onEvent: (frame: unknown) => void; onClose: () => void }[] => []
+)
 
 vi.mock('../../rpc/subscriptions/runtime-rpc-subscribe', () => ({
   subscribeRuntimeRpc: vi.fn(
@@ -14,9 +21,9 @@ vi.mock('../../rpc/subscriptions/runtime-rpc-subscribe', () => ({
       _target: unknown,
       method: string,
       _params: unknown,
-      callbacks: { onEvent: (frame: unknown) => void }
+      callbacks: { onEvent: (frame: unknown) => void; onClose: () => void }
     ) => {
-      streams.push({ method, onEvent: callbacks.onEvent })
+      streams.push({ method, onEvent: callbacks.onEvent, onClose: callbacks.onClose })
       return { unsubscribe: () => {} }
     }
   )
@@ -68,4 +75,84 @@ it('shows the early snapshot but keeps acquireAgentLaunchChoices waiting until v
     state: 'refused',
     reason: 'too-old'
   })
+})
+
+it('renews the settlement barrier when a settled stream enters a pending recheck', async () => {
+  const owner = {
+    target: { kind: 'local' as const },
+    executionHostId: 'recheck-host',
+    runtimeId: null,
+    pairingRevision: undefined
+  }
+  const release = acquireHostStructuredAgentAvailability(owner)
+  await vi.waitFor(() => expect(streams.length).toBeGreaterThan(0))
+  const stream = streams[0]
+
+  // Initial settled frame resolves the first barrier.
+  stream.onEvent({
+    type: 'availability',
+    agents: [{ agent: 'claude', state: 'available', chatProgram: 'available' }]
+  })
+  await firstHostStructuredAgentAvailability(owner)
+
+  // A subsequent pending recheck must renew the barrier until it settles.
+  stream.onEvent({
+    type: 'availability',
+    versionsPending: true,
+    agents: [
+      { agent: 'claude', state: 'available', chatProgram: 'available' },
+      { agent: 'codex', state: 'unknown', chatProgram: 'available' }
+    ]
+  })
+  let settledAfterRecheck = false
+  const waiter = firstHostStructuredAgentAvailability(owner).then(() => {
+    settledAfterRecheck = true
+  })
+  await tick()
+  expect(settledAfterRecheck).toBe(false)
+
+  stream.onEvent({
+    type: 'availability',
+    agents: [
+      { agent: 'claude', state: 'available', chatProgram: 'available' },
+      { agent: 'codex', state: 'refused', reason: 'too-old', chatProgram: 'available' }
+    ]
+  })
+  await waiter
+  expect(settledAfterRecheck).toBe(true)
+  release()
+})
+
+it('keeps provisional display data on stream loss without exposing it as settled to launch acquisition', async () => {
+  const owner = {
+    target: { kind: 'local' as const },
+    executionHostId: 'loss-host',
+    runtimeId: null,
+    pairingRevision: undefined
+  }
+  const release = acquireHostStructuredAgentAvailability(owner)
+  await vi.waitFor(() => expect(streams.length).toBeGreaterThan(0))
+  const stream = streams[0]
+
+  stream.onEvent({
+    type: 'availability',
+    versionsPending: true,
+    agents: [{ agent: 'codex', state: 'unknown', chatProgram: 'available' }]
+  })
+  expect(readHostStructuredAgentAvailability('loss-host', null, undefined).state).toBe('received')
+  expect(readSettledHostStructuredAgentAvailability('loss-host', null, undefined).state).toBe(
+    'pending'
+  )
+
+  const waiter = firstHostStructuredAgentAvailability(owner)
+  stream.onClose()
+  // Waiters must be released rather than hanging indefinitely.
+  await waiter
+
+  // Display keeps the provisional snapshot, while settled launch state reports unavailable.
+  expect(readHostStructuredAgentAvailability('loss-host', null, undefined).state).toBe('received')
+  expect(readSettledHostStructuredAgentAvailability('loss-host', null, undefined).state).toBe(
+    'unavailable'
+  )
+  release()
 })

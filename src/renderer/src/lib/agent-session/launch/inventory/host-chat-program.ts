@@ -26,6 +26,7 @@ import {
 } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {
   readHostStructuredAgentAvailability,
+  readSettledHostStructuredAgentAvailability,
   subscribeHostStructuredAgentAvailability
 } from '@/runtime/native-chat/agent-catalogs/host-structured-agent-availability'
 import {
@@ -89,11 +90,14 @@ export function readChatProgram(
   statuses: RuntimeStatuses,
   agent: TuiAgent,
   host: { executionHostId: string; hostCapabilities: readonly string[] | null },
-  detected: readonly TuiAgent[] | null
+  detected: readonly TuiAgent[] | null,
+  settledOnly = false
 ): ChatProgramObservation {
   const context = hostContext(statuses, host)
   const { executionHostId, runtimeId, pairingRevision, hostCapabilities: capabilities } = context
-  const snapshot = readHostStructuredAgentAvailability(executionHostId, runtimeId, pairingRevision)
+  const snapshot = settledOnly
+    ? readSettledHostStructuredAgentAvailability(executionHostId, runtimeId, pairingRevision)
+    : readHostStructuredAgentAvailability(executionHostId, runtimeId, pairingRevision)
   const published = snapshot.state === 'received' ? snapshot.byAgent.get(agent) : undefined
   // A publishing host's roster answers; an older host's absent field falls to inference below.
   if (published?.chatProgram || (capabilities?.includes(AVAILABILITY) && !published)) {
@@ -132,11 +136,12 @@ export function readAgentLaunchChoice(
   agent: TuiAgent,
   workspace: ProspectiveWorkspace,
   detected: readonly TuiAgent[] | null,
-  preferredSurface?: 'chat'
+  preferredSurface?: 'chat',
+  settledOnly = false
 ) {
   const context = resolveChatProgramContext(store, workspace)
   const input = buildAgentLaunchRouteInput(store, { agent, workspace, preferredSurface })
-  const program = readChatProgram(routeHostStatuses(store), agent, context, detected)
+  const program = readChatProgram(routeHostStatuses(store), agent, context, detected, settledOnly)
   const support = structuredAgentLaunchSupport(input)
   const catalogReady =
     context.hostCapabilities !== null &&
@@ -183,7 +188,8 @@ export function agentsOfferedForLaunch(
   store: AgentLaunchRouteStore,
   workspace: ProspectiveWorkspace,
   detected: readonly TuiAgent[] | null,
-  preferredChatAgent?: TuiAgent
+  preferredChatAgent?: TuiAgent,
+  settledOnly = false
 ): TuiAgent[] {
   const { executionHostId } = resolveChatProgramContext(store, workspace)
   const chats = chatProviderAgents(executionHostId, routeHostStatuses(store))
@@ -193,7 +199,8 @@ export function agentsOfferedForLaunch(
       agent,
       workspace,
       detected,
-      agent === preferredChatAgent ? 'chat' : undefined
+      agent === preferredChatAgent ? 'chat' : undefined,
+      settledOnly
     )
   )
   return [...new Set([...(detected ?? []), ...opens])]
