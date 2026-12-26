@@ -194,6 +194,7 @@ export function buildAgentStatusLiveEntry(
     workingMode: payload.workingMode,
     ...(payload.commandOnly ? { commandOnly: true as const } : {}),
     prompt: payload.prompt,
+    ...(metadata?.mailPreview ? { mailPreview: metadata.mailPreview } : {}),
     updatedAt,
     // Clockless OSC/launch writes are fresh evidence; never inherit prior observation time.
     ...(timing?.evidenceObservedAt !== undefined

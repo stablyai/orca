@@ -1,3 +1,7 @@
+import {
+  sameMailPreview,
+  isAgentMailPreview
+} from '../../../../../../shared/agent-session/lifecycle/records/agent-mail-preview'
 import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
 import {
@@ -188,6 +192,7 @@ export function projectStatus(
     observation,
     current?.mainAgent
   )
+  const mailPreview = isAgentMailPreview(summary.mailPreview) ? summary.mailPreview : undefined
   const { subagents, children, agentType: effectiveAgent } = desired
   if (
     current?.state === desired.state &&
@@ -195,6 +200,7 @@ export function projectStatus(
     current.commandOnly === desired.commandOnly &&
     mainAgentStatusEqual(current.mainAgent, desired.mainAgent) &&
     current.prompt === desired.prompt &&
+    sameMailPreview(current.mailPreview, mailPreview) &&
     current.agentType === desired.agentType &&
     // A row keeps the last model it was told about, so only a reported one can differ.
     (summary.model === undefined || current.model === summary.model) &&
@@ -232,6 +238,7 @@ export function projectStatus(
     },
     routing: { tabId: tab.id, worktreeId: tab.worktreeId },
     metadata: {
+      ...(mailPreview ? { mailPreview } : {}),
       ...(summary.providerSession ? { providerSession: summary.providerSession } : {}),
       terminalResumeEligible: false,
       ...(summary.hostExecutionOwned ? { structuredHostOwned: true as const } : {})

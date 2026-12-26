@@ -1,3 +1,8 @@
+import { senderAddressName } from '../../../../../shared/orchestration/mailbox/sender-address-name'
+import {
+  systemSenderDisplayLabel,
+  unnamedSenderLabel
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import type { DashboardCard } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { useTranslate } from '@/i18n/use-translate'
@@ -18,6 +23,18 @@ export function AgentCardLastMessages({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const mail = card.mailPreview
+  // Pointer notices carry a check command in place of a subject and body.
+  const pointer = /^You have \d+ (?:new )?orchestration messages?\b/.test(
+    card.lastUserMessage ?? ''
+  )
+  const preview = clamp && mail && !pointer ? mail.subject : card.lastUserMessage
+  const sender = mail
+    ? (systemSenderDisplayLabel(mail.address, t) ??
+      mail.name ??
+      senderAddressName(mail.address) ??
+      unnamedSenderLabel(t))
+    : t('dashboardPopout.card.you', 'You')
   return (
     <div className={cn('flex w-full flex-col gap-0.5', className)}>
       {card.lastUserMessage ? (
@@ -28,9 +45,12 @@ export function AgentCardLastMessages({
           )}
         >
           <span className="font-medium text-foreground/45">
-            {t('dashboardPopout.card.you', 'You')}
+            <span className={cn(clamp && mail && 'inline-block max-w-[40%] truncate align-bottom')}>
+              {sender}
+            </span>
+            {mail && mail.count > 1 ? ` +${mail.count - 1}` : ''}
           </span>{' '}
-          {card.lastUserMessage}
+          {preview}
         </div>
       ) : null}
       {card.lastAgentMessage ? (

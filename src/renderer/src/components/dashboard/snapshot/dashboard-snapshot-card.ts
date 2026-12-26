@@ -129,6 +129,7 @@ export function buildDashboardSnapshotCard(args: {
     hasReview: context ? context.hasReview || context.review !== undefined : undefined,
     review: context?.review,
     subagents,
+    mailPreview: isTitleDerived ? undefined : row.entry.mailPreview,
     lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
     lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
     startedAt: row.startedAt,
@@ -154,7 +155,8 @@ export function buildDashboardSnapshotCard(args: {
         paneTitlesByTabId[row.tab.id],
         state.chatNames,
         state.unifiedTabsByWorktree,
-        shownTabTitles
+        shownTabTitles,
+        state.dashboardBots
       )
     ),
     ...(terminalInput ? { terminalInput } : {})

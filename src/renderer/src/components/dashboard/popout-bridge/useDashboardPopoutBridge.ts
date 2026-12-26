@@ -1,3 +1,4 @@
+import { readBots, readBotsEnabled, subscribeToBotCatalog } from '@/lib/bot-catalog'
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import {
@@ -85,6 +86,7 @@ export function dashboardSnapshotInputsChanged(
 
 /** Keep subscription outside the effect to avoid react-doctor’s cleanup false positive; callers must invoke the returned disposer. */
 export function watchSnapshotInputs(onChanged: () => void): () => void {
+  const stopBots = subscribeToBotCatalog(onChanged)
   const stopNames = subscribeStructuredChatTabNames(onChanged)
   const stopLiveTitles = liveTabTitleStoreFor(useAppStore).subscribeAny((_ids, source) => {
     if (source === 'live') {
@@ -100,6 +102,7 @@ export function watchSnapshotInputs(onChanged: () => void): () => void {
     }
   )
   return () => {
+    stopBots()
     stopNames()
     stopLiveTitles()
     unsubscribeStore()
@@ -148,6 +151,7 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
           ...state,
           runtimePaneTitlesByTabId: readLiveRuntimePaneTitlesRecord(state.runtimePaneTitlesByTabId),
           runtimeStatusByEnvironmentId: readRuntimeStatuses(),
+          dashboardBots: readBotsEnabled() ? readBots() : undefined,
           chatNames: getStructuredChatTabNames()
         },
         lastPublishAt,

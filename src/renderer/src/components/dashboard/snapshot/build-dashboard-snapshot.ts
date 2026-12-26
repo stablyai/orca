@@ -1,4 +1,3 @@
-import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import type { AppState } from '@/store/types'
 import {
   DASHBOARD_MAX_MAP_WORKSPACES,
@@ -13,7 +12,7 @@ import {
   dashboardCardMapWorkspaceMetadata,
   type ActiveDashboardWorkspace
 } from '@/store/slices/agent-status/projection/dashboard-snapshot-workspaces'
-import { boundedLabel } from './dashboard-card-labels'
+import { boundedLabel, type DashboardChatLabels } from './dashboard-card-labels'
 import { buildDashboardSnapshotFilterOptions } from './dashboard-snapshot-filter-options'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -55,7 +54,7 @@ export type DashboardSnapshotState = Pick<
       >
   >
 
-export type DashboardSnapshotInput = DashboardSnapshotState & { chatNames: StructuredChatTabNames }
+export type DashboardSnapshotInput = DashboardSnapshotState & DashboardChatLabels
 
 function dashboardMapWorkspace(
   workspace: ActiveDashboardWorkspace,
