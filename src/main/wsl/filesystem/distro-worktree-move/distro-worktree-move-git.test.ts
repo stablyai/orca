@@ -176,6 +176,46 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     expect(await isThere(move.targetPath)).toBe(false)
   })
 
+  const allFiles = ['.git', '.gitignore', 'a.txt']
+  it.each<[string, { folder: string[] | 'gone'; record: string[] }]>([
+    ['a removal took its .git', { folder: ['.git'], record: [] }],
+    ['a removal took all its files', { folder: allFiles, record: [] }],
+    ['the user deleted it', { folder: 'gone', record: [] }],
+    ['it never got an index or lost its .git', { folder: ['.git'], record: ['index'] }],
+    [
+      'Git was killed before it wrote HEAD',
+      { folder: allFiles, record: ['HEAD', 'ORIG_HEAD', 'commondir', 'index', 'logs', 'refs'] }
+    ]
+  ])('goes back when the new folder is broken: %s', async (_name, missing) => {
+    await moveBranchToTarget(git, move)
+    const record = join(move.repoPath, '.git', 'worktrees', 'feat1')
+    const folders = missing.folder === 'gone' ? [''] : missing.folder
+    for (const path of [
+      ...folders.map((name) => join(move.targetPath, name)),
+      ...missing.record.map((name) => join(record, name))
+    ]) {
+      await rm(path, { recursive: true, force: true })
+    }
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await isThere(move.targetPath)).toBe(false)
+    expect(await isThere(record)).toBe(false)
+    await expectOldFolderIntact()
+  })
+
+  it('keeps a file of the user in a new folder that Git never gave a HEAD', async () => {
+    await moveBranchToTarget(git, move)
+    const record = join(move.repoPath, '.git', 'worktrees', 'feat1')
+    for (const name of ['HEAD', 'commondir', 'index']) {
+      await rm(join(record, name))
+    }
+    const notes = join(move.targetPath, 'notes.txt')
+    await writeFile(notes, 'mine')
+    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await headRef(old)).toBe(BRANCH)
+    expect(await readFile(notes, 'utf8')).toBe('mine')
+  })
+
   it('puts a finished move back too, and removes the new folder', async () => {
     await moveBranchToTarget(git, move)
     expect(await putBranchBack(git, move)).toBe('put-back')

@@ -3,7 +3,7 @@
  * folder, so neither the move nor its recovery needs the distro. The old folder only lets go of its
  * branch: its files, index and commit stay. Every step can be the last before a crash.
  */
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, win32 } from 'node:path'
 import { hasErrorCode } from '../../../../shared/errors/errno-code'
 import { isUnsupportedWorktreeAddLockReasonError } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
@@ -11,7 +11,7 @@ import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import { isThere } from './distro-worktree-move-check'
 import type { DistroWorktreeMove, MovingDistroWorktree } from './distro-worktree-move-journal'
-import { holdsOnlyCommittedFiles } from './distro-worktree-new-folder-content'
+import { holdsOnlyCommittedFiles, removeNewFolder } from './distro-worktree-new-folder-content'
 
 type Move = Pick<MovingDistroWorktree, 'repoPath' | 'entry' | 'targetPath' | 'branch' | 'commit'> &
   Pick<DistroWorktreeMove, 'migrationId'>
@@ -75,9 +75,10 @@ export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Pro
  */
 export async function putBranchBack(
   git: WindowsGitRunner,
-  move: Move
+  move: Move,
+  onProgress?: () => void
 ): Promise<'put-back' | 'left'> {
-  const outcome = await undoBranchMove(git, move)
+  const outcome = await undoBranchMove(git, move, onProgress)
   await unlockTarget(move)
   if (await isKeptOldRecord(move.entry)) {
     await rm(join(move.entry, 'locked'))
@@ -95,19 +96,23 @@ export async function unlockTarget(
   }
 }
 
-async function undoBranchMove(git: WindowsGitRunner, move: Move): Promise<'put-back' | 'left'> {
+async function undoBranchMove(
+  git: WindowsGitRunner,
+  move: Move,
+  onProgress?: () => void
+): Promise<'put-back' | 'left'> {
   const { entry, repoPath, branch, commit, targetPath } = move
   const target = await targetRecord(move)
   if (target) {
-    // Git writes the index last: without one, this checkout never finished.
-    const isFinished = await isThere(join(target, 'index'))
+    const isFinished = await isWholeCheckout(target, targetPath)
     if (
       (!isFinished || (await isBranchMoved(git, move))) &&
-      (await holdsOnlyCommittedFiles(git, move, { readFiles: !isFinished }))
+      (await holdsOnlyCommittedFiles(git, move, { readFiles: !isFinished, onProgress }))
     ) {
-      // Twice: Git keeps its own lock on it until the checkout is done.
-      await git(['worktree', 'remove', '--force', '--force', '--', targetPath], repoPath)
-    } else {
+      // Not `git worktree remove`: it refuses a folder whose `.git` is gone, as its own kill leaves it.
+      await removeNewFolder(targetPath, onProgress)
+      await removeRecord(target)
+    } else if (await isThere(join(target, 'HEAD'))) {
       const head = await headOf(git, move, target)
       if (head.commit !== commit) {
         return 'left'
@@ -138,7 +143,7 @@ async function undoBranchMove(git: WindowsGitRunner, move: Move): Promise<'put-b
 /** The new folder has the branch at the commit and every file as committed. */
 export async function isBranchMoved(git: WindowsGitRunner, move: Move): Promise<boolean> {
   const target = await targetRecord(move)
-  if (!target || !(await isThere(join(target, 'index')))) {
+  if (!target || !(await isWholeCheckout(target, move.targetPath))) {
     return false
   }
   const head = await headOf(git, move, target)
@@ -147,6 +152,19 @@ export async function isBranchMoved(git: WindowsGitRunner, move: Move): Promise<
     head.commit === move.commit &&
     (await git(['status', '--porcelain', '--untracked-files=no'], move.targetPath)).trim() === ''
   )
+}
+
+/** Git writes the index last, and a removal can take the folder's `.git` first. */
+const isWholeCheckout = async (record: string, folder: string): Promise<boolean> =>
+  (await isThere(join(record, 'index'))) && (await isThere(join(folder, '.git')))
+
+/** What names it as this move's goes last, so the next start can go on with a half-removed one. */
+async function removeRecord(record: string): Promise<void> {
+  const names = await readdir(record)
+  for (const name of names.filter((each) => each !== 'gitdir' && each !== 'locked')) {
+    await rm(join(record, name), { recursive: true, maxRetries: 3 })
+  }
+  await rm(record, { recursive: true, maxRetries: 3 })
 }
 
 /** The new folder's record, once this move made one; never another checkout at the same path. */

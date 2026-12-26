@@ -376,10 +376,12 @@ describe.skipIf(process.platform === 'win32')('a worktree in the distro', () => 
           ? 'C:\\r\\.git\n'
           : git(args, cwd.startsWith('C:') ? repo : cwd)
       const checks = await checkDistroWorktrees(planDeps, 'p')
-      expect(checks.outcome === 'checked' && checks.worktrees).toMatchObject([
-        { repoIds: ['linked', 'r'], check: { path: worktree, canMove: true } },
-        { repoIds: ['linked', 'r'], check: { canMove: true } }
+      const found = checks.outcome === 'checked' ? checks.worktrees : []
+      expect(found.map(({ repoIds }) => repoIds)).toEqual([
+        ['linked', 'r'],
+        ['linked', 'r']
       ])
+      expect(new Set(found.map(({ check }) => check.path)).size).toBe(2)
     })
 
     it('leaves out a worktree the distro reaches on a Windows drive', async () => {

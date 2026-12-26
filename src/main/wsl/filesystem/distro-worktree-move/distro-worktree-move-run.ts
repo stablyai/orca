@@ -21,7 +21,7 @@ export type ConfirmedDistroWorktrees = Pick<
   'profileId' | 'projectId' | 'distro' | 'worktrees' | 'stayed'
 >
 
-type MoveDeps = { userDataPath: string; git: WindowsGitRunner }
+type MoveDeps = { userDataPath: string; git: WindowsGitRunner; onProgress?: () => void }
 
 /** The worktree that stopped the move, and why. */
 type Failure = { path: string; detail: string } | { path: string; check: DistroWorktreeMoveCheck }
@@ -103,7 +103,11 @@ async function putBack(
   const outcomes: MovedDistroWorktreeOutcome[] = []
   for (const worktree of move.worktrees) {
     const path = worktree.oldPath
-    const outcome = await putBranchBack(deps.git, { ...worktree, migrationId: move.migrationId })
+    const outcome = await putBranchBack(
+      deps.git,
+      { ...worktree, migrationId: move.migrationId },
+      deps.onProgress
+    )
     const failed = failure?.path === path ? failure : null
     outcomes.push(
       failed && 'check' in failed

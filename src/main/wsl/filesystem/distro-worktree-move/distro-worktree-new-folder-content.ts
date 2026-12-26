@@ -1,7 +1,7 @@
 /** Whether a new folder holds anything Git didn't check out there, so that going back may remove it. */
 import { createHash } from 'node:crypto'
 import type { Dirent } from 'node:fs'
-import { readdir, readFile, readlink } from 'node:fs/promises'
+import { readdir, readFile, readlink, rm, rmdir } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { hasErrorCode } from '../../../../shared/errors/errno-code'
@@ -16,7 +16,7 @@ const MAX_READS = 16
 export async function holdsOnlyCommittedFiles(
   git: WindowsGitRunner,
   folder: { repoPath: string; commit: string; targetPath: string },
-  { readFiles }: { readFiles: boolean }
+  { readFiles, onProgress }: { readFiles: boolean; onProgress?: () => void }
 ): Promise<boolean> {
   const { repoPath, commit, targetPath } = folder
   const entries = await readdir(targetPath, { recursive: true, withFileTypes: true }).catch(
@@ -43,10 +43,33 @@ export async function holdsOnlyCommittedFiles(
   if (!readFiles) {
     return true
   }
-  const same = await mapWithConcurrency(files, MAX_READS, ({ entry, path }) =>
-    isBlob(entry, path, blobOf(path) ?? '').catch(() => false)
-  )
+  const same = await mapWithConcurrency(files, MAX_READS, async ({ entry, path }) => {
+    onProgress?.()
+    return isBlob(entry, path, blobOf(path) ?? '').catch(() => false)
+  })
   return same.every(Boolean)
+}
+
+/** File by file, so a startup can tell a large folder from a hang. Safe to repeat. */
+export async function removeNewFolder(folder: string, onProgress?: () => void): Promise<void> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch((error: unknown) => {
+    if (hasErrorCode(error, 'ENOENT')) {
+      return null
+    }
+    throw error
+  })
+  if (!entries) {
+    return
+  }
+  for (const entry of entries) {
+    onProgress?.()
+    const path = join(folder, entry.name)
+    // A link to a folder is a file here: only the link goes.
+    await (entry.isDirectory()
+      ? removeNewFolder(path, onProgress)
+      : rm(path, { recursive: true, force: true, maxRetries: 3 }))
+  }
+  await rmdir(folder)
 }
 
 /** Each committed file's object id by its path. */

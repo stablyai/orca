@@ -182,6 +182,7 @@ it.each<[string, () => void, string]>([
     () => checks.push(movable('three')),
     'changed'
   ],
+  ['a confirmed worktree has gone since', () => checks.splice(1), 'changed'],
   [
     'WSL Git made another worktree that stays',
     () => {
