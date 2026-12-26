@@ -21,6 +21,7 @@ type Slot = {
   source: UsageReadingSource
   limits: ProviderRateLimits | null
   requestedAt?: number
+  failed?: boolean
 }
 
 const READ_TIMEOUT_MS = 60_000
@@ -61,8 +62,7 @@ export class DesktopManagedAccountUsage implements Pick<
     if (provider === 'claude' && !this.mayReadClaude()) {
       return false
     }
-    const failed = slot.limits !== null && slot.limits.status !== 'ok'
-    const notWithinMs = Math.max(options.notWithinMs ?? 0, failed ? MIN_REFETCH_MS : 0)
+    const notWithinMs = Math.max(options.notWithinMs ?? 0, slot.failed ? MIN_REFETCH_MS : 0)
     const sinceLast = Date.now() - (slot.requestedAt ?? Number.NEGATIVE_INFINITY)
     if (sinceLast < notWithinMs || isRetryAfterActive(slot.limits)) {
       return false
@@ -72,8 +72,10 @@ export class DesktopManagedAccountUsage implements Pick<
     void this.read(provider, slot.source.home, env)
       .then((limits) => {
         slot.limits = limits
+        slot.failed = limits.status !== 'ok'
       })
       .catch((error: unknown) => {
+        slot.failed = true
         console.warn(`[accounts] Could not read ${provider} usage for a waiting chat:`, error)
       })
       .finally(() => {
