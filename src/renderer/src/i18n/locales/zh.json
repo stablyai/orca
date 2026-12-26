@@ -27281,6 +27281,15 @@
     "workspaceChangeNotSaved": "无法保存更改。请重试"
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "已恢复 {{workspace}} 中未保存的文本",
+      "openedIn": "已在 {{target}} 中打开：{{files}}",
+      "show": "显示",
+      "waitingTitle": "{{project}} 中未保存的文本正在等待 {{host}}",
+      "opensWhenBack": "{{host}} 恢复后会自动打开。",
+      "openHere": "在此处打开",
+      "openHereFailed": "部分文件无法在此处打开。文本仍会保留。"
+    },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
       "openAnyway": "仍然打开"
