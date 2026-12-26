@@ -293,7 +293,7 @@ export async function removeUnregisteredHostCheckout(
             return
           }
         }
-        await removeHostEmptyDirectory(root)
+        await removeHostDirectoryHoldingOnlyDsStore(root, assertMarkerlessRoot)
       }
     })
   } catch (error) {
@@ -321,5 +321,56 @@ export async function removeHostEmptyDirectory(targetPath: string): Promise<void
       return
     }
     throw error
+  }
+}
+
+const DS_STORE_RETRIES = 3
+
+/** Finder can write `.DS_Store` into a folder mid-delete; anything else in it still fails the rmdir. */
+export async function removeHostDirectoryHoldingOnlyDsStore(
+  targetPath: string,
+  assertRoot?: () => Promise<boolean>
+): Promise<void> {
+  const root = toHostRemovalPath(targetPath)
+  for (let retries = 0; ; retries += 1) {
+    try {
+      await removeHostEmptyDirectory(root)
+      return
+    } catch (error) {
+      if (
+        process.platform !== 'darwin' ||
+        getErrorCode(error) !== 'ENOTEMPTY' ||
+        retries >= DS_STORE_RETRIES
+      ) {
+        throw error
+      }
+      if (assertRoot && !(await assertRoot())) {
+        return
+      }
+      if (!(await clearLoneDsStore(root))) {
+        throw error
+      }
+    }
+  }
+}
+
+async function clearLoneDsStore(root: string): Promise<boolean> {
+  try {
+    const names = await readdir(root)
+    if (names.length === 0) {
+      return true
+    }
+    if (names.length > 1 || names[0] !== '.DS_Store') {
+      return false
+    }
+    const dsStorePath = join(root, '.DS_Store')
+    const entry = await orNullIfMissing(lstat(dsStorePath))
+    if (entry && !entry.isFile()) {
+      return false
+    }
+    await orNullIfMissing(unlink(dsStorePath))
+    return true
+  } catch {
+    return false
   }
 }
