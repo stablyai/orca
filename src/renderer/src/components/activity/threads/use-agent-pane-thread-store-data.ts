@@ -112,9 +112,23 @@ const activityProjectionKeys: readonly (keyof AppState)[] = [
   ...workspaceOwnerKeys
 ]
 
+/** The status map reads live, so a build kept through repeated reports still sees current rows. */
+function sameStatusContent(
+  a: AppState['agentStatusByPaneKey'],
+  b: AppState['agentStatusByPaneKey']
+): boolean {
+  return a === b || (a.sharesOwner(b) && a.contentRevision === b.contentRevision)
+}
+
 export function sameActivityProjectionStoreInputs(a: AppState, b: AppState): boolean {
   for (const key of activityProjectionKeys) {
-    if (a[key] !== b[key]) {
+    if (
+      a[key] !== b[key] &&
+      !(
+        key === 'agentStatusByPaneKey' &&
+        sameStatusContent(a.agentStatusByPaneKey, b.agentStatusByPaneKey)
+      )
+    ) {
       return false
     }
   }
