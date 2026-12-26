@@ -120,7 +120,8 @@ async function failCommitAndPush(panel: Panel, message = 'Add a'): Promise<void>
         message: 'Push failed',
         rawError: 'hook',
         branchName: 'main'
-      }
+      },
+      observedUpstream: null
     })
   })
 }
@@ -162,6 +163,12 @@ it('keeps a failed commit or push notice while it is true and drops it once stat
   await land('c0', [], 0, 'other')
   await land('c3', [], 0)
   expect(notices(result)).toEqual([null, undefined])
+
+  // A push that moved the branch before it failed did not finish.
+  await land('c3', [], 1)
+  await failCommitAndPush(result)
+  await land('c3', [], 0)
+  expect(notices(result)).toEqual(['lint failed', 'Push failed'])
 })
 
 it('keeps an unsent message that is only a part of the landed one', async () => {

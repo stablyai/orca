@@ -105,6 +105,7 @@ export type WorktreeOperationRecord = {
   observedConflictOperation: GitConflictOperation
   // This copy's own last answers; the store's status slots may hold a same-id twin's.
   observedStatus: Pick<GitStatusResult, 'branch' | 'head' | 'entries'> | null
+  // Restarts when a remote action fails, as the failed command itself may have moved the counts.
   observedUpstream: { branch: string | null; status: GitUpstreamStatus } | null
 }
 

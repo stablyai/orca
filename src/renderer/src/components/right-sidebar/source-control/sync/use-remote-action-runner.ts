@@ -263,7 +263,7 @@ export function useSourceControlRemoteActionRunner({
               entriesSnapshotTotalCount: recoveryEntrySnapshot.totalCount,
               sequence
             }
-            operationStore.setState({ remoteActionError: actionError })
+            operationStore.setState({ remoteActionError: actionError, observedUpstream: null })
             return { status: 'failed', error: actionError }
           }
         },
