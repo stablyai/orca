@@ -6,6 +6,7 @@ import { useViewerPendingFocus } from '../../commands/use-viewer-pending-focus'
 import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types'
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
+import { MarkdownPreviewTableFileScope } from '../render-tree/MarkdownPreviewTable'
 import {
   MarkdownPreviewDocIndexContext,
   useMarkdownPreviewComponents
@@ -102,26 +103,36 @@ export default function MarkdownPreview({
   const chatWorktreeId = sourceWorktreeId
   const chatRelativePath = sourceRelativePath
 
+  // Include host/workspace identity so identically pathed files on different hosts keep separate widths.
+  const tableScopeKey = JSON.stringify([
+    sourceRuntimeEnvironmentId ?? null,
+    sourceWorktreeId ?? null,
+    sourceFileId ?? null,
+    filePath
+  ])
+
   return (
     <MarkdownPreviewAnnotationContext value={annotationRenderers}>
-      <MarkdownPreviewImageContext value={previewImageContext}>
-        <MarkdownPreviewDocIndexContext value={foundation.markdownDocumentIndex}>
-          <MarkdownPreviewSurface
-            largePreview={largePreview}
-            documentState={documentState}
-            documentSearch={documentSearch}
-            largeNavigationRef={largeNavigationRef}
-            scrollCacheKey={scrollCacheKey}
-            foundation={foundation}
-            viewport={viewport}
-            reviewActions={reviewActions}
-            components={components}
-            filePath={filePath}
-            showTableOfContents={showTableOfContents}
-            onCloseTableOfContents={onCloseTableOfContents}
-          />
-        </MarkdownPreviewDocIndexContext>
-      </MarkdownPreviewImageContext>
+      <MarkdownPreviewTableFileScope filePath={tableScopeKey}>
+        <MarkdownPreviewImageContext value={previewImageContext}>
+          <MarkdownPreviewDocIndexContext value={foundation.markdownDocumentIndex}>
+            <MarkdownPreviewSurface
+              largePreview={largePreview}
+              documentState={documentState}
+              documentSearch={documentSearch}
+              largeNavigationRef={largeNavigationRef}
+              scrollCacheKey={scrollCacheKey}
+              foundation={foundation}
+              viewport={viewport}
+              reviewActions={reviewActions}
+              components={components}
+              filePath={filePath}
+              showTableOfContents={showTableOfContents}
+              onCloseTableOfContents={onCloseTableOfContents}
+            />
+          </MarkdownPreviewDocIndexContext>
+        </MarkdownPreviewImageContext>
+      </MarkdownPreviewTableFileScope>
       <SelectionAddToChatPopover
         rootRef={foundation.rootRef}
         enabled={chatWorktreeId !== null && chatRelativePath !== null}
