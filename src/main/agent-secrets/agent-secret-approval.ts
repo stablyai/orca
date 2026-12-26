@@ -5,7 +5,7 @@
  * no earlier yes is reused. One question at a time across every kind of secret.
  */
 import { BrowserWindow, dialog, systemPreferences, type MessageBoxOptions } from 'electron'
-import { browserPasswordReauthMethod } from '../browser-passwords/browser-password-reauth'
+import type { BrowserPasswordReauthMethod } from '#shared/browser/passwords/browser-passwords-types'
 import type { AgentSecretDecision, AgentSecretPrompt } from './agent-secret-caller'
 
 export const AGENT_SECRET_E2E_APPROVAL_ENV = 'ORCA_E2E_BROWSER_PASSWORD_AGENT_APPROVAL'
@@ -39,14 +39,17 @@ async function askWithDialog(options: MessageBoxOptions): Promise<AgentSecretDec
   }
 }
 
-async function decide(prompt: AgentSecretPrompt): Promise<AgentSecretDecision> {
+async function decide(
+  prompt: AgentSecretPrompt,
+  reauthMethod: () => Promise<BrowserPasswordReauthMethod>
+): Promise<AgentSecretDecision> {
   const e2e = e2eApproval()
   if (e2e) {
     return e2e
   }
-  let method: Awaited<ReturnType<typeof browserPasswordReauthMethod>>
+  let method: BrowserPasswordReauthMethod
   try {
-    method = await browserPasswordReauthMethod()
+    method = await reauthMethod()
   } catch {
     // Not knowing how to ask is the same as not being able to: refuse, and say so.
     return { allowed: false, reason: 'unavailable' }
@@ -69,9 +72,15 @@ async function decide(prompt: AgentSecretPrompt): Promise<AgentSecretDecision> {
 
 let queue: Promise<unknown> = Promise.resolve()
 
-/** Asks a person whether this use may happen now. One question at a time. */
-export function decideAgentSecretUse(prompt: AgentSecretPrompt): Promise<AgentSecretDecision> {
-  const next = queue.then(() => decide(prompt))
+/**
+ * Asks a person whether this use may happen now. One question at a time. The caller passes
+ * browser-password-reauth.ts's check, so this folder needs no import of browser-passwords.
+ */
+export function decideAgentSecretUse(
+  prompt: AgentSecretPrompt,
+  reauthMethod: () => Promise<BrowserPasswordReauthMethod>
+): Promise<AgentSecretDecision> {
+  const next = queue.then(() => decide(prompt, reauthMethod))
   queue = next.catch(() => undefined)
   return next
 }
