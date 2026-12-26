@@ -2248,7 +2248,7 @@
       "command": "Befehl",
       "commandHelp": "Ohne Shell im Stammverzeichnis des Arbeitsbereichs auf dem Host der Datei ausführen. stdin lesen und nur formatierten Text auf stdout ausgeben. Für Pfade ${file} oder ${relativeFile} verwenden. Niemals --write verwenden. Zum Deaktivieren leer lassen.",
       "include": "Einzuschließende Glob-Muster (eines pro Zeile)",
-      "includeHelp": "Nur passende Pfade werden formatiert. Glob-Muster beginnen am Stammverzeichnis des Arbeitsbereichs. Versteckte Pfade explizit angeben (z. B. .github/**/*.yml). Im Editor „Beim Speichern formatieren“ aktivieren.",
+      "includeHelp": "Nur passende Pfade werden formatiert. Glob-Muster beginnen am Stammverzeichnis des Arbeitsbereichs. Versteckte Pfade explizit angeben (z. B. .github/**/*.yml). Unter „Editor und Diffs“ die Option „Beim Speichern formatieren“ aktivieren.",
       "saving": "Wird gespeichert…",
       "save": "Formatierer speichern",
       "710343e374": "Formatierungsbefehl",
@@ -2374,7 +2374,7 @@
       },
       "detail": {
         "commandStillRegistered": "Der Befehl ist noch registriert.",
-        "disableHooksFailed": "Agenten-Status-Hooks konnten nicht deaktiviert werden: {{detail}}",
+        "disableHooksFailed": "Agentenstatus-Hooks konnten nicht deaktiviert werden: {{detail}}",
         "hooksStillPresent": "Orca-Hooks sind noch in dieser Datei vorhanden.",
         "otherBuildUsesHooks": "{{otherBuild}} verwendet diese Hooks noch.",
         "otherBuildUsesScripts": "{{otherBuild}} verwendet sie noch.",
@@ -3125,7 +3125,7 @@
         "browserBlockGuidanceMany": "Beende die Browser-Prozesse (PIDs {{pids}}) und versuche es erneut. Ihre Server laufen weiter.",
         "blocked": "Blockiert",
         "heldNarrow": "{{version}} ab {{date}}",
-        "notes": "Notizen",
+        "notes": "Hinweise",
         "checking": "Wird geprüft…",
         "upToDate": "Aktuell",
         "heldUntil": "{{version}} zurückgestellt bis {{date}}",
@@ -16434,7 +16434,7 @@
             "shortcut": "Tastenkürzel"
           },
           "helpLabel": "Über das Claude-Plugin",
-          "helpTooltip": "Orca lädt ein lokales Plugin in neuen Claude-CLI-Terminals und fügt ein Tastenkürzel hinzu. Erfordert Claude 2.1.300+ und Agenten-Status-Hooks. Gelöschte Tastenkürzel bleiben gelöscht.",
+          "helpTooltip": "Orca lädt ein lokales Plugin in neuen Claude-CLI-Terminals und fügt ein Tastenkürzel hinzu. Erfordert Claude 2.1.300+ und Agentenstatus-Hooks. Gelöschte Tastenkürzel bleiben gelöscht.",
           "policyTitle": "Automatisch übersprungen.",
           "policyBody": "Die Claude-Richtlinie deiner Organisation blockiert Plugins, daher startet Claude CLI normal ohne das Plugin."
         },
