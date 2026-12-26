@@ -17,7 +17,7 @@ import type {
   TerminalLinkBufferRange
 } from './terminal-link-buffer'
 
-type WrappedLogicalRow = HardWrappedPathFragmentRow & {
+export type WrappedLogicalRow = HardWrappedPathFragmentRow & {
   y: number
   startIndex: number
 }
@@ -26,6 +26,8 @@ export type WrappedLogicalLine = {
   text: string
   rows: WrappedLogicalRow[]
   fingerprint: string
+  /** Rows are separate segments (one table cell), so a link must not span the cells between them. */
+  rowScopedLinks?: true
 }
 
 const MAX_SOFT_WRAPPED_LINK_ROWS = 200
@@ -115,12 +117,14 @@ function toWrappedLogicalRow(
 function getWrappedRowsFingerprint(rows: WrappedLogicalRow[]): string {
   return rows
     .map(
-      (row) => `${row.y}:${row.isWrapped ? 1 : 0}:${row.lineLength}:${row.sourceText}\0${row.text}`
+      // The column tells two table cells with the same text apart.
+      (row) =>
+        `${row.y}:${row.columns[0]}:${row.isWrapped ? 1 : 0}:${row.lineLength}:${row.sourceText}\0${row.text}`
     )
     .join('\n')
 }
 
-function toWrappedLogicalLine(rows: WrappedLogicalRow[], text: string): WrappedLogicalLine {
+export function toWrappedLogicalLine(rows: WrappedLogicalRow[], text: string): WrappedLogicalLine {
   return { text, rows: [...rows], fingerprint: getWrappedRowsFingerprint(rows) }
 }
 

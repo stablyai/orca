@@ -23,10 +23,8 @@ import {
   resolveFileLinkTarget
 } from './terminal-file-link-target'
 import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
-import {
-  rangeForParsedFileLink,
-  type WrappedLogicalLine
-} from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
+import { rangeForParsedLinkFromRow } from '../../../../../../shared/terminal/links/terminal-link-row-range'
+import type { WrappedLogicalLine } from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
 import {
   getTerminalHtmlFileOpenHint,
   getTerminalOrcaFileOpenHint,
@@ -187,7 +185,7 @@ export function createFilePathLinkProvider(
           ...[...links, ...guesses].map((parsed) => ({ parsed, fromRepoRoot: false })),
           ...repoRootGuesses.map((parsed) => ({ parsed, fromRepoRoot: true }))
         ].flatMap(({ parsed, fromRepoRoot }) => {
-          const range = rangeForParsedFileLink(logicalLine, parsed.startIndex, parsed.endIndex)
+          const range = rangeForParsedLinkFromRow(logicalLine, parsed, bufferLineNumber)
           return range && range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber
             ? [{ logicalLine, parsed, range, fromRepoRoot }]
             : []
