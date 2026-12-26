@@ -190,7 +190,8 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.fromLink', 'From a link')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
           <View style={styles.loading}>
@@ -240,7 +241,8 @@ export function MobileBotShareReceiveSheet(props: {
             title={t('bots.share.receive.stopped', 'This link no longer works')}
             onBack={{
               label: t('bots.share.receive.back', 'Back'),
-              onPress: () => setStep({ kind: 'paste' })
+              onPress: () => setStep({ kind: 'paste' }),
+              disabled: props.creating
             }}
           />
           <SettingsNote>
@@ -378,7 +380,8 @@ function ReviewSteps(props: {
         title={t('bots.share.receive.sharedBot', 'Shared bot')}
         onBack={{
           label: t('bots.share.receive.fromLink', 'From a link'),
-          onPress: () => props.onStep({ kind: 'paste' })
+          onPress: () => props.onStep({ kind: 'paste' }),
+          disabled: props.creating
         }}
       />
       <MobileBotShareReviewOverview
