@@ -3,6 +3,7 @@ import {
   type ObservedWebRequestDetails
 } from './browser-session-web-request-observer'
 import { holdBrowserSessionWebRequest } from './browser-session-web-request-owner'
+import { checkFilePageCorsResponseHeaders } from './browser-session-file-page-cors'
 
 /**
  * Electron allows one session.webRequest listener per event, so request decisions owned by other
@@ -131,6 +132,8 @@ export function decideBrowserSessionRequestHeaders(
 
 const WEB_URLS = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }
 const releaseHeadersReceived = new WeakMap<Electron.Session, () => void>()
+const headersReceivedHolds = new WeakMap<Electron.Session, number>()
+const extensionHeadersReceivedHeld = new WeakSet<Electron.Session>()
 const releaseRequestLifecycle = new WeakMap<Electron.Session, () => void>()
 
 /** Shared completion handlers also release enforcement state for cache hits and failed requests. */
@@ -176,11 +179,7 @@ export function removeBrowserSessionRequestLifecycle(session: Electron.Session):
   }
 }
 
-/**
- * The session's one onHeadersReceived, installed on first need (an extension that observes
- * webRequest, or content blocking that acts on responses) and removed when extensions turn off.
- */
-export function installBrowserSessionHeadersReceived(session: Electron.Session): void {
+function ensureHeadersReceivedInstalled(session: Electron.Session): void {
   if (releaseHeadersReceived.has(session)) {
     return
   }
@@ -191,6 +190,11 @@ export function installBrowserSessionHeadersReceived(session: Electron.Session):
       'onHeadersReceived',
       (details, callback) => {
         reportBrowserSessionWebRequest(session, 'onHeadersReceived', details)
+        const fileCors = checkFilePageCorsResponseHeaders(details)
+        if (fileCors?.cancel) {
+          callback(fileCors)
+          return
+        }
         let response: Electron.HeadersReceivedResponse | null = null
         try {
           response = decider?.headersReceived(session, details) ?? null
@@ -204,11 +208,48 @@ export function installBrowserSessionHeadersReceived(session: Electron.Session):
   )
 }
 
-/** Every response otherwise waits on main, so drop the handler once nothing needs it. */
-export function removeBrowserSessionHeadersReceived(session: Electron.Session): void {
+function maybeReleaseHeadersReceived(session: Electron.Session): void {
+  if (extensionHeadersReceivedHeld.has(session) || (headersReceivedHolds.get(session) ?? 0) > 0) {
+    return
+  }
   const release = releaseHeadersReceived.get(session)
   if (release) {
     releaseHeadersReceived.delete(session)
     release()
   }
+}
+
+/** Ref-counted hold on the session's shared onHeadersReceived listener. */
+export function holdBrowserSessionHeadersReceived(session: Electron.Session): () => void {
+  headersReceivedHolds.set(session, (headersReceivedHolds.get(session) ?? 0) + 1)
+  ensureHeadersReceivedInstalled(session)
+  let released = false
+  return () => {
+    if (released) {
+      return
+    }
+    released = true
+    const remaining = (headersReceivedHolds.get(session) ?? 1) - 1
+    if (remaining > 0) {
+      headersReceivedHolds.set(session, remaining)
+    } else {
+      headersReceivedHolds.delete(session)
+    }
+    maybeReleaseHeadersReceived(session)
+  }
+}
+
+/**
+ * The session's one onHeadersReceived, installed on first need (an extension that observes
+ * webRequest, or content blocking that acts on responses) and removed when extensions turn off.
+ */
+export function installBrowserSessionHeadersReceived(session: Electron.Session): void {
+  extensionHeadersReceivedHeld.add(session)
+  ensureHeadersReceivedInstalled(session)
+}
+
+/** Every response otherwise waits on main, so drop the handler once nothing needs it. */
+export function removeBrowserSessionHeadersReceived(session: Electron.Session): void {
+  extensionHeadersReceivedHeld.delete(session)
+  maybeReleaseHeadersReceived(session)
 }
