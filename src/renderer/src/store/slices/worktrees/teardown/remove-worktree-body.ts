@@ -11,7 +11,6 @@ import {
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { HostQualifiedRemovalStart } from './host-qualified-worktree-removal'
 import {
   capturePairedRemoval,
   completeSameIdHostScopedRemoval,
@@ -33,41 +32,24 @@ import {
 } from '../listing/runtime-worktree-rpc-errors'
 import { recordRemovedWorktreeSnapshotPrune } from './removed-worktree-snapshot-prune'
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
+import { forgetRemovedWorktreeContent } from './removed-workspace-kept-content'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 import { tearDownRemovedWorktreeRendererState } from './removed-worktree-renderer-teardown'
 import {
   captureWorktreeStateBeforeRemoval,
   retireWorktreeDraftOwners
 } from './worktree-state-before-removal'
-import type { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
-import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeDeleteState } from './worktree-delete-state-types'
+import { isWorktreeRemovalReplyLost } from './host-worktree-removal-state'
+import {
+  assertDeleteGuard,
+  markHostError,
+  resolveArchiveDisposition
+} from '@/diagnostics/telemetry/workflow-outcomes'
+import type { CompleteWorktreeRemoval } from './remove-worktree'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
-
-/** Removal state removeWorktree settles synchronously (delete mark, route, generation guard) before this runs. */
-export type AdmittedWorktreeRemoval = Pick<
-  Extract<HostQualifiedRemovalStart, { ok: true }>,
-  'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'sameIdSurvivingHostId'
-> & {
-  worktreeId: string
-  requiredExecutionHostId: Parameters<WorktreeSlice['removeWorktree']>[0]['executionHostId']
-  options: Parameters<WorktreeSlice['removeWorktree']>[2]
-  policy: ReturnType<typeof resolveWorktreeRemovalPreference>
-  deleteStateKey: string
-  deleteMark: WorktreeDeleteState
-  branchCleanup: {
-    scope: string
-    current: () => boolean
-    claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
-  }
-}
-
-export type CompleteWorktreeRemoval = (
-  removal: AdmittedWorktreeRemoval
-) => ReturnType<WorktreeSlice['removeWorktree']>
 
 export function createCompleteWorktreeRemoval(
   set: AppStoreSet,
@@ -84,8 +66,11 @@ export function createCompleteWorktreeRemoval(
     sameIdSurvivingHostId,
     deleteMark,
     branchCleanup,
-    deleteStateKey
+    deleteStateKey,
+    outcome
   }) => {
+    const setOut = (patch: Partial<NonNullable<typeof outcome>>) =>
+      outcome && Object.assign(outcome, patch)
     const repoId = getRepoIdFromWorktreeId(worktreeId)
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
@@ -95,6 +80,7 @@ export function createCompleteWorktreeRemoval(
       policy.forgetLocalOnly,
       removalRoute?.runtimeEnvironmentId
     )
+    setOut({ phase: 'removal_dispatch' })
 
     const completionHostId = requiredExecutionHostId ?? hostId ?? null
     const runtimeEnvironmentId = removalRoute?.runtimeEnvironmentId
@@ -108,12 +94,16 @@ export function createCompleteWorktreeRemoval(
       sameIdSurvivingHostId != null ||
       resolveSameIdSurvivingHostId(get(), worktreeId, completionHostId, skipScan) !== null
     const original = paired
-      ? await capturePairedRemoval(get, target, requiredExecutionHostId, checkout, hasTwin())
+      ? await capturePairedRemoval(get, target, requiredExecutionHostId, checkout, hasTwin()).catch(
+          (err) => {
+            throw markHostError(outcome, err, remoteHostCollisionError)
+          }
+        )
       : undefined
     const { proof, samePairing = () => true } = original ?? {}
     const branch = branches.captureBranchOwner(target, proof?.runtimeId)
     if (!policy.forgetLocalOnly) {
-      removalGenerationGuard?.assertCurrent(proof?.runtimeId)
+      assertDeleteGuard(removalGenerationGuard, outcome, proof?.runtimeId)
     }
     const canFinish = original?.canPruneScan ?? samePairing
     const checkoutReplaced = () => canFinish() && checkout.instanceChanged()
@@ -133,15 +123,15 @@ export function createCompleteWorktreeRemoval(
         recordRuntime: branch?.recordRuntime,
         onRefused: () => branchCleanup.claim?.refuse(),
         assertCurrent: () => {
-          removalGenerationGuard?.assertCurrent(proof?.runtimeId)
+          assertDeleteGuard(removalGenerationGuard, outcome, proof?.runtimeId)
           if (paired && checkout.worktreeBeforeRemoval && checkout.instanceChanged()) {
             throw differentCheckoutAtPathError(checkout.worktreeBeforeRemoval.path)
           }
           if (!samePairing()) {
-            throw new Error(getWorktreeRemovalHostChangedError())
+            throw markHostError(outcome, new Error(getWorktreeRemovalHostChangedError()))
           }
           if ((paired && !proof && hasTwin()) || !branchCleanup.current()) {
-            throw remoteHostCollisionError()
+            throw markHostError(outcome, remoteHostCollisionError())
           }
           branchCleanup.claim ??= branches.suspendPreservedBranchCleanup(branchCleanup.scope)
         }
@@ -160,10 +150,10 @@ export function createCompleteWorktreeRemoval(
           ? resolveWorktreeOperationRouteResultForHost(get(), worktreeId, requiredExecutionHostId)
           : resolveWorktreeOperationRouteResult(get(), worktreeId)
         if (currentResolution.kind === 'ambiguous') {
-          throw error
+          throw markHostError(outcome, error)
         }
         if (currentResolution.kind === 'resolved') {
-          removalGenerationGuard?.assertCurrent()
+          assertDeleteGuard(removalGenerationGuard, outcome)
         }
         try {
           removalResult = await window.api.worktrees.forgetLocal({
@@ -174,16 +164,21 @@ export function createCompleteWorktreeRemoval(
               : {})
           })
           snapshotPruneHandledByLocalMain = true
+          setOut({ mirrorOnly: true })
         } catch (fallbackError) {
           // Preserve the remote verdict as fallback failure context.
           throw new Error(errorMessage(fallbackError), { cause: error })
         }
       } else {
+        if (!outcome?.hostSelection && isWorktreeRemovalReplyLost(error)) {
+          setOut({ replyLost: true })
+        }
         throw error
       }
     } finally {
       branchCleanup.claim?.release()
     }
+    resolveArchiveDisposition(removalResult, false, outcome)
 
     if (original?.awaitingIdentity()) {
       await refreshRuntimeEnvironmentCatalog()
@@ -207,7 +202,7 @@ export function createCompleteWorktreeRemoval(
         },
         suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true
       })
-      archiveHook.warn(removalResult)
+      resolveArchiveDisposition(removalResult, archiveHook.warn(removalResult), outcome)
       const result =
         kept || checkoutReplaced()
           ? keepReplaced(set, deleteStateKey, deleteMark, removalResult ?? {})
@@ -217,8 +212,11 @@ export function createCompleteWorktreeRemoval(
     if (removalResult?.replacementCheckoutAtPath || checkoutReplaced()) {
       return finish()
     }
+    setOut({ phase: 'local_cleanup' })
 
     if (samePairing()) {
+      const nested = options?.approvedNestedWorktrees
+      forgetRemovedWorktreeContent(runtimeEnvironmentId, worktreeId, nested)
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
     }

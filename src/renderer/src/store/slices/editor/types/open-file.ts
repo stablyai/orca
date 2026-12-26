@@ -86,6 +86,8 @@ export type OpenFile = {
   checkRunDetails?: OpenCheckRunDetailsState
   // Only host-mirrored tabs may be culled on omission; locally opened tabs survive.
   mirroredFromRuntimeSession?: boolean
+  /** Its unsaved text came with a project move; gone once that is saved or discarded. */
+  fromProjectMove?: true
   // Read-only is orthogonal to mode: logs cannot edit/autosave/rename; persist only true.
   readOnly?: boolean
   /** Transient: paged CSV data must never become an editable buffer. */

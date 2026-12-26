@@ -11,6 +11,8 @@ export type WslMoveOrchestratorTrigger =
   | 'connect'
   /** The user opened a project of a distro that is already running. */
   | 'project-opened'
+  /** The window showed such a project again without the user opening it (app start, a reload). */
+  | 'project-restored'
   /** App start, for a distro whose host is already ready. */
   | 'startup'
   /** Retry or Move from the distro's status line. */
@@ -60,7 +62,16 @@ export type WslMoveOrchestratorState =
   | { kind: 'waiting-for-host'; migrationId: string }
   /** `waits`: uncounted checks so far (an earlier move still settling), for their cap. */
   /** `retries`: failures that paused nothing, which back off on their own and never park. */
-  | { kind: 'backoff'; nextAttemptAt: number; reason: string; waits?: number; retries?: number }
+  /** `error`: why the host would not connect. `detail`: the refusal's own, which says what the user can do. */
+  | {
+      kind: 'backoff'
+      nextAttemptAt: number
+      reason: string
+      waits?: number
+      retries?: number
+      error?: string
+      detail?: string
+    }
   | {
       kind: 'parked'
       reason: WslMoveOrchestratorParkReason
@@ -94,7 +105,11 @@ export type WslMoveOrchestratorState =
       failed?: WslMoveNewHostFailure
     }
 
-export type WslMoveNewHostFailure = 'folders-unreadable' | 'registry-unreadable' | 'move-running'
+export type WslMoveNewHostFailure =
+  | 'folders-unreadable'
+  | 'registry-unreadable'
+  | 'move-running'
+  | 'window-not-saved'
 
 export type WslMoveOrchestratorStateKind = WslMoveOrchestratorState['kind']
 
@@ -155,8 +170,8 @@ export type WslMoveOrchestratorRecord = {
 export type WslMoveOrchestratorNotice =
   /**
    * It moved the distro's projects. `pending`: it may have reached the host; shown once committed.
-   * `skipped`: repos it left on this computer because their folder is already a project on the
-   * host or another moved project's (ids and reasons only, at most WSL_MOVE_NOTICE_SKIPPED_MAX);
+   * `skipped`: projects it left on this computer (ids and reasons only, at most
+   * WSL_MOVE_NOTICE_SKIPPED_MAX);
    * `skippedMore` counts any past that.
    */
   | {
@@ -169,18 +184,29 @@ export type WslMoveOrchestratorNotice =
   /** It stopped for good and needs the user. */
   | { kind: 'needs-attention'; reason: WslMoveOrchestratorParkReason }
   /**
-   * It found nothing it could move: every project left is a repo whose folder is already a project
-   * on the host, or another's of this distro. Same shape as a moved notice's `skipped`.
+   * It found nothing it could move: every project left has a reason to stay. Same shape as a
+   * moved notice's `skipped`.
    */
   | { kind: 'left-behind'; skipped: WslMoveNoticeSkipped[]; skippedMore?: number }
 
 /** The most skipped repos a moved notice keeps; the rest are only counted. */
 export const WSL_MOVE_NOTICE_SKIPPED_MAX = 20
 
-/** A repo an automatic move left on this computer, and why (see wsl-move-host-path-conflicts). */
+/** Why a project stays that the user hears of once: a path conflict, or saved state that can't move. */
+export const WSL_MOVE_NOTICE_SKIPPED_REASONS = [
+  'host-path-conflict',
+  'move-path-duplicate',
+  'saved-state-blocked',
+  'shared-automation-blocked',
+  'saved-state-clash'
+] as const
+
+/** A project an automatic move left on this computer, and why. */
 export type WslMoveNoticeSkipped = {
   id: string
-  reason: 'host-path-conflict' | 'move-path-duplicate'
+  /** Absent for a repo, as older builds wrote it. */
+  kind?: 'folder'
+  reason: (typeof WSL_MOVE_NOTICE_SKIPPED_REASONS)[number]
 }
 
 /** One moved project a replaced distro's host could not re-take. */
@@ -208,6 +234,8 @@ export type WslMoveOrchestratorAnswer =
 /** What the user asked of a distro's move from its status line or its move prompt. */
 export type WslMoveOrchestratorUserAction =
   | 'retry'
+  /** The user took the offer to move to a replaced distro's host; `retry` never does. */
+  | 'move-to-new-host'
   | 'not-now'
   | 'decline'
   /** Removes the projects a replaced distro lacked from Orca's lists. */

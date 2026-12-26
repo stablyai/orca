@@ -142,27 +142,7 @@ export function sameStructuredAgentSessionOwnerInputs(
   )
 }
 
-/** Inputs to the legacy workspace-owner resolver, compared before scanning chat tabs. */
-export function structuredAgentSessionOwnerInputs(
-  state: WorktreeRuntimeOwnerState,
-  worktreeOwners: unknown = selectWorktreesByRepo(state)
-): unknown[] {
-  return [
-    state.repos,
-    worktreeOwners,
-    selectDetectedWorktreesByRepo(state),
-    selectFolderWorkspaces(state),
-    state.projectGroups,
-    state.runtimeEnvironments,
-    state.runtimeEnvironmentCatalogHydrated,
-    state.settings,
-    state.restoredRuntimeHostIdByWorkspaceSessionKey,
-    state.removedRuntimeEnvironmentIds,
-    state.wslMovedProjects,
-    state.activeWorktreeId,
-    state.activeWorkspaceExecutionHostId
-  ]
-}
+export { workspaceOwnerInputs as structuredAgentSessionOwnerInputs } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
 /** The host a runtime target serves, for bookkeeping keyed by host. */
 export function executionHostIdForStructuredTarget(target: RuntimeClientTarget): ExecutionHostId {

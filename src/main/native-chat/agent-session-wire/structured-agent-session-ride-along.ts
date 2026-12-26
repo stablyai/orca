@@ -1,7 +1,7 @@
 // What rides ahead of a person's words, once: the host's turn context, then unread automation results.
 // Ahead of all that, what this message alone needs said, on every send of a person's message.
 
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
@@ -16,7 +16,7 @@ import type { AgentJournalTurnScope } from '../../../shared/agent-session/journa
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { agentSessionInstructionsContext } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AutomationResultNote } from '../../../shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../../shared/bots/automations/bot-automation-result-note'
 import {
   automationResultsRideAlong,
   carriedAutomationResults,

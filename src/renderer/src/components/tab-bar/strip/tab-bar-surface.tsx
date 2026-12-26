@@ -19,9 +19,9 @@ import { renderTabBarItems } from '../model/tab-bar-item-surface'
 import { WindowedTabStrip } from './WindowedTabStrip'
 import type { TabStripSegment } from './tab-strip-window'
 import ClientHostedBrowserTabRows from '../browser-tabs/ClientHostedBrowserTabRows'
-import type { ChatTabBotLookup } from '../../bots/bot-home-tab-order'
+import type { ChatTabBotLookup } from '@/lib/workspace/tabs/order/bot-home-tab-order'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { TabBarNewTabMenuContentProps } from '../create-menu/TabBarNewTabMenuContent'
 import {
   LazyTabBarNewTabMenuContent,

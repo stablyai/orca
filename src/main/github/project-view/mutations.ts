@@ -3,11 +3,13 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { closeGitHubIssue } from '../issues/issue-update'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 import { projectGhExecOptions, projectHostAuthenticationError } from './project-host-execution'
 import { runRest } from './project-rest'
 import { classifyProjectError, rateLimitedError } from './project-error-classification'
 import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
+import { resolveDescriptionUpdate } from './description-update'
 import type { UpdateIssueBySlugArgs } from '../../../shared/github/projects/project-request-types'
 
 export async function updateIssueBySlug(
@@ -33,14 +35,20 @@ export async function updateIssueBySlug(
   }
   const authError = await projectHostAuthenticationError(args.host)
   if (authError) {
-    return { ok: false, error: authError }
+    return { ok: false, error: authError, bodyNotSent: true }
   }
   const base = `repos/${args.owner}/${args.repo}/issues/${args.number}`
+  // Before any write, so a failed read leaves the issue as it was.
+  const description = await resolveDescriptionUpdate(base, args.host, args.updates)
+  if (!description.ok) {
+    return description
+  }
   const stateResult = await updateIssueState(args)
   if (!stateResult.ok) {
     return stateResult
   }
-  const { title, body } = args.updates
+  const { title } = args.updates
+  const { body } = description
   let bodyImageUrls: Record<string, string> | undefined
   if (title !== undefined || body !== undefined) {
     const payload: { title?: string; body?: string } = {}
@@ -78,7 +86,9 @@ export async function updateIssueBySlug(
     return labelResult
   }
   const assigneeResult = await updateIssueAssignees(args, base)
-  return assigneeResult.ok ? { ok: true, bodyImageUrls } : assigneeResult
+  return assigneeResult.ok
+    ? { ok: true, bodyImageUrls, ...(body === args.updates.body ? {} : { body }) }
+    : assigneeResult
 }
 
 function validateDuplicateUpdate(args: UpdateIssueBySlugArgs): GitHubProjectMutationResult | null {
@@ -121,26 +131,19 @@ async function updateIssueState(args: UpdateIssueBySlugArgs): Promise<GitHubProj
   if (guard.blocked) {
     return { ok: false, error: rateLimitedError(guard) }
   }
-  const stateArgs =
-    state === 'closed'
-      ? ['issue', 'close', String(args.number), '--repo', `${args.owner}/${args.repo}`]
-      : ['issue', 'reopen', String(args.number), '--repo', `${args.owner}/${args.repo}`]
-  if (state === 'closed') {
-    if (stateReason === 'completed') {
-      stateArgs.push('--reason', 'completed')
-    } else if (stateReason === 'not_planned') {
-      stateArgs.push('--reason', 'not planned')
-    } else if (stateReason === 'duplicate') {
-      stateArgs.push('--duplicate-of', String(duplicateOf))
-    }
+  const ghOptions: Parameters<typeof ghExecFileAsync>[1] = {
+    encoding: 'utf-8',
+    ...projectGhExecOptions(args.host)
   }
   await acquire()
   noteRepositoryRateLimitSpend(args, 'graphql')
   try {
-    await ghExecFileAsync(stateArgs, {
-      encoding: 'utf-8',
-      ...projectGhExecOptions(args.host)
-    })
+    await (state === 'closed'
+      ? closeGitHubIssue(args, args.number, stateReason, duplicateOf, ghOptions)
+      : ghExecFileAsync(
+          ['issue', 'reopen', String(args.number), '--repo', `${args.owner}/${args.repo}`],
+          ghOptions
+        ))
     return { ok: true }
   } catch (error) {
     const { stderr, stdout } = extractExecError(error)

@@ -106,7 +106,7 @@ export function useWorkspaceEmojiShortcodeInput({
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
         void loadWorkspaceEmojiShortcodeDataset()
       }
-      pendingShortcodes.edit(nextValue, nextCursor)
+      pendingShortcodes.edit(nextValue, nextCursor, inputRef.current?.selectionEnd)
       const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
       if (completedEmoji && applyReplacement(completedEmoji)) {
         return

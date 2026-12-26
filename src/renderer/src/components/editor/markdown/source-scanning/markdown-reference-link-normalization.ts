@@ -3,6 +3,11 @@ import {
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
 } from '../../../../../../shared/markdown/markdown-fence-scanner'
+import {
+  createMarkdownCodeSpanScanner,
+  skipMarkdownBacktickRun
+} from '../../../../../../shared/markdown/markdown-code-span-scanner'
+import { createInlineHtmlEndFinder } from './markdown-inline-html-scanner'
 import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
 import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
 
@@ -12,8 +17,29 @@ type ReferenceLinkDefinition = {
   url: string
 }
 
+// Unrolled label loop: an alternation overflows the regex stack on multi-megabyte lines.
 const REFERENCE_DEFINITION_PATTERN =
-  /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+  /^ {0,3}\[((?!\])[^[\]\\]*(?:\\.[^[\]\\]*)*)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+
+// Unrolled loops and the lookahead keep long whitespace runs and data URIs from backtracking.
+const DESTINATION_TEXT = String.raw`[^\s()<>\\]*(?:\\\S[^\s()<>\\]*)*`
+// Every unclosed link is scanned this deep, so the limit stays small.
+const MAX_DESTINATION_PAREN_DEPTH = 3
+let balancedDestination = DESTINATION_TEXT
+for (let depth = 0; depth < MAX_DESTINATION_PAREN_DEPTH; depth += 1) {
+  balancedDestination = String.raw`${DESTINATION_TEXT}(?:\(${balancedDestination}\)${DESTINATION_TEXT})*`
+}
+const LINK_DESTINATION = String.raw`<[^<>\n]*>|(?=[^\s)])${balancedDestination}`
+const LINK_TITLE_SEPARATOR = /[ \t]+(?:\r?\n[ \t]*)?|\r?\n[ \t]*/
+const LINK_TITLE =
+  /"[^"\\]*(?:\\[^][^"\\]*)*"|'[^'\\]*(?:\\[^][^'\\]*)*'|\([^()\\]*(?:\\[^][^()\\]*)*\)/
+const AUTOLINK = /<[A-Za-z][A-Za-z\d+.-]+:[^\s<>]*>/
+
+// Matches from a link text's closing bracket through its closing parenthesis, or a whole autolink.
+const LINK_TARGET_PATTERN = new RegExp(
+  `\\]\\([ \\t]*(?:(?:${LINK_DESTINATION})(?:(?:${LINK_TITLE_SEPARATOR.source})(?:${LINK_TITLE.source}))?[ \\t]*)?\\)|${AUTOLINK.source}`,
+  'y'
+)
 
 function normalizeReferenceLabel(label: string): string {
   let normalized = ''
@@ -119,6 +145,11 @@ function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefini
   return `[${text}](${escapedUrl} "${escapedTitle}")`
 }
 
+function findLinkTargetEnd(markdown: string, index: number): number | null {
+  LINK_TARGET_PATTERN.lastIndex = index
+  return LINK_TARGET_PATTERN.test(markdown) ? LINK_TARGET_PATTERN.lastIndex : null
+}
+
 function replaceReferenceLinks(
   markdown: string,
   definitions: Map<string, ReferenceLinkDefinition>
@@ -126,9 +157,25 @@ function replaceReferenceLinks(
   let result = ''
   let index = 0
   const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
+  const codeSpans = createMarkdownCodeSpanScanner(markdown)
+  const findInlineHtmlEnd = createInlineHtmlEndFinder(markdown)
+  // Backticks before this offset belong to inline HTML or a link target and cannot open a code span.
+  let literalBacktickEnd = 0
 
   while (index < markdown.length) {
-    if (isInsideFence(index) || markdown[index] !== '[' || isEscaped(markdown, index)) {
+    const char = markdown[index]
+    const insideFence = isInsideFence(index)
+    const canStartInline = !insideFence && index >= literalBacktickEnd
+    if (canStartInline && (char === '<' || char === ']') && !isEscaped(markdown, index)) {
+      literalBacktickEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
+    }
+    if (canStartInline && char === '`') {
+      const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
+      result += markdown.slice(index, spanEnd)
+      index = spanEnd
+      continue
+    }
+    if (insideFence || char !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
       continue

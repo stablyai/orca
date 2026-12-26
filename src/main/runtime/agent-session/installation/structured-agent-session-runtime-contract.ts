@@ -1,4 +1,7 @@
+import type { ApprovalCoordinator } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { TargetAccount } from '../launch/structured-agent-account-route'
+import type { StructuredAgentLaunchSources } from '../launch/structured-agent-launch-composition'
+import type { SessionEnvResolver } from '../launch/structured-session-env-resolver'
 import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
@@ -97,7 +100,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** The user's per-agent environment overlay from settings, laid over every agent's base env. */
   resolveAgentLaunchEnv?: (agent: string) => Record<string, string>
   /** Optional per-session env defaults (e.g. Project envVars & granted secrets for a Bot). */
-  resolveSessionEnv?: (record: AgentSessionRecord) => Promise<Record<string, string>>
+  resolveSessionEnv?: SessionEnvResolver
   /** The settings a per-agent Command override is read from, for the same agents. */
   resolveAgentCommandSettings?: () => StructuredAgentCommandSettings
   /** See `StructuredAgentLaunchSources.resolveInstructions`. */
@@ -109,6 +112,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   ) => Promise<string | null>
   /** See `StructuredAgentLaunchSources.readOnlySession`. */
   readOnlySession?: (sessionId: string) => ReadOnlySessionMode | null
+  /** See `StructuredAgentLaunchSources.suggestFromLook`. */
+  suggestFromLook?: StructuredAgentLaunchSources['suggestFromLook']
   /** See `StructuredAgentLaunchSources.prepareLaunch`. */
   prepareSessionLaunch?: (record: AgentSessionRecord, launchDirectory: string) => Promise<void>
   /** See `StructuredAgentLaunchSources.resolveToolServers`. */
@@ -176,7 +181,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     onTurnAttention: (
       event: AgentSessionTurnCompletionEvent,
       readStatus: (sessionId: string) => AgentSessionStatusSummary | undefined
-    ) => void
+    ) => void | Promise<ApprovalCoordinator | null>
     start: () => void
     stop: () => void
   }
@@ -201,6 +206,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
 } & Pick<
     StructuredAgentSessionHostDeps,
     | 'onRequestFailure'
+    | 'onKeptAgentGone'
     | 'onIdleProviderDeath'
     | 'onUserClosedProvider'
     | 'onProviderSwitched'

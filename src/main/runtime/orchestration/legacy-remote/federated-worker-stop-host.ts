@@ -2,6 +2,11 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerStopReceipt } from '../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { archiveWorkerOutputBeforeStop } from '../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { isUserKeptWorkerTerminalOwner } from '../db/worker-terminal/worker-terminal-user-keep'
+import {
+  withHermesWorkerTurn,
+  type HermesWorkerTurn
+} from '../workers/lifecycle/hermes-worker-turn'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   inspectRemoteAttachment,
@@ -15,7 +20,7 @@ export async function stopRemoteAttachment(
   params: { dispatchId: string }
 ): Promise<WorkerStopReceipt> {
   const db = runtime.getOrchestrationDb()
-  const begun = db.beginRemoteAttachmentStop(params.dispatchId)
+  const begun = db.remoteStops.beginRemoteAttachmentStop(params.dispatchId)
   if (['succeeded', 'failed', 'stopped', 'abandoned'].includes(begun.state)) {
     return {
       dispatchId: params.dispatchId,
@@ -29,7 +34,7 @@ export async function stopRemoteAttachment(
     // After a host restart, process-table proof of exit settles stop without touching any other terminal (#49602).
     const liveness = await observeRemoteAttachmentLiveness(runtime, params.dispatchId)
     if (liveness.terminal === null && liveness.exact && liveness.status === 'exited') {
-      const attachment = db.settleRemoteAttachmentStop(params.dispatchId)
+      const attachment = db.remoteStops.settleRemoteAttachmentStop(params.dispatchId)
       await closeStoppedWorkerTerminals(runtime, db, params.dispatchId)
       return {
         dispatchId: params.dispatchId,
@@ -38,9 +43,38 @@ export async function stopRemoteAttachment(
         processAction: 'none'
       }
     }
-    const attachment = db.markRemoteAttachmentStopUnknown(
+    const attachment = db.remoteStops.markRemoteAttachmentStopUnknown(
       params.dispatchId,
       `The recorded worker process is ${observation.status}; no terminal was closed.`
+    )
+    return {
+      dispatchId: params.dispatchId,
+      state: attachment.state,
+      alreadySettled: false,
+      processAction: 'none',
+      lastError: attachment.last_error
+    }
+  }
+  const { handle } = observation.terminal
+  return withHermesWorkerTurn(runtime, observation.terminal, (turn) =>
+    closeAttachedWorkerTerminal(runtime, params, handle, begun.created_at, turn)
+  )
+}
+
+async function closeAttachedWorkerTerminal(
+  runtime: OrcaRuntimeService,
+  params: { dispatchId: string },
+  terminalHandle: string,
+  attachedAt: string,
+  turn: HermesWorkerTurn | null
+): Promise<WorkerStopReceipt> {
+  const db = runtime.getOrchestrationDb()
+  const turnEnded = !turn || (await turn.stop())
+  // The user may have kept the pane open during that wait.
+  if (isUserKeptWorkerTerminalOwner(db, params.dispatchId)) {
+    const attachment = db.remoteStops.markRemoteAttachmentStopUnknown(
+      params.dispatchId,
+      'The worker terminal is retained; no terminal was closed.'
     )
     return {
       dispatchId: params.dispatchId,
@@ -54,18 +88,21 @@ export async function stopRemoteAttachment(
     runtime,
     db,
     dispatchId: params.dispatchId,
-    terminalHandle: observation.terminal.handle,
-    attachedAt: begun.created_at
+    terminalHandle,
+    attachedAt
   })
   try {
-    const close = await runtime.closeTerminal(observation.terminal.handle)
-    if (!close.ptyKilled) {
-      // The tab is retired but the process was never confirmed stopped, so
+    const close = await runtime.closeTerminal(terminalHandle)
+    if (!close.ptyKilled || !turnEnded) {
+      // The tab is retired but the process or its turn was never confirmed stopped, so
       // the coordinator must not be told this dispatch reached 'stopped'.
-      const attachment = db.markRemoteAttachmentStopUnknown(
+      const attachment = db.remoteStops.markRemoteAttachmentStopUnknown(
         params.dispatchId,
         describeUnconfirmedAgentStop(close)
       )
+      if (close.ptyKilled) {
+        await closeStoppedWorkerTerminals(runtime, db, params.dispatchId)
+      }
       return {
         dispatchId: params.dispatchId,
         state: attachment.state,
@@ -75,7 +112,7 @@ export async function stopRemoteAttachment(
         close
       }
     }
-    const attachment = db.settleRemoteAttachmentStop(params.dispatchId)
+    const attachment = db.remoteStops.settleRemoteAttachmentStop(params.dispatchId)
     await closeStoppedWorkerTerminals(runtime, db, params.dispatchId)
     return {
       dispatchId: params.dispatchId,
@@ -86,7 +123,7 @@ export async function stopRemoteAttachment(
     }
   } catch (error) {
     const reason = errorMessage(error)
-    const attachment = db.markRemoteAttachmentStopUnknown(params.dispatchId, reason)
+    const attachment = db.remoteStops.markRemoteAttachmentStopUnknown(params.dispatchId, reason)
     return {
       dispatchId: params.dispatchId,
       state: attachment.state,

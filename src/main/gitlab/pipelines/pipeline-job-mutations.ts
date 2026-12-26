@@ -10,7 +10,7 @@ import {
   classifyJobLogError,
   isMissingJobLogError
 } from '../requests/glab-error-classification'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -88,7 +88,7 @@ export async function getJobTrace(
             `projects/${encodedProject(projectRef.path)}/jobs/${jobId}/trace`
           ],
           {
-            ...glabRepoExecOptions(repoPath, connectionId, localGitOptions),
+            ...glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
             timeout: JOB_TRACE_EXEC_TIMEOUT_MS,
             // Why: a failing job's cause sits at the end of its log; keep that tail, not an error.
             allowTruncatedOutput: true
@@ -135,7 +135,7 @@ export async function retryJob(
             'POST',
             `projects/${encodedProject(projectRef.path)}/jobs/${jobId}/retry`
           ],
-          glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+          glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
         )
         const trimmed = stdout.trim()
         return {

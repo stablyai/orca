@@ -9,14 +9,17 @@ export const HOST_CAPABILITY_METHODS = [
     name: 'host.platform',
     permission: 'workspace',
     share: 'not-shared',
+    // Shell and agent availability are facts about the machine that spawns the process.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: async () => ({ platform: process.platform })
   }),
-  // Paired capability reads must not block this host's main loop with synchronous wsl.exe/pwsh.exe probes (up to 5s).
+  // Capability reads must not block this host's main loop with synchronous wsl.exe/pwsh.exe probes (up to 5s).
   defineMethod({
     name: 'host.wsl.isAvailable',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: async () => isWslAvailableAsync()
   }),
@@ -24,6 +27,7 @@ export const HOST_CAPABILITY_METHODS = [
     name: 'host.wsl.listDistros',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: async () => listWslDistrosAsync()
   }),
@@ -31,6 +35,7 @@ export const HOST_CAPABILITY_METHODS = [
     name: 'host.pwsh.isAvailable',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: async () => isWindowsPwshInstalledAsync()
   }),
@@ -38,6 +43,7 @@ export const HOST_CAPABILITY_METHODS = [
     name: 'host.gitBash.isAvailable',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused', viewWindow: 'own-fact' },
     params: null,
     handler: async () => refreshGitBashAvailabilityAsync()
   })

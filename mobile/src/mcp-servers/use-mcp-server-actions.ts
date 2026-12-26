@@ -29,7 +29,6 @@ import {
 import { showMcpAppliesToast, type McpToastAction } from './mcp-server-stale-toast'
 
 export { mcpAgentName }
-export type { McpToastAction }
 
 export type McpConfirm = {
   title: string

@@ -3,9 +3,9 @@ import type { WorkspaceAttachment } from '../../../../../../shared/worktree/type
 import {
   workspaceReferenceReview,
   type WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 import { isStoredLinkForReview } from './workspace-hover-attachments'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 
 /** The review a title slot with stored review links shows as one icon; null draws the stack. */
 export function getWorktreeCardTitleReview(

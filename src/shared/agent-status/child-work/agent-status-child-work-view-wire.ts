@@ -9,6 +9,10 @@ import type {
   AgentChildWorkState
 } from './agent-status-child-work'
 import type { AgentChildWorkView } from './agent-status-child-work-view'
+import {
+  agentChildWorkWorkflowsEqual,
+  decodeAgentChildWorkWorkflow
+} from './agent-status-child-work-workflow'
 
 const KINDS: readonly AgentChildWorkKind[] = ['agent', 'workflow', 'command', 'monitor', 'unknown']
 const STATES: readonly AgentChildWorkState[] = [
@@ -91,6 +95,7 @@ function decodeView(value: unknown): AgentChildWorkView | null {
   const lastMessage = text(view.lastMessage)
   const parentChildWorkId = text(view.parentChildWorkId)
   const totalTokens = clock(view.totalTokens)
+  const workflow = decodeAgentChildWorkWorkflow(view.workflow)
   return {
     id,
     ...(providerId ? { providerId } : {}),
@@ -100,6 +105,7 @@ function decodeView(value: unknown): AgentChildWorkView | null {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(lastMessage ? { lastMessage } : {}),
+    ...(workflow ? { workflow } : {}),
     ...(parentChildWorkId ? { parentChildWorkId } : {}),
     kind: arm(KINDS, view.kind) ?? 'unknown',
     state: settled ? 'done' : state,
@@ -158,6 +164,7 @@ function viewsEqual(a: AgentChildWorkView, b: AgentChildWorkView, clockTolerance
     a.outcome === b.outcome &&
     operationsEqual(a.operation, b.operation, clockToleranceMs) &&
     a.lastMessage === b.lastMessage &&
+    agentChildWorkWorkflowsEqual(a.workflow, b.workflow) &&
     a.parentChildWorkId === b.parentChildWorkId &&
     a.firstObservedAt === b.firstObservedAt &&
     Math.abs(a.observedAt - b.observedAt) <= clockToleranceMs &&

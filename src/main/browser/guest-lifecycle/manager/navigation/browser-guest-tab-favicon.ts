@@ -1,4 +1,5 @@
 import { clientTabFavicon } from '#shared/browser/browser-favicon-url'
+import { isChromeExtensionSchemeUrl } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import { isBrowserClientPageGuest } from '../../../client-pages/lifecycle/browser-client-page-memory-registry'
 import { notifyBrowserGuestMetadataObservers } from '../../navigation/browser-guest-metadata'
 
@@ -9,7 +10,9 @@ export function noteGuestFavicons(
   browserPageId: string | undefined,
   favicons: readonly string[]
 ): boolean {
-  const icon = clientTabFavicon(favicons, guest.getURL())
+  const url = guest.getURL()
+  // An extension page's icon stays here, and must not follow the tab to the next site.
+  const icon = isChromeExtensionSchemeUrl(url) ? null : clientTabFavicon(favicons, url)
   if (icon && 'url' in icon) {
     return setGuestFavicon(iconByGuestId, guest.id, browserPageId, icon.url) === 'arrived'
   }

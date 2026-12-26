@@ -45,6 +45,8 @@ export const TypeParams = lazyZodSchema(() =>
     text: z.string(),
     // The pane's paste: one pasteboard insert that keeps newlines as text.
     paste: z.boolean().optional(),
+    /** Fail instead of letting the text reach a process's arguments or the device's clipboard. */
+    sensitive: z.boolean().optional(),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
@@ -148,11 +150,18 @@ export const PermissionsParams = lazyZodSchema(() =>
     })
 )
 
-export const AxParams = lazyZodSchema(() =>
+export const ScreenshotParams = lazyZodSchema(() =>
   z.object({
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
+  })
+)
+
+export const AxParams = lazyZodSchema(() =>
+  ScreenshotParams.extend({
+    /** Give up on a slow iOS read sooner than the host's own limit. */
+    readTimeoutMs: z.number().int().positive().max(20_000).optional()
   })
 )
 
@@ -166,8 +175,6 @@ export const OpenUrlParams = lazyZodSchema(() =>
     worktree: z.string().optional()
   })
 )
-
-export const ScreenshotParams = AxParams
 
 export const ReadCaptureParams = lazyZodSchema(() =>
   z.object({
@@ -261,6 +268,14 @@ export const EmulatorAvailabilityParams = lazyZodSchema(() =>
 
 export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
+)
+
+export const EmulatorRepairInputParams = lazyZodSchema(() =>
+  z.object({
+    /** The device the user confirmed; the host refuses when the workspace has moved to another. */
+    device: z.string(),
+    worktree: z.string()
+  })
 )
 
 export const EmulatorKeyboardParams = lazyZodSchema(() =>

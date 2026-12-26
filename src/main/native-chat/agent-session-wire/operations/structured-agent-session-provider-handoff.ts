@@ -42,7 +42,7 @@ import {
   readMissingContinuedExcerpts,
   withContinuedTranscriptHead
 } from '../../conversation-context/agent-session-continued-transcript'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 
 import { defaultAgentChatLabel } from '../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
@@ -264,7 +264,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     excludeSubmission: currentClientMessageId,
     maxReplyBytes: HANDOFF_CONTEXT_MAX_REPLY_BYTES,
     excludeStatus: true,
-    maxScanRows: HANDOFF_CONTEXT_MAX_SCAN_ROWS
+    maxScanRows: HANDOFF_CONTEXT_MAX_SCAN_ROWS,
+    fillEarlierMessages: true
   })
   if (context.items.length === 0) {
     return null

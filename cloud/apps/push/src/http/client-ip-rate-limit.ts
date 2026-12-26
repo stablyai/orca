@@ -52,7 +52,9 @@ export class ClientIpRateLimiter {
     this.buckets.set(clientIp, { tokens: tokens < 1 ? tokens : tokens - 1, updatedAt: now })
     if (this.buckets.size > this.maxTrackedIps) {
       const oldest = this.buckets.keys().next().value
-      if (oldest !== undefined) this.buckets.delete(oldest)
+      if (oldest !== undefined) {
+        this.buckets.delete(oldest)
+      }
     }
     return tokens >= 1
   }
@@ -62,7 +64,9 @@ export class ClientIpRateLimiter {
   }
 
   private tokensAt(bucket: Bucket | undefined, now: number): number {
-    if (!bucket) return this.capacity
+    if (!bucket) {
+      return this.capacity
+    }
     const refilled = ((now - bucket.updatedAt) * this.capacity) / this.windowMs
     return Math.min(this.capacity, bucket.tokens + Math.max(0, refilled))
   }

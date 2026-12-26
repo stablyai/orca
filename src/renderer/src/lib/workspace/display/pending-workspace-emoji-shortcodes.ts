@@ -24,15 +24,16 @@ export async function waitForWorkspaceEmojiShortcodes(): Promise<void> {
 /**
  * One name field's shortcodes finished while the dataset was loading. Any other shortcode in the
  * name is literal text, so each is tracked by position and forgotten once an edit touches it.
+ * A position only says which text the user typed; whether it is a shortcode is read from the name.
  */
 export class PendingWorkspaceEmojiShortcodes {
   private text = ''
   private ranges: readonly WorkspaceEmojiShortcodeRange[] = []
 
-  /** Records a user edit; the caret tells apart edits that repeat the text beside them. */
-  edit(next: string, caret: number | null = null): void {
+  /** Records a user edit; the selection it leaves tells apart edits that repeat the text beside them. */
+  edit(next: string, caret: number | null = null, selectionEnd: number | null = caret): void {
     if (this.ranges.length > 0) {
-      const changed = changedSpan(this.text, next, caret)
+      const changed = changedSpan(this.text, next, caret, selectionEnd)
       const shift = next.length - this.text.length
       this.ranges = this.ranges.flatMap(({ start, end }) => {
         if (end <= changed.start) {
@@ -88,42 +89,51 @@ export class PendingWorkspaceEmojiShortcodes {
     return completed && completed.value.length <= maxLength ? completed.value : text
   }
 
+  /** The tracked shortcodes that are still whole and separate words in `text`. */
   private rangesWithin(text: string): readonly WorkspaceEmojiShortcodeRange[] {
-    if (text === this.text) {
-      return this.ranges
-    }
-    if (text !== this.text.trim()) {
+    if (text !== this.text && text !== this.text.trim()) {
       return []
     }
-    const trimmed = this.text.length - this.text.trimStart().length
-    return this.ranges.map(({ start, end }) => ({ start: start - trimmed, end: end - trimmed }))
+    const trimmed = text === this.text ? 0 : this.text.length - this.text.trimStart().length
+    return this.ranges
+      .map(({ start, end }) => ({ start: start - trimmed, end: end - trimmed }))
+      .filter(({ start, end }) => completedWorkspaceEmojiShortcodeAt(text, end)?.start === start)
   }
 }
 
-/** The part of `previous` an edit replaced: everything after the caret is unchanged, when known. */
+/** The part of `previous` an edit may have replaced. */
 function changedSpan(
   previous: string,
   next: string,
-  caret: number | null
+  caret: number | null,
+  selectionEnd: number | null
 ): WorkspaceEmojiShortcodeRange {
-  const afterCaret = caret === null ? null : next.slice(caret)
-  let suffix = 0
-  if (afterCaret !== null && previous.endsWith(afterCaret)) {
-    suffix = afterCaret.length
-  } else {
-    const prefix = commonPrefixLength(previous, next, Math.min(previous.length, next.length))
-    const limit = Math.min(previous.length, next.length) - prefix
-    while (suffix < limit && previous.at(-1 - suffix) === next.at(-1 - suffix)) {
-      suffix++
-    }
+  // An edit leaves the caret after its text, or selects the text that an undo brought back.
+  if (caret !== null && selectionEnd !== null && previous.endsWith(next.slice(selectionEnd))) {
+    const end = previous.length - (next.length - selectionEnd)
+    return { start: commonPrefixLength(previous, next, Math.min(caret, end)), end }
   }
-  const limit = Math.min(previous.length, next.length) - suffix
-  return { start: commonPrefixLength(previous, next, limit), end: previous.length - suffix }
+  // Beside repeated text the edit fits several places, so cover them all.
+  const limit = Math.min(previous.length, next.length)
+  const prefix = commonPrefixLength(previous, next, limit)
+  const suffix = commonSuffixLength(previous, next, limit)
+  return {
+    start: Math.min(prefix, limit - suffix),
+    end: previous.length - Math.min(suffix, limit - prefix)
+  }
 }
 
 function commonPrefixLength(left: string, right: string, limit: number): number {
   let length = 0
   while (length < limit && left[length] === right[length]) {
+    length++
+  }
+  return length
+}
+
+function commonSuffixLength(left: string, right: string, limit: number): number {
+  let length = 0
+  while (length < limit && left.at(-1 - length) === right.at(-1 - length)) {
     length++
   }
   return length

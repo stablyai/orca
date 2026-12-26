@@ -16,7 +16,7 @@ import {
   shouldBeginWorktreeRename,
   type WorktreeCardProps
 } from './worktree-card-model'
-import { getDeleteStateForWorktreeHost } from '../../workspace-actions/deletion/worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWorktreeCardHostStatus } from './use-worktree-card-host-status'
 

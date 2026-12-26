@@ -202,7 +202,7 @@ export async function detectAgentsOnHost(
   return detectInstalledAgentsWithShellPathHydration(host.context, options)
 }
 
-/** Background detection in a WSL runtime refuses a stopped distro (E9); a user act for it passes. */
+/** Background detection in a WSL runtime refuses a stopped distro; a user act for it passes. */
 export async function assertAgentDetectionHostRunning(host: AgentDetectionHost): Promise<void> {
   const wslTarget = host.kind === 'local' ? getPreflightWslTarget(host.context) : null
   if (wslTarget) {

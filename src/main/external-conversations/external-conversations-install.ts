@@ -37,11 +37,11 @@ import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { threadActsFor } from '../../shared/bots/bot-acts-for'
+import { threadActsFor } from '../../shared/bots/access/bot-acts-for'
 import {
   readBotConversationActsFor,
   type BotConversationActsForSources
-} from '../bots/bot-conversation-acts-for'
+} from '../bots/access/bot-conversation-acts-for'
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import {
   CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE,
@@ -51,7 +51,7 @@ import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
-import { LocalTurnReplyQueue } from './local-turn-reply-queue'
+import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -299,13 +299,13 @@ function connectorReplyOutbox(
   })
   boot()
   return {
-    fill: async (turn) => {
+    fill: async (turn: Parameters<typeof fill>[0]) => {
       const filledTurn = await fill(turn)
       recovery.turnEnded(turn.sessionId)
       return filledTurn
     },
-    admitted: (sessionId) => recovery.admitted(sessionId),
-    enqueueLocalTurnReply: (event, mode) =>
+    admitted: (sessionId: string) => recovery.admitted(sessionId),
+    enqueueLocalTurnReply: (event: Parameters<EnqueueLocalTurnReply>[0], mode?: string) =>
       mode === 'watched' ? localTurnReplies.persistWatched(event) : localTurnReplies.enqueue(event),
     flushLocalTurnReplies: () => void localTurnReplies.flush()
   }

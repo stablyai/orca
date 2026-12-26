@@ -34,7 +34,7 @@ export function WorktreeCardDetailsHover({
   const { workspace, referenceDetails, issue, linearIssue, jiraIssue, review, comment } = content
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
-  const { hoverOpen, contextMenuOpen, handleHoverOpenChange } = detailsHoverControl
+  const { hoverOpen, contextMenuOpen, handleHoverOpenChange, trackPointer } = detailsHoverControl
   const [workspaceTitleEditing, setWorkspaceTitleEditing] = React.useState(false)
   const pendingWorkspaceTitleCloseRef = React.useRef(false)
   const handleWorkspaceTitleEditingChange = React.useCallback(
@@ -107,10 +107,17 @@ export function WorktreeCardDetailsHover({
         {...hoverIntent.triggerHandlers}
         onPointerEnter={(event) => {
           hoverIntent.triggerHandlers.onPointerEnter(event)
+          if (event.pointerType !== 'touch' && event.buttons === 0) {
+            trackPointer(true)
+          }
           void loadWorktreeCardHoverContent().catch(() => {})
           if (hasComment(comment)) {
             preloadCommentMarkdown()
           }
+        }}
+        onPointerLeave={() => {
+          hoverIntent.triggerHandlers.onPointerLeave()
+          trackPointer(false)
         }}
       >
         {children}

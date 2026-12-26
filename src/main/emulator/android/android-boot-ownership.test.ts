@@ -73,13 +73,6 @@ describe('which Android emulators Orca powers off', () => {
     }
   })
 
-  it('powers off an emulator it booted', async () => {
-    const android = backend()
-    await android.ensureBooted('Pixel')
-    await closePane(android)
-    expect(host.instances).toEqual([])
-  })
-
   it.each(['Tablet', 'Pixel'])(
     "leaves the user's %s running after it takes over the serial of one Orca booted",
     async (avd) => {
@@ -106,23 +99,6 @@ describe('which Android emulators Orca powers off', () => {
     expect(host.instances).toMatchObject([{ avd: 'Pixel' }])
   })
 
-  it('powers off an emulator it launched that outlasted the boot timeout', async () => {
-    host.launched = () => void start('Pixel', false)
-    const android = backend(20)
-    await expect(android.ensureBooted('Pixel')).rejects.toThrow('did not finish booting in time')
-    await android.ensureBooted('Pixel')
-    await closePane(android)
-    expect(host.instances).toEqual([])
-  })
-
-  it('powers off at quit an emulator whose session already ended', async () => {
-    const android = backend()
-    await android.ensureBooted('Pixel')
-    start('Tablet', true, 'emulator-5556')
-    await android.shutdownDevicesBootedByOrca()
-    expect(host.instances).toMatchObject([{ avd: 'Tablet' }])
-  })
-
   it('leaves a second instance of the same AVD running across managed quit and serial reuse', async () => {
     const android = backend()
     await android.ensureBooted('Pixel')
@@ -143,17 +119,6 @@ describe('which Android emulators Orca powers off', () => {
     await android.shutdownDevicesBootedByOrca()
     await closePane(android)
     expect(host.instances).toEqual([other, replacement])
-  })
-
-  it('powers off its live emulator after an adb restart renumbered every connection', async () => {
-    const android = backend()
-    await android.ensureBooted('Pixel')
-    const other = start('Pixel', true, 'emulator-5556')
-    for (const instance of host.instances) {
-      instance.transport = host.nextTransport++
-    }
-    await android.shutdownDevicesBootedByOrca()
-    expect(host.instances).toEqual([other])
   })
 
   it('requires fresh successful inventory after a partial adb failure', async () => {

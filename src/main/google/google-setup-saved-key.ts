@@ -11,7 +11,7 @@ import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import { googleSetupAwaitsKey } from '../../shared/google/google-setup-run'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botHomeFolder } from '../bots/bot-home'
+import { botHomeFolder } from '../bots/workspaces/bot-home'
 import { BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY } from '../runtime/browser/downloads/browser-client-download-transfers'
 import { clientDownloadCommits } from '../runtime/browser/downloads/client-download-provenance'
 import { parseGoogleClientFile } from './google-client-file'

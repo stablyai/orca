@@ -12,7 +12,9 @@ function prune(label: string, run: () => Promise<PushPruneSweep>, intervalMs: nu
   let overdue: NodeJS.Timeout | undefined
   let stopped = false
   function schedule(delayMs: number): void {
-    if (stopped) return
+    if (stopped) {
+      return
+    }
     timer = setTimeout(tick, delayMs)
     timer.unref()
   }
@@ -57,7 +59,9 @@ export function startPushBackground(
     'challenges' | 'sessions' | 'deliveryStore' | 'worker'
   >
 ): () => Promise<void> {
-  if (config.mode === 'validation') return async () => {}
+  if (config.mode === 'validation') {
+    return async () => {}
+  }
   const { challenges, sessions, deliveryStore, worker } = runtime
   const stops = [
     prune(
@@ -74,7 +78,9 @@ export function startPushBackground(
   ]
   worker.start()
   return async () => {
-    for (const stop of stops) stop()
+    for (const stop of stops) {
+      stop()
+    }
     await worker.stop()
   }
 }

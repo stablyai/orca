@@ -22,7 +22,7 @@ import { selectDiffCommentView } from '../diff-comments/diff-comment-owner'
 import {
   diffCommentSendKey,
   isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import {
   isMarkdownReviewNotesEnabled,
   withoutMarkdownReviewNotes

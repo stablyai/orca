@@ -10,7 +10,7 @@ import type {
   WorktreeLineageResolution
 } from './runtime-worktree-lineage-resolution'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { botOwnerOf } from '../../../bots/bot-workspace-place'
+import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import { workerCreatedLineage } from './runtime-worker-created-lineage'
 
 export type BotCaller = {

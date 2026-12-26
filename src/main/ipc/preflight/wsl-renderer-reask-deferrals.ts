@@ -103,7 +103,7 @@ function reaskId(distro: string, key: string): string {
   return `${distro.trim().toLowerCase()}\0${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
 }
 
-/** Tells renderers once `distro` runs, so they re-ask a background read it refused (E9). */
+/** Tells renderers once `distro` runs, so they re-ask a background read it refused. */
 export function broadcastWhenWslDistroRunning(
   distro: string,
   key: string,

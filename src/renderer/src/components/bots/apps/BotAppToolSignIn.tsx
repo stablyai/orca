@@ -47,13 +47,14 @@ export function ToolSignInFailed({
 }): React.JSX.Element {
   const t = useTranslate()
   const signIn = useBotToolSignIn(bot, phase.name)
-  const failure = phase.owned ? signIn.failure : undefined
+  const failed = phase.owned ? signIn.failure : undefined
+  const failure = failed?.code
   const unsupported = failure === 'unsupported'
   const title = unsupported
     ? t('bots.apps.unsupported', 'This app isn’t supported yet')
     : failure === 'needs-update'
       ? updateLine(t, signIn.hostName)
-      : failure === 'unavailable'
+      : failure === 'unavailable' && !failed?.privateOrigin
         ? t('bots.apps.cantReach', 'Can’t reach {{app}}', { app })
         : t('bots.apps.couldNotSignIn', 'Couldn’t sign in to {{app}}', { app })
   const line =
@@ -61,8 +62,8 @@ export function ToolSignInFailed({
       ? t('bots.apps.accessNotAllowed', 'Access wasn’t allowed.')
       : failure === 'expired'
         ? t('bots.apps.signInExpired', 'The sign-in expired.')
-        : failure === 'no-keyring'
-          ? botToolSignInFailureWords(failure, signIn.hostName ?? '', t)
+        : failed?.code === 'no-keyring' || failed?.privateOrigin
+          ? botToolSignInFailureWords(failed, signIn.hostName ?? '', t)
           : unsupported || failure === 'unavailable' || failure === 'needs-update'
             ? null
             : (phase.error ??

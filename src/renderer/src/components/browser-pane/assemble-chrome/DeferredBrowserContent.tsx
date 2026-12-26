@@ -8,9 +8,9 @@ import {
   type ReactNode
 } from 'react'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { registerHiddenDocumentPreview } from '../host-guest/browser-guest-page-retention'
+import { registerHiddenDocumentPreview } from '@/lib/browser/guest/browser-guest-page-retention'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
-import { useAnyBrowserPageMountAdmission } from '../host-guest/retention/browser-page-mount-admission'
+import { useAnyBrowserPageMountAdmission } from '@/store/slices/browser/pages/browser-page-mount-admission'
 
 export function useBrowserOverlayPaintable(
   browserTab: BrowserWorkspace,

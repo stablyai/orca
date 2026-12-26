@@ -42,7 +42,7 @@ export {
   holdClosedStructuredAgentSessionSends,
   holdRestartedStructuredAgentSessionSends
 } from '../delivery/structured-agent-session-queued-pause'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 
 export type StructuredAgentSessionLifetimeContext = {
   deps: StructuredAgentSessionHostDeps

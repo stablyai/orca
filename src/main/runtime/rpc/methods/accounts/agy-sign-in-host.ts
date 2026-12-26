@@ -1,23 +1,23 @@
 import { isAbsolute } from 'node:path'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
+import { getAntigravityAccountService } from '../../../../antigravity/accounts/native-account-host'
 import * as chatBackend from './antigravity-chat-backend'
-import { reconcileAgyLoginWatchAfterInAppSignIn } from '../../../../antigravity/agy-login-change-watch'
-import type { AntigravityChatSignInHost } from '../../../../antigravity/antigravity-chat-sign-in'
+import { reconcileAgyLoginWatchAfterInAppSignIn } from '../../../../antigravity/login/agy-login-change-watch'
+import type { AntigravityChatSignInHost } from '../../../../antigravity/chat/antigravity-chat-sign-in'
 import * as loginChange from './agy-login-change'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
 import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/acp/antigravity-acp-launch-spec'
 import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
-import { antigravityLaunchSettingsSignature } from '../../../../antigravity/antigravity-host-acp-version'
-import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
-import { assertHostCredentialAuthority } from '../../../../antigravity/agy-launch-credential-authority'
+import { antigravityLaunchSettingsSignature } from '../../../../antigravity/acp/antigravity-host-acp-version'
+import { agyGoogleSignInEnv } from '../../../../antigravity/chat/antigravity-chat-credential'
+import { assertHostCredentialAuthority } from '../../../../antigravity/credentials/agy-launch-credential-authority'
 import { resolveAgySignInProxyEnv } from './agy-sign-in-proxy'
 
 type SignInSelectionSlot = {
   readReplacing: () => string | null
   clear: () => void
-  saveCurrent: () => Promise<void>
+  saveCurrent: () => Promise<boolean>
 }
 
 /** Signs agy in where chats on agy's own home run it, with their environment. */
@@ -98,11 +98,12 @@ export function createAgySignInHost(
       }
       const outgoing = completedIntent === 'changeAccount' ? selection.readReplacing() : null
       await loginChange.forgetAgyLoginRead()
-      if (completedIntent === 'changeAccount') {
-        await selection.saveCurrent()
-      }
+      const saved = completedIntent === 'changeAccount' ? await selection.saveCurrent() : true
       await reconcileAgyLoginWatchAfterInAppSignIn()
       void loginChange.refreshAntigravityUsageAfterSignIn(runtime, outgoing)
+      if (!saved) {
+        throw new Error("agy's current login wasn't saved")
+      }
     },
     afterFailedSignIn: () => loginChange.forgetAgyLoginRead()
   }

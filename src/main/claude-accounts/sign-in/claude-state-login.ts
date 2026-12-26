@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
+import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 
@@ -55,4 +57,19 @@ export async function readClaudeStateObjectAsync(
     // Valid I/O read of malformed or empty bytes is deterministic for this stat signature.
   }
   return { kind: 'parsed', value: null }
+}
+
+type ClaudeLoginIdentity = Pick<ClaudeManagedAccount, 'email' | 'organizationUuid' | 'claudeUser'>
+
+/** Claude's own IDs decide when both sides have them. Otherwise missing organization IDs permit an email-only match. */
+export function isSameClaudeLogin(left: ClaudeLoginIdentity, right: ClaudeLoginIdentity): boolean {
+  if (left.claudeUser && right.claudeUser) {
+    return isDeepStrictEqual(left.claudeUser, right.claudeUser)
+  }
+  return (
+    left.email.trim().toLowerCase() === right.email.trim().toLowerCase() &&
+    (!left.organizationUuid ||
+      !right.organizationUuid ||
+      left.organizationUuid === right.organizationUuid)
+  )
 }

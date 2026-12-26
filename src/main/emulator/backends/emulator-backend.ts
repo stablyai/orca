@@ -10,7 +10,7 @@ import type {
 } from '../emulator-types'
 import type { EmulatorCodedMessage } from '../../../shared/emulator/emulator-failure-copy'
 
-export type { EmulatorBackendKind, EmulatorStreamCodec }
+export type { EmulatorBackendKind }
 
 // IDs are opaque selectors resolved by each backend (simulator UDID, adb serial, or AVD name).
 export type EmulatorDevice = {
@@ -84,7 +84,8 @@ export type EmulatorBackend = {
   // Android ignores the iOS gesture URL and uses its own device control channel.
   gesture(deviceId: string, points: EmulatorGesturePoint[], wsUrl: string | null): Promise<void>
   // iOS pastes text a key press cannot make, or all of it with `paste`, through the helper's socket.
-  type(deviceId: string, text: string, paste?: boolean): Promise<void>
+  // `sensitive` fails rather than use a clipboard or a process argument.
+  type(deviceId: string, text: string, paste?: boolean, sensitive?: boolean): Promise<void>
   key(deviceId: string, key: EmulatorKeyName): Promise<void>
   /** Points the device's hardware keyboard at the host's layout; true when physical keys now match it. */
   syncHardwareKeyboardLayout?(deviceId: string): Promise<boolean>
@@ -107,7 +108,7 @@ export type EmulatorBackend = {
   openUrl?(deviceId: string, link: string): Promise<void>
   /** PNG bytes at the device's own resolution. */
   screenshot?(deviceId: string): Promise<Buffer>
-  accessibilityTree?(deviceId: string, axUrl?: string): Promise<unknown>
+  accessibilityTree?(deviceId: string, axUrl?: string, readTimeoutMs?: number): Promise<unknown>
   logcat?(
     deviceId: string,
     options?: { lines?: number; filters?: readonly string[] }

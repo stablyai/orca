@@ -14,7 +14,7 @@ import {
   observationForRuntimeResult
 } from './runtime-worktree-catalog-read'
 import { isCurrentWorktreeCatalogObservation } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
-import { claimWorktreeCatalogHygiene } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
+import { claimWorktreeCatalogHygiene } from '../../../workspaces/catalog/worktree-catalog-observation-hygiene'
 
 export type WitnessedRuntimeWorktreeScan = RuntimeWorktreeScanResult & {
   /** A concurrent worktree change made these scan rows stale. */

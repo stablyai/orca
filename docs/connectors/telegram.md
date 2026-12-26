@@ -13,6 +13,7 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 ## Using Your Bot in Telegram
 
 - **Direct messages**: Message `@<bot_username>` directly to start or continue a conversation.
+- **Private chat topics**: If you connected your bot before Orca v1.4.313, your messages stay in one chat unless the bot owner turned topics on. Reconnecting the same Telegram bot leaves its topic setting unchanged. If you create a new bot, or remove the bot from Orca and connect it again, Orca asks Telegram to enable topics. The bot owner can turn topics on or off in `@BotFather`.
 - **Groups**: Add `@<bot_username>` to a group and mention it (`@<bot_username> ...`). Reply to any message in that reply chain to continue without mentioning it again.
 - **Albums**: Several pictures or files sent at once are one request. The bot waits about a second for the last one, then attaches the first 4 files and lists the others for the bot to download when needed.
 - **Forum supergroups**: Mention `@<bot_username>` inside a topic to bind that topic to a conversation; subsequent messages from authorized people in that topic continue automatically.

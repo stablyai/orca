@@ -17,7 +17,7 @@ import {
 import {
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
-} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+} from '../../../workspaces/removal/registered-local-worktree-preflight'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'

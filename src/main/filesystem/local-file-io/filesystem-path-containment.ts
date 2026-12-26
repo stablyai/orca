@@ -51,7 +51,7 @@ function foldedContainmentAncestor(resolvedTarget: string, resolvedBase: string)
   return ancestor
 }
 
-function isSameIdentity(statA: Stats, statB: Stats): boolean {
+export function isSameIdentity(statA: Stats, statB: Stats): boolean {
   return statA.ino !== 0 && statA.dev === statB.dev && statA.ino === statB.ino
 }
 

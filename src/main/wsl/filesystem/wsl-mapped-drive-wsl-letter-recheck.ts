@@ -19,12 +19,20 @@ import {
   driveLetterClassifiedAt,
   settleDriveConnection
 } from './drive-letter-kinds'
-import { readWindowsDriveConnections } from './windows-drive-connections'
+import {
+  readWindowsDriveConnections,
+  type WindowsDriveConnection
+} from './windows-drive-connections'
 import {
   wslMappedDriveAnswers,
   wslMappedDriveLastKnownWslShare
 } from './wsl-mapped-drive-last-known'
-import { isWslMappedDriveHeld } from './wsl-mapped-drive-last-known-read'
+import {
+  isWslMappedDriveHeld,
+  isWslShare,
+  wslMappedDriveLetterForCheck
+} from './wsl-mapped-drive-last-known-read'
+import { noWslForMappedDrives } from './wsl-mapped-drive-verification'
 import { isWslDistroStoppedHeld } from './wsl-stopped-distro-hold'
 
 const MINUTE = 60_000
@@ -36,7 +44,6 @@ const REGISTRY_READ_TTL_MS = 1_000
 const TIMER_KNOWN_STOPPED_MS = MINUTE
 const TIMER_UNKNOWN_MS = 5 * MINUTE
 const TIMER_MAX_MS = 30 * MINUTE
-const DRIVE_PATH = /^([A-Za-z]):(?:[\\/]|$)/
 
 type RegistryRead = { share: string } | 'absent' | 'unreadable'
 type Registry = ReturnType<typeof loadWindowsNativeRegistry>
@@ -57,6 +64,10 @@ const asking = new Map<string, Promise<void>>()
 
 /** A letter Windows gave no answer for is asked about again by the next read, but not in a loop. */
 const REASK_MS = 1_000
+
+/** A relaunch restores many terminals on one letter: they share one question this long. */
+const RESTORE_ASK_TTL_MS = 10_000
+const restoreAsks = new Map<string, { at: number; answered: Promise<void> }>()
 
 /** The persistent mapping's remote path, read in-process (microseconds, no process); never opens the drive. */
 function readRegistryShareUncached(letter: string): RegistryRead {
@@ -221,8 +232,7 @@ function runForAllWslLetters(): Promise<void> {
 }
 
 function letterOfPath(path: string): string | null {
-  const letter = process.platform === 'win32' ? DRIVE_PATH.exec(path)?.[1]?.toUpperCase() : null
-  return letter && letter !== 'C' ? letter : null
+  return process.platform === 'win32' ? wslMappedDriveLetterForCheck(path) : null
 }
 
 /** Asks Windows, in-process, what this logon has at the letter, and settles it on the answer. */
@@ -233,17 +243,61 @@ function askWindows(letter: string, now: number): Promise<void> {
   }
   const ask = (async () => {
     const connection = (await readWindowsDriveConnections([letter])).get(letter) ?? 'unanswered'
-    const persistent = readRegistryShare(letter, now)
-    const saved = typeof persistent === 'object' ? persistent.share : null
-    if (saved && (typeof connection === 'object' || connection === 'local')) {
-      overruled.set(letter, saved)
-    } else {
-      overruled.delete(letter)
-    }
-    settleDriveConnection(letter, connection, saved, now)
+    settleAnswer(letter, connection, now)
   })().finally(() => asking.delete(letter))
   asking.set(letter, ask)
   return ask
+}
+
+function savedMapping(letter: string, now: number): string | null {
+  const persistent = readRegistryShare(letter, now)
+  return typeof persistent === 'object' ? persistent.share : null
+}
+
+function settleAnswer(letter: string, connection: WindowsDriveConnection, now: number): void {
+  const saved = savedMapping(letter, now)
+  if (saved && (typeof connection === 'object' || connection === 'local')) {
+    overruled.set(letter, saved)
+  } else {
+    overruled.delete(letter)
+  }
+  settleDriveConnection(letter, connection, saved, now)
+}
+
+/**
+ * Before a terminal nobody asked for starts on a drive letter: asks Windows where it leads now, as
+ * its saved answer may predate a remap. Never opens the drive, and waits at most 2 seconds.
+ */
+export async function askWindowsBeforeDriveRestore(
+  path: string,
+  now: number = Date.now()
+): Promise<void> {
+  const letter = letterOfPath(path)
+  if (!letter || noWslForMappedDrives()) {
+    return
+  }
+  const last = restoreAsks.get(letter)
+  if (last && now >= last.at && now - last.at < RESTORE_ASK_TTL_MS) {
+    return last.answered
+  }
+  const answered = (async () => {
+    const connection = (await readWindowsDriveConnections([letter])).get(letter) ?? 'unanswered'
+    if (typeof connection !== 'object' && connection !== 'local') {
+      const saved = savedMapping(letter, now)
+      const useful =
+        connection === 'absent'
+          ? saved !== null
+          : connection !== 'unavailable' &&
+            (isWslShare(saved) || wslMappedDriveLastKnownWslShare(letter) !== null)
+      // Nothing new about the letter: its saved answer stands, and the rechecks stay due.
+      if (!useful) {
+        return
+      }
+    }
+    settleAnswer(letter, connection, now)
+  })()
+  restoreAsks.set(letter, { at: now, answered })
+  return answered
 }
 
 /** After a run: the registry may still name another share (the run failed, or began before a remap). */

@@ -1,10 +1,12 @@
 import type { Element } from 'hast'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
 import { useUrlPeekBody } from './use-url-peek-body'
+import { prefetchLinkPeek } from './link-hover-prefetch'
+import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
 import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
 import { NativeChatBareReferenceMenu } from './NativeChatBareReferenceMenu'
 import { LinkPeekRetryContext, type LinkPeekRetryState } from './link-peek-retry-context'
@@ -59,6 +61,7 @@ export function NativeChatLinkPeek({
 }): ReactNode {
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
   const bareGitHubReference = isBareGitHubReferenceLink(markdownLink)
+  const peek = useContext(NativeChatLinkPeekContext)
   const body = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
   if (!body && !imageFile) {
     return children
@@ -66,6 +69,7 @@ export function NativeChatLinkPeek({
   return (
     <LinkPeekCard
       body={body}
+      prefetch={() => prefetchLinkPeek(peek, href, { imageFile })}
       imageFile={imageFile}
       side={side}
       retryKey={retryKey}
@@ -78,6 +82,7 @@ export function NativeChatLinkPeek({
 
 function LinkPeekCard({
   body,
+  prefetch,
   imageFile,
   side,
   retryKey,
@@ -85,6 +90,8 @@ function LinkPeekCard({
   children
 }: {
   body: ReactNode
+  /** Starts loading the card before it opens; returns a cancel. */
+  prefetch: () => () => void
   imageFile: NativeChatImageLinkFile | null
   side: 'top' | 'bottom' | 'left'
   retryKey: string | undefined
@@ -144,10 +151,21 @@ function LinkPeekCard({
     }
   }, [open, side])
   const pendingOpen = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const cancelPendingOpen = () => clearTimeout(pendingOpen.current)
-  useEffect(() => () => clearTimeout(pendingOpen.current), [])
+  const cancelPrefetch = useRef<(() => void) | undefined>(undefined)
+  const cancelPendingOpen = () => {
+    clearTimeout(pendingOpen.current)
+    cancelPrefetch.current?.()
+  }
+  useEffect(
+    () => () => {
+      clearTimeout(pendingOpen.current)
+      cancelPrefetch.current?.()
+    },
+    []
+  )
   const scheduleOpen = () => {
     cancelPendingOpen()
+    cancelPrefetch.current = prefetch()
     pendingOpen.current = setTimeout(() => {
       setPlaced(sideWithRoom(side, trigger.current?.node ?? null))
       setPicture(undefined)

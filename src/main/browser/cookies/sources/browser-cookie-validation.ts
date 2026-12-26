@@ -169,7 +169,8 @@ export function validateCookieEntry(raw: RawCookieEntry): ValidatedCookie | null
             // Playwright treats a missing bit as cross-site when it sets the cookie back.
             hasCrossSiteAncestor: raw._crHasCrossSiteAncestor ?? true
           }
-        : raw.partitionKey,
+        : // A file's null means no partition; CDP replies stay strict in the shared reader.
+          (raw.partitionKey ?? undefined),
       raw.partitionKeyOpaque
     )
   }

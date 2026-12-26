@@ -276,6 +276,9 @@ export class AcpStructuredOptions {
   write = (key: string, value: string): menu.AcpOptionWrite | null =>
     menu.resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
 
+  groupedSelection = (model: string, effort?: string) =>
+    menu.acpGroupedSelection(this.dialect, this.configOptions, this.models, model, effort)
+
   /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
   needsInteractionMode(value: string): boolean {
     const write = this.write('interactionMode', value)

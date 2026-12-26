@@ -16,6 +16,7 @@ import {
 } from '../reattach/cursor-agent-reattach-screen'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 export type ShellCommandInference = {
   reattachReplayPayloadHasCursorAgentSignal: boolean
@@ -38,7 +39,27 @@ export type ShellCommandInference = {
   shouldPreserveAgentReattachModes: (imageTitle?: string) => boolean
 }
 
-export function installShellCommandInference(session: ConnectPanePtySession): void {
+type ShellCommandInferenceSession = PaneSessionBase &
+  ShellCommandInference &
+  Pick<
+    ConnectPanePtySession,
+    | 'requestKnownWindowsShiftEnterReconfirmation'
+    | 'commandInferredPaneAgent'
+    | 'hasFreshPaneAgentSurface'
+    | 'resetPendingShellCommandLine'
+    | 'rememberCommandInferredPaneAgent'
+    | 'deletePendingShellCommandCharacter'
+    | 'deletePendingShellCommandWord'
+    | 'consumeShellCommandCsiSequence'
+    | 'appendPendingShellCommandInput'
+    | 'paneStartup'
+    | 'isFreshActivePaneAgentEntry'
+    | 'neutralTerminalTitle'
+    | 'manager'
+    | 'reattachIdleAgentCursorResetTimer'
+  >
+
+export function installShellCommandInference(session: ShellCommandInferenceSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
   session.observeAcceptedShellCommandInput = (data: string): void => {

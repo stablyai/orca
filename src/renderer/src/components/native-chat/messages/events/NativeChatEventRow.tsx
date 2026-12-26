@@ -278,7 +278,7 @@ export function NativeChatEventRow({
   const hasRightSlot = (toggles && !chevronInline) || (!toggles && onOpen !== undefined)
   const hasAction = action !== undefined && action !== null && action !== false
   const hasOverlay = hasAction || hasTime
-  const inlineHoverTime = hasRightSlot && !hasAction && hasTime
+  const inlineHoverTime = (hasRightSlot || chevronInline) && !hasAction && hasTime
   return (
     <div className={className}>
       <div
@@ -363,9 +363,9 @@ export function NativeChatEventRow({
               'relative flex shrink-0 items-center gap-1.5 pl-2',
               inlineHoverTime
                 ? cn(
-                    'pointer-events-none',
-                    !shown &&
-                      'can-hover:hidden can-hover:group-hover/event-row:flex can-hover:group-focus-within/event-row:flex'
+                    'pointer-events-none ml-auto',
+                    (chevronInline || !shown) &&
+                      `can-hover:hidden can-hover:group-hover/event-row:flex ${chevronInline ? 'can-hover:group-has-[:focus-visible]/event-row:flex' : 'can-hover:group-focus-within/event-row:flex'}`
                   )
                 : cn(
                     'ml-auto can-hover:absolute can-hover:inset-y-0 can-hover:bg-chat-pane can-hover:before:pointer-events-none can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-chat-pane can-hover:before:content-[""]',

@@ -1,5 +1,5 @@
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { resolveNativeChatActiveLayoutLeafId } from '@/components/native-chat/pane/routing/native-chat-leaf-routing'
+import { resolveNativeChatActiveLayoutLeafId } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import { isTerminalTabWideFallbackSafe as isNativeChatTabWideFallbackSafe } from '../../../../../../shared/agent-status/mobile-terminal-status-shaping'
 import type { AppState } from '../../../types'
 import { compareWorktreeAgentRows } from '@/store/slices/agent-status/projection/worktree-agent-row-order'

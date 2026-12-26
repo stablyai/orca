@@ -30,6 +30,8 @@ export type QuestionPartyReads = {
     working: boolean
   } | null
   terminalHandingOver(ptyId: string): boolean
+  /** False while the bot list isn't loaded. */
+  botDeleted(botId: string): boolean
 }
 
 function openDispatchMailboxes(db: OrchestrationDb, column: string, ids: string[]): string[] {
@@ -61,7 +63,7 @@ export async function readQuestionPartyFacts(
       const worker = resolveStructuredWorkerIdentityForRoot(root, db)
       const runs = ids.flatMap((id) =>
         isOrcaSessionId(id)
-          ? db
+          ? db.runs
               .runsBoundToCoordinator({
                 orcaSessionId: id,
                 paneKey: worker?.paneKey ?? null,
@@ -89,7 +91,7 @@ export async function readQuestionPartyFacts(
         mailboxes.set(party, [
           handle,
           ...terminal.paneKeys.flatMap((paneKey) =>
-            db.runsBoundToPane(paneKey).map((run) => `run:${run.id}`)
+            db.runs.runsBoundToPane(paneKey).map((run) => `run:${run.id}`)
           ),
           ...openDispatchMailboxes(db, 'assignee_handle', [handle])
         ])
@@ -103,13 +105,14 @@ export async function readQuestionPartyFacts(
       const ptyId = ptys.get(party)
       return ptyId ? reads.terminalHandingOver(ptyId) : reads.chatHandingOver(mailbox)
     },
-    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId)
+    dispatchParty: (dispatchId) => dispatchParty(db, dispatchId),
+    botDeleted: (botId) => reads.botDeleted(botId)
   }
 }
 
 /** The taker key a Dispatch's worker takes mail as: its chat's lineage root, or its terminal. */
 export function dispatchParty(db: OrchestrationDb, dispatchId: string): string | null {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (dispatch?.assignee_orca_session_id) {
     return mailTakerKey(sessionMailTaker(dispatch.assignee_orca_session_id))
   }

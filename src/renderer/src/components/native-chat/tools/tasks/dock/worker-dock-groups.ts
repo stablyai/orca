@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
 import { workerDockIsAgentKind, workerDockIsSubagentKind } from './worker-dock-labels'
+import { workerDockOpenIdentities } from './worker-dock-summary'
 import { compareWorkerDockCardRows } from './worker-dock-card-order'
 import type { WorkerDockStopAllScope } from './WorkerDockHeadActions'
 
@@ -13,6 +14,10 @@ export type WorkerDockIdentity = {
   changedAt?: number | null
   ownerActionsAvailable?: boolean
   settlement?: string | null
+  /** Finished work. */
+  ended?: boolean
+  /** It ended before the user's latest send. */
+  seen?: boolean
 }
 
 type Rows = ReadonlyMap<string, WorkerDockRowView>
@@ -62,8 +67,12 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
   }
   let workers = 0
   let subagents = 0
+  let workflows = 0
   for (const row of items) {
     const kind = kindOf(row, rows)
+    if (kind === 'workflow') {
+      workflows++
+    }
     if (workerDockIsSubagentKind(kind)) {
       subagents++
     } else if (workerDockIsAgentKind(kind)) {
@@ -77,7 +86,7 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
     holding: held !== null,
     setHeld,
     isCommand,
-    counts: { workers, subagents, commands: items.length - workers - subagents }
+    counts: { workers, subagents, commands: items.length - workers - subagents, workflows }
   }
 }
 
@@ -133,7 +142,17 @@ export function useWorkerDockTop(
   rows: Rows,
   loadWindow: (anchor: string) => void
 ): { top: WorkerDockIdentity | undefined; topRow: WorkerDockRowView | undefined } {
-  const top = useMemo(() => workerDockTopRow(identities, rows), [identities, rows])
+  const top = useMemo(
+    () =>
+      workerDockTopRow(
+        // An old run's failure is its row's to show, never the pill's mark.
+        workerDockOpenIdentities(identities).map((row) =>
+          row.seen && row.state === 'failed' ? { ...row, state: 'idle' } : row
+        ),
+        rows
+      ),
+    [identities, rows]
+  )
   const topRow = top ? rows.get(top.id) : undefined
   const missingTop = top && !topRow ? top.id : null
   useEffect(() => {

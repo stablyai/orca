@@ -8,6 +8,7 @@ import {
   type OrchestrationMessageWaiter
 } from './mailbox-pointer-eligibility'
 import type { OrchestrationMailboxTerminal } from '../routing/mailbox-owner'
+import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 import type {
   OrchestrationMailboxDeliveryFlight,
   OrchestrationMailboxPointerState
@@ -34,6 +35,7 @@ function pointerEnterDelayMs(hostDelayMs: number | null): number {
 type StagePointerArgs<TWaiter extends OrchestrationMessageWaiter> = {
   deps: PointerDeliveryDependencies<TWaiter>
   state: OrchestrationMailboxPointerState
+  holds: OrchestrationMailboxPointerHolds
   terminal: OrchestrationMailboxTerminal
   mailboxHandle: string
   messages: readonly OrchestrationMailboxPointerMessage[]
@@ -82,8 +84,11 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
   flight.stagedMessageIds = args.messages.map((message) => message.id)
   try {
     if (
-      !db.stageMailboxPointerEnter(flight.stagedMessageIds, reservationTarget) ||
-      !db.markMailboxPointerWriteAttempted(flight.stagedMessageIds, reservationTarget)
+      !db.mailboxPointers.stageMailboxPointerEnter(flight.stagedMessageIds, reservationTarget) ||
+      !db.mailboxPointers.markMailboxPointerWriteAttempted(
+        flight.stagedMessageIds,
+        reservationTarget
+      )
     ) {
       args.settle(ptyId, flight)
       // A reservation conflict must still drain parks left by earlier flights.
@@ -157,7 +162,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
     }
     const db = args.deps.getDb()
     if (settlement.outcome === 'refused') {
-      db?.markAsUndelivered(flight.stagedMessageIds)
+      db?.inbox.markAsUndelivered(flight.stagedMessageIds)
       if (args.state.clearWatermark(args.mailboxHandle, args.newestSequence, ptyId, flight)) {
         // A delivery parked behind this watermark has to drain now that it is gone.
         args.redrive(args.mailboxHandle)
@@ -170,6 +175,8 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
         {
           mailboxOwner: args.deps.mailboxOwner,
           state: args.state,
+          holds: args.holds,
+          getRunningTurnStart: args.deps.getRunningTurnStart,
           getDb: args.deps.getDb,
           resolveSubmitTarget: args.deps.resolveSubmitTarget,
           isLeafPtyProvenAbsent: args.deps.isLeafPtyProvenAbsent,

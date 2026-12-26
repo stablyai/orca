@@ -62,6 +62,8 @@ export function createRemoteRuntimeInputJournal(deps: {
   } | null
   /** Called once per stall when the host keeps refusing input with no progress. */
   onRefusalsPersist?: () => void
+  /** The next stream belongs to another terminal or a restarted host, which never gets earlier input. */
+  onHostReplaced?: (droppedInput: boolean) => void
 }): RemoteRuntimeInputJournal {
   const sessionId = createBrowserUuid()
   let bound: { endpoint: RemoteRuntimeInputEndpoint; ledgerId: string } | null = null
@@ -82,6 +84,8 @@ export function createRemoteRuntimeInputJournal(deps: {
     waiters.delete(seq)
   }
 
+  const hasUnacknowledgedInput = (): boolean => entries.some((entry) => entry.text.length > 0)
+
   const dropEntries = (): void => {
     for (const entry of entries) {
       settle(entry.seq, false)
@@ -100,8 +104,10 @@ export function createRemoteRuntimeInputJournal(deps: {
       (!isSameRemoteRuntimeInputEndpoint(bound.endpoint, endpoint) || bound.ledgerId !== ledgerId)
     ) {
       // New terminal/runtime ledgers lack dedup history; skip old writes and start their sequence at fresh input to avoid duplicates (#10065).
+      const droppedInput = hasUnacknowledgedInput()
       dropEntries()
       ackedSeq = nextSeq - 1
+      deps.onHostReplaced?.(droppedInput)
     }
     bound = { endpoint, ledgerId }
   }
@@ -245,9 +251,7 @@ export function createRemoteRuntimeInputJournal(deps: {
         waiters.set(seq, resolve)
       })
     },
-    hasUnacknowledgedInput() {
-      return entries.some((entry) => entry.text.length > 0)
-    },
+    hasUnacknowledgedInput,
     cancel(seq) {
       const index = entries.findIndex((entry) => entry.seq === seq)
       if (index !== -1) {
