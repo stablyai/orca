@@ -6,12 +6,14 @@ import {
   workerDockIsAgentKind,
   workerDockIsSubagentKind,
   workerDockJoinCounts,
+  workerDockMixedCount,
   workerDockSubagentCount,
   workerDockWorkerCount,
   workerDockWorkflowAgentCount,
   workerDockWorkflowCount
 } from './worker-dock-labels'
 import type { WorkerDockRowView } from './WorkerDockRow'
+import { workflowStateWord } from './worker-dock-workflow-words'
 
 /** The tray's count in words. `chip` is the short form ("2 subagents · 1 command", "1 background
  *  command"); `spoken` always names commands in full ("2 subagents, 1 background command"). */
@@ -296,10 +298,21 @@ export function workerDockChip(
   t: Translate,
   input: Omit<Parameters<typeof workerDockChipLabel>[1], 'summary'> & {
     summary: ReturnType<typeof workerDockSummary>
+    stopped?: { done: number; total: number }
   }
 ): { label: string; spoken: string; named: ReturnType<typeof workerDockSummary> } {
-  const label = workerDockChipLabel(t, input)
   const named = workerDockNamedCounts(t, input.summary, input.rows)
+  if (input.stopped) {
+    const { done, total } = input.stopped
+    const word = workflowStateWord(t, 'stopped')
+    const agents = total ? workerDockWorkflowAgentCount(t, done, total) : ''
+    return {
+      label: agents ? workerDockMixedCount(t, word, agents, false) : word,
+      spoken: agents ? workerDockMixedCount(t, word, agents, true) : word,
+      named
+    }
+  }
+  const label = workerDockChipLabel(t, input)
   // The counts sit at the end of the open work's label, before any ended runs' failures.
   const open = openWorkChipLabel(t, input)
   const spoken =

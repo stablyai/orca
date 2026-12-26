@@ -27,6 +27,8 @@ import { backgroundTaskRowStopId } from '../../../../../../shared/agent-status/p
 import { structuredSessionBackgroundTaskGroups } from './background-task-roster'
 import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
+import { compareWorkerDockCardRows } from './dock/worker-dock-card-order'
+import type { WorkerDockIdentity } from './dock/worker-dock-groups'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
 import type { WorkerDockExpandedDetail } from './dock/worker-dock-open'
@@ -94,7 +96,7 @@ function childStandings(
       })
       const ended = !listed.has(view)
       const finished = ended ? finishedWorkCounts(view, run, lastSendAt) : undefined
-      return run || ended ? [[row.id, { run, ended, finished }] as const] : []
+      return run || ended ? [[row.id, { view, run, ended, finished }] as const] : []
     })
   )
 }
@@ -211,20 +213,41 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       groups
     ]
   )
-  const countIdentities = useMemo(() => {
+  const workers = liveProps.workerIdentities
+  const { countIdentities, heldStop } = useMemo(() => {
     const rows = countGroups.flatMap((group) =>
       group.tasks.flatMap(({ row }) => workerChildren(row))
     )
     const standings = childStandings(liveProps.childViews, rows, liveProps.lastSendAt)
-    return [
-      ...(liveProps.workerIdentities ?? []),
+    type Stop = { row: AgentChildRowModel; view: AgentChildWorkView; run: WorkflowRunView }
+    let held: { best?: WorkerDockIdentity; stop?: Stop } | undefined =
+      holdingStructure && !workers?.length ? {} : undefined
+    const countIdentities = [
+      ...(workers ?? []),
       ...rows.map((row) => {
         const found = standings.get(row.id)
         const run = found?.run
+        const state = run ? workflowRowState(row, run) : providerRowState(row)
+        if (!found?.ended) {
+          held = undefined
+        } else if (held) {
+          const { view, finished } = found
+          const { invocationId, generation } = view.invocation
+          // Same session for every row, so only the last two parts of the card key break ties.
+          const candidate: WorkerDockIdentity = {
+            id: `${row.kind}:${JSON.stringify(`${row.id}:${invocationId}:${generation}`)}`,
+            state: finished?.seen && state === 'failed' ? 'idle' : state,
+            changedAt: view.settledAt ?? row.firstObservedAt
+          }
+          if (!held.best || compareWorkerDockCardRows(candidate, held.best) < 0) {
+            held.best = candidate
+            held.stop = run?.state === 'stopped' ? { row, view, run } : undefined
+          }
+        }
         return {
           id: `${row.kind}:${row.id}`,
           kind: row.kind,
-          state: run ? workflowRowState(row, run) : providerRowState(row),
+          state,
           ended: found?.ended,
           doneAgents: found?.finished?.done,
           ...(run
@@ -236,7 +259,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
         }
       })
     ]
-  }, [liveProps.workerIdentities, liveProps.childViews, liveProps.lastSendAt, countGroups])
+    return { countIdentities, heldStop: held?.stop }
+  }, [workers, liveProps.childViews, liveProps.lastSendAt, countGroups, holdingStructure])
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
     const standings = childStandings(
@@ -314,11 +338,18 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     () => [...(props.workerIdentities ?? []), ...providerRows].sort(compareWorkerDockEntries),
     [props.workerIdentities, providerRows]
   )
+  const heldTitle =
+    heldStop &&
+    ((heldStop.view.description ?? agentChildRowName(heldStop.row)) ||
+      (heldStop.view.name ?? heldStop.row.agentType ?? workerDockKindLabel(t, heldStop.row.kind)))
   return (
     <WorkerDockRoster
       rows={rows}
       identities={identities}
       countIdentities={countIdentities}
+      holdingStructure={holdingStructure}
+      heldStop={heldStop?.run}
+      heldTitle={heldTitle}
       visible={props.isVisible}
       incomplete={props.incomplete}
       unavailable={props.unavailable}

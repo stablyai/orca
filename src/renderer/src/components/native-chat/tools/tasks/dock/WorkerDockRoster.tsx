@@ -59,6 +59,9 @@ type Identity = WorkerDockIdentity
 export function WorkerDockRoster(props: {
   identities: readonly Identity[]
   countIdentities?: readonly SummaryIdentity[]
+  holdingStructure?: boolean
+  heldStop?: WorkerDockRowView['workflow']
+  heldTitle?: string
   rows: ReadonlyMap<string, WorkerDockRowView>
   visible: boolean
   /** Some running work is not listed: with no rows the pill still shows, so Stop all stays reachable. */
@@ -225,12 +228,17 @@ export function WorkerDockRoster(props: {
   if (!shown) {
     return null
   }
+  const run = props.holdingStructure ? props.heldStop : topRow?.workflow
+  const stopped = summary.endedOnly && run?.state === 'stopped' ? run : undefined
+  const latest = topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count
   const own = workerDockChip(t, {
     summary,
+    stopped,
     rows: itemCounts,
     empty: top ? null : workerDockEmptyCopy(t, unlisted).title
   })
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
+  const announced = stopped ? own.spoken : summary.announced
   const named = chip.named
   // The panel lists delegated chats' workers among its rows too.
   const workers = named.workers + elsewhere.lines
@@ -296,16 +304,17 @@ export function WorkerDockRoster(props: {
           <WorkerDockPill
             pill={pill}
             glyph={
-              top
+              !stopped &&
+              (top
                 ? topRow?.workflow?.state !== 'stopped' &&
                   workerDockGlyph({ ...top, retired: topRow?.retired })
-                : (unlisted || !ownShown) && 'running'
+                : (unlisted || !ownShown) && 'running')
             }
             label={chip.label}
             spokenLabel={chip.spoken}
             ariaLabel={ownShown ? undefined : chip.spoken}
             mark={workerDockChipMark({ ...named, workers })}
-            latest={topRow ? workerDockSpokenTitle(topRow.kind, workerDockRowTitle(topRow)) : count}
+            latest={props.heldTitle ?? latest}
             total={named.total}
             expanded={props.expanded}
             listId={id}
@@ -417,8 +426,7 @@ export function WorkerDockRoster(props: {
         ) : null}
       </div>
       <span className="sr-only" role="status" aria-live="polite">
-        {[summary.announced, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') ||
-          chip.spoken}
+        {[announced, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') || chip.spoken}
       </span>
     </div>
   )
