@@ -11,9 +11,9 @@ import {
   pairedFolderChildrenOnce,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
-import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
-import { createWorkspaceCleanupListing } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
-import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
+import { scanWorkspaceCleanup } from './scan/workspace-cleanup-scan'
+import { createWorkspaceCleanupListing } from './scan/workspace-cleanup-worktree-listing'
+import { backfillWorkspaceCleanupPRCache } from './scan/workspace-cleanup-pr-backfill'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -43,8 +43,8 @@ import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
-import type { WorkspaceCleanupCatalogCheck } from '../../ipc/workspace-cleanup/workspace-cleanup-progress-emitter'
-import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
+import type { WorkspaceCleanupCatalogCheck } from './scan/workspace-cleanup-progress-emitter'
+import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,
   findBotCleanupPRBackfillIds,

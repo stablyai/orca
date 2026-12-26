@@ -18,7 +18,7 @@ import {
   resolveCreatedWorkerStartedAt
 } from '../../runtime/orchestration/terminal-authority/release/terminal-less-worker-release'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
-import { throwIfWorkspaceCleanupScanAborted } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+import { throwIfWorkspaceCleanupScanAborted } from './scan/workspace-cleanup-scan-primitives'
 import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader

@@ -1,4 +1,4 @@
-import { shouldEmitBoundedWarning } from '../bounded-warning-dedupe'
+import { shouldEmitBoundedWarning } from '../../../workspaces/catalog/bounded-warning-dedupe'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
