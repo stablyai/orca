@@ -47,8 +47,9 @@ export function migrateStoredSessionIntoOverlay(
   const ownedDrafts = new Set<string>()
   const ownedPages = new Set<string>()
   for (const [bucketKey, bucket] of Object.entries(entry.byWindow)) {
-    // A moved text is read beside the window's own text of the file, so it replaces none.
-    for (const key of isMovedDraftsKey(bucketKey) ? [] : Object.keys(bucket.drafts)) {
+    // A moved text is read beside the file's own one, and a move still under way may be undone.
+    const isMove = isMovedDraftsKey(bucketKey) || isStagedDraftsKey(bucketKey)
+    for (const key of isMove ? [] : Object.keys(bucket.drafts)) {
       ownedDrafts.add(key)
     }
     for (const key of Object.keys(bucket.browserPages)) {
