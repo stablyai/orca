@@ -1,4 +1,4 @@
-import { acpLaunchSpecFor } from '../../../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'

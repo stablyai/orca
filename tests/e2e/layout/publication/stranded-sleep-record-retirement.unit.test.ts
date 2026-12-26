@@ -138,7 +138,7 @@ function freshPane(
     groundInputModesForNewProcess: nothing,
     prepareFreshShellViewportForSpawn: nothing,
     shouldDeclareHiddenAtSpawn: () => false,
-    finishReattachLiveDataDeferral: nothing,
+    reattachDeferral: { finish: nothing },
     clearRegisteredStartupLaunchConfig: nothing,
     registerEffectiveLaunchConfig: nothing,
     noteBoundProcessIncarnation: nothing,

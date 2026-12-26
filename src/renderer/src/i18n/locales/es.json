@@ -3816,21 +3816,15 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "No se pudo resolver la base del PR.",
-        "3db83fc58a": "No hay ninguna ruta de proyecto remoto disponible para los archivos adjuntos.",
         "ba6cb77082": "No se pudo conectar al proyecto.",
         "chooseOrAddProjectBeforeWorkspace": "Elige o agrega un proyecto antes de crear un espacio de trabajo.",
         "folderWorkspaceCreateFailedTitle": "No se pudo crear el espacio de trabajo de carpeta",
         "folderWorkspaceCreateFailedMessage": "No se pudo crear el espacio de trabajo de carpeta. Revisa los detalles del error de arriba e inténtalo de nuevo.",
         "setupAgentStartupPolicySaveFailed": "Error al guardar el comportamiento de inicio",
         "5f3d2c8a1b": "Error al resolver la base del MR",
-        "dropPartiallyAttached_one": "No se pudo adjuntar {{failureCount}} de {{count}} elemento.",
-        "dropPartiallyAttached_other": "No se pudieron adjuntar {{failureCount}} de {{count}} elementos.",
-        "dropPartiallyAttached_many": "No se pudieron adjuntar {{failureCount}} de {{count}} elementos.",
-        "dropPartiallyAttached": "No se pudieron adjuntar {{failureCount}} de {{count}} elementos.",
         "githubLinkUnresolvedForProject": "No se pudo cargar {{repository}}#{{number}}. Comprueba que existe, que tienes acceso y que pertenece al repositorio origin o upstream del proyecto seleccionado.",
         "githubItemUnresolved": "No se pudo resolver el elemento de GitHub antes de crear el espacio de trabajo.",
         "folderSetupSupportCheckFailed": "No se pudo confirmar si este host ejecuta scripts de configuración de carpetas. Vuelve a intentarlo.",
-        "addAttachmentFailed": "Error al agregar el archivo adjunto.",
         "sparseError": {
           "emptyDirectories": "Introduce al menos un directorio relativo al repositorio.",
           "invalidDirectories": "Usa directorios relativos al repositorio, no rutas raíz ni superiores.",
@@ -9531,6 +9525,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Esa carpeta está en {{value0}}, no en {{value1}}.",
           "outsideDistro": "Elige una carpeta dentro de {{value0}}.",
+          "typedPath": "Introduce una ruta de Linux o una ruta en \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Este host solo puede agregar carpetas en \\\\wsl.localhost\\{{value0}}."
         },
         "sidebar": {
@@ -23557,6 +23552,7 @@
         "startFailed": "No se pudo iniciar {{distro}}. Compruébalo en Ajustes → Servidores remotos de Orca.",
         "unverifiable": "Orca no pudo comprobar si {{distro}} se está ejecutando",
         "startToSend": "Inicie {{distro}} para enviar.",
+        "startToLoad": "Iniciar {{distro}} para cargar",
         "startDistro": "Iniciar {{distro}}"
       },
       "interruptedContinue": {
@@ -31189,7 +31185,8 @@
       "sharedAutomationBlocked": "Comparte una automatización con otro proyecto y Orca aún no puede mover parte de sus datos guardados, así que ambos se quedan en este equipo.",
       "savedStateClash": "Sus datos guardados entran en conflicto con otro proyecto de este traslado, así que se queda en este equipo.",
       "outsideWorkspaceTabsMore": "Tiene pestañas abiertas en carpetas a las que esta distro no puede acceder ({{paths}} y {{more}} más). Monta sus unidades en WSL o cierra los terminales, archivos y pestañas del navegador de esos espacios de trabajo, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos.",
-      "outsideWorkspaceTabs": "Tiene pestañas abiertas en una carpeta a la que esta distro no puede acceder ({{paths}}). Monta su unidad en WSL o cierra allí los terminales, archivos y pestañas del navegador, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos."
+      "outsideWorkspaceTabs": "Tiene pestañas abiertas en una carpeta a la que esta distro no puede acceder ({{paths}}). Monta su unidad en WSL o cierra allí los terminales, archivos y pestañas del navegador, y luego elige Verificar de nuevo. Los chats pueden quedarse abiertos.",
+      "folderNotInDistro": "Su carpeta no está en esta distro, así que se queda en este equipo."
     },
     "reloadToast": {
       "title": "Recarga para terminar el traslado"
@@ -33524,7 +33521,10 @@
         "previous": "Elemento anterior",
         "place": "{{index}} / {{total}}",
         "next": "Elemento siguiente",
-        "showEarlier": "Mostrar anteriores"
+        "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "No se pudieron mostrar los anteriores.",
+        "readFailed": "No se pudo leer este elemento.",
+        "activityFailed": "No se pudo leer."
       },
       "activity": {
         "canceled": "· Elemento cancelado",
@@ -37067,6 +37067,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Reinicia Orca para abrir una ventana. Si eliges «Más tarde», Orca seguirá en ejecución sin ninguna ventana.",
     "title": "Orca se actualizó en el disco",
     "message": "Orca se actualizó en este equipo mientras estaba en ejecución.",
     "detailWithVersions": "Ahora está instalada la versión {{installedVersion}}, pero esta ventana sigue ejecutando {{runningVersion}}. Hasta que se reinicie Orca, es posible que algunos paneles y archivos no se abran.",

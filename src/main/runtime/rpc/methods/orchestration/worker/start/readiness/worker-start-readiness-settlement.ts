@@ -6,6 +6,7 @@ import {
 import { agentSessionSendSubmission } from '#shared/agent-session/agent-session-wire'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import type { RunRow, TaskRow } from '../../../../../../orchestration/db/orchestration-records'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
@@ -15,7 +16,10 @@ import {
 } from './deliver-worker-dispatch-preamble'
 import { SUBMIT_WITHHELD_STAGE } from '../../../../../../orchestration/workers/turn-stops/unconfirmed-start-evidence'
 import { confirmUnknownWorkerStart } from '../../../../../../orchestration/workers/turn-stops/worker-working-observation'
-import { WORKER_AGENT_STARTING_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
+import {
+  WORKER_AGENT_STARTING_STAGE,
+  WORKER_AWAITING_AGENT_STAGE
+} from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { reportedWorkerOutcome } from '../worker-start-receipt'
 import { chatAssigneeSessionId } from '../../../../../../orchestration/workers/lifecycle/chat-assignee'
 import {
@@ -56,6 +60,10 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   agent: string | null
   /** The agent this start launched into `terminalHandle`; null when the caller supplied it. */
   launchedAgent: string | null
+  /** The process the caller's terminal ran when this start took it; its brief goes to no other. */
+  reusedProcess?: AgentPromptExpectedBinding
+  /** Takes a reused terminal for this worker, right before its brief is typed. */
+  bindReusedTerminal?: () => void
   /** The slept agent this start resumed in the caller's `terminalHandle`. */
   wokenAgent?: string | null
   /** True when the Windows brief pointer rode the fresh terminal's launch command line (no PTY paste). */
@@ -77,8 +85,12 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   const { runtime, db, run, task, structuredSession, terminalHandle, effects } = args
 
   args.onStage('dispatch_input')
-  // Recorded, so a start a restart cuts from here on is known to have handed its brief over.
-  db.workerStages.recordWorkerStage({ dispatchId: args.dispatchId, stage: 'dispatch_input' })
+  // Recorded, so a start a restart cuts from here on is known to have handed its brief over. A reused
+  // terminal's bind records it instead, right before the brief is typed.
+  db.workerStages.recordWorkerStage({
+    dispatchId: args.dispatchId,
+    stage: args.reusedProcess ? WORKER_AWAITING_AGENT_STAGE : 'dispatch_input'
+  })
   const deliveryStartedAt = Date.now()
   const delivery = args.startupPromptCarried
     ? {
@@ -99,6 +111,8 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
+        reusedProcess: args.reusedProcess,
+        bindReusedTerminal: args.bindReusedTerminal,
         wokenAgent: args.wokenAgent,
         readinessTimeoutMs: Math.max(0, args.readinessDeadline - Date.now())
       })

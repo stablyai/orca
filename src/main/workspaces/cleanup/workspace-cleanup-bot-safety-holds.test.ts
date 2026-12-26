@@ -29,13 +29,13 @@ import {
   collectWorktreePrItemRefs,
   hasOpenOrUnverifiedReviewHold,
   normalizePathForContainment
-} from './workspace-cleanup-bot-holds'
-import { readBotItemsCleanupHolds } from './workspace-cleanup-bot-item-holds'
+} from './scan/workspace-cleanup-bot-holds'
+import { readBotItemsCleanupHolds } from './scan/workspace-cleanup-bot-item-holds'
 import {
   readCleanupUsageLimitWaitForController,
   resolvePublishedUsageLimitState
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
-import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+import { readBotOrchestrationSnapshot } from './scan/workspace-cleanup-bot-orchestration'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldHost
@@ -197,7 +197,9 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }),
+        parts: {
+          overview: { getWorktreePs: async () => ({ truncated: false, worktrees: [summary] }) }
+        },
         getExistingOrchestrationDb: () => {
           throw new Error('SQLITE_CORRUPT: database disk image is malformed')
         }
@@ -392,10 +394,16 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
-        getWorktreePs: async () => ({
-          truncated: false,
-          worktrees: [makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')]
-        }),
+        parts: {
+          overview: {
+            getWorktreePs: async () => ({
+              truncated: false,
+              worktrees: [
+                makeSummary(worktreeId, repo.id, worktreePath, 'refs/heads/bot/auto-active')
+              ]
+            })
+          }
+        },
         getExistingOrchestrationDb: () => null
       } as unknown as OrcaRuntimeService,
       globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },

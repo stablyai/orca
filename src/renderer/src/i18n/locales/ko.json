@@ -496,7 +496,7 @@
         "edit": "편집",
         "copy": "비밀번호 복사",
         "delete": "삭제…",
-        "neverHeading_other": "저장 안 함 사이트 {{count}}개",
+        "neverHeading_other": "저장하지 않는 사이트 {{count}}개",
         "removeNever": "제거",
         "importBlockedByTeam": "팀에서 비밀번호 가져오기를 꺼 두었습니다.",
         "importFailed": "비밀번호를 가져오지 못했습니다",
@@ -555,7 +555,7 @@
         "title": "비밀번호",
         "description": "Orca 브라우저의 저장된 로그인 정보를 추가, 가져오기, 편집, 삭제합니다.",
         "httpSuffix": " · http",
-        "neverHeading_one": "{{count}}개 사이트에서 저장 안 함",
+        "neverHeading_one": "저장하지 않는 사이트 {{count}}개",
         "importInvalid_one": "읽을 수 없는 행 {{count}}개",
         "imported_one": "비밀번호 {{count}}개 가져옴",
         "deleteAllFailed": "비밀번호 데이터를 삭제할 수 없습니다",
@@ -618,7 +618,7 @@
       "rowPermissions": "권한",
       "permissionsAutoDescription": "<agents>지원되는 에이전트</agents>는 안전한 작업을 스스로 승인합니다.",
       "permissionsSearchDescription": "대신 승인, 전체 액세스 또는 각 에이전트의 자체 권한 설정을 선택합니다.",
-      "permissionsMixedNoMajority": "에이전트는 다른 설정을 사용합니다. 모드를 선택하면 모두에게 적용됩니다.",
+      "permissionsMixedNoMajority": "에이전트마다 설정이 다릅니다. 모드를 선택하면 모든 에이전트에 적용됩니다.",
       "permissionsDescription": "에이전트가 확인 없이 할 수 있는 작업을 설정합니다. 사용자 지정 실행 인수는 유지됩니다.",
       "autoUnsupported": "대신 승인을 사용하려면 이 호스트에 더 최신 버전의 Orca가 필요합니다.",
       "customPermissions": "사용자 지정 인수",
@@ -650,7 +650,7 @@
       "choiceChipRemove": "{{flag}} 제거",
       "choiceChipTooltip": "{{choice}}이(가) 추가했습니다. 기본값을 쓰려면 제거하세요.",
       "permissionChipRemove": "{{flag}}을(를) 제거하고 {{agent}} 자체 설정 사용",
-      "permissionChipTooltip": "권한에 의해 추가되었습니다. {{agent}} 자체 설정을 사용하려면 제거하세요.",
+      "permissionChipTooltip": "권한 설정에서 추가되었습니다. {{agent}} 자체 설정을 사용하려면 제거하세요.",
       "permissionOverridesKept_one": "에이전트 {{count}}개는 여전히 자체 권한 설정을 사용합니다:",
       "permissionOverridesKept_other": "에이전트 {{count}}개는 여전히 자체 권한 설정을 사용합니다:",
       "permissionOverridesFollow_one": "이제 에이전트 {{count}}개가 {{mode}}을(를) 따릅니다",
@@ -2157,7 +2157,7 @@
         "opAccountPlaceholder": "my.1password.com",
         "opVerifyHelp": "1Password CLI가 로그인되어 있는지 확인하려면 터미널에서 다음을 실행하세요:",
         "providersTitle": "시크릿 공급자",
-        "providersDesc": "Orca에 값을 저장하는 대신 관리자에서 시크릿을 가져옵니다.",
+        "providersDesc": "Orca에 값을 저장하는 대신 시크릿 관리 서비스에서 가져옵니다.",
         "cloudSandboxesRole": "클라우드 샌드박스: 역할",
         "notSetUp": "설정되지 않음",
         "manage": "관리",
@@ -3752,7 +3752,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "PR의 기준 브랜치를 확인하지 못했습니다.",
-        "3db83fc58a": "이 호스트에 첨부 파일에 사용할 수 있는 프로젝트 경로가 없습니다.",
         "ba6cb77082": "프로젝트에 연결하지 못했습니다.",
         "chooseOrAddProjectBeforeWorkspace": "워크스페이스를 만들기 전에 프로젝트를 선택하거나 추가하세요.",
         "folderWorkspaceCreateFailedTitle": "폴더 워크스페이스를 만들지 못했습니다",
@@ -3761,11 +3760,7 @@
         "githubLinkUnresolvedForProject": "{{repository}}#{{number}}을(를) 불러올 수 없습니다. 항목이 존재하는지, 접근 권한이 있는지, 선택한 프로젝트의 origin 또는 upstream 저장소에 속하는지 확인하세요.",
         "githubItemUnresolved": "워크스페이스를 만들기 전에 GitHub 항목을 확인하지 못했습니다.",
         "5f3d2c8a1b": "MR의 기준 브랜치를 확인하지 못했습니다.",
-        "dropPartiallyAttached_one": "{{count}} 항목 중 {{failureCount}}을(를) 첨부할 수 없습니다.",
-        "dropPartiallyAttached_other": "항목 {{count}}개 중 {{failureCount}}개를 첨부하지 못했습니다.",
-        "dropPartiallyAttached": "항목 {{count}}개 중 {{failureCount}}개를 첨부하지 못했습니다.",
         "folderSetupSupportCheckFailed": "이 호스트가 폴더 설정 스크립트를 실행하는지 확인하지 못했습니다. 다시 시도하세요.",
-        "addAttachmentFailed": "첨부 파일을 추가하지 못했습니다.",
         "sparseError": {
           "emptyDirectories": "저장소 기준 상대 디렉터리를 하나 이상 입력하세요.",
           "invalidDirectories": "루트 경로나 상위 경로가 아닌 저장소 기준 상대 디렉터리를 사용하세요.",
@@ -3807,9 +3802,9 @@
         "unresolvedTerminalWorktreeOwner": "워크트리 소유자를 확인할 수 없어 터미널 생성을 사용할 수 없습니다."
       },
       "useSettingsNavigationMetadata": {
-        "4a728cd56b": "아직 구체화되고 있는 새로운 기능입니다. 직접 사용해 보세요.",
-        "225071c560": "실험적",
-        "e338c507c1": "문제 해결을 위한 하위 수준 호환성 설정입니다.",
+        "4a728cd56b": "아직 다듬는 중인 새 기능입니다. 직접 사용해 보세요.",
+        "225071c560": "실험 기능",
+        "e338c507c1": "문제 해결을 위한 저수준 호환성 설정입니다.",
         "580a04cd81": "고급",
         "8400cfe1c1": "익명 사용 데이터 및 텔레메트리 제어.",
         "3618579df6": "개인정보 및 텔레메트리",
@@ -3823,7 +3818,7 @@
         "de0c2907a1": "원격 Orca 서버",
         "b351014180": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
         "d72a58b5b9": "통계 및 사용량",
-        "dcd0d9b74f": "일반 작업에 대한 키보드 단축키입니다.",
+        "dcd0d9b74f": "자주 쓰는 작업의 키보드 단축키입니다.",
         "94295ebfb3": "단축키",
         "7682607591": "에이전트 및 터미널 이벤트에 대한 네이티브 데스크톱 알림입니다.",
         "2eece16ad1": "알림",
@@ -6361,22 +6356,22 @@
         "bar": {
           "PetStatusSegment": {
             "3668339495": "{{value0}} 제거",
-            "cd8c6c654c": "애완동물 설정…",
+            "cd8c6c654c": "펫 설정…",
             "ed176ad68f": ".codex-pet 번들 가져오기…",
             "59b5955621": "직접 업로드하세요…",
-            "0608ad02a2": "애완동물 선택",
-            "b75484a01a": "애완동물 크기",
+            "0608ad02a2": "펫 선택",
+            "b75484a01a": "펫 크기",
             "c6aa805b1b": "px",
             "2f7bbaa457": "크기",
-            "34c25dfe9c": "애완동물",
-            "aec479308a": "애완동물 메뉴",
-            "cef0ab4636": "애완동물 번들을 가져오지 못했습니다.",
-            "2021d4f6db": "애완동물 번들 가져오기에는 전체 앱을 다시 시작해야 합니다(단순히 다시 로드하는 것이 아님).",
+            "34c25dfe9c": "펫",
+            "aec479308a": "펫 메뉴",
+            "cef0ab4636": "펫 번들을 가져오지 못했습니다.",
+            "2021d4f6db": "펫 번들을 가져오려면 앱을 완전히 다시 시작해야 합니다(새로고침만으로는 적용되지 않음).",
             "f395c9a685": "파일을 가져오지 못했습니다.",
-            "e6234bcc17": "사용자 지정 애완동물 업로드에는 앱 전체를 다시 시작해야 합니다(단순히 다시 로드하는 것이 아님).",
-            "6d0a8cd179": "애완동물 표시",
-            "1fbc51cc77": "애완동물 숨기기",
-            "petFallbackLabel": "애완동물",
+            "e6234bcc17": "사용자 지정 펫을 업로드하려면 앱을 완전히 다시 시작해야 합니다(새로고침만으로는 적용되지 않음).",
+            "6d0a8cd179": "펫 표시",
+            "1fbc51cc77": "펫 숨기기",
+            "petFallbackLabel": "펫",
             "petHiddenLabel": "{{pet}} 숨김",
             "showOutsideWindow": "Orca 창 밖에 표시",
             "outsideUnavailable": "Wayland에서는 사용할 수 없음"
@@ -9330,6 +9325,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "해당 폴더는 {{value1}}이(가) 아니라 {{value0}}에 있습니다.",
           "outsideDistro": "{{value0}} 안의 폴더를 선택하세요.",
+          "typedPath": "Linux 경로나 \\\\wsl.localhost\\{{value0}} 아래의 경로를 입력하세요.",
           "underDistro": "이 호스트는 \\\\wsl.localhost\\{{value0}} 아래의 폴더만 추가할 수 있습니다."
         },
         "RemoteFileBrowserEntryList": {
@@ -9646,7 +9642,7 @@
           "b3ad629640": "VPN이나 프록시에서 HTTP/2 다운로드 오류가 발생할 때 사용하세요. 다시 시작하면 모든 Electron 트래픽에 적용됩니다.",
           "6627e75c92": "HTTP/1.1 호환성 설명",
           "e9506d3377": "HTTP/1.1 호환성",
-          "8b7a8df299": "지원 문제 해결을 위한 낮은 수준의 해결 방법입니다.",
+          "8b7a8df299": "지원팀의 문제 해결을 위한 저수준 우회 설정입니다.",
           "8d8d8ac599": "호환성",
           "network": "네트워크",
           "networkDescription": "프록시 및 기업 환경을 위한 앱 수준 네트워크 라우팅."
@@ -9843,7 +9839,7 @@
           "67d9a53f47": "프로필 관리",
           "112f70adc4": "{{value0}}에서 마지막으로 가져옴",
           "af8c83ed61": "에이전트가 로그인을 재사용할 수 있도록 Chrome, Edge 또는 기타 브라우저에서 쿠키를 가져옵니다.",
-          "68ea76eb71": "에이전트가 Orca의 브라우저를 작동할 수 있도록 브라우저 사용 스킬을 설치하세요.",
+          "68ea76eb71": "에이전트가 Orca의 브라우저를 조작할 수 있도록 브라우저 사용 스킬을 설치하세요.",
           "96b91c6349": "코딩 에이전트가 로그인을 통해 이 브라우저를 구동하게 하세요.",
           "2ccfc9cff8": "가져오기",
           "0462565413": "다시 가져오기",
@@ -10015,8 +10011,8 @@
         },
         "ExperimentalPane": {
           "ca2219fe5e": "오른쪽 하단에 펫을 표시합니다. 상태 표시줄의 펫 메뉴에서 변경하거나 이미지를 업로드하거나 숨길 수 있습니다.",
-          "dd6f0a1d45": "애완동물",
-          "0e89a574ae": "오른쪽 하단에 떠 있는 애니메이션 애완동물.",
+          "dd6f0a1d45": "펫",
+          "0e89a574ae": "오른쪽 하단에 떠 있는 애니메이션 펫.",
           "agentHibernation": {
             "copy": "유휴 백그라운드 에이전트 터미널을 일정 시간 후 중지합니다. 다시 열면 지원되는 세션을 재개합니다. Orca가 시작한 에이전트는 실행 옵션을 유지합니다. 그 외에는 현재 기본값을 사용할 수 있습니다. 실험적 기능입니다.",
             "description": "유휴 백그라운드 에이전트 터미널을 일정 시간 후 중지합니다. 다시 열면 지원되는 세션을 재개합니다.",
@@ -10684,7 +10680,7 @@
           "lettersDescription": "글자 “{{text}}”"
         },
         "RepositoryPane": {
-          "15a99d9b9f": "상대 경로는 이 프로젝트 루트에서 확인됩니다.",
+          "15a99d9b9f": "상대 경로는 이 프로젝트 루트를 기준으로 합니다.",
           "e63bb96a9b": "새 워크트리에 대한 프로젝트별 디렉터리입니다.",
           "8984d06520": "워크트리를 생성할 때 사용할 기본 기준 브랜치 또는 참조입니다.",
           "e641c359de": "사이드바와 탭에 사용되는 프로젝트 아이콘과 색상입니다.",
@@ -10887,9 +10883,9 @@
           "unusedLinkExpires": "사용하지 않은 링크는 {{time}}에 만료됩니다"
         },
         "Settings": {
-          "075341c763": "아직 구체화되고 있는 새로운 기능입니다. 직접 사용해 보세요.",
-          "8b017f2506": "실험적",
-          "499c1cd7f9": "문제 해결을 위한 하위 수준 호환성 설정입니다.",
+          "075341c763": "아직 다듬는 중인 새 기능입니다. 직접 사용해 보세요.",
+          "8b017f2506": "실험 기능",
+          "499c1cd7f9": "문제 해결을 위한 저수준 호환성 설정입니다.",
           "1c87f8d024": "고급",
           "c1b43dc4e2": "익명 사용 데이터 및 텔레메트리 제어.",
           "9b83cc62c2": "터미널에서 실행되는 개발자 도구의 macOS 개인정보 보호 접근 권한입니다.",
@@ -10899,7 +10895,7 @@
           "c2ee313198": "SSH를 통해 기존 머신의 파일, 터미널, Git, 워크스페이스를 사용합니다.",
           "7686cb5c36": "이 브라우저를 저장된 Orca 서버에 연결하세요.",
           "8acf3f22e0": "Orca 통계와 Claude, Codex, OpenCode, Muse 토큰 분석 및 Grok 구독 사용량.",
-          "a737a4bb22": "일반 작업에 대한 키보드 단축키입니다.",
+          "a737a4bb22": "자주 쓰는 작업의 키보드 단축키입니다.",
           "23bf7a1ad4": "단축키",
           "7210ac09c4": "에이전트 활동과 터미널 이벤트에 대한 네이티브 데스크톱 알림입니다.",
           "9907545fa3": "알림",
@@ -10991,7 +10987,7 @@
         },
         "ShortcutTerminalPolicyControl": {
           "0762983d13": "터미널 우선",
-          "63308571d8": "Orca 먼저",
+          "63308571d8": "Orca 우선",
           "c43c7ff5f9": "단축키 우선순위",
           "0f55c6f15c": "Orca와 터미널이 같은 단축키를 사용할 때 어느 쪽에서 처리할지 선택하세요.",
           "7d81bebd89": "터미널 단축키"
@@ -11002,7 +10998,7 @@
           "f0b35b0b2e": "터미널 또는 TUI에 키보드 포커스가 있는 동안에는 비활성화됩니다.",
           "5c65d5db9d": "터미널 우선",
           "dfa8ff612f": "터미널이나 TUI에 키보드 포커스가 있는 동안에도 실행됩니다.",
-          "2a0e8aeccf": "Orca 먼저",
+          "2a0e8aeccf": "Orca 우선",
           "3c0fac059a": "터미널에 키보드 포커스가 있는 동안에도 계속 실행됩니다.",
           "25b0004fbf": "터미널 활성",
           "781cb74d22": "터미널 창에서 실행됩니다.",
@@ -12066,7 +12062,7 @@
               "e5a784bc54": "설치",
               "9d97446873": "에이전트",
               "a2d489263e": "스킬",
-              "a7e82445fa": "에이전트가 Orca의 브라우저를 작동할 수 있도록 브라우저 사용 스킬을 설치하세요.",
+              "a7e82445fa": "에이전트가 Orca의 브라우저를 조작할 수 있도록 브라우저 사용 스킬을 설치하세요.",
               "9e2bfa1405": "브라우저 쿠키 가져오기",
               "e72d500ca5": "브라우저 사용 스킬 설치"
             }
@@ -12173,16 +12169,16 @@
         },
         "experimental": {
           "search": {
-            "0d24759f14": "실험적인",
+            "0d24759f14": "실험 기능",
             "9af7a518db": "캐릭터",
             "791fefc0b0": "모서리",
             "65df471ab2": "애니메이션",
             "9f5609bfb8": "오버레이",
             "2a33975d72": "마스코트",
             "b54cea709b": "사이드킥",
-            "051203d37c": "애완동물",
-            "6b5a56ac35": "오른쪽 하단에 떠 있는 애니메이션 애완동물.",
-            "87d99e634b": "애완동물",
+            "051203d37c": "펫",
+            "6b5a56ac35": "오른쪽 하단에 떠 있는 애니메이션 펫.",
+            "87d99e634b": "펫",
             "agentHibernation": {
               "agent": "에이전트",
               "agents": "에이전트",
@@ -12980,7 +12976,7 @@
           "search": {
             "ca6a0c2df7": "단축키",
             "4811a8264a": "터미널 우선",
-            "afda131738": "Orca 먼저",
+            "afda131738": "Orca 우선",
             "0ecfc47434": "충돌",
             "0f8cb15582": "에이전트",
             "f1adebbe8c": "셸",
@@ -13359,7 +13355,7 @@
               "698376a38d": "음성 받아쓰기 기능을 위한 마스터 토글입니다.",
               "322d457a0d": "전사",
               "dcc7846641": "클라우드 음성-텍스트 모델에 사용되는 OpenAI API 키를 구성합니다.",
-              "microphoneTitle": "마이크로폰",
+              "microphoneTitle": "마이크",
               "microphoneDescription": "음성 받아쓰기에서 사용할 입력 기기를 선택하세요.",
               "micInput": "입력",
               "micDevice": "기기",
@@ -14556,14 +14552,14 @@
         "VoiceMicrophoneSetting": {
           "systemDefault": "시스템 기본값",
           "unavailable": "사용할 수 없음",
-          "label": "마이크로폰",
+          "label": "마이크",
           "accessHint": "입력 기기를 나열하려면 마이크 액세스를 허용하세요.",
           "allowAccess": "액세스 허용",
           "noMicrophoneFound": "마이크를 찾을 수 없습니다. 하나를 연결한 후 다시 시도해 보세요.",
           "openFailedDetail": "마이크를 열 수 없습니다. {{value0}}",
           "openFailed": "마이크를 열 수 없습니다.",
           "openedSystemSettings": "macOS 개인정보 보호 및 보안을 열었습니다. 마이크 액세스 권한을 부여한 후 다시 시도하세요.",
-          "permissionDenied": "마이크 접근이 차단되었습니다. 시스템 설정에서 이를 부여한 후 다시 시도하세요."
+          "permissionDenied": "마이크 접근이 차단되었습니다. 시스템 설정에서 마이크 접근을 허용한 후 다시 시도하세요."
         },
         "TerminalTccAttributionNotice": {
           "body": "터미널 데몬이 더 이상 존재하지 않는 Orca 설치에서 시작되어 macOS가 해당 명령을 Orca에 귀속시킬 수 없습니다. 손쉬운 사용 및 자동화 권한이 알림 없이 무시됩니다(osascript 오류 -25211). 데몬을 다시 시작하면 이 문제가 해결되지만, 실행 중인 터미널 세션은 닫힙니다.",
@@ -23263,6 +23259,7 @@
         "startFailed": "{{distro}}을(를) 시작할 수 없습니다. 설정 → 원격 Orca 서버에서 확인하세요.",
         "unverifiable": "Orca가 {{distro}}이(가) 실행 중인지 확인하지 못했습니다",
         "startToSend": "보내려면 {{distro}}을(를) 시작하세요.",
+        "startToLoad": "{{distro}} 시작하여 불러오기",
         "startDistro": "{{distro}} 시작"
       },
       "interruptedContinue": {
@@ -23438,7 +23435,7 @@
         "title": "터미널 제목 구성",
         "statusline": "상태 줄 구성",
         "theme": "구문 강조 테마 선택",
-        "pets": "터미널 애완동물 선택 또는 숨기기",
+        "pets": "터미널 펫 선택 또는 숨기기",
         "mcp": "구성된 MCP 도구 나열",
         "plugins": "플러그인 찾아보기",
         "logout": "Codex에서 로그아웃",
@@ -28768,7 +28765,7 @@
       "title": "Claude Code는 넓은 터미널에서 채팅 옆에 자체 diff 패널을 열 수 있습니다. 이 패널은 Orca가 아닌 Claude의 패널입니다."
     },
     "attentionDeprecated": {
-      "badge": "실험적",
+      "badge": "실험 기능",
       "title": "터미널 주의 알림 지원 중단됨",
       "body": "탭 및 알림 표시는 계속 작동합니다.",
       "gotIt": "확인"
@@ -30227,8 +30224,8 @@
       "cookieFiles": "쿠키 파일",
       "allFiles": "모든 파일",
       "importPetBundle": ".codex-pet 번들 선택",
-      "pickPet": "애완동물 선택",
-      "petImage": "애완동물 이미지",
+      "pickPet": "펫 선택",
+      "petImage": "펫 이미지",
       "importWarpTheme": "Warp 테마 가져오기",
       "warpThemeYaml": "Warp 테마 YAML",
       "importWarpFolder": "Warp 테마 폴더 가져오기",
@@ -30243,7 +30240,7 @@
     "pet": {
       "openOrca": "Orca 열기",
       "moveInside": "Orca 안으로 다시 이동",
-      "hide": "애완동물 숨기기"
+      "hide": "펫 숨기기"
     }
   },
   "taskProviders": {
@@ -30626,7 +30623,8 @@
       "sharedAutomationBlocked": "다른 프로젝트와 자동화를 공유하고 있으며 Orca가 아직 두 프로젝트의 저장된 데이터 일부를 이동할 수 없어 두 프로젝트 모두 이 컴퓨터에 남습니다.",
       "savedStateClash": "저장된 데이터가 이번 이동에 포함된 다른 프로젝트와 충돌하여 이 컴퓨터에 남습니다.",
       "outsideWorkspaceTabsMore": "이 배포판에서 접근할 수 없는 폴더에 열린 탭이 있습니다({{paths}} 외 {{more}}개). WSL에서 해당 드라이브를 마운트하거나 해당 워크스페이스의 터미널, 파일 및 브라우저 탭을 닫은 후 다시 확인하세요. 채팅은 열어 둘 수 있습니다.",
-      "outsideWorkspaceTabs": "이 배포판에서 접근할 수 없는 폴더에 열린 탭이 있습니다({{paths}}). WSL에서 해당 드라이브를 마운트하거나 그곳의 터미널, 파일 및 브라우저 탭을 닫은 후 다시 확인하세요. 채팅은 열어 둘 수 있습니다."
+      "outsideWorkspaceTabs": "이 배포판에서 접근할 수 없는 폴더에 열린 탭이 있습니다({{paths}}). WSL에서 해당 드라이브를 마운트하거나 그곳의 터미널, 파일 및 브라우저 탭을 닫은 후 다시 확인하세요. 채팅은 열어 둘 수 있습니다.",
+      "folderNotInDistro": "폴더가 이 배포판에 없어 이 컴퓨터에 남습니다."
     },
     "reloadToast": {
       "title": "이동을 완료하려면 다시 로드하세요"
@@ -31417,13 +31415,13 @@
       "fileUnreadable": "선택한 파일을 읽지 못했습니다.",
       "notAFile": "선택한 경로가 파일이 아닙니다",
       "fileTooLarge": "파일이 너무 큽니다({{size}} MB). 최대 크기는 {{max}} MB입니다.",
-      "saveFailed": "애완동물을 저장하지 못했습니다.",
+      "saveFailed": "펫을 저장하지 못했습니다.",
       "pathUnreadable": "선택한 경로를 읽지 못했습니다.",
       "manifestMissing": "번들에 pet.json이 없습니다.",
       "manifestInvalid": "pet.json이 유효하지 않습니다.",
       "manifestSymlink": "pet.json은 심볼릭 링크일 수 없습니다.",
       "manifestParseFailed": "유효하지 않은 pet.json: {{detail}}",
-      "bundleSaveFailed": "애완동물 번들을 저장하지 못했습니다.",
+      "bundleSaveFailed": "펫 번들을 저장하지 못했습니다.",
       "sheetPathNotRelative": "spritesheetPath는 번들 기준 상대 경로여야 합니다.",
       "sheetPathIsRoot": "spritesheetPath는 번들 루트가 아닌 파일을 가리켜야 합니다.",
       "sheetPathEscapes": "spritesheetPath가 번들 외부를 가리킵니다.",
@@ -31441,8 +31439,8 @@
       "defaultAnimationMissing": "defaultAnimation으로 지정된 \"{{name}}\" 애니메이션이 animations에 없습니다."
     },
     "defaultLabels": {
-      "image": "사용자 지정 애완동물",
-      "bundle": "애완동물 번들"
+      "image": "사용자 지정 펫",
+      "bundle": "펫 번들"
     }
   },
   "diffComments": {
@@ -32929,7 +32927,10 @@
         "place": "{{index}} / {{total}}",
         "next": "다음 항목",
         "loading": "항목 로드 중…",
-        "showEarlier": "이전 활동 보기"
+        "showEarlier": "이전 활동 보기",
+        "earlierFailed": "이전 활동을 표시하지 못했습니다.",
+        "readFailed": "이 항목을 읽지 못했습니다.",
+        "activityFailed": "읽지 못했습니다."
       },
       "activity": {
         "canceled": "· 이 항목을 취소함",
@@ -35766,6 +35767,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "창을 열려면 Orca를 다시 시작하세요. ‘나중에’를 선택하면 창이 열리지 않은 채로 Orca가 계속 실행됩니다.",
     "detailWithVersions": "버전 {{installedVersion}}이(가) 설치되었지만 이 창은 아직 {{runningVersion}} 버전으로 실행 중입니다. Orca를 다시 시작할 때까지 일부 패널과 파일이 열리지 않을 수 있습니다.",
     "detail": "설치된 파일이 이 창에서 실행 중인 빌드와 더 이상 일치하지 않습니다. Orca를 다시 시작할 때까지 일부 패널과 파일이 열리지 않을 수 있습니다.",
     "restart": "Orca 다시 시작",

@@ -1,7 +1,7 @@
 import { disposeWatcherProcess } from '../../../filesystem/watcher-process/parcel-watcher-process'
-import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
+import { watcherLifecycleState } from '../../../filesystem/local-watchers/filesystem-watcher-lifecycle-state'
 import { trackDetachedLocalUnsubscribe } from './filesystem-watcher-listener-lifecycle'
-import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
+import { cancelLocalBatchFlush } from '../../../filesystem/local-watchers/filesystem-watcher-batch-control'
 import { resetLocalWatchPauseState } from './filesystem-watcher-pause-state'
 import { closeAllFileWatches } from './filesystem-file-watch'
 

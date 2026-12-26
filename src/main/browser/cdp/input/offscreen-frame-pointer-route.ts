@@ -16,7 +16,6 @@ import {
 } from './cross-site-frame-wheel-flush'
 import { endWithFrameSession, isFrameSessionGone } from './cross-site-frame-session-end'
 import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
-import { cdpPointerButtonMask, normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { toFrame, type Point } from './cross-site-frame-geometry'
 import { coverFrameSessionWithFileChooserInterception } from './file-chooser-frame-coverage'
@@ -30,36 +29,23 @@ import { isFrameUnresponsive } from './cross-site-frame-hit-test'
 import { cutCrashedFrames, PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
 import { forgetFrameDrag, sendFrameDragInput } from './cross-site-frame-html-drag'
 import { unlessDialogOpens } from './page-dialog-wait'
+import { capturingRoute, isButtonHeld, sendCapturingInput } from './pressed-pointer-route'
 
 // Why: Chromium can't hit-test out-of-process frames on offscreen pages, or in a webview whose pane
 // takes no pointer input (a background tab, a phone-driven pane), so page-level CDP mouse input over
 // a cross-site frame lands in its parent. Send it to the frame's own session instead.
 
-// A press keeps its frame until release, as Chromium's mouse capture does for a drag.
-const pressedRouteByGuest = new WeakMap<WebContents, PointerRoute>()
 const hoveredRouteByGuest = new WeakMap<WebContents, PointerRoute>()
 // Off every frame, so a frame the pointer left clears its hover as Chromium's mouse leave does.
 const OFF_FRAME_POINT = { x: -1, y: -1 }
 
 onForgetGuestFrameSessions((webContents) => {
   // The next event that needs these frames reattaches up front, keeping its retry for a frame lost midway.
-  for (const routeByGuest of [pressedRouteByGuest, hoveredRouteByGuest]) {
-    const route = routeByGuest.get(webContents)
-    if (route) {
-      routeByGuest.set(webContents, { ...route, sessions: [] })
-    }
+  const hovered = hoveredRouteByGuest.get(webContents)
+  if (hovered) {
+    hoveredRouteByGuest.set(webContents, { ...hovered, sessions: [] })
   }
 })
-
-function isButtonHeld(params: Record<string, unknown>): boolean {
-  return typeof params.buttons === 'number' && params.buttons !== 0
-}
-
-/** A press while another button is still held joins that button's capture, as a chord does. */
-function isChordPress(params: Record<string, unknown>): boolean {
-  const own = cdpPointerButtonMask(normalizeCdpPointerButton(String(params.button)))
-  return typeof params.buttons === 'number' && (params.buttons & ~own) !== 0
-}
 
 /** Chromium scales every session's points by the page's scale; only the page itself undoes it. */
 function toFrameInput({ frames, pageScale }: PointerRoute, point: Point): Point {
@@ -232,14 +218,7 @@ export async function prepareOffscreenPagePointerInput(
   if (type !== 'mouseWheel') {
     invalidateWheelRouteCache(webContents)
   }
-  const pressed = pressedRouteByGuest.get(webContents)
-  const captured =
-    pressed &&
-    (type === 'mouseReleased' ||
-      (type === 'mouseMoved' && isButtonHeld(params)) ||
-      (type === 'mousePressed' && isChordPress(params)))
-      ? pressed
-      : null
+  const captured = capturingRoute(webContents, params)
   // A desktop tab's clicks reached a briefly busy frame before Orca routed them, so wait it out too.
   const wait: ProbeWait =
     webContents.isOffscreen?.() === false && type !== 'mouseWheel' ? 'long' : 'short'
@@ -292,17 +271,10 @@ export async function prepareOffscreenPagePointerInput(
       : sendAgain
   }
   const prepared = (send: () => Promise<unknown>): PreparedPointerInput => ({
-    deliver: async () => {
-      const result = await send()
-      // Only delivered input moves the capture: a refused release keeps it for cleanup's release.
-      if (type === 'mouseReleased' && !isButtonHeld(params)) {
-        pressedRouteByGuest.delete(webContents)
-      } else if (type === 'mousePressed' || captured) {
-        // Keeps the remapped or reattached frames, so later held events don't repeat the recovery.
-        pressedRouteByGuest.set(webContents, route)
-      }
-      return result
-    },
+    deliver: () =>
+      type === 'mousePressed' || captured
+        ? sendCapturingInput(webContents, route, captured, params, send)
+        : send(),
     prepareAgain: async () => prepared(await prepareRouteAgain())
   })
   try {

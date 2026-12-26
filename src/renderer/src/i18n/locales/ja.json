@@ -3751,7 +3751,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "PR ベースを解決できませんでした。",
-        "3db83fc58a": "このホスト上に、添付に使用できるプロジェクトパスがありません。",
         "ba6cb77082": "プロジェクトへの接続に失敗しました。",
         "chooseOrAddProjectBeforeWorkspace": "ワークスペースを作成する前に、プロジェクトを選択または追加してください。",
         "folderWorkspaceCreateFailedTitle": "フォルダーワークスペースを作成できませんでした",
@@ -3760,11 +3759,7 @@
         "githubLinkUnresolvedForProject": "{{repository}}#{{number}} を読み込めませんでした。存在すること、アクセス権があること、選択したプロジェクトの origin または upstream リポジトリに属していることを確認してください。",
         "githubItemUnresolved": "ワークスペースの作成前に GitHub アイテムを特定できませんでした。",
         "5f3d2c8a1b": "MR のベースブランチを特定できませんでした。",
-        "dropPartiallyAttached_one": "{{count}} 個のアイテムのうち {{failureCount}} 個を添付できませんでした。",
-        "dropPartiallyAttached_other": "{{count}} 個のアイテムのうち {{failureCount}} 個を添付できませんでした。",
-        "dropPartiallyAttached": "{{count}} 個のアイテムのうち {{failureCount}} 個を添付できませんでした。",
         "folderSetupSupportCheckFailed": "このホストがフォルダーのセットアップスクリプトを実行するかどうかを確認できませんでした。もう一度お試しください。",
-        "addAttachmentFailed": "添付ファイルの追加に失敗しました。",
         "sparseError": {
           "emptyDirectories": "リポジトリ相対のディレクトリを 1 つ以上入力してください。",
           "invalidDirectories": "ルートパスや親パスではなく、リポジトリ相対のディレクトリを指定してください。",
@@ -9327,6 +9322,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "そのフォルダーは {{value1}} ではなく {{value0}} にあります。",
           "outsideDistro": "{{value0}} 内のフォルダーを選択してください。",
+          "typedPath": "Linux のパス、または \\\\wsl.localhost\\{{value0}} 以下のパスを入力してください。",
           "underDistro": "このホストで追加できるのは \\\\wsl.localhost\\{{value0}} 以下のフォルダーのみです。"
         },
         "RemoteFileBrowserEntryList": {
@@ -23271,6 +23267,7 @@
         "startFailed": "{{distro}} を起動できませんでした。設定 → リモート Orca サーバーで確認してください。",
         "unverifiable": "Orca は {{distro}} が実行中かどうかを確認できませんでした",
         "startToSend": "送信するには {{distro}} を起動してください。",
+        "startToLoad": "{{distro}} を起動して読み込む",
         "startDistro": "{{distro}} を起動"
       },
       "interruptedContinue": {
@@ -30604,7 +30601,8 @@
       "sharedAutomationBlocked": "別のプロジェクトとオートメーションを共有しており、Orca は両方の保存データの一部をまだ移動できないため、両方ともこのコンピュータに残ります。",
       "savedStateClash": "保存データが今回の移動に含まれる別のプロジェクトと競合するため、このコンピュータに残ります。",
       "outsideWorkspaceTabsMore": "このディストリビューションからアクセスできないフォルダーに開いているタブがあります（{{paths}} ほか {{more}} 件）。WSL でそれらのドライブをマウントするか、それらのワークスペースのターミナル、ファイル、ブラウザタブを閉じてから「再確認」してください。チャットは開いたままでかまいません。",
-      "outsideWorkspaceTabs": "このディストリビューションからアクセスできないフォルダーに開いているタブがあります（{{paths}}）。WSL でそのドライブをマウントするか、そこにあるターミナル、ファイル、ブラウザタブを閉じてから「再確認」してください。チャットは開いたままでかまいません。"
+      "outsideWorkspaceTabs": "このディストリビューションからアクセスできないフォルダーに開いているタブがあります（{{paths}}）。WSL でそのドライブをマウントするか、そこにあるターミナル、ファイル、ブラウザタブを閉じてから「再確認」してください。チャットは開いたままでかまいません。",
+      "folderNotInDistro": "フォルダーがこのディストリビューションにないため、このコンピュータに残ります。"
     },
     "reloadToast": {
       "title": "再読み込みして移動を完了"
@@ -32964,7 +32962,10 @@
         "previous": "前の項目",
         "place": "{{index}} / {{total}}",
         "next": "次の項目",
-        "showEarlier": "以前のものを表示"
+        "showEarlier": "以前のものを表示",
+        "earlierFailed": "以前のものを表示できませんでした。",
+        "readFailed": "この項目を読み込めませんでした。",
+        "activityFailed": "読み込めませんでした。"
       },
       "activity": {
         "canceled": "がこれをキャンセルしました",
@@ -36389,6 +36390,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "ウィンドウを開くには Orca を再起動してください。「後で」を選ぶと、Orca はウィンドウを開かずに動作を続けます。",
     "title": "ディスク上の Orca が更新されました",
     "message": "実行中にこのコンピューター上の Orca が更新されました。",
     "detailWithVersions": "バージョン {{installedVersion}} がインストールされていますが、このウィンドウは引き続き {{runningVersion}} を実行しています。Orca を再起動するまで、一部のパネルやファイルを開けない場合があります。",

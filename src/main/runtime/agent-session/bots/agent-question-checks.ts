@@ -5,6 +5,7 @@ import {
   type QuestionPartyReads
 } from '../../orchestration/mailbox/questions/question-party-facts'
 import type { QuestionReconciler } from '../../orchestration/mailbox/questions/question-reconciler'
+import { QuestionTakerHolds } from '../../orchestration/mailbox/questions/question-taker-holds'
 import {
   installQuestionReconciler,
   type QuestionReconcilerInstall
@@ -16,12 +17,18 @@ import type { RuntimeBotsDeps } from '../runtime-bots-contract'
 export class AgentQuestionChecks {
   private reconciler: QuestionReconciler | null = null
   private stop: (() => void) | undefined
+  private readonly holds = new QuestionTakerHolds()
 
   constructor(private readonly deps: RuntimeBotsDeps) {}
 
   /** Null until a database opens. */
   current(): QuestionReconciler | null {
     return this.reconciler
+  }
+
+  /** Holds decisions for `sessionId`'s taker, including before the orchestration DB lazily opens. */
+  holdSession(sessionId: string): () => void {
+    return this.holds.hold(mailTakerKey(sessionMailTaker(sessionId)))
   }
 
   /** Follows the questions in a newly opened database, in place of the last one's. */
@@ -31,6 +38,7 @@ export class AgentQuestionChecks {
     const installed = installQuestionReconciler(db, {
       reads: this.partyReads(),
       notices,
+      holds: this.holds,
       sessionParty: (sessionId) => mailTakerKey(sessionMailTaker(sessionId)),
       terminalOfPty: (ptyId) => mail().mailboxTerminals.forPty(ptyId)?.handle ?? null,
       terminalOfPane: (paneKey) => records.getTerminalHandleForPaneKey(paneKey),

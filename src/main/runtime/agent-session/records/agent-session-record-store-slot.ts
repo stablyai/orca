@@ -3,7 +3,7 @@ import { sessionCrewChanges } from '../../orchestration/crew/crew-changes'
 // Launch admission opens the single-writer store before chat-host installation; both must reuse this instance.
 
 import { existsSync } from 'node:fs'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import { hasStartupJournalFiles } from './persisted-agent-session-database-file'
 import {
   journalDatabasePath,

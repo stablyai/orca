@@ -9,7 +9,7 @@ import {
   disposeWorktreeBaseDirectoryWatchers,
   scheduleCurrentWorktreeBaseDirectoryWatcherSync,
   setWorktreeBaseDirectoryWatcherSyncContext
-} from '../ipc/worktrees/creation/worktree-base-directory-watcher'
+} from '../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,

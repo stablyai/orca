@@ -10,7 +10,16 @@ import { RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL } from '../messages/approval-reaso
 export function ensurePostMigrationColumns(db: Database.Database): void {
   for (const [table, columns] of [
     // reply_to: the message a reply answers, when its sender named one.
-    ['messages', ['answer_sender_snapshot', 'reply_to', 'whole_offer_operation_id']],
+    [
+      'messages',
+      [
+        'answer_sender_snapshot',
+        'reply_to',
+        'whole_offer_operation_id',
+        'redirected_dispatch_id',
+        'taken_for_dispatch_id'
+      ]
+    ],
     ['federation_relay_items', ['answer_sender_report']],
     ['message_dispatch_provenance', ['sender_snapshot']],
     ['dispatch_contexts', ['creator_answer_delivery_id']]
@@ -94,6 +103,18 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_messages_native_direct_work
       ON messages(to_handle, type)
       WHERE read = 0 AND delivered_at IS NULL AND delivery_contract <> 'audit_only';
+    -- Fills from new takes only: an index on messages would first be built over every old message.
+    CREATE TABLE IF NOT EXISTS redirected_mail_takes (
+      message_id  TEXT PRIMARY KEY,
+      dispatch_id TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_redirected_mail_takes_dispatch
+      ON redirected_mail_takes(dispatch_id);
+    CREATE TRIGGER IF NOT EXISTS trg_messages_redirected_mail_take
+      AFTER UPDATE OF taken_for_dispatch_id ON messages WHEN NEW.taken_for_dispatch_id IS NOT NULL
+    BEGIN
+      INSERT OR IGNORE INTO redirected_mail_takes VALUES (NEW.id, NEW.taken_for_dispatch_id);
+    END;
     CREATE INDEX IF NOT EXISTS idx_messages_stop_reports
       ON messages(run_id) WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\';
     CREATE INDEX IF NOT EXISTS idx_messages_stop_reports_type_seq

@@ -4,6 +4,7 @@ import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { readBotGitHub } from '@/lib/bot-github-state'
 import { addGitHubAccess, openGitHubInstall } from '@/lib/bot-github-install-record'
+import { setPendingGitHubAccess } from '@/lib/bot-github-pending-access'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { BotConnectorId } from './AddConnectorDialog'
 import { openGitHubInstallPage } from '../github/github-install-page'
@@ -14,6 +15,7 @@ import { handOffConnectorSetup } from './connector-setup-handoff'
 import { useOwnedDiscordSetup } from '../discord/DiscordSetupMount'
 import { useOwnedSlackSetup } from '../slack/slack-setup-request'
 import { openTelegramSetup } from '../telegram/TelegramSetupMount'
+import type { ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
 import { googleBotConnectState } from '../../../../../shared/google/google-bot-connect-state'
 
@@ -39,10 +41,12 @@ const GoogleHostChoiceDialog = lazy(() =>
   }))
 )
 
-/** Each account connector's own setup, as Add connector opens it; `start` opens one. `workspace`:
- *  the org or workspace asked for, e.g. by a chat card. */
+/** What a start asks for: the org or workspace, and the browser GitHub's page opens in. */
+export type ConnectorSetupOptions = { workspace?: string; destination?: ConnectorBrowser }
+
+/** Each account connector's own setup, as Add connector opens it; `start` opens one. */
 export function useConnectorSetup(bot: Bot): {
-  start: (connector: BotConnectorId, options?: { workspace?: string }) => void
+  start: (connector: BotConnectorId, options?: ConnectorSetupOptions) => void
   dialogs: React.JSX.Element
 } {
   const [setupOpen, setSetupOpen] = useState<BotConnectorId | 'google-accounts' | null>(null)
@@ -50,7 +54,7 @@ export function useConnectorSetup(bot: Bot): {
   const openDiscordSetup = useOwnedDiscordSetup(bot)
   // Only the latest click's read acts, so an extra click can't reopen the dialog after Continue.
   const googleRead = useRef(0)
-  const start = (connector: BotConnectorId, options: { workspace?: string } = {}): void => {
+  const start = (connector: BotConnectorId, options: ConnectorSetupOptions = {}): void => {
     if (handOffConnectorSetup(bot, connector)) {
       return
     }
@@ -81,21 +85,27 @@ export function useConnectorSetup(bot: Bot): {
       })
       return
     }
-    const github = readBotGitHub(bot.hostId)
     // Another org: a GitHub sign-in reads what the login picked reaches, and GitHub's install page
     // opens only for an org it can't. A paired web client can't start a sign-in: the page alone.
-    if (connector === 'github' && bot.github && github.status === 'ready') {
-      const installPage = () => void openGitHubInstallPage(bot, github.github.installUrl)
+    const addAccess = (installUrl: string): void => {
+      const installPage = () => void openGitHubInstallPage(bot, installUrl, options.destination)
       if (isPairedWebClientWindow()) {
         installPage()
       } else {
-        addGitHubAccess(bot, options.workspace, installPage)
+        addGitHubAccess(bot, options.workspace, installPage, options.destination)
       }
-      return
     }
-    // Its own always-mounted dialog: minimized to the pill, it outlives this bot's page.
     if (connector === 'github') {
-      openGitHubInstall(bot)
+      const view = readBotGitHub(bot.hostId)
+      if (bot.github && view.status === 'ready') {
+        addAccess(view.github.installUrl)
+      } else {
+        // Its own always-mounted dialog: minimized to the pill, it outlives this bot's page.
+        openGitHubInstall(bot)
+        if (bot.github && options.destination) {
+          setPendingGitHubAccess(addAccess)
+        }
+      }
       return
     }
     if (connector === 'slack') {

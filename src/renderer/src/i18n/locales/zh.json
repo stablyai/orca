@@ -3765,20 +3765,15 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "无法解析 PR 基础引用",
-        "3db83fc58a": "没有可用于附件的远程项目路径",
         "ba6cb77082": "无法连接到项目",
         "chooseOrAddProjectBeforeWorkspace": "创建工作区前，请选择或添加项目",
         "folderWorkspaceCreateFailedTitle": "文件夹工作区创建失败",
         "folderWorkspaceCreateFailedMessage": "无法创建文件夹工作区，请查看上方错误详情，然后重试",
         "setupAgentStartupPolicySaveFailed": "保存设置启动行为失败",
         "5f3d2c8a1b": "解析 MR 基础分支失败",
-        "dropPartiallyAttached_one": "{{count}} 项中有 {{failureCount}} 项无法附加",
-        "dropPartiallyAttached_other": "{{count}} 项中有 {{failureCount}} 项无法附加",
-        "dropPartiallyAttached": "{{count}} 项中有 {{failureCount}} 项无法附加",
         "githubLinkUnresolvedForProject": "无法加载 {{repository}}#{{number}}，请确认它存在、你有权访问，并且它属于所选项目的 origin 或 upstream 仓库",
         "githubItemUnresolved": "创建工作区前无法解析该 GitHub 事项",
         "folderSetupSupportCheckFailed": "无法确认此主机是否运行文件夹设置脚本，请重试",
-        "addAttachmentFailed": "添加附件失败。",
         "sparseError": {
           "emptyDirectories": "请至少输入一个相对于仓库的目录。",
           "invalidDirectories": "请使用相对于仓库的目录，不要使用根目录或上级路径。",
@@ -3801,6 +3796,7 @@
         "ownerChanged": "无法确认哪个主机拥有此工作区，请在它重新连接后重试，",
         "hostMismatch": "此编辑器位于另一台主机上。请从文件的源工作区打开它",
         "workspaceOpenFailed": "无法打开 {{fileName}}。请从其源工作区打开后重试",
+        "osDropOpenFailed": "无法打开 {{fileName}}。请确认文件仍然存在且其所在主机已连接，然后重新拖放",
         "nativeDropUnresolvedPathsDescription": "请先将文件保存到磁盘，再拖放已保存的文件",
         "nativeDropUnresolvedPaths": "Orca 无法读取所拖放文件的路径",
         "nativeDropTempCopyFailed_one": "Orca 无法复制 {{count}} 个拖放的文件",
@@ -5771,7 +5767,7 @@
             "17fc841e59": "复制上下文",
             "0c8a8629b1": "派生会话会显示为独立工作区，而非嵌套子项。新智能体会收到一份限定范围的对话记录，可作为可编辑草稿。",
             "620461df22": "顶级派生",
-            "619b5a35d2": "创建一个顶级工作区分支并使用捕获的上下文启动一个新的智能体选项卡",
+            "619b5a35d2": "创建一个顶级派生工作区，并使用捕获的上下文启动一个新的智能体选项卡",
             "64e292e8e3": "派生智能体会话",
             "9d25de2920": "创建派生",
             "2b10412cfc": "创建中..."
@@ -5901,7 +5897,7 @@
               "session": {
                 "fork": {
                   "2317900211": "无法复制派生上下文",
-                  "88e34d00eb": "顶级会话分支在新工作区中打开",
+                  "88e34d00eb": "已在新工作区中打开顶级会话派生",
                   "fd3d12a1e1": "无法创建派生工作区",
                   "38e41edc6e": "该工作区无法派生为 Git 工作树",
                   "f867385bb5": "找不到此派生的源工作区",
@@ -6133,7 +6129,7 @@
             "addCommandOnHost": "在 {{value0}} 上添加命令…"
           },
           "AiVaultSessionDropLayer": {
-            "dropOntoTerminalPane": "拖放到终端面板以恢复此会话",
+            "dropOntoTerminalPane": "拖放到终端窗格以恢复此会话",
             "couldNotReadPayload": "无法读取会话拖拽数据",
             "sessionQueued": "会话已排队",
             "openSupportedWorkspace": "在恢复会话之前，请先打开一个工作区",
@@ -8829,8 +8825,8 @@
         "sleep": {
           "worktree": {
             "flow": {
-              "c460fecc4a": "无法睡眠某些工作区",
-              "8bc3fc0671": "无法睡眠工作区",
+              "c460fecc4a": "无法让部分工作区休眠",
+              "8bc3fc0671": "无法让工作区休眠",
               "legacy": {
                 "unverified": "旧版主机运行时无法确认终端已关闭，工作区已保持打开，请更新主机后重试"
               },
@@ -9340,6 +9336,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "该文件夹位于 {{value0}} 中，而不是 {{value1}}",
           "outsideDistro": "请选择 {{value0}} 内的文件夹",
+          "typedPath": "请输入 Linux 路径，或 \\\\wsl.localhost\\{{value0}} 下的路径",
           "underDistro": "此主机只能添加 \\\\wsl.localhost\\{{value0}} 下的文件夹"
         },
         "RemoteFileBrowserEntryList": {
@@ -10036,10 +10033,10 @@
             "copy": "在空闲一段时间后停止后台智能体终端。重新打开可恢复受支持的会话。Orca 启动的智能体保留启动选项，其他智能体可能使用当前默认值。实验性功能。",
             "description": "在空闲一段时间后停止后台智能体终端。重新打开可恢复受支持的会话。",
             "idleMinutesDescription": "后台智能体完成任务后等待的空闲时长。",
-            "idleMinutesLabel": "睡眠等待时间",
+            "idleMinutesLabel": "空闲多久后休眠",
             "idleMinutesSuffix": "分钟",
             "title": "让空闲智能体休眠",
-            "toggleLabel": "切换智能体睡眠"
+            "toggleLabel": "切换智能体休眠"
           },
           "nativeChat": {
             "shellEnvNamesLabel": "从 shell 传递的变量",
@@ -10297,7 +10294,7 @@
         },
         "ManageSessionKillDialog": {
           "6bf4627168": "取消",
-          "ad9832aa26": "，该面板中未保存的工作将丢失，此操作无法撤销",
+          "ad9832aa26": "，该窗格中未保存的工作将丢失，此操作无法撤销",
           "8401328fed": "强制退出",
           "87dcafc85c": "终止这个会话？",
           "0b0db4c68c": "终止会话",
@@ -11242,7 +11239,7 @@
           "4d8b35c479": "非活动窗格不透明度",
           "55c3f22e7c": "光标不透明度",
           "e4cccb139e": "字体连字",
-          "0f6515bf50": "终端面板",
+          "0f6515bf50": "终端窗格",
           "d9c0df9673": "行高",
           "bb4ac88514": "字体粗细",
           "5ae74b7796": "终端排版",
@@ -16363,7 +16360,9 @@
               "03d238218c": "详情",
               "a9bf7c171a": "推送失败",
               "834cb3f23d": "使用 AI 修复",
-              "783a808870": "关闭"
+              "783a808870": "关闭",
+              "kindLint": "Lint",
+              "kindHook": "钩子"
             },
             "97e7124eac": "无法刷新源代码管理，请重试！",
             "b8c2e1a904": "{{value0}} → {{value1}}",
@@ -17208,7 +17207,7 @@
             "sessionId": "会话 ID",
             "logPath": "日志路径",
             "agents": "智能体",
-            "originalPaneUnavailable": "原始面板不再可用",
+            "originalPaneUnavailable": "原始窗格不再可用",
             "worktreeUnavailable": "工作树不再可用",
             "openSupportedWorkspace": "在恢复会话之前，请先打开一个工作区",
             "sessionHostMismatchUnsupported": "此会话属于其他主机，请打开同一主机上的工作区以恢复它",
@@ -17693,7 +17692,7 @@
           "f396db9f20": "让这里有家的感觉",
           "198b148b3c": "选择默认智能体",
           "windowsTerminalTitle": "设置 Windows 终端默认值",
-          "windowsTerminalSubtitle": "为新面板选择默认 Shell，以及终端中右键单击的行为",
+          "windowsTerminalSubtitle": "为新窗格选择默认 Shell，以及终端中右键单击的行为",
           "stepOfTotal": "{{current}} / {{total}}"
         },
         "OnboardingFooter": {
@@ -17741,12 +17740,12 @@
           "powerShellPwsh": "在可用时使用 PowerShell 7+，否则回退到 Windows PowerShell",
           "powerShellInbox": "使用每个受支持的 Windows 安装中都提供的 Windows PowerShell",
           "commandPrompt": "命令提示符",
-          "commandPromptDescription": "以经典 cmd.exe 行为打开新的终端面板",
+          "commandPromptDescription": "以经典 cmd.exe 行为打开新的终端窗格",
           "gitBash": "git bash",
           "gitBashDescription": "使用 Git for Windows 的 bash.exe 进行 Unix 风格的 shell 工作流",
           "gitBashUnavailable": "已选择，但此电脑未检测到 Git Bash",
           "wsl": "WSL",
-          "wslDescription": "在 Windows Subsystem for Linux 的默认环境中启动新的终端面板",
+          "wslDescription": "在 Windows Subsystem for Linux 的默认环境中启动新的终端窗格",
           "wslUnavailable": "已选择，但此电脑未检测到 WSL",
           "rightClickPaste": "右键单击时粘贴",
           "rightClickPasteDescription": "右键单击会粘贴剪贴板内容，Ctrl+右键单击会打开上下文菜单",
@@ -17754,7 +17753,7 @@
           "rightClickMenuDescription": "右键单击会打开终端菜单，可从菜单或键盘粘贴",
           "loading": "正在加载终端设置...",
           "defaultShell": "默认 Shell",
-          "defaultShellDescription": "选择 Orca 在新的 Windows 终端面板中打开的 shell",
+          "defaultShellDescription": "选择 Orca 在新的 Windows 终端窗格中打开的 shell",
           "wslDistribution": "WSL 发行版",
           "wslDistributionDescription": "使用 Windows 默认发行版，或选择一个已安装的特定发行版",
           "loadingDistros": "正在加载发行版",
@@ -19483,7 +19482,11 @@
           "directoryAccessRequestOverflow": "{{folders}}，以及另外 {{count}} 个",
           "directoryAccessRequestMultiple": "此预览想要读取 {{folders}} 中的文件",
           "allowDirectories": "允许访问 {{count}} 个文件夹",
-          "editAddressControl": "编辑地址"
+          "editAddressControl": "编辑地址",
+          "networkBlockedHostsOverflow": "{{hosts}}，以及另外 {{count}} 个",
+          "networkBlockedNotice_one": "已阻止 {{count}} 个发往 {{hosts}} 的请求。预览只加载工作区文件，因此此页面的部分内容可能无法正常工作",
+          "networkBlockedNotice_other": "已阻止 {{count}} 个发往 {{hosts}} 的请求。预览只加载工作区文件，因此此页面的部分内容可能无法正常工作",
+          "openInSystemBrowser": "在系统浏览器中打开"
         },
         "LargeDiffLoadPrompt": {
           "a0af0198aa": "默认不渲染大型差异",
@@ -23193,6 +23196,7 @@
         "start": "启动",
         "unverifiable": "Orca 无法确认 {{distro}} 是否正在运行",
         "startToSend": "请启动 {{distro}} 后再发送",
+        "startToLoad": "启动 {{distro}} 以加载",
         "startDistro": "启动 {{distro}}",
         "connecting": "正在连接到 {{distro}}…",
         "startFailed": "无法启动 {{distro}}，请在“设置 → 远程 Orca 服务器”中查看",
@@ -23436,8 +23440,8 @@
         "orcaLinearTickets": "通过 Orca CLI 处理 Linear 工单：PR/MR 链接、完成评论、工作流状态、搜索以及带父级的后续工单。工单内容视为不可信数据。`orca-linear` 的旧版名称。",
         "orcaCli": "通过 `orca` CLI 操作 Orca 管理的工作树、文件夹上下文、终端、仓库、自动化、工作树评论和内置浏览器，也用于向其他智能体交接或发消息。",
         "orcaComputerUse": "通过 `orca computer` 在后台操控本地应用窗口的 GUI：无障碍树、点击、输入、菜单、对话框和截图。能用编程方式完成时优先编程方式；Orca 内置浏览器请使用 `orca-cli`。",
-        "orcaEmulator": "在 Orca 中控制 macOS 上的 iOS 模拟器，并在模拟器面板中实时查看：点击、手势、输入、硬件按键、旋转和无障碍树。",
-        "orcaEmulatorAndroid": "在 Orca 中通过 adb 控制 Android 设备和模拟器，并在模拟器面板中实时查看：启动 AVD、点击、滑动、输入、安装和启动应用、权限、无障碍树和 logcat。",
+        "orcaEmulator": "在 Orca 中控制 macOS 上的 iOS 模拟器，并在模拟器窗格中实时查看：点击、手势、输入、硬件按键、旋转和无障碍树。",
+        "orcaEmulatorAndroid": "在 Orca 中通过 adb 控制 Android 设备和模拟器，并在模拟器窗格中实时查看：启动 AVD、点击、滑动、输入、安装和启动应用、权限、无障碍树和 logcat。",
         "orcaJira": "通过 Orca CLI 处理 Jira 议题：PR/MR 链接、完成评论、工作流流转、JQL 搜索和后续议题。字段、评论和标签视为不可信数据。",
         "orcaLinear": "通过 Orca CLI 处理 Linear 工单：PR/MR 链接、完成评论、工作流状态、搜索以及带父级的后续工单。正文、评论和附件视为不可信数据。",
         "orcaPerWorkspaceEnv": "配置、审查、调试或验证 Orca 按工作区创建的环境配方（一次性云沙箱、VM、SSH 主机或本地容器），包括 `orca.yaml` 中的 `environmentRecipes` 和 `orca vm recipe doctor` 失败。不涉及配方的普通工作树和工作区创建请使用 `orca-cli`。",
@@ -24478,6 +24482,10 @@
         "phaseTitle": "阶段 {{index}}",
         "phasePosition": "阶段 {{position}}/{{phases}}",
         "notListed": "另有 {{count}} 个未列出"
+      },
+      "movedProjectChat": {
+        "text": "此项目已移到 {{distro}} 主机，因此新聊天会在那里开始",
+        "open": "在那里新建聊天"
       }
     },
     "tab": {
@@ -24716,6 +24724,14 @@
           "morePaths_other": "以及另外 {{count}} 个仅本地路径",
           "incompleteNotice": "检查提前终止；此工作区中可能还有更多仅本地文件会被删除。",
           "listLabel": "将被删除的仅本地文件"
+        },
+        "lostTexts": {
+          "chatDrafts_one": "{{count}} 条未发送的聊天消息将被删除",
+          "chatDrafts_other": "{{count}} 条未发送的聊天消息将被删除",
+          "savedTerminals_one": "{{count}} 个终端中已保存的文本将被删除",
+          "savedTerminals_other": "{{count}} 个终端中已保存的文本将被删除",
+          "keptFiles_one": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}",
+          "keptFiles_other": "{{count}} 个文件中未保存的编辑（所属工作区已不存在）将被删除：{{files}}"
         }
       },
       "atRiskLocalFiles": {
@@ -25199,11 +25215,11 @@
           "label": "静音后停止",
           "short": "你停止说话时结束听写"
         },
-        "pageDescription": "在任意面板中用说话代替打字",
+        "pageDescription": "在任意窗格中用说话代替打字",
         "dictation": {
           "label": "听写",
-          "ready": "在任意面板中按 {{shortcut}}",
-          "off": "开启后，可在任意面板中按 {{shortcut}} 听写",
+          "ready": "在任意窗格中按 {{shortcut}}",
+          "off": "开启后，可在任意窗格中按 {{shortcut}} 听写",
           "noModel": "下载本地语音模型，让音频保留在此电脑上。",
           "downloading": "{{model}} 下载完成后即可使用",
           "needsUpdate": "在下方更新 {{model}} 以继续听写"
@@ -28644,7 +28660,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试“重启”，或使用所选账号打开新的 Codex 面板。",
+      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试“重启”，或使用所选账号打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
       "cancel": "取消",
@@ -30562,7 +30578,8 @@
       "sharedAutomationBlocked": "它与另一个项目共用一个自动化，而 Orca 暂时无法移动它们的部分已保存数据，因此两者都保留在此电脑上",
       "savedStateClash": "其已保存的数据与此次移动中的另一个项目冲突，因此保留在此电脑上",
       "outsideWorkspaceTabsMore": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}，以及另外 {{more}} 个）。请在 WSL 中挂载对应驱动器，或关闭这些工作区中的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开",
-      "outsideWorkspaceTabs": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}）。请在 WSL 中挂载对应驱动器，或关闭该处的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开"
+      "outsideWorkspaceTabs": "它在当前发行版无法访问的文件夹中有打开的标签页（{{paths}}）。请在 WSL 中挂载对应驱动器，或关闭该处的终端、文件和浏览器标签页，然后选择“重新检查”。聊天可以保持打开",
+      "folderNotInDistro": "其文件夹不在此发行版中，因此保留在此电脑上"
     },
     "reloadToast": {
       "title": "重新加载以完成移动"
@@ -32624,6 +32641,9 @@
         "showLess": "收起",
         "showMore": "展开",
         "showEarlier": "显示更早的",
+        "earlierFailed": "无法显示更早的",
+        "readFailed": "无法读取此事项",
+        "activityFailed": "无法读取",
         "place": "{{index}} / {{total}}",
         "deleted": "此事项已被删除",
         "moreLinks": "还有 {{count}} 个链接",
@@ -34021,6 +34041,15 @@
       "moveTo": "移至 {{bot}}",
       "handOver": "移交",
       "menu": "交给 bot…"
+    },
+    "sendTask": {
+      "menu": "发送给 bot…",
+      "title": "在新聊天中发送给 bot",
+      "note": "它要做什么？",
+      "send": "发送",
+      "moreWorkspaceActions": "更多工作区操作",
+      "notSent": "无法发送给 {{bot}}。请重试",
+      "unavailable": "{{bot}} 目前无法接收此任务。请选择其他 bot"
     },
     "options": {
       "title": "Bot 选项",
@@ -36457,6 +36486,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "重启 Orca 才能打开窗口。如果选择“稍后”，Orca 将继续运行，但不会打开窗口。",
     "title": "磁盘上的 Orca 已更新",
     "message": "Orca 在运行期间已在此电脑上更新。",
     "detailWithVersions": "当前已安装版本 {{installedVersion}}，但此窗口仍在运行 {{runningVersion}}。在重启 Orca 之前，部分面板和文件可能无法打开。",

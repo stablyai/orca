@@ -45,8 +45,11 @@ export function getAntigravityTuiStateScript(
   return [
     '#!/bin/sh',
     '[ -n "${ORCA_PANE_KEY:-}" ] || exit 0',
-    'payload=',
-    'while IFS= read -r orca_line || [ -n "$orca_line" ]; do payload="${payload}${orca_line}"; [ "${#payload}" -le 65536 ] || exit 0; done',
+    'export LC_ALL=C',
+    // The x keeps trailing newlines in the byte count.
+    'payload=$(head -c 65537; printf x)',
+    '[ "${#payload}" -le 65537 ] || { cat >/dev/null; exit 0; }',
+    'payload=${payload%x}',
     'case "$payload" in *\'"agent_state":"idle"\'*|*\'"agent_state": "idle"\'*) ;; *) exit 0 ;; esac',
     'orca_conv_id=',
     'case "$payload" in *\'"conversation_id":"\'*) orca_conv_id=${payload#*\'"conversation_id":"\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;; *\'"conversation_id": "\'*) orca_conv_id=${payload#*\'"conversation_id": "\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;; esac',

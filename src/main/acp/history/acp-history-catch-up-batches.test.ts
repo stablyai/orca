@@ -25,7 +25,7 @@ import {
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { ACP_HANDLE_TRANSPORT } from '../session/acp-structured-agent-definitions'
 import { acpNamedTextKey } from '../timeline/acp-turn-messages'
 import { catchUpAcpHistory } from './acp-history-catch-up'

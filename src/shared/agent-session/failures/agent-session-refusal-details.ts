@@ -14,6 +14,10 @@ import {
   readAgentSessionArgumentProblem,
   type AgentSessionArgumentProblem
 } from './agent-session-argument-problem'
+import {
+  readAgentSessionWslOffline,
+  type AgentSessionWslOffline
+} from './agent-session-wsl-offline'
 import type { AgentSessionRewindReason } from '../lifecycle/rewind/agent-session-rewind-reasons'
 import { readAgentSessionLegacyRefusalFacts } from './agent-session-legacy-refusal-fields'
 import {
@@ -213,6 +217,8 @@ type AgentSessionRefusalFactsByCode = {
   agent_session_operation_invalid: RewindFacts & {
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
+    /** On `launchPreparationFailed`: the offline WSL project that refused the start. */
+    wslOffline?: AgentSessionWslOffline
     /** The chat's agent a `stopFailed` Stop could not stop, stayed on when `pickUnavailable` refused a switch, or refused `autoPermissionUnavailable`. */
     agent?: TuiAgent
     /** The picked agent `pickUnavailable` could not switch to. */
@@ -296,6 +302,10 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
     code === 'agent_session_operation_invalid'
       ? readAgentSessionArgumentProblem(value.argumentProblem)
       : undefined
+  const wslOffline =
+    code === 'agent_session_operation_invalid' && value.reason === 'launchPreparationFailed'
+      ? readAgentSessionWslOffline(value.wslOffline)
+      : undefined
   const agentInstallation =
     code === 'agent_session_operation_invalid' || code === 'structured_agent_session_unsupported'
       ? readAgentCliInstallationProblem(value.agentInstallation)
@@ -328,6 +338,7 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
       ? { account: value.account }
       : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
+    ...(wslOffline ? { wslOffline } : {}),
     ...(code === 'agent_session_operation_invalid' &&
     (value.reason === 'stopFailed' ||
       value.reason === 'pickUnavailable' ||

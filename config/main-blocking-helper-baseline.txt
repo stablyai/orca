@@ -4,10 +4,8 @@
 # Prune: node config/scripts/static-analysis/ratchets/runtime-lifecycle/check-main-blocking-helper-ratchet.mjs --prune
 1 src/main/acp/conversation-copy/acp-conversation-copies.ts
 1 src/main/acp/conversation-copy/acp-conversation-copy.ts
-3 src/main/acp/launch/acp-launch-command.ts
 2 src/main/acp/launch/acp-private-temp.ts
 1 src/main/acp/launch/acp-structured-launch-preparation.ts # moved from acp-structured-acquire.ts with the private-temp connect call
-1 src/main/acp/launch/acp-structured-launch-resolution.ts
 1 src/main/acp/process/acp-agent-connection.ts
 1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
@@ -275,7 +273,7 @@
 1 src/main/codex/codex-conversation-copy.ts
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-20 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
+21 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387); +1 only when AGENTS.md changed: rename its finished copy into place
 2 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 6 -> 5): one small marker save per managed-home resource copy, never per keystroke or stream chunk
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 10 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -597,7 +595,7 @@
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
 1 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
-2 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
+1 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
 4 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
 1 src/main/ipc/repos/local-repo-registration.ts
 1 src/main/ipc/repos/nested-repo-import-handler.ts
@@ -672,10 +670,10 @@
 1 src/main/managed-server/activation/orcad-unchanged-state-rollback.ts # one-shot supervisor boot rollback takes the activation fence through withOrcadActivationLock
 1 src/main/managed-server/install/orcad-local-build-hash.ts
 1 src/main/managed-server/install/orcad-remote-decommission.ts
-4 src/main/managed-server/install/orcad-remote-deploy.ts
+2 src/main/managed-server/install/orcad-remote-deploy.ts
 3 src/main/managed-server/install/orcad-remote-install.ts
 1 src/main/managed-server/install/orcad-remote-rollback.ts
-2 src/main/managed-server/lifecycle/orcad-bun-deploy.ts # one deploy that offers Bun: the same deploy, install and artifact helpers orcad-runtime-deployment.ts already calls
+1 src/main/managed-server/lifecycle/orcad-bun-deploy.ts # one deploy that offers Bun: the same deploy, install and artifact helpers orcad-runtime-deployment.ts already calls
 1 src/main/managed-server/lifecycle/orcad-idle-restart-stop.ts # moved from orcad-managed-launch-session.ts with the idle-restart stop (withOrcadActivationLock), now shared with the WSL host relaunch
 1 src/main/managed-server/lifecycle/orcad-managed-runtime-context.ts
 1 src/main/managed-server/lifecycle/orcad-managed-stale-lock-reclaim.ts
@@ -793,6 +791,7 @@
 2 src/main/orcad/account-launch/orcad-wsl-host-claude-profile-refresh.ts
 3 src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts
 3 src/main/orcad/artifact-slots/orcad-daemon-slot-pins.ts
+1 src/main/orcad/boot.ts
 3 src/main/orcad/browser-providers/orcad-browser-provider.ts
 1 src/main/orcad/browser-providers/orcad-browser-startup.ts
 7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
@@ -831,7 +830,7 @@
 7 src/main/orcad/instance-lock/orcad-process-start-time.ts
 13 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts # one-shot CLI reclaim tool: +1 for the ended-PID-namespace verdict a normal WSL host start would reach
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
-2 src/main/orcad/launcher.ts
+5 src/main/orcad/launcher.cjs # runs once before a server exists: the old service command's process checks its slot and hands off
 10 src/main/orcad/main.ts # +1 one-shot: `--orcad-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
 1 src/main/orcad/migration/orcad-migration-destination-capabilities.ts
 3 src/main/orcad/migration/orcad-migration-wsl-destination.ts
@@ -841,7 +840,7 @@
 9 src/main/orcad/native-runtime/orcad-runtime-native-preflight.ts
 2 src/main/orcad/profile-state/orcad-host-identity-reset.ts
 3 src/main/orcad/profile-state/orcad-profile-state-startup.ts
-6 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
+5 src/main/orcad/runtime-launch/orcad-bundled-runtime.ts
 7 src/main/orcad/runtime-launch/orcad-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
 3 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
@@ -1329,7 +1328,7 @@
 5 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start.ts
 5 src/main/runtime/orchestration/workers/turn-stops/worker-background-waits.ts
 1 src/main/runtime/orchestration/workers/turn-stops/worker-model-wait-report.ts
-21 src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
+19 src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 6 src/main/runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement.ts # one savepoint per worker turn that ended on an unrecoverable provider failure, around orchestration DB writes that were already synchronous, so the settlement and its mail commit together
 3 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 4 src/main/runtime/orchestration/workers/turn-stops/worker-working-observation.ts
@@ -1344,27 +1343,26 @@
 2 src/main/runtime/rpc/dispatcher.ts
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
-1 src/main/runtime/rpc/methods/bot-write-turn.ts
-2 src/main/runtime/rpc/methods/bots-chat-tree.ts
-1 src/main/runtime/rpc/methods/bots-delete-cleanup.ts
-1 src/main/runtime/rpc/methods/bots-items-add.ts
-1 src/main/runtime/rpc/methods/bots-items-owner-methods.ts
-3 src/main/runtime/rpc/methods/bots-items-write-methods.ts
-1 src/main/runtime/rpc/methods/bots-list-facts.ts
-1 src/main/runtime/rpc/methods/bots-list.ts
-1 src/main/runtime/rpc/methods/bots-request-outcome.ts
-1 src/main/runtime/rpc/methods/bots-tools-owned-sign-in.ts
-5 src/main/runtime/rpc/methods/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 2 src/main/runtime/rpc/methods/bots-update.ts
 3 src/main/runtime/rpc/methods/bots.ts
+1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
+2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
+1 src/main/runtime/rpc/methods/bots/items/items-add.ts
+1 src/main/runtime/rpc/methods/bots/items/owner-methods.ts
+3 src/main/runtime/rpc/methods/bots/items/write-methods.ts
+1 src/main/runtime/rpc/methods/bots/requests/request-outcome.ts
+1 src/main/runtime/rpc/methods/bots/roster/bots-list.ts
+1 src/main/runtime/rpc/methods/bots/roster/delete-cleanup.ts
+1 src/main/runtime/rpc/methods/bots/roster/list-facts.ts
+5 src/main/runtime/rpc/methods/bots/tools/bots-tools.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
+1 src/main/runtime/rpc/methods/bots/tools/owned-sign-in.ts
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
 15 src/main/runtime/rpc/methods/computer/computer.ts
-1 src/main/runtime/rpc/methods/connector-react.ts
+1 src/main/runtime/rpc/methods/connectors/connector-react.ts
 1 src/main/runtime/rpc/methods/connectors/connector.ts
-1 src/main/runtime/rpc/methods/google-files.ts
-1 src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts
-1 src/main/runtime/rpc/methods/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
-2 src/main/runtime/rpc/methods/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
+1 src/main/runtime/rpc/methods/google/google-files.ts
+1 src/main/runtime/rpc/methods/mcp-servers/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
+2 src/main/runtime/rpc/methods/mcp-servers/mcp-servers.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 1 src/main/runtime/rpc/methods/orcad/orcad-migration.ts
 4 src/main/runtime/rpc/methods/orchestration/access/orchestration-method-access.ts
 4 src/main/runtime/rpc/methods/orchestration/access/peer-run-access.ts
@@ -1491,7 +1489,7 @@
 1 src/main/runtime/terminal/launch/qoder-terminal-command-resolution.ts
 1 src/main/runtime/terminal/launch/runtime-agent-terminal-startup.ts
 1 src/main/runtime/terminal/launch/terminal-create-team-allocation.ts
-7 src/main/runtime/terminal/launch/wsl-host-agent-terminal-launch.ts
+6 src/main/runtime/terminal/launch/wsl-host-agent-terminal-launch.ts
 1 src/main/runtime/terminal/launch/wsl-host-windows-drive-guard.ts
 1 src/main/runtime/terminal/lifecycle/coordinator-pane-retirement.ts
 1 src/main/runtime/terminal/lifecycle/pane-restart-worker.ts
@@ -1560,7 +1558,7 @@
 9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
-2 src/main/startup/diagnostics/startup-diagnostics.ts
+2 src/main/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
 31 src/main/startup/linux-display/ensure-virtual-display.ts # one-shot pre-ready Linux Xvfb startup and teardown
@@ -1568,7 +1566,7 @@
 3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
-2 src/main/startup/linux-runtime/linux-rttime-limit.ts
+2 src/main/system/linux-rttime-limit.ts
 1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-process-observers.ts
 1 src/main/startup/main-process-preflight-failure.ts
@@ -1597,7 +1595,7 @@
 2 src/main/startup/serve-launch/main-process-serve.ts
 3 src/main/startup/serve-launch/serve-cli-registration.ts
 1 src/main/startup/serve-launch/serve-user-data-path-guard.ts
-3 src/main/startup/shell-environment/windows-shell-path-hydration.ts
+3 src/main/shell-environment/windows-shell-path-hydration.ts
 1 src/main/startup/uninstall/agent-hooks-uninstall-preflight.ts
 1 src/main/startup/uninstall/wsl-holder-uninstall-preflight.ts
 3 src/main/startup/windows-install-permissions/windows-install-dir-acl-probe.ts
@@ -1675,8 +1673,8 @@
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
 5 src/main/workspaces/catalog/repo-worktrees.ts
 1 src/main/workspaces/cleanup/chat-history/deleted-workspace-chat-history-host.ts
-1 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration-queries.ts
-1 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration.ts
+1 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts
+1 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration.ts
 1 src/main/workspaces/cleanup/workspace-cleanup-checked-deletion.ts
 1 src/main/workspaces/creation/local/create-local-worktree.ts
 3 src/main/workspaces/creation/preparation/worktree-create-preparation-pool.ts
@@ -1727,7 +1725,6 @@
 1 src/main/wsl/host-lifecycle/wsl-host-uninstall-server-stop.ts
 1 src/main/wsl/host-lifecycle/wsl-hosts-policy-live-update.ts
 1 src/main/wsl/orcad/wsl-orcad-account-facts.ts # per connect of a pinned host: one default-user wsl.exe transport; its only sync step is the cached wsl.exe existsSync
-1 src/main/wsl/orcad/wsl-orcad-active-probe.ts
 1 src/main/wsl/orcad/wsl-orcad-connection.ts
 3 src/main/wsl/orcad/wsl-orcad-deploy.ts
 1 src/main/wsl/orcad/wsl-orcad-failed-install-removal.ts

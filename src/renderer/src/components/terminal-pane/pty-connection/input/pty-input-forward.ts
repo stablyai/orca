@@ -63,7 +63,7 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'observeAcceptedShellCommandInput'
     | 'observeTitleOnlyInterrupt'
     | 'requestRecoveryForUndeliverableInput'
-    | 'scheduleForegroundGridDriftCheck'
+    | 'gridDriftProbe'
   >
 
 export function installPtyInputForward(session: PtyInputForwardSession): void {
@@ -245,6 +245,6 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     getCurrentTransport: () => session.deps.paneTransportsRef.current.get(session.pane.id)
   })
   session.terminalSelectionFitGuard = installTerminalSelectionFitGuard(session.pane.terminal, () =>
-    session.scheduleForegroundGridDriftCheck(true)
+    session.gridDriftProbe.schedule(true)
   )
 }

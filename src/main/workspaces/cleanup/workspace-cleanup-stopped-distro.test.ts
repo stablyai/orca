@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type * as WorktreeRecords from '../../git/worktrees/catalog/worktree-list-from-records'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
-import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
+import { scanWorkspaceCleanup } from './scan/workspace-cleanup-scan'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   getDefaultWorkspaceCleanupRules,

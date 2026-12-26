@@ -117,8 +117,8 @@ async function callCommandsRpc(
   clientKind: 'mobile' | 'runtime'
 ): Promise<AgentSessionCommandsResult> {
   const host = hostStub()
-  host.sessionAgent = vi.fn(() => 'opencode')
-  host.readCommands = vi.fn(async () => ({ commands, commandsPending: false }))
+  host.reads.sessionAgent = vi.fn(() => 'opencode')
+  host.reads.readCommands = vi.fn(async () => ({ commands, commandsPending: false }))
   setStructuredAgentSessionHost(host)
   const reply = await call(
     'agentSession.commands',

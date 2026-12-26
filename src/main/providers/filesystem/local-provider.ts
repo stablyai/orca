@@ -10,7 +10,7 @@ import {
   readAuthorizedDocPreviewFileChunk
 } from '../../../shared/document-preview/doc-preview-file-access'
 import { renameLocalPathSerializedByDestination } from '../../filesystem/destination-serialized-local-rename'
-import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
+import type { resolveAuthorizedPath as ResolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   createLocalDir,

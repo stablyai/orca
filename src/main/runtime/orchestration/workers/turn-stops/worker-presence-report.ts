@@ -1,6 +1,5 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
-import { readCoordinatorMailCount } from '../../db/messages/dispatch-read-mail'
+import { coordinatorMailAtStop, type HeldRunMail } from '../../db/messages/dispatch-read-mail'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { confirmUnknownWorkerStart, observeWorkerWorking } from './worker-working-observation'
 import { POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES } from '../../db/federation/remote-attachment-liveness'
@@ -75,7 +74,11 @@ export type WorkerObservation =
     }
 
 type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
-type StoredRest = RestReport & { legacyStopKey: string; legacyReportId?: string }
+type StoredRest = RestReport & {
+  legacyStopKey: string
+  legacyReportId?: string
+  heldRunMail?: HeldRunMail
+}
 
 /** Edges only observe; whether and how the coordinator hears of it is decided below.
  *  Callers have checked the observation is current. True when a report of this rest is in mail. */
@@ -164,7 +167,7 @@ export function reconsiderWorkerRest(
   return row && target ? reconcileWorkerReport(db, target, { ...row, changed: false }, deps) : false
 }
 
-/** A worker's wait for mail that ended empty no longer holds back its rest. */
+/** A wait that ended without taking coordinator mail no longer holds back the worker's rest. */
 export function reconsiderRestAfterWait(mailbox: string, deps: WorkerTurnStopReportDeps): void {
   const db = deps.getDb()
   if (!db || !mailbox.startsWith('dispatch:')) {
@@ -256,33 +259,30 @@ function reconcileWorkerReport(
     return keep()
   }
   const rest = parseRest(row.report)
-  if (!rest) {
+  const live = rest && !isWorkerGone(rest.reason)
+  if (live && db.workerStops.isWorkerStopRequested(dispatchId)) {
+    return keep()
+  }
+  // Silence never proves a stop, so a wait on its own Run must not store one to report later.
+  const waits = endInferred ? { ...deps, redirectedMailWaits: undefined } : deps
+  const hold = live && isDeliberateRest(db, target, rest, waits)
+  const mailboxes = hold && typeof hold === 'object' ? hold.mailboxes : undefined
+  const mail = rest && coordinatorMailAtStop(db, dispatchId, rest, mailboxes)
+  if (!rest || mail === 'woken') {
+    // Retire only this generation. The new instruction still belongs to the next finish.
     writeWorkerPresence(db, dispatchId, decided(undefined))
     return false
   }
-  if (!isWorkerGone(rest.reason) && db.workerStops.isWorkerStopRequested(dispatchId)) {
+  if (rest.heldRunMail !== mail?.heldRunMail) {
+    row.report = JSON.stringify({ ...rest, heldRunMail: mail?.heldRunMail })
+    row.changed = true
+  }
+  if (hold && hold !== 'reported') {
     return keep()
   }
-  const finishedMail =
-    rest.reason === 'finished'
-      ? (rest.mailTaken ?? readCoordinatorMailCount(db, dispatchId))
-      : undefined
-  if (!isWorkerGone(rest.reason) && isDeliberateRest(db, target, rest, deps)) {
-    const transientlyHeld =
-      deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
-      db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
-      (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))
-    if (
-      rest.reason === 'finished' &&
-      !transientlyHeld &&
-      hasOutboundCoordinatorReport(db, target, rest)
-    ) {
-      writeWorkerPresence(db, dispatchId, decided(finishedMail))
-      return false
-    }
-    return keep()
-  }
+  const finishedMail = mail?.count
   if (
+    hold === 'reported' ||
     (finishedMail !== undefined &&
       row.reportedMailCount !== null &&
       finishedMail <= row.reportedMailCount) ||
@@ -300,7 +300,7 @@ function reconcileWorkerReport(
       ? approvalReportId(dispatchId, rest.approval.approvalId)
       : 'backgroundWait' in rest && rest.backgroundWait
         ? stopReportId(dispatchId, `background:${rest.backgroundWait.since}`)
-        : isFailedLeadTurnFence(row.fence)
+        : row.fence?.startsWith('interrupted:') || isFailedLeadTurnFence(row.fence)
           ? stopReportId(dispatchId, row.fence)
           : (startOutcomeReportIdFor(db, target, rest) ??
             presenceReportId(dispatchId, row.generation))

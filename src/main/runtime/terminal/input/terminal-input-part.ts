@@ -30,11 +30,13 @@ import type { AgentPromptLifecycles } from './agent-prompt-lifecycles'
 import type { AgentPromptBinding, AgentPromptReceipts } from './agent-prompt-receipts'
 import type { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import { AgentPromptSends } from './agent-prompt-sends'
+import type { AgentPromptExpectedBinding } from './agent-prompt-write-options'
 import type { HeldAgentPromptRetries } from './held-agent-prompt-retries'
 import type { HeldPromptDrafts } from './held-prompt-drafts'
 import { resolvePtyWriteHostPlatform } from './pty-write-host-platform'
 import type { TerminalInput, TerminalInputDeps } from './terminal-input-contract'
 import { createTerminalInputGuards } from './terminal-input-guards'
+import { readTerminalPersonHold, type TerminalPersonHold } from './terminal-person-hold'
 import { PluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import { readHandlePtyId } from './terminal-send-target'
 import { TerminalTextSends } from './terminal-text-sends'
@@ -136,6 +138,21 @@ export class TerminalInputPart implements TerminalInput {
 
   getTerminalPromptRequestBinding(handle: string): AgentPromptBinding {
     return this.prompts.readBinding(handle)
+  }
+
+  /** Throws once the handle runs another process than `expected`. */
+  assertTerminalPromptBinding(handle: string, expected: AgentPromptExpectedBinding): void {
+    this.prompts.writability.assertExpectedBinding(handle, expected)
+  }
+
+  readTerminalPersonHold(handle: string): Promise<TerminalPersonHold | null> {
+    return readTerminalPersonHold(
+      this.deps,
+      this.agentPromptLifecycles,
+      this.prompts.permissionGuards,
+      this.terminalInputHolds,
+      handle
+    )
   }
 
   registerCarriedLaunchPromptDelivery(

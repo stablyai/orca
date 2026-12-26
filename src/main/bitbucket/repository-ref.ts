@@ -14,16 +14,12 @@ type LocalGitExecOptions = {
 const repoRefProbeCache = createRemoteRefProbeCache(parseBitbucketRepoRef)
 
 function parseBitbucketPath(pathname: string): BitbucketRepoRef | null {
-  const withoutSuffix = pathname.replace(/\/+$/, '').replace(/\.git$/i, '')
-  const parts = withoutSuffix
+  const [workspace, repoSegment] = pathname
     .split('/')
     .map((part) => part.trim())
     .filter(Boolean)
-  if (parts.length < 2) {
-    return null
-  }
-  const workspace = parts.at(-2)
-  const repoSlug = parts.at(-1)
+  // Bitbucket also serves git at web page URLs, such as /workspace/repo/src/master/.
+  const repoSlug = repoSegment?.replace(/\.git$/i, '')
   if (!workspace || !repoSlug) {
     return null
   }

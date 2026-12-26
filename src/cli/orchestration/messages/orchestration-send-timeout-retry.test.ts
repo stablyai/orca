@@ -254,12 +254,13 @@ it('resends a worker_done as an ordinary send when the connection was lost befor
   const runtime = scriptedRuntime([
     ({ requestId }) =>
       keyed(new RuntimeClientError('remote_runtime_unavailable', 'lost'), requestId, true),
+    unsentPreflightTimeout,
     ({ requestId }) => completedReceipt(requestId, false)
   ])
 
-  await expectSettles(send(runtime.call), 1_000)
+  await expectSettles(send(runtime.call), 3_000)
 
-  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false])
+  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false, false])
 })
 
 it('makes exactly one replay, and reports the original timeout when that replay fails', async () => {

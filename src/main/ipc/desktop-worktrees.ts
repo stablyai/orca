@@ -7,7 +7,7 @@ import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { WORKTREE_HANDLER_CHANNELS } from '../../shared/backend/backend-worktree-ipc-channels'
 import { registerWorktreeIpc } from './worktrees'
 import { registerDetectedWorktreeScanInvalidation } from '../workspaces/catalog/register-detected-worktree-scan-invalidation'
-import { registerSparseCheckoutCacheInvalidation } from './worktrees/listing/register-sparse-checkout-cache-invalidation'
+import { registerSparseCheckoutCacheInvalidation } from '../workspaces/catalog/register-sparse-checkout-cache-invalidation'
 import type { WorktreeIpcContext } from './worktrees/worktree-ipc-context'
 import { createWorktreeRemovalRegistry } from '../workspaces/removal/execution/worktree-removal-coordinator'
 

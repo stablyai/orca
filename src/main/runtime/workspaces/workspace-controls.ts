@@ -140,7 +140,7 @@ function createProvisionedAdoption({
 }
 
 function createWorkspaceArchive(
-  { host, catalog, events, workspaceRemoval }: RuntimeWorkspacesDeps,
+  { host, catalog, events, commands, workspaceRemoval }: RuntimeWorkspacesDeps,
   actions: WorkspaceActions
 ): RuntimeWorkspaceArchive {
   return new RuntimeWorkspaceArchive({
@@ -149,7 +149,12 @@ function createWorkspaceArchive(
     removeManagedWorktree: (selector, options) =>
       workspaceRemoval.managedRemoval.remove(selector, options),
     getLocalGitExecutionOptionArgs: (repo) => catalog.getLocalGitExecutionOptionArgs(repo),
-    readSetupTrust: () => readUnattendedSetupTrustContext(host.service),
+    readSetupTrust: () =>
+      readUnattendedSetupTrustContext({
+        getCommittedTrustedOrcaHooks: () => commands.getCommittedTrustedOrcaHooks(),
+        getUIState: () => commands.getUIState(),
+        listRepos: () => catalog.listRepos()
+      }),
     invalidateScan: (repoId) => {
       catalog.invalidateResolvedWorktreeCache()
       catalog.invalidateWorktreeScanCacheForRepo(repoId)

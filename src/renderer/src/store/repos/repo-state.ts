@@ -45,6 +45,8 @@ export type FolderWorkspaceDeleteOptions = {
   allowFailedArchiveHook?: boolean
   /** The host call that removes the workspace, when its owner (a bot) must remove it; defaults to folder delete. */
   remove?: () => Promise<boolean>
+  /** Unsaved texts the user confirmed discarding; the removal then closes them. */
+  confirmedDiscards?: ConfirmedUnsavedDiscards
 }
 export const ERROR_TOAST_DURATION = 60_000
 
@@ -202,6 +204,8 @@ export type RepoSlice = {
   // Monotonic sequence so overlapping catalog fetches can drop stale same-host results (#7020).
   reposFetchGeneration: number
   pendingSshRepoReadoptions: readonly SshRepoReadoption[]
+  /** SSH hosts of which this computer still lists projects, by target id: the server that lists the moved ones. */
+  serverByUnmovedSshHost: Readonly<Record<string, string>>
   recordSshRepoReadoptions: (readoptions: readonly SshRepoReadoption[]) => void
   fetchRepos: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchReposForAllHosts: (options?: AllHostRepoCatalogFetchOptions) => Promise<void>

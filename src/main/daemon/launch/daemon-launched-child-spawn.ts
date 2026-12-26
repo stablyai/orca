@@ -38,6 +38,7 @@ import {
   resolveDaemonBunAotRuntimePath,
   resolveTerminalDaemonJitRuntimePath
 } from './daemon-aot-runtime-relocation'
+import type { NodePartnerDaemonHost } from '../executable-host/linux/orcad-node-partner-daemon'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
@@ -67,6 +68,8 @@ export type DaemonChildSpawnOptions = {
   startupTimeoutMs?: number
   /** Linux Bun servers: the Node of the slot installed beside them, which then runs the daemon. */
   nodePartnerExecPath?: string
+  /** Linux Bun servers whose own Bun runs the daemon: the Node host that takes over if it does not start. */
+  nodeFallback?: NodePartnerDaemonHost
   /** Linux: the helper that execs the outermost command with only stdio and the IPC fd. */
   fdClosingExec?: string
   /** Resolved `orca-terminal-host` path passed to external Bun AOT daemons (which lack Electron's resourcesPath). */
@@ -199,7 +202,8 @@ export function usesBunAotForDaemonChild(options: DaemonAotRuntimeOptions): bool
 
 /** The daemon with its own switch answers for its own failures; every other launch shares the `daemon` role. */
 export function daemonBunAotRole(
-  options: Parameters<typeof usesBunAotForDaemonChild>[0]
+  options: Parameters<typeof usesBunAotForDaemonChild>[0] &
+    Pick<DaemonChildSpawnOptions, 'nodeFallback'>
 ): 'daemon' | 'jit_daemon' | null {
   if (options.extractedGeneration?.bunRuntimePath) {
     return 'jit_daemon'
@@ -207,7 +211,9 @@ export function daemonBunAotRole(
   if (!usesBunAotForDaemonChild(options)) {
     return null
   }
-  return resolveTerminalDaemonJitRuntimePath(options.forkEntryPath) ? 'jit_daemon' : 'daemon'
+  return options.nodeFallback || resolveTerminalDaemonJitRuntimePath(options.forkEntryPath)
+    ? 'jit_daemon'
+    : 'daemon'
 }
 
 /** Wrappers inherit readiness IPC; use the daemon's self-reported identity, not the wrapper PID. */

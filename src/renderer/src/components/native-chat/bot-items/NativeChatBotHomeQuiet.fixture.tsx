@@ -16,7 +16,7 @@ import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
-import { useBotItemOpenRequest } from '@/components/bots/items/bot-item-open'
+import { useBotItemOpenRequest } from '@/components/bots/items/opening/bot-item-open'
 import type { NativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'
 import { NativeChatFindBar } from '../viewport/find/NativeChatFindBar'
 import { useNativeChatFind } from '../viewport/find/use-native-chat-find'

@@ -19,6 +19,7 @@ import type { TerminalRecords } from '../terminal/records/terminal-records-contr
 import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../workspace-layout/workspace-layouts-contract'
 import type { RuntimeCommands } from './runtime-commands-contract'
+import type { RuntimeKey } from './runtime-key'
 import type { RuntimeStore } from './runtime-store-contract'
 
 /** The store, the inputs, and what identifies this runtime. */
@@ -34,7 +35,9 @@ export type RuntimeHost = {
   readonly ownStoreInstallationId: string | undefined
   /** What the host passed in, with its defaults. */
   readonly inputs: RuntimeInputs
-  /** Only for the maps keyed by the runtime and the helpers that take all of it; never call it. */
+  /** Names this runtime in the maps kept per runtime; there is nothing to call on it. */
+  readonly key: RuntimeKey
+  /** The whole runtime, for code that still takes all of it; do not add uses. */
   readonly service: OrcaRuntimeService
 
   requireStore(): RuntimeStore
@@ -60,7 +63,7 @@ export type RuntimeHostDeps = {
   inputs: RuntimeInputs
   window: RuntimeWindow
 
-  records: Late<TerminalRecords, 'leaves' | 'tabs'>
+  records: Late<TerminalRecords, 'leaves' | 'windowTabs'>
   events: Late<RuntimeEvents, 'mobileNotifications'>
   agents: Late<PaneAgents, 'agentProjections'>
   browser: Late<RuntimeBrowser, 'browserHostBindings'>
@@ -95,11 +98,11 @@ export const RUNTIME_HOST_API = [
   'openAgentSessionRecordStore',
   'openedAgentSessionRecordStore',
   'pairedDeviceAccount',
+  'pairedDeviceName',
   'peekStore',
   'publishingServerName',
   'readMachineName',
   'readObservedAgentStatusPaneIdentityFn',
-  'readPairedDeviceName',
   'readStoreInstallationId',
   'requireStore',
   'servesWithoutWindow',

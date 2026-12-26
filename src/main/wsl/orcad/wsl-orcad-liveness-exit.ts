@@ -5,6 +5,7 @@ import { wslConnectFailureStatus } from './wsl-orcad-connection-errors'
 import { wasWslDistroMayHaveStoppedSince } from '../discovery/wsl-background-distro-gate'
 import {
   disarmSupervised,
+  forgetExitsWithDistro,
   retireStoppedSupervised,
   type Supervised,
   type WslOrcadLivenessDependencies
@@ -43,6 +44,7 @@ export async function settleSupervisedExit(
   disarmSupervised(entry)
   if (restarted) {
     entry.launchRefusal = null
+    forgetExitsWithDistro(entry)
   }
   const refusal = entry.launchRefusal
   if (refusal) {

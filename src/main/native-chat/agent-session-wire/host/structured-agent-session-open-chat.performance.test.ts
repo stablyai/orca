@@ -212,7 +212,7 @@ it('opening an idle Codex chat does zero filesystem reads at N and 10N dated ses
     await expectIoAtScale(
       (size) => seedCodexOpen(size, false, io),
       async ({ host, sessionId, statusPublished }) => {
-        const revealed = await host.revealSession(sessionId)
+        const revealed = await host.reads.revealSession(sessionId)
         expect(revealed.readable).toBe(true)
         await statusPublished
         await vi.advanceTimersByTimeAsync(500)
@@ -231,7 +231,7 @@ it('opening a Codex chat with a gone running turn does zero filesystem reads at 
     await expectIoAtScale(
       (size) => seedCodexOpen(size, true, io),
       async ({ host, sessionId, statusPublished }) => {
-        const revealed = await host.revealSession(sessionId)
+        const revealed = await host.reads.revealSession(sessionId)
         expect(revealed.readable).toBe(true)
         await statusPublished
       },

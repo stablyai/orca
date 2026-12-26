@@ -9,15 +9,16 @@ const PATH_STRING = /(['"`])((?:\.{1,2}\/|[@#]|(?:src|mobile|cloud)\/)[^'"`\n$]*
 const MOCK_CALL = /\b(?:vi|vitest|jest)\s*\.\s*(?:mock|doMock|unmock|doUnmock)\s*\(\s*$/
 const IMPORT_CALL = /\bimport\s*\(\s*(?:\/\*[^*]*\*\/\s*)?$/
 
-/** Names in `{ a, b: c, d = 1 }`; null when it nests or spreads. */
+/** Names in `{ a, b: c, d = 1 }`; null when it nests, spreads or a part starts otherwise. */
 function destructuredNames(pattern) {
   if (/[{}[\]]|\.\.\./.test(pattern)) {
     return null
   }
-  return pattern
+  const names = pattern
     .split(',')
+    .filter((part) => part.trim())
     .map((part) => /^\s*([\w$]+)/.exec(part)?.[1])
-    .filter(Boolean)
+  return names.every(Boolean) ? names : null
 }
 
 /** Members read from a namespace import; null when it is used in any other way. */

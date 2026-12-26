@@ -140,7 +140,7 @@ async function resolvePatterns(
     const candidates = matches
       // The copier normalizes names, which would point it at a different file.
       .filter((path) => {
-        const safePath = getSafeRelativePath(path)
+        const safePath = getSafeRelativePath(path, { preserveEdgeSpaces: true })
         return isSafeIncludePath(path) && safePath.safe && safePath.rel === path
       })
       .sort()

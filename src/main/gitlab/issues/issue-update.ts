@@ -10,6 +10,7 @@ import {
   glabProjectExecOptions,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
+import { glabRepoFlag } from '../projects/ssh-aliased-glab-hosts'
 import { resolveIssueSource } from './gitlab-issue-source-resolution'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
@@ -45,7 +46,7 @@ export async function updateIssue(
     return codeHostFailure('gitlab.projectUnresolved')
   }
 
-  const repoFlag = projectRef.path
+  const repoFlag = glabRepoFlag(projectRef)
   const errors: ClassifiedError[] = []
 
   if (updates.state) {
@@ -74,7 +75,7 @@ export async function updateIssue(
           ...glabHostnameArgs(projectRef, connectionId),
           '-X',
           'PUT',
-          `projects/${encodedProject(repoFlag)}/issues/${issueNumber}`,
+          `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`,
           '-f',
           `description=${updates.body}`
         ],

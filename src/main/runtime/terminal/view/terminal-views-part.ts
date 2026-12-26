@@ -21,6 +21,7 @@ import {
 } from '../output/terminal-model-query-authority'
 import type { RemoteTerminalViewers } from './remote-terminal-viewers'
 import type { RuntimeTerminalViewSubscribers } from './runtime-terminal-view-subscribers'
+import { forgetDeviceTheme } from './terminal-view-attribute-store'
 import { createTerminalViewControls } from './terminal-view-controls'
 import type { TerminalViews, TerminalViewsDeps } from './terminal-views-contract'
 import { readWindowTerminalFits, type WindowTerminalFits } from './window-terminal-fits'
@@ -59,7 +60,11 @@ export class TerminalViewsPart implements TerminalViews {
   }
 
   readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown' {
-    return readRunTerminalClientUse(this.deps.host.service, ptyId)
+    return readRunTerminalClientUse(
+      this.deps.records.terminalRunFacts,
+      (id) => this.hasRawTerminalViewSubscriber(id),
+      ptyId
+    )
   }
 
   getLayout(ptyId: string): PtyLayoutState | null {
@@ -171,6 +176,7 @@ export class TerminalViewsPart implements TerminalViews {
     this.deps.commands().files.terminalArtifacts.revokeTerminalFileGrantsForClient(clientId)
     this.terminalSizes.phoneDepartures.disconnect(clientId)
     this.remoteViewers.reportFocusLost(clientId)
+    forgetDeviceTheme(clientId)
   }
 
   resizeForClient(

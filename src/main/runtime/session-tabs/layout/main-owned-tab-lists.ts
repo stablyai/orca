@@ -5,10 +5,7 @@ import {
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { ScopedTitleAuthorityObserver } from '../../construction/runtime-session-state-types'
 import { createMainRowExternalChangeReader } from '../../terminal/surface/main-owned-session-rows'
-import {
-  mainTerminalSurfaces,
-  startedMainTerminalSurfaces
-} from '../../terminal/surface/main-terminal-surfaces'
+import type { MainTerminalSurfacesHost } from '../../terminal/surface/main-terminal-surfaces-host'
 import type { HeldTabLists } from '../publication/held-tab-lists'
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import type { HeadlessMobileTabPreservation } from '../restoration/mobile-session-preservation'
@@ -36,10 +33,9 @@ export class MainOwnedTabLists {
     private readonly sources: MainOwnedTabListSources
   ) {}
 
-  surfaces(): ReturnType<typeof mainTerminalSurfaces> {
-    return mainTerminalSurfaces(this.deps.host.service, () =>
-      mainSurfacesHost(this.deps, this.writtenRows())
-    )
+  /** What main's panes and rows are built from. */
+  surfacesHost(): MainTerminalSurfacesHost {
+    return mainSurfacesHost(this.deps, this.writtenRows())
   }
 
   /** The window's graph with main's own panes merged across all live windows. */
@@ -49,11 +45,13 @@ export class MainOwnedTabLists {
     republishedByMain: boolean
   ): RuntimeSyncWindowGraph {
     const ownedBefore = this.sources.titleAuthority() ? this.startedOwnership() : null
-    const composed = this.surfaces().withMainSurfaces(windowId, graph, republishedByMain)
+    const composed = this.deps.mainSurfaces
+      .publisher()
+      .withMainSurfaces(windowId, graph, republishedByMain)
     if (ownedBefore) {
       this.sources
         .titleAuthority()
-        ?.recordOwnershipChange(ownedBefore, this.surfaces().ownedWorkspaces())
+        ?.recordOwnershipChange(ownedBefore, this.deps.mainSurfaces.publisher().ownedWorkspaces())
     }
     if (!republishedByMain && windowId !== HEADLESS_RUNTIME_WINDOW_ID) {
       this.followWindowViews(windowId, graph)
@@ -90,9 +88,9 @@ export class MainOwnedTabLists {
       graph.viewByWorkspace
     )
     if (reset && windowId === window.authoritativeWindowId) {
-      this.surfaces().refreshOwnedRows(undefined)
+      this.deps.mainSurfaces.publisher().refreshOwnedRows(undefined)
     } else if (changedWorkspaces.length > 0) {
-      this.surfaces().refreshOwnedRows(changedWorkspaces)
+      this.deps.mainSurfaces.publisher().refreshOwnedRows(changedWorkspaces)
     }
   }
 
@@ -116,7 +114,7 @@ export class MainOwnedTabLists {
   }
 
   private startedOwnership(): ReadonlySet<string> | null {
-    return startedMainTerminalSurfaces(this.deps.host.service)?.ownedWorkspaces() ?? null
+    return this.deps.mainSurfaces.started?.ownedWorkspaces() ?? null
   }
 
   private writtenRows(): MainWrittenRows {
