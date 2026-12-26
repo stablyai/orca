@@ -3,20 +3,20 @@ import {
   AGENT_ACCOUNT_ID_PATTERN,
   agentAccountPinField,
   type AgentAccountPinUpdates
-} from '../../shared/agent-accounts/agent-account-pin'
-import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/agent-accounts/agent-account-pin'
+import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveWorkspaceAccountPin } from './account-selection'
-import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
-import { projectGroupIdFromRepoId } from '../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   getWorktreeExecutionHostId,
   parseExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 
 /**
  * `--account` with `--agent claude|codex`: the saved account the workspace's sessions use from now

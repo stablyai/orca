@@ -1,6 +1,6 @@
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../shared/agent-accounts/agent-account-pin'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,

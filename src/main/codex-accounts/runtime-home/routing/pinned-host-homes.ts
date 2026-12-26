@@ -9,15 +9,15 @@ import {
   codexReplayAuthEpochForHome
 } from '../../../codex/structured/launch/codex-auth-epoch'
 import { syncSystemConfigIntoManagedCodexHome } from '../../../codex/configuration/settings/codex-config-mirror'
-import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
 import {
   pinnedAccountIdForLaunch,
   pinnedAccountUnavailable
 } from '../../../providers/accounts/workspace-account-pin'
-import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { CodexAccountHistoryPasses } from '../../../codex/history/shared-store/codex-account-history-passes'

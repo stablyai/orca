@@ -1,4 +1,4 @@
-import type { AgentAccountPinUpdates } from '../../../../../../../../shared/agent-accounts/agent-account-pin'
+import type { AgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {

@@ -1,7 +1,7 @@
 import {
   normalizeRepoAgentAccountId,
   REPO_AGENT_ACCOUNT_FIELDS
-} from '../../../../shared/agent-accounts/agent-account-pin'
+} from '#shared/agent-accounts/agent-account-pin'
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'

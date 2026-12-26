@@ -1,4 +1,4 @@
-import { assignAgentAccountPins } from '../../../shared/agent-accounts/agent-account-pin'
+import { assignAgentAccountPins } from '#shared/agent-accounts/agent-account-pin'
 import type { FolderWorkspaceUpdates } from './folder-workspace-updates'
 import { FOLDER_WORKSPACE_REMOVAL_DOMAINS, type ProfileSaveDomains } from '../profile-save-domains'
 import { randomUUID } from 'node:crypto'

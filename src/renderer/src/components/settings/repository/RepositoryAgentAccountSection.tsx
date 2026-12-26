@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   AGENT_ACCOUNT_PIN_LABELS,
   agentAccountPinField,
   type AgentAccountPinAgent,
   type AgentAccountPinUpdates
-} from '../../../../../shared/agent-accounts/agent-account-pin'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-accounts/agent-account-pin'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { AgentAccountPinSelect } from '../../provider-accounts/agent-account-pin/AgentAccountPinSelect'
 import {
   agentAccountPinChoices,

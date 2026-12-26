@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import type { AccountPinTarget } from '../../../../shared/agent-accounts/agent-account-pin'
+import type { AccountPinTarget } from '#shared/agent-accounts/agent-account-pin'
 import { isLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'

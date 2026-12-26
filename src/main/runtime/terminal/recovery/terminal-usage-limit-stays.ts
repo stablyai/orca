@@ -3,11 +3,11 @@ import type {
   AutomaticSwitchTerminalLimit,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
-import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
+import { cutCooldownResetAt } from '#shared/settings/host-owned-settings'
 import { noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
 
 type SpentAccount = { account: string | null; turnEndedAt: number; now: number }

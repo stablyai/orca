@@ -1,4 +1,4 @@
-import { pickAgentAccountPins } from '../../../../../../../../shared/agent-accounts/agent-account-pin'
+import { pickAgentAccountPins } from '#shared/agent-accounts/agent-account-pin'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Create PTY worktrees agent-first; structured workers create sessions afterwards without startup agents. Setup/default tabs/lineage stay identical. */
 

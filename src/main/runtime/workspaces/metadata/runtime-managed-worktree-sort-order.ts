@@ -1,6 +1,6 @@
-import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
+import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
+import { splitWorktreeId } from '#shared/worktree/id'
+import type { WorktreeSortOrderUpdate } from '#shared/worktree/metadata/sort-order-update'
 import { isWslMoveWorkspaceBlocked } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import {
   writeWorktreeSortOrder,

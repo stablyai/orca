@@ -1,4 +1,4 @@
-import type { AccountPinTarget } from '../../../shared/agent-accounts/agent-account-pin'
+import type { AccountPinTarget } from '#shared/agent-accounts/agent-account-pin'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { resolveClaudeRuntimeSelection } from '../../../shared/claude-runtime-selection'
 import {

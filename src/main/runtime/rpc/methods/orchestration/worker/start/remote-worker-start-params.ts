@@ -1,6 +1,6 @@
-import { REPO_AGENT_ACCOUNT_FIELDS } from '../../../../../../../shared/agent-accounts/agent-account-pin'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../../shared/orchestration/orchestration-session-caller-codes'
+import { REPO_AGENT_ACCOUNT_FIELDS } from '#shared/agent-accounts/agent-account-pin'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { WorkerStartInput } from './worker-start-input'
 

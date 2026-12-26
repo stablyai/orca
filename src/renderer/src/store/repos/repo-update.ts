@@ -1,6 +1,6 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { withAgentAccountPins } from '../../../../shared/agent-accounts/agent-account-pin'
+import { withAgentAccountPins } from '#shared/agent-accounts/agent-account-pin'
 import { repoUpdateDroppedByOlderHost } from './repo-update-host-drops'
 import { sanitizeRepoIcon } from '../../../../shared/repository/appearance/repo-icon'
 import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'

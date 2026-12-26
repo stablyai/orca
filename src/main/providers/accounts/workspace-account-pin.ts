@@ -7,21 +7,21 @@ import {
   type AccountPinTarget,
   type AgentAccountPin,
   type AgentAccountPinAgent
-} from '../../../shared/agent-accounts/agent-account-pin'
-import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+} from '#shared/agent-accounts/agent-account-pin'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
-import type { FolderHostWorkspace } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { getFolderWorkspaceHostId } from '../../../shared/folder-workspaces/folder-workspace-host-id'
-import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import type { FolderHostWorkspace } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
-import { AGENT_SESSION_FAILURE_COPY } from '../../../shared/agent-session/failures/agent-session-failure-copy'
+import { AGENT_SESSION_FAILURE_COPY } from '#shared/agent-session/failures/agent-session-failure-copy'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 export type WorkspaceAccountPinStore = Pick<Store, 'getRepoForHost' | 'peekWorktreeMetaForHost'> &

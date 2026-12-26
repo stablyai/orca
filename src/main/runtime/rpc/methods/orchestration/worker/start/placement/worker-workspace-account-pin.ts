@@ -2,10 +2,10 @@ import {
   agentAccountPinField,
   REPO_AGENT_ACCOUNT_FIELDS,
   type AgentAccountPinUpdates
-} from '../../../../../../../../shared/agent-accounts/agent-account-pin'
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-accounts/agent-account-pin'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import { folderIdOfSelector } from '../../../../../../../../shared/workspace/identity/workspace-scope'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { RpcCallerScope } from '../../../../../callers/rpc-caller-scope'
 import { assertHostAccountPinUpdates } from '../../../../../../../providers/accounts/workspace-account-pin'

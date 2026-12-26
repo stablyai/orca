@@ -11,8 +11,8 @@ import {
   agentAccountPinField,
   type AgentAccountPinAgent,
   type AgentAccountPins
-} from '../../../../../../shared/agent-accounts/agent-account-pin'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/agent-accounts/agent-account-pin'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** The workspace's own Claude and Codex accounts, which win over its project's. */
 export function WorktreeAccountField({

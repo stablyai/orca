@@ -1,7 +1,7 @@
 import {
   normalizeRepoAgentAccountId,
   REPO_AGENT_ACCOUNT_FIELDS
-} from '../../../shared/agent-accounts/agent-account-pin'
+} from '#shared/agent-accounts/agent-account-pin'
 import type { RepoProjectHostSetupMethod } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { editorFormatterSchema } from '../../../shared/editor/formatting/editor-formatter'

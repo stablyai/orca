@@ -1,4 +1,4 @@
-import { normalizeAgentAccountPinUpdates } from '../../../shared/agent-accounts/agent-account-pin'
+import { normalizeAgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'

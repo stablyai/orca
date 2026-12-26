@@ -1,4 +1,4 @@
-import { REPO_AGENT_ACCOUNT_FIELDS } from '../../../../../../shared/agent-accounts/agent-account-pin'
+import { REPO_AGENT_ACCOUNT_FIELDS } from '#shared/agent-accounts/agent-account-pin'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { AppState } from '../../../types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'

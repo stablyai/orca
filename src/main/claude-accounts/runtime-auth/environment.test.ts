@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../shared/agent-accounts/agent-account-pin'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
 import { applyClaudeEnvPatch, applyClaudeLaunchPreparation } from './environment'
 
 describe('applyClaudeEnvPatch', () => {

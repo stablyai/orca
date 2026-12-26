@@ -7,7 +7,7 @@ import type {
   CodexRateLimitAccountsState,
   CodexManagedAccountSummary
 } from '../../../shared/agent-accounts/managed-account-types'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import type { CodexResetCreditExpectedScope } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   CodexRateLimitResetOutcome,

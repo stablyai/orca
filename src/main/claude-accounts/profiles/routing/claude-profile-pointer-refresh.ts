@@ -5,11 +5,11 @@ import { writePluginFileAtomically } from '../../../plugins/installation/plugin-
 import {
   renameFileWithWindowsRetry,
   retryWindowsRenameWithBackoff
-} from '../../../../shared/file-write/windows-retry-file-operations'
-import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
+} from '#shared/file-write/windows-retry-file-operations'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
 import type { ClaudeProjectPinRouter } from './claude-profile-project-pin'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 
 // A file, not a folder, so account-home listings of this directory skip it.
 export const ACCOUNT_POINTER_PREFIX = 'pinned-account-'

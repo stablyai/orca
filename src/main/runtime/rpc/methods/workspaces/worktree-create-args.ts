@@ -1,4 +1,4 @@
-import { pickAgentAccountPins } from '../../../../../shared/agent-accounts/agent-account-pin'
+import { pickAgentAccountPins } from '#shared/agent-accounts/agent-account-pin'
 import { assertHostAccountPinUpdates } from '../../../../providers/accounts/workspace-account-pin'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'

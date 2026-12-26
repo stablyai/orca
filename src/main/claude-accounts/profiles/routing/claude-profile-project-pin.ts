@@ -8,10 +8,10 @@ import {
 import {
   SYSTEM_DEFAULT_ACCOUNT_PIN,
   type AccountPinTarget
-} from '../../../../shared/agent-accounts/agent-account-pin'
+} from '#shared/agent-accounts/agent-account-pin'
 
 export type { AccountPinTarget }
-import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeManagedAccount } from '#shared/agent-accounts/managed-account-types'
 import {
   accountPointer,
   pointerEpochs,

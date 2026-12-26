@@ -1,4 +1,4 @@
-import type { AgentAccountPinUpdates } from '../../../shared/agent-accounts/agent-account-pin'
+import type { AgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 import { readWorkspaceAccountPinFlag } from '../../accounts/workspace-account-pin-flag'
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'

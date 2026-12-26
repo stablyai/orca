@@ -1,7 +1,7 @@
 import type {
   AgentAccountPinUpdates,
   RepoAgentAccountField
-} from '../../../../../shared/agent-accounts/agent-account-pin'
+} from '#shared/agent-accounts/agent-account-pin'
 import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 

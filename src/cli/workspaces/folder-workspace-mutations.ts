@@ -1,4 +1,4 @@
-import type { AgentAccountPinUpdates } from '../../shared/agent-accounts/agent-account-pin'
+import type { AgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeWorktreeRecord,

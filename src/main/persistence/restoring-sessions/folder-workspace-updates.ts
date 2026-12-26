@@ -1,7 +1,7 @@
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
-import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
-import type { AgentAccountPinUpdates } from '../../../shared/agent-accounts/agent-account-pin'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
+import type { DiffCommentBaseMutation } from '#shared/file-review/diff-comment-mutation'
+import type { AgentAccountPinUpdates } from '#shared/agent-accounts/agent-account-pin'
 
 /** The fields a folder workspace write may change. */
 export type FolderWorkspaceUpdates = Partial<

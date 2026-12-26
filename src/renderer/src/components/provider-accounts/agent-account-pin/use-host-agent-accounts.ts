@@ -11,15 +11,15 @@ import {
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { wslHostDistroForTarget } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import { getCodexAccountDisplayLabel } from '../../../../../shared/agent-accounts/codex-account-display-label'
+import { getCodexAccountDisplayLabel } from '#shared/agent-accounts/codex-account-display-label'
 import {
   SYSTEM_DEFAULT_ACCOUNT_PIN,
   type AgentAccountPinAgent
-} from '../../../../../shared/agent-accounts/agent-account-pin'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
-import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-accounts/agent-account-pin'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type AgentAccountChoice = { id: string; label: string }
 

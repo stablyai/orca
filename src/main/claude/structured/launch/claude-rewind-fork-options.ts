@@ -1,4 +1,4 @@
-import type { AgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindFork } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { ClaudeStructuredSdkOptions } from './claude-structured-launch-types'
 
 /** Until Claude writes the rewind's session, each launch forks it from the kept conversation. */

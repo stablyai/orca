@@ -8,7 +8,7 @@ import {
 import { prepareClaudeLaunchAccount, withClaudeLaunchAccountPin } from './claude-launch-account'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../../shared/agent-accounts/agent-account-pin'
+import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '#shared/agent-accounts/agent-account-pin'
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
   const savedHome = '/home/wsl/.local/share/orca/claude-profiles/previous/home'

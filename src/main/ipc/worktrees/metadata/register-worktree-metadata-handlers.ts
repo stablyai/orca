@@ -32,7 +32,7 @@ import {
 } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-scope'
 import { assertRepoAccountPinUpdates } from '../../../providers/accounts/workspace-account-pin'
-import { hasAgentAccountPinUpdate } from '../../../../shared/agent-accounts/agent-account-pin'
+import { hasAgentAccountPinUpdate } from '#shared/agent-accounts/agent-account-pin'
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,

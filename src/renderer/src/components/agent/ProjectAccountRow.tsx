@@ -20,11 +20,11 @@ import {
 import {
   agentAccountPinField,
   type AgentAccountPinAgent
-} from '../../../../shared/agent-accounts/agent-account-pin'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-accounts/agent-account-pin'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 const FOLLOW_SELECTION = '__selection__'
 

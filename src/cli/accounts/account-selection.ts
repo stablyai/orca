@@ -2,7 +2,7 @@ import {
   SYSTEM_DEFAULT_ACCOUNT_PIN,
   agentAccountPinField,
   type RepoAgentAccountField
-} from '../../shared/agent-accounts/agent-account-pin'
+} from '#shared/agent-accounts/agent-account-pin'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
