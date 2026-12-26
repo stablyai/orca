@@ -66,8 +66,9 @@ export function MobileHomeWorkspaces(props: {
     search
   })
   const openMobileSession = useOpenMobileSession()
-  const { computerOf } = listed
+  const { computerOf, staleRows } = listed
   const computerOfRow = useCallback((row: Worktree) => computerOf.get(row), [computerOf])
+  const agentStatusLive = useCallback((row: Worktree) => !staleRows.has(row), [staleRows])
   const computerTitles = useMemo(
     () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
     [hosts]
@@ -222,6 +223,7 @@ export function MobileHomeWorkspaces(props: {
         searching={search.trim().length > 0}
         byComputer={value.groupByComputer}
         computerOf={computerOfRow}
+        agentStatusLive={agentStatusLive}
         tabTitle={props.tabTitle}
         onOpen={open}
         onToggleCollapsed={settings.toggleCollapsed}
