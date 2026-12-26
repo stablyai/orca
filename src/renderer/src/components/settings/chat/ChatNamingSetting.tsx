@@ -30,6 +30,7 @@ import {
   useHostSetting,
   useSettingsHostLabel
 } from '../host-scope/use-host-setting'
+import { ChatNameModelSwitch } from './ChatNameModelSwitch'
 import { CHAT_NAME_AGENT_SECTION_ID, getChatNamingSearchEntry } from './chat-naming-search'
 import { useRemoteHostChatNaming } from './use-remote-host-chat-naming'
 
@@ -181,11 +182,10 @@ export function ChatNamingSetting({
   if (!forceVisible && !dirty && !matchesSettingsSearch(query, [searchEntry])) {
     return null
   }
+  const usesChatAgent = !recipe?.agentId && !recipe?.agentArgs?.trim()
   const showAntigravityRow =
-    (!isRemoteHost ||
-      remoteNaming.state !== 'ready' ||
-      (!recipe?.agentId && !recipe?.agentArgs?.trim())) &&
-    (isRemoteHost || (!recipe?.agentId && !recipe?.agentArgs?.trim()))
+    (!isRemoteHost || remoteNaming.state !== 'ready' || usesChatAgent) &&
+    (isRemoteHost || usesChatAgent)
   const remoteRecipeUnavailableNote =
     isRemoteHost && (!hostScope.available || remoteNaming.state === 'error')
       ? updateFailedMessage
@@ -267,6 +267,15 @@ export function ChatNamingSetting({
                       'settings.chat.names.customCommandDescription',
                       'Shared by Custom command recipes. Pass input with {prompt} or omit it to use stdin.'
                     )}
+                  />
+                ) : null}
+                {usesChatAgent ? (
+                  <ChatNameModelSwitch
+                    owner={settingOwner}
+                    available={settingAvailable}
+                    hostLabel={hostLabel}
+                    settings={settings}
+                    updateSettings={updateSettings}
                   />
                 ) : null}
                 <SourceControlActionRecipeRow

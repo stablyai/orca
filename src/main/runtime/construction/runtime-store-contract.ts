@@ -139,6 +139,7 @@ export type RuntimeStore = {
     autoRenameBranchFromWork?: GlobalSettings['autoRenameBranchFromWork']
     nativeChatAutoName?: GlobalSettings['nativeChatAutoName']
     antigravityChatNaming?: GlobalSettings['antigravityChatNaming']
+    nativeChatNameUsesChatModel?: GlobalSettings['nativeChatNameUsesChatModel']
     nativeChatResumeWorkOnRestart?: GlobalSettings['nativeChatResumeWorkOnRestart']
     notifications?: GlobalSettings['notifications']
     claudeManagedAccounts?: GlobalSettings['claudeManagedAccounts']

@@ -23,6 +23,19 @@ export function canChatAgentGenerateName(
   return provider !== 'antigravity' || settings.antigravityChatNaming === true
 }
 
+/** Agents that name natively pick their own model, so the setting covers only CLI naming. */
+export function namesWithChatModel(
+  settings: Pick<GlobalSettings, 'nativeChatNameUsesChatModel'>,
+  recipe: Parameters<typeof usesChatAgentForNaming>[0],
+  provider: string
+): boolean {
+  return (
+    settings.nativeChatNameUsesChatModel === true &&
+    usesChatAgentForNaming(recipe) &&
+    chatAgentNamingPath(provider) === 'cli'
+  )
+}
+
 function hasModelChoice(settings: Pick<GlobalSettings, 'sourceControlAi'>): boolean {
   const choice = settings.sourceControlAi?.modelOverridesByOperation?.conversationName
   return Boolean(
@@ -34,7 +47,10 @@ function hasModelChoice(settings: Pick<GlobalSettings, 'sourceControlAi'>): bool
 }
 
 export function keepsAutomaticGeneration(
-  settings: Pick<GlobalSettings, 'sourceControlAi' | 'antigravityChatNaming'>,
+  settings: Pick<
+    GlobalSettings,
+    'sourceControlAi' | 'antigravityChatNaming' | 'nativeChatNameUsesChatModel'
+  >,
   record: Pick<AgentSessionRecord, 'provider' | 'location'>
 ): boolean {
   if (
@@ -48,6 +64,9 @@ export function keepsAutomaticGeneration(
     return false
   }
   if (record.provider === 'antigravity' && settings.antigravityChatNaming === true) {
+    return true
+  }
+  if (namesWithChatModel(settings, recipe, record.provider)) {
     return true
   }
   return (

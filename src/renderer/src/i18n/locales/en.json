@@ -1223,7 +1223,9 @@
         "antigravityAgentPlatform": "Antigravity names chats from the first message, billed to your Google Cloud project.",
         "antigravityGoogle": "Antigravity names chats from the first message using your Google account’s Antigravity quota.",
         "followsThisComputer": "{{host}} uses this computer’s setting. Select this computer in the Host menu to edit it.",
-        "antigravityRemoteHost": "Antigravity names chats from the first message using {{host}}’s Antigravity account."
+        "antigravityRemoteHost": "Antigravity names chats from the first message using {{host}}’s Antigravity account.",
+        "sameModelAsChat": "Use the same model as the chat",
+        "sameModelAsChatDescription": "Names each chat with the model it is using. A chat with no model picked uses the one chosen below."
       },
       "providers": {
         "title": "Providers",

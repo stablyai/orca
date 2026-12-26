@@ -105,6 +105,7 @@ export function pushHostChatAutoName(
       return {
         nativeChatAutoName: settings.nativeChatAutoName !== false,
         antigravityChatNaming: settings.antigravityChatNaming === true,
+        nativeChatNameUsesChatModel: settings.nativeChatNameUsesChatModel === true,
         chatNaming: projectWslHostChatNamingPush(settings)
       }
     }

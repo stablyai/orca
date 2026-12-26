@@ -177,6 +177,7 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
     if (
       'nativeChatAutoName' in updates ||
       'antigravityChatNaming' in updates ||
+      'nativeChatNameUsesChatModel' in updates ||
       'sourceControlAi' in updates
     ) {
       for (const status of ready()) {

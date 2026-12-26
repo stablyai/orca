@@ -9,13 +9,13 @@ import { botOfHomeWorkspace } from '../../../../shared/bots/workspaces/bot-homes
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { normalizeSourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { resolveSourceControlActionRecipe } from '../../../../shared/source-control/ai/source-control-ai-operation-policy'
-import { normalizeSourceControlActionRecipe } from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import {
   renderConversationNamePrompt,
   sanitizeGeneratedConversationName
 } from '../../../../shared/source-control/ai/generation/conversation-name-generation'
 import { chatAgentNamingPath } from '../../../../shared/source-control/ai/generation/chat-agent-naming-path'
 import { chatNamingAgentTarget } from './structured-chat-naming-agent-launch'
+import { resolveChatNamingParams } from './structured-chat-naming-params'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { chatNamingFailure } from '../../../../shared/text-generation/chat-naming-failure-copy'
@@ -31,7 +31,6 @@ import {
 import type { StructuredChatNamingDeps } from '../../../native-chat/conversation-naming/structured-chat-naming-types'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
 import type { resolveCommitMessageSettings as resolveTextGenerationParams } from '../../../text-generation/commit-message-text-generation'
 import { resolveGenerationTarget } from '../../../agent-hooks/first-work/first-work-generation-target'
 
@@ -52,7 +51,7 @@ export function structuredChatNamingDeps(
     getSettings: () => Parameters<typeof resolveTextGenerationParams>[0] &
       AgentLaunchProfileSettings &
       ReturnType<StructuredChatNamingDeps['getSettings']> &
-      Pick<GlobalSettings, 'antigravityChatNaming'>
+      Pick<GlobalSettings, 'antigravityChatNaming' | 'nativeChatNameUsesChatModel'>
   },
   runtime: StructuredChatNamingRuntime,
   logger: StructuredAgentSessionLogger
@@ -162,26 +161,13 @@ export function structuredChatNamingDeps(
         generateConversationNameFromContext,
         resolveCommitMessageSettings: resolveTextGenerationParams
       } = await import('../../../text-generation/commit-message-text-generation')
-      const settings = resolveTextGenerationParams(
-        useChatAgent
-          ? {
-              ...current,
-              sourceControlAi: {
-                ...source,
-                actions: {
-                  ...source.actions,
-                  conversationName: normalizeSourceControlActionRecipe({
-                    ...recipe,
-                    agentId: record.provider
-                  })
-                }
-              }
-            }
-          : current,
-        LOCAL_COMMIT_MESSAGE_HOST_KEY,
-        'conversationName',
-        null
-      )
+      const settings = resolveChatNamingParams({
+        settings: current,
+        source,
+        recipe,
+        record,
+        resolve: resolveTextGenerationParams
+      })
       if (!settings.ok) {
         logger.warn(settings.error, log)
         return { error: settings.error }

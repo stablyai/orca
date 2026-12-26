@@ -32,6 +32,10 @@ export const HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY =
 export const HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY =
   'settings.antigravity-chat-naming.v1' as const
 
+// settings.update accepts nativeChatNameUsesChatModel, so a WSL host's chat naming follows the desktop switch.
+export const HOST_CHAT_NAME_USES_CHAT_MODEL_SETTING_RUNTIME_CAPABILITY =
+  'settings.native-chat-name-uses-chat-model.v1' as const
+
 // settings.update accepts chatNaming (conversationName recipe/model/custom command), so remote & WSL hosts configure chat naming (#72122).
 export const HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY = 'settings.chat-naming.v1' as const
 
@@ -75,6 +79,7 @@ export const ORCAD_RUNTIME_CAPABILITIES = [
   HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY,
   HOST_CHAT_AUTO_NAME_SETTING_RUNTIME_CAPABILITY,
   HOST_ANTIGRAVITY_CHAT_NAMING_SETTING_RUNTIME_CAPABILITY,
+  HOST_CHAT_NAME_USES_CHAT_MODEL_SETTING_RUNTIME_CAPABILITY,
   HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY,
   ORCAD_PEER_DESKTOPS_RUNTIME_CAPABILITY,
   ORCAD_IDLE_PASSIVE_CLIENTS_RUNTIME_CAPABILITY,
