@@ -1,7 +1,7 @@
 // What a Share dialog lists of a bot: every part it could share, ticked or not, and which source
 // automation each shared one came from.
 import { readFile } from 'node:fs/promises'
-import { parseDocument } from 'yaml'
+import { parse } from 'yaml'
 import { textLineCount } from '../../../shared/bots/sharing/bot-text-scan'
 import type {
   BotShareAvailable,
@@ -61,32 +61,7 @@ export async function availableParts(
 
 /** The description of a shared SKILL.md, as the value rebuilt it. */
 function sharedDescription(text: string | undefined): string | undefined {
-  if (!text) {
-    return undefined
-  }
-  const lines = text.split('\n')
-  const end =
-    lines[0]?.trimEnd() === '---'
-      ? lines.findIndex((line, index) => index > 0 && line.trimEnd() === '---')
-      : -1
-  if (end === -1) {
-    return undefined
-  }
-  try {
-    const document = parseDocument(lines.slice(1, end).join('\n'), {
-      uniqueKeys: true,
-      merge: false,
-      customTags: []
-    })
-    const value: unknown = document.errors.length === 0 ? document.toJS({ maxAliasCount: 0 }) : null
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-      return undefined
-    }
-    const description = (value as Record<string, unknown>).description
-    return typeof description === 'string' ? description : undefined
-  } catch {
-    return undefined
-  }
+  return text ? parse(text.split('\n---\n')[0] ?? '')?.description : undefined
 }
 
 /** The automation each shared schedule and event suggestion came from, by its index in bot.json: names
