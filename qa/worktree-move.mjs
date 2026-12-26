@@ -3,6 +3,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import * as q from './lib.mjs'
+import { asPrerelease } from './released.mjs'
 import { app } from './repoint.mjs'
 import { drafts, noParent, toSecondWindow, watchRestart } from './restart-watch.mjs'
 import { savedTexts } from './saved-paths.mjs'
@@ -297,7 +298,8 @@ export async function runWindow() {
   const press = async (text, ms = 6000) => { const c = await button(text); log(`press ${text}: ${c}`); if (/NOT FOUND/.test(c)) { await see('no button ' + text); setup('no button ' + text) } await sleep(ms) }
   try {
     await prepare(); const before = { [name]: await look(name), 'm-ctl': await look('m-ctl') }; await saved(); await kill()
-    OFF = { ...OFF, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }; await start('start with WSL folders offline')
+    asPrerelease(); OFF = { ...OFF, ORCA_QA_WSL_BRIDGE_OFFLINE: 'on' }; await start('start with WSL folders offline')
+    if (!(await js('return g().wslBridgeOffline===true'))) setup('the app does not report WSL folders as offline')
     await open(oldFolder(name, 'a')); await sleep(4000); await q.shot('offline-workspace'); log('offline workspace says ' + J(await js(`return document.body.innerText.replace(/\\n+/g,' | ').slice(0,3500)`), 3500))
     log('stop ' + await q.stopDistro('qarun')); if (q.running().split(',').includes('qarun')) setup('the distro does not stay stopped')
     await settings(); await press('Use Git for Windows', 20000); const stopped = await see('check with a stopped distro'), woke = q.running().split(',').includes('qarun')
