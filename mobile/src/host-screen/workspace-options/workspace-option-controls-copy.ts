@@ -56,8 +56,8 @@ export const projectOrderChoices = (t: Translate) =>
     },
     {
       manual: t(
-        'hostScreen.workspaceOptionControls.manualProjectOrderDescription',
-        'Drag projects to arrange them'
+        'hostScreen.workspaceOptionControls.manualProjectOrderHint',
+        'Use the arrows to move projects on each computer'
       ),
       recent: t(
         'hostScreen.workspaceOptionControls.recentProjectOrderDescription',

@@ -1,3 +1,4 @@
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useMemo } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -55,6 +56,12 @@ export type WorkspaceOptionsModel = {
     onSelect: (id: string) => void
   }
   hostFilter: WorkspaceOptionHostFilter
+  orderHosts: readonly {
+    hostId: string
+    label: string
+    client: RpcClient
+    executionHosts?: readonly WorkspaceOptionHost[]
+  }[]
   uniqueRepos: readonly WorkspaceSectionRepo[]
   projectOrderBy: ProjectOrderBy
   activeFilterCount: number
@@ -154,6 +161,17 @@ export function useHostWorkspaceOptionsModel(
       toggleAll: () => write(hostVisibility.toggleAllVisibleHosts(executionHosts, visible))?.(),
       hasRemote: executionHosts.some((host) => parseExecutionHostId(host.id)?.kind !== 'local')
     },
+    orderHosts:
+      controller.hostId && controller.client && !controller.isReadOnly
+        ? [
+            {
+              hostId: controller.hostId,
+              client: controller.client,
+              label: state.hostName ?? '',
+              executionHosts: hosts.filter((host) => !visible || checkedIds.has(host.id))
+            }
+          ]
+        : [],
     uniqueRepos: controller.sectionsResult.uniqueRepos,
     projectOrderBy: controller.projectOrderBy,
     activeFilterCount: controller.activeFilterCount,

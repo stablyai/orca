@@ -255,6 +255,7 @@ export function useHomeWorkspaceSections(args: {
     [view.filters, uniqueRepos, hiddenProjects]
   )
   return {
+    targets,
     loadingRepos: Object.values(catalogs).some((data) => data.pending),
     visibleComputerIds,
     sections,

@@ -1,3 +1,6 @@
+import { MobileProjectMove } from '#shared/rpc-contract/projects/repo-params'
+import { applyMobileProjectMove } from './mobile-project-move'
+import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { defineMethod } from '../../core'
 import { MOBILE_PROJECT_SECTIONS_METHOD } from '../../../../../shared/sidebar-list/catalog/mobile-project-sections-contract'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -59,5 +62,14 @@ export const MOBILE_PROJECT_SECTIONS_METHODS = [
         catalog: readCachedSidebarProjectCatalog(store, servers)
       }
     }
+  }),
+  defineMethod({
+    name: 'mobileRelay.reorderProject',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: MobileProjectMove,
+    handler: (params, context) => ({
+      applied: isHostOwnPhone(context) && applyMobileProjectMove(context.runtime, params)
+    })
   })
-]
+] as const

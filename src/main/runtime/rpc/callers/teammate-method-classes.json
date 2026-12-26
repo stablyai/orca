@@ -1128,6 +1128,7 @@
     "mobileRelay.hosts.unwatchRows",
     "mobileRelay.hosts.worktrees",
     "mobileRelay.projectSections",
+    "mobileRelay.reorderProject",
     "mobileWeb.bundle.brotliRange",
     "mobileWeb.bundle.chunk",
     "mobileWeb.bundle.localeCatalog",

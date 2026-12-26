@@ -124,6 +124,14 @@ export const RepoSearchRefs = lazyZodSchema(() =>
   })
 )
 
+export const MobileProjectMove = lazyZodSchema(() =>
+  z.strictObject({
+    id: z.string().min(1),
+    delta: z.union([z.literal(-1), z.literal(1)]),
+    expected: z.string().min(1)
+  })
+)
+
 export const RepoReorder = lazyZodSchema(() =>
   z.object({
     orderedIds: z.array(z.string())

@@ -1,3 +1,4 @@
+import { ProjectOrderEditor } from './ProjectOrderEditor'
 import { useState, type ComponentType } from 'react'
 import { View } from 'react-native'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
@@ -302,11 +303,25 @@ export const WORKSPACE_OPTION_CONTROLS: Record<WorkspaceViewOptionKey, Workspace
     (model) => model.view.sortBy,
     (model) => model.settings.handleSortChange
   ),
-  projectOrderBy: choicePage(
-    projectOrderChoices,
-    (model) => model.projectOrderBy,
-    (model) => model.settings.setProjectOrderBy
-  ),
+  projectOrderBy: {
+    kind: 'page',
+    value: ({ model }, t) => choiceLabel(projectOrderChoices(t), model.projectOrderBy),
+    Page: function ProjectOrderPage({ model }) {
+      const t = useMobileTranslation()
+      return (
+        <>
+          <ChoiceRows
+            choices={projectOrderChoices(t)}
+            selected={model.projectOrderBy}
+            onSelect={model.settings.setProjectOrderBy}
+          />
+          {model.projectOrderBy === 'manual' &&
+            model.groupBy.selected === 'repo' &&
+            model.orderHosts.map((host) => <ProjectOrderEditor key={host.hostId} host={host} />)}
+        </>
+      )
+    }
+  },
   cardLayout: choicePage(
     cardLayoutChoices,
     (model) => (model.view.compactWorktreeCards ? 'compact' : 'detailed'),
