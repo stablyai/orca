@@ -25,6 +25,20 @@ const COMMAND_GROUP_FLAG_HELP: readonly { group: string; flags: Record<string, s
     }
   },
   {
+    group: 'slack',
+    flags: {
+      ref: '--ref <ref>            Slack place or message; also accepted positionally'
+    }
+  },
+  {
+    group: 'mcp',
+    flags: {
+      agent: '--agent <agent>        Agent the MCP server runs for',
+      workspace:
+        "--workspace <id>       Orca workspace id (default: the caller's current workspace)"
+    }
+  },
+  {
     group: 'account',
     flags: {
       agent:
