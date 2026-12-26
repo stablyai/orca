@@ -117,15 +117,26 @@ function createOrchestrator(
     isHostReady: isWslMoveHostReady,
     // Phones first: their wait is counted even while the user is at the computer.
     presence: () => phoneHold() ?? wslMoveUserPresence(),
-    preview: (distro, userAsked, initiator) =>
-      runTrackedWslMovePreview(distro, initiator, async () =>
-        previewWslMove(
-          // The user's click connects the host as Move in the dialog does; the start finds it connected.
-          driverDepsFor(userAsked ? 'user' : 'automatic'),
-          { distro, sleptPanes: await requestSleptPanes() },
+    preview: (distro, userAsked, initiator, stillWanted) =>
+      runTrackedWslMovePreview(distro, initiator, async () => {
+        const sleptPanes = await requestSleptPanes()
+        // The user's click connects the host as Move in the dialog does; the start finds it connected.
+        const deps = driverDepsFor(userAsked ? 'user' : 'automatic')
+        return previewWslMove(
+          {
+            ...deps,
+            connectHost: async (target) => {
+              // Not now since that click: connecting would still start the distro.
+              if (!stillWanted()) {
+                throw new Error('wsl_move_cancelled')
+              }
+              return await deps.connectHost(target)
+            }
+          },
+          { distro, sleptPanes },
           { settleInterrupted: userAsked ? 'finish-now' : 'finish-at-restart' }
         )
-      ),
+      }),
     start: async (distro, stillWanted, fromPreview, initiator, prepare) => {
       const sleptPanes = await requestSleptPanes()
       // The user may have released or snoozed the distro while the window answered.

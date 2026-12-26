@@ -25677,6 +25677,9 @@
           "discarded_one": "Les modifications non enregistrées de {{count}} fichier seront ignorées :",
           "discarded_other": "Les modifications non enregistrées de {{count}} fichiers seront ignorées :",
           "discarded_many": "Les modifications non enregistrées de {{count}} fichiers seront ignorées :",
+          "discardedWithServer_one": "Les modifications non enregistrées de {{count}} fichier sur cet hôte seront ignorées.",
+          "discardedWithServer_other": "Les modifications non enregistrées de {{count}} fichiers sur cet hôte seront ignorées.",
+          "discardedWithServer_many": "Les modifications non enregistrées de {{count}} fichiers sur cet hôte seront ignorées.",
           "moreFiles": "et {{value}} de plus",
           "blocked_one": "Enregistrez ou fermez d'abord {{count}} fichier non enregistré dans {{name}}",
           "blocked_other": "Enregistrez ou fermez d'abord {{count}} fichiers non enregistrés dans {{name}}",
@@ -37199,5 +37202,9 @@
       "destinationNotEmptyAtPath": "La destination existe déjà et n’est pas vide : {{path}}. Clonez sous un autre nom de dossier, supprimez le dossier existant ou ajoutez plutôt le dépôt existant.",
       "httpsSignIn": "Ce clonage ne peut pas vous demander de vous connecter. Git a donc besoin d’identifiants de connexion enregistrés pour cet hôte sur la machine qui effectue le clonage (pour GitHub, connectez-vous avec gh auth login, puis exécutez gh auth setup-git). Si plusieurs comptes sont enregistrés, indiquez celui à utiliser dans l’URL : https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "{{setting}} : valeur par défaut rétablie",
+    "undo": "Annuler"
   }
 }
