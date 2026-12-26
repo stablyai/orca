@@ -127,7 +127,8 @@ export function useEditorPanelFileLoadRetry({
   const connectedHostEpoch = wslHost ? wslHost.connectedEpoch : hostConnection.connectedEpoch
   const serverConnected = useRuntimeHostConfirmedConnected(runtimeEnvironmentId)
   const seenHostRef = useRef({ targetId: hostTargetId, connectedEpoch: connectedHostEpoch })
-  // The failed file whose host returned while the editor was hidden; showing the editor reads it once.
+  const hostKey = hostTargetId ?? runtimeEnvironmentId
+  // The host that returned while the editor was hidden, whichever file is active by the time it is shown.
   const returnedWhileHiddenRef = useRef<string | null>(null)
 
   const reload = useCallback(
@@ -170,22 +171,21 @@ export function useEditorPanelFileLoadRetry({
     if (
       waitsForWslHost ||
       !runtimeEnvironmentId ||
-      !activeFileLoadRetryId ||
-      !activeFileLoadError ||
-      !recoversOnConnect
+      (isVisible && (!activeFileLoadRetryId || !activeFileLoadError || !recoversOnConnect))
     ) {
       return
     }
     return subscribeRuntimeHostContactRegained(runtimeEnvironmentId, () => {
-      if (isVisible) {
+      if (!isVisible) {
+        returnedWhileHiddenRef.current = hostKey
+      } else if (activeFileLoadRetryId && activeFileLoadError) {
         reload(activeFileLoadRetryId, activeFileLoadError, 0)
-      } else {
-        returnedWhileHiddenRef.current = activeFileLoadRetryId
       }
     })
   }, [
     activeFileLoadError,
     activeFileLoadRetryId,
+    hostKey,
     isVisible,
     recoversOnConnect,
     reload,
@@ -200,14 +200,14 @@ export function useEditorPanelFileLoadRetry({
       seenHostRef.current.targetId === hostTargetId &&
       seenHostRef.current.connectedEpoch !== connectedHostEpoch
     seenHostRef.current = { targetId: hostTargetId, connectedEpoch: connectedHostEpoch }
-    if (!activeFileLoadRetryId || !activeFileLoadError) {
-      returnedWhileHiddenRef.current = null
+    if (!isVisible) {
+      if (hostJustConnected) {
+        returnedWhileHiddenRef.current = hostKey
+      }
       return
     }
-    if (!isVisible) {
-      if (hostJustConnected && recoversOnConnect) {
-        returnedWhileHiddenRef.current = activeFileLoadRetryId
-      }
+    if (!activeFileLoadRetryId || !activeFileLoadError) {
+      returnedWhileHiddenRef.current = null
       return
     }
     // Why: the connected transition below re-arms the read, so waiting spends no budget.
@@ -215,7 +215,8 @@ export function useEditorPanelFileLoadRetry({
       return
     }
     const returnedWhileHidden =
-      returnedWhileHiddenRef.current === activeFileLoadRetryId &&
+      hostKey !== null &&
+      returnedWhileHiddenRef.current === hostKey &&
       (connectedHostEpoch !== null || (hostTargetId === null && serverConnected))
     if ((hostJustConnected || returnedWhileHidden) && recoversOnConnect) {
       returnedWhileHiddenRef.current = null
@@ -270,6 +271,7 @@ export function useEditorPanelFileLoadRetry({
     activeFileLoadErrorCode,
     connectedHostEpoch,
     hostConnecting,
+    hostKey,
     hostTargetId,
     fileLoadRetryAttemptsRef,
     isVisible,
