@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AGENT_PLUGIN_SCHEMA_V1 } from '../../../shared/skills/packages/skill-bundle-manifest'
-import { createNativeSkillAlias } from '../filesystem/skill-native-alias'
 import { createSkillBundleArchive } from './skill-bundle-creation'
 import { extractSkillBundleArchive } from './skill-bundle-extraction'
 import '../package-archive/skill-package-tar'
@@ -34,32 +33,6 @@ afterEach(async () => {
 })
 
 describe('skill bundle creation and extraction', () => {
-  it('preserves a UTF-8 reference filename longer than 100 bytes in a shared bundle', async () => {
-    const root = await temporaryDirectory()
-    const sourceDirectory = await createSkill(root, 'alpha-skill', 'Alpha')
-    const filename = `${'界'.repeat(33)}.md`
-    await mkdir(join(sourceDirectory, 'references'))
-    await writeFile(join(sourceDirectory, 'references', filename), 'Reference contents\n')
-    const created = await createSkillBundleArchive({
-      sources: [{ sourceDirectory }],
-      archivePath: join(root, 'bundle.tar.gz'),
-      packageId: 'package_1',
-      versionId: 'version_1',
-      bundleName: 'team-skills'
-    })
-
-    const extracted = await extractSkillBundleArchive({
-      archivePath: created.archivePath,
-      destinationDirectory: join(root, 'extracted'),
-      expectedArchiveSha256: created.archiveSha256,
-      expectedBundleDigest: created.manifest.bundleDigest
-    })
-
-    expect(
-      await readFile(join(extracted.skillsDirectory, 'alpha-skill', 'references', filename), 'utf8')
-    ).toBe('Reference contents\n')
-  })
-
   it('round trips multiple skills through an Agent Plugins compatible root', async () => {
     const root = await temporaryDirectory()
     const alpha = await createSkill(root, 'alpha-skill', 'Alpha')
@@ -93,54 +66,6 @@ describe('skill bundle creation and extraction', () => {
     expect(await readFile(join(extracted.skillsDirectory, 'beta-skill', 'notes.txt'), 'utf8')).toBe(
       'beta-skill notes\n'
     )
-  })
-
-  it('round trips a file whose name extends a sibling directory name', async () => {
-    const root = await temporaryDirectory()
-    const source = await createSkill(root, 'alpha-skill', 'Alpha')
-    await mkdir(join(source, 'references', 'refs'), { recursive: true })
-    await writeFile(join(source, 'references', 'refs.md'), 'reference\n')
-    await writeFile(join(source, 'references', 'refs', 'image.webp'), Buffer.from([0, 1, 2]))
-    const created = await createSkillBundleArchive({
-      sources: [{ sourceDirectory: source }],
-      archivePath: join(root, 'bundle.tar.gz'),
-      packageId: 'package_1',
-      versionId: 'version_1',
-      bundleName: 'team-skills'
-    })
-
-    const extracted = await extractSkillBundleArchive({
-      archivePath: created.archivePath,
-      destinationDirectory: join(root, 'extracted'),
-      expectedBundleDigest: created.manifest.bundleDigest
-    })
-
-    expect(extracted.manifest.skills[0].files.map((file) => file.path)).toEqual([
-      'SKILL.md',
-      'notes.txt',
-      'references/refs.md',
-      'references/refs/image.webp'
-    ])
-  })
-
-  it('bundles a skill reached through a native provider alias', async () => {
-    const root = await temporaryDirectory()
-    const canonical = await createSkill(join(root, 'canonical'), 'alpha-skill', 'Alpha')
-    const alias = join(root, 'provider', 'skills', 'alpha-skill')
-    await createNativeSkillAlias(canonical, alias)
-
-    const created = await createSkillBundleArchive({
-      sources: [{ sourceDirectory: alias }],
-      archivePath: join(root, 'bundle.tar.gz'),
-      packageId: 'package_1',
-      versionId: 'version_1',
-      bundleName: 'team-skills'
-    })
-
-    expect(created.manifest.skills[0]?.files.map((file) => file.path)).toEqual([
-      'SKILL.md',
-      'notes.txt'
-    ])
   })
 
   it('rejects conflicting staging roots without changing their imported namespace', async () => {

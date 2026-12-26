@@ -16,7 +16,11 @@ import { nonLocalHostSessionEntries, type HostSessionSlices } from './workspace-
 import type { SessionRelevantField } from './workspace-session'
 
 /** A write main accepted but could not fully apply (a fenced partition): resend these fields later. */
-export type SessionWriteOutcome = { pendingFields?: readonly SessionRelevantField[] }
+export type SessionWriteOutcome = {
+  pendingFields?: readonly SessionRelevantField[]
+  /** Main stored none of a partition's whole fields, which is how unsaved texts are sent. */
+  isSkipped?: boolean
+}
 
 export function planAcknowledgedHostPatch(
   api: SessionApi,
@@ -63,15 +67,20 @@ export type SnapshotSetApi = {
   ) => Promise<WorkspaceSessionSetResult | void>
 }
 
-/** Write full snapshots to each partition. */
-export function setSnapshots(
+/** Write full snapshots to each partition; false when main did not store this computer's. */
+export async function setSnapshots(
   api: SnapshotSetApi,
   snapshots: readonly {
     state: WorkspaceSessionState
     hostId?: ExecutionHostId
     view?: WorkspaceSessionSetOptions['view']
   }[]
-): Promise<SessionWriteOutcome | void> {
+): Promise<boolean> {
   const sets = snapshots.map((s) => api.set(s.state, s.hostId, s.view ? { view: s.view } : {}))
-  return settleSessionWrites(sets)
+  await settleSessionWrites(sets)
+  const results = await Promise.all(sets)
+  return !snapshots.some(
+    ({ hostId = LOCAL_EXECUTION_HOST_ID }, index) =>
+      hostId === LOCAL_EXECUTION_HOST_ID && results[index]?.status === 'skipped'
+  )
 }

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Users } from 'lucide-react'
-import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
+import { BotMentionHostText } from '@/components/bots/hosts/BotMentionHostBadge'
 import type { NativeChatRoomMention } from '../native-chat-composer-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { BotAvatarTile } from '../../../bots/avatars/BotAvatar'

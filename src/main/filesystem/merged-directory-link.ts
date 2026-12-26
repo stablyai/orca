@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   link,
   lstat,
@@ -289,5 +290,23 @@ export async function removeDirectoryLink(path: string): Promise<void> {
     await unlink(path)
   } catch {
     await rmdir(path)
+  }
+}
+
+/**
+ * Why this process can't make a junction and go through it, or null when it can: Windows refuses
+ * untrusted mount points (error 448) to some sessions, such as one started over SSH.
+ */
+export async function junctionRefusal(directory: string, target: string): Promise<unknown> {
+  const probe = join(directory, `.orca-junction-probe-${randomUUID()}`)
+  try {
+    await symlink(target, probe, 'junction')
+    await stat(probe)
+    return null
+  } catch (error) {
+    return error
+  } finally {
+    // One left behind is harmless: sharing skips `.orca` names and removals never follow links.
+    await removeDirectoryLink(probe).catch(() => {})
   }
 }

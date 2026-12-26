@@ -14,6 +14,7 @@ import {
 import { readCaptureViewport, type CaptureViewport, type WindowDipSize } from './cdp-capture-scale'
 import { runSerializedClippedCapture } from './cdp-clipped-capture-queue'
 import { withTimeout } from './cdp-command-timeout'
+import { isRecord } from '#shared/validation/record'
 
 export { withTimeout }
 
@@ -95,10 +96,6 @@ function encodeNativeImageScreenshot(
   return { data: buffer.toString('base64') }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 function normalizeQuality(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(0, Math.min(100, Math.round(value)))
@@ -168,8 +165,8 @@ export function captureUntilDrawn(
       finish(() => resolve(result?.data ? { data: result.data } : null))
     const onCaptureError = (error: unknown): void =>
       finish(() => reject(error instanceof Error ? error : new Error(String(error))))
+    const webview = !webContents.isDestroyed() && webContents.getType() === 'webview'
     if (params.clip || params.captureBeyondViewport) {
-      const webview = !webContents.isDestroyed() && webContents.getType() === 'webview'
       const repaint = (): void => {
         clearProbes()
         probes = FRAME_PROBE_OFFSETS_MS.map((ms) =>
@@ -193,7 +190,11 @@ export function captureUntilDrawn(
       })
     } else {
       probes = FRAME_PROBE_OFFSETS_MS.map((offsetMs) =>
-        setTimeout(() => send(FRAME_PROBE_PARAMS)?.catch(() => {}), offsetMs)
+        setTimeout(() => {
+          send(FRAME_PROBE_PARAMS)?.catch(() => {})
+          // The plain invalidate() in send() doesn't make a webview draw.
+          tryInvalidateGuest(webContents, webview)
+        }, offsetMs)
       )
       send(params)?.then(onCaptureResult, onCaptureError)
     }

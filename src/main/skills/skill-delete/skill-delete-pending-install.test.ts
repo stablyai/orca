@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -126,5 +126,41 @@ it('does not bring a deleted skill back from an unfinished update', async () => 
 
   expect(await readdir(at.skillsRoot)).toEqual([])
   expect(await readSkillInstallReceipt(at.stateDirectory, at.skill)).toBeNull()
+  expect((await install(at, 'v3')).status).toBe('installed')
+})
+
+it.each([
+  { staging: 'edited', edit: true },
+  { staging: 'unedited', edit: false }
+])('keeps only user files in $staging leftover staging when deleting', async ({ edit }) => {
+  const at = await fixture()
+  await install(at, 'v1')
+  await expect(
+    install(at, 'v2', {
+      ...nativeSkillInstallFilesystem,
+      rename: async (from, to) => {
+        if (/\.orca-(staging|backup)-/.test(from)) {
+          throw new Error('EBUSY')
+        }
+        await nativeSkillInstallFilesystem.rename(from, to)
+      }
+    })
+  ).rejects.toThrow('EBUSY')
+  const leftovers = await readdir(at.skillsRoot)
+  const staging = leftovers.find((name) => name.startsWith('.demo.orca-staging-'))!
+  const backup = leftovers.find((name) => name.startsWith('.demo.orca-backup-'))!
+  await cp(join(at.skillsRoot, backup), at.skill, { recursive: true })
+  const notes = join(at.skillsRoot, staging, 'my-notes.md')
+  if (edit) {
+    await writeFile(notes, 'mine')
+  }
+
+  expect(await deleteDemo(at)).toBe('deleted')
+  await recoverPendingSkillTransactions(at.stateDirectory)
+
+  expect(await readdir(at.skillsRoot)).toEqual(edit ? [staging] : [])
+  if (edit) {
+    expect(await readFile(notes, 'utf8')).toBe('mine')
+  }
   expect((await install(at, 'v3')).status).toBe('installed')
 })

@@ -9,7 +9,8 @@ import {
 } from '../../shared/agent-status/title/synthetic-agent-title'
 import {
   configureAiVaultSessionSources,
-  folderWorkspacePathsFromList
+  folderWorkspacePathsFromList,
+  taskFolderRootsFromStore
 } from '../ai-vault/discovery/ai-vault-session-sources-registry'
 import { configureRemoteAiVaultSessionDelete } from '../ai-vault/deletion/ai-vault-remote-delete-registry'
 import { setMigrationUnsupportedPtyListener } from '../agent-hooks/observations/migration-unsupported-pty-state'
@@ -169,12 +170,12 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   registrar.removeAllListeners?.('agentStatus:listVerdicts')
   registrar.on('agentStatus:listVerdicts', (event, update: AgentListVerdictUpdate | null) => {
     listVerdictsSenderId = update === null ? null : (event?.sender?.id ?? listVerdictsSenderId)
-    runtime.applyAgentListUpdate(update)
+    runtime.agentList.apply(update)
   })
   onSenderCleanupRegistered?.((senderId) => {
     if (listVerdictsSenderId === senderId) {
       listVerdictsSenderId = null
-      runtime.setAgentListPublication(null)
+      runtime.agentList.set(null)
     }
   })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('automations:'), async (ipc) => {
@@ -198,6 +199,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   })
   const getFolderWorkspacePathsById = () =>
     folderWorkspacePathsFromList(store.getFolderWorkspaces())
+  const getTaskFolderRootsByWorkspaceId = () => taskFolderRootsFromStore(store)
   const removePath = (removal: { path: string }): Promise<void> => hostTrash(removal.path)
   const ensureStructuredSessionOwnership = async (): Promise<void> => {
     const mod =
@@ -208,7 +210,8 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   }
   configureAiVaultSessionSources({
     getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
-    getFolderWorkspacePathsById
+    getFolderWorkspacePathsById,
+    getTaskFolderRootsByWorkspaceId
   })
   configureRemoteAiVaultSessionDelete({ removePath })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('aiVault:'), async (ipc) => {
@@ -244,6 +247,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
         ensureStructuredSessionOwnership,
         getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
         getFolderWorkspacePathsById,
+        getTaskFolderRootsByWorkspaceId,
         prepareSessionResume: (args) => runtime.prepareAiVaultSessionResume(args),
         getActiveRuntimeAiVaultHostInfos: () =>
           scanner.getSavedRuntimeAiVaultHostInfos(userDataPath),
