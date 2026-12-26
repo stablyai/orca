@@ -38,7 +38,7 @@ export class EndedAgentReconciliation {
       endings: Pick<AgentEndings, 'recordExit'>
       teardown: Pick<PaneStatusTeardown, 'clear'>
       tmuxStatus: Pick<TmuxPaneStatus, 'selectedStatus'>
-      terminals: Pick<TerminalPaneHost, 'lifecycle'>
+      terminals: Pick<TerminalPaneHost, 'lifecycle' | 'keepsRow'>
       commits: Pick<StatusRowCommits, 'commit'>
       persistence: Pick<StatusPersistence, 'schedule'>
     }
@@ -96,11 +96,14 @@ export class EndedAgentReconciliation {
     let cleared = 0
     for (const paneKey of paneKeys) {
       const resolvedPaneKey = this.parts.aliases.resolve(paneKey)
-      if (this.parts.agents.preservesStoppingAgent(resolvedPaneKey)) {
+      const previous = this.parts.rows.get(resolvedPaneKey)
+      if (
+        this.parts.agents.preservesStoppingAgent(resolvedPaneKey) &&
+        (!previous?.paneSleep || this.parts.terminals.keepsRow(previous))
+      ) {
         untouched.push(resolvedPaneKey)
         continue
       }
-      const previous = this.parts.rows.get(resolvedPaneKey)
       let identity =
         options?.known?.paneKey === resolvedPaneKey ? options.known.identity : undefined
       const identityOf = () =>

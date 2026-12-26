@@ -42,6 +42,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   ownerStatusTargets: 'none',
   viewRows: 'none',
   showRows: 'none',
+  ownerShowRows: 'none',
   closes: 'none',
   nextWaitingCheckBackAt: 'none',
   usageLimitWaitUids: 'none',
@@ -49,6 +50,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   latestEventId: 'none',
   owedMail: 'none',
   owedCommentAttachmentUploads: 'none',
+  commentAttachmentUploads: 'none',
   prWatchByPr: 'none',
   // Writes outside the items table: PR watches, and the mail flag on events.
   prWatchArm: 'none',

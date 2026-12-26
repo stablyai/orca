@@ -50,6 +50,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getWorktreeMirrorDistro } from '../../workspaces/execution-host/project-runtime-git-options'
 import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
+import { holdForTerminalStarts } from './wsl-move-terminal-starts-hold'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { readWslMoveDispatchRows } from './wsl-move-dispatch-rows'
 import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
@@ -212,6 +213,8 @@ export function createWslMoveDriverDeps(
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => runtime.wslMoveTerminals.refresh(),
     listPanes: (scope) => listWslMovePanes(facts, scope),
+    settleTerminalStarts: (workspaceIds, distro) =>
+      holdForTerminalStarts(workspaceIds, distro, hostConnect === 'automatic'),
     ...(process.platform === 'win32' ? { shellCwds: readWslMovePaneShellCwds } : {}),
     sessionFocus: () => wslMoveSessionFocus(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)),
     sleptSessionPanes: (workspaceIds, reported) =>
