@@ -4,7 +4,10 @@ import { isIncompleteChildOutput } from '../../../../shared/process-streams/boun
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
-import { DEFAULT_GIT_MAX_BUFFER } from '../../command-runner/git-exec-options'
+import {
+  DEFAULT_GIT_MAX_BUFFER,
+  type GitStreamOptions
+} from '../../command-runner/git-exec-options'
 import type { GetStatusOptions } from './get-status-options'
 import type { StampedGitConfig } from '../input-stamps/stamped-git-config'
 import {
@@ -22,6 +25,8 @@ export type StatusPorcelainRead = {
   /** Stamped config already read for untracked expansion; undefined when this path did not read it. */
   stampedConfig?: StampedGitConfig | null
 }
+
+type PorcelainScanOptions = GetStatusOptions & Pick<GitStreamOptions, 'useConfiguredFsmonitor'>
 
 // Keep non-ASCII paths readable instead of Git's octal escapes.
 const STATUS_ARGS = ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch']
@@ -79,12 +84,16 @@ export async function readStatusPorcelain(
   const reuseFsmonitor =
     periodicRefresh &&
     isGitConfigTrue(stampedConfig?.values.get('core.fsmonitor')) &&
+    // Status also runs inside each submodule, where it could start another daemon.
+    !stampedConfig?.hasSubmodules &&
     (await hasRunningFsmonitor(worktreePath, options))
-  const statusArgs = reuseFsmonitor ? ['-c', 'core.fsmonitor=true', ...STATUS_ARGS] : STATUS_ARGS
+  const scanOptions: PorcelainScanOptions = reuseFsmonitor
+    ? { ...options, useConfiguredFsmonitor: true }
+    : options
   const streamAllUntracked = async (): Promise<StatusPorcelainRead> => {
     const ignoredArgs = options.includeIgnored ? ['--ignored=matching'] : []
-    const args = [...statusArgs, ALL_UNTRACKED_FILES_ARG, ...ignoredArgs]
-    const read = await streamStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
+    const args = [...STATUS_ARGS, ALL_UNTRACKED_FILES_ARG, ...ignoredArgs]
+    const read = await streamStatusPorcelain(args, worktreePath, scanOptions, limit, sharedLinks)
     return { ...read, stampedConfig }
   }
   // -uall bypasses the untracked cache unless configured, so scan in the configured mode and list only collapsed rows.
@@ -92,7 +101,13 @@ export async function readStatusPorcelain(
   if (scan === 'uall') {
     return streamAllUntracked()
   }
-  const read = await streamStatusPorcelain(statusArgs, worktreePath, options, limit, sharedLinks)
+  const read = await streamStatusPorcelain(
+    STATUS_ARGS,
+    worktreePath,
+    scanOptions,
+    limit,
+    sharedLinks
+  )
   if (read.error !== undefined || scan === 'configured-all') {
     return { ...read, stampedConfig }
   }
@@ -145,7 +160,7 @@ async function expandUntrackedDirectories(
 async function streamStatusPorcelain(
   args: string[],
   worktreePath: string,
-  options: GetStatusOptions,
+  options: PorcelainScanOptions,
   limit: number,
   sharedLinks: readonly string[]
 ): Promise<StatusPorcelainRead> {
@@ -159,7 +174,7 @@ async function streamStatusPorcelain(
 async function collectStatusPorcelain(
   args: string[],
   worktreePath: string,
-  options: GetStatusOptions,
+  options: PorcelainScanOptions,
   limit: number,
   sharedLinks: readonly string[]
 ): Promise<StatusPorcelainRead> {
@@ -172,6 +187,7 @@ async function collectStatusPorcelain(
       cwd: worktreePath,
       wslDistro: options.wslDistro,
       admissionTier: options.admissionTier,
+      useConfiguredFsmonitor: options.useConfiguredFsmonitor,
       preferWslDirectGit: true,
       // Read-only polls must not compete with terminal Git for index.lock.
       optionalLocksDisabled: true,
