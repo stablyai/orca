@@ -23273,7 +23273,10 @@
         "continue": "続行",
         "failed": "このチャットを続行できませんでした。もう一度試すか、メッセージを送信してください。",
         "explanation": "続行すると、Agent はまず最後の手順が完了したかどうかを確認します。",
-        "usageLimitExplanation": "中断したところから続けるよう Agent に依頼します。上限がリセットされてから使ってください。"
+        "usageLimitExplanation": "中断したところから続けるよう Agent に依頼します。上限がリセットされてから使ってください。",
+        "networkExplanation": "中断したところから続けるよう Agent に依頼します。",
+        "networkAutoWaiting": "インターネットが復旧すると、このチャットは自動的に再開します。",
+        "networkAutoCancel": "続行しない"
       },
       "rewind": {
         "unsupported": "このチャットは以前のメッセージに戻れません。",

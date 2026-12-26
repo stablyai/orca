@@ -25622,7 +25622,10 @@
         "continue": "Continuar",
         "failed": "Não foi possível continuar este chat. Tente novamente ou envie uma mensagem.",
         "explanation": "Ao continuar, o agente verifica primeiro se a última etapa foi concluída.",
-        "usageLimitExplanation": "Pede ao agente para continuar de onde parou. Use-o quando o limite for redefinido."
+        "usageLimitExplanation": "Pede ao agente para continuar de onde parou. Use-o quando o limite for redefinido.",
+        "networkExplanation": "Pede ao agente para continuar de onde parou.",
+        "networkAutoWaiting": "Este chat continua sozinho quando a internet voltar.",
+        "networkAutoCancel": "Não continuar"
       },
       "signIn": {
         "title": "Entre no {{agent}} para começar a conversar"

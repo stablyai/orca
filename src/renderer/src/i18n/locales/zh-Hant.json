@@ -24520,7 +24520,10 @@
         "continue": "繼續",
         "failed": "無法繼續此聊天。請重試，或傳送一則訊息。",
         "explanation": "繼續後，代理程式會先檢查其上一步是否已完成。",
-        "usageLimitExplanation": "請代理程式從中斷處繼續。請在上限重設後使用。"
+        "usageLimitExplanation": "請代理程式從中斷處繼續。請在上限重設後使用。",
+        "networkExplanation": "請代理程式從中斷處繼續。",
+        "networkAutoWaiting": "網路恢復後，此對話會自動繼續。",
+        "networkAutoCancel": "不要繼續"
       },
       "signIn": {
         "title": "登入 {{agent}} 以開始聊天"

@@ -23265,7 +23265,10 @@
         "continue": "계속",
         "failed": "이 채팅을 계속할 수 없습니다. 다시 시도하거나 메시지를 보내세요.",
         "explanation": "계속하면 에이전트가 먼저 마지막 단계가 완료되었는지 확인합니다.",
-        "usageLimitExplanation": "중단한 곳부터 계속하도록 에이전트에 요청합니다. 한도가 초기화된 후 사용하세요."
+        "usageLimitExplanation": "중단한 곳부터 계속하도록 에이전트에 요청합니다. 한도가 초기화된 후 사용하세요.",
+        "networkExplanation": "중단한 곳부터 계속하도록 에이전트에 요청합니다.",
+        "networkAutoWaiting": "인터넷이 다시 연결되면 이 채팅이 자동으로 계속됩니다.",
+        "networkAutoCancel": "계속하지 않기"
       },
       "signIn": {
         "title": "채팅을 시작하려면 {{agent}}에 로그인하세요"

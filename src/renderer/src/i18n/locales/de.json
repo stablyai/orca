@@ -24476,7 +24476,10 @@
         "continue": "Fortfahren",
         "failed": "Dieser Chat konnte nicht fortgesetzt werden. Erneut versuchen oder eine Nachricht senden.",
         "explanation": "Beim Fortfahren prüft der Agent zuerst, ob sein letzter Schritt abgeschlossen wurde.",
-        "usageLimitExplanation": "Fordert den Agenten auf, dort weiterzumachen, wo er aufgehört hat. Nach dem Zurücksetzen des Limits verwenden."
+        "usageLimitExplanation": "Fordert den Agenten auf, dort weiterzumachen, wo er aufgehört hat. Nach dem Zurücksetzen des Limits verwenden.",
+        "networkExplanation": "Fordert den Agenten auf, dort weiterzumachen, wo er aufgehört hat.",
+        "networkAutoWaiting": "Dieser Chat geht von selbst weiter, sobald das Internet wieder da ist.",
+        "networkAutoCancel": "Nicht fortsetzen"
       },
       "signIn": {
         "title": "Bei {{agent}} anmelden, um zu chatten"

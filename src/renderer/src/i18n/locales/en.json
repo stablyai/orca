@@ -24534,7 +24534,10 @@
         "continue": "Continue",
         "failed": "Couldn't continue this chat. Try again, or send a message.",
         "explanation": "Continue, and the agent first checks whether its last step finished.",
-        "usageLimitExplanation": "Asks the agent to continue where it left off. Use it once the limit resets."
+        "usageLimitExplanation": "Asks the agent to continue where it left off. Use it once the limit resets.",
+        "networkExplanation": "Asks the agent to continue where it left off.",
+        "networkAutoWaiting": "This chat continues by itself when the internet is back.",
+        "networkAutoCancel": "Don't continue"
       },
       "signIn": {
         "title": "Sign in to {{agent}} to start chatting"
