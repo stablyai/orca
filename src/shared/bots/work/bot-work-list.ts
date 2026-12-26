@@ -62,15 +62,6 @@ function age(startedAt: number, now: number): string {
   return hours < 48 ? `${hours}h` : `${Math.round(hours / 24)}d`
 }
 
-export function botWorkerRestLabel(
-  worker: Pick<BotWorkerSummary, 'waitsOnBackground' | 'idle'>
-): string | null {
-  if (worker.waitsOnBackground) {
-    return 'waiting on background work'
-  }
-  return worker.idle ? 'idle' : null
-}
-
 export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): string {
   const who = `${item.title}${item.agent ? ` (${item.agent})` : ''}`
   const where = [item.workspace, item.server].filter(Boolean).join(' on ')
@@ -81,7 +72,7 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
       : `from ${CONNECTOR_SOURCE_NAMES[item.source.source]}${titled}`
   return [
     `${item.id} ${who}`,
-    botWorkerRestLabel(item) ?? (item.state ? STATE_WORDS[item.state] : 'state unknown'),
+    item.idle ? 'idle' : item.state ? STATE_WORDS[item.state] : 'state unknown',
     ...(item.state === 'working' && item.progressNote
       ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
       : []),

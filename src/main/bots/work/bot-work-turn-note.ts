@@ -1,5 +1,4 @@
 // The line a turn from a conversation with live work carries: which worker to send follow-ups to.
-import { botWorkerRestLabel } from '#shared/bots/work/bot-work-list'
 import {
   sessionWorkerIsRunning,
   type OrchestrationSessionWorkerState
@@ -36,7 +35,7 @@ export function botWorkTurnNote(
   }
   const where = workspace ? ` in ${cleanBotWorkText(workspace.name)}` : ''
   const on = worker.hostName ? ` on ${cleanBotWorkText(worker.hostName)}` : ''
-  const who = `worker "${cleanBotWorkText(worker.title)}"${worker.agent ? ` (${worker.agent})` : ''}${where}${on}, ${botWorkerRestLabel(worker) ?? STATE_WORDS[worker.state]}`
+  const who = `worker "${cleanBotWorkText(worker.title)}"${worker.agent ? ` (${worker.agent})` : ''}${where}${on}, ${worker.idle ? 'idle' : STATE_WORDS[worker.state]}`
   if (worker.host !== 'local' && !sessionWorkerIsRunning(worker)) {
     // A paired server refuses `send` to a finished worker.
     const worktree = worker.worktreeId
