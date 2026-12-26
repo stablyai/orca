@@ -4,17 +4,32 @@ import type {
   OpenCodeUsageSessionRow,
   OpenCodeUsageSummary
 } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
+import type { ResolvedOpenCodeUsageRow } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { CodexUsageDailyChart } from './CodexUsageDailyChart'
+import type { ModelPricingDraftRequest } from './ModelPricingDialog'
 import { UsageBreakdownSection } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
 import { useTranslate } from '@/i18n/use-translate'
 
 type OpenCodeUsageDetailsProps = {
   daily: OpenCodeUsageDailyPoint[]
-  modelBreakdown: OpenCodeUsageBreakdownRow[]
+  modelBreakdown: ResolvedOpenCodeUsageRow[]
   projectBreakdown: OpenCodeUsageBreakdownRow[]
   recentSessions: OpenCodeUsageSessionRow[]
   summary: OpenCodeUsageSummary | null | undefined
+  onConfigureModelPricing?: (draft: ModelPricingDraftRequest) => void
+}
+
+function openCodePricingDraft(modelKey: string): ModelPricingDraftRequest {
+  const slashIndex = modelKey.indexOf('/')
+  if (slashIndex > 0 && slashIndex < modelKey.length - 1) {
+    return {
+      provider: 'opencode',
+      endpoint: modelKey.slice(0, slashIndex),
+      modelId: modelKey.slice(slashIndex + 1)
+    }
+  }
+  return { provider: 'opencode', modelId: modelKey }
 }
 
 export function OpenCodeUsageDetails({
@@ -22,7 +37,8 @@ export function OpenCodeUsageDetails({
   modelBreakdown,
   projectBreakdown,
   recentSessions,
-  summary
+  summary,
+  onConfigureModelPricing
 }: OpenCodeUsageDetailsProps): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -40,9 +56,17 @@ export function OpenCodeUsageDetails({
             tokens: row.totalTokens,
             sessions: row.sessions,
             eventsOrTurns: row.events,
-            estimatedCostUsd: row.estimatedCostUsd
+            estimatedCostUsd: row.estimatedCostUsd,
+            pricingSource: row.pricingSource,
+            isExplicitZeroRate: row.isExplicitZeroRate,
+            canConfigurePricing: row.key !== 'unknown'
           }))}
           eventsOrTurns="events"
+          onConfigureModelPricing={
+            onConfigureModelPricing
+              ? (row) => onConfigureModelPricing(openCodePricingDraft(row.key))
+              : undefined
+          }
         />
         <UsageBreakdownSection
           title={t('auto.components.stats.OpenCodeUsagePane.0f0a1684bb', 'By project')}

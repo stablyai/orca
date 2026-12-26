@@ -1,19 +1,23 @@
 import type {
+  ClaudeUsageBreakdownRow,
   ClaudeUsageDailyPoint,
   ClaudeUsageScanState,
   ClaudeUsageSummary
 } from '../../../../shared/agent-usage/analytics/claude-usage-types'
 import type {
+  CodexUsageBreakdownRow,
   CodexUsageDailyPoint,
   CodexUsageScanState,
   CodexUsageSummary
 } from '../../../../shared/agent-usage/analytics/codex-usage-types'
 import type {
+  OpenCodeUsageBreakdownRow,
   OpenCodeUsageDailyPoint,
   OpenCodeUsageScanState,
   OpenCodeUsageSummary
 } from '../../../../shared/agent-usage/analytics/opencode-usage-types'
 import type {
+  MuseUsageBreakdownRow,
   MuseUsageDailyPoint,
   MuseUsageScanState,
   MuseUsageSummary
@@ -87,20 +91,24 @@ export type UsageOverviewInput = {
     scanState: ClaudeUsageScanState | null
     summary: ClaudeUsageSummary | null
     daily: ClaudeUsageDailyPoint[]
+    modelBreakdown?: ClaudeUsageBreakdownRow[]
   }
   codex: {
     scanState: CodexUsageScanState | null
     summary: CodexUsageSummary | null
     daily: CodexUsageDailyPoint[]
+    modelBreakdown?: CodexUsageBreakdownRow[]
   }
   opencode: {
     scanState: OpenCodeUsageScanState | null
     summary: OpenCodeUsageSummary | null
     daily: OpenCodeUsageDailyPoint[]
+    modelBreakdown?: OpenCodeUsageBreakdownRow[]
   }
   muse: {
     scanState: MuseUsageScanState | null
     summary: MuseUsageSummary | null
     daily: MuseUsageDailyPoint[]
+    modelBreakdown?: MuseUsageBreakdownRow[]
   }
 }

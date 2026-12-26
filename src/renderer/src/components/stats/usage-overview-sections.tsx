@@ -299,7 +299,17 @@ export function ProviderUsageRow({
           })}
         </span>
         <span>{providerSessionsSummary(provider, t, intlLocale)}</span>
-        <span>{formatUsageCost(provider.estimatedCostUsd)}</span>
+        <span>
+          {provider.estimatedCostUsd === null
+            ? formatUsageCost(null)
+            : provider.hasPartialCost
+              ? t('stats.overview.providerCostPartial', '{{cost}} est. (partial)', {
+                  cost: formatUsageCost(provider.estimatedCostUsd)
+                })
+              : t('stats.overview.providerCostEstimate', '{{cost}} est.', {
+                  cost: formatUsageCost(provider.estimatedCostUsd)
+                })}
+        </span>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
         <div

@@ -4,7 +4,9 @@ import type {
   ClaudeUsageSessionRow,
   ClaudeUsageSummary
 } from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import type { ResolvedClaudeUsageRow } from '#shared/agent-usage/pricing/custom-model-pricing'
 import { ClaudeUsageDailyChart } from './ClaudeUsageDailyChart'
+import type { ModelPricingDraftRequest } from './ModelPricingDialog'
 import { UsageBreakdownSection } from './UsageBreakdownSection'
 import { UsageRecentSessionsTable } from './UsageRecentSessionsTable'
 import { getTotalTokens } from './share-card-utils'
@@ -12,10 +14,11 @@ import { useTranslate } from '@/i18n/use-translate'
 
 type ClaudeUsageDetailsProps = {
   daily: ClaudeUsageDailyPoint[]
-  modelBreakdown: ClaudeUsageBreakdownRow[]
+  modelBreakdown: ResolvedClaudeUsageRow[]
   projectBreakdown: ClaudeUsageBreakdownRow[]
   recentSessions: ClaudeUsageSessionRow[]
   summary: ClaudeUsageSummary | null | undefined
+  onConfigureModelPricing?: (draft: ModelPricingDraftRequest) => void
 }
 
 export function ClaudeUsageDetails({
@@ -23,7 +26,8 @@ export function ClaudeUsageDetails({
   modelBreakdown,
   projectBreakdown,
   recentSessions,
-  summary
+  summary,
+  onConfigureModelPricing
 }: ClaudeUsageDetailsProps): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -40,9 +44,18 @@ export function ClaudeUsageDetails({
             label: row.label,
             tokens: getTotalTokens(row),
             sessions: row.sessions,
-            eventsOrTurns: row.turns
+            eventsOrTurns: row.turns,
+            estimatedCostUsd: row.estimatedCostUsd,
+            pricingSource: row.pricingSource,
+            isExplicitZeroRate: row.isExplicitZeroRate,
+            canConfigurePricing: row.key !== 'unknown'
           }))}
           eventsOrTurns="turns"
+          onConfigureModelPricing={
+            onConfigureModelPricing
+              ? (row) => onConfigureModelPricing({ modelId: row.key, provider: 'claude' })
+              : undefined
+          }
         />
         <UsageBreakdownSection
           title={t('auto.components.stats.ClaudeUsagePane.7dc9e5613b', 'By project')}

@@ -37,6 +37,7 @@ function addCost(left: number | null, right: number | null): number | null {
 type OpenCodeUsageMetric = {
   estimatedCostUsd: number | null
   cacheWriteInputTokens?: number
+  hasUnpricedEvents?: boolean
 }
 
 const openCodeUsageAggregation = createUsageEventAggregation<
@@ -44,15 +45,21 @@ const openCodeUsageAggregation = createUsageEventAggregation<
   OpenCodeUsageMetric
 >({
   metric: {
-    empty: () => ({ estimatedCostUsd: null, cacheWriteInputTokens: 0 }),
+    empty: () => ({
+      estimatedCostUsd: null,
+      cacheWriteInputTokens: 0,
+      hasUnpricedEvents: false
+    }),
     fromEvent: (event) => ({
       estimatedCostUsd: event.estimatedCostUsd,
-      cacheWriteInputTokens: event.cacheWriteInputTokens ?? 0
+      cacheWriteInputTokens: event.cacheWriteInputTokens ?? 0,
+      hasUnpricedEvents: event.estimatedCostUsd === null && event.totalTokens > 0
     }),
     fold: (target, source) => {
       target.estimatedCostUsd = addCost(target.estimatedCostUsd, source.estimatedCostUsd)
       target.cacheWriteInputTokens =
         (target.cacheWriteInputTokens ?? 0) + (source.cacheWriteInputTokens ?? 0)
+      target.hasUnpricedEvents = Boolean(target.hasUnpricedEvents || source.hasUnpricedEvents)
     }
   },
   cloneSessionForMerge: (session) => ({
