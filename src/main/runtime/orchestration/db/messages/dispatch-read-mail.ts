@@ -25,27 +25,44 @@ type CoordinatorMailSnapshot = {
   latestCoordinatorSequence?: number
 }
 
+export type HeldRunMail = { mailbox: string; taken: number }
+
 /** Only coordinator mail taken by this wake supersedes a pending finish. Unrelated Run mail
  *  leaves the worker's stop-time count in force. */
 export function coordinatorMailAtStop(
   db: OrchestrationDb,
   dispatchId: string,
-  stop: { reason: string; mailTaken?: number },
-  takenOnWake?: ReadonlySet<string>
-): number | 'woken' | undefined {
+  stop: { reason: string; mailTaken?: number; heldRunMail?: HeldRunMail },
+  takenOnWake?: ReadonlySet<string>,
+  waitingOn?: string
+): { count: number; heldRunMail?: HeldRunMail } | 'woken' | undefined {
   if (stop.reason !== 'finished') {
     return undefined
   }
-  if (stop.mailTaken !== undefined && !takenOnWake?.size) {
-    return stop.mailTaken
+  const held = stop.heldRunMail
+  if (!held && !waitingOn && stop.mailTaken !== undefined && !takenOnWake?.size) {
+    return { count: stop.mailTaken }
   }
   const mail = readCoordinatorMessages(db, dispatchId)
+  const taken = (mailbox: string) => mail.filter((message) => message.to === mailbox).length
+  // A take can commit before its in-memory wake reaches the reporter.
+  if (held && taken(held.mailbox) > held.taken) {
+    return 'woken'
+  }
   // A second finish while another filter is waiting may already include the earlier take.
-  return mail.length > (stop.mailTaken ?? 0) &&
+  if (
+    mail.length > (stop.mailTaken ?? 0) &&
     takenOnWake &&
     mail.some(({ id }) => takenOnWake.has(id))
-    ? 'woken'
-    : (stop.mailTaken ?? mail.length)
+  ) {
+    return 'woken'
+  }
+  const heldRunMail = waitingOn
+    ? held?.mailbox === waitingOn
+      ? held
+      : { mailbox: waitingOn, taken: taken(waitingOn) }
+    : undefined
+  return { count: stop.mailTaken ?? mail.length, heldRunMail }
 }
 
 /** Captures both the consumed count and highest consumed sequence at stop time. */
@@ -81,15 +98,15 @@ export function latestConsumedCoordinatorMessage(
 function readCoordinatorMessages(
   db: OrchestrationDb,
   dispatchId: string
-): ConsumedCoordinatorMessage[] {
+): (ConsumedCoordinatorMessage & { to: string | null })[] {
   // The Dispatch that started this one is its coordinator, so its worker's mail is from above.
   const workers = nonCreatorRunWorkers(db, dispatchId)
   const read = db.db
     .prepare(
-      `SELECT id, sequence, thread_id, reply_to, from_handle, sender_pane_key, created_at
+      `SELECT id, sequence, thread_id, reply_to, from_handle, sender_pane_key, created_at, to_handle
          FROM messages WHERE to_handle = ? AND read = 1
        UNION ALL
-       SELECT id, sequence, thread_id, reply_to, from_handle, sender_pane_key, created_at
+       SELECT id, sequence, thread_id, reply_to, from_handle, sender_pane_key, created_at, to_handle
          FROM messages WHERE taken_for_dispatch_id = ? AND to_handle = 'run:' || run_id AND read = 1
        ORDER BY sequence ASC`
     )
@@ -116,6 +133,7 @@ function readCoordinatorMessages(
     return [
       {
         id,
+        to: text(message.to_handle),
         sequence: message.sequence,
         threadId: text(message.thread_id),
         replyTo: text(message.reply_to),

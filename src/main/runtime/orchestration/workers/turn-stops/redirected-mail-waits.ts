@@ -16,10 +16,10 @@ export class RedirectedMailWaits {
     private readonly messageWaiters: () => Pick<RuntimeMessageWaiters, 'trackRunChecks'>
   ) {}
 
-  hold(db: OrchestrationDb, dispatchId: string): boolean {
+  hold(db: OrchestrationDb, dispatchId: string): { mailbox: string } | undefined {
     const dispatch = db.dispatches.getDispatchContextById(dispatchId)
     if (!dispatch || (dispatch.status !== 'pending' && dispatch.status !== 'dispatched')) {
-      return false
+      return undefined
     }
     const { assignee_handle, process_incarnation, host_scope } = dispatch
     const recovered =
@@ -37,11 +37,11 @@ export class RedirectedMailWaits {
     )
     const mailbox = selectRunBoundDispatchRecipient(dispatch, run)?.to
     if (!mailbox || !this.messageWaiters().trackRunChecks(mailbox)) {
-      return false
+      return undefined
     }
     const held = this.heldByMailbox.get(mailbox) ?? new Set()
     this.heldByMailbox.set(mailbox, held.add(`dispatch:${dispatchId}`))
-    return true
+    return { mailbox }
   }
 
   /** The Dispatch mailboxes whose workers this wait held back. */

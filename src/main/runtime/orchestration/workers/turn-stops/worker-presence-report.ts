@@ -1,6 +1,5 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
-import { coordinatorMailAtStop } from '../../db/messages/dispatch-read-mail'
+import { coordinatorMailAtStop, type HeldRunMail } from '../../db/messages/dispatch-read-mail'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { confirmUnknownWorkerStart, observeWorkerWorking } from './worker-working-observation'
 import { POTENTIALLY_LIVE_REMOTE_ATTACHMENT_STATES } from '../../db/federation/remote-attachment-liveness'
@@ -75,7 +74,11 @@ export type WorkerObservation =
     }
 
 type RestReport = WorkerRest | (WorkerGone & Pick<WorkerTurnStop, 'settled'>)
-type StoredRest = RestReport & { legacyStopKey: string; legacyReportId?: string }
+type StoredRest = RestReport & {
+  legacyStopKey: string
+  legacyReportId?: string
+  heldRunMail?: HeldRunMail
+}
 
 /** Edges only observe; whether and how the coordinator hears of it is decided below.
  *  Callers have checked the observation is current. True when a report of this rest is in mail. */
@@ -256,33 +259,28 @@ function reconcileWorkerReport(
     return keep()
   }
   const rest = parseRest(row.report)
-  const finishedMail = rest
-    ? coordinatorMailAtStop(db, dispatchId, rest, deps.takenOnWake)
-    : undefined
-  if (!rest || finishedMail === 'woken') {
+  const live = rest && !isWorkerGone(rest.reason)
+  if (live && db.workerStops.isWorkerStopRequested(dispatchId)) {
+    return keep()
+  }
+  const hold = live && isDeliberateRest(db, target, rest, deps)
+  const mailbox = hold && typeof hold === 'object' ? hold.mailbox : undefined
+  const mail = rest && coordinatorMailAtStop(db, dispatchId, rest, deps.takenOnWake, mailbox)
+  if (!rest || mail === 'woken') {
     // Retire only this generation. The new instruction still belongs to the next finish.
     writeWorkerPresence(db, dispatchId, decided(undefined))
     return false
   }
-  if (!isWorkerGone(rest.reason) && db.workerStops.isWorkerStopRequested(dispatchId)) {
+  if (rest.heldRunMail !== mail?.heldRunMail) {
+    row.report = JSON.stringify({ ...rest, heldRunMail: mail?.heldRunMail })
+    row.changed = true
+  }
+  if (hold && hold !== 'reported') {
     return keep()
   }
-  if (!isWorkerGone(rest.reason) && isDeliberateRest(db, target, rest, deps)) {
-    const transientlyHeld =
-      deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
-      db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
-      (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))
-    if (
-      rest.reason === 'finished' &&
-      !transientlyHeld &&
-      hasOutboundCoordinatorReport(db, target, rest)
-    ) {
-      writeWorkerPresence(db, dispatchId, decided(finishedMail))
-      return false
-    }
-    return keep()
-  }
+  const finishedMail = mail?.count
   if (
+    hold === 'reported' ||
     (finishedMail !== undefined &&
       row.reportedMailCount !== null &&
       finishedMail <= row.reportedMailCount) ||

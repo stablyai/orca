@@ -170,23 +170,28 @@ export function isDeliberateRest(
     | 'backgroundWait'
   >,
   deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail' | 'redirectedMailWaits'>
-): boolean {
+): boolean | 'reported' | { mailbox: string } {
   const dispatchId = workerTurnStopDispatchId(target)
   if (stop.requestError && !stop.requestError.heldByWaits) {
     return false
   }
-  if (stop.reason === 'background-wait') {
+  if (stop.reason === 'background-wait' || deps.isWaitingForMail(`dispatch:${dispatchId}`)) {
     return true
   }
-  return (
-    deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
-    (stop.reason === 'finished' &&
-      (deps.redirectedMailWaits?.hold(db, dispatchId) ||
-        db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
-        rejectedReportInTurn(db, dispatchId, stop.turnStartedAt) ||
-        hasOutboundCoordinatorReport(db, target, stop) ||
-        (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))))
-  )
+  if (stop.reason !== 'finished') {
+    return false
+  }
+  const runWait = deps.redirectedMailWaits?.hold(db, dispatchId)
+  if (
+    db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
+    (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))
+  ) {
+    return runWait ?? true
+  }
+  if (hasOutboundCoordinatorReport(db, target, stop)) {
+    return 'reported'
+  }
+  return runWait ?? rejectedReportInTurn(db, dispatchId, stop.turnStartedAt)
 }
 
 /** Writes a stop report under `id`; `stored` runs in the same transaction as a local report's mail.

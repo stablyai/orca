@@ -8,7 +8,10 @@ import type { RpcContext } from '../../../core'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { readCoordinatorMailSnapshot } from '../../../../orchestration/db/messages/dispatch-read-mail'
-import { observeWorker } from '../../../../orchestration/workers/turn-stops/worker-presence-report'
+import {
+  observeWorker,
+  reconsiderWorkerRest
+} from '../../../../orchestration/workers/turn-stops/worker-presence-report'
 
 const WORKER_HANDLE = 'term_worker-lead'
 const REISSUED_HANDLE = 'term_worker-lead-reissued'
@@ -238,6 +241,40 @@ describe('Run check draining a pre-bind Dispatch after its worker process change
       )
     return { dispatchId, leadRunId, messageWaiters, mailbox, deps, reports, start, finish }
   }
+
+  it.each(['taken', 'unread'])(
+    'recovers a Run-held finish after interruption with mail %s',
+    async (state) => {
+      const { dispatchId, leadRunId, messageWaiters, mailbox, deps, reports, finish } =
+        await setupRunWait()
+      const waiting = messageWaiters.wait(mailbox)
+      expect(finish('held', 1)).toBe(false)
+      await harness.call(
+        'orchestration.send',
+        {
+          from: 'term_coord',
+          to: `dispatch:${dispatchId}`,
+          subject: 'instruction'
+        },
+        ctx
+      )
+      if (state === 'taken') {
+        const batch = db.runDeliveries.takeRunDelivery({
+          runId: leadRunId,
+          consumerGeneration: db.runs.getRun(leadRunId)!.consumer_generation,
+          taker: { kind: 'terminal', handle: WORKER_HANDLE, processIncarnation: INCARNATION }
+        })
+        expect(batch?.messages.map((message) => message.subject)).toEqual(['instruction'])
+      }
+      // Recovery sees the committed read but no live check result.
+      messageWaiters.notify(mailbox)
+      await waiting
+      expect(reconsiderWorkerRest(db, dispatchId, deps)).toBe(state === 'unread')
+      expect(reports()).toHaveLength(state === 'unread' ? 1 : 0)
+      expect(finish('next', state === 'taken' ? 2 : 1)).toBe(state === 'taken')
+      expect(reports()).toHaveLength(1)
+    }
+  )
 
   it.each(['cancel', 'notify', 'new finish'])(
     'uses an earlier filtered take only for the finish it superseded (%s)',
