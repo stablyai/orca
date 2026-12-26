@@ -8,7 +8,11 @@ import {
   type BrowserExtensionCaller
 } from '../api-runtime/browser-extension-namespace-registry'
 import { getBrowserExtensionSyncStorageStore } from '../profile-storage/browser-extension-sync-storage-store'
-import type { BrowserExtensionProfileDocumentItems } from '../profile-storage/browser-extension-profile-document-store'
+import {
+  BrowserExtensionStorageError,
+  STORAGE_SYNC_QUOTAS,
+  type BrowserExtensionProfileDocumentItems
+} from '../profile-storage/browser-extension-profile-document-store'
 
 /**
  * Electron disables chrome.storage.sync ("not available in this instance of Chrome"), so Orca
@@ -19,13 +23,6 @@ import type { BrowserExtensionProfileDocumentItems } from '../profile-storage/br
  * The preload installs it as chrome.storage.sync (src/preload/browser/extensions/storage/browser-extension-storage-sync.ts).
  */
 const STORAGE_SYNC_NAMESPACE = 'orcaStorageSync'
-
-/** Chrome's sync limits Orca enforces; the preload exposes them (and the write rates) to extensions. */
-export const STORAGE_SYNC_QUOTAS = {
-  QUOTA_BYTES: 102_400,
-  QUOTA_BYTES_PER_ITEM: 8192,
-  MAX_ITEMS: 512
-}
 
 type StorageChanges = Record<string, { oldValue?: unknown; newValue?: unknown }>
 
@@ -66,13 +63,29 @@ function sameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right)
 }
 
-function readItems(caller: BrowserExtensionCaller): BrowserExtensionProfileDocumentItems {
-  try {
-    return getBrowserExtensionSyncStorageStore().read(caller.browserProfileId, caller.extension.id)
-  } catch (error) {
-    console.warn('[browser-extensions] Could not read extension storage:', error)
-    throw new BrowserExtensionApiError('Could not read the saved items')
-  }
+function storageMethod<Params extends z.ZodType<unknown[]>>(
+  params: Params,
+  handle: (
+    caller: BrowserExtensionCaller,
+    items: BrowserExtensionProfileDocumentItems,
+    ...args: z.output<Params>
+  ) => unknown
+) {
+  return defineBrowserExtensionMethod(params, async (caller, ...args) => {
+    try {
+      return await getBrowserExtensionSyncStorageStore().withSyncItems(
+        caller.browserProfileId,
+        caller.extension.id,
+        (items) => handle(caller, items, ...args),
+        args
+      )
+    } catch (error) {
+      if (error instanceof BrowserExtensionStorageError) {
+        throw new BrowserExtensionApiError(error.message)
+      }
+      throw error
+    }
+  })
 }
 
 /** Saves `next`; returns and announces the changes for every key whose value differs. */
@@ -98,7 +111,11 @@ function commit(
   }
   getBrowserExtensionSyncStorageStore().write(caller.browserProfileId, caller.extension.id, next)
   emitBrowserExtensionEvent(
-    { session: caller.session, extensionId: caller.extension.id, exceptCaller: caller },
+    {
+      session: caller.session,
+      extensionId: caller.extension.id,
+      exceptCaller: caller.frame?.isDestroyed() ? undefined : caller
+    },
     STORAGE_SYNC_NAMESPACE,
     'onChanged',
     [changes]
@@ -107,10 +124,10 @@ function commit(
 }
 
 function get(
-  caller: BrowserExtensionCaller,
+  _caller: BrowserExtensionCaller,
+  items: BrowserExtensionProfileDocumentItems,
   keys: z.infer<typeof getKeysSchema>
 ): BrowserExtensionProfileDocumentItems {
-  const items = readItems(caller)
   if (keys == null) {
     return { ...items }
   }
@@ -131,9 +148,9 @@ function get(
 
 function set(
   caller: BrowserExtensionCaller,
+  current: BrowserExtensionProfileDocumentItems,
   input: BrowserExtensionProfileDocumentItems
 ): StorageChanges {
-  const current = readItems(caller)
   const next = { ...current }
   let total = bytesInUse(current, Object.keys(current))
   for (const [key, raw] of Object.entries(input)) {
@@ -159,9 +176,9 @@ function set(
 
 function remove(
   caller: BrowserExtensionCaller,
+  current: BrowserExtensionProfileDocumentItems,
   keys: z.infer<typeof keyListSchema>
 ): StorageChanges {
-  const current = readItems(caller)
   const next = { ...current }
   for (const key of [keys].flat()) {
     delete next[key]
@@ -174,21 +191,17 @@ export function registerStorageSyncNamespace(): void {
   registerBrowserExtensionNamespace(STORAGE_SYNC_NAMESPACE, {
     permission: 'storage',
     methods: {
-      get: defineBrowserExtensionMethod(z.tuple([getKeysSchema]), get),
-      getKeys: defineBrowserExtensionMethod(z.tuple([]), (caller) =>
-        Object.keys(readItems(caller))
-      ),
-      getBytesInUse: defineBrowserExtensionMethod(
+      get: storageMethod(z.tuple([getKeysSchema]), get),
+      getKeys: storageMethod(z.tuple([]), (_caller, items) => Object.keys(items)),
+      getBytesInUse: storageMethod(
         z.tuple([z.union([z.null(), keyListSchema]).optional()]),
-        (caller, keys) => {
-          const items = readItems(caller)
+        (_caller, items, keys) => {
           return bytesInUse(items, keys == null ? Object.keys(items) : [keys].flat())
         }
       ),
-      set: defineBrowserExtensionMethod(z.tuple([itemsSchema]), set),
-      remove: defineBrowserExtensionMethod(z.tuple([keyListSchema]), remove),
-      clear: defineBrowserExtensionMethod(z.tuple([]), (caller) => {
-        const current = readItems(caller)
+      set: storageMethod(z.tuple([itemsSchema]), set),
+      remove: storageMethod(z.tuple([keyListSchema]), remove),
+      clear: storageMethod(z.tuple([]), (caller, current) => {
         return commit(caller, current, {}, Object.keys(current))
       })
     },

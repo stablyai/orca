@@ -1,49 +1,32 @@
-import { chmod, mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import { BrowserExtensionProfileDocumentStore } from './browser-extension-profile-document-store'
+import { expect, it } from 'vitest'
+import {
+  BrowserExtensionProfileDocumentStore,
+  BrowserExtensionStorageError
+} from './browser-extension-profile-document-store'
 
-const PROFILE = 'default'
-const EXTENSION = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-const SAVED = { theme: 'dark', blockedSites: ['ads.example'] }
+it('retries an unreadable sync document before merging concurrent changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-extension-documents-'))
+  const id = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+  const file = join(root, 'sync-storage', 'default', `${id}.json`)
+  const store = new BrowserExtensionProfileDocumentStore(root)
+  const save = (changes: Record<string, unknown>) =>
+    store.withSyncItems('default', id, (items) =>
+      store.write('default', id, { ...items, ...changes })
+    )
 
-let root: string
-
-beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'orca-extension-documents-'))
-})
-
-afterEach(async () => {
-  await rm(root, { recursive: true, force: true })
-})
-
-async function savedFile(): Promise<string> {
-  const entries = await readdir(root, { recursive: true, withFileTypes: true })
-  const file = entries.find((entry) => entry.isFile())
-  return join(file?.parentPath ?? root, file?.name ?? 'missing')
-}
-
-it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-  'keeps an extension’s saved items when they cannot be read for a moment',
-  async () => {
-    const before = new BrowserExtensionProfileDocumentStore(root)
-    before.write(PROFILE, EXTENSION, SAVED)
-    await before.close()
-
-    const afterRestart = new BrowserExtensionProfileDocumentStore(root)
-    await chmod(await savedFile(), 0)
-    const save = () => {
-      const items = afterRestart.read(PROFILE, EXTENSION)
-      afterRestart.write(PROFILE, EXTENSION, { ...items, lastOpened: 1 })
-    }
-    expect(save).toThrow('EACCES')
-    await afterRestart.flush()
-
-    await chmod(await savedFile(), 0o600)
-    save()
-    await afterRestart.close()
-    const reopened = new BrowserExtensionProfileDocumentStore(root)
-    expect(reopened.read(PROFILE, EXTENSION)).toEqual({ ...SAVED, lastOpened: 1 })
+  try {
+    // A directory fails the read even on Windows and when running as root.
+    await mkdir(file, { recursive: true })
+    await expect(save({ stale: true })).rejects.toThrow(BrowserExtensionStorageError)
+    await rmdir(file)
+    await writeFile(file, '{"theme":"dark"}')
+    const updates = Promise.all([save({ page: 3 }), save({ zoom: 2 })])
+    await Promise.all([updates, store.close()])
+    expect(JSON.parse(await readFile(file, 'utf8'))).toEqual({ theme: 'dark', page: 3, zoom: 2 })
+  } finally {
+    await rm(root, { recursive: true, force: true })
   }
-)
+})
