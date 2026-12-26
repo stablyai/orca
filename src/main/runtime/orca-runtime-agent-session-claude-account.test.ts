@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeCreateAgentSessionRequest } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { OrcaRuntimeService } from './orca-runtime'
+import { partialRuntimeStore } from './construction/test-context/runtime-store-partial-fixture'
 
 function operationId(): string {
   return `${Date.now()}-0123456789abcdef0123456789abcdef`
@@ -34,15 +35,14 @@ function terminal() {
 
 function createRuntime() {
   const runtime = new OrcaRuntimeService(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this operation fixture supplies only getSettings; terminal scope is installed below.
-    {
+    partialRuntimeStore({
       getSettings: () => ({
         disabledTuiAgents: [],
         agentCmdOverrides: {},
         agentDefaultArgs: {},
         agentDefaultEnv: {}
       })
-    } as never
+    })
   )
   Object.assign(runtime, {
     resolveTerminalWorkspaceLaunchScope: vi.fn(async () => ({

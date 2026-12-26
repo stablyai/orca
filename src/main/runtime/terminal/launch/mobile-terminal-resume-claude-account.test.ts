@@ -1,17 +1,17 @@
 import { expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 const runtime = new OrcaRuntimeService(
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a resume command reads only getSettings for a workspace with no repo or folder.
-  {
+  partialRuntimeStore({
     getSettings: () => ({
       disabledTuiAgents: [],
       agentCmdOverrides: {},
       agentDefaultArgs: {},
       agentDefaultEnv: {}
     })
-  } as never
+  })
 )
 const workspace: TerminalWorkspaceLaunchScope = {
   id: 'worktree-1',
