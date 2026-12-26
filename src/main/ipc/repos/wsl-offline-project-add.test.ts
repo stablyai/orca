@@ -62,3 +62,17 @@ it('saves a Windows folder picked through any distro once, at its drive path', a
       "Orca can't open Windows folders through WSL distro 'Ubuntu' anymore. Add C:\\gone instead."
   })
 })
+
+it('finds a Windows folder saved through a distro again, under either spelling of that share', async () => {
+  const store = createSqliteTestStore(Store)
+  const saved = '\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\app'
+  await addLocalRepoFromPath(store, saved, 'folder')
+  noteWslBridgeOffline(true)
+  for (const picked of [saved, '\\\\wsl$\\Ubuntu\\mnt\\c\\src\\app']) {
+    expect(await addLocalRepoFromPath(store, picked, 'folder')).toMatchObject({
+      alreadyExisted: true,
+      repo: { path: saved }
+    })
+  }
+  expect(store.getRepos()).toHaveLength(1)
+})
