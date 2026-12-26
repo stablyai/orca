@@ -8,10 +8,12 @@ import {
   parseSlackPlace,
   slackPlaceOfConversation
 } from '../../shared/connectors/slack-mirror-state'
+import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import { chatLink, type LinkableChat } from './external-conversation-chat-delivery'
 import {
+  allLinks,
   findLink,
   findLinkForPane,
   linksOf,
@@ -183,6 +185,15 @@ export function markThreadSeen(
   return false
 }
 
+/** Cloud chats an older Orca linked, kept as the first account's that watches. */
+export function claimLinks(store: ExternalConversationLinkStore, account: string): void {
+  for (const { workspace, link } of allLinks(store)) {
+    if (link.account === undefined && !isLocalChatAppSource(link.source)) {
+      writeLink(store, workspace, { ...link, account })
+    }
+  }
+}
+
 /** A chat link, unless this exact one exists; a conversation names one place and a chat has one conversation. */
 export function writeChatLink(
   store: ExternalConversationLinkStore,
@@ -194,6 +205,9 @@ export function writeChatLink(
   const { worktreeId, sessionId } = chat
   const found = findLink(store, key)
   if (found?.link.sessionId === sessionId && found.workspace.worktreeId === worktreeId) {
+    if (chat.account && chat.account !== found.link.account) {
+      writeLink(store, found.workspace, { ...found.link, account: chat.account })
+    }
     return null
   }
   const movedBot = Boolean(found?.link.bot && chat.bot && found.link.bot.botId !== chat.bot.botId)

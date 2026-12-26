@@ -4,6 +4,7 @@ import type {
   ConversationWatchListener
 } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
+import type { ConversationKey } from './external-conversation-types'
 import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 
 /** A local bridge's (Telegram, Feishu, iMessage) host for `seam.watch`: the bridge routes or masks
@@ -51,17 +52,23 @@ function withoutAudienceOnly(entry: ConversationSnapshot['conversations'][number
  * they didn't ask for, and a watch that doesn't is never told of them.
  */
 export class WatchAudiences {
-  /** Each local bridge's watch, begun again after an account change. */
-  private readonly local = new Set<() => void>()
-  private readonly remote = new Set<object>()
+  private local = 0
+  // Each cloud watch's release, and whether it hears of a conversation.
+  private readonly clouds = new Map<() => void, (key: ConversationKey) => boolean>()
 
-  constructor(private readonly cloud: () => boolean) {}
+  constructor(
+    private readonly cloud: () => boolean,
+    /** The account a conversation belongs to; undefined when it has none. */
+    private readonly accountOf: (key: ConversationKey) => string | undefined = () => undefined
+  ) {}
 
-  readonly any = (): boolean => this.local.size > 0 || this.cloud()
+  readonly any = (): boolean => this.local > 0 || this.cloud()
 
-  /** Whether a watch that delivers to `source` is on: a local bridge takes nothing for the cloud. */
-  readonly delivers = (source: string): boolean =>
-    isLocalChatAppSource(source) || this.remote.size > 0
+  /** Whether a watch that hears of `key` is on: a local bridge takes none of the cloud's. */
+  readonly takes = (key: ConversationKey): boolean =>
+    isLocalChatAppSource(key.source)
+      ? this.local > 0
+      : [...this.clouds.values()].some((hears) => hears(key))
 
   /** A watch begun through `start`; `watched` runs once it has begun. */
   watch(
@@ -81,7 +88,18 @@ export class WatchAudiences {
     start: (listener: ConversationWatchListener) => () => void
   ): () => void {
     if (!host.localBridge) {
-      const release = start((event) => {
+      const hears = (key: ConversationKey) => {
+        const account = host.account && this.accountOf(key)
+        return !account || account === host.account
+      }
+      const stop = start((told) => {
+        if (told.kind !== 'snapshot' && !hears(told.conversation)) {
+          return
+        }
+        const event =
+          told.kind === 'snapshot'
+            ? { ...told, conversations: told.conversations.filter((c) => hears(c.conversation)) }
+            : told
         if (this.cloud()) {
           listener(event)
         } else if (event.kind === 'snapshot') {
@@ -90,50 +108,35 @@ export class WatchAudiences {
           listener(event)
         }
       })
-      this.remote.add(release)
-      return () => {
-        this.remote.delete(release)
-        release()
+      const release = () => {
+        this.clouds.delete(release)
+        stop()
       }
-    }
-    let release: (() => void) | null = null
-    const begin = () => {
-      release = start(standingPrompts(listener))
+      this.clouds.set(release, hears)
+      return release
     }
     // Counted before the watch's snapshot, which reads it.
-    this.local.add(begin)
+    this.local += 1
+    let release: (() => void) | null = null
     try {
-      begin()
-    } catch (error) {
-      this.local.delete(begin)
-      throw error
+      release = start(standingPrompts(listener))
+    } finally {
+      if (!release) {
+        this.local -= 1
+      }
     }
     return () => {
-      this.local.delete(begin)
+      if (release) {
+        this.local -= 1
+      }
       release?.()
       release = null
     }
   }
 
-  /** Signed out or another account: drops every watch. Only a local bridge's begins again here, as
-   *  it belongs to no account; the cloud's comes back with the next account's connection. */
-  reset(events: { reset: () => void } | null): void {
-    events?.reset()
-    this.remote.clear()
-    for (const begin of this.local) {
-      try {
-        begin()
-      } catch (error) {
-        console.error('[connector] could not watch again after an account change', error)
-      }
-    }
-  }
-
-  /** The seam is gone: every watch ends. */
-  end(events: { reset: () => void } | null): void {
-    this.local.clear()
-    this.remote.clear()
-    events?.reset()
+  /** Signed out or another account: a local bridge belongs to no account, so its watch goes on. */
+  dropCloud(): void {
+    ;[...this.clouds.keys()].forEach((release) => release())
   }
 }
 

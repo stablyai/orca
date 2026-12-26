@@ -28,7 +28,15 @@ const THREAD = { source: 'telegram' as const, externalId: '900001:dm' }
 const IMESSAGE = { source: 'imessage' as const, externalId: 'imessage:sample' }
 const SLACK_DM = { source: 'slack' as const, externalId: 'T01:D01:D01:U01' }
 const DISCORD_THREAD = { source: 'discord' as const, externalId: '800001:800002' }
-type Conversation = typeof THREAD | typeof IMESSAGE | typeof SLACK_DM | typeof DISCORD_THREAD
+const GITHUB_THREAD = { source: 'github' as const, externalId: 'sample/garden#7' }
+const LINEAR_THREAD = { source: 'linear' as const, externalId: 'sample-workspace:issue-1' }
+type Conversation =
+  | typeof GITHUB_THREAD
+  | typeof LINEAR_THREAD
+  | typeof THREAD
+  | typeof IMESSAGE
+  | typeof SLACK_DM
+  | typeof DISCORD_THREAD
 /** Mail from a worker the conversation's own turn started. */
 const { from: workerMail } = orchestrationMailFixture()
 const WORKER_REPORT = {
@@ -245,7 +253,10 @@ async function reopenedChat({
     getAllWorktreeMeta: () => ({}),
     getFolderWorkspaces: () => [folder],
     getFolderWorkspace: (id) => (id === FOLDER_ID ? folder : undefined),
-    updateFolderWorkspace: () => {}
+    updateFolderWorkspace: (_id, updates) => {
+      Object.assign(folder, updates)
+      return folder
+    }
   }
   const host: ExternalConversationHost = {
     chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
@@ -281,20 +292,23 @@ async function reopenedChat({
   }))
   const sent: ConversationEvent[] = []
   const releases: (() => void)[] = []
-  const connect = (localBridge = false) => {
+  const connect = (localBridge = false, account?: string) => {
     const told: string[] = []
-    const release = conversations.watch(localBridge ? asLocalBridge(host) : host, (event) => {
-      if (event.kind !== 'snapshot') {
-        sent.push(event)
+    const release = conversations.watch(
+      localBridge ? asLocalBridge(host) : { ...host, account },
+      (event) => {
+        if (event.kind !== 'snapshot') {
+          sent.push(event)
+        }
+        if (event.kind === 'snapshot') {
+          told.push(`snapshot ${event.conversations[0]?.prompt?.kind ?? 'none'}`)
+        } else if (event.kind === 'prompt') {
+          told.push(`prompt ${event.answered ? 'answered' : event.prompt.kind}`)
+        } else {
+          told.push('adopted' in event && event.adopted ? `${event.kind} in Orca` : event.kind)
+        }
       }
-      if (event.kind === 'snapshot') {
-        told.push(`snapshot ${event.conversations[0]?.prompt?.kind ?? 'none'}`)
-      } else if (event.kind === 'prompt') {
-        told.push(`prompt ${event.answered ? 'answered' : event.prompt.kind}`)
-      } else {
-        told.push('adopted' in event && event.adopted ? `${event.kind} in Orca` : event.kind)
-      }
-    })
+    )
     releases.push(release)
     return told
   }
@@ -468,35 +482,78 @@ it.each([
   }
 )
 
-it('tells the cloud nothing after an account change until it connects again', async () => {
-  const chat = await reopenedChat({ conversation: SLACK_DM })
-  chat.pane('waiting')
+it.each(
+  [SLACK_DM, DISCORD_THREAD, GITHUB_THREAD, LINEAR_THREAD].flatMap((conversation) =>
+    ['switching', 'signing out and in'].map((change) => ({ conversation, change }))
+  )
+)(
+  "keeps an account's $conversation.source answers from the next account after $change",
+  async ({ conversation, change }) => {
+    // No saved-reply table: the turn's end itself carries the answer.
+    const chat = await reopenedChat({ conversation, outbox: false })
+    chat.pane('waiting')
+    await chat.open()
+    await chat.agent('ready')
+    chat.connect(true)
+    const first = chat.connect(false, 'user-a')
+    await vi.advanceTimersByTimeAsync(HOLD_MS)
+    const held = {
+      kind: 'turn-ended' as const,
+      conversation,
+      worktreeId: 'workspace-1',
+      paneKey: chatPaneKey(SESSION_ID),
+      turnId: 1,
+      stopReason: 'success' as const,
+      at: 1,
+      lastAssistantMessage: ANSWER
+    }
+
+    const heardByFirst = [...first]
+    chat.seam.resetAccount()
+    if (change !== 'switching') {
+      expect(chat.seam.tellTurnEnd(held)).toBe(false)
+      chat.seam.resetAccount()
+    }
+    const other = chat.connect(false, 'user-b')
+    expect(chat.seam.tellTurnEnd(held)).toBe(false)
+    await chat.answerInOrca()
+    await chat.committed()
+    chat.pane('working')
+    await chat.endTurn()
+    chat.pane('done')
+    await chat.committed()
+    vi.useRealTimers()
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    expect(other).toEqual(['snapshot none'])
+
+    chat.seam.resetAccount()
+    const back = chat.connect(false, 'user-a')
+    expect(chat.seam.tellTurnEnd(held)).toBe(true)
+    expect(back).toContain('turn-ended')
+    expect(other).toEqual(['snapshot none'])
+    expect(first).toEqual(heardByFirst)
+  }
+)
+
+it('loses no Telegram answer that is being read as the account changes', async () => {
+  const chat = await reopenedChat({ askedLater: true })
+  chat.pane('working')
   await chat.open()
   await chat.agent('ready')
-  const accountA = chat.connect()
-  chat.connect(true)
+  const told = chat.connect(true)
   await vi.advanceTimersByTimeAsync(HOLD_MS)
-  const before = [...accountA]
-
-  chat.seam.resetAccount()
-  // A reply held for Slack stays held: the local bridge still watching can't deliver it.
-  const held = {
-    kind: 'turn-ended' as const,
-    conversation: SLACK_DM,
-    worktreeId: 'workspace-1',
-    paneKey: chatPaneKey(SESSION_ID),
-    turnId: 1,
-    stopReason: 'success' as const,
-    at: 1
-  }
-  expect(chat.seam.tellTurnEnd(held)).toBe(false)
-  const accountB = chat.connect()
-  expect(chat.seam.tellTurnEnd(held)).toBe(true)
-  accountB.length = 0
-  await finishRequest(chat, accountB)
-
-  expect(accountA).toEqual(before)
-  expect(accountB.filter((event) => event.startsWith('turn-ended'))).toEqual(['turn-ended'])
+  const current = chat.host.chat!.current()!
+  const read = current.journalReads
+  vi.spyOn(current, 'journalReads').mockImplementationOnce((id) => {
+    chat.seam.resetAccount()
+    return read(id)
+  })
+  await chat.endTurn()
+  chat.pane('done')
+  await chat.committed()
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(told).toContain('turn-ended'))
+  expect(chat.filled).toMatchObject([{ prose: ANSWER }])
 })
 
 it('stays stopped when a local bridge stops, or connectors go off, around an account change', async () => {

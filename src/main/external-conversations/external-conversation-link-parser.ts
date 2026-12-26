@@ -36,6 +36,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .catch(undefined),
     paneKey: z.string(),
     bot: z.object({ kind: z.enum(['bot', 'bot-chat']), botId: z.string().min(1) }).optional(),
+    account: z.string().optional().catch(undefined),
     title: z.string().optional(),
     place: z.string().optional(),
     lastTurn: z.enum(['conversation', 'orca']).optional(),
