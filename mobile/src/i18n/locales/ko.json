@@ -6162,6 +6162,7 @@
     "githubProjectList": {
       "browseProjects": "프로젝트 찾아보기",
       "chooseProject": "GitHub 프로젝트를 선택하세요.",
+      "currentIteration": "현재",
       "emptyField": "비어 있음",
       "issueSubtitle": "이슈 · {{repository}}{{number}}",
       "itemSubtitle": "프로젝트 항목 · {{repository}}{{number}}",
