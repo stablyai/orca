@@ -449,6 +449,7 @@ function reconcileMissingWorker(provider: IPtyProvider) {
     notifyResolution: () => {},
     canRecoverPersistentLocalPtys,
     listLocalForExitProof: async () => exitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
+    isLocalExitProven: (incarnation) => exitProof.isLocalExitProven(incarnation),
     hasRequestedReleases: () => false,
     reconcileRequestedReleases: async () => {},
     reconcile: unexpected,

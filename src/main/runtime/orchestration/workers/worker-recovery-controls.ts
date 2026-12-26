@@ -105,6 +105,8 @@ function createSweep(
       canRecoverPersistentLocalPtys: () => host.inputs.canRecoverPersistentLocalPtys(),
       listLocalForExitProof: async () =>
         await workers.workerExitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
+      isLocalExitProven: (processIncarnation) =>
+        workers.workerExitProof.isLocalExitProven(processIncarnation),
       isTerminalProvenAbsent: (candidate) => records.leafPtyAbsence.isProvenAbsent(candidate.ptyId),
       hasRequestedReleases: () =>
         (orchestration

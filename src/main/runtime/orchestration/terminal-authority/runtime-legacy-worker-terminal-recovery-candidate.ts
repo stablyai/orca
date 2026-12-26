@@ -18,7 +18,13 @@ export async function isAbsentLegacyWorkerTerminalProvenExited(
     if (connectionId === null) {
       // The recovery inventory can miss a daemon that failed to start but still runs terminals.
       const local = await listLocalForExitProof()
-      return local !== null && !local.inProcessOwner && !local.index.has(candidate.ptyId)
+      if (local?.index.has(candidate.ptyId)) {
+        return false
+      }
+      return (
+        (local !== null && !local.inProcessOwner) ||
+        (await ports.isLocalExitProven(candidate.processIncarnation))
+      )
     }
     // A restarted relay's session map cannot speak for the previous relay's processes.
     return (await ports.isTerminalProvenAbsent?.(candidate)) === true

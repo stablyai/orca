@@ -79,6 +79,8 @@ export type LegacyWorkerRecoveryPorts = {
   canRecoverPersistentLocalPtys: () => boolean
   /** Null while a daemon that can't be listed may still run local terminals. */
   listLocalForExitProof: () => Promise<WorkerTerminalHostInventory | null>
+  /** Proof that needs no listing, for a local terminal the listing can't vouch for. */
+  isLocalExitProven: (processIncarnation: string) => Promise<boolean>
   isTerminalProvenAbsent?: (candidate: LegacyWorkerRecoveryCandidate) => Promise<boolean>
   hasRequestedReleases: () => boolean
   reconcileRequestedReleases: () => Promise<unknown>

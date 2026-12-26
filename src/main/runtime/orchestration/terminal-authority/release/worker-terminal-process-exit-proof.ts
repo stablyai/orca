@@ -57,15 +57,8 @@ export class WorkerTerminalProcessExitProof {
         inventories?.set(hostId, listing)
       }
     }
-    // Locally, an exit this process saw or a PTY from an earlier boot is proof even when no listing answers.
     const provenExitedLocally = async (): Promise<boolean> =>
-      hostScope.kind !== 'ssh' &&
-      (this.inProcessExits.has(this.host.getOrchestrationDb(), processIncarnation) ||
-        localWorkerTerminalStartedInEarlierBoot(
-          this.host.getOrchestrationDb(),
-          processIncarnation,
-          await readSystemBootId()
-        ))
+      hostScope.kind !== 'ssh' && (await this.isLocalExitProven(processIncarnation))
     const inventory = listing ? await listing : null
     if (!inventory) {
       return (await provenExitedLocally()) ? 'exited' : 'unverifiable'
@@ -85,6 +78,16 @@ export class WorkerTerminalProcessExitProof {
       processIncarnation,
       inventory.index,
       absenceProvesExit
+    )
+  }
+
+  /** An exit this process saw or a PTY from an earlier boot is proof even when no listing answers.
+   *  The caller vouches the terminal is local. */
+  async isLocalExitProven(processIncarnation: string): Promise<boolean> {
+    const db = this.host.getOrchestrationDb()
+    return (
+      this.inProcessExits.has(db, processIncarnation) ||
+      localWorkerTerminalStartedInEarlierBoot(db, processIncarnation, await readSystemBootId())
     )
   }
 
