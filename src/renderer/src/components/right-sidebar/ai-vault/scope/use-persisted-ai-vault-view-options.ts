@@ -98,6 +98,9 @@ function togglePersistedGroup(key: string, options?: ToggleAiVaultGroupOptions):
       key,
       options
     )
+    if (next.collapsedGroups === currentCollapsed && next.expandedGroups === currentExpanded) {
+      return current
+    }
     return {
       ...current,
       collapsedGroups:

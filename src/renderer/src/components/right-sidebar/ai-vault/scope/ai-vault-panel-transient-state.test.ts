@@ -8,7 +8,10 @@ import {
   useAiVaultPanelCollapsedGroups,
   type AiVaultCollapsibleGroup
 } from './ai-vault-panel-transient-state'
-import { AI_VAULT_VIEW_OPTIONS_STORAGE_KEY } from './ai-vault-view-options-persistence'
+import {
+  AI_VAULT_VIEW_OPTIONS_STORAGE_KEY,
+  readAiVaultViewOptions
+} from './ai-vault-view-options-persistence'
 import { useAiVaultPanelScope } from './use-ai-vault-panel-scope'
 
 function group(
@@ -164,45 +167,177 @@ describe('useAiVaultPanelCollapsedGroups', () => {
     expect(result.current.collapsedGroups.has('search-results')).toBe(false)
   })
 
-  it('never evicts currently listed group overrides when exceeding the 512-entry cap', () => {
-    const { result, rerender } = renderPanelCollapse([
+  it('evicts unlisted overrides before listed ones and enforces the 512-entry cap consistently across memory and storage for expandedGroups', () => {
+    const firstMount = renderPanelCollapse([
       group('cap:evictable', 'Evictable', ['local']),
       group('cap:listed-keep', 'Listed Keep', ['ssh:devbox'])
     ])
 
     act(() => {
-      result.current.toggleGroup('cap:evictable')
-      result.current.toggleGroup('cap:listed-keep')
+      firstMount.result.current.toggleGroup('cap:evictable')
+      firstMount.result.current.toggleGroup('cap:listed-keep')
     })
-    expect(result.current.collapsedGroups.has('cap:evictable')).toBe(false)
-    expect(result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
+    expect(firstMount.result.current.collapsedGroups.has('cap:evictable')).toBe(false)
+    expect(firstMount.result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
 
-    const manyListed = Array.from({ length: 515 }, (_, index) =>
+    const initialBatch = Array.from({ length: 511 }, (_, index) =>
       group(`cap:b-${index}`, `Batch ${index}`, [index === 0 ? 'local' : 'ssh:devbox'])
     )
-    rerender({
-      groups: [group('cap:listed-keep', 'Listed Keep', ['ssh:devbox']), ...manyListed]
+    firstMount.rerender({
+      groups: [group('cap:listed-keep', 'Listed Keep', ['ssh:devbox']), ...initialBatch]
     })
 
     act(() => {
-      for (const item of manyListed) {
-        result.current.toggleGroup(item.key)
+      for (const item of initialBatch) {
+        firstMount.result.current.toggleGroup(item.key)
       }
     })
 
-    expect(result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
-    expect(result.current.collapsedGroups.has('cap:b-0')).toBe(false)
-    expect(result.current.collapsedGroups.has('cap:b-514')).toBe(false)
+    expect(firstMount.result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
+    expect(firstMount.result.current.collapsedGroups.has('cap:b-0')).toBe(false)
+    expect(firstMount.result.current.collapsedGroups.has('cap:b-510')).toBe(false)
 
-    rerender({
-      groups: [
-        group('cap:evictable', 'Evictable', ['local']),
-        group('cap:listed-keep', 'Listed Keep', ['ssh:devbox'])
-      ]
+    const storedAtCap = readAiVaultViewOptions()
+    expect(storedAtCap.expandedGroups).toHaveLength(512)
+    expect(storedAtCap.expandedGroups[0]).toBe('cap:listed-keep')
+    expect(storedAtCap.expandedGroups[511]).toBe('cap:b-510')
+    expect(storedAtCap.expandedGroups).not.toContain('cap:evictable')
+
+    firstMount.unmount()
+
+    const remountAtCap = renderPanelCollapse([
+      group('cap:evictable', 'Evictable', ['local']),
+      group('cap:listed-keep', 'Listed Keep', ['ssh:devbox']),
+      ...initialBatch
+    ])
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:b-0')).toBe(false)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:b-510')).toBe(false)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:evictable')).toBe(true)
+
+    const overflowBatch = Array.from({ length: 4 }, (_, index) =>
+      group(`cap:b-${511 + index}`, `Batch ${511 + index}`, ['ssh:devbox'])
+    )
+    const allListed = [
+      group('cap:listed-keep', 'Listed Keep', ['ssh:devbox']),
+      ...initialBatch,
+      ...overflowBatch
+    ]
+    remountAtCap.rerender({ groups: allListed })
+
+    act(() => {
+      for (const item of overflowBatch) {
+        remountAtCap.result.current.toggleGroup(item.key)
+      }
     })
 
-    expect(result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
-    expect(result.current.collapsedGroups.has('cap:evictable')).toBe(true)
+    // Mounted state must immediately match the 512-entry LRU cap persisted to storage.
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:listed-keep')).toBe(true)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:b-0')).toBe(true)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:b-2')).toBe(true)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:b-3')).toBe(false)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:b-514')).toBe(false)
+
+    const storedAfterOverflow = readAiVaultViewOptions()
+    expect(storedAfterOverflow.expandedGroups).toHaveLength(512)
+    expect(storedAfterOverflow.expandedGroups[0]).toBe('cap:b-3')
+    expect(storedAfterOverflow.expandedGroups[511]).toBe('cap:b-514')
+    expect(storedAfterOverflow.expandedGroups).not.toContain('cap:listed-keep')
+
+    remountAtCap.unmount()
+
+    const remountAfterOverflow = renderPanelCollapse(allListed)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:listed-keep')).toBe(true)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:b-0')).toBe(true)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:b-2')).toBe(true)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:b-3')).toBe(false)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:b-514')).toBe(false)
+  })
+
+  it('evicts unlisted overrides before listed ones and enforces the 512-entry cap consistently across memory and storage for collapsedGroups', () => {
+    const firstMount = renderPanelCollapse([
+      group('cap:evictable', 'Evictable', ['local']),
+      group('cap:listed-keep', 'Listed Keep', ['local'])
+    ])
+
+    act(() => {
+      firstMount.result.current.toggleGroup('cap:evictable')
+      firstMount.result.current.toggleGroup('cap:listed-keep')
+    })
+    expect(firstMount.result.current.collapsedGroups.has('cap:evictable')).toBe(true)
+    expect(firstMount.result.current.collapsedGroups.has('cap:listed-keep')).toBe(true)
+
+    const initialBatch = Array.from({ length: 511 }, (_, index) =>
+      group(`cap:c-${index}`, `Batch ${index}`, ['local'])
+    )
+    firstMount.rerender({
+      groups: [group('cap:listed-keep', 'Listed Keep', ['local']), ...initialBatch]
+    })
+
+    act(() => {
+      for (const item of initialBatch) {
+        firstMount.result.current.toggleGroup(item.key)
+      }
+    })
+
+    expect(firstMount.result.current.collapsedGroups.has('cap:listed-keep')).toBe(true)
+    expect(firstMount.result.current.collapsedGroups.has('cap:c-0')).toBe(true)
+    expect(firstMount.result.current.collapsedGroups.has('cap:c-510')).toBe(true)
+
+    const storedAtCap = readAiVaultViewOptions()
+    expect(storedAtCap.collapsedGroups).toHaveLength(512)
+    expect(storedAtCap.collapsedGroups[0]).toBe('cap:listed-keep')
+    expect(storedAtCap.collapsedGroups[511]).toBe('cap:c-510')
+    expect(storedAtCap.collapsedGroups).not.toContain('cap:evictable')
+
+    firstMount.unmount()
+
+    const remountAtCap = renderPanelCollapse([
+      group('cap:evictable', 'Evictable', ['local']),
+      group('cap:listed-keep', 'Listed Keep', ['local']),
+      ...initialBatch
+    ])
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:listed-keep')).toBe(true)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:c-0')).toBe(true)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:c-510')).toBe(true)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:evictable')).toBe(false)
+
+    const overflowBatch = Array.from({ length: 4 }, (_, index) =>
+      group(`cap:c-${511 + index}`, `Batch ${511 + index}`, ['local'])
+    )
+    const allListed = [
+      group('cap:listed-keep', 'Listed Keep', ['local']),
+      ...initialBatch,
+      ...overflowBatch
+    ]
+    remountAtCap.rerender({ groups: allListed })
+
+    act(() => {
+      for (const item of overflowBatch) {
+        remountAtCap.result.current.toggleGroup(item.key)
+      }
+    })
+
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:c-0')).toBe(false)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:c-2')).toBe(false)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:c-3')).toBe(true)
+    expect(remountAtCap.result.current.collapsedGroups.has('cap:c-514')).toBe(true)
+
+    const storedAfterOverflow = readAiVaultViewOptions()
+    expect(storedAfterOverflow.collapsedGroups).toHaveLength(512)
+    expect(storedAfterOverflow.collapsedGroups[0]).toBe('cap:c-3')
+    expect(storedAfterOverflow.collapsedGroups[511]).toBe('cap:c-514')
+    expect(storedAfterOverflow.collapsedGroups).not.toContain('cap:listed-keep')
+
+    remountAtCap.unmount()
+
+    const remountAfterOverflow = renderPanelCollapse(allListed)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:listed-keep')).toBe(false)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:c-0')).toBe(false)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:c-2')).toBe(false)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:c-3')).toBe(true)
+    expect(remountAfterOverflow.result.current.collapsedGroups.has('cap:c-514')).toBe(true)
   })
 
   it('preserves previously persisted collapsedGroups and expands them on first click across multiple hosts', () => {

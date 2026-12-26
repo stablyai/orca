@@ -130,11 +130,20 @@ function recordAiVaultGroupKey(
   next.delete(key)
   next.add(key)
   if (next.size > MAX_COLLAPSED_GROUPS) {
+    // Prefer evicting overrides for groups not currently listed before falling back to LRU.
     for (const candidate of next) {
       if (next.size <= MAX_COLLAPSED_GROUPS) {
         break
       }
       if (candidate !== key && !listedKeys?.has(candidate)) {
+        next.delete(candidate)
+      }
+    }
+    for (const candidate of next) {
+      if (next.size <= MAX_COLLAPSED_GROUPS) {
+        break
+      }
+      if (candidate !== key) {
         next.delete(candidate)
       }
     }
@@ -156,6 +165,9 @@ export function toggleAiVaultGroupCollapse(
   key: string,
   options?: ToggleAiVaultGroupOptions
 ): AiVaultGroupCollapseState {
+  if (key.length === 0) {
+    return current
+  }
   const defaultCollapsed = options?.defaultCollapsed ?? false
   const currentlyCollapsed = current.collapsedGroups.has(key)
     ? true
