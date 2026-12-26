@@ -15,6 +15,8 @@ vi.mock('../../../runtime/workspaces/catalog/repo-worktree-admin-fingerprint', (
 }))
 
 import { partialRuntimeStore } from '../../../runtime/construction/test-context/runtime-store-partial-fixture'
+import { RepoWorktreeScans } from '../../../runtime/workspaces/catalog/repo-worktree-scans'
+import { RuntimeManagedWorktreeQueries } from '../../../runtime/workspaces/catalog/runtime-managed-worktree-queries'
 import { invalidateDetectedWorktreeScanCache } from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
 import { setWslStoppedWorktreeRescanNotifier } from './wsl-stopped-worktree-listing'
@@ -41,18 +43,14 @@ const list = async () => {
   return listing
 }
 const HOUR = 60 * 60_000
-let isChanging: boolean
-let relists: number
+const relist = vi.fn()
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  isChanging = true
-  relists = 0
+  relist.mockReset()
   readTranslatedWorktreeGraph.mockImplementation(async () => {
-    if (isChanging) {
-      invalidateDetectedWorktreeScanCache(repo.id)
-    }
+    invalidateDetectedWorktreeScanCache(repo.id)
     return []
   })
 })
@@ -62,23 +60,33 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('asks the window to list again once scans that kept being overtaken gave it nothing', async () => {
-  setWslStoppedWorktreeRescanNotifier(() => (relists += 1))
+it('asks for one more listing once a repo whose changes overtook every scan is quiet', async () => {
+  setWslStoppedWorktreeRescanNotifier(relist)
   expect(await list()).toBeNull()
-  isChanging = false
-  await vi.advanceTimersByTimeAsync(HOUR)
-  expect(relists).toBe(1)
-  expect(await list()).toMatchObject({ authoritative: true })
-  await vi.advanceTimersByTimeAsync(HOUR)
-  expect(relists).toBe(1)
+  for (let second = 0; second < 30; second += 1) {
+    invalidateDetectedWorktreeScanCache(repo.id)
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+  expect(relist).not.toHaveBeenCalled()
+
+  relist.mockImplementation(() => void list())
+  await vi.advanceTimersByTimeAsync(24 * HOUR)
+  expect(relist).toHaveBeenCalledOnce()
 })
 
-it('stops asking when the scans never settle', async () => {
-  setWslStoppedWorktreeRescanNotifier(() => {
-    relists += 1
-    void list()
+it('tells the clients of a server whose listing was overtaken', async () => {
+  const queries = new RuntimeManagedWorktreeQueries({
+    getStore: () => store,
+    listResolved: async () => [],
+    resolveRepo: async () => repo,
+    selectRepos: () => [repo],
+    scanRepo: (row) => scans.list(row),
+    events: () => ({ notifyWorktreesChanged: relist }),
+    listKnownHostIds: () => []
   })
-  await list()
+  const scans = new RepoWorktreeScans({ getStore: () => store, requireStore: () => store })
+  const listing = queries.listDetected(repo)
   await vi.advanceTimersByTimeAsync(24 * HOUR)
-  expect(relists).toBe(3)
+  expect(await listing).toMatchObject({ authoritative: false })
+  expect(relist.mock.calls).toEqual([[repo.id, { invalidateGitScans: false }]])
 })
