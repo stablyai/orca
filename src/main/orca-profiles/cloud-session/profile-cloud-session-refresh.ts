@@ -163,11 +163,8 @@ async function attemptCloudSessionRefresh(
         await new Promise((resolve) => setTimeout(resolve, AMBIGUOUS_REFRESH_REPLAY_DELAY_MS))
       }
       // Reuse concurrent rotations instead of replaying the now-spent token.
-      const replacement = replacementSession(
-        active,
-        session,
-        readCloudSession(active.profile.id, userDataPath)
-      )
+      const stored = readCloudSession(active.profile.id, userDataPath)
+      const replacement = replacementSession(active, session, stored)
       if (replacement) {
         return { status: 'rotated-elsewhere', session: replacement }
       }
@@ -185,11 +182,8 @@ async function refreshStoredCloudSession(
   if (!linked) {
     throw new StaleCloudSessionMutationError()
   }
-  const replacement = replacementSession(
-    active,
-    session,
-    readForRefresh(profileId, userDataPath, session)
-  )
+  const stored = readForRefresh(profileId, userDataPath, session)
+  const replacement = replacementSession(active, session, stored)
   // The replacement's stored access token may itself have just received a 401.
   const key = refreshAttemptKey(profileId, userDataPath, replacement ?? session)
   const inflight = inflightCloudSessionRefreshes.get(key)
@@ -206,7 +200,10 @@ async function refreshStoredCloudSession(
     const ticket = takeCloudSessionTicket(profileId, userDataPath)
     const attempt = await attemptCloudSessionRefresh(key, config, active, userDataPath, session)
     if (attempt.status === 'rotated-elsewhere') {
-      return attempt.session
+      // Stop advertising the old token before joining its successor, even if a sign-in rolls back.
+      inflightCloudSessionRefreshes.delete(key)
+      const nextKey = refreshAttemptKey(profileId, userDataPath, attempt.session)
+      return inflightCloudSessionRefreshes.get(nextKey) ?? attempt.session
     }
     const refreshed = attempt.response
     if (
@@ -225,7 +222,9 @@ async function refreshStoredCloudSession(
   try {
     return await task
   } finally {
-    inflightCloudSessionRefreshes.delete(key)
+    if (inflightCloudSessionRefreshes.get(key) === task) {
+      inflightCloudSessionRefreshes.delete(key)
+    }
   }
 }
 
@@ -277,12 +276,20 @@ export async function runWithFreshOrcaCloudSession<T>(
   userDataPath: string,
   operation: (session: OrcaCloudSession) => Promise<T>
 ): Promise<CloudSessionOperationResult<T>> {
+  // Token rotation keeps the generation. Signing in again must not replay an earlier write.
+  const { generation } = takeCloudSessionTicket(active.profile.id, userDataPath)
+  const run = (current: OrcaCloudSession): Promise<T> => {
+    if (takeCloudSessionTicket(active.profile.id, userDataPath).generation !== generation) {
+      throw new StaleCloudSessionMutationError()
+    }
+    return operation(current)
+  }
   const session = await readFreshOrcaCloudSession(config, active, userDataPath)
   if (session.status !== 'found') {
     return { status: 'reconnect-required' }
   }
   try {
-    return { status: 'ok', value: await operation(session.session) }
+    return { status: 'ok', value: await run(session.session) }
   } catch (error) {
     if (!isAccessTokenRejected(error)) {
       throw error
@@ -300,7 +307,7 @@ export async function runWithFreshOrcaCloudSession<T>(
       return { status: 'reconnect-required' }
     }
     // The auth server just accepted this session, so a second rejection is the operation's error.
-    return { status: 'ok', value: await operation(refreshed.session) }
+    return { status: 'ok', value: await run(refreshed.session) }
   }
 }
 

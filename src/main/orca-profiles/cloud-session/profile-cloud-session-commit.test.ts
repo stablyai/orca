@@ -6,7 +6,10 @@ import { setSecretStore, type SecretSealing } from '../../../shared/secure-stora
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
-import { refreshOrcaCloudCapabilities } from '../cloud-auth/profile-cloud-client'
+import {
+  OrcaCloudRequestError,
+  refreshOrcaCloudCapabilities
+} from '../cloud-auth/profile-cloud-client'
 import type * as ProfileCloudClient from '../cloud-auth/profile-cloud-client'
 import type * as ArtifactCloudCleanup from '../cloud-auth/profile-artifact-cloud-cleanup'
 
@@ -82,7 +85,8 @@ import {
 } from './profile-cloud-session-owner'
 import {
   readFreshOrcaCloudSession,
-  refreshAfterRejectedAccessToken
+  refreshAfterRejectedAccessToken,
+  runWithFreshOrcaCloudSession
 } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import { readStoredTeamPolicySession, saveOrcaCloudSession } from './profile-cloud-session-store'
@@ -579,6 +583,19 @@ describe('commitExchangedCloudSession', () => {
         expect(storedRefreshToken()).toBe('rotated')
       }
     )
+  })
+
+  it('does not replay a rejected write under a new sign-in to the same cloud profile', async () => {
+    const active = ensureActiveOrcaProfile(userDataPath)
+    const write = runWithFreshOrcaCloudSession(config, active, userDataPath, async (session) => {
+      if (session.accessToken === 'access-a-token') {
+        signInAs(exchangeFor('user-a', 'replacement'))
+        throw new OrcaCloudRequestError(401)
+      }
+      return session.accessToken
+    })
+    await expect(write).rejects.toThrow('stale_cloud_session_mutation')
+    expect(storedRefreshToken()).toBe('replacement')
   })
 
   it('does not replay an org change under a new sign-in to the same cloud profile', async () => {
