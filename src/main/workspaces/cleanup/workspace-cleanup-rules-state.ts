@@ -10,6 +10,7 @@ import {
   resolveWorkspaceCleanupPolicy,
   WORKSPACE_CLEANUP_RULE_KEYS
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { deleteIdleOrcaChatsAfterDays } from '../../../shared/settings/workspace-chat-history-settings'
 
 /** Repos whose checkouts this process owns; a host served by its own orcad is that server's to clean. */
 export function listWorkspaceCleanupOwnedRepos(store: RuntimeStore): Map<string, Repo> {
@@ -25,7 +26,8 @@ export function listWorkspaceCleanupOwnedRepos(store: RuntimeStore): Map<string,
 const CLEANUP_SETTINGS_KEYS = new Set([
   'workspaceCleanupPolicy',
   'deleteAgentTranscriptsWithWorkspace',
-  'deleteOrcaChatsWithWorkspace'
+  'deleteOrcaChatsWithWorkspace',
+  'deleteIdleOrcaChatsAfterDays'
 ])
 
 /** True when a runtime client event may have turned on or changed a workspace cleanup rule. */
@@ -55,13 +57,25 @@ export function listEnabledWorkspaceCleanupRules(store: RuntimeStore): Set<strin
 export function enabledChatHistoryCleanupParts(
   settings: Pick<
     GlobalSettings,
-    'deleteOrcaChatsWithWorkspace' | 'deleteAgentTranscriptsWithWorkspace'
+    | 'deleteOrcaChatsWithWorkspace'
+    | 'deleteAgentTranscriptsWithWorkspace'
+    | 'deleteIdleOrcaChatsAfterDays'
   >
-): ReadonlySet<'orca-chats' | 'transcripts'> {
+): ReadonlySet<'orca-chats' | 'transcripts' | `idle-orca-chats:${number}`> {
+  const idleDays = deleteIdleOrcaChatsAfterDays(settings)
   return new Set([
     ...(settings.deleteOrcaChatsWithWorkspace === true ? (['orca-chats'] as const) : []),
-    ...(settings.deleteAgentTranscriptsWithWorkspace === true ? (['transcripts'] as const) : [])
+    ...(settings.deleteAgentTranscriptsWithWorkspace === true ? (['transcripts'] as const) : []),
+    ...(idleDays > 0 ? ([`idle-orca-chats:${idleDays}`] as const) : [])
   ])
+}
+
+export function isOrcaChatCleanupEnabled(
+  settings: Pick<GlobalSettings, 'deleteOrcaChatsWithWorkspace' | 'deleteIdleOrcaChatsAfterDays'>
+): boolean {
+  return (
+    settings.deleteOrcaChatsWithWorkspace === true || deleteIdleOrcaChatsAfterDays(settings) > 0
+  )
 }
 
 /** Whether a scheduled run could do anything: some rule or chat-history cleanup is on. */

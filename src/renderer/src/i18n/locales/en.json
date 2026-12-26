@@ -26751,7 +26751,12 @@
           "legacyConfirmTitle": "Delete agent history from deleted workspaces?",
           "legacyConfirmDescription": "Orca will delete Orca, Claude Code and Codex chats from workspaces that no longer exist, including ones deleted before today. Chats from workspaces you still have are kept. Deleted chats can't be recovered.",
           "orcaChatHistoryBadge": "Chat history: {{size}}",
-          "orcaChatHistoryTooltip": "Total Orca chat history on {{host}}, including current workspaces."
+          "orcaChatHistoryTooltip": "Total Orca chat history on {{host}}, including current workspaces.",
+          "idleOrcaTitle": "Delete closed Orca chats after",
+          "idleOrcaDescription": "Permanently delete closed Orca chats after they sit idle, including in current workspaces. Open tabs, background chats, and bot Home chats are kept.",
+          "idleOrcaNever": "Never",
+          "idleOrcaConfirmTitle": "Delete closed Orca chats idle for {{duration}}?",
+          "idleOrcaConfirmDescription": "Orca will permanently delete closed Orca chats that have been idle for more than {{duration}}, including in current workspaces. Open tabs, background chats, and bot Home chats are kept. Deleted chats can't be recovered."
         }
       },
       "notifications": {

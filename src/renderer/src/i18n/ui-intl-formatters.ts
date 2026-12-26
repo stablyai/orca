@@ -70,12 +70,22 @@ const HOUR_UNIT_FORMAT: Intl.NumberFormatOptions = {
   unit: 'hour',
   unitDisplay: 'long'
 }
+const DAY_UNIT_FORMAT: Intl.NumberFormatOptions = {
+  style: 'unit',
+  unit: 'day',
+  unitDisplay: 'long'
+}
 
 /** "45 minutes", or "2 hours" for whole hours, in the UI language. */
 export function formatMinutesDuration(minutes: number, intlLocale?: string): string {
   return minutes % 60 === 0
     ? uiNumberFormat(HOUR_UNIT_FORMAT, intlLocale).format(minutes / 60)
     : uiNumberFormat(MINUTE_UNIT_FORMAT, intlLocale).format(minutes)
+}
+
+/** "30 days" in the UI language. */
+export function formatDaysDuration(days: number, intlLocale?: string): string {
+  return uiNumberFormat(DAY_UNIT_FORMAT, intlLocale).format(days)
 }
 
 export function uiCollator(options: Intl.CollatorOptions, intlLocale?: string): Intl.Collator {
