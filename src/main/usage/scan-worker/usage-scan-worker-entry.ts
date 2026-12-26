@@ -23,6 +23,7 @@ import type {
 } from './usage-scan-worker-protocol'
 import {
   canKeepUsageSourceCache,
+  canKeepUsageSourceCacheStats,
   loadUsageSourceCache,
   readUsageSourceCache,
   splitUsageCacheFile,
@@ -105,18 +106,21 @@ async function runScan(
       }
     }
     case 'codex': {
-      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(
+      const loaded = await loadUsageSourceCache<CodexUsagePersistedFile>(
         request.sourceCache,
         'batched'
       )
       const result = await scanCodexUsageFiles(
         request.worktrees,
-        previous.sources,
+        loaded.sources,
         onFilesScanned,
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
+      // The scanner reuses every record when allSourcesUnchanged holds, so a stats-only
+      // cache check keeps the sidecar without a second copy of the sources in memory.
       if (
-        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+        !result.allSourcesUnchanged ||
+        !(await canKeepUsageSourceCacheStats(request.sourceCache.path, loaded.unchangedGzip))
       ) {
         await persistSourceCache(request.sourceCache, result.processedFiles)
       }

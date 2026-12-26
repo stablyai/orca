@@ -40,6 +40,7 @@ export async function scanCodexUsageFiles(
   processedFiles: CodexUsagePersistedFile[]
   sessions: CodexUsageSession[]
   dailyAggregates: CodexUsageDailyAggregate[]
+  allSourcesUnchanged: boolean
 }> {
   const files = await listCodexSessionFiles()
   const previousByPath = new Map(previousProcessedFiles.map((file) => [file.path, file]))
@@ -57,9 +58,9 @@ export async function scanCodexUsageFiles(
   )
 
   const readBytesByPath = new Map<string, number>()
-  const reusedByPath = new Map<string, CodexUsagePersistedFile>()
   const resumeByPath = new Map<string, CodexRolloutResumePlan>()
   const pathsToParse: string[] = []
+  let allSourcesUnchanged = true
   const STAT_BATCH_SIZE = 16
   for (let start = 0; start < files.length; start += STAT_BATCH_SIZE) {
     const batch = files.slice(start, start + STAT_BATCH_SIZE)
@@ -88,9 +89,8 @@ export async function scanCodexUsageFiles(
         previous.physicalFileId === fileInfo.physicalFileId &&
         Array.isArray(previous.ownedEventKeys) &&
         typeof previous.hasDeferredClaims === 'boolean'
-      if (canReuse) {
-        reusedByPath.set(filePath, previous)
-      } else {
+      if (!canReuse) {
+        allSourcesUnchanged = false
         // Resume growing rollouts; reclaims and legacy suffix parses require fresh context.
         if (
           !mustReclaimDeferred &&
@@ -121,9 +121,11 @@ export async function scanCodexUsageFiles(
 
   // Forks copy usage records; retained claims and sorted-path parsing prevent double-counting.
   const eventOwnerByKey = new Map<string, string>()
+  const claimKeysByPath = new Map<string, string[]>()
   if (pathsToParse.length > 0 || lostOwnerPath) {
     for (const filePath of files) {
       const retained = previousByPath.get(filePath)
+      claimKeysByPath.set(filePath, retained?.ownedEventKeys ?? [])
       for (const eventKey of retained?.ownedEventKeys ?? []) {
         // First retained claim wins so conflicting projections stay deterministic.
         if (!eventOwnerByKey.has(eventKey)) {
@@ -133,7 +135,27 @@ export async function scanCodexUsageFiles(
     }
   }
 
-  const parsedByPath = new Map<string, CodexUsagePersistedFile>()
+  // Slot-indexed snapshot fed in place; checkpoints hand out a shell copy without rebuilding records.
+  const slotsByPath = new Map<string, number>()
+  const snapshot: CodexUsagePersistedFile[] = []
+  const setSnapshotSlot = (filePath: string, record: CodexUsagePersistedFile): void => {
+    const slot = slotsByPath.get(filePath)
+    if (slot === undefined) {
+      slotsByPath.set(filePath, snapshot.length)
+      snapshot.push(record)
+      return
+    }
+    snapshot[slot] = record
+  }
+  for (const filePath of files) {
+    const previous = previousByPath.get(filePath)
+    if (previous) {
+      setSnapshotSlot(filePath, previous)
+    }
+  }
+  // The snapshot now owns the records; drop every other reference so one scan holds one copy.
+  previousByPath.clear()
+  previousProcessedFiles.length = 0
   const readBudget = new UsageScanReadBudget()
   const checkpointDue = createUsageScanCheckpointClock()
   let lostOwnerKeys = lostOwnerPath
@@ -141,8 +163,6 @@ export async function scanCodexUsageFiles(
     filePath: string,
     resume?: CodexRolloutResumePlan
   ): Promise<void> => {
-    const previous =
-      parsedByPath.get(filePath) ?? reusedByPath.get(filePath) ?? previousByPath.get(filePath)
     const processed = await parseCodexUsageFile(filePath, resolveWorktree, {
       legacySourceSkipBytes: legacySourceSkipBytesByPath.get(filePath) ?? 0,
       resume,
@@ -155,14 +175,16 @@ export async function scanCodexUsageFiles(
       }
     })
     const currentKeys = new Set(processed.ownedEventKeys)
-    for (const key of previous?.ownedEventKeys ?? []) {
+    // Claims must stay settled before the superseded projection is dropped.
+    for (const key of claimKeysByPath.get(filePath) ?? []) {
       if (eventOwnerByKey.get(key) === filePath && !currentKeys.has(key)) {
         eventOwnerByKey.delete(key)
         lostOwnerKeys = true
       }
     }
-    reusedByPath.delete(filePath)
-    parsedByPath.set(filePath, processed)
+    // Track the latest projection's claims without pinning its full record.
+    claimKeysByPath.set(filePath, [...currentKeys])
+    setSnapshotSlot(filePath, processed)
   }
 
   for (const [index, filePath] of pathsToParse.entries()) {
@@ -171,12 +193,7 @@ export async function scanCodexUsageFiles(
     // A pending reclaim must finish first: a checkpoint would erase the lost owner that triggers it.
     if (onCheckpoint && !lostOwnerKeys && checkpointDue()) {
       // Unparsed files keep their previous record, so ownership matches a scan that stopped here.
-      await onCheckpoint(
-        files.flatMap(
-          (path) =>
-            parsedByPath.get(path) ?? reusedByPath.get(path) ?? previousByPath.get(path) ?? []
-        )
-      )
+      await onCheckpoint(snapshot.slice())
     }
 
     // Yield so large histories do not monopolize the scan worker.
@@ -190,7 +207,7 @@ export async function scanCodexUsageFiles(
   while (lostOwnerKeys) {
     lostOwnerKeys = false
     for (const [index, filePath] of files.entries()) {
-      const current = parsedByPath.get(filePath) ?? reusedByPath.get(filePath)
+      const current = snapshot[slotsByPath.get(filePath) ?? -1]
       if (current?.hasDeferredClaims) {
         await parseAndPublish(filePath)
         onFilesScanned?.(1)
@@ -205,11 +222,7 @@ export async function scanCodexUsageFiles(
   const processedFiles: CodexUsagePersistedFile[] = []
   const sessionsById = new Map<string, CodexUsageSession>()
   const dailyByKey = new Map<string, CodexUsageDailyAggregate>()
-  for (const filePath of files) {
-    const processed = reusedByPath.get(filePath) ?? parsedByPath.get(filePath)
-    if (!processed) {
-      continue
-    }
+  for (const processed of snapshot) {
     processedFiles.push(processed)
     mergeSessions(sessionsById, processed.sessions)
     mergeDailyAggregates(dailyByKey, processed.dailyAggregates)
@@ -218,6 +231,7 @@ export async function scanCodexUsageFiles(
   return {
     processedFiles,
     sessions: finalizeSessions(sessionsById),
-    dailyAggregates: sortDailyAggregates(dailyByKey)
+    dailyAggregates: sortDailyAggregates(dailyByKey),
+    allSourcesUnchanged
   }
 }
