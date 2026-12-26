@@ -37,8 +37,6 @@ function preToolUse(mode: ReadOnlySessionMode): HookCallback {
   }
 }
 
-export const claudeReadOnlyPreToolUse: HookCallback = preToolUse('look-around')
-
 export type ClaudeReadOnlyOptions = Pick<
   ClaudeAgentSdkOptions,
   'hooks' | 'disallowedTools' | 'tools' | 'strictMcpConfig' | 'settings' | 'persistSession'

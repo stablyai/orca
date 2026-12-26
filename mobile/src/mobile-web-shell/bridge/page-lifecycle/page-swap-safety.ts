@@ -1,10 +1,20 @@
-import { emitPageAppInactive } from './bridge-app-inactive'
+import {
+  emitPageAppInactive,
+  hasPendingInactiveWork,
+  onPendingInactiveWork
+} from './bridge-app-inactive'
 import {
   isPageConnectorReturnWaiting,
   onPageConnectorReturnWaitStart
 } from './bridge-connector-return'
 
 type EditableField = Element & { readonly readOnly?: boolean; readonly disabled?: boolean }
+
+type TrackedField = { deref(): EditableField | undefined }
+
+function fieldReference(field: EditableField): TrackedField {
+  return typeof WeakRef === 'undefined' ? { deref: () => field } : new WeakRef(field)
+}
 
 const FIELDS = 'textarea, input, [contenteditable]:not([contenteditable="false"])'
 const MODAL = '[aria-modal="true"]'
@@ -43,11 +53,22 @@ function opensModal(records: readonly MutationRecord[]): boolean {
 // A draft is text the user typed: a page's own prefilled values (settings, an edit form) are not drafts, and React
 // keeps a controlled field's defaultValue equal to its value, so comparing the two would hide every composer.
 export function createPageSwapSafety(doc: Document): PageSwapSafety {
-  const typed = new Map<EditableField, string>()
+  // A detached search field can otherwise keep its entire sheet alive until the next resume.
+  const refs = new WeakMap<EditableField, TrackedField>()
+  const typed = new Map<TrackedField, string>()
+  function remember(field: EditableField, text: string): void {
+    let ref = refs.get(field)
+    if (!ref) {
+      ref = fieldReference(field)
+      refs.set(field, ref)
+    }
+    typed.set(ref, text)
+  }
   // Text of typed fields that left the document: a composer React remounts carries it into a node nobody typed in.
   const carried = new Set<string>()
   let armed: (() => void) | null = null
   let stopWaitStart: (() => void) | null = null
+  let stopPendingWork: (() => void) | null = null
   const fire = (): void => {
     const retract = armed
     disarm()
@@ -61,22 +82,28 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
     armed = null
     stopWaitStart?.()
     stopWaitStart = null
+    stopPendingWork?.()
+    stopPendingWork = null
     observer?.disconnect()
   }
   doc.addEventListener(
     'input',
     (event) => {
       if (event.target instanceof Element) {
-        typed.set(event.target, unsentText(event.target))
+        remember(event.target, unsentText(event.target))
       }
       fire()
     },
     true
   )
   function hasDraft(): boolean {
-    for (const [field, text] of typed) {
-      if (!field.isConnected) {
-        typed.delete(field)
+    for (const [ref, text] of typed) {
+      const field = ref.deref()
+      if (!field?.isConnected) {
+        typed.delete(ref)
+        if (field) {
+          refs.delete(field)
+        }
         if (text !== '') {
           carried.add(text)
         }
@@ -87,9 +114,9 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
       const text = unsentText(field)
       // A matched field takes the draft over, so it is tracked as typed from here on.
       if (text !== '' && carried.delete(text)) {
-        typed.set(field, text)
+        remember(field, text)
       }
-      return text !== '' && typed.has(field)
+      return text !== '' && refs.has(field)
     })
   }
   return {
@@ -99,6 +126,7 @@ export function createPageSwapSafety(doc: Document): PageSwapSafety {
       if (safe && retract !== null) {
         armed = retract
         stopWaitStart = onPageConnectorReturnWaitStart(fire)
+        stopPendingWork = onPendingInactiveWork(fire)
         observer?.observe(doc, { subtree: true, childList: true, attributeFilter: ['aria-modal'] })
       }
       return safe
@@ -137,7 +165,7 @@ export function createBridgeAppPresence(args: {
         swapSafety !== null &&
         !isPageConnectorReturnWaiting() &&
         swapSafety.answer(
-          sent.some(args.hasRequest),
+          sent.some(args.hasRequest) || hasPendingInactiveWork(),
           reloading ? () => args.notifySwapSafe(false, round) : null
         )
       args.notifySwapSafe(safe, round)

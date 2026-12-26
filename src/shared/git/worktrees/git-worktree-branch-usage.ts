@@ -2,7 +2,6 @@ import { readdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import {
-  isMissingGitAdminEntry,
   resolveGitCommonDirectory,
   type GitAdminReadOptions
 } from '../metadata/git-common-directory'
@@ -17,6 +16,7 @@ import {
   runBoundedWhile,
   tryReadOrFallback
 } from './git-worktree-ref-reader'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const ADMIN_SCAN_CONCURRENCY = 16
 const MAX_SYMREF_HOPS = 5
@@ -94,7 +94,7 @@ async function listGitAdminDirs(
     }
     return dirs
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return [{ gitDir: commonDir, isMain: true }]
     }
     if (isAbortedError(error, signal)) {
@@ -139,7 +139,7 @@ export async function probeBranchUsageFromWorktreeAdmin(
         await waitForPromiseWithSignal(stat(path.join(commonDir, 'head')), signal)
         return true
       } catch (error) {
-        if (isMissingGitAdminEntry(error)) {
+        if (isDefinitiveAbsence(error)) {
           return false
         }
         throw error

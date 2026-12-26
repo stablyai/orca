@@ -1,7 +1,7 @@
 /**
- * Older builds booted the last focused WSL host's distro at launch from this list. That broke E9
- * (a launch restore is passive), so nothing writes or reads the list now; a launch deletes a list
- * an older build left behind.
+ * Older builds booted the last focused WSL host's distro at launch from this list. A launch
+ * restore is passive and must not, so nothing writes or reads the list now; a launch deletes a
+ * list an older build left behind.
  */
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'

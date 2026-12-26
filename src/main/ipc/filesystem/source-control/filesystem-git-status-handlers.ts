@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import {
   getGitDiffEncodingOptions,
   type GitDiffEncodingOptions
@@ -15,6 +14,7 @@ import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-co
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../../git/source-control/submodules/submodule-status'
 import { detectConflictOperation } from '../../../git/source-control/mutations/git-conflict-operation'
+import { readFolderAwareDiff } from '../../../source-control/original-folder-diff'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
 import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
@@ -47,13 +47,11 @@ import {
   runAsWslUserAct
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-export async function registerFilesystemGitStatusHandlers(
+export function registerFilesystemGitStatusHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
-): Promise<void> {
+  ipc: IpcHandleRegistrar
+): void {
   const { store, gitStatusCancellations } = context
-  const { registerFilesystemGitHistoryHandlers } = await import('./filesystem-git-history-handlers')
-  registerFilesystemGitHistoryHandlers(context, ipc)
   ipc.handle(
     'git:status',
     async (
@@ -64,6 +62,7 @@ export async function registerFilesystemGitStatusHandlers(
         admissionTier?: GitAdmissionTier
         includeIgnored?: boolean
         includeLineStats?: boolean
+        includeUpstreamStatus?: boolean
         bypassEffectiveUpstreamNegativeCache?: boolean
         reuseLineStats?: boolean
         branchLineTotalMergeBase?: string
@@ -77,6 +76,7 @@ export async function registerFilesystemGitStatusHandlers(
         includeIgnored: args.includeIgnored ?? false,
         admissionTier: args.admissionTier ?? ('status' as const),
         ...(args.includeLineStats === false ? { includeLineStats: false } : {}),
+        ...(args.includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
         ...(args.reuseLineStats === true ? { reuseLineStats: true } : {}),
         ...(args.branchLineTotalMergeBase === undefined
           ? {}
@@ -94,7 +94,7 @@ export async function registerFilesystemGitStatusHandlers(
           : []
         const actStartedAt = performance.now()
         const status = await runAsWslUserAct(wakeDistros, async () => {
-          // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
+          // Background poll: its Git or UNC read would boot a stopped WSL distro.
           await assertWslUncPathRunning(args.worktreePath)
           const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
           // Reuse one registered-worktree lookup for frequent status polls and repo metadata reads.
@@ -148,7 +148,7 @@ export async function registerFilesystemGitStatusHandlers(
       }
     ): Promise<GitStatusResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // Re-read on every status change: a background poll (E9).
+      // Re-read on every status change: a background poll, so it never starts a stopped WSL distro.
       return readWorktreeGitUnlessWslStopped(
         store,
         args.worktreePath,
@@ -193,10 +193,11 @@ export async function registerFilesystemGitStatusHandlers(
 
   ipc.handle(
     'git:appendGitignore',
-    async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> => {
-      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      return appendFolderToGitignore(worktreePath, args.folderName)
-    }
+    async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> =>
+      // The toast's Add click is a user act, so it may start a stopped WSL distro.
+      readWorktreeGitUnlessWslStopped(store, args.worktreePath, true, (worktreePath, gitOptions) =>
+        appendFolderToGitignore(worktreePath, args.folderName, gitOptions)
+      )
   )
 
   // Filesystem probes clear inactive-worktree conflict badges without a full Git status.
@@ -207,7 +208,7 @@ export async function registerFilesystemGitStatusHandlers(
       args: { worktreePath: string; connectionId?: string }
     ): Promise<GitConflictOperation> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
-      // A 3 s poll for inactive worktrees: its UNC reads would boot a stopped WSL distro (E9).
+      // A 3 s poll for inactive worktrees: its UNC reads would boot a stopped WSL distro.
       await assertWslUncPathRunning(args.worktreePath)
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
@@ -258,23 +259,29 @@ export async function registerFilesystemGitStatusHandlers(
         store,
         args.worktreePath,
         args.wakeWslDistro,
-        (worktreePath, gitOptions) =>
-          getDiff(
-            worktreePath,
-            validateGitRelativeFilePath(worktreePath, args.filePath),
-            args.staged,
-            args.compareAgainstHead,
+        (worktreePath, gitOptions, repo) =>
+          readFolderAwareDiff(
+            store,
+            repo,
             {
-              ...gitOptions,
-              admissionTier: 'interactive',
-              ...getGitDiffEncodingOptions(
-                args.encoding?.fileEncoding,
-                args.encoding?.guessFileEncoding
-              ),
-              ...(args.oldPath
-                ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
-                : {})
-            }
+              staged: args.staged,
+              gitOptions,
+              worktreePath,
+              filePath: validateGitRelativeFilePath(worktreePath, args.filePath),
+              oldPath: args.oldPath
+                ? validateGitRelativeFilePath(worktreePath, args.oldPath)
+                : undefined
+            },
+            (paths) =>
+              getDiff(paths.worktreePath, paths.filePath, args.staged, args.compareAgainstHead, {
+                ...gitOptions,
+                admissionTier: 'interactive',
+                ...getGitDiffEncodingOptions(
+                  args.encoding?.fileEncoding,
+                  args.encoding?.guessFileEncoding
+                ),
+                ...(paths.oldPath ? { oldPath: paths.oldPath } : {})
+              })
           ),
         args.taskFolderWorktreeId
       )

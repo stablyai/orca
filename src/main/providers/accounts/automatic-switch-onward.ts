@@ -4,17 +4,16 @@ import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-f
 import {
   automaticAccountSwitchAfter,
   formatHandledSwitchWalkEntry,
-  parseHandledSwitchWalkEntry,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import {
   ANTIGRAVITY_AUTH_ACCOUNT_IDS,
   normalizeAntigravityHitAccountId
-} from '../../antigravity/agy-usage-limit-accounts'
+} from '../../antigravity/accounts/agy-usage-limit-accounts'
 import {
   switchFreeIdentity,
   type HostUsageLimitCut
@@ -28,7 +27,7 @@ import type {
   AutomaticSwitchProvider
 } from './automatic-switch-adapter'
 
-export { formatHandledSwitchWalkEntry, parseHandledSwitchWalkEntry, readHandledSwitchRoot }
+export { formatHandledSwitchWalkEntry, readHandledSwitchRoot }
 
 export const SWITCH_BOUNDED_TIMEOUT = Symbol('switch-bounded-timeout')
 export const SWITCH_LOCAL_OP_TIMEOUT_MS = 15_000
@@ -264,7 +263,7 @@ export function isSignedOutContinueAllowed(
   if (!record) {
     return false
   }
-  const failedId = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence).accountId
+  const failedId = usageLimitCutLaunch(record, cut.signedOut.fence).accountId
   const adapter = host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   if (adapter?.isSignedOutContinueBlocked) {
     return !adapter.isSignedOutContinueBlocked(

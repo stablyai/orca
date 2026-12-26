@@ -11,6 +11,7 @@ import {
 } from '../sessions/session-handover-state'
 import { Session } from '../sessions/session'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
+import { isRecord } from '#shared/validation/record'
 
 const READ_CHUNK_BYTES = 64 * 1024
 
@@ -60,10 +61,6 @@ export function isHandoverBundleHeader(value: unknown): value is TerminalHostHan
     value.version === 2 ||
     (value.version === 1 && 'sessions' in value && Array.isArray(value.sessions))
   )
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function isValidHandoverRecord(value: unknown): value is HandoverSessionRecord {
@@ -167,6 +164,14 @@ export async function validateHandoverBundle(
   return header
 }
 
+// The session outlives its handover payload.
+function adoptedSessionExitHandler(
+  access: TerminalHostHandoverAccess,
+  sessionId: string
+): () => void {
+  return () => access.onAdoptedSessionExit(sessionId)
+}
+
 export function adoptHandoverSessionRecord(params: {
   record: HandoverSessionRecord
   access: TerminalHostHandoverAccess
@@ -221,7 +226,7 @@ export function adoptHandoverSessionRecord(params: {
       shellReadySupported: false,
       scrollback,
       reportReadinessEvent: access.reportReadinessEvent,
-      onExit: () => access.onAdoptedSessionExit(record.sessionId)
+      onExit: adoptedSessionExitHandler(access, record.sessionId)
     }
     let session: Session
     try {

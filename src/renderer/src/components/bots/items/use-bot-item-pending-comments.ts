@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botSharePersonName } from '../../../../../shared/bots/bot-home-of'
+import { botSharePersonName } from '../../../../../shared/bots/chats/bot-home-of'
 import {
   BOTS_ITEM_COMMENT_PLAIN_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
@@ -11,28 +11,32 @@ import {
   BOTS_ITEM_COMMENT_SKILLS_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_SKIPPED_RUNTIME_CAPABILITY
 } from '../../../../../shared/bot-runtime-capabilities'
-import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
+import type { BotItemEvent } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemPendingCommentText,
   createBotItemPendingCommentsHook,
   type BotItemPendingComments
-} from '../../../../../shared/bots/bot-item-pending-comments'
-import { botItemRefusedReplyText } from '../../../../../shared/bots/bot-item-refused-reply'
+} from '../../../../../shared/bots/items/bot-item-pending-comments'
+import { botItemRefusedReplyText } from '../../../../../shared/bots/items/bot-item-refused-reply'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import { useTranslate } from '@/i18n/use-translate'
-import { botErrorMessage } from '../bot-presentation'
-import { botHostTakes } from '../bot-host-capability'
+import { botErrorMessage } from '../core/bot-presentation'
+import { botHostTakes } from '../hosts/bot-host-capability'
 import { commentOnBotItem } from './use-bot-items'
 import { botItemCommentDraftScope, returnBotItemCommentDraft } from './bot-item-comment-draft'
 import {
   captureNativeChatStagedInput,
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths
-} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
-import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
-import { botItemClearDeliveredOtherDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
+import { botItemClearDeliveredLineDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
+import {
+  botItemClearDeliveredSkippedLines,
+  botItemSkippedLinesScope
+} from './use-bot-item-skipped-lines'
 import { rereadBotItemView } from './use-bot-item-view'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
@@ -158,8 +162,8 @@ export function useBotItemPendingComments(
     // The host has a question the item's view hasn't read: the view open now (maybe not the one this
     // was sent from, after Back and the item again) reads it, so its box stops naming the old one.
     refresh: () => rereadBotItemView(bot, uid),
-    // Its answers leave the ask's held picks and Other… words: the host has them.
-    delivered: ({ intent }) => {
+    // Its answers leave the ask's held picks, skipped lines and drafts: the host has them.
+    delivered: ({ intent, skipped }) => {
       if (!intent) {
         return
       }
@@ -169,8 +173,13 @@ export function useBotItemPendingComments(
           intent,
           scopeKey
         )
+        botItemClearDeliveredSkippedLines(
+          botItemSkippedLinesScope(bot, uid, intent.askId),
+          intent,
+          skipped
+        )
       }
-      botItemClearDeliveredOtherDrafts(botItemOtherDraftsScope(bot, uid, intent.askId), intent)
+      botItemClearDeliveredLineDrafts(botItemOtherDraftsScope(bot, uid, intent.askId), intent)
     },
     requestIds: botHostTakes(bot, BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY),
     questionIds: botHostTakes(bot, BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY),

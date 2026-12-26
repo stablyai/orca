@@ -1,4 +1,4 @@
-// SSH DefaultShell may be cmd.exe or PowerShell; commands must parse identically in both.
+// SSH DefaultShell may be cmd.exe, PowerShell or Git Bash; commands must parse identically across all three.
 import { currentOrcadFence } from '../activation/orcad-activation-fence-scope'
 import { ORCAD_WINDOWS_FENCE_ARG } from '../host-state/orcad-windows-host-fence-ops'
 import {
@@ -19,6 +19,7 @@ import {
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import {
   joinRemotePath,
+  normalizeWindowsRemotePath,
   remoteDirname,
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
@@ -31,9 +32,12 @@ import {
   type OrcadWindowsHostOp
 } from '../host-state/orcad-windows-host-script'
 
-const BARE_EXECUTABLE = /^[A-Za-z]:\\[A-Za-z0-9._+~\\-]*$/u
+const BARE_EXECUTABLE = /^[A-Za-z]:\/[A-Za-z0-9._+~/-]+$/u
 // Leading digits are quoted: PowerShell would read `1e5` as a number and pass `100000`.
-const BARE_ARGUMENT = /^[A-Za-z-][A-Za-z0-9._:+=/\\-]*$/u
+const BARE_ARGUMENT = /^[A-Za-z-][A-Za-z0-9._:+/=-]*$/u
+// Match absolute drive paths and ordinary UNC shares without rewriting device prefixes or arbitrary strings.
+const WINDOWS_PATH_ARGUMENT =
+  /^(?:[A-Za-z]:[/\\]|(?:\\\\|\/\/)(?![?.](?:[/\\]|$))[^/\\]+[/\\][^/\\]+(?:[/\\]|$))/u
 // cmd.exe expands %; PowerShell expands $, backticks and typographic quotes inside double quotes.
 const UNQUOTABLE = /["%$`\r\n\u201C\u201D\u201E\u2018\u2019\u201A\u201B]/u
 
@@ -48,8 +52,12 @@ export class OrcadWindowsCommandLineError extends Error {
   }
 }
 
-function windowsPath(value: string): string {
-  return value.replace(/\//gu, '\\')
+function hasUnsafeCharacter(value: string): boolean {
+  return value.includes('\0') || UNQUOTABLE.test(value)
+}
+
+function normalizeWindowsArgument(value: string): string {
+  return WINDOWS_PATH_ARGUMENT.test(value) ? normalizeWindowsRemotePath(value) : value
 }
 
 function quotedArgument(value: string): string {
@@ -57,7 +65,7 @@ function quotedArgument(value: string): string {
     return value
   }
   // A trailing backslash would escape the closing quote for CommandLineToArgvW.
-  if (value === '' || UNQUOTABLE.test(value) || value.endsWith('\\')) {
+  if (value === '' || hasUnsafeCharacter(value) || value.endsWith('\\')) {
     throw new OrcadWindowsCommandLineError(value)
   }
   return `"${value}"`
@@ -65,19 +73,20 @@ function quotedArgument(value: string): string {
 
 function isStandaloneWindowsOrcadExecutable(program: string): boolean {
   const lower = program.toLowerCase()
-  return lower === 'orcad.exe' || lower.endsWith('\\orcad.exe')
+  return lower === 'orcad.exe' || lower.endsWith('/orcad.exe')
 }
 
 export function orcadWindowsNodeCommandLine(executable: string, args: readonly string[]): string {
-  const program = windowsPath(executable)
+  const program = normalizeWindowsRemotePath(executable)
+  const normalizedArgs = args.map(normalizeWindowsArgument)
   const standalone = isStandaloneWindowsOrcadExecutable(program)
-  const argv = args.map(quotedArgument)
+  const argv = normalizedArgs.map(quotedArgument)
   if (!standalone && BARE_EXECUTABLE.test(program)) {
     return [program, ...argv].join(' ')
   }
   // The inner line is single-quoted PowerShell inside one double-quoted argument both shells keep.
-  for (const value of [program, ...args]) {
-    if (UNQUOTABLE.test(value)) {
+  for (const value of [program, ...normalizedArgs]) {
+    if (value === '' || hasUnsafeCharacter(value)) {
       throw new OrcadWindowsCommandLineError(value)
     }
   }
@@ -85,7 +94,9 @@ export function orcadWindowsNodeCommandLine(executable: string, args: readonly s
   const scrubPrefix = standalone
     ? ['Remove-Item', 'Env:BUN_BE_BUN,Env:BUN_OPTIONS', '-ErrorAction', 'SilentlyContinue;']
     : []
-  const inner = [...scrubPrefix, '&', ...[program, ...args].map(powerShellLiteral)].join(' ')
+  const inner = [...scrubPrefix, '&', ...[program, ...normalizedArgs].map(powerShellLiteral)].join(
+    ' '
+  )
   return `powershell.exe -NoProfile -NonInteractive -Command "${inner}"`
 }
 
@@ -145,6 +156,26 @@ export function orcadWindowsHomeOpCommand(
   return orcadWindowsHostOpCommand(host, orcadRemoteBaseDir(host, remoteHome), op, args)
 }
 
+export type WindowsPreparationStep =
+  | 'windows_script_write'
+  | 'windows_script_exec'
+  | 'windows_script_marker'
+  | 'windows_node_prepare'
+  | 'windows_script_probe'
+
+const prepSteps = new WeakMap<object, WindowsPreparationStep>()
+export const tagWindowsPreparationError = <T>(e: T, step: WindowsPreparationStep): T => {
+  if (typeof e === 'object' && e !== null && !prepSteps.has(e)) {
+    prepSteps.set(e, step)
+  }
+  return e
+}
+export const readWindowsPreparationStep = (e: unknown): WindowsPreparationStep | null =>
+  typeof e === 'object' && e !== null ? (prepSteps.get(e) ?? null) : null
+const failAs = (step: WindowsPreparationStep) => (e: unknown) => {
+  throw tagWindowsPreparationError(e, step)
+}
+
 const stagedHostScripts = new WeakMap<OrcadHostTransport, Set<string>>()
 
 /** Content-addressed scripts publish atomically so concurrent readers never see truncated code. */
@@ -173,21 +204,33 @@ export async function installOrcadWindowsHostScript(
       wrapCommand: false,
       signal: target.signal
     }).catch((error: unknown) => {
-      if (isUnconfirmedSshCommandTermination(error)) {
+      if (
+        op !== 'script-present' ||
+        target.signal?.aborted ||
+        (error instanceof Error && error.name === 'AbortError') ||
+        isUnconfirmedSshCommandTermination(error)
+      ) {
         throw error
       }
       return ''
     })
     return answer.trim().split(/\r?\n/u).at(-1) === ORCAD_WINDOWS_HOST_SCRIPT_PRESENT
   }
-  if (!(await runOp(scriptPath, 'script-present', []))) {
+  if (!(await runOp(scriptPath, 'script-present', []).catch(failAs('windows_script_probe')))) {
     const partial = `${scriptPath}.${randomUUID()}.partial`
-    await target.conn.writeFile(partial, ORCAD_WINDOWS_HOST_SCRIPT, {
-      hostPlatform: target.host,
-      signal: target.signal
-    })
-    if (!(await runOp(partial, 'script-install', [scriptPath]))) {
-      throw new Error(`Could not stage the orcad host script at ${scriptPath}.`)
+    await target.conn
+      .writeFile(partial, ORCAD_WINDOWS_HOST_SCRIPT, {
+        hostPlatform: target.host,
+        signal: target.signal
+      })
+      .catch(failAs('windows_script_write'))
+    if (
+      !(await runOp(partial, 'script-install', [scriptPath]).catch(failAs('windows_script_exec')))
+    ) {
+      throw tagWindowsPreparationError(
+        new Error(`Could not stage the orcad host script at ${scriptPath}.`),
+        'windows_script_marker'
+      )
     }
   }
   staged.add(scriptPath)

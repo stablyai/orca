@@ -1,4 +1,4 @@
-import { protocol, session } from 'electron'
+import { session } from 'electron'
 import {
   DOC_PREVIEW_PARTITION,
   DOC_PREVIEW_SCHEME,
@@ -7,25 +7,6 @@ import {
 import { installBrowserSessionPartitionPoliciesSync } from '../sessions/partition-policies/browser-session-partition-policies'
 import { holdBrowserSessionWebRequest } from '../sessions/requests/browser-session-web-request-owner'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../../shared/file-content/file-range-read'
-
-/** Register before Electron readiness freezes scheme privileges. */
-export function registerDocPreviewSchemePrivileges(
-  additionalSchemes: Electron.CustomScheme[] = []
-): void {
-  protocol.registerSchemesAsPrivileged([
-    {
-      scheme: DOC_PREVIEW_SCHEME,
-      privileges: {
-        standard: true,
-        secure: true,
-        supportFetchAPI: true,
-        corsEnabled: true,
-        stream: true
-      }
-    },
-    ...additionalSchemes
-  ])
-}
 
 let docPreviewSession: Electron.Session | null = null
 
@@ -42,22 +23,17 @@ export function isDocPreviewSession(candidate: Electron.Session): boolean {
 
 // Block outbound requests that could exfiltrate grant-readable files.
 // DNS prefetch bypasses these hooks; the guest renderer disables it.
-function docPreviewContentSecurityPolicy(embeddedImagesOnly: boolean): string {
-  return [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline'",
-    embeddedImagesOnly ? 'img-src data:' : "img-src 'self' data:",
-    "font-src 'self' data:",
-    "connect-src 'self'",
-    "frame-src 'self'",
-    "object-src 'none'"
-    // Electron 43 ignores WebRTC CSP; installDocPreviewGuestPolicy enforces IP handling.
-  ].join('; ')
-}
-
-const DOC_PREVIEW_CONTENT_SECURITY_POLICY = docPreviewContentSecurityPolicy(false)
-const VISUAL_PREVIEW_CONTENT_SECURITY_POLICY = docPreviewContentSecurityPolicy(true)
+const DOC_PREVIEW_CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "frame-src 'self'",
+  "object-src 'none'"
+  // Electron 43 ignores WebRTC CSP; installDocPreviewGuestPolicy enforces IP handling.
+].join('; ')
 
 function notFound(message: string): Response {
   return new Response(message, {
@@ -90,12 +66,7 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
     ])
   const grant = getDocPreviewGrant(target.grantId)
   if (!grant) {
-    // Keep missing and revoked grants indistinguishable; tell the shell to replace the error body.
-    publishDocPreviewFailure({
-      grantId: target.grantId,
-      relativePath: target.relativePath,
-      reason: 'unreadable'
-    })
+    // Keep missing and revoked grants indistinguishable; neither has a live preview to notify.
     return notFound('Not found')
   }
   const relativePath = target.relativePath || grant.entryRelativePath
@@ -134,10 +105,12 @@ export async function handleDocPreviewRequest(request: Request): Promise<Respons
   }
   if (relativePath === grant.entryRelativePath && outcome.contentType.startsWith('text/html')) {
     const { nativeChatVisualPreviewResponse } = await import('./doc-preview-visual')
-    const visual = await nativeChatVisualPreviewResponse(grant, outcome.bytes, request.signal, {
-      ...headers,
-      'Content-Security-Policy': VISUAL_PREVIEW_CONTENT_SECURITY_POLICY
-    })
+    const visual = await nativeChatVisualPreviewResponse(
+      grant,
+      outcome.bytes,
+      request.signal,
+      headers
+    )
     if (visual) {
       return visual
     }

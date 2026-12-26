@@ -29,11 +29,17 @@ export type NativeChatApprovalJournalSay = (
 
 type JournalCopyId = Parameters<NativeChatApprovalJournalSay>[0]
 
+/** An option Orca itself worded. */
+export type NativeChatApprovalOwnOption = Extract<
+  JournalCopyId,
+  'allow' | 'deny' | 'allowForSession' | 'stop' | 'approvePlan' | 'keepPlanning' | 'yes' | 'no'
+>
+
 const optionKey = (id: string, intent: string | undefined, label: string): string =>
   `${id}\u0000${intent ?? ''}\u0000${label}`
 
 // Claude's prompt and plan review, Codex's (an MCP cancel reads as Deny), and Pi's confirm.
-const OPTION_COPY = new Map<string, JournalCopyId>([
+const OPTION_COPY = new Map<string, NativeChatApprovalOwnOption>([
   [optionKey('allow', 'allow_once', 'Allow'), 'allow'],
   [optionKey('allowForSession', 'allow_always', 'Allow for this session'), 'allowForSession'],
   [optionKey('deny', 'reject_once', 'Deny'), 'deny'],
@@ -58,16 +64,19 @@ const TITLE_COPY = new Map<string, JournalCopyId>([
 
 const WRITE_ACCESS = 'Write access: '
 
+export const approvalJournalOwnOption = (option: AgentJournalPromptOption) =>
+  OPTION_COPY.get(optionKey(option.id, option.intent, option.label))
+
 export function approvalJournalOptionLabel(
   option: AgentJournalPromptOption,
   say: NativeChatApprovalJournalSay
 ): string {
-  const id = OPTION_COPY.get(optionKey(option.id, option.intent, option.label))
+  const id = approvalJournalOwnOption(option)
   return id ? say(id) : option.label
 }
 
 export function approvalJournalTitle(
-  body: AgentJournalApprovalItem,
+  body: Pick<AgentJournalApprovalItem, 'title' | 'toolName' | 'subject'>,
   say: NativeChatApprovalJournalSay
 ): string {
   const { title, toolName } = body

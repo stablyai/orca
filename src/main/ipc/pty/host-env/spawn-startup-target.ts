@@ -21,7 +21,10 @@ import {
 import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { holdSpawnStartOfStoppedWslDistro } from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
+import {
+  holdSpawnStartOfStoppedWslDistro,
+  unnamedWslShellHoldDistro
+} from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
 import {
@@ -132,29 +135,36 @@ export async function resolvePtySpawnStartupTarget(
         args.shellOverride,
         { deferGitBashFallback: true }
       )
+  const startHold = args.wslStartHold && !args.preAdopted ? args.wslStartHold : undefined
+  const namedWslDistro = startHold
+    ? resolveWslSessionContext({
+        cwd: args.cwd,
+        sessionId: args.sessionId,
+        ...rawTerminalRuntimeOptions
+      })?.distro
+    : undefined
+  // A WSL shell naming no distro, before the distro list is known, still lands in the default.
   const heldWslDistro =
-    args.wslStartHold && !args.preAdopted
-      ? resolveWslSessionContext({
-          cwd: args.cwd,
-          sessionId: args.sessionId,
-          shellOverride: rawTerminalRuntimeOptions.shellOverride,
-          terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
-        })?.distro
-      : undefined
-  // E9: whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
+    namedWslDistro ??
+    (process.platform === 'win32' && isWslShellName(rawTerminalRuntimeOptions.shellOverride)
+      ? await unnamedWslShellHoldDistro(startHold)
+      : undefined)
+  // Holds a passive start of a stopped distro, whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
   const wslHoldReadAnchor = await holdSpawnStartOfStoppedWslDistro(
     args.wslStartHold && !args.preAdopted ? { ...args.wslStartHold, cwd: args.cwd } : undefined,
     heldWslDistro
   )
+  // An attach needs no folder check, whose `wsl.exe` would boot the distro the hold let it past.
   const startup = args.preAdopted
     ? { cwd: args.cwd }
-    : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)
+    : args.wslStartHold?.attachOnly
+      ? { cwd: startupArgs.resolveStartupCwd(args.worktreeId, args.cwd) }
+      : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)
   const expectedWslDistro =
     resolveWslSessionContext({
       cwd: startup.cwd,
       sessionId: args.sessionId,
-      shellOverride: rawTerminalRuntimeOptions.shellOverride,
-      terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
+      ...rawTerminalRuntimeOptions
     })?.distro ?? null
   const codexSelectionTarget = getCodexSelectionTargetForPty(
     rawTerminalRuntimeOptions.shellOverride,
@@ -200,8 +210,10 @@ export function startupCwdFallbackOutcome(
     : undefined
 }
 
-async function resolveStartupCwdWithFallback(
-  { worktreeId, resolveStartupCwd, ...args }: PtySpawnStartupArgs,
+type StartupCwdArgs = Pick<PtySpawnStartupArgs, 'cwd' | 'worktreeId' | 'resolveStartupCwd'>
+
+export async function resolveStartupCwdWithFallback(
+  { worktreeId, resolveStartupCwd, ...args }: StartupCwdArgs,
   runtimeOptions: LocalWindowsTerminalRuntimeOptions
 ): Promise<
   Pick<

@@ -1,10 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
-import type {
-  AutomationHostFilterResolution,
-  AutomationHostFilterStatus
-} from '../hosts/automation-host-filter-resolution'
+import type { AutomationHostFilterResolution } from '../hosts/automation-host-filter-resolution'
 import {
   automationHostRecoveryActions,
   type AutomationHostRecoveryAction
@@ -12,7 +8,7 @@ import {
 
 /** Describe disconnected, unreachable or unhydrated hosts as unknown, never empty; no storage read established that claim. */
 
-export type AutomationListEmptyStateKind =
+type AutomationListEmptyStateKind =
   /** Rows exist; render the list, not a state. */
   | 'rows'
   | 'search-no-match'
@@ -23,7 +19,7 @@ export type AutomationListEmptyStateKind =
   | 'host-not-connected'
   | 'host-unavailable'
 
-export type AutomationListEmptyState = {
+type AutomationListEmptyState = {
   kind: AutomationListEmptyStateKind
   title: string
   detail: string | null
@@ -139,38 +135,6 @@ function resolveSelectedHostState(
     }),
     null,
     input
-  )
-}
-
-export type AutomationListHostGroupEmptyStateInput = Omit<
-  AutomationListEmptyStateInput,
-  'resolution'
-> & { entry: AutomationHostCatalogEntry }
-
-function groupHostStatus(entry: AutomationHostCatalogEntry): AutomationHostFilterStatus {
-  if (entry.catalogState === 'unhydrated') {
-    return 'loading'
-  }
-  return entry.authorityHealth === 'unavailable' ? 'unavailable' : 'ready'
-}
-
-/** Reuse the single-host resolver for All-hosts groups so unreachable cannot drift into empty. */
-export function resolveAutomationHostGroupEmptyState(
-  input: AutomationListHostGroupEmptyStateInput,
-  t?: Translate
-): AutomationListEmptyState {
-  const { entry, ...counts } = input
-  return resolveAutomationListEmptyState(
-    {
-      ...counts,
-      resolution: {
-        effective: { kind: 'host', host: entry.stableRef },
-        entry,
-        status: groupHostStatus(entry),
-        announceFallback: false
-      }
-    },
-    t
   )
 }
 

@@ -1,15 +1,14 @@
-import { offHostLimitRecorder } from '../../terminal/recovery/terminal-usage-limit-cooldown'
+import {
+  offHostLimitRecorder,
+  type CooldownStore
+} from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import {
-  claudeLaunchAccountId,
-  claudeTranscriptConfigDir,
-  resolveClaudePaneFolder
-} from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { claudeLaunchAccountId } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
-import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { isAgyAccountCoolingDown } from '../../../antigravity/accounts/agy-quota-group'
+import { agyTerminalIsForeign } from '../../../antigravity/credentials/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
   detectAntigravityTerminalUsageLimit,
@@ -23,6 +22,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
+import { claudeTerminalPaneAccount } from './claude-terminal-pane-account'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 
@@ -46,18 +46,16 @@ export type AutomaticTerminalRuntime = {
     getClaudeAccountsSnapshot(mode?: 'folders'): ClaudeRateLimitAccountsState
   }
   readonly store: () =>
-    | {
-        getSettings(): Partial<
+    | CooldownStore<
+        Partial<
           Pick<
             GlobalSettings,
             | 'activeClaudeManagedAccountId'
             | 'activeClaudeManagedAccountIdsByRuntime'
             | 'claudeManagedAccounts'
-            | 'accountCooldowns'
           >
         >
-        updateSettings?(patch: Pick<GlobalSettings, 'accountCooldowns'>): void
-      }
+      >
     | undefined
   isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
   getPtyRecordForPaneKey?(paneKey: string): RuntimePtyWorktreeRecord | undefined
@@ -78,7 +76,7 @@ export const liveSnapshotGuards = (
   agent: 'claude' | 'antigravity' | 'codex',
   excludePty?: (id: string) => boolean
 ) => ({
-  ptyIds: function* (): Iterable<string> {
+  *ptyIds(): Iterable<string> {
     for (const [ptyId, pty] of rt.ptysById) {
       if (paneAccounts.isLocalLivePty(pty) && !excludePty?.(ptyId)) {
         yield ptyId
@@ -97,7 +95,8 @@ export const liveSnapshotGuards = (
 
 export function createClaudeAutomaticTerminalAdapter(
   rt: AutomaticTerminalRuntime,
-  accountRevision?: () => number
+  accountRevision?: () => number,
+  hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
 ): AutomaticSwitchTerminalAdapter {
   let cachedKey: string | null = null
   let cachedSnapshot: ClaudeRateLimitAccountsState | null = null
@@ -113,10 +112,8 @@ export function createClaudeAutomaticTerminalAdapter(
     cachedKey = key
     return cachedSnapshot
   }
-  const isTeam = (ptyId: string) => {
-    const handle = rt.handleByPtyId.get(ptyId)
-    return handle !== undefined && rt.claudeAgentTeams.holdsHandle(handle)
-  }
+  const isTeam = (ptyId: string) =>
+    rt.handleByPtyId.has(ptyId) && rt.claudeAgentTeams.holdsHandle(rt.handleByPtyId.get(ptyId)!)
   const toClaudePane = (pane: PaneRecord, paneKey: string): AutomaticSwitchTerminalPane => ({
     agent: 'claude',
     pty: pane.pty,
@@ -128,7 +125,7 @@ export function createClaudeAutomaticTerminalAdapter(
     agents: ['claude'],
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
-    noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude'),
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude', hasRecoveredAfter),
     accountRevision,
     hostAccount: () => {
       const host = getSnapshot()
@@ -153,31 +150,7 @@ export function createClaudeAutomaticTerminalAdapter(
         return paneKey ? [toClaudePane(pane, paneKey)] : []
       })
     },
-    paneAccount: (pane) => {
-      const persisted = rt.persistedPaneAccounts?.match('claude', pane)
-      if (persisted?.matched || persisted?.hasRecord) {
-        return persisted.matched ? persisted.accountId : undefined
-      }
-      const restarted = rt.restartedClaudePanes.get(pane.pty.ptyId)
-      if (restarted) {
-        return restarted.accountId
-      }
-      if (
-        !claudeTranscriptConfigDir(pane.session?.transcriptPath) ||
-        rt
-          .getAgentStatusRowsForPane(pane.paneKey)
-          .some((c) => c.agentType === 'claude' && c.providerSessionOnly)
-      ) {
-        return undefined
-      }
-      const f = resolveClaudePaneFolder(
-        pane.session?.transcriptPath,
-        rt.store()?.getSettings().claudeManagedAccounts ?? [],
-        getSnapshot('folders'),
-        process.platform
-      )
-      return f?.kind === 'account' ? f.accountId : f?.kind === 'system-default' ? null : undefined
-    },
+    paneAccount: (pane) => claudeTerminalPaneAccount(rt, pane, () => getSnapshot('folders')),
     paneStillMoves: async (pane) => {
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const cur = pty?.connected ? rt.claudePaneOf(pty) : null

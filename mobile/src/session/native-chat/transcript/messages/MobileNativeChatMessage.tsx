@@ -48,8 +48,10 @@ import { useMobileNativeChatFullMessage } from '../message-content/MobileNativeC
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatAnswerProse } from '../message-content/MobileNativeChatAnswerProse'
 import { Prose, userProseText } from '../message-content/MobileNativeChatProse'
+import { mobileNativeChatViewedImages } from './mobile-native-chat-viewed-images'
 import * as Marks from './MobileNativeChatUserMessageMarks'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { slackMirrorPostMarked } from '../../slack-mirror/MobileSlackMirrorPost'
 
 const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
@@ -63,10 +65,13 @@ function MobileNativeChatMessageImpl({
   fontScale = 1,
   turnStatus,
   turnStatusAbove = false,
+  turnStatusWithin = false,
   turnStatusLive = false,
   turnStatusGap = 0,
   turnSummary,
   beforeActions,
+  turnEffects,
+  effectPlace,
   turnExpanded,
   turnKey,
   rewindable,
@@ -87,13 +92,17 @@ function MobileNativeChatMessageImpl({
   awaiting,
   userMessageOpen,
   onToggleUserMessage,
-  withoutMeta
+  withoutMeta,
+  foldedIntoRequest: foldedIntoRequestProp
 }: MobileNativeChatMessageProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
   const agentFrom = message.role === 'user' || message.agentStart ? message.from : undefined
-  const foldedIntoRequest = useMobileFoldedIntoBotRequest(agentFrom)
+  const foldedFromStore = useMobileFoldedIntoBotRequest(
+    foldedIntoRequestProp === undefined ? agentFrom : undefined
+  )
+  const foldedIntoRequest = foldedIntoRequestProp ?? foldedFromStore
   const isUser = message.role === 'user' && !agentFrom
   const isReasoning = message.role === 'reasoning'
   const { prose, tools: blocksOfTools } = splitNativeChatBlocks(message.blocks)
@@ -148,6 +157,7 @@ function MobileNativeChatMessageImpl({
   // Long-press opens the message's actions everywhere; Select text is one of them.
   const onLongPress = openActions
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
+  const around = isUser ? slackMirrorPostMarked(message) : undefined
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
   const growingBlock =
     message.role === 'assistant' && mayStillGrow && activeTurnIsWorking === true
@@ -178,6 +188,9 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? null : statusRow}
     </>
   )
+  if (effectPlace === 'row' && !receipt) {
+    return withStatus(null)
+  }
   const botRow = mobileNativeChatBotCardRow(message, rowId, fontScale, foldedIntoRequest, styles)
   if (botRow) {
     return botRow
@@ -195,7 +208,9 @@ function MobileNativeChatMessageImpl({
   if (automationRow) {
     return automationRow
   }
-  const botItemRow = receipt ? null : mobileNativeChatBotItemRow(message, rowId, fontScale)
+  const botItemRow = receipt
+    ? null
+    : mobileNativeChatBotItemRow(message, rowId, fontScale, effectPlace === 'items')
   // Keep answered receipts visible even when their tool run folds away; turn marks draw only their bar.
   const barOnly = mobileNativeChatRowIsBarOnly({ message, joinsWorkRun, foldedAway, receipt })
   if (barOnly || botItemRow) {
@@ -285,7 +300,7 @@ function MobileNativeChatMessageImpl({
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
         <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
-        <Content onLongPress={onLongPress} style={bubbleStyle}>
+        <Content {...{ onLongPress, around }} style={bubbleStyle}>
           <View style={parts.lead ? (isUser ? styles.leadUser : styles.lead) : undefined}>
             {agentFrom ? (
               <MobileNativeChatAgentMessageCard
@@ -335,10 +350,13 @@ function MobileNativeChatMessageImpl({
               </>
             )}
           </View>
+          {turnStatusWithin ? <View style={styles.statusWithin}>{statusRow}</View> : null}
           {parts.lines ? (
             <View
               style={
-                parts.lead ? { paddingTop: mobileNativeChatGap(parts.lead, 'line') } : undefined
+                parts.lead && !(turnStatusWithin && statusRow)
+                  ? { paddingTop: mobileNativeChatGap(parts.lead, 'line') }
+                  : undefined
               }
             >
               {(isReasoning ? [] : backgroundTasks).map((task) => (
@@ -361,20 +379,10 @@ function MobileNativeChatMessageImpl({
                   previousTodoWrite={previousTodoWrite}
                   previousUpdatePlan={previousUpdatePlan}
                   fontScale={fontScale}
-                  viewedImages={
-                    viewedImages.length > 0
-                      ? // Keyed by path: a read finishing late inserts above images already loaded.
-                        viewedImages.map((image) => (
-                          <Prose
-                            key={image.path}
-                            block={image}
-                            text=""
-                            fontScale={fontScale}
-                            onLongPress={onLongPress}
-                          />
-                        ))
-                      : undefined
-                  }
+                  viewedImages={mobileNativeChatViewedImages(viewedImages, {
+                    fontScale,
+                    onLongPress
+                  })}
                 />
               ) : null}
             </View>
@@ -389,10 +397,12 @@ function MobileNativeChatMessageImpl({
             message={message}
             rewindable={rewindable}
             screenReaderOnly={withoutMeta}
+            effects={turnEffects}
+            fontScale={fontScale}
           />
         ) : null}
       </View>
-      {turnStatusAbove ? null : statusRow}
+      {turnStatusAbove || turnStatusWithin ? null : statusRow}
     </>
   )
 }

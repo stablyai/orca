@@ -17,6 +17,7 @@ import {
   detachPtyHiddenGateStateForMove,
   resetHiddenPtyDeliveryStateForWindowPredicate
 } from './pty-hidden-delivery-window-scope'
+import { visibleRendererPtys, visibleRendererPtySince } from './visibility-state'
 
 export type HiddenPtyDeliveryGateSettings = Pick<
   GlobalSettings,
@@ -81,7 +82,10 @@ export function unmarkHiddenRendererPty(id: string): {
   restoreMarkerWithheld?: true
   hiddenTail?: RetainedHiddenPtyTail
 } {
-  hiddenRendererPtys.delete(id)
+  // A revealed pane replays what it missed without answering it, like a layout reveal.
+  if (hiddenRendererPtys.delete(id) && visibleRendererPtys.has(id)) {
+    visibleRendererPtySince.set(id, performance.now())
+  }
   lastHiddenOutputActivityNoticeAt.delete(id)
   runtimeOwnedHiddenRendererPtys.delete(id)
   const latch = droppedSinceHiddenPtys.get(id)
@@ -111,13 +115,13 @@ export function releaseWithheldHiddenDropMarker(id: string): number | undefined 
   return latch.episode
 }
 
-// Only a mounted renderer pane's hidden claim proves a live view to continue from.
+/** Only a mounted pane's hidden claim proves a live view; a parked tab's watcher has no terminal. */
+export function isHiddenRendererPaneMounted(id: string): boolean {
+  return rendererClaimedHiddenPtys.has(id) && rendererRetainingTailPtys.has(id)
+}
+
 function canRetainHiddenTail(id: string): boolean {
-  return (
-    rendererClaimedHiddenPtys.has(id) &&
-    rendererRetainingTailPtys.has(id) &&
-    !runtimeOwnedHiddenRendererPtys.has(id)
-  )
+  return isHiddenRendererPaneMounted(id) && !runtimeOwnedHiddenRendererPtys.has(id)
 }
 
 /** Only a painted-restore ACK for the revealed episode can retire its drop memory. */
