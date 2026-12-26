@@ -728,7 +728,7 @@
 1 src/main/native-chat/agent-session-wire/acquisition/structured-agent-session-adopted-import.ts
 2 src/main/native-chat/agent-session-wire/operations/structured-agent-session-command-receipt.ts
 3 src/main/native-chat/chat-deletion/orca-chat-delete.ts
-2 src/main/native-chat/conversation-adoption/codex-adoption-preparation.ts
+1 src/main/native-chat/conversation-adoption/codex-adoption-preparation.ts
 1 src/main/native-chat/conversation-adoption/structured-agent-cli-conversations.ts
 3 src/main/native-chat/conversation-files/native-chat-media-path.ts
 2 src/main/native-chat/session-file-resolver.ts
@@ -1456,9 +1456,8 @@
 10 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts
-1 src/main/runtime/rpc/methods/orchestration/worker/stop/awaiting-worker-stop.ts
-5 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
-3 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/stop/single-worker-stop.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/stop/structured-worker-dispatch-stop.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/stop/worker-stop-archive.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/worker-approval-answer.ts
 4 src/main/runtime/rpc/methods/orchestration/worker/worker-control.ts
@@ -1509,6 +1508,8 @@
 1 src/main/runtime/terminal/lifecycle/terminal-worker-model-wait.ts
 1 src/main/runtime/terminal/output/tail/terminal-history-last-output.ts
 2 src/main/runtime/terminal/output/terminal-kitty-file-read.ts
+2 src/main/runtime/workspace-layout/per-server-file-copies.ts # one-shot at quit, only after a failed read: sets the unreadable file aside, or removes a copy whose texts are saved
+2 src/main/runtime/workspace-layout/per-server-json-file.ts # one-shot at quit, only after a failed read: calls the two helpers of per-server-file-copies.ts
 1 src/main/runtime/workspaces/catalog/repo-worktree-scans.ts
 1 src/main/runtime/workspaces/lineage/runtime-bot-worktree-lineage-controller.ts
 1 src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts

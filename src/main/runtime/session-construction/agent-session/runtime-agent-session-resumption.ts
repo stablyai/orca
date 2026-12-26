@@ -198,6 +198,7 @@ export class RuntimeAgentSessionResumption {
           request.agent === 'claude'
             ? (request.claudeAccountId ?? restored?.claudeAccountId)
             : undefined,
+        keepForkArg: !restored,
         sessionOptions: toAgentSessionOptions(request.launchPreferences),
         sessionOptionsOverrideAgentArgs: Boolean(request.launchPreferences),
         platform,
