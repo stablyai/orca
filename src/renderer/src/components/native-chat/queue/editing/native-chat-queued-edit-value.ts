@@ -1,10 +1,10 @@
-import { readNativeChatReplyTarget } from '../../composer/reply/native-chat-reply-target'
+import { readNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import { nativeChatPendingAttachmentSnapshot } from '../../attachments/chips/native-chat-pending-attachment-cache'
+import { nativeChatPendingAttachmentSnapshot } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import { resolveNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
