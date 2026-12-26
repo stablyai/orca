@@ -12,7 +12,7 @@ export async function assertCodexLaunchTier(
     return
   }
   const workspacePath = worktree
-    ? await runtime.resolveStructuredAgentCatalogWorkspacePath(worktree)
+    ? await runtime.modelCatalogWorkspaceFolder.resolve(worktree)
     : undefined
   // Never substitute this computer's account for an SSH or WSL workspace.
   if (workspacePath === null) {

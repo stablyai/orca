@@ -115,12 +115,14 @@ export async function withRetryWorkerLaunchDefaults<
     ...params,
     ...inherited,
     ...(agent !== undefined ? { agent } : {}),
-    ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
-    ...(inheritPreferences && prior.serviceTier !== undefined
-      ? { serviceTier: prior.serviceTier }
-      : {}),
-    ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
-    ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
+    ...(inheritPreferences
+      ? {
+          model: prior.model,
+          effort: prior.effort,
+          serviceTier: prior.serviceTier,
+          inheritedLaunchPreferences: true
+        }
+      : {})
   }
 }
 

@@ -35,11 +35,11 @@ export function workerSelection(
 }
 
 export function workerServiceTier(startOptions: unknown): string | undefined {
-  if (!isRecord(startOptions) || !isRecord(startOptions.launch)) {
+  if (!isPlainRecord(startOptions) || !isPlainRecord(startOptions.launch)) {
     return undefined
   }
   const { effective } = startOptions.launch
-  const tier = isRecord(effective) ? effective.serviceTier : undefined
+  const tier = isPlainRecord(effective) ? effective.serviceTier : undefined
   return typeof tier === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(tier) ? tier : undefined
 }
 
