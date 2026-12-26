@@ -76,10 +76,16 @@ function requestIssueSource(
   const request = callRuntimeRpc(
     target,
     'github.repoIssueSource',
-    { repo: `id:${repo.id}`, repoHostId: at, preference: repo.issueSourcePreference ?? 'auto' },
+    { repo: `id:${repo.id}`, repoHostId: at, confirmNoGitHubRemote: true },
     { background: true, timeoutMs: 30_000 }
   )
-    .then((source) => (source ? githubRepoIdentityKey(source) : null))
+    .then((source) => {
+      // A null alone can also mean signed out, including on an older runtime.
+      if (source === 'no-github-remote') {
+        return null
+      }
+      return source ? githubRepoIdentityKey(source) : undefined
+    })
     .finally(() => {
       entry.expiresAt = Date.now() + ISSUE_SOURCE_TTL_MS
     })

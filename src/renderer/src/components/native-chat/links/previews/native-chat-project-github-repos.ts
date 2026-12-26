@@ -7,7 +7,6 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
-import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
 import { isRepoHiddenFromProjects } from '#shared/project/catalog/hidden-projects'
 import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -44,21 +43,6 @@ type Snapshot = {
   settled: boolean
 }
 
-// A signed-out enterprise remote can block a collision but must never become a link.
-function collisionKey(repo: Repo) {
-  // A signed-out origin can have a different name from the upstream in the catalog.
-  if (
-    repo.issueSourcePreference === 'origin' &&
-    repo.gitRemoteIdentity?.remoteName === 'upstream'
-  ) {
-    return undefined
-  }
-  const identity = repo.gitRemoteIdentity?.canonicalKey
-  const host = githubHostFromIdentityKey(identity)
-  const forge = host && getPublicForgeProviderForHost(host)
-  return host && (!forge || forge === 'github') ? identity : null
-}
-
 export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
   const [readers, setReaders] = useState(0)
   const retain = useCallback(() => {
@@ -87,12 +71,11 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
     let remaining = visible.length + 1
     let complete = true
     const candidates: GitHubRepoReference[] = []
-    const receive = (key: string | null | undefined, target?: Repo) => {
+    const receive = (identity: string | null | undefined, target?: Repo) => {
       if (cancelled) {
         return
       }
       remaining -= 1
-      const identity = target && key === null ? collisionKey(target) : key
       complete = complete && identity !== undefined
       const host = githubHostFromIdentityKey(identity)
       const ref = identity && githubReferenceRepo(host ? identity.slice(host.length + 1) : identity)
