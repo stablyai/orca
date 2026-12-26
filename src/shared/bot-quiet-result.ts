@@ -80,13 +80,20 @@ function isIndentedCodeBlock(message: string, start: number, line: string): bool
   return true
 }
 
-function isLineInCodeBlock(message: string, start: number, line: string): boolean {
-  if (isIndentedCodeBlock(message, start, line)) {
-    return true
+// Return the end of the last code line in a run of potential markers. A marker inside code can
+// precede a real one outside it. Scan the prefix once, even for a long stack of indented markers.
+function lastCodeEnd(message: string, first: number, limit: number): number {
+  // Keep the existing last-line check, including the fast path for a single marker.
+  const last = message.lastIndexOf('\n', limit - 1) + 1
+  if (isIndentedCodeBlock(message, last, message.slice(last, limit))) {
+    return limit
   }
-  if (!message.includes('```') && !message.includes('~~~')) {
-    return false
+  if (first === last && !message.includes('```') && !message.includes('~~~')) {
+    return 0
   }
+  let codeEnd = 0
+  let afterBlank = true
+  let indented = false
   let fences = createMarkdownFenceTracker()
   // Text columns of the open list items; a line left of one ends it, and a fence inside it.
   const itemColumns: number[] = []
@@ -96,7 +103,7 @@ function isLineInCodeBlock(message: string, start: number, line: string): boolea
       fences = createMarkdownFenceTracker()
     }
   }
-  for (let pos = 0; pos < start;) {
+  for (let pos = 0; pos < limit;) {
     const end = findMarkdownLineEnd(message, pos)
     const text = message.slice(pos, end)
     if (text.trim()) {
@@ -112,51 +119,65 @@ function isLineInCodeBlock(message: string, start: number, line: string): boolea
         itemColumns.push(indent)
         content = text.slice(itemPrefix.length)
       }
-      if (indent < (itemColumns.at(-1) ?? 0) + 4) {
+      const codeIndent = indent >= (itemColumns.at(-1) ?? 0) + 4
+      // Four columns past the list text starts code only after a blank, never mid-paragraph.
+      indented = codeIndent && (afterBlank || indented)
+      if (pos >= first && (fences.insideFence || (pos < last && indented))) {
+        codeEnd = pos + text.trimEnd().length
+      }
+      if (!codeIndent) {
         fences.consume(content)
       }
+      afterBlank = false
+    } else {
+      afterBlank = true
     }
     pos = skipMarkdownLineBreak(message, end)
   }
-  endItemsRightOf(indentWidth(line))
-  return fences.insideFence
+  return codeEnd
 }
 
 function withoutTrailingMarker(message: string, streaming: boolean): string {
-  let end = message.trimEnd().length
+  const limit = message.trimEnd().length
+  let end = limit
   const streamLastLine = streaming && !message.includes('\n', end)
-  let skippedMarker = false
+  let markerStart = limit
+  let indentedMarker = false
   while (end > 0) {
     const start = message.lastIndexOf('\n', end - 1) + 1
     const line = message.slice(start, end).trimEnd()
     const words = line.trimStart()
     // A partial marker is only possible on the line the model is still writing.
+    const skippedMarker = markerStart < limit
     const streamingLine = !skippedMarker && streamLastLine
     const matchesMarker = streamingLine ? isGrowingMarker : isQuietBotResult
-    // With no words above it the marker is the whole reply, so silent rather than code.
-    if (
-      (matchesMarker(words) &&
-        (skippedMarker ||
-          !message.slice(0, start).trim() ||
-          !isLineInCodeBlock(message, start, line))) ||
-      (skippedMarker && !words)
-    ) {
-      skippedMarker = true
+    if (matchesMarker(words) || (skippedMarker && !words)) {
+      if (words) {
+        markerStart = start
+        indentedMarker ||= words !== line
+      }
       end = start - 1
       continue
+    }
+    // Plain, unindented stacks outside fences need no Markdown scan.
+    if (skippedMarker && (indentedMarker || message.includes('```') || message.includes('~~~'))) {
+      const codeEnd = lastCodeEnd(message, markerStart, limit)
+      if (codeEnd) {
+        return codeEnd === limit ? message : message.slice(0, codeEnd)
+      }
     }
     const cut = trailingInlineMarkerCut(line, {
       marker: BOT_QUIET_MARKER,
       streamingLine,
       matchesMarker,
-      isCodeLine: () => isLineInCodeBlock(message, start, line)
+      isCodeLine: () => lastCodeEnd(message, start, start + line.length) > 0
     })
     if (cut !== -1) {
       return message.slice(0, start + cut)
     }
     return skippedMarker ? message.slice(0, start + line.length) : message
   }
-  return skippedMarker ? '' : message
+  return markerStart < limit ? '' : message
 }
 
 /** Clean mixed replies from older bot contexts after the original reply's silence is decided. */
