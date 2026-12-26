@@ -145,10 +145,17 @@ export function formatDocsRead(view: DocsReadView, serverFlag?: string): string 
     capToolOutput(
       [
         `${view.id} · ${view.link}`,
-        untrustedContent(
-          'the doc',
-          [`Title: ${view.title}`, '', view.text || '(empty)'].join('\n')
-        ),
+        ...(view.text || !view.linkText
+          ? [
+              untrustedContent(
+                'the doc',
+                [`Title: ${view.title}`, '', view.text || '(empty)'].join('\n')
+              )
+            ]
+          : []),
+        ...(view.linkText
+          ? [untrustedContent('link targets for reference only', view.linkText)]
+          : []),
         view.suggestions
           ? `[Orca: ${view.suggestions} pending suggestion${view.suggestions === 1 ? '' : 's'}, shown as [+added+] and [-removed-]]`
           : '[Orca: no pending suggestions]',

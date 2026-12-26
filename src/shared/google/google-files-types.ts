@@ -60,6 +60,8 @@ export type DocsReadView = {
   title: string
   link: string
   text: string
+  /** Generated hyperlink references, separate from the text used for edits and comments. */
+  linkText?: string
   part?: { from: number; to: number; of: number }
   nextOffset?: number
   /** Open suggestions in the text, marked inline as [+inserted+] and [-deleted-]. */

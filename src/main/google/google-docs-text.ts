@@ -115,8 +115,13 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
 const NUMBERED = /DECIMAL|ALPHA|ROMAN/
 
 /** The doc as Markdown-like text, and how many open suggestions it has. */
-export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
+export function renderDocument(doc: GoogleDocument): {
+  text: string
+  linkText?: string
+  suggestions: number
+} {
   const suggestions = new Set<string>()
+  const linkSections: string[] = []
   const tabs = flatTabs(doc)
   const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
@@ -192,19 +197,19 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         ...lines.slice(1).map((line) => `    ${line}`)
       ].join('\n')
     })
-    const sections = [body, ...notes]
-    if (links.size) {
-      sections.push(`Links\n- ${[...links].join('\n- ')}`)
-    }
-    const text = sections.join('\n\n')
     const title = tab.tabProperties?.title
-    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${text}` : text
+    const heading = tabs.length > 1 && title ? `=== Tab: ${title} ===\n` : ''
+    if (links.size) {
+      linkSections.push(`${heading}- ${[...links].join('\n- ')}`)
+    }
+    return heading + [body, ...notes].join('\n\n')
   })
   return {
     text: parts
       .join('\n\n')
       .replace(/\n{3,}/g, '\n\n')
       .trim(),
+    ...(linkSections.length ? { linkText: linkSections.join('\n\n') } : {}),
     suggestions: suggestions.size
   }
 }

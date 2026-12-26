@@ -57,13 +57,17 @@ export async function readDoc(
     Promise.resolve(renderDocument(doc)),
     openComments(api, doc.documentId, laterPage ? 1 : undefined)
   ])
-  const page = pageOfText(rendered.text, args.offset)
+  // Page body and link references under one budget, keeping the boundary even on later pages.
+  const page = pageOfText(rendered.text + (rendered.linkText ?? ''), args.offset)
+  const bodyLength = Math.max(0, rendered.text.length - page.from)
+  const linkText = page.text.slice(bodyLength)
   return {
     account: api.email,
     id: doc.documentId,
     title: doc.title,
     link: docLink(doc.documentId),
-    text: page.text,
+    text: page.text.slice(0, bodyLength),
+    ...(linkText ? { linkText } : {}),
     ...(page.nextOffset !== undefined || laterPage
       ? {
           part: {

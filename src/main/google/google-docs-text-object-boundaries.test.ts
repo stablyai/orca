@@ -96,10 +96,8 @@ it('keeps a quote across a styled hyperlink usable for exact edits', () => {
     documentId: 'checklist',
     body: { content: [{ paragraph: { elements } }] }
   })
-  const rendered = renderDocument(doc).text
-  expect(rendered).toBe(
-    'See the brief for details\n\nLinks\n- the brief (https://example.test/spec)'
-  )
-  const quote = rendered.split('\n')[0]!
-  expect(findInDocument(documentTexts(doc), quote, true)).toHaveLength(1)
+  const rendered = renderDocument(doc)
+  expect(rendered.text).toBe('See the brief for details')
+  expect(rendered.linkText).toBe('- the brief (https://example.test/spec)')
+  expect(findInDocument(documentTexts(doc), rendered.text, true)).toHaveLength(1)
 })
