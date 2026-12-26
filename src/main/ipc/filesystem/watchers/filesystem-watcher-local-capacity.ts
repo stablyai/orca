@@ -20,7 +20,7 @@ export type SubscribeLocalWatcher = (worktreePath: string, sender: WebContents) 
 /** Calls `retry` when installing may succeed again, and may call `resync` while waiting; returns a cancel. */
 export type WaitForLocalWatcherRetry = (
   retry: () => Promise<void>,
-  resync: { rootKey: string; run: (reason?: Pick<FsChangedPayload, 'linkTooLarge'>) => void }
+  resync: { rootKey: string; run: () => void }
 ) => () => void
 
 // Nothing watches the root meanwhile, so overflow resyncs stand in for its events.
@@ -65,13 +65,12 @@ export function scheduleLocalCapacityRetry(
   }
 
   let retry!: LocalWatcherCapacityRetry
-  const resync = (reason?: Pick<FsChangedPayload, 'linkTooLarge'>): void => {
+  const resync = (): void => {
     const payload: FsChangedPayload = {
       worktreePath: rootPath,
       events: [{ kind: 'overflow', absolutePath: rootPath }],
       resync: true,
-      watchStillDown: true,
-      ...reason
+      watchStillDown: true
     }
     for (const listener of retry.listeners.values()) {
       if (!listener.isDestroyed()) {

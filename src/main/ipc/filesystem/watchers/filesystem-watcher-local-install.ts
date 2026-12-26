@@ -111,8 +111,8 @@ export async function installLocalWatcher(
         void canWatchReturnedRoot(rootPath, root?.watchedPath)
           // Gone again: the retry waits for it anew.
           .catch(() => true)
-          // Too large: the Explorer releases this watch, while an open tab or a workspace here asks for it again.
-          .then((canWatch) => (canWatch ? retry() : resync.run({ linkTooLarge: true }))),
+          // Too large: the resync makes the Explorer check the link again and release this watch.
+          .then((canWatch) => (canWatch ? retry() : resync.run())),
       (stats) => stats.isDirectory()
     )
   const wslPath = isWslPath(worktreePath)

@@ -21,23 +21,16 @@ import { verifyLatchedEditorMoveDestinations } from '../components/editor/extern
 import {
   acquireWatchRoot,
   indexWatchTargetsByRoot,
-  localWatchRoot,
   reacquireLocalWatchRoots,
   refreshDeferredWatchRoot,
   releaseAllWatchRoots,
   releaseWatchRoot,
-  revalidateWatchRoot,
-  watchRootStatus,
   watchTargetRootKey,
-  type HeldWatchRoots,
-  type WatchRootStatus
+  type HeldWatchRoots
 } from '@/lib/editor/external-changes/watching/editor-external-watch-local-roots'
 import { SymlinkedTabFolderWatches } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-folders'
 import { useExplorerLinkedFolders } from '@/lib/editor/external-changes/watching/explorer-linked-folders'
-import {
-  isFolderWatchNeeded,
-  selectLocalTabFoldersKey
-} from '@/lib/editor/external-changes/watching/editor-external-watch-tab-folders-key'
+import { selectLocalTabFoldersKey } from '@/lib/editor/external-changes/watching/editor-external-watch-tab-folders-key'
 import { SymlinkedTabFiles } from '@/lib/editor/external-changes/watching/editor-external-watch-symlink-files'
 import { selectVisibleFileWatchTargets } from '@/lib/editor/external-changes/watching/editor-visible-file-watch-targets'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -151,26 +144,6 @@ export function useEditorExternalWatch(): void {
       (payload, runtimeEnvironmentId) =>
         symlinkedFiles.withLinkEvents(payload, runtimeEnvironmentId)
     )
-    const catchUpAfterReacquire = (worktreePath: string, status?: WatchRootStatus): void => {
-      symlinkedFolders.noteSettled(worktreePath, heldWatchRoots)
-      if (status !== 'watching') {
-        return
-      }
-      const targets = findTargets(worktreePath, null, undefined)
-      if (targets.length === 0) {
-        return
-      }
-      const payload = markWorktreeCatchUpPayload({
-        worktreePath,
-        events: [{ kind: 'overflow', absolutePath: worktreePath }],
-        resync: true
-      })
-      announceLocalCatchUp(payload)
-      symlinkedFiles.withLinkEvents(payload, null)
-      for (const target of targets) {
-        reconcileEditorTabsAfterOverflow(target, true)
-      }
-    }
     const unsubscribe = window.api.fs.onFsChanged((payload) => {
       if (payload.resync && !payload.watchStillDown && !payload.connectionId) {
         // Why every local resync: main sends one after a deferred install lands, whoever holds that root.
@@ -179,20 +152,6 @@ export function useEditorExternalWatch(): void {
           { worktreePath: payload.worktreePath, connectionId: undefined },
           (error) => console.warn('[filesystem-watch] failed to rewatch deferred root', error)
         )?.then(() => symlinkedFolders.noteSettled(payload.worktreePath, heldWatchRoots))
-      }
-      const { linkTooLarge, worktreePath } = payload
-      if (
-        linkTooLarge &&
-        isFolderWatchNeeded(
-          worktreePath,
-          findTargets(worktreePath, null, undefined),
-          useAppStore.getState().openFiles
-        )
-      ) {
-        const root = localWatchRoot(worktreePath)
-        void revalidateWatchRoot(heldWatchRoots, root, (error) =>
-          console.warn('[filesystem-watch] failed to rewatch large linked folder', error)
-        )?.then(() => catchUpAfterReacquire(worktreePath, watchRootStatus(heldWatchRoots, root)))
       }
       handleFsChanged(payload, null)
     })
@@ -208,7 +167,26 @@ export function useEditorExternalWatch(): void {
             worktreePath,
             error: errorMessage(error)
           }),
-        catchUpAfterReacquire
+        (worktreePath, status) => {
+          symlinkedFolders.noteSettled(worktreePath, heldWatchRoots)
+          if (status !== 'watching') {
+            return
+          }
+          const targets = findTargets(worktreePath, null, undefined)
+          if (targets.length === 0) {
+            return
+          }
+          const payload = markWorktreeCatchUpPayload({
+            worktreePath,
+            events: [{ kind: 'overflow', absolutePath: worktreePath }],
+            resync: true
+          })
+          announceLocalCatchUp(payload)
+          symlinkedFiles.withLinkEvents(payload, null)
+          for (const target of targets) {
+            reconcileEditorTabsAfterOverflow(target, true)
+          }
+        }
       )
       fileWatches.reacquire()
     })
