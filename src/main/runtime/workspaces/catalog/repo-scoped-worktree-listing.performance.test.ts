@@ -24,9 +24,22 @@ const repo = (name: string) => ({
   addedAt: 1
 })
 const [ASKED, PARENT, OFFLINE] = [repo('asked'), repo('parent'), repo('offline')]
-const REPOS = [ASKED, PARENT, OFFLINE]
-const CHILD_ID = `${ASKED.id}::${ASKED.path}-feature`
+/** Its worktree gets its parent only once a scan of it has begun. */
+const LATE = repo('late')
+const REPOS = [ASKED, LATE, PARENT, OFFLINE]
+const childIdOf = ({ id, path }: typeof ASKED) => `${id}::${path}-feature`
 const PARENT_ID = `${PARENT.id}::${PARENT.path}`
+
+const scannedPaths = () => scanRepo.mock.calls.map(([path]) => path)
+const lineageOf = (child: typeof ASKED) => ({
+  worktreeId: childIdOf(child),
+  worktreeInstanceId: `${child.id}-instance`,
+  parentWorktreeId: PARENT_ID,
+  parentWorktreeInstanceId: 'parent-instance',
+  origin: 'manual',
+  capture: { source: 'manual-action', confidence: 'explicit' },
+  createdAt: 1
+})
 
 const rows = (path: string): GitWorktreeInfo[] => [
   { path, head: 'abc', branch: 'main', isBare: false, isMainWorktree: true },
@@ -35,7 +48,8 @@ const rows = (path: string): GitWorktreeInfo[] => [
 
 function createRuntime(repos = REPOS): OrcaRuntimeService {
   const meta: Record<string, Record<string, unknown>> = {
-    [CHILD_ID]: { hostId: 'local', instanceId: 'child-instance' },
+    [childIdOf(ASKED)]: { hostId: 'local', instanceId: `${ASKED.id}-instance` },
+    [childIdOf(LATE)]: { hostId: 'local', instanceId: `${LATE.id}-instance` },
     [PARENT_ID]: { hostId: 'local', instanceId: 'parent-instance' }
   }
   const store = {
@@ -50,15 +64,8 @@ function createRuntime(repos = REPOS): OrcaRuntimeService {
       (meta[id] = { ...meta[id], ...updates }),
     removeWorktreeMeta: vi.fn(),
     getAllWorktreeLineage: () => ({
-      [CHILD_ID]: {
-        worktreeId: CHILD_ID,
-        worktreeInstanceId: 'child-instance',
-        parentWorktreeId: PARENT_ID,
-        parentWorktreeInstanceId: 'parent-instance',
-        origin: 'manual',
-        capture: { source: 'manual-action', confidence: 'explicit' },
-        createdAt: 1
-      }
+      [childIdOf(ASKED)]: lineageOf(ASKED),
+      ...(scannedPaths().includes(LATE.path) ? { [childIdOf(LATE)]: lineageOf(LATE) } : {})
     }),
     getAllWorkspaceLineage: () => ({}),
     removeWorktreeLineage: vi.fn(),
@@ -86,8 +93,15 @@ it('lists one repository without scanning an unrelated offline one', async () =>
     `${ASKED.path}-feature`
   ])
   // Its parent lives in another repository, which the scoped list still has to read.
-  expect(worktrees.find(({ id }) => id === CHILD_ID)?.parentWorktreeId).toBe(PARENT_ID)
-  expect(scanRepo.mock.calls.map(([path]) => path)).not.toContain(OFFLINE.path)
+  expect(worktrees.find(({ id }) => id === childIdOf(ASKED))?.parentWorktreeId).toBe(PARENT_ID)
+  expect(scannedPaths()).not.toContain(OFFLINE.path)
+})
+
+it('keeps a parent in another repository that was set during the scan', async () => {
+  const { worktrees } = await createRuntime().listManagedWorktrees(`id:${LATE.id}`)
+
+  expect(worktrees.find(({ id }) => id === childIdOf(LATE))?.parentWorktreeId).toBe(PARENT_ID)
+  expect(scannedPaths()).not.toContain(OFFLINE.path)
 })
 
 it('refuses an unknown repository before any scan', async () => {
