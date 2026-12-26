@@ -105,5 +105,10 @@ function foldFindText(
   const item = JSON.parse(String(payload)) as AgentJournalRenderItem
   const message = projectStructuredItemToNativeChat(hydrateJournalTextTail(db, prefix, item))
   const source = message && nativeChatFindSource(message)
-  return source ? findFoldedText(nativeChatFindText(source), foldSearchVariants) : ''
+  return source
+    ? findFoldedText(
+        nativeChatFindText(source, message.drawnMarkdown !== undefined),
+        foldSearchVariants
+      )
+    : ''
 }

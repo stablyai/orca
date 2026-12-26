@@ -3,7 +3,7 @@ import { useFieldError } from '@/components/ui/field-error'
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { FIELD_ERROR } from './new-bot-bare-fields'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 
 export function useBotNameError(hostId: string, name: string, submitted: boolean) {
   const t = useTranslate()

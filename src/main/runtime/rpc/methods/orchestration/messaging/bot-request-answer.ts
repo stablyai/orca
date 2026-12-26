@@ -10,7 +10,7 @@ import {
 } from '../../../../../bots/requests/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
-import type { GroupAnswerTurn } from '../../../../../bots/bot-group-peer-answer'
+import type { GroupAnswerTurn } from '../../../../../bots/groups/bot-group-peer-answer'
 import { awaitsAnswer } from '../../../../../bots/requests/bot-request-policy'
 import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'

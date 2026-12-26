@@ -1,4 +1,4 @@
-import { recordTerminalFreezeGateBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
+import { recordTerminalFreezeGateBreadcrumb } from '@/lib/pane-manager/render-health/terminal-freeze-breadcrumbs'
 import { resyncPtyDeliveryInterest } from './pty-delivery-interest'
 
 const hiddenClaims = new Map<string, { count: number; graphics: number; mounted: number }>()

@@ -6,7 +6,7 @@ import {
   type BotGroupMessage,
   type BotGroupPostedReply,
   type BotGroupReplyOrder
-} from '../../../../../shared/bots/bot-group-schema'
+} from '../../../../../shared/bots/groups/bot-group-schema'
 
 const DETACHED_REPLY_LIMIT = 40
 const FULL_WAKE_RECORD_LIMIT = 32 * 1024

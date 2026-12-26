@@ -74,6 +74,20 @@ describe("the bridge move prompt's Not now and Don't ask again", () => {
     expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ cause: 'not-asked' })
   })
 
+  it('tells a waiting preview that Not now came, so it starts no host', async () => {
+    const orchestrator = start()
+    let answer: (preview: Awaited<ReturnType<Fake['preview']>>) => void = () => {}
+    vi.mocked(ports.preview).mockImplementation(() => new Promise((resolve) => (answer = resolve)))
+    const step = orchestrator.userAction('Ubuntu', 'retry')
+    await vi.waitFor(() => expect(ports.preview).toHaveBeenCalled())
+    const stillWanted = vi.mocked(ports.preview).mock.calls[0]?.[3]
+    expect(stillWanted?.()).toBe(true)
+    await orchestrator.userAction('Ubuntu', 'not-now')
+    expect(stillWanted?.()).toBe(false)
+    answer(ready('Ubuntu'))
+    await step
+  })
+
   it('keeps a decline made while the step awaits the host Remove check', async () => {
     const orchestrator = start()
     let settle: (pending: boolean) => void = () => {}
