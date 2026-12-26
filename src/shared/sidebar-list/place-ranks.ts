@@ -19,7 +19,7 @@ export function placeRanks(
   for (const place of every) {
     const id = shown.has(place.id) ? moving[next++]! : place.id
     const slot = place.rank ?? -1
-    const stays = id === place.id && (slot > last || (lastStays && slot === last))
+    const stays: boolean = id === place.id && (slot > last || (lastStays && slot === last))
     const rank = stays || (slot > last && slot >= 0) ? slot : Math.max(last, -1) + 1
     if (!stays && rank !== ranks.get(id)) {
       changes.push({ id, rank })
