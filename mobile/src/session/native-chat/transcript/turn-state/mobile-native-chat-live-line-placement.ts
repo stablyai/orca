@@ -25,19 +25,21 @@ type TurnLineFacts = {
   rows: readonly NativeChatMessage[]
   /** The rows the list draws; the live line comes right after the last. */
   listMessages: readonly NativeChatMessage[]
+  /** A listed reply of which nothing draws. */
+  undrawn: (row: NativeChatMessage, at: number) => boolean
   /** The newest row that speaks or acts: its tool run is the live one while its turn works. */
   liveRun: { trailingRunIndex: number; inLiveWorkingTurn: (index: number) => boolean }
 }
 
 function repeatsLiveRun(
   line: NativeChatLiveLine,
-  { rows, listMessages, liveRun: { trailingRunIndex, inLiveWorkingTurn } }: TurnLineFacts
+  { rows, listMessages, undrawn, liveRun: { trailingRunIndex, inLiveWorkingTurn } }: TurnLineFacts
 ): boolean {
   const run = rows[trailingRunIndex]
   if (
     line.reasoning ||
     !run ||
-    listMessages.at(-1)?.id !== run.id ||
+    listMessages.findLast((row, at) => !undrawn(row, at))?.id !== run.id ||
     !inLiveWorkingTurn(trailingRunIndex)
   ) {
     return false
@@ -58,7 +60,7 @@ export function mobileNativeChatLiveLinePlacement(
   line: NativeChatLiveLine | null,
   facts: TurnLineFacts
 ): MobileNativeChatLiveLinePlacement {
-  const { active, activeTurnKey, bars, quiet, rows, listMessages } = facts
+  const { active, activeTurnKey, bars, quiet, rows, listMessages, undrawn } = facts
   if (line && repeatsLiveRun(line, facts)) {
     return 'repeats'
   }
@@ -69,7 +71,9 @@ export function mobileNativeChatLiveLinePlacement(
   const barRow = bar && !bar.above ? rows[bar.index] : undefined
   // The live line discloses its reasoning, whose own row then draws nothing between them.
   const liveReasoningId = line.reasoning?.message.id
-  const lastDrawn = listMessages.findLast((row) => row.id !== liveReasoningId)
+  const lastDrawn = listMessages.findLast(
+    (row, at) => row.id !== liveReasoningId && !undrawn(row, at)
+  )
   // Only a person's plain message draws the turn line under itself; notices, automations and cards draw their own row.
   if (
     !barRow ||

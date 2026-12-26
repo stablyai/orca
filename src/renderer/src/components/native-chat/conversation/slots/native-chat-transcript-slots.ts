@@ -174,7 +174,8 @@ export function buildNativeChatTranscript(
     automationTurns,
     actingTurns,
     workingRows,
-    hidden: quiet.rows
+    hidden: quiet.rows,
+    leaving: leaving.rows
   })
   // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
   const trailingRunIndex = messages.findLastIndex(
@@ -237,7 +238,7 @@ export function buildNativeChatTranscript(
     const turnDiff = endsTurn && turnKey !== unsettledTurnKey ? turnDiffs.get(turnKey) : undefined
     const openedPullRequests = endsTurn ? openedPullRequestsByTurn?.get(turnKey) : undefined
     // An undrawn answer draws only its bar, as a folded row does.
-    const folded = !input.unfoldBotUpdates && (foldedRows.has(index) || undrawn.rows.has(index))
+    const folded = undrawn.rows.has(index) || (!input.unfoldBotUpdates && foldedRows.has(index))
     // Exclude nondrawing folded rows so virtualized estimates cannot leave empty gaps.
     const drawsRow =
       receipt !== undefined ||

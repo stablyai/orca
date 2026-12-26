@@ -20,7 +20,6 @@ import type {
   NativeChatDiffTarget
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { NativeChatRewindContext } from '../actions/native-chat-rewind-context'
-import { drawsOnlyQuietMarker } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import { nativeChatRowOffersRewind } from '../../../../../../shared/native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { NativeChatForkContext } from '../actions/native-chat-fork-context'
 import { nativeChatSlotOffersFork } from '../actions/native-chat-side-chat-fork-point'
@@ -142,9 +141,6 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   ) : null
   // A settling quiet turn's bar fades alone, or with its whole row when nothing else draws in it.
   const leavesWhole = nativeChatSlotLeavesWhole(slot)
-  // A leaving marker keeps its slot, so no older reply takes over as the newest, but draws nothing.
-  const drawsMessage =
-    slot.drawsMessage && !(slot.leaving === 'row' && drawsOnlyQuietMarker(message))
   const joinsBelow = nativeChatBarDrawsJoin(slot, {
     newRowsMarkerBelow,
     timedRowsBelow: members.some((member) => (context.timedRows?.get(member.id)?.length ?? 0) > 0)
@@ -191,7 +187,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       {newRowsMarker?.place === 'above-row' ? marker : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
-      {!drawsMessage ? null : updates ? (
+      {!slot.drawsMessage ? null : updates ? (
         <NativeChatBotUpdateFold
           updates={updates}
           foldKey={slot.botUpdateKey}

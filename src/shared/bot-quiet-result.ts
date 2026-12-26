@@ -244,6 +244,21 @@ export function quietBotAnswer(
   }
 }
 
+/** Whether nothing of a streaming reply draws yet: all its words may still become the marker. */
+export function isHeldQuietReply(blocks: readonly NativeChatBlock[], botAnswer: boolean): boolean {
+  let length = 0
+  for (const block of blocks) {
+    length += isTextBlock(block) ? block.text.length : Infinity
+    if (length > MAX_DRESSED_MARKER) {
+      return false
+    }
+  }
+  const row = { botAnswer, streaming: true, inAutomationTurn: false, inActingTurn: false }
+  return quietBotAnswerBlocks([...blocks], row).blocks.every(
+    (block) => isTextBlock(block) && !block.text.trim()
+  )
+}
+
 /** A text block with words that are not the quiet marker. */
 export function isBotProseBlock(block: NativeChatBlock): boolean {
   return isTextBlock(block) && Boolean(block.text.trim()) && !isQuietBotResult(block.text)

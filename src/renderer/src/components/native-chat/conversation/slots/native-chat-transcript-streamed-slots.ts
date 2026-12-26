@@ -1,5 +1,5 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { isQuietBotResult } from '../../../../../../shared/bot-quiet-result'
+import { isHeldQuietReply, isQuietBotResult } from '../../../../../../shared/bot-quiet-result'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -96,6 +96,9 @@ function drawnFacts(message: NativeChatMessage): string {
     content.hasImages,
     // A bot's answer that is only the quiet marker takes no slot.
     isQuietBotResult(content.markdown),
+    // Nor does a reply still held back, which a bot's chat decides on more words.
+    isHeldQuietReply(message.blocks, false),
+    isHeldQuietReply(message.blocks, true),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length

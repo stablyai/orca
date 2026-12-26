@@ -1,5 +1,8 @@
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { nativeChatUndrawnQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import {
+  drawsOnlyQuietMarker,
+  nativeChatUndrawnQuietAnswers
+} from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
 import {
   nativeChatSideChatForkPoint,
   nativeChatSlotOffersFork,
@@ -14,7 +17,7 @@ type ForkRow = Pick<NativeChatMessageSlot, 'message' | 'turnKey' | 'activeTurnIs
 type UndrawnAnswerSlots = {
   /** By index. */
   rows: ReadonlySet<number>
-  /** A later turn's undrawn answer is newer than this response. */
+  /** A later settled turn's undrawn answer is newer than this response. */
   inLaterTurn: (slot: NativeChatMessageSlot) => boolean
   /** Where the side chat forks: through an undrawn answer that offers Fork when it is newer than
    *  `newestOffered`. */
@@ -31,10 +34,14 @@ const NO_UNDRAWN_ANSWERS: UndrawnAnswerSlots = {
   forkPoint: (newestOffered, _offer, working) => nativeChatSideChatForkPoint(newestOffered, working)
 }
 
-/** The bot answers that take no slot (`nativeChatUndrawnQuietAnswers`). They still answer their
- *  turns, so an earlier row must not stand in as the newest response or the side chat's fork. */
+/** The replies that take no slot (`nativeChatUndrawnQuietAnswers`, and the marker of a turn fading
+ *  out). A settled one still answers its turn, so an earlier row must not stand in as the newest
+ *  response or the side chat's fork. */
 export function nativeChatUndrawnAnswerSlots(
-  input: Pick<NativeChatTranscriptSlotsInput, 'botAnswers' | 'turnKeys'>,
+  input: Pick<
+    NativeChatTranscriptSlotsInput,
+    'botAnswers' | 'turnKeys' | 'receipts' | 'unfoldBotUpdates'
+  >,
   messages: readonly NativeChatMessage[],
   turns: {
     automationTurns: ReadonlySet<string>
@@ -43,18 +50,27 @@ export function nativeChatUndrawnAnswerSlots(
     workingRows: readonly boolean[]
     /** The rows quiet turns hide. */
     hidden: ReadonlySet<number>
+    /** The rows of quiet turns that still fade out. */
+    leaving: ReadonlySet<number>
   }
 ): UndrawnAnswerSlots {
-  if (!input.botAnswers) {
-    return NO_UNDRAWN_ANSWERS
-  }
   const { turnKeys } = input
-  const rows = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
+  const unfolded = input.unfoldBotUpdates === true
+  const answers = nativeChatUndrawnQuietAnswers(messages, turnKeys, {
     automationTurns: turns.automationTurns,
     actingTurns: turns.actingTurns,
-    working: (index) => turns.workingRows[index]!
+    working: (index) => turns.workingRows[index]!,
+    botAnswers: input.botAnswers === true && !unfolded,
+    receipts: input.receipts
   })
-  const shown = [...rows].filter((index) => !turns.hidden.has(index))
+  const leaving = unfolded
+    ? []
+    : [...turns.leaving].filter((index) => drawsOnlyQuietMarker(messages[index]!))
+  if (answers.size + leaving.length === 0) {
+    return NO_UNDRAWN_ANSWERS
+  }
+  const rows = new Set([...answers, ...leaving])
+  const shown = [...rows].filter((index) => !turns.hidden.has(index)).sort((a, b) => a - b)
   const row = (index: number): ForkRow => ({
     message: messages[index]!,
     turnKey: turnKeys[index],
@@ -62,7 +78,7 @@ export function nativeChatUndrawnAnswerSlots(
   })
   const newestAfter = (
     slot: NativeChatMessageSlot | undefined,
-    matches: (index: number) => boolean = () => true
+    matches: (index: number) => boolean
   ): number | undefined => {
     const newest = shown.findLast(matches)
     return newest !== undefined && (slot === undefined || messages.indexOf(slot.message) < newest)
@@ -72,7 +88,11 @@ export function nativeChatUndrawnAnswerSlots(
   return {
     rows,
     inLaterTurn: (slot) => {
-      const newest = newestAfter(slot)
+      // A turn that is still silent, or fading out, changes nothing on an earlier response.
+      const newest = newestAfter(
+        slot,
+        (index) => !turns.workingRows[index] && !turns.leaving.has(index)
+      )
       return newest !== undefined && turnKeys[newest] !== slot.turnKey
     },
     forkPoint: (newestOffered, offer, working) => {

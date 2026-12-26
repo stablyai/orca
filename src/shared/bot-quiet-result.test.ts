@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import { isQuietBotResult, quietBotAnswer, quietBotAnswerBlocks } from './bot-quiet-result'
+import type { NativeChatMessage } from './native-chat/native-chat-types'
+import { nativeChatUndrawnQuietAnswers } from './native-chat/transcript/turns/native-chat-quiet-turns'
 
 it('reads a message as only the marker however the model dressed it', () => {
   for (const text of ['NO_REPLY', '\n\nNO_REPLY\n', '**NO_REPLY.**', '`NO_REPLY`!']) {
@@ -122,6 +124,23 @@ it('holds a streaming reply in any chat only while it may be exactly the marker'
   const silent = [draws('**NO_'), draws('**NO_REPLY**'), draws('**NO_REPLY**', false)]
   expect(silent).toEqual(['', '', '**NO_REPLY**'])
   expect([draws('NO'), draws('NO, one is open.')]).toEqual(['', 'NO, one is open.'])
+  const leftOut = (text: string, working = true): number[] => {
+    const rows: NativeChatMessage[] = [
+      {
+        id: 'r',
+        role: 'assistant',
+        blocks: [blank, { type: 'text', text }],
+        timestamp: 1,
+        source: 'hook'
+      }
+    ]
+    const none = new Set<string>()
+    const turns = { automationTurns: none, actingTurns: none, botAnswers: false }
+    return [...nativeChatUndrawnQuietAnswers(rows, ['t'], { ...turns, working: () => working })]
+  }
+  // Only a reply still held back takes no row; a real one always gets its own.
+  expect([leftOut('**NO_REPLY**'), leftOut('NO')]).toEqual([[0], [0]])
+  expect([leftOut('NO', false), leftOut('NO, one is open.')]).toEqual([[], []])
 })
 
 it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming', () => {
