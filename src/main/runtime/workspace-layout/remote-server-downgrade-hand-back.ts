@@ -32,3 +32,15 @@ export function handBackOnDowngrade(
   overlay.savedToSession.onKept(environmentId)
   return false
 }
+
+/** `isHandedBack`: texts still in an unreadable file were not handed back, so they wait there. */
+export function removeOverlayTexts(
+  overlay: Pick<RemoteServerDesktopOverlayStore, 'remove' | 'savedToSession'>,
+  environmentId: string,
+  isHandedBack: boolean
+): void {
+  overlay.remove(environmentId, isHandedBack)
+  if (isHandedBack) {
+    overlay.savedToSession.noteSessionNewer(environmentId)
+  }
+}
