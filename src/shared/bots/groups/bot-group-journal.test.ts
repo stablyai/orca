@@ -180,7 +180,9 @@ it("gives a cut answer the turns Orca's own continue carries it on in", () => {
     agent: 'codex',
     sessionId: 'session-1',
     reply: null,
-    outcome: 'failure'
+    outcome: 'failure',
+    endedAt: 123,
+    answer: 'Answer after the cut'
   } as const
   const read = (rows: typeof items) =>
     readBotGroupDisplayTurn(
@@ -190,7 +192,8 @@ it("gives a cut answer the turns Orca's own continue carries it on in", () => {
   const turnOf = (rows: ReturnType<typeof read>) =>
     rows.journalItems.filter((item) => item.body.kind === 'turn').map((item) => item.itemId)
   expect(turnOf(read(items))).toEqual(['turn-2'])
-  expect(read(items).turn.outcome).toBeUndefined()
+  expect(read(items).turn).toMatchObject({ outcome: undefined, endedAt: undefined })
+  expect(withBotGroupTurnAnswer([], read(items).turn)).toMatchObject([{ timestamp: null }])
   expect(turnOf(read(chain.items))).toEqual(['turn-2'])
   expect(read(chain.items).turn.outcome).toBe('failure')
   expect(botGroupAnsweredOperation({ items, submissions }, 'turn-2')).toBe('room')
