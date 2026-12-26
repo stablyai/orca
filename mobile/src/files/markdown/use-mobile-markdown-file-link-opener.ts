@@ -115,13 +115,19 @@ export function useMobileMarkdownFileLinkOpener({
     const fromRepositoryRoot =
       params.source !== 'terminalArtifact' && params.relativePath && /^\/(?![\\/])/.test(pathText)
     const resolved = fromRepositoryRoot
-      ? resolve(true).then((fromRoot) =>
-          fromRoot.ok ||
-          (fromRoot.kind !== 'not-found' && fromRoot.kind !== 'invalid') ||
-          !isStillCurrent()
-            ? fromRoot
-            : resolve(false)
-        )
+      ? resolve(true).then(async (fromRoot) => {
+          if (
+            fromRoot.ok ||
+            fromRoot.kind === 'directory' ||
+            fromRoot.kind === 'timeout' ||
+            !isStillCurrent()
+          ) {
+            return fromRoot
+          }
+          const fromDisk = await resolve(false)
+          // A failed root lookup says more than a miss on the disk path.
+          return fromDisk.ok || fromRoot.kind !== 'error' ? fromDisk : fromRoot
+        })
       : resolve(false)
     void resolved.then(
       (result) => {
