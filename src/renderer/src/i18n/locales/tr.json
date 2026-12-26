@@ -8497,7 +8497,7 @@
           "updateAction_one": "{{count}} beceriyi güncelle"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca'nın kopyasıyla değiştir (yedek saklanır)"
+          "replaceWithOrca": "Bu Orca sürümünün kopyasıyla değiştir (yedek saklanır)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Güncelleme mevcut",
@@ -15674,8 +15674,8 @@
           "updateServerDefaults": "Görünürlük varsayılanlarını yapılandırmak için bu sunucuyu güncelleyin."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Temizleme durdurulsun mu?",
-          "description": "VM çalışır durumda kalabilir ve ücret oluşturabilir. Temizlemeyi daha sonra tekrar deneyebilirsiniz.",
+          "title": "{{name}} için temizleme durdurulsun mu?",
+          "description": "VM çalışmaya devam edip ücret oluşturabilir. Daha sonra tekrar deneyebilirsiniz.",
           "cancel": "Temizlemeye devam et",
           "stopping": "Durduruluyor…",
           "confirm": "Temizlemeyi durdur"
@@ -16162,7 +16162,10 @@
           "title": "Kaldırılan ana makineler geri getirilsin mi?",
           "description": "Kaldırılmış ~/.ssh/config ana makinelerini Ayarlar'a ve tüm ana makine seçicilerine geri getirin.",
           "none": "~/.ssh/config kaynaklı kaldırılmış ana makine yok.",
-          "confirm": "Geri getir"
+          "confirm": "Geri getir",
+          "showHosts": "Ana makineleri göster",
+          "titleCount_one": "Kaldırılan {{count}} ana makine geri getirilsin mi?",
+          "titleCount_other": "Kaldırılan {{count}} ana makine geri getirilsin mi?"
         },
         "SshTargetList": {
           "addedInOrca": "Orca'da eklendi",
@@ -21339,7 +21342,6 @@
           "2faecab10b": "Şimdi Çalıştır",
           "13118faadf": "Bilinmeyen proje",
           "73f630b49d": "İptal",
-          "1e2e41392f": "Bir daha sorma",
           "19a6e30eae": "Otomasyonları yenile",
           "77c2778945": "Otomasyonlar",
           "e1bf9b1512": "Çalışma alanı kullanılamıyor.",
@@ -21362,8 +21364,6 @@
           "2430fecf53": "Kaydetmeden önce bir çalıştırma konumu seçin ve bir istem girin.",
           "376631ef2b": "Sürdür",
           "b457436d6a": "Duraklat",
-          "8500baacb4": "harici kaynak",
-          "36f71740a7": "Seçilen çalışma alanı",
           "cd8397cc32": "Her çalıştırmada yeni çalışma alanı",
           "paused": "Duraklatıldı",
           "missingWorkspace": "Eksik çalışma alanı",
@@ -21381,8 +21381,8 @@
           "rowActions": "Otomasyon işlemleri",
           "tableLastRun": "Son çalıştırma",
           "ownerChanged": "Bu otomasyonun sunucusu değişti. Yenileyin ve tekrar deneyin.",
-          "deleteAutomationDescription": "<name/> ve çalıştırma geçmişini sil. Önceki çalıştırmaların oluşturduğu çalışma alanları silinmez.",
-          "deleteExternalAutomationDescription": "<host/> üzerindeki <provider/> içinden <name/> otomasyonunu sil.",
+          "deleteAutomationDescription": "Çalıştırma geçmişi de silinir. Çalışma alanları kalır.",
+          "deleteExternalAutomationDescription": "{{host}} üzerindeki {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "Tahmini {{cost}} · {{tokens}} token",
           "runUsageSummaryTokens_one": "Tahmini {{cost}} · {{tokens}} token",
           "setupSkippedChanged": "Kurulum çalıştırılmadı: Bu çalıştırmanın branch'indeki orca.yaml kurulum komutları, otomasyon kaydedilirken onaylanan komutlardan farklı. Güncel komutları incelemek için otomasyonu yeniden kaydedin."
@@ -27966,7 +27966,8 @@
     "copy": "Kopyala",
     "close": "Kapat",
     "save": "Kaydet",
-    "undo": "Geri al"
+    "undo": "Geri al",
+    "deleteNamed": "“{{name}}” silinsin mi?"
   },
   "terminal": {
     "codexRestart": {
@@ -32475,7 +32476,7 @@
       "pausedCount": "{{count}} tanesi duraklatıldı",
       "deleting": "Siliniyor…",
       "deleteFailed": "{{name}} silinemedi",
-      "deleteDescription": "<name/> ve çalıştırma geçmişini sil."
+      "deleteDescription": "Çalıştırma geçmişi de silinir."
     },
     "cloudSignIn": {
       "eventsHostChat": "{{source}} olayları için {{host}} üzerinde Orca Cloud oturumu açılması gerekiyor. Oturum açıldığında bu kuralı kaydedeceğim.",

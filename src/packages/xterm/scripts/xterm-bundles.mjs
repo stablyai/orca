@@ -45,6 +45,7 @@ export const VARIANTS = [
   },
   {
     name: 'headless',
+    fastPath: true,
     patch: 'headless-core.patch',
     compile: [{ target: 'es2021', emit: ['src/headless', 'src/common'] }],
     bundles: [
