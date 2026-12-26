@@ -50,6 +50,7 @@ vi.mock('../../delivery/structured-agent-session-handover', async (importOrigina
 })
 
 let rig: QueuedMessageTestRig
+const onMessageAdmitted = vi.fn()
 
 afterEach(async () => {
   reached.moment = undefined
@@ -57,9 +58,13 @@ afterEach(async () => {
 })
 
 /** Send, quit Orca at the moment (after a Stop when asked), and start it again. */
-async function sendAsOrcaQuits(moment: string, stop = false): Promise<string> {
-  rig = await createQueuedMessageTestRig({ restartable: true })
+async function sendAsOrcaQuits(
+  moment: string,
+  { stop = false, picked = false } = {}
+): Promise<string> {
+  rig = await createQueuedMessageTestRig({ restartable: true, hostDeps: { onMessageAdmitted } })
   await rig.settleAccepted(await rig.workingSend(), 'warmup')
+  onMessageAdmitted.mockClear()
   const { acquireAborts } = rig.host.collaboratorsForTests().runtimeState
   let stopped: ReturnType<typeof rig.stop> | undefined
   let ended: Promise<void> | undefined
@@ -72,7 +77,11 @@ async function sendAsOrcaQuits(moment: string, stop = false): Promise<string> {
     await eventually(() => expect(acquireAborts.quitting).toBe(true))
     return true
   }
-  const { id, result } = rig.send('sent as Orca quits')
+  const { id, result } = rig.send(
+    'sent as Orca quits',
+    undefined,
+    picked ? { targetSelection: { agent: 'codex' } } : {}
+  )
   expect(await result).toMatchObject({ ok: true })
   await eventually(() => expect(ended).toBeDefined())
   await ended
@@ -85,6 +94,17 @@ async function sendAsOrcaQuits(moment: string, stop = false): Promise<string> {
   return id
 }
 
+async function resumeUntilDispatched(): Promise<void> {
+  expect(await rig.resume()).toMatchObject({ ok: true })
+  await eventually(() => {
+    const [session] = rig.host.collaboratorsForTests().sessions.values()
+    if (session?.child?.phase === 'starting') {
+      rig.proveOpen()
+    }
+    expect(rig.dispatch).toHaveBeenCalledTimes(1)
+  })
+}
+
 // Race guard: a message caught by quit was saved as "Stopped manually", which nobody had done.
 describe('a message on its way to the agent when Orca quits', () => {
   it.each([AS_CHECK, BEFORE_HANDOVER])(
@@ -95,20 +115,20 @@ describe('a message on its way to the agent when Orca quits', () => {
       expect((await rig.submission(id))?.rejection?.kind).not.toBe('cancelled')
       expect(await rig.drafts()).toHaveLength(1)
 
-      expect(await rig.resume()).toMatchObject({ ok: true })
-      await eventually(() => {
-        const [session] = rig.host.collaboratorsForTests().sessions.values()
-        if (session?.child?.phase === 'starting') {
-          rig.proveOpen()
-        }
-        expect(rig.dispatch).toHaveBeenCalledTimes(1)
-      })
+      await resumeUntilDispatched()
       expect(await rig.drafts()).toHaveLength(0)
     }
   )
 
+  it('is announced once, when the next start hands it over', async () => {
+    await sendAsOrcaQuits(BEFORE_HANDOVER, { picked: true })
+    expect(onMessageAdmitted).not.toHaveBeenCalled()
+    await resumeUntilDispatched()
+    expect(onMessageAdmitted).toHaveBeenCalledTimes(1)
+  })
+
   it(`stays stopped when the person stops it and quits ${AFTER}`, async () => {
-    const id = await sendAsOrcaQuits(AFTER, true)
+    const id = await sendAsOrcaQuits(AFTER, { stop: true })
     expect(await rig.drafts()).toHaveLength(0)
     expect(await rig.submission(id)).toMatchObject({
       dispatchState: 'rejected',
