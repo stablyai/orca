@@ -31,6 +31,8 @@ export type GitBlobReadResult = {
   content: string
   isBinary: boolean
   exists: boolean
+  /** Working directories remain distinct from absent paths for nested gitlinks. */
+  isDirectory?: boolean
   utf8DiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
@@ -147,7 +149,6 @@ async function readGitBlob(
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
   const selectedConversion = conversion ?? blobConversion(worktreePath, filePath, options)
-  let raw: Buffer | null = null
   const batched = await tryReadGitBlobFromBatchPool({
     worktreePath,
     oid,
@@ -158,9 +159,7 @@ async function readGitBlob(
   if (batched.kind === 'too-large') {
     return TOO_LARGE_BLOB
   }
-  if (batched.kind === 'blob') {
-    raw = batched.buffer
-  }
+  let raw = batched.kind === 'blob' ? batched.buffer : null
   if (raw === null) {
     try {
       // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
@@ -283,7 +282,7 @@ export async function readWorkingTreeFile(
   if (!fileStat.isFile()) {
     return fileStat.isSymbolicLink()
       ? readWorkingTreeSymlink(filePath)
-      : { content: '', isBinary: false, exists: false }
+      : { content: '', isBinary: false, exists: false, isDirectory: fileStat.isDirectory() }
   }
   if (fileStat.size > MAX_GIT_SHOW_BYTES) {
     // Mirror the Git buffer cap so filesystem reads cannot load huge assets.
