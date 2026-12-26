@@ -85,11 +85,20 @@ export function resolveBotProjectContext(args: {
 }
 
 export function normalizeBotProjectUpdate<
-  T extends { projectId?: string | null; projectSecretGrants?: string[] }
+  T extends { projectId?: string | null; projectOwned?: boolean; projectSecretGrants?: string[] }
 >(existingProjectId: string | null | undefined, updates: T): T {
-  return updates.projectId !== undefined &&
-    updates.projectId !== (existingProjectId ?? null) &&
-    updates.projectSecretGrants === undefined
-    ? { ...updates, projectSecretGrants: [] }
-    : updates
+  const projectChanged =
+    updates.projectId !== undefined && updates.projectId !== (existingProjectId ?? null)
+  if (!projectChanged) {
+    return updates
+  }
+  return {
+    ...updates,
+    ...(updates.projectSecretGrants === undefined ? { projectSecretGrants: [] } : {}),
+    ...(updates.projectId === null
+      ? { projectOwned: false }
+      : updates.projectOwned === undefined
+        ? { projectOwned: false }
+        : {})
+  }
 }

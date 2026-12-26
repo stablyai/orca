@@ -8,9 +8,15 @@ import {
 } from '@/lib/workspace/ownership/claim-created-in-window'
 import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import type { Bot } from '#shared/bot-types'
+import { readRepresentedProjectBotKeys } from '@/components/sidebar/worktree-list/listing/project-bot-representation'
+import {
+  computeRepresentedProjectBotKeys,
+  isProjectOwnedBot,
+  projectBotHostKey
+} from '#shared/bots/workspaces/project-bot'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { botErrorText } from '../core/bot-presentation'
 
 /** Opens a group just made. It exists now, so a failed open is a toast with Retry: pressing
@@ -64,9 +70,23 @@ export async function openCreatedBot(
   }
   const opened = await reveal().catch(() => false)
   if (opened) {
-    // The new bot's row must be visible, from any entry point.
-    const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-    if (collapsedGroups.has(BOTS_GROUP_KEY)) {
+    // Expand upper Bots whenever the newly created bot is not represented under a Projects header.
+    const { collapsedGroups, toggleCollapsedGroup, groupBy, projects, projectHostSetups, repos } =
+      useAppStore.getState()
+    const botKey = projectBotHostKey(bot)
+    const publishedRepresented = readRepresentedProjectBotKeys()
+    const representedInProjects =
+      isProjectOwnedBot(bot) &&
+      groupBy === 'repo' &&
+      ((publishedRepresented?.has(botKey) ?? false) ||
+        computeRepresentedProjectBotKeys({
+          bots: [bot],
+          projects,
+          projectHostSetups,
+          repos,
+          projectsGroupedByRepo: true
+        }).has(botKey))
+    if (!representedInProjects && collapsedGroups.has(BOTS_GROUP_KEY)) {
       toggleCollapsedGroup(BOTS_GROUP_KEY)
     }
   } else {

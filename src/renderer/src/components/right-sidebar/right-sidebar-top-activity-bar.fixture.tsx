@@ -155,6 +155,45 @@ export const withPluginPanel = defineFixture({
   )
 })
 
+const PROJECT_BOT_PAGE_ITEMS = getVisibleRightSidebarActivityItems(
+  [
+    ...BOT_PAGE_ITEMS.map((item) =>
+      item.id === 'bot-activity'
+        ? { ...item, title: 'Home', count: 2, countLabel: '2 need you' }
+        : item
+    ),
+    {
+      id: 'source-control',
+      icon: GitBranch,
+      title: 'Changes',
+      shortcut: '',
+      gitOnly: true,
+      labeledTab: true
+    },
+    {
+      id: 'ports',
+      icon: Plug,
+      title: 'Ports',
+      shortcut: '',
+      remoteHostOnly: true,
+      labeledTab: true
+    }
+  ],
+  {
+    isFolder: true,
+    isFolderWorkspace: true,
+    hasRemoteHost: true,
+    isBot: true,
+    isProjectBotHome: true,
+    projectBotTargetIsGit: true
+  }
+)
+
+export const projectBotPage = defineFixture({
+  width: 520,
+  render: () => <BotPageBar width={480} activeTab="source-control" items={PROJECT_BOT_PAGE_ITEMS} />
+})
+
 export const pluginPanelOpen = defineFixture({
   width: 440,
   render: () => (

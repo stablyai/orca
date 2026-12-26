@@ -240,7 +240,7 @@ export function SidebarBotsSectionContent({
             showSearch={showSearch}
             newMenuOpen={newMenuOpen}
             onNewMenuOpenChange={setNewMenuOpen}
-            canCreateGroup={bots.length >= 2}
+            canCreateGroup={(windowScoped ? bots : allBots).length >= 2}
             onNewBot={creation.openNew}
             onImport={creation.openImport}
             onNewGroup={() => setEditingGroup('new')}
@@ -281,9 +281,11 @@ export function SidebarBotsSectionContent({
                   {hasEntries && !arranged.length && (
                     <BotSidebarFilterHint focusRef={search.buttonRef} />
                   )}
-                  {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
-                    <SidebarBotsEmptyState onNewBot={creation.openNew} />
-                  )}
+                  {!hasEntries &&
+                    allBots.length === 0 &&
+                    !hasRequests &&
+                    !windowScoped &&
+                    knownNoBot && <SidebarBotsEmptyState onNewBot={creation.openNew} />}
                   <BotPinnedHeader list={list} onReview={review} />
                   {rows.length > 0 ? (
                     <BotSidebarVirtualRows

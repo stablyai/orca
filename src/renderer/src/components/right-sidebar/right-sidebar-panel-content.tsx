@@ -1,12 +1,18 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
 import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
-import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
+import { useRightSidebarProjectBotContext } from './activity-bar/use-right-sidebar-project-bot'
+import {
+  SourceControlScopeProvider,
+  type SourceControlScope
+} from './source-control/panel/worktree-scope'
 
 const LinkedFolderList = lazy(() => import('./file-explorer/panel/LinkedFolderList'))
 const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
@@ -23,10 +29,14 @@ const BotPeoplePanel = lazy(rightSidebarPanelLoaders.botPeople)
 
 function ExplorerPanel({
   fallback,
-  recoveryEnabled
+  recoveryEnabled,
+  targetWorktreeId,
+  placementWorkspaceId
 }: {
   fallback: React.ReactNode
   recoveryEnabled: boolean
+  targetWorktreeId?: string | null
+  placementWorkspaceId?: string | null
 }): React.JSX.Element {
   const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
   // Only a committed explorer has SSH generations and cache guards to retain across ownership gaps.
@@ -63,6 +73,8 @@ function ExplorerPanel({
   return hasWorkspace || mounted ? (
     <FileExplorer.WithFallback
       onMount={onMount}
+      targetWorktreeId={targetWorktreeId}
+      placementWorkspaceId={placementWorkspaceId}
       fallback={fallback}
       recoveryEnabled={recoveryEnabled && hasWorkspace}
     />
@@ -86,8 +98,30 @@ export function RightSidebarPanelContent({
   focusVaultSearch,
   onVaultSearchFocusHandled
 }: RightSidebarPanelContentProps): React.JSX.Element {
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const isFolderWorkspace = useAppStoreKey('activeWorkspaceKey', (activeWorkspaceKey) =>
     activeWorkspaceKey ? physicalWorkspaceOf(activeWorkspaceKey).startsWith('folder:') : false
+  )
+  const projectBotContext = useRightSidebarProjectBotContext(rightSidebarOpen)
+  const projectBotHomeWorktree =
+    projectBotContext?.mode === 'bot-home' ? projectBotContext.targetWorktree : null
+  const projectBotHomeRepo =
+    projectBotContext?.mode === 'bot-home' ? projectBotContext.targetRepo : null
+  const projectBotSourceControlOwner = useMemo<SourceControlScope | null>(
+    () =>
+      projectBotHomeWorktree && projectBotHomeRepo && activeWorktreeId
+        ? {
+            worktree: projectBotHomeWorktree,
+            worktreeId: projectBotHomeWorktree.id,
+            repoId: projectBotHomeRepo.id,
+            repo: projectBotHomeRepo,
+            executionHostId: getWorktreeExecutionHostId(projectBotHomeWorktree, projectBotHomeRepo),
+            attachedAt: 0,
+            placementWorkspaceId: activeWorktreeId,
+            presentation: 'panel'
+          }
+        : null,
+    [projectBotHomeWorktree, projectBotHomeRepo, activeWorktreeId]
   )
   const loading = {
     fallback: <RightSidebarPanelLoadingState tab={effectiveTab} title={tabTitle} />,
@@ -99,9 +133,22 @@ export function RightSidebarPanelContent({
       // Bot panel rows open their hover cards outside this rect's left edge, covering nothing in it.
       data-right-sidebar-panel=""
     >
-      {effectiveTab === 'explorer' && <ExplorerPanel {...loading} />}
+      {effectiveTab === 'explorer' && (
+        <ExplorerPanel
+          {...loading}
+          targetWorktreeId={projectBotHomeWorktree?.id ?? null}
+          placementWorkspaceId={projectBotHomeWorktree ? activeWorktreeId : null}
+        />
+      )}
       {effectiveTab === 'source-control' &&
-        (isFolderWorkspace ? (
+        (projectBotSourceControlOwner ? (
+          <SourceControlScopeProvider
+            owner={projectBotSourceControlOwner}
+            active={rightSidebarOpen}
+          >
+            <SourceControl.WithFallback {...loading} />
+          </SourceControlScopeProvider>
+        ) : isFolderWorkspace ? (
           rightSidebarOpen && <FolderWorkspaceSourceControl.WithFallback {...loading} />
         ) : (
           <SourceControl.WithFallback {...loading} />
@@ -112,6 +159,12 @@ export function RightSidebarPanelContent({
         <PortsPanel.WithFallback
           {...loading}
           isVisible={rightSidebarOpen && effectiveTab === 'ports'}
+          workspaceIdOverride={projectBotHomeWorktree?.id ?? null}
+          workspaceExecutionHostIdOverride={
+            projectBotHomeWorktree
+              ? getWorktreeExecutionHostId(projectBotHomeWorktree, projectBotHomeRepo ?? undefined)
+              : null
+          }
         />
       )}
       {effectiveTab === 'vault' && (

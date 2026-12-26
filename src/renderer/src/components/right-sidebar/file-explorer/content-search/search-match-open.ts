@@ -29,7 +29,11 @@ export function openMatchResult(params: {
       mode: 'edit'
       runtimeEnvironmentId: string | null
     },
-    options: { suppressActiveRuntimeFallback: boolean; requireSelectionForResult: boolean }
+    options: {
+      suppressActiveRuntimeFallback: boolean
+      requireSelectionForResult: boolean
+      placementWorkspaceId?: string
+    }
   ) => string | Promise<string | undefined>
   setMarkdownViewMode: (fileId: string, mode: 'source') => void
   setPendingEditorReveal: (
@@ -44,6 +48,7 @@ export function openMatchResult(params: {
   ) => void
   revealRafRef: React.RefObject<number | null>
   revealInnerRafRef: React.RefObject<number | null>
+  placementWorkspaceId?: string
 }): void {
   const {
     resultOwner,
@@ -53,7 +58,8 @@ export function openMatchResult(params: {
     setMarkdownViewMode,
     setPendingEditorReveal,
     revealRafRef,
-    revealInnerRafRef
+    revealInnerRafRef,
+    placementWorkspaceId
   } = params
 
   if (!resultOwner) {
@@ -72,7 +78,8 @@ export function openMatchResult(params: {
     },
     {
       suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null,
-      requireSelectionForResult: true
+      requireSelectionForResult: true,
+      ...(placementWorkspaceId ? { placementWorkspaceId } : {})
     }
   )
   cancelRevealFrame(revealRafRef)

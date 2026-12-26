@@ -42,6 +42,7 @@ import {
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { OpenInContextSubmenu } from '../../../file-actions/OpenInContextSubmenu'
 import type { FileExplorerRowProps } from './FileExplorerRow'
 import {
@@ -64,6 +65,8 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'isExpanded'
   | 'deleteShortcutLabel'
   | 'connectionId'
+  | 'sourceWorkspaceId'
+  | 'placementWorkspaceId'
   | 'runtimeDownloadContext'
   | 'canCollapseFolderSubtree'
   | 'targetDir'
@@ -102,6 +105,8 @@ function FileExplorerRowActions({
   isExpanded,
   deleteShortcutLabel,
   connectionId,
+  sourceWorkspaceId,
+  placementWorkspaceId,
   runtimeDownloadContext,
   canCollapseFolderSubtree,
   targetDir,
@@ -130,36 +135,48 @@ function FileExplorerRowActions({
     runtimeDownloadContext
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
-  const { activeWorktreeId, canOpenInOrcaBrowser, revealOwner } = useAppStoreFields(
-    filePreviewKeys,
-    useShallow((state) => {
-      const { activeWorktreeId } = state
-      return {
-        activeWorktreeId,
-        canOpenInOrcaBrowser:
-          !node.isDirectory &&
-          !!activeWorktreeId &&
-          canShowWorkspaceFileBrowserAction(state, activeWorktreeId, node.path),
-        revealOwner: getWorkspaceFileRevealOwner(state, activeWorktreeId, {
-          connectionId,
-          runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, activeWorktreeId)
-        })
-      }
-    })
-  )
+  const { targetWorktreeId, targetRuntimeEnvironmentId, canOpenInOrcaBrowser, revealOwner } =
+    useAppStoreFields(
+      filePreviewKeys,
+      useShallow((state) => {
+        const targetWorktreeId = sourceWorkspaceId ?? state.activeWorktreeId
+        const targetRuntimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(
+          state,
+          targetWorktreeId
+        )
+        return {
+          targetWorktreeId,
+          targetRuntimeEnvironmentId,
+          canOpenInOrcaBrowser:
+            !node.isDirectory &&
+            !!targetWorktreeId &&
+            canShowWorkspaceFileBrowserAction(state, targetWorktreeId, node.path),
+          revealOwner: getWorkspaceFileRevealOwner(state, targetWorktreeId, {
+            connectionId,
+            runtimeEnvironmentId: targetRuntimeEnvironmentId
+          })
+        }
+      })
+    )
+  const fileExecutionHostId = getFileExplorerOperationExecutionHostId(node.operationOwner)
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
   // Why: only opened files save outside projects; main refuses tree edits under an outside folder link.
   const writesBlocked =
     node.outsideProject === true || fileExplorerOwnerReadOnly(node.operationOwner)
   const handleOpenInOrcaBrowser = useCallback(() => {
-    if (!activeWorktreeId) {
+    if (!targetWorktreeId) {
       return
     }
-    const result = openFileInBrowserTab({ filePath: node.path, worktreeId: activeWorktreeId })
+    const result = openFileInBrowserTab({
+      filePath: node.path,
+      worktreeId: targetWorktreeId,
+      ...(fileExecutionHostId ? { fileExecutionHostId } : {}),
+      ...(placementWorkspaceId ? { placementWorkspaceId } : {})
+    })
     if (result.status === 'unsupported') {
       toast.error(result.message)
     }
-  }, [activeWorktreeId, node.path])
+  }, [fileExecutionHostId, node.path, placementWorkspaceId, targetWorktreeId])
   const handleDownload = useCallback(() => {
     // The runtime serves the bytes; a bare SSH connection id no longer has a route.
     const downloadTarget = runtimeDownloadContext ?? connectionId
@@ -243,15 +260,19 @@ function FileExplorerRowActions({
           {t('auto.components.right.sidebar.FileExplorerRow.dd112c81d2', 'Open in Orca Browser')}
         </ContextMenuItem>
       )}
-      {!node.isDirectory && activeWorktreeId && detectLanguage(node.path) === 'markdown' && (
+      {!node.isDirectory && targetWorktreeId && detectLanguage(node.path) === 'markdown' && (
         <ContextMenuItem
           onSelect={() =>
-            openMarkdownPreview({
-              filePath: node.path,
-              relativePath: fileExplorerNodeTabRelativePath(node),
-              worktreeId: activeWorktreeId,
-              language: 'markdown'
-            })
+            openMarkdownPreview(
+              {
+                filePath: node.path,
+                relativePath: fileExplorerNodeTabRelativePath(node),
+                worktreeId: targetWorktreeId,
+                runtimeEnvironmentId: targetRuntimeEnvironmentId ?? null,
+                language: 'markdown'
+              },
+              placementWorkspaceId ? { placementWorkspaceId } : undefined
+            )
           }
         >
           <Eye />
@@ -281,7 +302,7 @@ function FileExplorerRowActions({
           ) : null}
         </ContextMenuItem>
       )}
-      <OpenInContextSubmenu path={node.path} workspaceId={activeWorktreeId} owner={revealOwner} />
+      <OpenInContextSubmenu path={node.path} workspaceId={targetWorktreeId} owner={revealOwner} />
       <ContextMenuItem
         disabled={revealBlocked}
         onSelect={() => void revealInFileManager(node.path, revealOwner)}

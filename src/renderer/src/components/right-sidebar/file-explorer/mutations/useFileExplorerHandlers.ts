@@ -13,6 +13,7 @@ import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory
 
 type UseFileExplorerHandlersParams = {
   activeWorktreeId: string | null
+  placementWorkspaceId?: string
   runtimeEnvironmentId?: string | null
   openFile: (
     params: {
@@ -28,6 +29,7 @@ type UseFileExplorerHandlersParams = {
       preview?: boolean
       suppressActiveRuntimeFallback?: boolean
       focusEditor?: boolean
+      placementWorkspaceId?: string
     }
   ) => string | Promise<string | undefined>
   makePreviewFilePermanent: (fileId: string) => void
@@ -51,6 +53,7 @@ type UseFileExplorerHandlersReturn = {
 export async function activateFileExplorerNode(args: {
   node: TreeNode
   activeWorktreeId: string | null
+  placementWorkspaceId?: string
   runtimeEnvironmentId?: string | null
   openFile: UseFileExplorerHandlersParams['openFile']
   toggleDir: (worktreeId: string, dirPath: string) => void
@@ -143,13 +146,15 @@ export async function activateFileExplorerNode(args: {
       // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
       focusEditor: true,
       // Suppress runtime fallback for explicit local opens.
-      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
+      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null,
+      ...(args.placementWorkspaceId ? { placementWorkspaceId: args.placementWorkspaceId } : {})
     }
   )
 }
 
 export function useFileExplorerHandlers({
   activeWorktreeId,
+  placementWorkspaceId,
   runtimeEnvironmentId,
   openFile,
   makePreviewFilePermanent,
@@ -177,6 +182,7 @@ export function useFileExplorerHandlers({
       void activateFileExplorerNode({
         node,
         activeWorktreeId,
+        placementWorkspaceId,
         runtimeEnvironmentId,
         openFile: (file, options) => {
           const opened = openFile(file, options)
@@ -200,6 +206,7 @@ export function useFileExplorerHandlers({
     },
     [
       activeWorktreeId,
+      placementWorkspaceId,
       runtimeEnvironmentId,
       canToggleDirectories,
       loadDir,

@@ -1,3 +1,6 @@
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   isPinnedWorktreeRow,
@@ -5,21 +8,34 @@ import {
   workspaceRowIdentity,
   workspaceRowKey
 } from '../listing/renderable-rows'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { ProjectBotRow, RenderRow } from '../listing/render-row'
 import type {
   PinnedWorktreeDisplayPolicy,
   ProjectWindowMarkerRow,
   WorktreeRow
-} from '../../../../../../shared/sidebar-list/row-types'
+} from '#shared/sidebar-list/row-types'
 
-export type RenderedWorkspaceRow = Pick<WorktreeRow, 'worktree' | 'repo' | 'rowKey'>
+export type RenderedWorkspaceRow = Pick<WorktreeRow, 'worktree' | 'repo' | 'rowKey'> & {
+  /** Present when this rendered row is a Project Bot home living under its Project header. */
+  projectBot?: Bot
+}
+
+export function projectBotRowToRenderedWorkspaceRow(row: ProjectBotRow): RenderedWorkspaceRow {
+  return {
+    worktree: { ...getFolderWorkspaceWorktree(row.home), hostId: row.bot.hostId },
+    repo: undefined,
+    rowKey: row.key,
+    projectBot: row.bot
+  }
+}
 
 export function forEachRenderedWorkspaceRow(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy,
   visitItem: (row: WorktreeRow) => void,
-  visitFolderWorkspace: (row: Extract<HostSectionRow, { type: 'folder-workspace' }>) => void,
-  visitProjectMarker?: (row: ProjectWindowMarkerRow) => void
+  visitFolderWorkspace: (row: Extract<RenderRow, { type: 'folder-workspace' }>) => void,
+  visitProjectMarker?: (row: ProjectWindowMarkerRow) => void,
+  visitProjectBot?: (row: ProjectBotRow) => void
 ): void {
   let nonPinnedIdentities: Set<string> | null = null
   if (pinnedDisplayPolicy !== 'single-location') {
@@ -60,6 +76,13 @@ export function forEachRenderedWorkspaceRow(
       } else {
         visitFolderWorkspace(row)
       }
+    } else if (row.type === 'project-bot' && visitProjectBot) {
+      const identity = composeWorktreeHostIdentity(row.bot.hostId, folderWorkspaceKey(row.home.id))
+      if (emitted.has(identity)) {
+        continue
+      }
+      emitted.add(identity)
+      visitProjectBot(row)
     } else if (row.type === 'project-window-marker' && visitProjectMarker) {
       visitProjectMarker(row)
     }
@@ -67,7 +90,7 @@ export function forEachRenderedWorkspaceRow(
 }
 
 export function getRenderedWorkspaceRowsInSidebarOrder(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): RenderedWorkspaceRow[] {
   const renderedRows: RenderedWorkspaceRow[] = []
@@ -83,6 +106,10 @@ export function getRenderedWorkspaceRowsInSidebarOrder(
         repo: undefined,
         rowKey: workspaceRowKey(row)
       })
+    },
+    undefined,
+    (row) => {
+      renderedRows.push(projectBotRowToRenderedWorkspaceRow(row))
     }
   )
   return renderedRows

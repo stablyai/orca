@@ -10,8 +10,13 @@ import {
 } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { useRepresentedProjectBotKeys } from '@/components/sidebar/worktree-list/listing/project-bot-representation'
+import {
+  computeRepresentedProjectBotKeys,
+  filterUpperSidebarBots
+} from '#shared/bots/workspaces/project-bot'
 import { walkVisibleBotLines } from '../../../../../shared/bots/work/bot-line-lanes'
 import type { BotSidebarEntry } from '../../../../../shared/bots/sidebar/bot-sidebar-entries'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
@@ -120,6 +125,27 @@ export function useBotWindowScopedLists(
   const currentBotClaims = useCurrentWindowBotClaims()
   const windowClaims = scopedClaimsOverride ?? currentBotClaims
   const allBots = useBots(true, 'roster')
+  const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
+  const groupBy = useAppStoreKey('groupBy')
+  const publishedRepresentedProjectBotKeys = useRepresentedProjectBotKeys()
+  const representedProjectBotKeys = useMemo(
+    () =>
+      publishedRepresentedProjectBotKeys ??
+      computeRepresentedProjectBotKeys({
+        bots: allBots,
+        projects,
+        projectHostSetups,
+        repos,
+        projectsGroupedByRepo: groupBy === 'repo'
+      }),
+    [publishedRepresentedProjectBotKeys, allBots, projects, projectHostSetups, repos, groupBy]
+  )
+  const listedBots = useMemo(
+    () => (windowScoped ? allBots : filterUpperSidebarBots(allBots, representedProjectBotKeys)),
+    [windowScoped, allBots, representedProjectBotKeys]
+  )
   const needGroups = useMemo(
     // Orders are saved among all entries, so the groups in other windows count too.
     () => !scopedClaimsOverride || hasUnmatchedBotClaim(windowClaims, allBots),
@@ -130,16 +156,16 @@ export function useBotWindowScopedLists(
     () => (windowScoped ? scopeBotWindowItems(windowClaims, allBots, allGroups) : null),
     [windowScoped, windowClaims, allBots, allGroups]
   )
-  const bots = scoped ? scoped.bots : allBots
+  const bots = scoped ? scoped.bots : listedBots
   const groups = scoped ? scoped.groups : allGroups
-  const workspaces = useBotHomeWorkspaces(allBots, allGroups)
-  const allEntries = useHostKeyedBotSidebarEntries(allBots, allGroups, workspaces)
+  const workspaces = useBotHomeWorkspaces(listedBots, allGroups)
+  const allEntries = useHostKeyedBotSidebarEntries(listedBots, allGroups, workspaces)
   const savedEntries = useMemo(() => {
     const here = scoped && new Set([...scoped.bots, ...scoped.groups].map(botSidebarEntryKey))
     return here ? allEntries.filter(({ id }) => here.has(id)) : allEntries
   }, [scoped, allEntries])
   const listsRead = useSyncExternalStore(subscribeToBotLists, readBotListsRead)
-  const incomplete = !listsRead || allEntries.length < allBots.length + allGroups.length
+  const incomplete = !listsRead || allEntries.length < listedBots.length + allGroups.length
   // Missing rows would come back above any others this wrote down, so then only the rows here are.
   const order = useMemo(
     () => (incomplete ? savedEntries : allEntries).map(({ id }) => id),

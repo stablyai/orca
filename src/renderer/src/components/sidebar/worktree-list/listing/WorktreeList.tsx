@@ -28,6 +28,7 @@ import {
   isProjectSectionGroupKey
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { useMarkedSidebarRows } from './use-marked-sidebar-rows'
+import { useProjectBotSidebarRows } from './use-project-bot-rows'
 import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { WorktreeListProps } from './WorktreeListGate'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
@@ -200,6 +201,13 @@ const WorktreeList = React.memo(function WorktreeList({
     hidePoppedOut: filterState.hidePoppedOutWorkspaces,
     projectWindowScope
   })
+  const renderedSectionRows = useProjectBotSidebarRows({
+    rows: markedSectionRows,
+    groupBy,
+    collapsedGroups: effectiveCollapsedGroups,
+    projects: projectHostSetupProjection.projects,
+    projectHostSetups: projectHostSetupProjection.setups
+  })
   const projectSectionCount = useMemo(
     () =>
       new Set([
@@ -309,7 +317,7 @@ const WorktreeList = React.memo(function WorktreeList({
         settings={settings}
         // Wake moves status headers; preserve viewport identity across those changes.
         key={`group:${groupBy}:host:${filterState.visibleWorkspaceHostIds?.join(',') ?? 'all'}:lineage`}
-        rows={markedSectionRows}
+        rows={renderedSectionRows}
         hostOptions={rowModel.hostOptions}
         occurrencePlan={rowModel.occurrencePlan}
         visibleProjectRepoIdsBySection={visibleProjectRepoIdsBySection}

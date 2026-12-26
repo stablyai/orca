@@ -2,7 +2,7 @@ import {
   isViewEntry,
   type WorktreeNavHistoryEntry
 } from '@/store/slices/ui/workspace-navigation-history'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   getWorktreeExecutionHostId,
@@ -14,6 +14,7 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 import {
   forEachRenderedWorkspaceRow,
   getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows,
+  projectBotRowToRenderedWorkspaceRow,
   type RenderedWorkspaceRow
 } from './worktree-sidebar-row-preference'
 
@@ -115,7 +116,7 @@ export function resolveCycledWorktreeId(args: {
 
 /** The rendered row one keyboard step lands on, in exact sidebar order. */
 export function resolveCycledWorkspaceRow(args: {
-  rows: readonly HostSectionRow[]
+  rows: readonly RenderRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
@@ -153,7 +154,7 @@ export function resolveCycledWorkspaceRow(args: {
 
 /** All cyclable sidebar rows in exact rendered order, including collapsed popped-out project markers. */
 export function getCyclableSidebarTargets(
-  rows: readonly HostSectionRow[],
+  rows: readonly RenderRow[],
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
 ): CycledSidebarTarget[] {
   const targets: CycledSidebarTarget[] = []
@@ -182,6 +183,12 @@ export function getCyclableSidebarTargets(
         windowKey: row.windowKey,
         key: row.key
       })
+    },
+    (row) => {
+      targets.push({
+        kind: 'workspace',
+        row: projectBotRowToRenderedWorkspaceRow(row)
+      })
     }
   )
   return targets
@@ -189,7 +196,7 @@ export function getCyclableSidebarTargets(
 
 /** The rendered target (workspace or popped-out project marker) one keyboard step lands on. */
 export function resolveCycledSidebarTarget(args: {
-  rows: readonly HostSectionRow[]
+  rows: readonly RenderRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   activeWorktreeId: string | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null

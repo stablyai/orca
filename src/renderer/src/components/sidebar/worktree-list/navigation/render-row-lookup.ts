@@ -37,6 +37,9 @@ export function getRenderRowSidebarKey(row: RenderRow): string | null {
   if (row.type === 'new-external-worktrees-inbox') {
     return row.key
   }
+  if (row.type === 'project-bot') {
+    return row.key
+  }
   return null
 }
 
@@ -74,6 +77,12 @@ export function renderRowContainsWorktree(
       (executionHostId === undefined ||
         getFolderWorkspaceHostIdentity(row.folderWorkspace) ===
           composeWorktreeHostIdentity(executionHostId, worktreeId))
+    )
+  }
+  if (row.type === 'project-bot') {
+    return (
+      folderWorkspaceKey(row.home.id) === worktreeId &&
+      (executionHostId === undefined || row.bot.hostId === executionHostId)
     )
   }
   return row.type === 'item' && itemMatchesWorktree(row, worktreeId, executionHostId)

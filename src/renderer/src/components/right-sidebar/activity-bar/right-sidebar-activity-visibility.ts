@@ -8,6 +8,12 @@ type RightSidebarActivityVisibilityState = {
   hasRemoteHost: boolean
   /** The workspace is a bot's home, whose page keeps only its own panels. */
   isBot: boolean
+  /** The workspace is a Project Bot's home with a resolved Project checkout. */
+  isProjectBotHome?: boolean
+  /** The Project Bot's resolved checkout is a Git repository (enables Source Control). */
+  projectBotTargetIsGit?: boolean
+  /** The active Project or worker worktree belongs to a Project Bot (adds the Items tab). */
+  hasProjectBot?: boolean
   /** The workspace is a bot group's home: members' workers attach to each bot's own home, so its folder panels are always empty. */
   isGroupHome?: boolean
   /** The focused native chat has started orchestration workers, which the Activity panel lists. */
@@ -22,6 +28,9 @@ export function getVisibleRightSidebarActivityItems(
     isFolderWorkspace,
     hasRemoteHost,
     isBot,
+    isProjectBotHome = false,
+    projectBotTargetIsGit = false,
+    hasProjectBot = false,
     isGroupHome = false,
     hasChatWorkers = false
   }: RightSidebarActivityVisibilityState
@@ -31,17 +40,23 @@ export function getVisibleRightSidebarActivityItems(
     return items.filter((item) => item.botOnly || item.pluginKey)
   }
   if (isBot) {
-    // A bot's own tabs lead; Files comes last.
+    // A bot's own tabs lead; Files comes after, and Project Bots also keep native Project panels.
     return [
       ...items.filter((item) => item.botOnly || item.botPageOnly),
-      ...items.filter((item) => item.onBotPage)
+      ...items.filter(
+        (item) =>
+          item.onBotPage ||
+          (isProjectBotHome &&
+            ((item.id === 'source-control' && projectBotTargetIsGit) ||
+              (item.id === 'ports' && hasRemoteHost)))
+      )
     ]
   }
   return items.filter(
     (item) =>
       !item.botPageOnly &&
       (item.botOnly
-        ? hasChatWorkers
+        ? hasChatWorkers || hasProjectBot
         : (!item.gitOnly ||
             !isFolder ||
             ((isFolderWorkspace || hasProjectOverview) && item.id === 'source-control')) &&

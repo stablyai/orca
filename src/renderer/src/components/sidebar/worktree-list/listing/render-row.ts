@@ -1,7 +1,19 @@
-import { createStringListFingerprinter } from '../../../../../../shared/text/string-fingerprint'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { createStringListFingerprinter } from '#shared/text/string-fingerprint'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 
-export type RenderRow = HostSectionRow
+export type ProjectBotRow = {
+  type: 'project-bot'
+  key: string
+  sectionKey: string
+  projectId: string
+  bot: Bot
+  home: FolderWorkspace
+  groupDepth: number
+}
+
+export type RenderRow = HostSectionRow | ProjectBotRow
 
 export function getRenderRowKey(row: RenderRow): string {
   if (row.type === 'host-header') {
@@ -23,6 +35,9 @@ export function getRenderRowKey(row: RenderRow): string {
     return row.key
   }
   if (row.type === 'project-window-marker') {
+    return row.key
+  }
+  if (row.type === 'project-bot') {
     return row.key
   }
   return `wt:${row.rowKey}`

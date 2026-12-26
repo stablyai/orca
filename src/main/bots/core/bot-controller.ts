@@ -50,6 +50,7 @@ import {
 import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from '../runs/bot-side-chat-handover'
 import { suspendBotOwnSkillsSync } from '../skills/bot-own-skills-suspend'
+import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
 import { newBotRecord } from '../create/bot-new-record'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
@@ -177,6 +178,27 @@ export class BotController {
       await persistBotStore(store)
       this.deps.notifyBotsWritten(true)
       return bot
+    })
+  }
+
+  /** Creates a Project Bot or returns the existing one for `projectId` atomically inside the write queue. */
+  createOrReuseProjectBot(input: BotCreateParams): Promise<{ bot: Bot; existing: boolean }> {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      const projectId = input.projectId?.trim()
+      if (projectId) {
+        const existing = (store.getBotsIncludingPending?.() ?? store.getBots()).find(
+          (entry) => isProjectOwnedBot(entry) && entry.projectId === projectId
+        )
+        if (existing) {
+          return { bot: existing, existing: true }
+        }
+      }
+      const bot = await this.makeBot(store, input)
+      store.saveBot(bot)
+      await persistBotStore(store)
+      this.deps.notifyBotsWritten(true)
+      return { bot, existing: false }
     })
   }
 

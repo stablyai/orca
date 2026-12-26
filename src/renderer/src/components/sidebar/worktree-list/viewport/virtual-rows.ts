@@ -13,6 +13,7 @@ const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 56
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
 const PROJECT_WINDOW_MARKER_ROW_HEIGHT = 36
+const PROJECT_BOT_ROW_HEIGHT = 56
 
 export function shouldUseHeaderTopSpacing(args: {
   rows: readonly RenderRow[]
@@ -69,6 +70,9 @@ export function estimateRenderRowSize(
   }
   if (row?.type === 'project-window-marker') {
     return PROJECT_WINDOW_MARKER_ROW_HEIGHT
+  }
+  if (row?.type === 'project-bot') {
+    return PROJECT_BOT_ROW_HEIGHT
   }
   return 116
 }

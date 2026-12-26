@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
@@ -85,9 +86,13 @@ function toTarget(
       row,
       reveal,
       activate: () => {
-        void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
-          revealInSidebar: false
-        })
+        if (row.projectBot) {
+          openBotFromSidebar(row.projectBot, () => {})
+        } else {
+          void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
+            revealInSidebar: false
+          })
+        }
         reveal()
       }
     }

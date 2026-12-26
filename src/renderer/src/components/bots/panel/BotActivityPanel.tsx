@@ -7,7 +7,7 @@ import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import { ChatWorkersActivity } from '../work/ChatWorkersActivity'
+import { ChatWorkersActivity, ChatWorkersActivitySections } from '../work/ChatWorkersActivity'
 import { BotUpNextSection } from '../automations/BotUpNextSection'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from '../work/use-bot-activity'
 import { useBotAutomationDelete } from '../automations/use-bot-automation-delete'
@@ -34,6 +34,7 @@ import {
 import type { BotNeedsYouAsks } from '../needs-you/BotNeedsYouSection'
 import { BotUpcomingSection } from '../automations/BotUpcomingSection'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useRightSidebarProjectBotContext } from '@/components/right-sidebar/activity-bar/use-right-sidebar-project-bot'
 import { BotGroupItemsPanel } from '../groups/BotGroupItemsPanel'
 import { setBotSettingsPlace, useBotSettingsPlace } from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from '../settings-view/BotSettingsView'
@@ -95,34 +96,55 @@ export default function BotActivityPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
   const bot = useBotForWorkspace(workspaceId)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
+  const projectBotContext = useRightSidebarProjectBotContext(!bot && !group)
   if (group) {
     return <BotGroupItemsPanel key={botRefKey(group)} group={group} />
   }
-  if (!bot) {
+  const effectiveBot = bot ?? projectBotContext?.bot ?? null
+  if (!effectiveBot) {
     return <ChatWorkersActivity />
   }
-  return <BotActivityForBot key={botRefKey(bot)} bot={bot} />
-}
-
-/** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
-function BotActivityForBot({ bot }: { bot: Bot }): React.JSX.Element {
-  const readOnly = useSharedBotHostOf(bot.hostId) !== null
-  return readOnly ? (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <BotActivityTab bot={bot} readOnly />
-    </div>
-  ) : (
-    <BotActivityOrSettings bot={bot} />
+  const showFocusedChatWorkers = !bot && projectBotContext?.mode === 'project-worktree'
+  return (
+    <BotActivityForBot
+      key={botRefKey(effectiveBot)}
+      bot={effectiveBot}
+      showFocusedChatWorkers={showFocusedChatWorkers}
+    />
   )
 }
 
-function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
+/** A shared agent shows a teammate their own Activity, read-only: its settings stay its owner's. */
+function BotActivityForBot({
+  bot,
+  showFocusedChatWorkers = false
+}: {
+  bot: Bot
+  showFocusedChatWorkers?: boolean
+}): React.JSX.Element {
+  const readOnly = useSharedBotHostOf(bot.hostId) !== null
+  return readOnly ? (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <BotActivityTab bot={bot} readOnly showFocusedChatWorkers={showFocusedChatWorkers} />
+    </div>
+  ) : (
+    <BotActivityOrSettings bot={bot} showFocusedChatWorkers={showFocusedChatWorkers} />
+  )
+}
+
+function BotActivityOrSettings({
+  bot,
+  showFocusedChatWorkers = false
+}: {
+  bot: Bot
+  showFocusedChatWorkers?: boolean
+}): React.JSX.Element {
   const settings = useBotSettingsPlace('panel', bot.id)
   const panel = React.useRef<HTMLDivElement | null>(null)
   if (!settings) {
     return (
       <div ref={panel} className="flex min-h-0 flex-1 flex-col">
-        <BotActivityTab bot={bot} />
+        <BotActivityTab bot={bot} showFocusedChatWorkers={showFocusedChatWorkers} />
       </div>
     )
   }
@@ -147,10 +169,12 @@ function BotActivityOrSettings({ bot }: { bot: Bot }): React.JSX.Element {
 
 function BotActivityTab({
   bot,
-  readOnly = false
+  readOnly = false,
+  showFocusedChatWorkers = false
 }: {
   bot: Bot
   readOnly?: boolean
+  showFocusedChatWorkers?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const activityRead = useBotActivityAuthorityRead(bot)
@@ -371,6 +395,7 @@ function BotActivityTab({
         {list.read && shownRead.refreshFailed ? (
           <BotItemsReadFailed stale onRetry={shownRead.retry} />
         ) : null}
+        {showFocusedChatWorkers && !search.searching ? <ChatWorkersActivitySections /> : null}
         {/* Asks lead Needs you in every item-read state: loading, failed or empty. */}
         <BotItemsSection
           bot={bot}

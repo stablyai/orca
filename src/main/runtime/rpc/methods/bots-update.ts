@@ -22,6 +22,7 @@ import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { botUpdateChangeOriginOf } from '../callers/rpc-change-origin'
 import { syncBotLaunchOptions } from '../../../bots/chats/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/workspaces/bot-project-context'
+import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
 import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
@@ -47,6 +48,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
+    u.projectOwned !== undefined ||
     u.projectSecretGrants !== undefined
   ) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
@@ -110,6 +112,26 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       ...setupFields
     }
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
+    const effectiveProjectId =
+      normalized.projectId === null ? undefined : (normalized.projectId ?? current.projectId)
+    if (normalized.projectOwned === true) {
+      if (!effectiveProjectId) {
+        throw new InvalidArgumentError(
+          'Link this bot to a project before enabling Project Bot mode.'
+        )
+      }
+      const conflict = context.runtime.bots
+        .list()
+        .find(
+          (entry) =>
+            entry.id !== current.id &&
+            isProjectOwnedBot(entry) &&
+            entry.projectId === effectiveProjectId
+        )
+      if (conflict) {
+        throw new InvalidArgumentError('This project already has a built-in Project Bot.')
+      }
+    }
     projectChanged =
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized

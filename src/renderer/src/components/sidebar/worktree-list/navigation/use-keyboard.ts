@@ -11,7 +11,7 @@ import {
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../../../shared/keybindings/types'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { RenderRow } from '../listing/render-row'
 import {
   getPinnedWorktreeDisplayPolicy,
   type PinnedWorktreeDisplayPolicy
@@ -75,7 +75,7 @@ export function readWorktreeListShortcut(
 }
 
 export type KeyboardViewport = {
-  rows: HostSectionRow[]
+  rows: RenderRow[]
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   scrollRef: RefObject<HTMLDivElement | null>
   markDirectScrollInput: () => void

@@ -136,7 +136,7 @@ export function useWorktreeListVirtualizer(args: {
         )
       }
       const row = index === null ? undefined : renderRows[index]
-      if (row?.type === 'item' || row?.type === 'folder-workspace') {
+      if (row?.type === 'item' || row?.type === 'folder-workspace' || row?.type === 'project-bot') {
         const box = entry?.borderBoxSize?.[0]
         // Why: Math.round in TanStack's default measureElement rounds fractional card heights down, overlapping rows.
         if (box) {

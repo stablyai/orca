@@ -445,7 +445,11 @@
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
     },
-    "workspaceChangeNotSaved": "Couldn't save the change. Try again."
+    "workspaceChangeNotSaved": "Couldn't save the change. Try again.",
+    "projectBot": {
+      "open": "Open Project Bot",
+      "enable": "Enable Project Bot"
+    }
   },
   "app": {
     "saving": {
@@ -34536,7 +34540,10 @@
       "sharingOn": "On",
       "project": "Project",
       "standaloneBot": "None (standalone)",
-      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
+      "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs.",
+      "projectOwned": "Show under Project",
+      "projectOwnedConflict": "{{bot}} is already the Project Bot for {{project}}.",
+      "projectOwnedDetail": "Display this bot inside {{project}} in Projects with unified Files, Diff, and Items panels."
     },
     "items": {
       "activity": {
@@ -34840,7 +34847,8 @@
         "compacting": "Compacting the chat…",
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
-      }
+      },
+      "panelTitle": "Items"
     },
     "search": {
       "open": "Search bots",
@@ -35678,6 +35686,9 @@
       "unavailable": "No pending decisions available.",
       "activity": "View activity",
       "loadFailed": "Could not load pending decisions."
+    },
+    "sourceControl": {
+      "tab": "Changes"
     }
   },
   "plugins": {

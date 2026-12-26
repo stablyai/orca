@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
+import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
@@ -41,6 +42,10 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
 import { useBotGroupMembers } from '../../bots/groups/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
+import {
+  useRightSidebarProjectBotContext,
+  type RightSidebarProjectBotContext
+} from './use-right-sidebar-project-bot'
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
@@ -80,11 +85,13 @@ export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | nul
 export function useRightSidebarActivityItems({
   rightSidebarOpen,
   bot,
-  botBadges = NO_BOT_BADGES
+  botBadges = NO_BOT_BADGES,
+  projectBotContext: providedProjectBotContext
 }: {
   rightSidebarOpen: boolean
   bot: Bot | null
   botBadges?: RightSidebarBotBadges
+  projectBotContext?: RightSidebarProjectBotContext | null
 }): RightSidebarActivityItems {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -93,6 +100,11 @@ export function useRightSidebarActivityItems({
   const checksShortcut = useShortcutLabel('sidebar.checks.toggle')
   const portsShortcut = useShortcutLabel('sidebar.ports.toggle')
   const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
+  const resolvedProjectBotContext = useRightSidebarProjectBotContext(
+    rightSidebarOpen && providedProjectBotContext === undefined
+  )
+  const projectBotContext =
+    providedProjectBotContext !== undefined ? providedProjectBotContext : resolvedProjectBotContext
   const activeWorktreeId = useAppStore((s) =>
     rightSidebarOpen ? selectRightSidebarOwnerWorktreeId(s) : null
   )
@@ -111,6 +123,16 @@ export function useRightSidebarActivityItems({
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
   const isBot = bot !== null
+  const isProjectBotHome = Boolean(
+    isBot &&
+    projectBotContext?.mode === 'bot-home' &&
+    projectBotContext.targetWorktree &&
+    projectBotContext.targetRepo
+  )
+  const projectBotTargetIsGit = Boolean(
+    isProjectBotHome && projectBotContext?.targetRepo && !isFolderRepo(projectBotContext.targetRepo)
+  )
+  const hasProjectBot = !isBot && projectBotContext?.mode === 'project-worktree'
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
   const groupMembers = useBotGroupMembers(group)
@@ -126,9 +148,18 @@ export function useRightSidebarActivityItems({
     useFocusedChatWorkers(rightSidebarOpen && !isBot && !creatingWorktree).workers.length > 0 &&
     !creatingWorktree
   // Why the owner: a managed server's workspace names its server, not an SSH connection.
+  const portsOwnerWorktreeId =
+    (isProjectBotHome ? projectBotContext?.targetWorktree?.id : null) ?? activeWorktreeId
+  const portsOwnerHostId =
+    isProjectBotHome && projectBotContext?.targetWorktree
+      ? getWorktreeExecutionHostId(
+          projectBotContext.targetWorktree,
+          projectBotContext.targetRepo ?? undefined
+        )
+      : null
   const hasRemoteHost = useAppStore((s) =>
     portsPanelReachesRemoteHost(
-      portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, activeWorktreeId))
+      portsPanelHostForOwnerKey(getPortsPanelOwnerKey(s, portsOwnerWorktreeId, portsOwnerHostId))
     )
   )
   const pluginSystemEnabled = useAppStoreKey(
@@ -161,6 +192,8 @@ export function useRightSidebarActivityItems({
       checksShortcut,
       portsShortcut,
       isBot,
+      isProjectBot: isProjectBotHome,
+      hasProjectBot,
       showsHomeTab,
       needsYou,
       connectorsNeedingOwner,
@@ -188,6 +221,8 @@ export function useRightSidebarActivityItems({
     portsShortcut,
     sourceControlShortcut,
     isBot,
+    isProjectBotHome,
+    hasProjectBot,
     showsHomeTab,
     needsYou,
     connectorsNeedingOwner,
@@ -206,6 +241,9 @@ export function useRightSidebarActivityItems({
           isFolderWorkspace,
           hasRemoteHost,
           isBot,
+          isProjectBotHome,
+          projectBotTargetIsGit,
+          hasProjectBot,
           isGroupHome,
           hasChatWorkers
         }),
@@ -218,6 +256,9 @@ export function useRightSidebarActivityItems({
       isFolderWorkspace,
       hasRemoteHost,
       isBot,
+      isProjectBotHome,
+      projectBotTargetIsGit,
+      hasProjectBot,
       isGroupHome,
       hasChatWorkers,
       checksStatus

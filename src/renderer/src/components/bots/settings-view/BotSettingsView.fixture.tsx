@@ -345,6 +345,11 @@ export const density480 = at('panel', null, 480 + 32)
 export const density240 = at('panel', null, 240 + 32)
 // A long bound project name: stacked under the text, the picker can use the row's width.
 export const boundProject353 = at('panel', null, 353 + 32, { ...builder, projectId: payments.id })
+export const projectBot353 = at('panel', null, 353 + 32, {
+  ...builder,
+  projectId: payments.id,
+  projectOwned: true
+})
 
 const studio: PublicKnownRuntimeEnvironment = {
   id: 'studio',

@@ -26,6 +26,7 @@ type FileExplorerFilesTreePaneProps = {
   activeRepo: Repo | null
   worktreePath: string | null
   displayRootPath: string | null
+  placementWorkspaceId?: string
   /** 'search' while results cover the tree; it stays mounted to keep scroll position and caches. */
   explorerView: RightSidebarExplorerView
   activeFileId: string | null
@@ -46,6 +47,7 @@ export function FileExplorerFilesTreePane({
   activeRepo,
   worktreePath,
   displayRootPath,
+  placementWorkspaceId,
   explorerView,
   activeFileId,
   tree,
@@ -216,6 +218,7 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
+          placementWorkspaceId={placementWorkspaceId}
           dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
           onClick={handleRowClick}
