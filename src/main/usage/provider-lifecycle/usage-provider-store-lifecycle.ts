@@ -15,6 +15,8 @@ import type {
   UsageProviderStoreLifecycleConfig,
   PublicUsageProviderScanState
 } from './usage-provider-store-contract'
+import { isFileMissing } from '../../../shared/errors/errno-code'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const STALE_MS = 5 * 60_000
 // Keep large cache parsing on the worker; small reports use async reads on the caller thread.
@@ -36,7 +38,7 @@ export abstract class UsageProviderStoreLifecycle<
   private readonly inlineCache = new UsageInlineCachePreservation()
 
   constructor(
-    private readonly host: UsageStoreHost,
+    protected readonly host: UsageStoreHost,
     private readonly config: UsageProviderStoreLifecycleConfig<SourceKey, State, DataPresenceKey>
   ) {
     this.writer = new UsageCacheSnapshotWriter(config.logTag, config.resolveCacheFile)
@@ -166,7 +168,7 @@ export abstract class UsageProviderStoreLifecycle<
       }
       await this.applyReport(text, parsed)
     } catch (error) {
-      if (!isMissingFileError(error)) {
+      if (!isFileMissing(error)) {
         console.error(`${this.config.logTag} Failed to load persisted state:`, error)
       }
     }
@@ -280,7 +282,7 @@ export abstract class UsageProviderStoreLifecycle<
         if (this.stopping || this.host.signal.aborted) {
           return
         }
-        this.state.scanState.lastScanError = error instanceof Error ? error.message : String(error)
+        this.state.scanState.lastScanError = errorMessage(error)
         await this.writeToDisk().catch(() => {})
       } finally {
         this.scanPromise = null
@@ -316,8 +318,4 @@ export abstract class UsageProviderStoreLifecycle<
       )
     }
   }
-}
-
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }

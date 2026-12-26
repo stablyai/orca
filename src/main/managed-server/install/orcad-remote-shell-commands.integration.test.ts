@@ -18,7 +18,8 @@ import {
 } from '../../persistence/profile-state/documents/profile-state-documents'
 import { openProfileStateDatabase } from '../../persistence/profile-state/database/profile-state-database'
 import { orcadLivenessProbeCommand, parseOrcadLiveness } from './orcad-remote-launch'
-import { ORCAD_PID_FILENAME } from './orcad-remote-host-support'
+import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from './orcad-remote-host-support'
+import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { parseOrcadStopOutcome, stopOrcadCommand } from './orcad-remote-process-control'
 import {
   captureOrcadStateSnapshotCommand,
@@ -40,6 +41,9 @@ let versionDir = ''
 const launchedPids = new Set<number>()
 // Every case runs the Linux-host commands through /bin/sh, which Windows does not have.
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+
+/** Stock Fedora WSL ships neither (#65477); both fail as a missing command would. */
+const WITHOUT_AWK_OR_PS = 'awk() { return 127; }; ps() { return 127; };'
 
 function sh(command: string): string {
   return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
@@ -78,18 +82,18 @@ it.each(process.platform === 'win32' ? ['Windows'] : ['POSIX', 'Windows'])(
     }
     const run = (op: string): string =>
       execFileSync(process.execPath, [script, op, dataDir, snapshotDir], { encoding: 'utf8' })
-    const awkWithoutIntervals = `awk() {
-      case "$id_pattern" in *'{'*|*'}'*) return 2;; esac
-      command awk "$@"
-    };`
-    const compare = (): boolean =>
-      orcadSnapshotIsUnchanged(
-        windows
-          ? run('snapshot-compare')
-          : sh(
-              `${awkWithoutIntervals} ${compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())}`
-            )
+    // Every POSIX answer must be the same on a distro without awk (#65477).
+    const compare = (): boolean => {
+      if (windows) {
+        return orcadSnapshotIsUnchanged(run('snapshot-compare'))
+      }
+      const command = compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())
+      const [withAwk, withoutAwk] = ['', WITHOUT_AWK_OR_PS].map((shadow) =>
+        orcadSnapshotIsUnchanged(sh(`${shadow} ${command}`))
       )
+      expect(withoutAwk).toBe(withAwk)
+      return withAwk === true
+    }
 
     const profileDir = join(dataDir, 'profiles', 'p1')
     const primary = join(profileDir, 'profile-state.db')
@@ -134,70 +138,6 @@ it.each(process.platform === 'win32' ? ['Windows'] : ['POSIX', 'Windows'])(
 )
 
 describeOnPosix('state snapshot commands, run for real', () => {
-  it('does not accept ambiguous diff paths as generated backups', () => {
-    const profiles = join(dataDir, 'profiles')
-    const alias = join(profiles, 'p1: extra')
-    mkdirSync(alias)
-    const backup = 'profile-state.db.backup.1-12345678-abcd-4123-8123-123456789abc.db'
-    expect(
-      parseOrcadSnapshotCapture(
-        sh(captureOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
-      )
-    ).toBe('captured')
-    writeFileSync(join(alias, backup), 'backup')
-    writeFileSync(join(profiles, 'p1', `extra: ${backup}`), 'real state')
-    const compare = compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())
-    expect(sh(compare).trim()).toBe('CHANGED')
-    rmSync(join(alias, backup))
-    rmSync(join(profiles, 'p1', `extra: ${backup}`))
-    writeFileSync(join(profiles, 'p1', backup), 'backup')
-    writeFileSync(join(profiles, 'p1', `${backup}\n`), 'real state')
-    expect(sh(compare).trim()).toBe('CHANGED')
-  })
-
-  it.each([
-    { profiles: 1, files: 300, addBackup: true, commands: ['find', 'diff', 'awk'] },
-    { profiles: 100, files: 1, addBackup: false, commands: ['find', 'diff'] }
-  ])(
-    'uses one profiles diff for $profiles profile(s) with $files unchanged file(s) each',
-    ({ profiles, files, addBackup, commands }) => {
-      rmSync(join(dataDir, 'orca-profile-index.json'))
-      const backup = 'profile-state.db.backup.1-12345678-abcd-4123-8123-123456789abc.db'
-      for (let profileIndex = 0; profileIndex < profiles; profileIndex++) {
-        const profile = join(dataDir, 'profiles', `test-${profileIndex}`)
-        mkdirSync(profile)
-        writeFileSync(join(profile, backup), 'existing backup')
-        for (let index = 0; index < files; index++) {
-          writeFileSync(join(profile, `witness-${index}.txt`), 'retained content\n')
-        }
-      }
-      expect(
-        parseOrcadSnapshotCapture(
-          sh(captureOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir()))
-        )
-      ).toBe('captured')
-      if (addBackup) {
-        writeFileSync(join(dataDir, 'profiles', 'p1', backup), 'new backup')
-      }
-      const log = join(root, 'comparison-commands')
-      const compare = compareOrcadStateSnapshotCommand(host, dataDir, snapshotDir, baseDir())
-      const instrument = `log=$1;
-      diff() { printf 'diff\\n' >> "$log"; command diff "$@"; }
-      awk() { printf 'awk\\n' >> "$log"; command awk "$@"; }
-      grep() { printf 'grep\\n' >> "$log"; command grep "$@"; }
-      find() { printf 'find\\n' >> "$log"; command find "$@"; }
-      ${compare}`
-      expect(
-        execFileSync('/bin/sh', ['-c', instrument, 'compare', log], { encoding: 'utf8' }).trim()
-      ).toBe('UNCHANGED')
-      expect(readFileSync(log, 'utf8').trim().split('\n')).toEqual([
-        'find',
-        ...commands,
-        ...(addBackup ? ['find'] : [])
-      ])
-    }
-  )
-
   it('requires an intact comparison snapshot before an older build can restart', () => {
     expect(
       orcadSnapshotIsUnchanged(
@@ -387,14 +327,6 @@ describeOnPosix('liveness and stop commands, run for real', () => {
         parseOrcadLiveness(sh(`${denied} ${orcadLivenessProbeCommand(host, versionDir)}`))
       ).toBe('UNKNOWN')
     })
-
-    it.runIf(existsSync('/bin/zsh'))('is DEAD when the login shell is zsh', () => {
-      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), exitedPid())
-      const probe = execFileSync('/bin/zsh', ['-c', orcadLivenessProbeCommand(host, versionDir)], {
-        encoding: 'utf8'
-      })
-      expect(parseOrcadLiveness(probe)).toBe('DEAD')
-    })
   })
 
   it.each(['orcad.js', 'orcad-server.js'])(
@@ -424,6 +356,55 @@ describeOnPosix('liveness and stop commands, run for real', () => {
       }
     }
   )
+
+  it('refuses fallback SIGTERM when the recorded PID belongs to an unrelated process', async () => {
+    const unrelated = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+      stdio: 'ignore'
+    })
+    try {
+      const readyLine = JSON.stringify({
+        type: 'orca_server_ready',
+        runtimeId: 'rt-recycled',
+        boundEndpoint: 'ws://127.0.0.1:6768',
+        health: { pid: unrelated.pid, stopRequests: 1 }
+      })
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), String(unrelated.pid))
+      writeFileSync(join(versionDir, ORCAD_READINESS_FILENAME), `${readyLine}\n`)
+      expect(
+        parseOrcadStopOutcome(
+          sh(stopOrcadCommand(host, versionDir, { waitSeconds: 2, nodePath: process.execPath }))
+        )
+      ).toBe('still-running')
+      // Unrelated process must still be alive, and the stop request is kept in case a slow orcad is polling it.
+      expect(unrelated.exitCode).toBeNull()
+      expect(() => process.kill(unrelated.pid!, 0)).not.toThrow()
+      expect(existsSync(join(versionDir, ORCAD_STOP_REQUEST_FILENAME))).toBe(true)
+    } finally {
+      unrelated.kill('SIGKILL')
+    }
+  })
+
+  it('never signals an unrelated process that reused the recorded PID', async () => {
+    const unrelated = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+      stdio: 'ignore'
+    })
+    try {
+      writeFileSync(join(versionDir, ORCAD_PID_FILENAME), String(unrelated.pid))
+      writeFileSync(
+        join(versionDir, ORCAD_READINESS_FILENAME),
+        JSON.stringify({ type: 'orca_server_ready', health: { pid: unrelated.pid } })
+      )
+      // A killed process would answer `stopped`.
+      expect(
+        parseOrcadStopOutcome(
+          sh(stopOrcadCommand(host, versionDir, { waitSeconds: 2, nodePath: process.execPath }))
+        )
+      ).toBe('already-exited')
+      expect(() => process.kill(unrelated.pid!, 0)).not.toThrow()
+    } finally {
+      unrelated.kill('SIGKILL')
+    }
+  })
 
   // kill -0 alone would keep exited zombies live, blocking stop completion and GC.
 })

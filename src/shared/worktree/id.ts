@@ -1,8 +1,13 @@
 import {
+  isRuntimePathAbsolute,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathForLocalPlatform
 } from '../file-access/cross-platform-path'
-import { WORKTREE_ID_SEPARATOR } from '../terminal/pty/lifecycle/pty-session-id-format'
+import {
+  windowsDriveSeparatorKey,
+  WORKTREE_ID_SEPARATOR
+} from '../terminal/pty/lifecycle/pty-session-id-format'
+import { parseWslUncPath, toWindowsWslUncPath } from '../file-access/wsl-paths'
 import type { Repo } from '../repository/repo-types'
 import { isFolderRepo } from '../repository/repo-kind'
 
@@ -16,9 +21,21 @@ const FOLDER_WORKSPACE_INSTANCE_SUFFIX = new RegExp(
   `${FOLDER_WORKSPACE_INSTANCE_SEPARATOR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[0-9a-f-]{36}$`
 )
 
-/** Use the full repoId::path; runtimes reject bare repo IDs with worktree_id_requires_full_path (#16447). */
-export function getRepoMainWorktreeId(repo: Pick<Repo, 'id' | 'path'>): string {
-  return composeWorktreeId(repo.id, repo.path)
+type MainWorktreeRepo = Pick<Repo, 'id' | 'path' | 'kind' | 'folderUpgradeGitRootPath'>
+// Why: `kind` decides the spelling, so a narrowed `{ id, path }` must not compile as a Git repo.
+type KeysOf<T, K extends PropertyKey> = [K] extends [keyof T] ? unknown : never
+
+/** Full repoId::path (#16447); a Git checkout takes Git's listed spelling (`C:/…`, `\\wsl.localhost\…`), a folder project its saved one. */
+export function getRepoMainWorktreeId<T extends MainWorktreeRepo>(
+  repo: T & KeysOf<T, 'kind' | 'folderUpgradeGitRootPath'>
+): string {
+  if (isFolderRepo(repo) || repo.folderUpgradeGitRootPath) {
+    return composeWorktreeId(repo.id, repo.path)
+  }
+  const wsl = parseWslUncPath(repo.path)
+  return wsl
+    ? composeWorktreeId(repo.id, toWindowsWslUncPath(wsl.linuxPath, wsl.distro))
+    : windowsDriveSeparatorKey(composeWorktreeId(repo.id, repo.path))
 }
 
 /** Worktree id for a checkout, spelled exactly as given: ids are never reassigned by a fold. */
@@ -52,7 +69,19 @@ export function worktreeIdentityKey(worktreeId: string): string {
 
 /** Preserve folder-workspace instance suffixes: several sessions share one directory and must not steal sibling PTYs. Normalize path spelling only. */
 export function worktreeIdsEqual(left: string, right: string): boolean {
+  if (left === right && typeof left === 'string') {
+    return true
+  }
   return worktreeIdentityKey(left) === worktreeIdentityKey(right)
+}
+
+export function localWorktreeIdentityKey(worktreeId: string, platform: NodeJS.Platform): string {
+  const parsed = splitWorktreeId(worktreeId)
+  if (!parsed || !parsed.repoId || !parsed.worktreePath) {
+    return worktreeId
+  }
+  const { path, suffix } = splitFolderWorkspaceSuffix(parsed.worktreePath)
+  return `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${normalizeRuntimePathForLocalPlatform(path, platform)}${suffix}`
 }
 
 /** Whether two local worktree IDs name the same checkout on `platform` (macOS NFC, Windows/WSL path syntax, Linux byte-exact). */
@@ -64,15 +93,7 @@ export function namesSameLocalWorktreePath(
   if (leftId === rightId) {
     return true
   }
-  const keyOf = (worktreeId: string): string => {
-    const parsed = splitWorktreeId(worktreeId)
-    if (!parsed || !parsed.repoId || !parsed.worktreePath) {
-      return worktreeId
-    }
-    const { path, suffix } = splitFolderWorkspaceSuffix(parsed.worktreePath)
-    return `${parsed.repoId}${WORKTREE_ID_SEPARATOR}${normalizeRuntimePathForLocalPlatform(path, platform)}${suffix}`
-  }
-  return keyOf(leftId) === keyOf(rightId)
+  return localWorktreeIdentityKey(leftId, platform) === localWorktreeIdentityKey(rightId, platform)
 }
 
 export function splitWorktreeId(worktreeId: string): ParsedWorktreeId | null {
@@ -84,6 +105,25 @@ export function splitWorktreeId(worktreeId: string): ParsedWorktreeId | null {
     repoId: worktreeId.slice(0, separatorIdx),
     worktreePath: worktreeId.slice(separatorIdx + WORKTREE_ID_SEPARATOR.length)
   }
+}
+
+/** A folder name can end in ASCII spaces; any other outer whitespace is never part of a path. */
+export function endsInSpacesOnly(value: string): boolean {
+  return value === value.trimStart() && /^ +$/.test(value.slice(value.trimEnd().length))
+}
+
+/** Workspace ids are trimmed, except that `repoId::/path ` keeps the spaces ending its folder name. */
+export function isWorkspaceIdSpacingValid(workspaceId: string): boolean {
+  if (workspaceId === workspaceId.trim()) {
+    return true
+  }
+  const parsed = splitWorktreeId(workspaceId)
+  return (
+    parsed !== null &&
+    parsed.repoId !== '' &&
+    isRuntimePathAbsolute(parsed.worktreePath) &&
+    endsInSpacesOnly(workspaceId)
+  )
 }
 
 /** `worktreeId` with its path mapped; the repo id and a folder workspace's instance suffix stay. */
@@ -129,7 +169,8 @@ export function repoCatalogCoversWorktree(
 ): boolean {
   return (
     splitWorktreeId(worktreeId)?.repoId === repo.id &&
-    (!isFolderRepo(repo) || worktreeIdsShareCheckout(worktreeId, getRepoMainWorktreeId(repo)))
+    (!isFolderRepo(repo) ||
+      worktreeIdsShareCheckout(worktreeId, composeWorktreeId(repo.id, repo.path)))
   )
 }
 

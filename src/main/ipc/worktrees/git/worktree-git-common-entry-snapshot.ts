@@ -1,9 +1,10 @@
 import { stat } from 'node:fs/promises'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../../lib/worktree-background-fs-semaphore'
+import { joinLeafPath } from '../../../git/refs/resolution/packed-refs-parser'
 
 const HEAD_FILE = 'HEAD'
 const GITDIR_FILE = 'gitdir'
@@ -11,18 +12,6 @@ const LOCKED_FILE = 'locked'
 const CONFIG_WORKTREE_FILE = 'config.worktree'
 const INDEX_FILE = 'index'
 const HEAD_LOG_FILE = join('logs', 'HEAD')
-
-function joinLeaf(dir: string, leaf: string): string {
-  const len = dir.length
-  if (len === 0) {
-    return leaf
-  }
-  const last = dir.charCodeAt(len - 1)
-  if (last === 0x2f || (sep === '\\' && last === 0x5c)) {
-    return `${dir}${leaf}`
-  }
-  return `${dir}${sep}${leaf}`
-}
 
 function statSignature(value: { mtimeMs: number; ctimeMs: number; ino: number }): string {
   return `${value.mtimeMs}:${value.ctimeMs}:${value.ino}`
@@ -83,11 +72,14 @@ async function probeInPlaceLeaves(
   gitdirSignature: string | null
   headLogSignature?: string | null
 }> {
-  const gitdirSignature = await gitCommonFileSignature(joinLeaf(entryPath, GITDIR_FILE), signal)
+  const gitdirSignature = await gitCommonFileSignature(joinLeafPath(entryPath, GITDIR_FILE), signal)
   if (gitdirSignature !== (previous.structuralSignatures.get(GITDIR_FILE) ?? null)) {
     return { changed: true, gitdirSignature }
   }
-  const headLogSignature = await gitCommonFileSignature(joinLeaf(entryPath, HEAD_LOG_FILE), signal)
+  const headLogSignature = await gitCommonFileSignature(
+    joinLeafPath(entryPath, HEAD_LOG_FILE),
+    signal
+  )
   return {
     changed: headLogSignature !== previous.headLogSignature,
     gitdirSignature,
@@ -142,7 +134,8 @@ export function snapshotGitCommonEntry(
     {
       priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
       scopeKey: dirname(dirname(entryPath)),
-      signal
+      signal,
+      boundStallReleases: true
     }
   )
 }
@@ -190,16 +183,16 @@ async function snapshotGitCommonEntryInSlot(
   const headLogSignature =
     probedHeadLog !== undefined
       ? probedHeadLog
-      : await gitCommonFileSignature(joinLeaf(entryPath, HEAD_LOG_FILE), signal)
-  const indexSignature = await gitCommonFileSignature(joinLeaf(entryPath, INDEX_FILE), signal)
-  const headSignature = await gitCommonFileSignature(joinLeaf(entryPath, HEAD_FILE), signal)
+      : await gitCommonFileSignature(joinLeafPath(entryPath, HEAD_LOG_FILE), signal)
+  const indexSignature = await gitCommonFileSignature(joinLeafPath(entryPath, INDEX_FILE), signal)
+  const headSignature = await gitCommonFileSignature(joinLeafPath(entryPath, HEAD_FILE), signal)
   const gitdirSignature =
     probedGitdir !== undefined
       ? probedGitdir
-      : await gitCommonFileSignature(joinLeaf(entryPath, GITDIR_FILE), signal)
-  const lockedSignature = await gitCommonFileSignature(joinLeaf(entryPath, LOCKED_FILE), signal)
+      : await gitCommonFileSignature(joinLeafPath(entryPath, GITDIR_FILE), signal)
+  const lockedSignature = await gitCommonFileSignature(joinLeafPath(entryPath, LOCKED_FILE), signal)
   const configWorktreeSignature = await gitCommonFileSignature(
-    joinLeaf(entryPath, CONFIG_WORKTREE_FILE),
+    joinLeafPath(entryPath, CONFIG_WORKTREE_FILE),
     signal
   )
   const structuralSignatures = new Map<string, string>()

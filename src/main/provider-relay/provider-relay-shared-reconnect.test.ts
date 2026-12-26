@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
 import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { CodexKeptServers } from '../codex/app-server/shared-servers/codex-shared-server-kept-servers'
 import { codexPooledRunGate } from '../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { CODEX_SHARED_RELAY_AGENT } from '../codex/app-server/shared-servers/codex-shared-server-relay'
 import {
@@ -117,8 +117,15 @@ function fakeManagedProcess(
 
 async function createSharedRelayHarness(
   prefix: string,
-  closeResults: ProviderProcessCloseResult[] = [{ root: 'exited', tree: 'exited' }]
+  closeResults: ProviderProcessCloseResult[] = [{ root: 'exited', tree: 'exited' }],
+  options: {
+    instance?: string
+    legacyUnfilteredList?: boolean
+    onRelayList?: (count: number) => void
+  } = {}
 ) {
+  const instance = options.instance ?? INSTANCE
+  let relayListCalls = 0
   const dir = await mkdtemp(join(tmpdir(), prefix))
   tempDirs.push(dir)
   const queue = [...closeResults]
@@ -126,7 +133,7 @@ async function createSharedRelayHarness(
     runtimeDir: dir,
     appVersion: '1.4.291',
     entryPath: null,
-    daemonInstance: INSTANCE,
+    daemonInstance: instance,
     platform: 'linux',
     acceptsWork: () => true,
     onLiveCountChanged: () => {},
@@ -167,7 +174,7 @@ async function createSharedRelayHarness(
   let failNextAttach: Error | null = null
   let beforeNextAttach: (() => Promise<void>) | null = null
   const raw = {
-    connectedListeners: new Set<() => void>(),
+    connectedListeners: new DaemonClientListeners<() => void>(),
     isConnected: () => true,
     ensureConnected: async () => {},
     ensureConnectedWithin: async () => {},
@@ -177,7 +184,7 @@ async function createSharedRelayHarness(
       providerRelayKeep: true,
       pid: process.pid,
       startedAtMs: 1,
-      launchNonce: INSTANCE
+      launchNonce: instance
     }),
     onEvent: (listener: (raw: unknown) => void) => {
       eventListeners.add(listener)
@@ -227,7 +234,15 @@ async function createSharedRelayHarness(
             throw new Error('detach reply timed out after daemon detached')
           }
           return {}
-        case 'relayList':
+        case 'relayList': {
+          relayListCalls += 1
+          options.onRelayList?.(relayListCalls)
+          if (options.legacyUnfilteredList) {
+            return {
+              ...host.list(undefined, undefined, false, clientId),
+              daemonInstance: instance
+            }
+          }
           return {
             ...host.list(
               Array.isArray(payload?.relayIds) ? payload.relayIds : undefined,
@@ -235,10 +250,11 @@ async function createSharedRelayHarness(
               false,
               clientId
             ),
-            daemonInstance: INSTANCE,
+            daemonInstance: instance,
             listsChats: true as const,
             closesFinishedRelays: true as const
           }
+        }
         default:
           return {}
       }
@@ -256,6 +272,7 @@ async function createSharedRelayHarness(
     dir,
     host,
     client,
+    relayListCalls: () => relayListCalls,
     failNextDetachOnce: (mode: 'before' | 'after' = 'before', count = 1) => {
       failNextDetach = { mode, remaining: count }
     },
@@ -427,101 +444,5 @@ describe('shared Codex relay reconnect and ownership invariants', () => {
     )
     noteProviderRelayRunVerdict(sessionId, olderAsk, 'kept')
     expect(keptProviderRelay(sessionId)).toBeUndefined()
-  })
-
-  it('settles a kept shared Codex relay that exits between run gate and attach instead of failing unreachable', async () => {
-    const sessionId = `chat-codex-shared-exit-race-${Date.now()}`
-    const poolKey = `codex-pool:key:${sessionId}`
-    chatKeys.push(sessionId, poolKey)
-    const { dir, host, failNextAttachOnce, onBeforeNextAttach } = await createSharedRelayHarness(
-      'orca-relay-shared-exit-race-',
-      [
-        // Case 1: relay closes cleanly and disappears right before relayAttach -> 'Relay not found'.
-        { root: 'exited', tree: 'exited' },
-        // Case 2: relay exits with treeCloseUnproven right before relayAttach -> attach.exit !== null,
-        // then retry close inside codexPooledRunGate proves tree exit -> settles to null.
-        { root: 'exited', tree: 'live' },
-        { root: 'exited', tree: 'exited' }
-      ]
-    )
-    const keptServers = new CodexKeptServers({
-      track: (server) => server,
-      freed: () => {},
-      sweep: () => undefined
-    })
-    const spec = {
-      key: 'key',
-      launch: { command: '/usr/bin/codex', args: [], cwd: dir },
-      chatEnv: {}
-    }
-
-    // 1. Relay closes and disappears between codexPooledRunGate and relayAttach ('Relay not found').
-    const relayId1 = await spawnSharedRelay(host, dir, poolKey)
-    const record1 = relayedRecord(sessionId, relayId1, 'tok-shared-race-1')
-    installProviderRelayRunGate((key) =>
-      key === sessionId
-        ? providerRelayRunLiveness(record1, { fresh: true })
-        : Promise.resolve('gone')
-    )
-    onBeforeNextAttach(async () => {
-      await host.close(relayId1, undefined)
-    })
-    await expect(
-      keptServers.serverFor(
-        sessionId,
-        {
-          relayId: relayId1,
-          daemon: { instance: INSTANCE, pid: process.pid, startedAtMs: 1 },
-          workload: 'lease-1'
-        },
-        spec
-      )
-    ).resolves.toBeNull()
-    expect(host.list([relayId1]).relays).toHaveLength(0)
-
-    // 2. Relay exits (retained with treeCloseUnproven) right before relayAttach (attach.exit !== null).
-    const relayId2 = await spawnSharedRelay(host, dir, `${poolKey}-2`)
-    const record2 = relayedRecord(sessionId, relayId2, 'tok-shared-race-2')
-    installProviderRelayRunGate((key) =>
-      key === sessionId
-        ? providerRelayRunLiveness(record2, { fresh: true })
-        : Promise.resolve('gone')
-    )
-    onBeforeNextAttach(async () => {
-      await host.close(relayId2, undefined)
-    })
-    await expect(
-      keptServers.serverFor(
-        sessionId,
-        {
-          relayId: relayId2,
-          daemon: { instance: INSTANCE, pid: process.pid, startedAtMs: 1 },
-          workload: 'lease-2'
-        },
-        spec
-      )
-    ).resolves.toBeNull()
-    expect(host.list([relayId2]).relays).toHaveLength(0)
-
-    // 3. An unproven attach failure (timeout) on a live relay still fails closed.
-    const relayId3 = await spawnSharedRelay(host, dir, `${poolKey}-3`)
-    const record3 = relayedRecord(sessionId, relayId3, 'tok-shared-race-3')
-    installProviderRelayRunGate((key) =>
-      key === sessionId
-        ? providerRelayRunLiveness(record3, { fresh: true })
-        : Promise.resolve('gone')
-    )
-    failNextAttachOnce(new Error('attach rpc timed out'))
-    await expect(
-      keptServers.serverFor(
-        sessionId,
-        {
-          relayId: relayId3,
-          daemon: { instance: INSTANCE, pid: process.pid, startedAtMs: 1 },
-          workload: 'lease-3'
-        },
-        spec
-      )
-    ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
   })
 })

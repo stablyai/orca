@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import type {
   AgentStatusIpcPayload,
   MigrationUnsupportedPtyEntry
@@ -13,78 +13,103 @@ import {
   ownerWindowShowsAgentPane,
   type OwnerWindowAgentStatusRuntime
 } from '../../agent-hooks/window/owner-window-agent-status'
-import { registerAgentPaneAuthorityIpcHandlers } from './agent-pane-authority-ipc'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import {
+  registerAgentPaneAuthorityIpcHandlers,
+  type AgentStatusNotifyRegistrar
+} from './agent-pane-authority-ipc'
 import { registerAgentStatusRowTeardownIpcHandlers } from './agent-status-row-teardown-ipc'
 import { createAgentPaneAuthorityOwnership } from './agent-pane-authority-ownership'
 import {
   enrichAgentStatusIpcPayload,
   type AgentStatusRuntimeEnrichment
-} from './agent-status-ipc-boundary'
+} from '../../agent-hooks/observations/agent-status-ipc-boundary'
+
+export type AgentHookIpcRegistrar = IpcHandleRegistrar &
+  AgentStatusNotifyRegistrar & {
+    removeHandler?(channel: string): void
+  }
 
 type AgentHookHandlerDependencies = {
   getPtyIdForPaneKey?: (paneKey: string) => string | undefined
+  tagSnapshot?: (
+    entries: AgentStatusIpcPayload[],
+    event: IpcMainInvokeEvent
+  ) => AgentStatusIpcPayload[]
+}
+
+/** A moved pane's row is under its owner's key; a row holding only a resume id is no status. */
+function statusRowsForPanes(paneKeys: readonly unknown[]): AgentStatusIpcPayload[] {
+  const keys = paneKeys.filter((key) => typeof key === 'string')
+  const owners = new Set(keys.map((key) => agentHookServer.resolvePaneAuthorityOwner(key)))
+  return [...owners]
+    .flatMap((key) => agentHookServer.getStatusRowsForPaneOrHandle(key))
+    .filter((row) => row.providerSessionOnly !== true)
 }
 
 // Startup auto-installs hooks; renderer removal would misleadingly revert on the next launch.
 export function registerAgentHookHandlers(
+  ipc: AgentHookIpcRegistrar,
   runtime?: AgentStatusRuntimeEnrichment &
-    Partial<Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers'>> &
+    Partial<Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers' | 'resolveWorkspaceIdentity'>> &
     Partial<OwnerWindowAgentStatusRuntime>,
   dependencies: AgentHookHandlerDependencies = {}
 ): void {
   // Allow safe re-registration independently of the outer module guard.
-  ipcMain.removeHandler('agentStatus:getSnapshot')
-  ipcMain.removeHandler('agentStatus:inferInterrupt')
-  ipcMain.removeHandler('agentStatus:inferQuestionAnswered')
-  ipcMain.removeHandler('agentStatus:hasVerifiableAgentProcess')
-  ipcMain.removeHandler('agentStatus:getMigrationUnsupportedSnapshot')
-  ipcMain.removeHandler('agentStatus:hasRestartOffers')
-  registerAgentStatusRowTeardownIpcHandlers()
-  registerAgentPaneAuthorityIpcHandlers({
-    ownsPty: createAgentPaneAuthorityOwnership({
-      getPtyIdForPaneKey: dependencies.getPtyIdForPaneKey,
-      getRuntimeTerminalHandleForPaneKey: (paneKey) =>
-        runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
-    })
-  })
-  ipcMain.handle('agentStatus:getSnapshot', (): AgentStatusIpcPayload[] => {
+  ipc.removeHandler?.('agentStatus:getSnapshot')
+  ipc.removeHandler?.('agentStatus:inferInterrupt')
+  ipc.removeHandler?.('agentStatus:inferQuestionAnswered')
+  ipc.removeHandler?.('agentStatus:hasVerifiableAgentProcess')
+  ipc.removeHandler?.('agentStatus:getMigrationUnsupportedSnapshot')
+  ipc.removeHandler?.('agentStatus:hasRestartOffers')
+  registerAgentStatusRowTeardownIpcHandlers(ipc)
+  registerAgentPaneAuthorityIpcHandlers(
+    {
+      ownsPty: createAgentPaneAuthorityOwnership({
+        getPtyIdForPaneKey: dependencies.getPtyIdForPaneKey,
+        getRuntimeTerminalHandleForPaneKey: (paneKey) =>
+          runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+      })
+    },
+    ipc
+  )
+  ipc.handle('agentStatus:getSnapshot', (event, paneKeys?: unknown): AgentStatusIpcPayload[] => {
     // Pull after workspace hydration to replay enriched statuses without losing startup rows.
-    return (
-      agentHookServer
-        .getStatusSnapshot()
-        // Same rule as the live push: the renderer's feed bridge owns structured rows for now.
-        // The snapshot the owner's window pulls on load follows the rule its live pushes do.
-        .filter(
-          (entry) => entry.structuredHost === undefined && ownerWindowShowsAgentPane(runtime, entry)
-        )
-        .map((entry) => enrichAgentStatusIpcPayload(entry, runtime))
-    )
+    const rows = Array.isArray(paneKeys)
+      ? statusRowsForPanes(paneKeys)
+      : agentHookServer.getStatusSnapshot({ excludeEndedProviderSessions: true })
+    const entries = rows
+      // Same rule as the live push: the renderer's feed bridge owns structured rows for now.
+      // The snapshot the owner's window pulls on load follows the rule its live pushes do.
+      .filter(
+        (entry) => entry.structuredHost === undefined && ownerWindowShowsAgentPane(runtime, entry)
+      )
+      .map((entry) => enrichAgentStatusIpcPayload(entry, runtime))
+    return dependencies.tagSnapshot ? dependencies.tagSnapshot(entries, event) : entries
   })
-  ipcMain.handle('agentStatus:inferInterrupt', (_event, request: unknown): boolean => {
+  ipc.handle('agentStatus:inferInterrupt', (_event, request: unknown): boolean => {
     if (typeof request !== 'object' || request === null) {
       return false
     }
     return agentHookServer.inferInterrupt(request as AgentInterruptInferenceRequest)
   })
-  ipcMain.handle('agentStatus:inferQuestionAnswered', (_event, request: unknown): boolean => {
+  ipc.handle('agentStatus:inferQuestionAnswered', (_event, request: unknown): boolean => {
     if (typeof request !== 'object' || request === null) {
       return false
     }
     return agentHookServer.inferQuestionAnswered(request as AgentQuestionAnsweredInferenceRequest)
   })
-  ipcMain.handle('agentStatus:hasVerifiableAgentProcess', (_event, paneKey: unknown): boolean =>
+  ipc.handle('agentStatus:hasVerifiableAgentProcess', (_event, paneKey: unknown): boolean =>
     typeof paneKey === 'string' ? agentHookServer.hasVerifiableAgentProcess(paneKey) : false
   )
   // Each window asks once it mounts: a push sent before then, or to another window, never reached it.
-  ipcMain.handle(
+  ipc.handle(
     'agentStatus:hasRestartOffers',
     (): boolean => (runtime?.terminalWorkerRestartOffers?.list().length ?? 0) > 0
   )
-  ipcMain.handle(
-    'agentStatus:getMigrationUnsupportedSnapshot',
-    (): MigrationUnsupportedPtyEntry[] =>
-      getMigrationUnsupportedPtySnapshot().filter((entry) =>
-        ownerWindowHearsMigrationNotice(runtime, entry)
-      )
+  ipc.handle('agentStatus:getMigrationUnsupportedSnapshot', (): MigrationUnsupportedPtyEntry[] =>
+    getMigrationUnsupportedPtySnapshot().filter((entry) =>
+      ownerWindowHearsMigrationNotice(runtime, entry)
+    )
   )
 }

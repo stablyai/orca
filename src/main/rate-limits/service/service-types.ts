@@ -8,6 +8,15 @@ import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selecti
 import type { KimiHomeResolution } from '../../kimi/kimi-runtime-home'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { CodexRateLimitHomeResolution } from '../../codex-accounts/runtime-home/runtime-home-service-types'
+import { claudeConfigFolderKey } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import {
+  MIN_REFETCH_MS,
+  isClaudeHeldAuthError,
+  isFreshRefetchDue,
+  type FullFetchOptions
+} from './service-claude-freshness'
+
+export { MIN_REFETCH_MS, type FullFetchOptions }
 
 export type InactiveCodexHome =
   | { kind: 'ready'; managedHomePath: string; backendUsageOnly?: boolean }
@@ -76,10 +85,19 @@ export type DeepSeekResolvedConfig = {
   error: string | null
 }
 
+export type OpenCodeGoConfigResolver = () => OpenCodeGoRateLimitConfig
+export type OpenCodeGoApiKeyResolver = () => string | null | Promise<string | null>
+export type MiniMaxConfigResolver = () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
+export type ZcodePlanConfigResolver = () =>
+  | ZcodePlanRateLimitConfig
+  | Promise<ZcodePlanRateLimitConfig>
+export type DeepSeekConfigResolver = () =>
+  | DeepSeekRateLimitConfig
+  | Promise<DeepSeekRateLimitConfig>
 export type GeminiCliOAuthEnabledResolver = () => boolean
 export type ClaudeOAuthUsageEnabledResolver = () => boolean
 export type MuseUsageEnabledResolver = () => boolean
-export type GatedUsageProvider = Exclude<ProviderRateLimits['provider'], 'kimi'>
+export type GatedUsageProvider = ProviderRateLimits['provider']
 export type ProviderUsagePolicy = 'enabled' | 'configured-only' | 'disabled'
 export type ProviderUsagePolicyContext = {
   hasPairedViewer: boolean
@@ -103,7 +121,6 @@ export type ActiveWindowRefreshPlan =
 export const DEFAULT_POLL_MS = 15 * 60 * 1000
 export const MIN_POLL_MS = 30 * 1000 // Bound renderer input to avoid tight polling loops.
 export const MAX_POLL_MS = 2_147_483_647 // Max safe setInterval delay before Node clamps back to 1ms.
-export const MIN_REFETCH_MS = 5 * 60 * 1000
 export const ACTIVE_FAILURE_REFETCH_MS = MIN_POLL_MS
 // Back off persistent failures up to poll cadence instead of repeatedly hitting the 30s floor.
 export const MAX_ACTIVE_FAILURE_REFETCH_MS = DEFAULT_POLL_MS
@@ -112,7 +129,9 @@ export const MAX_ACTIVE_FAILURE_STREAK = 8
 export const INDIVIDUALLY_REFRESHABLE_PROVIDERS: ReadonlySet<ActiveRateLimitProvider> = new Set([
   'claude',
   'codex',
+  'kimi',
   'grok',
+  'kimi',
   'antigravity'
 ])
 export const STALE_THRESHOLD_MS = 30 * 60 * 1000
@@ -140,6 +159,7 @@ export type InternalRateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  mistralVibe: ProviderRateLimits | null
 }
 
 export function normalizePollingInterval(ms: number): number {
@@ -160,12 +180,42 @@ export function isSystemDefaultClaudeAuth(
   return provenance === 'system' || Boolean(provenance?.endsWith(':system'))
 }
 
-export function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
+  const trimmed = dir?.trim()
+  if (!trimmed) {
+    return null
+  }
+  return claudeConfigFolderKey(trimmed) || null
 }
 
-export function normalizeClaudeConfigDir(dir: string | null | undefined): string | null {
-  // Normalize Windows slashes for attribution while preserving Linux case sensitivity.
-  const trimmed = dir?.trim().replace(/\\/g, '/').replace(/\/+$/, '')
-  return trimmed || null
+export function resolveProviderRefreshScope(args: {
+  provider: ActiveRateLimitProvider
+  limits: ProviderRateLimits | null
+  now: number
+  checkedAt: number | null
+  skipAutomated: boolean
+  retryAfterActive: boolean
+  failureRetryDue: boolean
+}): 'none' | 'provider' | 'full' {
+  const { provider, limits, now } = args
+  const scope = provider === 'kimi' ? 'provider' : 'full'
+  if (!limits || limits.status === 'idle' || limits.status === 'fetching') {
+    return scope
+  }
+  if (limits.status === 'ok' || limits.status === 'unavailable') {
+    if (args.skipAutomated) {
+      return 'none'
+    }
+    return isFreshRefetchDue(now, args.checkedAt, MIN_REFETCH_MS) ? scope : 'none'
+  }
+  if (provider === 'claude' && isClaudeHeldAuthError(limits)) {
+    if (args.skipAutomated || args.retryAfterActive) {
+      return 'none'
+    }
+    return isFreshRefetchDue(now, args.checkedAt, MIN_REFETCH_MS) ? 'provider' : 'none'
+  }
+  if (limits.status === 'error' && !args.retryAfterActive && args.failureRetryDue) {
+    return INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(provider) ? 'provider' : 'full'
+  }
+  return 'none'
 }

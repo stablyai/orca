@@ -1,4 +1,6 @@
-import { captureNativeChatEditDraftDestination } from '../../drafts/native-chat-composer-draft-memory'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import type { NativeChatSendClassification } from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { useNativeChatPickerCommandDispatch } from '../../composer/pickers/use-native-chat-picker-command-dispatch'
 import {
   useCallback,
@@ -15,13 +17,17 @@ import { prepareQueuedMessageEditText } from '../../../../../../shared/native-ch
 import { translate } from '@/i18n/i18n'
 import { registerDictationComposerTarget } from '../../../dictation/dictation-insertion-target'
 import { useSendAfterDictation } from '../../../dictation/use-dictation-queued-send'
-import { insertNativeChatComposerDraftText } from '../../drafts/native-chat-composer-draft-insertion'
-import { registerNativeChatComposerDestination } from '../../composer/focus/native-chat-composer-destination'
+import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { sendUnshownChatDraft } from '../../composer/submit/send-unshown-chat-draft'
+import { registerNativeChatComposerDestination } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
+import {
+  textAfterPickedCommand,
+  type NativeChatComposerInput
+} from '../../composer/editor/native-chat-composer-input'
 import type { NativeChatComposerSendIntent } from '../../composer/submit/native-chat-composer-send-intent'
-import type {
-  NativeChatComposerProps,
-  NativeChatComposerHandle
-} from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerProps } from '../../composer/native-chat-composer-types'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
 
 export function useNativeChatComposerEditSession({
@@ -37,7 +43,8 @@ export function useNativeChatComposerEditSession({
   setNotice,
   disabled,
   sendHeld,
-  sendMessage,
+  submission,
+  peekSendClassification,
   completeItem
 }: {
   editSession: NativeChatComposerProps['editSession']
@@ -49,11 +56,20 @@ export function useNativeChatComposerEditSession({
   agent: AgentType
   structuredTransport: NativeChatStructuredComposerTransport | undefined
   sendStructured: (text: string) => void
-  ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0]
+  ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0] & {
+    textareaRef: RefObject<NativeChatComposerInput | null>
+  }
   setNotice: (text: string) => void
   disabled: boolean
   sendHeld: boolean
-  sendMessage: (intent?: NativeChatComposerSendIntent) => void
+  /** Enter's send, and whether Enter would deliver the draft to the agent as a message rather than run it as a command. */
+  submission: {
+    send: (intent?: NativeChatComposerSendIntent) => void
+    messageDelivery: boolean
+    /** A goal is being set: it takes no images, so no notes either. */
+    goalActive?: boolean
+  }
+  peekSendClassification: (draft: string) => NativeChatSendClassification
   completeItem: (item: NativeChatPickerItem) => void
 }) {
   const sessionCommands = structuredTransport?.sessionCommands
@@ -86,19 +102,24 @@ export function useNativeChatComposerEditSession({
       return
     }
     const destination = captureNativeChatEditDraftDestination(draftScopeKey)
-    return registerDictationComposerTarget(element, (text) => {
-      if (destination?.active === false) {
-        return false
-      }
-      const focused = element.ownerDocument.activeElement
-      insertNativeChatComposerDraftText(destination?.scopeKey ?? draftScopeKey, text, {
-        // The mounted editor takes focus; don't pull it from a field the user moved to mid-dictation.
-        draftOnly:
-          !!focused && focused !== element.ownerDocument.body && !element.contains(focused),
-        dictated: true
-      })
-      return true
-    })
+    return registerDictationComposerTarget(
+      element,
+      (text, movedScopeKey) => {
+        if (destination?.active === false) {
+          return false
+        }
+        const focused = element.ownerDocument.activeElement
+        const scope = destination?.scopeKey ?? movedScopeKey ?? draftScopeKey
+        insertNativeChatComposerDraftText(scope, text, {
+          // The mounted editor takes focus; don't pull it from a field the user moved to mid-dictation.
+          draftOnly:
+            !!focused && focused !== element.ownerDocument.body && !element.contains(focused),
+          dictated: true
+        })
+        return true
+      },
+      draftScopeKey
+    )
   }, [draftScopeKey, root])
 
   const refuseEditCommand = useCallback(
@@ -116,7 +137,15 @@ export function useNativeChatComposerEditSession({
     },
     [editSession, setNotice, acceptsText]
   )
-  const sendOrQueue = useSendAfterDictation(root, sendMessage)
+  const sendUnshown = async (intent?: NativeChatComposerSendIntent): Promise<boolean> =>
+    structuredTransport !== undefined &&
+    structuredTransport.sendBlockedReason === undefined &&
+    draftScopeKey === structuredAgentSessionDraftScopeKey(structuredTransport.sessionId) &&
+    !disabled &&
+    !submission.goalActive &&
+    !intent?.alternate &&
+    sendUnshownChatDraft(agent, structuredTransport)
+  const sendOrQueue = useSendAfterDictation(root, submission.send, draftScopeKey, sendUnshown)
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       if (!editSession) {
@@ -130,8 +159,31 @@ export function useNativeChatComposerEditSession({
     [disabled, editSession, sendHeld, sendOrQueue]
   )
   const submit = useLatestHandler(() => send())
+  // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.
+  const notesBlocked = useLatestHandler(
+    (): 'unavailable' | 'images' | 'editing' | 'goal' | 'command' | null => {
+      if (isEditing) {
+        return 'editing'
+      }
+      // A message box that takes no input, or no images, has nowhere to put the marked copy.
+      if (disabled) {
+        return 'unavailable'
+      }
+      if (structuredTransport?.acceptsImages === false) {
+        return 'images'
+      }
+      if (submission.goalActive) {
+        return 'goal'
+      }
+      const text = readNativeChatComposerDraft(draftScopeKey).text
+      return submission.messageDelivery &&
+        (Boolean(structuredTransport) || peekSendClassification(text) !== 'command')
+        ? null
+        : 'command'
+    }
+  )
   // The pane's own handle object, so its identity changes only when that handle does.
-  useImperativeHandle(ref, () => Object.assign(handle.current!, { submit }))
+  useImperativeHandle(ref, () => Object.assign(handle.current!, { submit, notesBlocked }))
   const chooseEditItem = useCallback(
     (item: Parameters<typeof completeItem>[0]) => {
       if (item.kind === 'command' && refuseEditCommand(`/${item.name}`)) {
@@ -142,11 +194,20 @@ export function useNativeChatComposerEditSession({
     [completeItem, refuseEditCommand]
   )
 
+  const { textareaRef } = ptyCommandRouting
   const dispatchPtyPickerCommand = useNativeChatPickerCommandDispatch(ptyCommandRouting)
   const dispatchPickerCommand = useCallback(
-    (command: Parameters<typeof dispatchPtyPickerCommand>[0]) =>
-      structuredTransport ? sendStructured(`/${command.name}`) : dispatchPtyPickerCommand(command),
-    [structuredTransport, sendStructured, dispatchPtyPickerCommand]
+    (command: Parameters<typeof dispatchPtyPickerCommand>[0]) => {
+      // A send clears the whole draft, so with text past the command Enter completes it, as Tab does.
+      if (textAfterPickedCommand(textareaRef.current, command).trim()) {
+        completeItem(command)
+      } else if (structuredTransport) {
+        sendStructured(`/${command.name}`)
+      } else {
+        dispatchPtyPickerCommand(command)
+      }
+    },
+    [textareaRef, completeItem, structuredTransport, sendStructured, dispatchPtyPickerCommand]
   )
   const fieldOverrides = editSession
     ? {

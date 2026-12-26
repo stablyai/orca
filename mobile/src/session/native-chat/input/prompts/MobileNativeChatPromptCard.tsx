@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Animated, Easing, Platform, View, type LayoutChangeEvent } from 'react-native'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { Animated, Easing, Platform, type LayoutChangeEvent } from 'react-native'
 import { SHEET_CURVE, CONTENT_RESIZE_MS } from '../../../../components/motion/sheet-motion-values'
-import { useReducedMotionEnabled } from '../../../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type {
   AskAnswerSelection,
@@ -9,9 +9,15 @@ import type {
   NativeChatAnswerSource
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
-import type { MobileChatPermission } from './mobile-native-chat-permission'
+import { mobileChatPermissionKey, type MobileChatPermission } from './mobile-native-chat-permission'
+import {
+  dropMobileNativeChatPromptDraft,
+  mobileNativeChatAskDrafts,
+  mobileNativeChatPromptDraftKey
+} from './mobile-native-chat-prompt-drafts'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
@@ -22,18 +28,18 @@ import {
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
 import type { MobileNativeChatAskAttachTo } from './use-mobile-native-chat-ask-attachments'
 import { activeMobileNativeChatPrompt } from './use-mobile-prompt-typing-deferral'
-import {
-  useMobileNativeChatLowerGeometry,
-  useMobileNativeChatLowerRegion
-} from '../../lower-region/mobile-native-chat-lower-region-context'
+import { MobileNativeChatPromptCardSlot } from './MobileNativeChatPromptCardSlot'
 
 // Keep dismissal in the controller across chat/terminal toggles; the shared resolver already chose the terminal card.
 export function MobileNativeChatPromptCard({
+  sendSurfaceId,
+  sessionId = null,
   ask,
   askPending,
   askSendSource,
   answering = false,
   askKey,
+  askStartedAt,
   onDismissAsk,
   onAnswerAsk,
   requiresTerminal = false,
@@ -52,12 +58,17 @@ export function MobileNativeChatPromptCard({
   asker,
   queue
 }: {
+  /** The chat's host, workspace and tab. */
+  sendSurfaceId?: string
+  sessionId?: string | null
   ask?: AskPrompt | null
   askSendSource?: NativeChatAnswerSource
   askPending?: boolean
   // The keyboard is up for this card's reply, so it may take the whole conversation area.
   answering?: boolean
   askKey?: string | null
+  /** The host wait's start; tells one asking of the same question from the next. */
+  askStartedAt?: number | null
   onDismissAsk?: () => void
   onAnswerAsk?: (
     prompt: AskPrompt,
@@ -80,19 +91,29 @@ export function MobileNativeChatPromptCard({
   notice?: string | null
 } & MobileNativeChatPromptCardHeader): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
+  const askDraftKey =
+    ask && sendSurfaceId
+      ? mobileNativeChatPromptDraftKey(sendSurfaceId, sessionId, nativeChatAskDismissKey(ask))
+      : undefined
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
     ) : ask ? (
       <MobileNativeChatAsk
-        key={askKey ?? 'ask'}
+        // Two chats can ask the same thing: each card keeps its own answer.
+        key={`${sendSurfaceId}\0${askKey ?? 'ask'}`}
         prompt={ask}
+        questionKeys={ask.questions.map((_, index) => String(index))}
+        drafts={mobileNativeChatAskDrafts(askDraftKey, askStartedAt)}
         answerPending={askPending}
         answerSendSource={askSendSource}
         onAnswer={async (selections, hooks) => {
           const accepted = (await onAnswerAsk?.(ask, selections, hooks)) ?? false
-          if (accepted && !ask.replyAsMessage) {
-            onDismissAsk?.()
+          if (accepted) {
+            dropMobileNativeChatPromptDraft(askDraftKey)
+            if (!ask.replyAsMessage) {
+              onDismissAsk?.()
+            }
           }
           return accepted
         }}
@@ -100,19 +121,19 @@ export function MobileNativeChatPromptCard({
           // The agent is not waiting on this card, and Escape would interrupt its turn.
           const accepted = ask.replyAsMessage ? true : ((await onCancelAsk?.()) ?? false)
           if (accepted) {
+            dropMobileNativeChatPromptDraft(askDraftKey)
             onDismissAsk?.()
           }
           return accepted
         }}
-        // The agent isn't waiting on an async question, so Not now skips it rather than folding.
-        onCollapse={ask.replyAsMessage ? undefined : onCollapseAsk}
+        onCollapse={onCollapseAsk}
         autoFocus={!collapsedPrompt}
         notice={notice}
       />
     ) : permission ? (
       <MobileNativeChatPermission
-        // Re-aimed options stay one occurrence, so an in-flight answer keeps its card locked.
-        key={JSON.stringify({ ...permission, options: undefined })}
+        // One card per occurrence, so an in-flight answer keeps its card locked.
+        key={mobileChatPermissionKey(permission)}
         permission={permission}
         onRespond={async (send, words) => (await onRespondPermission?.(send, words)) ?? false}
         onCancel={onCancelPrompt}
@@ -139,7 +160,7 @@ export function MobileNativeChatPromptCard({
   const arrival = usePromptCardArrival(arrivalKey)
   // Hide without remounting so a collapsed prompt keeps partial selections; the view draws its strip.
   return (
-    <PromptCardSlot
+    <MobileNativeChatPromptCardSlot
       collapsed={Boolean(collapsedPrompt)}
       answering={answering}
       arriving={arrival.arriving}
@@ -153,46 +174,7 @@ export function MobileNativeChatPromptCard({
           {card}
         </MobileNativeChatPromptCardHeaderContext>
       </Animated.View>
-    </PromptCardSlot>
-  )
-}
-
-function PromptCardSlot({
-  collapsed,
-  answering,
-  arriving,
-  onLayout,
-  children
-}: {
-  collapsed: boolean
-  answering: boolean
-  arriving: boolean
-  onLayout: (event: LayoutChangeEvent) => void
-  children: ReactNode
-}) {
-  const styles = useThemedStyles(stylesSheet)
-  const lower = useMobileNativeChatLowerRegion()
-  const { allocationHeight } = useMobileNativeChatLowerGeometry()
-  return (
-    <View
-      style={
-        collapsed
-          ? styles.collapsed
-          : [
-              styles.shown,
-              answering && styles.answering,
-              lower && { maxHeight: (allocationHeight ?? 0) * (answering ? 1 : 0.6) },
-              arriving && styles.arriving
-            ]
-      }
-      onLayout={(event) => {
-        if (!lower || allocationHeight !== null) {
-          onLayout(event)
-        }
-      }}
-    >
-      {children}
-    </View>
+    </MobileNativeChatPromptCardSlot>
   )
 }
 
@@ -202,7 +184,7 @@ const REDUCED_ARRIVAL_MS = 200
 // A card that appears rises out of the composer's edge, so the ask reads as coming from below.
 function usePromptCardArrival(arrivalKey: string | null) {
   const shown = arrivalKey !== null
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const [progress] = useState(() => new Animated.Value(shown ? 0 : 1))
   const [prevKey, setPrevKey] = useState(arrivalKey)
   // Snapshot animation mode on show so a late reduced-motion query resolution never restarts a settled card.
@@ -311,12 +293,6 @@ function usePromptCardArrival(arrivalKey: string | null) {
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  collapsed: { display: 'none' },
-  // Clips the rising card to its own slot so it never draws over the composer.
-  arriving: { overflow: 'hidden' },
   // Passes the slot's height cap through to the card, so a tall card still scrolls inside it.
-  arrivalLayer: { flexShrink: 1, minHeight: 0 },
-  // Leave the conversation visible above the question, as desktop caps its card.
-  shown: { flexShrink: 1, minHeight: 0, maxHeight: '60%' },
-  answering: { maxHeight: '100%' }
+  arrivalLayer: { flexShrink: 1, minHeight: 0 }
 }))

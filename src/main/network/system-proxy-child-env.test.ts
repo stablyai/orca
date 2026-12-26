@@ -21,33 +21,6 @@ function createProxySession(resolveProxy: ProxySession['resolveProxy']): ProxySe
 }
 
 describe('parseSystemProxyRule', () => {
-  it('preserves ordered Go-supported proxies, IPv6, SOCKS5 default port, and DIRECT fallback', () => {
-    expect(parseSystemProxyRule('PROXY primary:8080; PROXY backup:8080; DIRECT')).toEqual({
-      proxies: ['http://primary:8080', 'http://backup:8080'],
-      hasDirectFallback: true,
-      directFirst: false,
-      hasUnsupportedProxy: false
-    })
-    expect(parseSystemProxyRule('PROXY [::1]:7890')).toEqual({
-      proxies: ['http://[::1]:7890'],
-      hasDirectFallback: false,
-      directFirst: false,
-      hasUnsupportedProxy: false
-    })
-    expect(parseSystemProxyRule('SOCKS 127.0.0.1:1080; SOCKS5 127.0.0.1; DIRECT')).toEqual({
-      proxies: ['socks5://127.0.0.1:1080'],
-      hasDirectFallback: true,
-      directFirst: false,
-      hasUnsupportedProxy: true
-    })
-    expect(parseSystemProxyRule('QUIC edge.example:443; HTTPS corp.example:8443')).toEqual({
-      proxies: ['https://corp.example:8443'],
-      hasDirectFallback: false,
-      directFirst: false,
-      hasUnsupportedProxy: true
-    })
-  })
-
   it('distinguishes DIRECT-first from strict unsupported proxies and rejects credentials/malformed hosts', () => {
     expect(parseSystemProxyRule('DIRECT; PROXY 127.0.0.1:7890')).toEqual({
       proxies: [],

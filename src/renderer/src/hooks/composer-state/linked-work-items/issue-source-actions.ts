@@ -1,40 +1,7 @@
-import type { ComposerModel } from '../composer-model'
-
-type IssueSourceActionsInput = Pick<
-  ComposerModel,
-  | 'baseBranch'
-  | 'baseBranchNamesWorkspace'
-  | 'branchAutoNameRef'
-  | 'isProjectGroupTarget'
-  | 'lastAutoNameRef'
-  | 'lastAutoNoteRef'
-  | 'linkedWorkItem'
-  | 'name'
-  | 'noteRef'
-  | 'setBaseBranch'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setLinkedGitLabIssue'
-  | 'setLinkedGitLabMR'
-  | 'setLinkedIssue'
-  | 'setLinkedPR'
-  | 'setLinkedTaskSourceContext'
-  | 'setLinkedWorkItem'
-  | 'setName'
-  | 'setNote'
-  | 'setPushTarget'
-  | 'setReuseEligibleBranch'
-  | 'setReuseSelectedBranch'
-  | 'setStartFromResetHint'
-  | 'smartSourceSelectionRef'
->
-
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback, useMemo } from 'react'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
-import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import {
   buildLinearWorkspaceSource as toLinearLinkedWorkItem,
   buildJiraWorkspaceSource,
@@ -44,29 +11,35 @@ import {
 import {
   getLinkedItemDisplayName,
   getSmartNameSelection as getFolderSmartNameSelection
-} from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+} from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
 import {
   getLinearIssueWorkspaceName,
-  getLinkedWorkItemSuggestedName,
   getLinkedWorkItemWorkspaceName
 } from '../../../../../shared/workspace/naming/workspace-name'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import type { SmartWorkspaceNameSelection } from '@/components/new-workspace/name-field/smart-workspace-name-field-model'
+import type {
+  JiraIssueSelectOptions,
+  SmartWorkspaceNameSelection
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 
-export function useIssueSourceActions(input: IssueSourceActionsInput) {
+export function useIssueSourceActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'runtimeTargetSelection'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+  >
+) {
+  const { isProjectGroupTarget } = groups.runtimeTargetSelection
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName, setNote } =
+    groups.sourceContextState
   const {
     baseBranch,
     baseBranchNamesWorkspace,
-    branchAutoNameRef,
-    isProjectGroupTarget,
-    lastAutoNameRef,
-    lastAutoNoteRef,
-    linkedWorkItem,
-    name,
-    noteRef,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -76,16 +49,13 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
     setLinkedGitLabMR,
     setLinkedIssue,
     setLinkedPR,
-    setLinkedTaskSourceContext,
-    setLinkedWorkItem,
-    setName,
-    setNote,
     setPushTarget,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
+    groups.asyncComposerState
 
   const handleSmartLinearIssueSelect = useCallback(
     (issue: LinearIssue): void => {
@@ -161,7 +131,11 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
   )
 
   const handleSmartJiraIssueSelect = useCallback(
-    (issue: JiraIssue, sourceContext: TaskSourceContext): void => {
+    (
+      issue: JiraIssue,
+      sourceContext: TaskSourceContext,
+      options?: JiraIssueSelectOptions
+    ): void => {
       smartSourceSelectionRef.current = null
       const linkedItem: LinkedWorkItemSummary = buildJiraWorkspaceSource(issue)
       setLinkedIssue('')
@@ -173,15 +147,19 @@ export function useIssueSourceActions(input: IssueSourceActionsInput) {
       }
       setCompareBaseRef(undefined)
       setPushTarget(undefined)
-      setBranchNameOverride(undefined)
-      setBranchNameOverridePreservesNameEdits(false)
+      // Any override here was typed in Advanced: the URL field only shows while no source is linked.
+      if (!options?.automatic) {
+        setBranchNameOverride(undefined)
+        setBranchNameOverridePreservesNameEdits(false)
+        branchAutoNameRef.current = ''
+      }
       setForkPushWarning(null)
-      branchAutoNameRef.current = ''
       setLinkedWorkItem(linkedItem)
       setLinkedTaskSourceContext(sourceContext)
-      const suggestedName =
-        getLinkedWorkItemWorkspaceName(linkedItem, getJiraIssueKeyCasingSeedOptions())?.seedName ??
-        getLinkedWorkItemSuggestedName(linkedItem)
+      const suggestedName = getLinkedWorkItemWorkspaceName(
+        linkedItem,
+        getJiraIssueKeyCasingSeedOptions()
+      ).seedName
       // Why: the Jira lookup is async, so a name the user typed while it resolved must survive.
       if (
         suggestedName &&

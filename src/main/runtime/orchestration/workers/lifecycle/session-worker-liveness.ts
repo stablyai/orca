@@ -3,7 +3,7 @@ import type { SessionPartyReader } from '../../addressing/session-party-reader'
 import type { FleetAgentStatusEvidence } from '../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { FleetSessionObservation } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
-import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { OrchestrationProjectionReads } from '../../crew/orchestration-projection-view'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import {
   createLineageRunningSessionResolver,
@@ -69,7 +69,7 @@ export function withSleptAgentWorkers(
 /** The session a structured worker was minted for, known before (and without) verifying it. */
 export function structuredWorkerSessionIdOf(
   worker: SessionWorkerSubject,
-  db: OrchestrationDb | null | undefined
+  db: OrchestrationProjectionReads | null | undefined
 ): string | null {
   const handle = worker.agentTerminalHandle
   if (!isStructuredWorkerHandle(handle)) {
@@ -84,7 +84,7 @@ export function structuredWorkerSessionIdOf(
 
 /** Chat-mode workers' liveness for every fleet surface, from in-memory session records; undefined selects the terminal path. */
 export function createSessionWorkerLivenessReader(
-  db: OrchestrationDb | null | undefined,
+  db: OrchestrationProjectionReads | null | undefined,
   /** Every status, or a reader of one pane's, so a caller with few workers reads only their panes. */
   statuses:
     | readonly FleetAgentStatusEvidence[]
@@ -150,6 +150,13 @@ export function createSessionWorkerLivenessReader(
     const observed = observeStructuredWorker({ sessionId }, { resolveSession })
     const running = resolveSession(sessionId)
     if (observed.status === 'exited') {
+      if (
+        running.kind === 'here' &&
+        running.record.ownerObservation.deathEvidence?.evictedIdle === true &&
+        structuredWorkerOwned(running)
+      ) {
+        return { status: 'exited', evictedIdle: true }
+      }
       if (
         options.includeResumeGuidance &&
         running.kind === 'here' &&

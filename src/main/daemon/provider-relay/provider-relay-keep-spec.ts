@@ -43,6 +43,7 @@ export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec
     'note' in value && typeof value.note === 'string' && value.note.length <= MAX_KEEP_NAME_CHARS
       ? value.note
       : undefined
+  const perSession = 'perSession' in value && value.perSession === true
   if (!keepNames(answers) || !keepNames(lines) || !keepNames(outstanding) || !keepNames(requests)) {
     return null
   }
@@ -54,7 +55,8 @@ export function readProviderRelayKeepSpec(value: unknown): ProviderRelayKeepSpec
         outstanding,
         requests,
         ...(replies ? { replies } : {}),
-        ...(note === undefined ? {} : { note })
+        ...(note === undefined ? {} : { note }),
+        ...(perSession ? { perSession: true as const } : {})
       }
     : null
 }

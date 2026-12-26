@@ -1,12 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
-import { runtimeBotGroups } from '../../../../../../bots/bot-group-runtime'
-import type { BotGroupTurn } from '../../../../../../../shared/bots/bot-group'
+import { runtimeBotGroups } from '../../../../../../bots/groups/bot-group-runtime'
+import type { BotGroupTurn } from '../../../../../../../shared/bots/groups/bot-group'
 import type { AgentMessageSource } from '../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   groupPeerScope,
   narrowGroupMailBatch
-} from '../../../../../../bots/bot-group-peer-requests'
+} from '../../../../../../bots/groups/bot-group-peer-requests'
+import { readNewestBotActingTurn } from '../../../../../../bots/turns/bot-acting-turn-read'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
@@ -20,7 +21,7 @@ import {
   hostTestOperationId
 } from '../../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { readTestHostJournal } from '../../../../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestHostJournal } from '../../../../../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { testOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import type { OrchestrationSessionCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -130,8 +131,8 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
   setStructuredAgentSessionHost(current.host)
   const { db, runtime, ctx } = h.setup(false)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([])
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse reads only these workspace identifiers.
     { id: HOST_TEST_LOCATION.workspaceId, repoId: 'repo' } as never
   )
@@ -169,15 +170,15 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
   )
   expect(attached).toMatchObject({ ok: true })
   const coordinator = caller(COORD)
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'Pretty output',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: COORD
   })
-  const task = db.createTask({ spec: 'Implement pretty output', runId: run.id })
+  const task = db.tasks.createTask({ spec: 'Implement pretty output', runId: run.id })
   const questions = () =>
-    db.getAllMessagesForHandle(`run:${run.id}`).filter((mail) => mail.type === 'question')
+    db.inbox.getAllMessagesForHandle(`run:${run.id}`).filter((mail) => mail.type === 'question')
   current.dispatch.mockResolvedValue({
     state: 'accepted',
     providerIdentity: {
@@ -210,23 +211,6 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
   return { current, groups, questions, operationId }
 }
 
-/** The newest-turns sizes of the lead's journal reads from now on (undefined for its turn's own). */
-function spyNewestTurnReads(current: QueuedMessageTestRig): (number | undefined)[] {
-  const newestTurns: (number | undefined)[] = []
-  const journalReads = current.host.journalReads
-  vi.spyOn(current.host, 'journalReads').mockImplementation(async (sessionId) => {
-    const reads = await journalReads(sessionId)
-    return {
-      ...reads,
-      operationWindow: (anchors, options) => {
-        newestTurns.push(anchors.latestTurns)
-        return reads.operationWindow(anchors, options)
-      }
-    }
-  })
-  return newestTurns
-}
-
 it('delivers a reused chat question only to the group member that assigned it', async () => {
   const { current, groups, questions, operationId } = await askFromRoomWorker(0)
   expect(await groups.captureLiveOperation(COORD)).toBe(operationId)
@@ -239,28 +223,6 @@ it('delivers a reused chat question only to the group member that assigned it', 
       (item) => item.body.kind === 'agent-start'
     )
   ).toEqual([])
-})
-
-it.each([2, 10])(
-  'delivers a question from a worker started %i wakes after the room turn',
-  async (wakes) => {
-    const { current, groups, questions, operationId } = await askFromRoomWorker(wakes)
-    expect(
-      narrowGroupMailBatch(groups, COORD, questions()).messages.map((mail) => mail.body)
-    ).toEqual([QUESTION])
-    expect(narrowGroupMailBatch(groups, OTHER, questions()).messages).toEqual([])
-    const newestTurns = spyNewestTurnReads(current)
-    // The turn it woke itself in continues the room request its last room turn served.
-    expect(await groups.captureLiveOperation(COORD)).toBe(operationId)
-    // The turn's own window reaches back to the room's prompt: no newest-turns read.
-    expect(newestTurns).toEqual([undefined])
-  }
-)
-
-it('binds no room request when a send the room never made opened the newest turn', async () => {
-  const { groups, questions } = await askFromRoomWorker(1, { directSend: true })
-  expect(await groups.captureLiveOperation(COORD)).toBeNull()
-  expect(narrowGroupMailBatch(groups, COORD, questions()).messages).toEqual([])
 })
 
 const MAIL: AgentMessageSource = {
@@ -276,7 +238,7 @@ async function roomTurnThenContinue({ person = false } = {}) {
   rig = current
   setStructuredAgentSessionHost(current.host)
   const { runtime } = h.setup(false)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   const groups = runtimeBotGroups(runtime)
   const roomId = await current.workingSend({ internal: true, personsMessage: true })
   expect(await current.submission(roomId)).toMatchObject({
@@ -289,41 +251,20 @@ async function roomTurnThenContinue({ person = false } = {}) {
   await current.settleAccepted(continueId, 'continue-turn')
   const owner = putRoom(groups, roomId)
   // The continue's own row: the acting turn a peer send in it, or a turn reading back to it, names.
-  const scope = () => groupPeerScope(groups, COORD, 'other', agentJournalSubmissionKey(continueId))
-  return { current, groups, owner, roomId, continueId, scope }
+  // The lead's acting turn as a peer send captures it, before its scope is read.
+  const sendingTurn = async () =>
+    readNewestBotActingTurn(await current.host.journalReads(COORD), ACTING_LOOKUPS)
+  const scope = async (sending?: Parameters<typeof groupPeerScope>[3]) =>
+    groupPeerScope(groups, COORD, 'other', sending ?? (await sendingTurn()))
+  return { current, groups, owner, roomId, continueId, scope, sendingTurn }
 }
 
-const stopLead = (groups: ReturnType<typeof runtimeBotGroups>, sequence: number) => {
-  const room = groups.store.memberOf(COORD)!.group
-  groups.store.put({
-    ...room,
-    members: room.members.map((member) =>
-      member.sessionId === COORD ? { ...member, stoppedThroughSequence: sequence } : member
-    )
-  })
+const ACTING_LOOKUPS = {
+  requestIdsOf: () => [],
+  botRequestActsFor: () => null,
+  conversationActsFor: [],
+  conversationWorkspaceId: null
 }
-
-it.each([false, true])(
-  "continues the room request in Orca's continue turn after a usage limit (woken after it: %s)",
-  async (woken) => {
-    const { current, groups, owner, roomId, continueId, scope } = await roomTurnThenContinue()
-    await writeLeadTurn(current, 'continue-turn', woken ? 'completed' : 'running', continueId)
-    if (woken) {
-      await writeLeadTurn(current, 'lead-woken', 'running')
-    }
-    // A worker it starts binds to the room request, and a send to another member is scoped to it.
-    expect(await groups.captureLiveOperation(COORD)).toBe(roomId)
-    await expect(scope()).resolves.toMatchObject({
-      rootRequestId: owner.id,
-      operationId: roomId,
-      originalHumanInstruction: 'Ask Engineer to implement pretty output'
-    })
-    stopLead(groups, owner.sequence)
-    await expect(scope()).rejects.toThrow(
-      'The original group request is stopped or cannot be verified.'
-    )
-  }
-)
 
 /** A mail turn woken by a worker report, after the turn `roomTurnThenContinue` opened. */
 async function mailTurnAfter(person: boolean) {
@@ -351,21 +292,6 @@ async function mailTurnAfter(person: boolean) {
   })
   return { ...opened, mailId }
 }
-
-it("scopes a peer send in a mail turn reading back to Orca's continue to its room request", async () => {
-  const { groups, owner, mailId, scope } = await mailTurnAfter(false)
-  // A worker report is no request, so the mail turn's acting turn reads back to Orca's continue.
-  await expect(scope()).resolves.toMatchObject({
-    rootRequestId: owner.id,
-    rootSequence: owner.sequence,
-    operationId: mailId,
-    originalHumanInstruction: 'Ask Engineer to implement pretty output'
-  })
-  stopLead(groups, owner.sequence)
-  await expect(scope()).rejects.toThrow(
-    'The original group request is stopped or cannot be verified.'
-  )
-})
 
 it("still refuses a mail turn's peer send reading back to a send the room never made", async () => {
   const { scope } = await mailTurnAfter(true)

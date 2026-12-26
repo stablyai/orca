@@ -7,7 +7,6 @@ import {
   CHECKPOINT_INDEX_CONFIG,
   checkpointLongPathsArgs,
   checkpointWslDistro,
-  gitConfigEnv,
   quoteGitAlternatePath,
   runCheckpointGit,
   type CheckpointGitTarget
@@ -34,9 +33,11 @@ import {
   StaleCaptureIndexError
 } from './git-checkpoint-capture-index'
 import { attributesChangedBetweenTrees } from './git-checkpoint-index-staleness'
+import { formatCheckpointCommitMessage } from './git-checkpoint-commit-metadata'
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { stageCheckpointFilesLfsSafe } from './git-checkpoint-lfs-stage'
 import { publishPrivateGitObjects } from './git-checkpoint-objects'
+import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 import { captureHeadCheckpoint, resolveCleanHead, seedFromUserIndex } from './git-checkpoint-seed'
 import { captureWslCheckpoint } from './git-checkpoint-wsl-capture'
 
@@ -45,6 +46,8 @@ const CHECKPOINT_RECOVERY_MAX_CANDIDATES = 128
 
 export type CaptureGitCheckpointOptions = {
   includeSubmodules?: boolean
+  /** Skips looking for a clean tree; a stale `true` only costs the general capture. */
+  differsFromHead?: boolean
 }
 
 export type CaptureGitCheckpointResult = {
@@ -74,7 +77,8 @@ async function capturePopulatedSubmodules(
   for (const subCwd of submodules) {
     await captureGitCheckpoint({ ...target, cwd: subCwd }, checkpointRef, {
       ...options,
-      includeSubmodules: false
+      includeSubmodules: false,
+      differsFromHead: false
     })
   }
 }
@@ -93,10 +97,11 @@ async function captureOnce(
   const sharedObjects = path.join(gitCommonDir, 'objects')
   const privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
   const privateLfs = path.join(privateObjects, 'lfs')
+  void sweepStaleCheckpointScratch(gitCommonDir)
   const quotedObjects = quoteGitAlternatePath(sharedObjects)
+  const lfsStorageConfig = ['-c', `lfs.storage=${privateLfs}`] as const
   const commitEnv = buildCheckpointEnv({
     ...CHECKPOINT_IDENTITY_ENV,
-    ...gitConfigEnv(process.env, 'lfs.storage', privateLfs),
     GIT_INDEX_FILE: tempIndexPath,
     GIT_OBJECT_DIRECTORY: privateObjects,
     GIT_QUARANTINE_PATH: privateObjects,
@@ -158,6 +163,7 @@ async function captureOnce(
         const readTreeArgs = sparseCheckout
           ? [
               ...CHECKPOINT_INDEX_CONFIG,
+              ...lfsStorageConfig,
               ...disableLfsFilterConfigArgs(lfsFilters),
               '-c',
               'index.sparse=true',
@@ -167,6 +173,7 @@ async function captureOnce(
             ]
           : [
               ...CHECKPOINT_INDEX_CONFIG,
+              ...lfsStorageConfig,
               ...disableLfsFilterConfigArgs(lfsFilters),
               'read-tree',
               'HEAD'
@@ -207,7 +214,12 @@ async function captureOnce(
     const treeOid = (
       await runCheckpointGit(
         target,
-        [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters), 'write-tree'],
+        [
+          ...CHECKPOINT_INDEX_CONFIG,
+          ...lfsStorageConfig,
+          ...disableLfsFilterConfigArgs(lfsFilters),
+          'write-tree'
+        ],
         { env: commitEnv }
       )
     ).stdout.trim()
@@ -230,14 +242,11 @@ async function captureOnce(
     const commitOid = (
       await runCheckpointGit(
         target,
-        [
-          'commit-tree',
-          treeOid,
-          ...(headExists ? ['-p', head ?? 'HEAD'] : []),
-          '-m',
-          `orca checkpoint ref=${checkpointRef}`
-        ],
-        { env: commitEnv }
+        ['commit-tree', treeOid, ...(headExists ? ['-p', head ?? 'HEAD'] : [])],
+        {
+          env: commitEnv,
+          stdin: `${formatCheckpointCommitMessage(checkpointRef, lfsFilters)}\n`
+        }
       )
     ).stdout.trim()
     if (!commitOid) {
@@ -272,9 +281,14 @@ export async function captureGitCheckpoint(
     await capturePopulatedSubmodules(target, checkpointRef, undefined, options)
     return captured
   }
-  const cleanHead = await resolveCleanHead(target)
+  const cleanHead = options.differsFromHead ? null : await resolveCleanHead(target)
   if (cleanHead !== null) {
-    const commitOid = await captureHeadCheckpoint(target, checkpointRef, cleanHead)
+    const commitOid = await captureHeadCheckpoint(
+      target,
+      checkpointRef,
+      cleanHead.head,
+      cleanHead.lfsFilters
+    )
     const gitCommonDir = await resolveLocalGitCommonDir(target.cwd)
     await capturePopulatedSubmodules(target, checkpointRef, undefined, options)
     return { commitOid, gitCommonDir }

@@ -1,4 +1,3 @@
-import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import { numberColumn, textColumn, textColumnValues } from './pr-watch-sqlite-columns'
@@ -150,9 +149,12 @@ export function insertPRChatAction(db: Database.Database, action: PRChatAction):
   return Number(result.changes) > 0
 }
 
+const PR_CHAT_ACTION_COLUMNS =
+  'chat_id, anchor_item_id, anchor_revision, forge_host, owner, repo, number, kind, head_sha, observed_at'
+
 export function readPRChatActions(db: Database.Database): PRChatAction[] {
   return db
-    .prepare('SELECT * FROM pr_chat_actions ORDER BY observed_at')
+    .prepare(`SELECT ${PR_CHAT_ACTION_COLUMNS} FROM pr_chat_actions ORDER BY observed_at`)
     .all()
     .flatMap(actionFromRow)
 }
@@ -197,15 +199,4 @@ DELETE FROM pr_check_events WHERE id NOT IN (SELECT event_id FROM pr_event_deliv
 DELETE FROM pr_pending_heads WHERE pr_key NOT IN (SELECT ${PR_KEY_SQL} FROM pr_chat_actions);
 DELETE FROM pr_check_contexts WHERE pr_key NOT IN (SELECT ${PR_KEY_SQL} FROM pr_chat_actions);
 `)
-}
-
-/** Deletes gone chats' saved state (and anything no remaining chat owns); returns the PRs still owned. */
-export function sweepGonePRWatchChats(
-  database: { db: Database.Database; transaction: <T>(run: (db: Database.Database) => T) => T },
-  chatExists: (chatId: string) => boolean
-): { gone: string[]; owned: Set<string> } {
-  const gone = readPRWatchChatIds(database.db).filter((chatId) => !chatExists(chatId))
-  database.transaction((db) => deletePRWatchChats(db, gone))
-  const owned = new Set(readPRChatActions(database.db).map((action) => pullRequestKey(action)))
-  return { gone, owned }
 }

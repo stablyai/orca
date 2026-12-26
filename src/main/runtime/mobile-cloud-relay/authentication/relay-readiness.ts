@@ -1,6 +1,9 @@
 import { RelayHttpError } from '../director/relay-http-client'
 import { RelayHostProofClockSkewError } from '../control-channel/relay-host-proof'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { connectionFailure } from '../../../network/connection-failure'
+import { RetryAfterFloor } from '../../../network/retry-after-floor'
+import type { RelayControlRecovery } from './relay-coordinated-broker'
 
 // Lowercase reason tokens must form valid relay_<reason> mint-failure codes.
 export type RelayUnavailableReason =
@@ -10,6 +13,7 @@ export type RelayUnavailableReason =
   | 'rate_limited'
   | 'tls_untrusted'
   | 'connect_timeout'
+  | 'proxy_policy_unavailable'
   | 'network'
   | 'clock_skew'
   | 'control_not_active'
@@ -22,37 +26,7 @@ export type RelayUnavailable = {
   clockOffsetMs?: number
 }
 
-const TLS_TRUST_ERROR_CODES = new Set([
-  'UNABLE_TO_GET_ISSUER_CERT',
-  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
-  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'SELF_SIGNED_CERT_IN_CHAIN',
-  'DEPTH_ZERO_SELF_SIGNED_CERT',
-  'CERT_UNTRUSTED',
-  'CERT_SIGNATURE_FAILURE'
-])
-const TIMEOUT_ERROR_CODES = new Set(['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT'])
 const RELAY_CONTROL_MESSAGE = /^relay_(control_[a-z0-9_]{1,60})$/
-
-function errorCode(error: unknown): string | null {
-  return typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    typeof error.code === 'string'
-    ? error.code
-    : null
-}
-
-// undici wraps the socket error as `TypeError('fetch failed', { cause })`.
-function errorChain(error: unknown): unknown[] {
-  const chain: unknown[] = []
-  let current = error
-  while (current !== undefined && current !== null && chain.length < 4) {
-    chain.push(current)
-    current = current instanceof Error ? current.cause : undefined
-  }
-  return chain
-}
 
 export function relayUnavailableReasonFor(error: unknown): RelayUnavailableReason {
   if (error instanceof RelayHostProofClockSkewError) {
@@ -63,14 +37,9 @@ export function relayUnavailableReasonFor(error: unknown): RelayUnavailableReaso
       ? 'rate_limited'
       : `director_${error.operation === 'token-exchange' ? 'token_exchange' : 'assignment'}_${error.statusCode}`
   }
-  for (const link of errorChain(error)) {
-    const code = errorCode(link)
-    if (code && (TLS_TRUST_ERROR_CODES.has(code) || code.startsWith('CERT_'))) {
-      return 'tls_untrusted'
-    }
-    if (code && TIMEOUT_ERROR_CODES.has(code)) {
-      return 'connect_timeout'
-    }
+  const failure = connectionFailure(error)
+  if (failure) {
+    return failure.reason
   }
   const message = error instanceof Error ? RELAY_CONTROL_MESSAGE.exec(error.message) : null
   if (message?.[1] === 'control_closed_4429') {
@@ -118,19 +87,30 @@ export function relayRetryFloorMs(error: unknown, priorAttempts: number): number
   return Math.min(RATE_LIMIT_FLOOR_MAX_MS, RATE_LIMIT_FLOOR_BASE_MS * 2 ** doublings)
 }
 
+/** 'none' answers at once; 'expedite' also pulls a backed-off attempt forward. */
+export type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
+
 // Deadline/fence releases only this waiter, never shared reconnect work.
 export class RelayReadinessWaiters {
   private readonly releases = new Set<() => void>()
 
+  hasWaiters(): boolean {
+    return this.releases.size > 0
+  }
+
   /** True when work settles first; false on deadline or release. */
-  async until(work: Promise<unknown>, deadline: number): Promise<boolean> {
+  async until(
+    work: Promise<unknown> | ((signal: AbortSignal) => Promise<unknown>),
+    budget: RetryAfterFloor
+  ): Promise<boolean> {
     const controller = new AbortController()
     const released = new Error('Relay readiness wait released')
     const release = (): void => controller.abort(released)
-    const timer = setTimeout(release, Math.max(0, deadline - Date.now()))
+    const timer = setTimeout(release, budget.remainingMs())
     this.releases.add(release)
     try {
-      await waitForPromiseWithSignal(work, controller.signal)
+      const pending = typeof work === 'function' ? work(controller.signal) : work
+      await waitForPromiseWithSignal(pending, controller.signal)
       return true
     } catch (error) {
       if (error === released) {
@@ -140,6 +120,68 @@ export class RelayReadinessWaiters {
     } finally {
       clearTimeout(timer)
       this.releases.delete(release)
+    }
+  }
+
+  /** Waits out one control recovery attempt; false at once when the next one starts too late. */
+  async untilAttempt(
+    recovery: RelayControlRecovery,
+    budget: RetryAfterFloor,
+    mode: RelayRecoveryWait
+  ): Promise<boolean> {
+    if (mode === 'none') {
+      return false
+    }
+    if (mode === 'expedite' && recovery.recoveryRetryAt !== null) {
+      recovery.expediteRecovery()
+    }
+    const nextAttemptAt = recovery.recoveryRetryAt
+    if (nextAttemptAt !== null && nextAttemptAt - Date.now() > budget.remainingMs()) {
+      return false
+    }
+    return await this.until((signal) => recovery.recoveryAttemptSettled(signal), budget)
+  }
+
+  async waitForReady(
+    waitMs: number,
+    throughRecovery: boolean,
+    state: {
+      isDone: () => boolean
+      latestReconcile: () => Promise<void>
+      controlRecovery: () => RelayControlRecovery | null | undefined
+      retryAt: () => number | null
+      retrySettled: () => Promise<void>
+    }
+  ): Promise<void> {
+    // On both clocks, so a wall clock set back cannot stretch the wait.
+    const budget = new RetryAfterFloor()
+    budget.set(waitMs)
+    // Pull a backed-off reconnect forward once per wait, never into a loop against the director.
+    let recoveryWait: RelayRecoveryWait = throughRecovery ? 'expedite' : 'none'
+    while (!state.isDone()) {
+      const pending = state.latestReconcile()
+      if (!(await this.until(pending, budget))) {
+        break
+      }
+      if (pending !== state.latestReconcile()) {
+        continue
+      }
+      const recovery = state.controlRecovery()
+      if (recovery?.isRecovering()) {
+        if (!(await this.untilAttempt(recovery, budget, recoveryWait))) {
+          break
+        }
+        recoveryWait = 'wait'
+        continue
+      }
+      const retryAt = state.retryAt()
+      if (state.isDone() || retryAt === null || retryAt - Date.now() > budget.remainingMs()) {
+        break
+      }
+      const retried = await this.until(state.retrySettled(), budget)
+      if (!retried || pending === state.latestReconcile()) {
+        break
+      }
     }
   }
 

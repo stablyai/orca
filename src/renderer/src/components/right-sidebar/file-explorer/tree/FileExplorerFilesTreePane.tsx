@@ -5,42 +5,20 @@ import { dirname } from '@/lib/path'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  KEEPS_FOCUS_ATTRIBUTE,
-  PANE_SURFACE_SELECTOR
-} from '@/lib/overlay-interaction/focus-keeping-press'
+import { keepPaneFocusBackgroundPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { FileExplorerTreeStatus } from './FileExplorerTreeStatus'
+import { FileExplorerStartingWslDistro, FileExplorerTreeStatus } from './FileExplorerTreeStatus'
+import { fileExplorerStartingWslDistro } from './file-explorer-wake-reads'
 import { FileExplorerVirtualRows } from '../panel/FileExplorerVirtualRows'
 import { canShowAddAsProjectAction } from '../navigation/file-explorer-add-project-action'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { useFileExplorerTree } from './useFileExplorerTree'
 import type { useFileExplorerTreePaneState } from './use-file-explorer-tree-pane-state'
+import { useFileExplorerShownReadError } from './use-file-explorer-shown-read-error'
 import type { WslHostUnavailableReason } from '../../../../runtime/hosts/wsl/wsl-host-availability'
 import type { WslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-host'
-
-/**
- * The Files background owns no focus: a press there selects nothing, so it must not take the terminal's
- * keyboard focus. Row presses and the inline rename input keep their own behaviour.
- */
-const FILE_EXPLORER_ROW_SELECTOR = '[data-file-explorer-row]'
-const FOCUS_OWNING_TARGETS = `${FILE_EXPLORER_ROW_SELECTOR}, [data-slot="context-menu-trigger"], input, textarea, button`
-
-export function isFilesTreeBackgroundPress(target: EventTarget | null): boolean {
-  if (!(target instanceof Element) || target.closest(FOCUS_OWNING_TARGETS) !== null) {
-    return false
-  }
-  // Only a pane the press cannot unmount is worth keeping focus in; otherwise the press lands on a caret target.
-  return document.activeElement?.closest(PANE_SURFACE_SELECTOR) != null
-}
-
-function keepFocusOnBackgroundPress(event: React.MouseEvent<HTMLDivElement>): void {
-  if (isFilesTreeBackgroundPress(event.target)) {
-    event.preventDefault()
-  }
-}
 
 type FileExplorerFilesTreePaneProps = {
   activeRepo: Repo | null
@@ -82,26 +60,25 @@ export function FileExplorerFilesTreePane({
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
-  const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
+  const rootCache = displayRootPath ? tree.shownDirCache[displayRootPath] : undefined
   const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
-    canOpenWorkspaceFileBrowserForPath,
     statusByRelativePath,
     folderStatusByRelativePath,
     deletion,
     dragDrop,
     inlineInputState,
+    inlineInputIndex,
     rowScrolling,
     handlers,
     nodeCommands,
     fileDropOwnerRef
   } = paneState
-  const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
-    inlineInputState
+  const { inlineInput, startNew, dismissInlineInput, handleInlineSubmit } = inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleClick, handleDoubleClick } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -132,12 +109,15 @@ export function FileExplorerFilesTreePane({
   const isEmptyState = visibleRowCount === 0 && !inlineInput
   const isRootLoading = !rootCache || (!!displayRootPath && loadingDirPaths.has(displayRootPath))
   const isLoading = isEmptyState && isRootLoading
-  const treeError = displayRootPath ? (rootCache?.error ?? null) : rootError
+  const shownReadError = useFileExplorerShownReadError()
+  const treeError = shownReadError(displayRootPath ? (rootCache?.error ?? null) : rootError)
   const hasError = isEmptyState && !isLoading && treeError !== null
   const showTree = !isEmptyState
   // Retry cannot succeed while WSL hosts are off; offer the switch instead.
   const wslHostsTurnedOff = hasError && wslHostUnavailable === 'turned-off'
   const wslHostStopped = hasError && stoppedWslHost !== null
+  // Read at render: the wake read's start and end both change loadingDirPaths, re-rendering this.
+  const startingWslDistro = fileExplorerStartingWslDistro(worktreePath)
 
   return (
     <ScrollArea
@@ -155,16 +135,6 @@ export function FileExplorerFilesTreePane({
       viewportRef={scrollRef}
       viewportTabIndex={-1}
       viewportClassName="h-full min-h-0 py-2"
-      viewportProps={
-        {
-          // Radix's viewport props type omits arbitrary data attributes; the spread still reaches the DOM.
-          [KEEPS_FOCUS_ATTRIBUTE]: '',
-          onMouseDown: keepFocusOnBackgroundPress,
-          onContextMenuCapture: handleExplorerBackgroundContextMenuCapture,
-          onDoubleClick: handleExplorerBackgroundDoubleClick
-        } as React.ComponentProps<typeof ScrollArea>['viewportProps']
-      }
-      onWheelCapture={handleWheelCapture}
       onDragOverCapture={rootDragHandlers.onDragOverCapture}
       onDragOver={rootDragHandlers.onDragOver}
       onDragEnter={rootDragHandlers.onDragEnter}
@@ -174,6 +144,12 @@ export function FileExplorerFilesTreePane({
         stopDragEdgeScroll()
         setDropTargetDir(null)
       }}
+      viewportProps={{
+        // A read error's text stays selectable, so its presses are left alone.
+        ...(treeError === null ? keepPaneFocusBackgroundPressProps : {}),
+        onContextMenuCapture: handleExplorerBackgroundContextMenuCapture,
+        onDoubleClick: handleExplorerBackgroundDoubleClick
+      }}
     >
       {treeError !== null &&
         !isLoading &&
@@ -181,7 +157,7 @@ export function FileExplorerFilesTreePane({
         !wslHostsTurnedOff &&
         !wslHostStopped && (
           <div className="px-2 py-1 text-xs text-muted-foreground" role="status">
-            {showTree && <p>{treeError}</p>}
+            {showTree && <p className="wrap-anywhere">{treeError}</p>}
             <Button
               variant="ghost"
               size="xs"
@@ -191,6 +167,9 @@ export function FileExplorerFilesTreePane({
             </Button>
           </div>
         )}
+      {showTree && startingWslDistro && (
+        <FileExplorerStartingWslDistro key={startingWslDistro} distro={startingWslDistro} strip />
+      )}
       {!showTree && (
         <FileExplorerTreeStatus
           isLoading={isLoading}
@@ -199,6 +178,7 @@ export function FileExplorerFilesTreePane({
           scopedToFolder={!!displayRootPath && displayRootPath !== worktreePath}
           wslHostsTurnedOff={wslHostsTurnedOff}
           stoppedWslHost={stoppedWslHost}
+          startingWslDistro={startingWslDistro}
           onWslHostStarted={() => {
             if (displayRootPath) {
               void tree.refreshDir(displayRootPath)
@@ -227,9 +207,8 @@ export function FileExplorerFilesTreePane({
           deleteShortcutLabel={deletion.deleteShortcutLabel}
           connectionId={activeRepo?.connectionId ?? null}
           sourceWorkspaceId={tree.sourceWorkspaceId}
-          dirCache={tree.dirCache}
+          dirCache={tree.shownDirCache}
           runtimeDownloadContext={runtimeDownloadContext}
-          canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}

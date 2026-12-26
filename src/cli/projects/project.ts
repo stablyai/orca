@@ -34,33 +34,18 @@ import {
 import {
   getOptionalRepoKind,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-
-async function callProjectHostSetup<TResult>(
-  client: HandlerContext['client'],
-  method: string,
-  params?: unknown
-): Promise<RuntimeRpcSuccess<TResult>> {
-  try {
-    // Preserve absent params; explicitly passing undefined changes the request shape.
-    return params === undefined
-      ? await client.call<TResult>(method)
-      : await client.call<TResult>(method, params)
-  } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'This Orca server does not support project host setup yet. Update Orca on the server and try again.'
-      )
-    }
-    throw error
-  }
-}
+import {
+  assertCliCanSetUpFolder,
+  callProjectHostSetup,
+  getSetupUpdatePathHostId
+} from './project-host-setup-rpc'
 
 async function getResolvedHostId(
   flags: Map<string, string | boolean>,
@@ -112,6 +97,18 @@ async function getOptionalSetupHostId(
   return await getRequiredHostId(flags, client)
 }
 
+function resolveSetupPathArgument(
+  rawPath: string,
+  cwd: string,
+  client: HandlerContext['client'],
+  hostId: ExecutionHostId | undefined,
+  subject: string
+): string {
+  // SSH paths belong to the target filesystem, even when the runtime connection itself is local.
+  const pathIsOffClient = client.isRemote || getSshTargetIdForExecutionHost(hostId) !== null
+  return resolveRepoPathArgument(rawPath, cwd, pathIsOffClient, subject)
+}
+
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   'project list': async ({ client, json }) => {
     const result = await client.call<{ projects: Project[] }>('project.list')
@@ -135,17 +132,17 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   },
   'project setup-existing-folder': async ({ flags, client, cwd, json }) => {
     const rawPath = getRequiredStringFlag(flags, 'path')
+    const kind = getOptionalRepoKind(flags)
     const hostId = await getRequiredHostId(flags, client)
-    // SSH paths belong to the target filesystem, even when the runtime connection itself is local.
-    const pathIsOffClient = client.isRemote || getSshTargetIdForExecutionHost(hostId) !== null
     const args: ProjectHostSetupExistingFolderArgs = {
       hostId,
-      path: resolveRepoPathArgument(rawPath, cwd, pathIsOffClient, 'Remote project setup'),
-      kind: getOptionalRepoKind(flags),
+      path: resolveSetupPathArgument(rawPath, cwd, client, hostId, 'Remote project setup'),
+      kind,
       displayName: getOptionalStringFlag(flags, 'display-name'),
       // Last, so a bad local flag fails before the name lookup reaches the server.
       projectId: await resolveProjectIdSelector(client, getRequiredStringFlag(flags, 'project'))
     }
+    await assertCliCanSetUpFolder(client, args)
     const result = await callProjectHostSetup<{ result: ProjectHostSetupResult }>(
       client,
       'projectHostSetup.setupExistingFolder',
@@ -162,7 +159,8 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
         rawDestination,
         cwd,
         client.isRemote,
-        'Project setup clone'
+        'Project setup clone',
+        '--destination'
       ),
       folderName: getOptionalStringFlag(flags, 'folder-name'),
       displayName: getOptionalStringFlag(flags, 'display-name'),
@@ -177,15 +175,17 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
   },
   'project setup-create': async ({ flags, client, cwd, json }) => {
     const path = getOptionalStringFlag(flags, 'path')
+    const kind = getOptionalRepoKind(flags)
+    // Resolve SSH targets to reject nonexistent hosts; runtime metadata may precede provisioning.
+    const hostId = await getResolvedHostId(flags, client)
     const args: ProjectHostSetupCreateArgs = {
-      // Resolve SSH targets to reject nonexistent hosts; runtime metadata may precede provisioning.
-      hostId: await getResolvedHostId(flags, client),
+      hostId,
       setupId: getOptionalStringFlag(flags, 'setup-id'),
       path:
         path === undefined
           ? undefined
-          : resolveRepoPathArgument(path, cwd, client.isRemote, 'Project setup create'),
-      kind: getOptionalRepoKind(flags),
+          : resolveSetupPathArgument(path, cwd, client, hostId, 'Project setup create'),
+      kind,
       displayName: getOptionalStringFlag(flags, 'display-name'),
       worktreeBasePath: getOptionalStringFlag(flags, 'worktree-base-path'),
       gitUsername: getOptionalStringFlag(flags, 'git-username'),
@@ -201,19 +201,29 @@ export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, formatProjectHostSetupCreateResult)
   },
   'project setup-update': async ({ flags, client, cwd, json }) => {
-    const path = getOptionalStringFlag(flags, 'path')
+    // An explicitly empty --path must fail: the update would report success while keeping the old path.
+    const path = getPresentStringFlag(flags, 'path')
+    const setupId = getRequiredStringFlag(flags, 'setup')
+    const kind = getOptionalRepoKind(flags)
+    const hostId = await getOptionalSetupHostId(flags, client)
     const args: ProjectHostSetupUpdateArgs = {
-      setupId: getRequiredStringFlag(flags, 'setup'),
-      hostId: await getOptionalSetupHostId(flags, client),
+      setupId,
+      hostId,
       updates: {
         displayName: getOptionalStringFlag(flags, 'display-name'),
         path:
           path === undefined
             ? undefined
-            : resolveRepoPathArgument(path, cwd, client.isRemote, 'Project setup update'),
-        worktreeBasePath: getOptionalStringFlag(flags, 'worktree-base-path'),
-        gitUsername: getOptionalStringFlag(flags, 'git-username'),
-        kind: getOptionalRepoKind(flags),
+            : resolveSetupPathArgument(
+                path,
+                cwd,
+                client,
+                await getSetupUpdatePathHostId(client, setupId, hostId),
+                'Project setup update'
+              ),
+        worktreeBasePath: getOptionalStringFlagAllowingEmpty(flags, 'worktree-base-path'),
+        gitUsername: getOptionalStringFlagAllowingEmpty(flags, 'git-username'),
+        kind,
         setupState: getOptionalSetupState(flags),
         setupMethod: getOptionalSetupMethod(flags)
       }

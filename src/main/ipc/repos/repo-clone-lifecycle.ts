@@ -1,4 +1,5 @@
-import { type BrowserWindow, ipcMain } from 'electron'
+import type { BrowserWindow } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import type { Store } from '../../persistence/loading-store/store'
@@ -10,16 +11,22 @@ import { gitSpawnAfterWindowsEnvironmentReady } from '../../git/command-runner/g
 import { promptGuardGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { reuseSavedCloneTarget } from '../../git/repositories/cloning/saved-clone-target'
 import { checkCloneTarget } from '../../git/repositories/cloning/clone-target-check'
-import type { CloneTargetArgs } from '../../../shared/git/clone/clone-target-check'
+import type { CloneTargetArgs, RepoCloneArgs } from '../../../shared/git/clone/clone-target-check'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 
 import {
+  claimStagedCloneTarget,
+  cloneTargetExists,
+  type StagedCloneTarget,
+  publishOrPreserveStagedCloneTarget
+} from '../../git/repositories/cloning/staged-clone-target'
+import {
   type ClaimedCloneTarget,
   cleanupClaimedCloneTarget,
-  claimCloneTarget,
+  cloneUrlFromGitHubPage,
   deriveValidatedClonePath,
-  ensureCloneDestination,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
 } from '../../git/repositories/cloning/repo-clone-path'
@@ -27,6 +34,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
@@ -51,10 +59,10 @@ import {
 } from './repo-clone-abort-state'
 
 export function registerRepoCloneHandlers(
-  mainWindow: BrowserWindow,
+  mainWindow: BrowserWindow | null,
   store: Store,
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   ipc.handle('repos:cloneAbort', async () => {
     abortActiveDesktopClones()
@@ -82,7 +90,8 @@ export function registerRepoCloneHandlers(
     checkCloneTarget(args, findLocalSaved, LOCAL_EXECUTION_HOST_ID)
   )
 
-  ipc.handle('repos:clone', async (_event, args: CloneTargetArgs): Promise<Repo> => {
+  ipc.handle('repos:clone', async (event, requested: RepoCloneArgs): Promise<Repo> => {
+    const args = { ...requested, url: cloneUrlFromGitHubPage(requested.url) }
     const clonePath = deriveValidatedClonePath(args)
     // Register before canonicalization and lock wait so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
@@ -98,7 +107,9 @@ export function registerRepoCloneHandlers(
           // Read after the lock with the typed path so symlinked folder projects match by both typed and resolved keys.
           savedPathKeys = await getSavedProjectPathKeys(clonePath)
           const cloneMetadataRef: { current: ActiveCloneMetadata | null } = { current: null }
+          let gitTargetPath = resolvedClonePath
           let claimedTarget: ClaimedCloneTarget
+          let staged: StagedCloneTarget | null
           let proc: Awaited<ReturnType<typeof gitSpawnAfterWindowsEnvironmentReady>>
           try {
             try {
@@ -113,14 +124,22 @@ export function registerRepoCloneHandlers(
                 return reused
               }
               throwIfSignalAborted(pendingController.signal)
-              await ensureCloneDestination(resolvedDestination)
+              await ensureDirectory(resolvedDestination)
               throwIfSignalAborted(pendingController.signal)
-              claimedTarget = await claimCloneTarget(resolvedClonePath)
+              // A failed clone deletes its folder, so clone into one that can hold only Git's files.
+              staged = (await cloneTargetExists(resolvedClonePath))
+                ? null
+                : await claimStagedCloneTarget(resolvedDestination)
+              gitTargetPath = staged?.stagingPath ?? resolvedClonePath
+              claimedTarget = staged?.claimedTarget ?? {
+                canCleanup: false,
+                ownedDirectoryIdentity: null
+              }
               // Stream progress to avoid execFile buffer limits; --progress also works without a TTY.
               try {
                 // Destination cwd enables WSL routing; '--' prevents URL content from becoming Git flags.
                 proc = await gitSpawnAfterWindowsEnvironmentReady(
-                  ['clone', '--progress', '--', args.url, resolvedClonePath],
+                  ['clone', '--progress', '--', args.url, gitTargetPath],
                   {
                     cwd: resolvedDestination,
                     // Host Git on purpose: the clone makes a new repo no project owns, even inside one.
@@ -133,9 +152,9 @@ export function registerRepoCloneHandlers(
                   }
                 )
               } catch (err) {
-                await cleanupClaimedCloneTarget(resolvedClonePath, claimedTarget)
+                await cleanupClaimedCloneTarget(gitTargetPath, claimedTarget)
                 throwIfSignalAborted(pendingController.signal)
-                const message = err instanceof Error ? err.message : String(err)
+                const message = errorMessage(err)
                 throw new Error(`Clone failed: ${message}`)
               }
             } finally {
@@ -143,7 +162,7 @@ export function registerRepoCloneHandlers(
             }
             await new Promise<void>((resolve, reject) => {
               const metadata = registerActiveDesktopClone(
-                resolvedClonePath,
+                gitTargetPath,
                 lockKey,
                 claimedTarget,
                 proc
@@ -155,7 +174,7 @@ export function registerRepoCloneHandlers(
               proc.stderr!.on('data', (chunk: Buffer) => {
                 const text = chunk.toString()
                 stderrTail = (stderrTail + text).slice(-4096)
-                emitCloneProgressFromText(mainWindow, text)
+                emitCloneProgressFromText(event.sender, text)
               })
 
               const finishClone = async (
@@ -202,6 +221,9 @@ export function registerRepoCloneHandlers(
               proc.on('error', (err) => void finishClone(null, null, err))
               proc.on('close', (code, signal) => void finishClone(code, signal))
             })
+            if (staged) {
+              await publishOrPreserveStagedCloneTarget(staged, resolvedClonePath)
+            }
 
             // Clone may land in an existing folder project; upgrade it instead of duplicating registration.
             savedPathKeys = await getSavedProjectPathKeys(clonePath)
@@ -243,7 +265,7 @@ export function registerRepoCloneHandlers(
             const repo: Repo = {
               id: randomUUID(),
               path: repoPath,
-              displayName: getRepoName(clonePath),
+              displayName: args.displayName?.trim() || getRepoName(clonePath),
               badgeColor: DEFAULT_REPO_BADGE_COLOR,
               ...detected,
               addedAt: Date.now(),

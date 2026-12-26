@@ -22,44 +22,49 @@ import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAccessRequests } from '@/lib/bot-access-requests'
-import { useAppStore } from '@/store'
-import { nativeChatPermissionModeLabel } from '@/components/native-chat/session/options/controls/native-chat-permission-mode-labels'
-import {
-  agentChatPermissionModes,
-  chatAsksNoApprovals,
-  savedChatPermissionMode
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBotPermissionRowValue } from '../../settings/bots/BotGeneralSettings'
+import { unlistedModelLabel } from '../../../../../shared/agent-session/options/model-catalog/model-id-label'
 import { botMembersFrom, tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
-import { botLookAround, lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
-import { botTidyUp } from '../../../../../shared/bots/bot-tidy-up'
+import {
+  botLookAround,
+  lookAroundSupported
+} from '../../../../../shared/bots/look-around/bot-look-around'
+import { botTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotHome } from '../../settings/bots/bot-home-files'
 import { useBotMemoryTopicCount } from '../../settings/bots/use-bot-memory-topics'
 import { useBotNotificationToggles } from '../../settings/bots/use-bot-notification-toggles'
-import { botSkillSourceNames, useBotOwnSkills } from '../../settings/bots/use-bot-skill-projects'
+import {
+  botSkillSourceNames,
+  useBotHostRepos,
+  useBotOwnSkills
+} from '../../settings/bots/use-bot-skill-projects'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
-import { BotNameInlineEdit } from '../BotNameInlineEdit'
-import { BotPictureButton } from '../BotPictureButton'
-import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
-import { botAgentLabel } from '../bot-presentation'
+import { BotNameInlineEdit } from './BotNameInlineEdit'
+import { BotPictureButton } from '../avatars/BotPictureButton'
+import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../connectors/bot-connectors'
+import { botAgentLabel } from '../core/bot-presentation'
 import {
   countValue,
   lookAroundValue,
   memoryValue,
   tidyUpValue,
   whoCanAskValue
-} from '../bot-settings-row-states'
-import { useBotTools } from '../bot-tool-checks'
-import { useDeleteBot } from '../use-delete-bot'
+} from './bot-settings-row-states'
+import { useBotTools } from '../tools/bot-tool-checks'
+import { useDeleteBot } from '../core/use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
-import type { BotSettingsPage } from './bot-settings-place'
+import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
 import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
+import { BotProjectBindingGroup } from './BotProjectBindingGroup'
+import { appStoreActions } from '@/store/actions'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -81,20 +86,6 @@ function useAccessValues(bot: Bot): { connectors: string; whoCanAsk: string } {
     connectors: countValue(state.catalog.filter(state.added).length),
     whoCanAsk: whoCanAskValue(people, requests)
   }
-}
-
-function permissionLine(bot: Bot, t: ReturnType<typeof useTranslate>): string {
-  if (chatAsksNoApprovals(bot.agent)) {
-    return nativeChatPermissionModeLabel('full-access', t)
-  }
-  const support = agentChatPermissionModes(bot.agent)
-  const mode =
-    support && bot.permissionMode
-      ? savedChatPermissionMode(support, bot.permissionMode)
-      : bot.permissionMode
-  return mode
-    ? nativeChatPermissionModeLabel(mode, t)
-    : t('settings.bots.permissionSameAsChats', 'Same as chats')
 }
 
 function ScheduleGroup({
@@ -185,7 +176,7 @@ function AccessGroup({
   const t = useTranslate()
   const values = useAccessValues(bot)
   const { view } = useBotTools(bot, 'finished')
-  const repos = useAppStore((state) => state.repos)
+  const repos = useBotHostRepos(bot)
   const own = useBotOwnSkills(bot)
   const skills = countValue(
     botSkillSourceNames(
@@ -236,10 +227,11 @@ function AccessGroup({
 function NotificationsGroup({ bot, update }: { bot: Bot; update: Update }): React.JSX.Element {
   const t = useTranslate()
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const notificationsMuted = useAppStore(
-    (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
+  const notificationsMuted = useAppStoreKey(
+    'notificationsMutedByWorktree',
+    (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[workspaceId] === true
   )
-  const toggleWorktreeNotificationsMuted = useAppStore((s) => s.toggleWorktreeNotificationsMuted)
+  const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const muteLabel = t('settings.bots.muteNotifications', 'Mute notifications')
   return (
     <SettingsInsetGroup title={t('settings.bots.notifications', 'Notifications')}>
@@ -297,6 +289,9 @@ export function BotSettingsRoot({
 }): React.JSX.Element {
   const t = useTranslate()
   const computer = useBotComputerName(bot)
+  const agent = botAgentLabel(bot.agent)
+  const model = bot.launch?.model && unlistedModelLabel(bot.agent, bot.launch.model)
+  const permissionValue = useBotPermissionRowValue(bot, computer)
   const deleteBot = useDeleteBot(bot)
   const controlsOff = useContext(SettingsControlsOffContext)
   const shareLabel = t('bots.settingsView.shareAction', 'Share')
@@ -351,15 +346,15 @@ export function BotSettingsRoot({
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow
           icon={<BotIcon />}
-          title={t('settings.bots.agent', 'Agent')}
-          value={botAgentLabel(bot.agent)}
+          title={t('bots.settingsView.agent', 'Agent and model')}
+          value={model ? `${agent} · ${model}` : agent}
           page="agent"
           onOpen={() => open('agent')}
         />
         <SettingsInsetRow
           icon={<Shield />}
           title={t('settings.bots.permissions', 'Permissions')}
-          value={permissionLine(bot, t)}
+          value={permissionValue}
           page="permissions"
           onOpen={() => open('permissions')}
         />
@@ -382,8 +377,13 @@ export function BotSettingsRoot({
           }
         />
       </SettingsInsetGroup>
+      <SettingsInsetGroup>
+        <BotProjectBindingGroup bot={bot} update={update} />
+      </SettingsInsetGroup>
       {tidyUpSupported(bot.agent) ? <ScheduleGroup bot={bot} update={update} open={open} /> : null}
-      <BotItemsSettingsGroup bot={bot} update={update} />
+      <SettingsInsetGroup>
+        <BotItemsSettingsGroup bot={bot} update={update} />
+      </SettingsInsetGroup>
       {home ? <SoulAndMemoryGroup home={home} open={open} /> : null}
       <AccessGroup bot={bot} open={open} />
       <BotSharingGroup bot={bot} open={open} />

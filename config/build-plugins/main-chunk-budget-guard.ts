@@ -1,46 +1,33 @@
 import type { Plugin, Rollup } from 'vite'
+import { assertIntegrationsChunkIsolated } from './main-chunk-integrations-guard'
+import {
+  assertBrowserHubInLazyBrowserChunk,
+  assertBrowserHubOutOfPreWhenReady
+} from './main-chunk-browser-startup-guard'
+import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
+import {
+  assertDeferredPluginAndBackendReadyIsolation,
+  collectChunkClosure
+} from './main-chunk-isolation-guard'
 import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAX_PRE_WHEN_READY_CHUNKS,
   MAX_TOTAL_MAIN_CHUNKS,
   MAX_UNPACKED_MAIN_CHUNKS,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_LAZY_CHUNK_PREFIX,
+  SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
-  UNPACKED_MAIN_ENTRY_NAMES
+  UNPACKED_MAIN_ENTRY_NAMES,
+  WATCHDOG_WORKER_ENTRY_NAMES,
+  ZOD_FREE_WORKER_ENTRY_NAMES,
+  ZOD_ISOLATED_WORKER_ENTRY_NAMES,
+  ZOD_LIGHT_WORKER_ENTRY_NAMES
 } from './main-chunk-groups'
 
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
 type OutputBundle = Rollup.OutputBundle
 type OutputChunk = Rollup.OutputChunk
-
-function collectChunkClosure(
-  entry: OutputChunk,
-  byFileName: Map<string, OutputChunk>,
-  includeDynamic: boolean
-): OutputChunk[] {
-  const seen = new Set<string>()
-  const result: OutputChunk[] = []
-  const stack = [entry.fileName]
-  while (stack.length > 0) {
-    const fileName = stack.pop()!
-    if (seen.has(fileName)) {
-      continue
-    }
-    seen.add(fileName)
-    const chunk = byFileName.get(fileName)
-    if (!chunk) {
-      continue
-    }
-    result.push(chunk)
-    const next = includeDynamic ? [...chunk.imports, ...chunk.dynamicImports] : chunk.imports
-    for (const dep of next) {
-      if (!seen.has(dep)) {
-        stack.push(dep)
-      }
-    }
-  }
-  return result
-}
 
 function isMainChunkFile(fileName: string): boolean {
   return fileName.startsWith('chunks/') && fileName.endsWith('.js')
@@ -50,8 +37,15 @@ function isUnpackedMainChunkFile(fileName: string): boolean {
   return fileName.startsWith(`chunks/${UNPACKED_CHUNK_PREFIX}`) && fileName.endsWith('.js')
 }
 
-function isPackedLazyMainChunkFile(fileName: string): boolean {
+function isMainLazyChunkFile(fileName: string): boolean {
   return fileName.startsWith(`chunks/${PACKED_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js')
+}
+
+function isAnyPackedLazyChunkFile(fileName: string): boolean {
+  return (
+    isMainLazyChunkFile(fileName) ||
+    (fileName.startsWith(`chunks/${PACKED_BACKEND_LAZY_CHUNK_PREFIX}`) && fileName.endsWith('.js'))
+  )
 }
 
 function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']): void {
@@ -59,9 +53,16 @@ function assertGuardedEntryNamesAreInputs(input: NormalizedInputOptions['input']
     return
   }
   const inputNames = new Set(Object.keys(input))
-  const missing = [...UNPACKED_MAIN_ENTRY_NAMES, ...LIGHTWEIGHT_WORKER_ENTRY_NAMES].filter(
-    (name) => !inputNames.has(name)
-  )
+  const missing = [
+    ...UNPACKED_MAIN_ENTRY_NAMES,
+    ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+    ...WATCHDOG_WORKER_ENTRY_NAMES,
+    ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
+    ...ZOD_FREE_WORKER_ENTRY_NAMES,
+    ...ZOD_LIGHT_WORKER_ENTRY_NAMES,
+    ...ZOD_ISOLATED_WORKER_ENTRY_NAMES,
+    ...Object.keys(PACKED_WORKER_CLOSURE_BUDGETS)
+  ].filter((name) => !inputNames.has(name))
   if (missing.length > 0) {
     throw new Error(
       `[main-chunk-budget-guard] guarded entry ${missing.map((n) => `"${n}"`).join(', ')} ` +
@@ -79,11 +80,75 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'worker-threads/worker-send-ledger': 64 * 1024,
   'worker-threads/worker-thread-entry-path': 64 * 1024,
   'worker-threads/worker-thread-spawn': 64 * 1024,
+  'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
-  'workspace-space-scan-worker-entry': 256 * 1024,
+  'workspace-space-scan-worker-entry': 264 * 1024,
   'worktree-stat-worker-entry': 256 * 1024,
+  'page-metadata-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
-  'warp-theme-parser-worker': 256 * 1024
+  'cdp-screenshot-stitch-worker-entry': 256 * 1024
+}
+
+const WATCHDOG_WORKER_CLOSURE_BUDGETS: Readonly<
+  Record<(typeof WATCHDOG_WORKER_ENTRY_NAMES)[number], number>
+> = {
+  'main-thread-hang-watchdog-entry': 96 * 1024
+}
+
+const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
+  Record<
+    | (typeof SESSION_SCANNER_WORKER_ENTRY_NAMES)[number]
+    | (typeof ZOD_FREE_WORKER_ENTRY_NAMES)[number],
+    number
+  >
+> = {
+  'session-scanner-service-entry': 1024 * 1024,
+  'session-search-worker-entry': 1024 * 1024,
+  'imessage-worker-entry': 1024 * 1024,
+  'agent-identity-worker-entry': 1024 * 1024,
+  'orchestration-reader-entry': 1024 * 1024,
+  'worktree-catalog-worker-entry': 1024 * 1024,
+  // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
+  // (#60825: 2.86 s of sync SQLite off main), then past 1040 KB with multi-window ownership code;
+  // splitting that bucket per consumer is the real lever.
+  'profile-state-writer-worker-entry': 1048 * 1024,
+  // Shares the packed-worker-zodfree bucket that multi-window ownership code grew by ~1 KB.
+  'codex-project-trust-worker-entry': 1032 * 1024,
+  'codex-history-disk-usage-worker-entry': 1024 * 1024,
+  'codex-rollout-history-references-worker-entry': 1024 * 1024,
+  'computer-sidecar': 1024 * 1024,
+  'github-cache-writer-worker-entry': 1024 * 1024,
+  'parcel-watcher-process-entry': 1024 * 1024,
+  'wsl-transcript-fs-process-entry': 1024 * 1024,
+  // Own packed-worker-stt bucket (~38 KB closure); keep it off the shared zod-free bucket.
+  'stt-worker': 128 * 1024,
+  'speech-migration-worker-entry': 128 * 1024,
+  'warp-theme-parser-worker': 512 * 1024
+}
+
+const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
+  Record<
+    | (typeof ZOD_LIGHT_WORKER_ENTRY_NAMES)[number]
+    | (typeof ZOD_ISOLATED_WORKER_ENTRY_NAMES)[number]
+    | 'orca-profiles/profile-index-store',
+    number
+  >
+> = {
+  'runtime-environment-store-worker-entry': 1650 * 1024,
+  'bots-db-worker-entry': 1700 * 1024,
+  'foreign-sqlite-reader-entry': 1900 * 1024,
+  'journal-sql-worker-entry': 2850 * 1024,
+  'journal-sql-reader-entry': 2650 * 1024,
+  // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
+  'orca-profiles/profile-index-store': 2400 * 1024
+}
+
+const PACKED_WORKER_CLOSURE_BUDGETS: Readonly<Record<string, number>> = {
+  'backend-entry': 3.5 * 1024 * 1024,
+  'usage-scan-worker-entry': 5 * 1024 * 1024,
+  'codex-account-copies-worker-entry': 5 * 1024 * 1024,
+  'claude-conversation-fork-worker-entry': 5 * 1024 * 1024,
+  'claude-profile-setup-worker-entry': 5 * 1024 * 1024
 }
 
 /**
@@ -150,6 +215,32 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         )
       }
 
+      const guardedEntries = ['index', 'backend-entry']
+        .map((name) => entryByName.get(name))
+        .filter((entry): entry is OutputChunk => entry !== undefined)
+      assertDeferredPluginAndBackendReadyIsolation(
+        allMainChunks,
+        byFileName,
+        (id) => this.getModuleInfo(id),
+        guardedEntries
+      )
+      assertIsolatedLazyChunks(allMainChunks, byFileName)
+      assertIntegrationsChunkIsolated(allMainChunks, byFileName)
+      assertBrowserHubInLazyBrowserChunk(byFileName)
+
+      const backendEntry = entryByName.get('backend-entry')
+      if (backendEntry) {
+        const leakedBackendLazy = collectChunkClosure(backendEntry, byFileName, false).filter(
+          (chunk) => isAnyPackedLazyChunkFile(chunk.fileName)
+        )
+        if (leakedBackendLazy.length > 0) {
+          throw new Error(
+            `[main-chunk-budget-guard] lazy chunk(s) entered backend-entry synchronous startup closure: ` +
+              `${leakedBackendLazy.map((c) => c.fileName).join(', ')}`
+          )
+        }
+      }
+
       const indexEntry = entryByName.get('index')
       let preWhenReadyChunks: OutputChunk[] = []
       let lazyChunks: OutputChunk[] = []
@@ -166,7 +257,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
 
         const leakedLazy = preWhenReadyChunks.filter((chunk) =>
-          isPackedLazyMainChunkFile(chunk.fileName)
+          isAnyPackedLazyChunkFile(chunk.fileName)
         )
         if (leakedLazy.length > 0) {
           throw new Error(
@@ -175,10 +266,12 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
           )
         }
 
+        assertBrowserHubOutOfPreWhenReady(preWhenReadyChunks)
+
         const allIndexChunks = collectChunkClosure(indexEntry, byFileName, true).filter((chunk) =>
           isMainChunkFile(chunk.fileName)
         )
-        lazyChunks = allIndexChunks.filter((chunk) => isPackedLazyMainChunkFile(chunk.fileName))
+        lazyChunks = allIndexChunks.filter((chunk) => isMainLazyChunkFile(chunk.fileName))
         if (lazyChunks.length === 0) {
           throw new Error(
             `[main-chunk-budget-guard] expected deferred ${PACKED_LAZY_CHUNK_PREFIX}* chunks in ` +
@@ -187,20 +280,49 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         }
       }
 
+      // Isolated Zod-free workers must stay Zod-free to avoid ~12-20 MB V8/RSS bloat per isolate.
+      for (const scannerEntryName of [
+        ...LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+        ...WATCHDOG_WORKER_ENTRY_NAMES,
+        ...SESSION_SCANNER_WORKER_ENTRY_NAMES,
+        ...ZOD_FREE_WORKER_ENTRY_NAMES
+      ]) {
+        const scannerEntry = entryByName.get(scannerEntryName)
+        if (!scannerEntry) {
+          continue
+        }
+        for (const chunk of collectChunkClosure(scannerEntry, byFileName, true)) {
+          const zodModule = Object.keys(chunk.modules).find((id) =>
+            id.replaceAll('\\', '/').includes('/node_modules/zod/')
+          )
+          if (zodModule) {
+            throw new Error(
+              `[main-chunk-budget-guard] "${scannerEntryName}" reaches Zod via "${chunk.fileName}" ` +
+                `(${zodModule}). Keep isolated Zod-free worker graphs free of Zod.`
+            )
+          }
+        }
+      }
+
       if (options.minify !== 'dce-only') {
-        for (const workerName of LIGHTWEIGHT_WORKER_ENTRY_NAMES) {
+        for (const [workerName, budgetBytes] of [
+          ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
+          ...Object.entries(WATCHDOG_WORKER_CLOSURE_BUDGETS),
+          ...Object.entries(SESSION_SCANNER_CLOSURE_BUDGETS),
+          ...Object.entries(ZOD_ISOLATED_CLOSURE_BUDGETS),
+          ...Object.entries(PACKED_WORKER_CLOSURE_BUDGETS)
+        ]) {
           const workerEntry = entryByName.get(workerName)
           if (!workerEntry) {
             continue
           }
-          const budgetBytes = LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS[workerName]
           const workerBytes = collectChunkClosure(workerEntry, byFileName, false).reduce(
             (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
             0
           )
           if (workerBytes > budgetBytes) {
             throw new Error(
-              `[main-chunk-budget-guard] lightweight worker "${workerName}" static closure is ` +
+              `[main-chunk-budget-guard] worker "${workerName}" static closure is ` +
                 `${workerBytes} bytes (budget ${budgetBytes})`
             )
           }

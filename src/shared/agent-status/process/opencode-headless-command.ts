@@ -4,6 +4,7 @@ import {
 } from '../../shell/launch/command-environment'
 import { getCommandTokenPathBasename } from '../../shell/command-resolution/command-token-scanner'
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
+import { startupProgramTokenIndex } from '../../agent-launch/startup/powershell-call-operator'
 
 const RUN_VALUE_FLAGS = new Set([
   '--log-level',
@@ -47,11 +48,8 @@ function envCommandPosition(tokens: readonly string[], offset: number): number {
 }
 
 function openCodeCommandPosition(tokens: readonly string[], shell: AgentStartupShell): number {
-  if (shell === 'powershell' && tokens[0] === '&') {
-    return 1
-  }
   if (shell !== 'posix') {
-    return 0
+    return startupProgramTokenIndex(tokens, shell)
   }
   let index = tokens.length - extractLeadingEnvAssignments(tokens.slice()).rest.length
   if (getCommandTokenPathBasename(tokens[index] ?? '') === 'env') {

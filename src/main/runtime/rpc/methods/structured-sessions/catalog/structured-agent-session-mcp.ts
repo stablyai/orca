@@ -3,6 +3,8 @@ import {
   type AgentSessionMcpResult
 } from '../../../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import { mcpServerWorkspaceKeyOf } from '../../../../../../shared/mcp-servers/mcp-servers'
+import { botOfHomeWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
+import { resolveBotMcpWorkspaceKey } from '../../../../../bots/workspaces/bot-project-session-context'
 import { defineMethod } from '../../../core'
 import {
   refuseRemovedOrcaReconnect,
@@ -13,7 +15,7 @@ import {
   readRunningOrcaMcpMeta,
   withKnownSessionMcpServers
 } from '../../../../../mcp-servers/session-mcp-at-rest'
-import { agentSessionPinnedLaunchDirectory } from '../../../../agent-session/records/agent-session-record-launch-directory'
+import { chatPassiveReadFolder } from '../../../../agent-session/records/agent-session-passive-read-folder'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { AgentSessionMcpParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-params'
 
@@ -52,7 +54,12 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
         operation.action === 'reconnect' && changes
           ? refuseRemovedOrcaReconnect(sessionId, operation.server, changes)
           : null
-      const workspaceKey = isBot ? null : mcpServerWorkspaceKeyOf(saved.location.workspaceId)
+      const workspaceKey = isBot
+        ? resolveBotMcpWorkspaceKey(
+            botOfHomeWorkspace(ctx.runtime.bots.list(), saved.location.workspaceId),
+            ctx.runtime
+          )
+        : mcpServerWorkspaceKeyOf(saved.location.workspaceId)
       const answer: AgentSessionMcpResult = refused
         ? refused
         : starting && operation.action === 'status'
@@ -81,10 +88,14 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
         sessionId,
         agent: saved.provider,
         workspaceId: saved.location.workspaceId,
-        cwd: async () =>
-          agentSessionPinnedLaunchDirectory(saved) ??
-          (await host.deps.resolveWorkspacePath?.(saved.location.workspaceId).catch(() => null)) ??
-          null,
+        cwd: () =>
+          chatPassiveReadFolder(saved, async (id) => {
+            const folder = await host.deps.resolveWorkspacePath?.(id)
+            if (!folder) {
+              throw new Error('the chat has no known folder')
+            }
+            return folder
+          }).catch(() => null),
         accountHome: record.accountHome,
         running,
         manages: manage !== undefined

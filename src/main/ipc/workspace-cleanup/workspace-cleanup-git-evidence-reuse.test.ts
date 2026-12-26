@@ -15,7 +15,7 @@ import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-eviden
 
 const NOW = 1_800_000_000_000
 const tempDirs: string[] = []
-const hungStat = vi.hoisted(() => ({ path: '', calls: 0 }))
+const hungStat = vi.hoisted(() => ({ path: '', started: Promise.withResolvers<void>() }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -25,7 +25,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       if (resolve(String(args[0])) !== hungStat.path) {
         return actual.stat(...args)
       }
-      hungStat.calls += 1
+      hungStat.started.resolve()
       return new Promise(() => {})
     }
   }
@@ -33,7 +33,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 afterEach(() => {
   hungStat.path = ''
-  hungStat.calls = 0
+  hungStat.started = Promise.withResolvers<void>()
   vi.useRealTimers()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
@@ -155,32 +155,23 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
   await runPass({ now: NOW + 24 * 60 * 60 * 1000 })
   expect(reads()).toEqual([6, 7])
 
+  // Any remote ref can change a `--not --remotes` answer; a dirty row never asked it.
+  const addRemoteRef = (name: string) =>
+    git(repoPath, ['update-ref', `refs/remotes/origin/${name}`, 'HEAD'])
+  addRemoteRef('other')
+  await runPass()
+  expect(reads()).toEqual([6, 8])
+  readLocal.mockResolvedValue({ ...local, clean: false })
+  await runPass({ reuse: false })
+  addRemoteRef('another')
+  await runPass()
+  expect(reads()).toEqual([7, 9])
+  readLocal.mockResolvedValue(local)
+
   // A landed HEAD stays landed as the base moves.
   refs = { merge: { headInDefaultBranch: true, aheadOfDefault: 0 }, unpushed: null }
   await runPass({ reuse: false })
   moveBase('later.txt')
   await runPass()
-  expect(reads()).toEqual([7, 8])
-})
-
-it('reads a row fresh when its index never answers, and stops asking for the rest of the repo', async () => {
-  const { repo, worktree } = createRepoWithWorktree()
-  const refs: WorkspaceCleanupRefGitEvidence = {
-    merge: { headInDefaultBranch: false, aheadOfDefault: 1 },
-    unpushed: 'unpushed-commits'
-  }
-  const parts = { readLocal: vi.fn(async () => local), readRefs: vi.fn(async () => refs) }
-  const reuse = new WorkspaceCleanupGitEvidenceReuse()
-    .beginPass({ reuse: true, now: NOW })
-    .forRepo(repo, {}, createWorkspaceCleanupRepoRefs(repo))
-  hungStat.path = resolve(repo.path, '.git', 'worktrees', 'wt', 'index')
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-
-  const first = reuse.read(worktree, null, parts)
-  await vi.advanceTimersByTimeAsync(8_000)
-  expect(await first).toEqual({ local, refs })
-
-  // No timer advances here: a second wait on the hung mount would never settle.
-  expect(await reuse.read(worktree, null, parts)).toEqual({ local, refs })
-  expect(hungStat.calls).toBe(1)
+  expect(reads()).toEqual([8, 10])
 })

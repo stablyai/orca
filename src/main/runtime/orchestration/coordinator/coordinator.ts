@@ -14,6 +14,7 @@ import {
   listAvailableWorkerTerminals
 } from './dispatch/coordinator-task-dispatch'
 import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../../../../shared/orchestration/workers/nested-worker-depth'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 export type CoordinatorOptions = {
   spec: string
@@ -72,7 +73,7 @@ export class Coordinator {
     failedTasks: string[]
     escalations: MessageRow[]
   }> {
-    const run = this.db.createCoordinatorRun({
+    const run = this.db.coordinatorRuns.createCoordinatorRun({
       spec: this.opts.spec,
       coordinatorHandle: this.opts.coordinatorHandle,
       pollIntervalMs: this.opts.pollIntervalMs
@@ -113,7 +114,7 @@ export class Coordinator {
       }
 
       // Stopping with incomplete tasks makes the run fail.
-      const counts = this.db.countTasksByStatus()
+      const counts = this.db.tasks.countTasksByStatus()
       const allDone =
         counts.pending === 0 &&
         counts.ready === 0 &&
@@ -122,12 +123,12 @@ export class Coordinator {
       const failedTasks = [
         ...new Set([
           ...this.state.failedTasks,
-          ...(counts.failed > 0 ? this.db.listTaskIdsByStatus('failed') : [])
+          ...(counts.failed > 0 ? this.db.tasks.listTaskIdsByStatus('failed') : [])
         ])
       ]
       const finalStatus =
         this.stopped || failedTasks.length > 0 || !allDone ? 'failed' : 'completed'
-      this.db.updateCoordinatorRun(runId, finalStatus)
+      this.db.coordinatorRuns.updateCoordinatorRun(runId, finalStatus)
       this.opts.onLog(`Coordinator run ${runId} ${finalStatus}`)
 
       return {
@@ -138,7 +139,7 @@ export class Coordinator {
         escalations: this.state.escalations
       }
     } catch (err) {
-      this.db.updateCoordinatorRun(runId, 'failed')
+      this.db.coordinatorRuns.updateCoordinatorRun(runId, 'failed')
       throw err
     }
   }
@@ -150,7 +151,7 @@ export class Coordinator {
   // Tasks must be pre-created until decomposition is implemented.
   private async decompose(): Promise<void> {
     this.state.phase = 'decomposing'
-    const total = totalTaskCount(this.db.countTasksByStatus())
+    const total = totalTaskCount(this.db.tasks.countTasksByStatus())
     if (total === 0) {
       throw new Error(
         'No tasks found. Create tasks with orchestration.taskCreate before running the coordinator.'
@@ -169,7 +170,7 @@ export class Coordinator {
   }
 
   private processMessages(): void {
-    const messages = this.db.getUnreadMessages(this.opts.coordinatorHandle)
+    const messages = this.db.inbox.getUnreadMessages(this.opts.coordinatorHandle)
     if (messages.length === 0) {
       return
     }
@@ -197,7 +198,7 @@ export class Coordinator {
       }
     }
 
-    this.db.markAsRead(
+    this.db.inbox.markAsRead(
       messages.map((m) => m.id),
       { kind: 'orca' }
     )
@@ -230,12 +231,12 @@ export class Coordinator {
 
   private async dispatchReadyTasks(): Promise<void> {
     this.state.phase = 'dispatching'
-    const readyTasks = this.db.listTasks({ ready: true })
+    const readyTasks = this.db.tasks.listTasks({ ready: true })
     if (readyTasks.length === 0) {
       return
     }
 
-    const dispatchedCount = this.db.countTasksWithStatus('dispatched')
+    const dispatchedCount = this.db.tasks.countTasksWithStatus('dispatched')
     let slotsAvailable = this.opts.maxConcurrent - dispatchedCount
     if (slotsAvailable <= 0) {
       return
@@ -254,7 +255,7 @@ export class Coordinator {
       // Create at most one terminal per tick to avoid a spawn burst.
       try {
         const created = await this.runtime.createTerminal(this.opts.worktree, {
-          title: `Worker: ${readyTasks[0].spec.slice(0, 40)}`
+          title: `Worker: ${sliceAtCodeUnitLimit(readyTasks[0].spec, 40)}`
         })
         terminals.push(created.handle)
         this.opts.onLog(`Created worker terminal ${created.handle}`)
@@ -293,7 +294,8 @@ export class Coordinator {
             this.runtime.getNestedWorkerMaxDepth?.() ?? NESTED_WORKER_MAX_DEPTH_DEFAULT,
           onLog: this.opts.onLog,
           onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId),
-          starter: this.db.getCoordinatorRun(this.state.runId)?.starter_person ?? null
+          starter:
+            this.db.coordinatorRuns.getCoordinatorRun(this.state.runId)?.starter_person ?? null
         })
         if (result === 'stale-base-refused') {
           terminals.unshift(targetHandle)

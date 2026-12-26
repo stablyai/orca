@@ -32,6 +32,15 @@ export async function prepareProviderRelaySpawn(
   if (!(await daemonMayRelayIn(client, spec.cwd, relay.servesManyFolders === true))) {
     return traceProviderRelayLaunchFallback('daemon may not relay in this folder')
   }
+  if (
+    process.platform === 'linux' &&
+    process.env.APPIMAGE &&
+    process.resourcesPath &&
+    getAppEnvironment().isPackaged()
+  ) {
+    const { applyAppImageProviderResources } = await import('./appimage-provider-resources')
+    await applyAppImageProviderResources(spec, getAppEnvironment().getVersion())
+  }
   const identity = client.getDaemonIdentity()
   if (!relay.beforeSpawn) {
     return { spec, identity, client }
@@ -50,7 +59,11 @@ export function providerRelaySpawnSpec(
   launch: ProviderProcessLaunch,
   client: DaemonClient,
   appVersion: ProviderRelaySpawnSpec['appVersion'],
-  { inheritedEnv, keep }: { inheritedEnv?: Record<string, string>; keep?: unknown } = {}
+  {
+    inheritedEnv,
+    keep,
+    exclusive
+  }: { inheritedEnv?: Record<string, string>; keep?: unknown; exclusive?: true } = {}
 ): ProviderRelaySpawnSpec | null {
   const identity = client.getDaemonIdentity()
   // A daemon kept from another bundle relays too, when it speaks the relay protocol. Without kept
@@ -80,7 +93,8 @@ export function providerRelaySpawnSpec(
     env,
     ownerExecutable: resolveProviderExecPath(),
     appVersion,
-    ...(identity.entryPath ? { entryPath: identity.entryPath } : {})
+    ...(identity.entryPath ? { entryPath: identity.entryPath } : {}),
+    ...(exclusive ? { exclusive } : {})
   }
 }
 

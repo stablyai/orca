@@ -24,7 +24,7 @@ import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-orig
 import type {
   AiVaultSessionResumeActions,
   AiVaultSessionResumeState
-} from '../session-actions/ai-vault-session-resume'
+} from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import {
   extractVaultVirtualRowIndexes,
@@ -34,6 +34,7 @@ import {
 } from './ai-vault-virtual-rows'
 import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
 import { AiVaultVirtualRow, type AiVaultListRow } from './AiVaultVirtualRow'
+import { AiVaultSessionListViewport } from './AiVaultSessionListViewport'
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   resolveAiVaultSessionRowChatActions,
@@ -56,6 +57,7 @@ const VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT = 420
 export function AiVaultSessionVirtualList({
   groups,
   collapsedGroups,
+  insetGroupScrollbar = false,
   loading,
   stale = false,
   resultsKey,
@@ -97,6 +99,7 @@ export function AiVaultSessionVirtualList({
 }: {
   groups: readonly AiVaultSessionListGroup[]
   collapsedGroups: ReadonlySet<string>
+  insetGroupScrollbar?: boolean
   loading: boolean
   /** Rows answer an older search while a newer one runs. */
   stale?: boolean
@@ -174,7 +177,7 @@ export function AiVaultSessionVirtualList({
     keyboardRef !== undefined,
     JSON.stringify([query, resultsKey ?? null])
   )
-  const { selectedIndex } = selection
+  const insetScrollbar = insetGroupScrollbar && stickyHeaderIndexes.length > 0
 
   const virtualizer = useVirtualizer({
     count: vaultRows.length,
@@ -182,13 +185,11 @@ export function AiVaultSessionVirtualList({
     measureElement: measureVirtualRowRetainingHiddenSize,
     estimateSize: (index) => {
       const row = vaultRows[index]
-      if (row?.type === 'group') {
-        return VAULT_GROUP_HEADER_ROW_HEIGHT
-      }
-      if (row?.type === 'session' && expandedSessionIds.has(row.session.id)) {
-        return VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
-      }
-      return VAULT_SESSION_ROW_HEIGHT
+      return row?.type === 'group'
+        ? VAULT_GROUP_HEADER_ROW_HEIGHT
+        : row?.type === 'session' && expandedSessionIds.has(row.session.id)
+          ? VAULT_EXPANDED_SESSION_ROW_ESTIMATED_HEIGHT
+          : VAULT_SESSION_ROW_HEIGHT
     },
     overscan: VAULT_ROW_OVERSCAN,
     // Why: the pinned group header covers the list's top, so a row scrolled into view stops below it.
@@ -205,13 +206,15 @@ export function AiVaultSessionVirtualList({
     getItemKey: useCallback(
       (index: number) => {
         const row = vaultRows[index]
-        if (!row) {
-          return `missing:${index}`
-        }
-        return row.type === 'group' ? `group:${row.group.key}` : `session:${row.session.id}`
+        return !row
+          ? `missing:${index}`
+          : row.type === 'group'
+            ? `group:${row.group.key}`
+            : `session:${row.session.id}`
       },
       [vaultRows]
-    )
+    ),
+    useFlushSync: false
   })
 
   const toggleSessionDetails = useCallback((sessionId: string) => {
@@ -326,10 +329,7 @@ export function AiVaultSessionVirtualList({
 
   return (
     <SubagentExpansionProvider>
-      <div
-        ref={listScrollRef}
-        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden scrollbar-sleek"
-      >
+      <AiVaultSessionListViewport scrollRef={listScrollRef} insetScrollbar={insetScrollbar}>
         {(loading && sessionsCount === 0) ||
         (scopePending && filteredSessionsCount === 0 && !noAgentsSelected) ? (
           <SessionLoadingState showLabel={!scanProgressShown} />
@@ -413,7 +413,7 @@ export function AiVaultSessionVirtualList({
                   onOpenCwd={onOpenCwd}
                   onRevealArtifacts={onRevealArtifacts}
                   onRequestDelete={onRequestDelete}
-                  selected={keyboardRef ? virtualRow.index === selectedIndex : undefined}
+                  selected={keyboardRef ? virtualRow.index === selection.selectedIndex : undefined}
                   onSelect={keyboardRef ? selectRow : undefined}
                   onPickSession={resumeHere ? pickSession : undefined}
                 />
@@ -421,7 +421,7 @@ export function AiVaultSessionVirtualList({
             })}
           </div>
         ) : null}
-      </div>
+      </AiVaultSessionListViewport>
     </SubagentExpansionProvider>
   )
 }

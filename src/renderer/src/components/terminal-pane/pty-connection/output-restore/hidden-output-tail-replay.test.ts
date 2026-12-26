@@ -1,13 +1,19 @@
-import { Terminal } from '@xterm/headless'
+import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PtyHiddenOutputTail } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import { queuedByTerminal } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { installTerminalCapabilityReplyHandlers } from '../../emulation/terminal-capability-replies'
 import { deliverPulledPtyModelRestoreMarkers } from '../../pty-transport/delivery/pty-model-restore-channel'
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
-import { isPaneReplaying, replayIntoTerminal } from '../../snapshots/replay-guard'
+import {
+  isPaneReplaying,
+  replayIntoTerminal
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
-import { bindHiddenOutputRestoreDemand } from './hidden-output-restore-state'
+import {
+  bindHiddenOutputRestoreDemand,
+  initializeHiddenOutputRestoreState
+} from './hidden-output-restore-state'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 const PTY = 'pty-1'
@@ -28,8 +34,8 @@ function testDouble<T>(value: unknown): T {
   return value as T
 }
 
-/** A mounted pane that painted `PAINTED` (seq 0..8) and was then hidden. */
-function createRevealedPane() {
+/** A mounted pane that painted `PAINTED` (seq 0..8) and was then hidden, or that was hidden before its first byte. */
+function createRevealedPane({ painted = true } = {}) {
   const terminal = new Terminal({ cols: 80, rows: 24, scrollback: 5_000, allowProposedApi: true })
   terminals.push(terminal)
   const replayingPanesRef = { current: new Map<number, number>() }
@@ -49,7 +55,7 @@ function createRevealedPane() {
   const session = testDouble<ConnectPanePtySession>({
     pane,
     disposed: false,
-    hasReceivedPtyOutput: true,
+    hasReceivedPtyOutput: painted,
     transport,
     transportStreamGeneration: 1,
     deps: {
@@ -62,22 +68,10 @@ function createRevealedPane() {
     agentCompletionCoordinator: { observeHiddenOutputActivity: () => {} },
     modelRestoreSubscribedPtyId: null,
     unregisterModelRestoreNeeded: null,
-    hiddenOutputRestoreNeeded: false,
-    hiddenOutputRestoreInFlight: null,
-    hiddenOutputRestoreScheduled: false,
-    hiddenOutputRestoreRetryDeferred: false,
-    hiddenOutputRestorePendingChunks: [],
-    hiddenOutputRestorePendingOverflow: false,
-    hiddenOutputRestorePtyId: null,
-    hiddenOutputRestoreLatestDropEpisode: null,
-    hiddenOutputRestoreDisclosedGap: null,
     hiddenRendererStateDirty: false,
     hiddenStartupRendererQueryPending: '',
     deferredReattachLiveData: null,
     pendingReplayData: null,
-    restoredSnapshotBaselinePtyId: null,
-    restoredSnapshotBaselineSeq: null,
-    restoredSnapshotExpectedStartSeq: null,
     isHiddenDeliveryGateManagedPty: () => true,
     canUseHiddenOutputSnapshot: () => true,
     isForegroundRestoreBackpressureContext: () => false,
@@ -93,9 +87,12 @@ function createRevealedPane() {
     requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
     ackHiddenOutputRestoreApplied: ackRestoreApplied
   })
+  initializeHiddenOutputRestoreState(session)
   bindHiddenOutputRestoreDemand(session)
   bindModelRestoreNeededSubscription(session)(PTY)
-  terminal.write(session.streamPosition.admit(PTY, PAINTED, liveDelivery(0, PAINTED)) ?? '')
+  if (painted) {
+    terminal.write(session.streamPosition.admit(PTY, PAINTED, liveDelivery(0, PAINTED)) ?? '')
+  }
   const settle = async (): Promise<void> => {
     await new Promise<void>((resolve) => terminal.write('', resolve))
     await Promise.resolve()
@@ -159,6 +156,7 @@ describe('hidden output tail replay on reveal', () => {
       'the PTY grid no longer matches the view',
       (_pane) => ({ ...tailAt(PAINTED.length), cols: 100 })
     ],
+    ['the tail restarts a stream xterm already parsed', (_pane) => tailAt(0)],
     [
       'the pane remounted with a fresh stream position',
       (pane) => {
@@ -184,7 +182,7 @@ describe('hidden output tail replay on reveal', () => {
       await pane.settle()
 
       expect(pane.requestSnapshotRestore).toHaveBeenCalledTimes(1)
-      expect(pane.session.hiddenOutputRestoreNeeded).toBe(true)
+      expect(pane.session.hiddenRestore.needed).toBe(true)
       expect(pane.ackRestoreApplied).not.toHaveBeenCalled()
       expect(pane.terminal.buffer.active.getLine(0)?.translateToString(true)).toBe(PAINTED)
       expect(pane.replies).toEqual([])

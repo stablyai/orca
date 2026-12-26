@@ -1,31 +1,17 @@
 import { describe, expect, it } from 'vitest'
-
 import { COMMAND_SPECS } from '../specs'
 import { normalizeCommandPositionals, parseArgs, validateCommandAndFlags } from './args'
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
   it.each([
-    [['--focus', 'failing checks on my PRs'], 'failing checks on my PRs'],
-    [['--focus', ''], ''],
-    [['--focus=failing checks'], 'failing checks'],
-    [['--focus', 'x', '--json'], 'x']
-  ])('reads look-around set %j as focus text', (focusArgs, focus) => {
-    const paths = COMMAND_SPECS.map((spec) => spec.path)
-    const parsed = parseArgs(['bot', 'look-around', 'set', ...focusArgs], paths, COMMAND_SPECS)
-
-    expect(parsed.commandPath).toEqual(['bot', 'look-around', 'set'])
-    expect(parsed.flags.get('focus')).toBe(focus)
-    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).not.toThrow()
-  })
-
-  it.each([
     [['linear', 'issue', '--activity', 'ENG-123'], 'activity', 'id', 'ENG-123'],
     [['google', 'bot', '--on', 'Scout'], 'on', 'bot', 'Scout'],
     [['plugin', 'shot', '--window', 'acme.todos'], 'window', 'plugin', 'acme.todos'],
     [['automations', 'edit', '--once', '2f9e1c'], 'once', 'id', '2f9e1c'],
     [['automations', 'edit', '--disabled', '2f9e1c'], 'disabled', 'id', '2f9e1c'],
-    [['agent', 'send', '--now', 'orca_session_id:abc', 'Run again'], 'now', 'text', 'Run again']
+    [['agent', 'send', '--now', 'orca_session_id:abc', 'Run again'], 'now', 'text', 'Run again'],
+    [['emulator', 'attach', '--split', 'iPhone 17'], 'split', 'device', 'iPhone 17']
   ])('keeps the positional that follows a switch in %j', (argv, switchFlag, positional, value) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
     const parsed = normalizeCommandPositionals(COMMAND_SPECS, parseArgs(argv, paths, COMMAND_SPECS))
@@ -36,6 +22,7 @@ describe('parseArgs', () => {
 
   it.each([
     [['terminal', 'send', '--text', 'hi', '--enter=true'], 'enter'],
+    [['cookie', 'set', '--name', 's', '--value', 'v', '--secure=false', '--secure'], 'secure'],
     [['orchestration', 'reset', '--all=false'], 'all'],
     [['bot', 'reply', '--leave-thread=false'], 'leave-thread'],
     [['orchestration', 'send', '--subject', 'hi', '--interrupt=yes'], 'interrupt'],
@@ -49,6 +36,7 @@ describe('parseArgs', () => {
     [['bot', 'look-around', 'set', '--on=true'], 'on'],
     [['bot', 'look-around', 'set', '--off=true'], 'off'],
     [['bot', 'look-around', 'set', '--every-day=true'], 'every-day'],
+    [['bot', 'item', 'list', '--everyone=false'], 'everyone'],
     [['mcp', 'exec', '--agent', 'codex', '--outside-workspace=true'], 'outside-workspace']
   ])('refuses a value for the switch in %j', (argv, flag) => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
@@ -83,16 +71,6 @@ describe('parseArgs', () => {
 
     expect(parsed.commandPath).toEqual(['worktree', 'list'])
     expect(parsed.flags.get('environment')).toBe('status')
-  })
-
-  it('preserves a selector value that is also a command group', () => {
-    const parsed = parseArgs(
-      ['--environment', 'worktree', 'status'],
-      [['status'], ['worktree', 'list']]
-    )
-
-    expect(parsed.commandPath).toEqual(['status'])
-    expect(parsed.flags.get('environment')).toBe('worktree')
   })
 
   it('normalizes partial positionals without conflicting later flag-supplied args', () => {

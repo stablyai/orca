@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-sender'
-import type { AgentJournalBotItemNoteItem } from '../../../../shared/bots/bot-item-note'
-import { botItemEventId } from '../../../../shared/bots/bot-items'
+import type { AgentJournalBotItemNoteItem } from '../../../../shared/bots/items/bot-item-note'
+import {
+  botMemorySourceLabel,
+  botMemorySourcesOf
+} from '../../../../shared/bots/turns/bot-memory-source'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
-import { BotItemsStore } from '../../../bots/bot-items-store'
-import type { BotItemMail } from '../../../bots/bot-items-schema'
+import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../bots/items/bot-item-waiting-check-back'
+import { BotItemsStore } from '../../../bots/items/bot-items-store'
 import { createTrackedJournalOpener } from '../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { structuredAgentStartJournal } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -23,6 +24,8 @@ import { setStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
 import { openTestAgentSessionDatabase } from '../../agent-session/records/agent-session-record-store-test-harness'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { structuredMailBatchMessage } from '../../orchestration/mailbox/structured-mail/structured-mail-batch'
+import { structuredMailMessage } from '../../orchestration/mailbox/structured-mail/structured-mail-source'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { botItemMailId, sendBotItemMail } from './bots-items-mail'
 
@@ -36,8 +39,6 @@ const OTHER_BOT_ID = 'review-bot'
 
 const HOME_ACTOR = { kind: 'bot', botId: BOT_ID, chatId: HOME } as const
 const SIBLING_ACTOR = { kind: 'bot', botId: BOT_ID, chatId: SIBLING } as const
-const THREAD_ACTOR = { kind: 'bot', botId: BOT_ID, chatId: THREAD } as const
-const OTHER_BOT_ACTOR = { kind: 'bot', botId: OTHER_BOT_ID, chatId: OTHER_BOT_CHAT } as const
 const OWNER_ACTOR = { kind: 'owner' } as const
 
 let cleanup: (() => Promise<void>) | null = null
@@ -80,9 +81,13 @@ async function createRig() {
     [OTHER_BOT_CHAT, 'Review Home']
   ])
 
+  const deletedChats = new Set<string>()
   const buildRecords = () =>
     new Map(
-      [HOME, SIBLING, THREAD, OTHER_BOT_CHAT].map((sessionId) => {
+      [HOME, SIBLING, THREAD, OTHER_BOT_CHAT].flatMap((sessionId) => {
+        if (deletedChats.has(sessionId)) {
+          return []
+        }
         const workspaceId = folderWorkspaceKey(
           sessionId === OTHER_BOT_CHAT ? otherBot.folderWorkspaceId : bot.folderWorkspaceId
         )
@@ -92,11 +97,14 @@ async function createRig() {
           ...(title ? { conversationName: title } : {}),
           location: { workspaceId }
         })
-        return [sessionId, { record, view: agentSessionConversationView(record) }]
+        return [[sessionId, { record, view: agentSessionConversationView(record) }] as const]
       })
     )
 
   let rotateContextOnNextEpochRead = false
+  // What each chat's async-question Skip saved.
+  const skippedThrough = new Map<string, string>()
+  let skipFails = false
 
   const mountHost = async () => {
     const records = buildRecords()
@@ -166,7 +174,13 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: provides the host store and start-journal ports exercised by sendBotItemMail.
     setStructuredAgentSessionHost({
       deps: hostDeps,
-      ...startJournal
+      ...startJournal,
+      skipAsyncQuestions: async (sessionId: string, itemId: string) => {
+        if (skipFails) {
+          throw new Error('chat unavailable')
+        }
+        skippedThrough.set(sessionId, itemId)
+      }
     } as unknown as StructuredAgentSessionHost)
 
     return openedJournals
@@ -266,6 +280,11 @@ async function createRig() {
       return runtime
     },
     wakes,
+    skippedThrough,
+    deletedChats,
+    failSkips: () => {
+      skipFails = true
+    },
     readNotes,
     restart,
     rotateContextOnce: () => {
@@ -275,206 +294,61 @@ async function createRig() {
 }
 
 describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
-  it('appends a passive botItemNote for same-bot sibling-chat updates without inserting orca:items mail or waking', async () => {
+  it('clears the outside-source memory tag only for item mail wholly from the owner', async () => {
     const rig = await createRig()
     const { uid } = rig.items.add(
       {
         ownerBotId: BOT_ID,
         chatId: HOME,
         source: { kind: 'home', title: 'Home Chat' },
-        title: 'Investigate flaky check',
-        status: 'planned',
-        links: []
-      },
-      HOME_ACTOR
-    )
-
-    rig.items.set(
-      uid,
-      { status: 'working', comment: 'Picked this up in the side chat.' },
-      SIBLING_ACTOR
-    )
-
-    const [owed] = rig.items.owedMail(0).mails
-    expect(owed).toBeDefined()
-    expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
-    rig.items.markMailSent(owed!.changes.map(({ event }) => event.id))
-
-    expect(rig.mail.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
-    expect(rig.wakes).toEqual([])
-    expect(rig.items.owedMail(0).mails).toEqual([])
-
-    const notes = await rig.readNotes(HOME)
-    expect(notes).toEqual([
-      {
-        kind: 'bot-item-note',
-        noteId: `m${owed!.id}`,
-        by: { kind: 'chat', chatId: SIBLING, title: 'Sibling Chat' },
-        entries: [
-          expect.objectContaining({
-            uid,
-            event: 'commented',
-            text: 'Picked this up in the side chat.'
-          }),
-          expect.objectContaining({
-            uid,
-            event: 'status',
-            from: 'planned',
-            to: 'working'
-          })
-        ]
-      }
-    ])
-  })
-
-  it('inserts orca:items mail and wakes immediately for owner answers including askedInConversation', async () => {
-    const rig = await createRig()
-    const { uid } = rig.items.add(
-      {
-        ownerBotId: BOT_ID,
-        chatId: THREAD,
-        source: { kind: 'thread', title: 'Support Thread' },
-        title: 'Reply to customer thread',
+        title: 'Confirm deployment plan',
         status: 'working',
         links: []
       },
-      THREAD_ACTOR,
+      HOME_ACTOR,
       1_000
     )
-
-    const question = rig.items.set(
-      uid,
-      {
-        status: 'needs_you',
-        askedInConversation: THREAD,
-        ask: {
-          questions: [{ prompt: 'Send the refund?', options: [{ label: 'Yes' }, { label: 'No' }] }]
-        }
-      },
-      THREAD_ACTOR,
-      2_000
-    )
-    const item = rig.items.get(uid)!
-    await noteBotItemWrite(
-      { events: async (...args) => rig.items.events(...args) },
-      THREAD,
-      item,
-      question.eventId!,
-      undefined
-    )
-
-    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
-    const [owed] = rig.items.owedMail(0).mails
-    expect(owed).toBeDefined()
-
-    expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
-
-    const sent = rig.mail.getMessageById(botItemMailId(owed!.id))
-    expect(sent).toBeDefined()
-    expect(sent?.from_handle).toBe(BOT_ITEM_MAIL_SENDER)
-    expect(sent?.to_handle).toBe(`orca_session_id:${THREAD}`)
-    expect(JSON.parse(sent!.payload!)).toMatchObject({ askedInConversation: THREAD })
-    expect(rig.wakes).toEqual([{ to: `orca_session_id:${THREAD}`, type: 'status' }])
-
-    const notes = await rig.readNotes(THREAD)
-    expect(notes).toHaveLength(2)
-    const questionId = botItemEventId(item.questionEvent!)
-    expect(notes[0]?.entries[0]).toMatchObject({
-      event: 'commented',
-      question: { id: questionId, text: 'Send the refund?' }
-    })
-    expect(notes[1]).toMatchObject({
-      kind: 'bot-item-note',
-      noteId: `m${owed!.id}`,
-      by: 'owner'
-    })
-    expect(notes[1]?.entries[0]).toMatchObject({
-      event: 'commented',
-      text: 'Yes'
-    })
-  })
-
-  it('inserts orca:items mail and wakes immediately for a mixed batch with same-bot and owner changes', async () => {
-    const rig = await createRig()
-    const { uid } = rig.items.add(
-      {
-        ownerBotId: BOT_ID,
-        chatId: HOME,
-        source: { kind: 'home', title: 'Home Chat' },
-        title: 'Prepare release notes',
-        status: 'working',
-        links: []
-      },
-      HOME_ACTOR
-    )
-
-    rig.items.comment(uid, 'Drafted changelog section.', SIBLING_ACTOR)
-    rig.items.ownerComment(uid, 'Include the migration callout too.', OWNER_ACTOR)
-
-    const owedList = rig.items.owedMail(0).mails
-    expect(owedList).toHaveLength(2)
-    const mixed: BotItemMail = {
-      id: owedList[0]!.id,
-      ownerBotId: BOT_ID,
-      chatId: HOME,
-      changes: owedList.flatMap((entry) => entry.changes)
+    const context = {
+      db: rig.mail,
+      mailboxHandle: `orca_session_id:${HOME}`,
+      dispatchId: null,
+      cliCommand: 'orca' as const,
+      senderSnapshot: () => ({ name: 'Items', agent: null })
+    }
+    const deliverLatest = async () => {
+      const owed = rig.items.owedMail(0).mails.at(-1)!
+      expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
+      rig.items.markMailSent(owed.changes.map(({ event }) => event.id))
+      const sent = rig.mail.inbox.getMessageById(botItemMailId(owed.id))!
+      const { body } = structuredMailMessage({ ...context, message: sent, followUp: undefined })
+      return { sent, label: botMemorySourceLabel([botMemorySourcesOf([body])]) }
     }
 
-    expect(await sendBotItemMail(rig.runtime, mixed)).toBe(true)
+    const teammate = { kind: 'owner', person: { accountId: 'acct-alice', name: 'Alice' } } as const
+    rig.items.ownerComment(uid, 'Hold until Alice reviews.', teammate, [], 2_000)
+    const fromTeammate = await deliverLatest()
+    expect(fromTeammate.label).toBe('another agent')
 
-    const sent = rig.mail.getMessageById(botItemMailId(mixed.id))
-    expect(sent).toBeDefined()
-    expect(sent?.from_handle).toBe(BOT_ITEM_MAIL_SENDER)
-    expect(sent?.subject).toContain('Your owner')
-    expect(sent?.body).toContain('Drafted changelog section.')
-    expect(sent?.body).toContain('Include the migration callout too.')
-    expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+    rig.items.ownerComment(uid, 'Ship from phone.', { kind: 'owner', device: 'phone-1' }, [], 3_000)
+    const fromOwner = await deliverLatest()
+    expect(fromOwner.label).toBeNull()
 
-    const notes = await rig.readNotes(HOME)
-    expect(notes).toHaveLength(1)
-    expect(notes[0]).toMatchObject({
-      noteId: `m${mixed.id}`,
-      by: 'owner'
+    const mixed = structuredMailBatchMessage({
+      ...context,
+      members: [
+        { message: fromOwner.sent, followUp: undefined },
+        { message: fromTeammate.sent, followUp: undefined }
+      ]
     })
-    expect(notes[0]?.entries).toHaveLength(2)
+    expect(mixed).not.toBeNull()
+    expect(botMemorySourceLabel([botMemorySourcesOf([mixed!])])).toBe('another agent')
+
+    rig.items.set(uid, { status: 'waiting', note: 'upstream review' }, HOME_ACTOR, 4_000)
+    rig.items.waitingCheckBacks(4_000 + BOT_ITEM_WAITING_CHECK_BACK_MS, [BOT_ID], [])
+    expect((await deliverLatest()).label).toBe('another agent')
   })
 
-  it("inserts orca:items mail and wakes immediately for another bot's change", async () => {
-    const rig = await createRig()
-    const { uid } = rig.items.add(
-      {
-        ownerBotId: BOT_ID,
-        chatId: HOME,
-        source: { kind: 'home', title: 'Home Chat' },
-        title: 'Audit API latency',
-        status: 'working',
-        links: []
-      },
-      HOME_ACTOR
-    )
-
-    rig.items.link(uid, [{ kind: 'pr', ref: 'stablyai/orca#42' }], OTHER_BOT_ACTOR)
-    const [owed] = rig.items.owedMail(0).mails
-    expect(owed).toBeDefined()
-
-    expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
-
-    const sent = rig.mail.getMessageById(botItemMailId(owed!.id))
-    expect(sent).toBeDefined()
-    expect(sent?.from_handle).toBe(BOT_ITEM_MAIL_SENDER)
-    expect(sent?.subject).toContain('Another agent linked to it')
-    expect(rig.wakes).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
-
-    const notes = await rig.readNotes(HOME)
-    expect(notes).toEqual([
-      expect.objectContaining({
-        noteId: `m${owed!.id}`,
-        by: 'other-agent'
-      })
-    ])
-  })
-
-  it('stays idempotent across retries and host restarts without duplicating passive UI notes', async () => {
+  it('stays idempotent across retries and host restarts without duplicating passive ask notes', async () => {
     const rig = await createRig()
     const { uid } = rig.items.add(
       {
@@ -488,7 +362,18 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
       HOME_ACTOR
     )
 
-    rig.items.comment(uid, 'Pruned merged branches from side chat.', SIBLING_ACTOR)
+    rig.items.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: {
+          questions: [
+            { prompt: 'Prune stale branches?', options: [{ label: 'Yes' }, { label: 'No' }] }
+          ]
+        }
+      },
+      SIBLING_ACTOR
+    )
     const [owed] = rig.items.owedMail(0).mails
     expect(owed).toBeDefined()
 
@@ -502,7 +387,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(await sendBotItemMail(rig.runtime, owed!)).toBe(true)
     expect(await rig.readNotes(HOME)).toHaveLength(1)
     expect(rig.wakes).toEqual([])
-    expect(rig.mail.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
+    expect(rig.mail.inbox.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
 
     // Simulate crash before markMailSent: restart reopens SQLite stores with mail still 'owed'.
     await rig.restart()
@@ -513,11 +398,138 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
 
     expect(await rig.readNotes(HOME)).toHaveLength(1)
     expect(rig.wakes).toEqual([])
-    expect(rig.mail.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
+    expect(rig.mail.inbox.getMessageById(botItemMailId(owed!.id))).toBeUndefined()
 
     // Restart after markMailSent: nothing remains owed.
     await rig.restart()
     expect(rig.items.owedMail(0).mails).toEqual([])
     expect(await rig.readNotes(HOME)).toHaveLength(1)
+  })
+})
+
+describe("sendBotItemMail for the owner's answer to another chat's question", () => {
+  function askFrom(rig: Awaited<ReturnType<typeof createRig>>, actor: typeof SIBLING_ACTOR) {
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: HOME,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Handed-over task',
+        status: 'working',
+        links: []
+      },
+      HOME_ACTOR
+    )
+    rig.items.set(
+      uid,
+      { status: 'needs_you', ask: { questions: [{ prompt: 'Ship it?', options: [] }] } },
+      actor
+    )
+    rig.items.markMailSent(
+      rig.items.owedMail(0).mails.flatMap(({ changes }) => changes.map(({ event }) => event.id))
+    )
+    return uid
+  }
+
+  async function deliver(rig: Awaited<ReturnType<typeof createRig>>) {
+    rig.wakes.length = 0
+    const { mails } = rig.items.owedMail(0)
+    for (const owed of mails) {
+      expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
+    }
+    return mails
+  }
+
+  const woken = (sessionId: string) => [{ to: `orca_session_id:${sessionId}`, type: 'status' }]
+
+  it('wakes only the chat that asked, and a resend after a crash reaches no other chat', async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+
+    const [owed] = await deliver(rig)
+    expect(rig.wakes).toEqual(woken(SIBLING))
+    const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
+    expect(sent.to_handle).toBe(`orca_session_id:${SIBLING}`)
+    expect(sent.body).toContain('answered your question')
+
+    rig.deletedChats.add(SIBLING)
+    await rig.restart()
+    await deliver(rig)
+    expect(rig.wakes).toEqual([])
+  })
+
+  it('quotes the question to the item chat when the chat that asked is gone', async () => {
+    const rig = await createRig()
+    const uid = askFrom(rig, SIBLING_ACTOR)
+    rig.items.ownerComment(uid, 'Yes', OWNER_ACTOR)
+    rig.deletedChats.add(SIBLING)
+    await rig.restart()
+
+    const [owed] = await deliver(rig)
+    const sent = rig.mail.inbox.getMessageById(botItemMailId(owed!.id))!
+    expect(sent.to_handle).toBe(`orca_session_id:${HOME}`)
+    expect(sent.body).toContain('The question:\n<<<\nShip it?\n>>>\nThe answer:\n<<<\nYes\n>>>')
+  })
+})
+
+describe('sendBotItemMail settles the chat questions an owner answer names', () => {
+  async function answeredAsk(rig: Awaited<ReturnType<typeof createRig>>) {
+    const { uid } = rig.items.add(
+      {
+        ownerBotId: BOT_ID,
+        chatId: HOME,
+        source: { kind: 'home', title: 'Home Chat' },
+        title: 'Daily research',
+        status: 'working',
+        links: []
+      },
+      HOME_ACTOR,
+      1_000
+    )
+    rig.items.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: { questions: [{ prompt: 'Signed in yet?', options: [] }] },
+        chatQuestion: { sessionId: HOME, itemId: 'question-row' }
+      },
+      HOME_ACTOR,
+      2_000
+    )
+    // A sibling chat's newer ask replaces it; the owner answers that one.
+    rig.items.set(
+      uid,
+      { status: 'needs_you', ask: { questions: [{ prompt: 'Retry later?', options: [] }] } },
+      SIBLING_ACTOR,
+      3_000
+    )
+    rig.items.ownerComment(uid, 'Retry later', OWNER_ACTOR)
+    const owed = rig.items.owedMail(0).mails.at(-1)
+    expect(owed).toBeDefined()
+    return owed!
+  }
+
+  it('settles before the mail lands, so a send retried after a failed insert settles again and mails once', async () => {
+    const rig = await createRig()
+    const owed = await answeredAsk(rig)
+    const insert = rig.mail.messages.insertMessage.bind(rig.mail.messages)
+    let failInsert = true
+    rig.mail.messages.insertMessage = (message) => {
+      if (failInsert) {
+        failInsert = false
+        throw new Error('disk full')
+      }
+      return insert(message)
+    }
+
+    await expect(sendBotItemMail(rig.runtime, owed)).rejects.toThrow('disk full')
+    expect(rig.skippedThrough.get(HOME)).toBe('question-row')
+    expect(rig.mail.inbox.getMessageById(botItemMailId(owed.id))).toBeFalsy()
+
+    rig.skippedThrough.clear()
+    expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
+    expect(rig.skippedThrough.get(HOME)).toBe('question-row')
+    expect(rig.mail.inbox.getMessageById(botItemMailId(owed.id))).toBeTruthy()
   })
 })

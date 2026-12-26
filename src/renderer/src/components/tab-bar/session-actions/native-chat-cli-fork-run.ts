@@ -1,9 +1,8 @@
-import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { prepareNativeChatCliFork } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
-import type { NativeChatCliForkSubject } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
+import { prepareNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-preparation'
+import type { NativeChatCliForkSubject } from '@/components/tab-bar/session-actions/native-chat-cli-fork-preparation'
 import {
   rememberBoundedNativeChatCliForkOrigin,
   takeNativeChatCliForkOrigin,
@@ -15,33 +14,31 @@ import {
   readAiVaultCliForkLaunchSettings
 } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
-import { notifyAiVaultSessionPreparationFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-feedback'
+import { notifyAiVaultSessionPreparationFailure } from '@/lib/agent-session/resume/history/ai-vault-session-launch-feedback'
 import { describeAiVaultCliForkFailure } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-cli-fork'
 import { matchesWebSessionIntentOwner } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import {
   onRuntimeEnvironmentsRetired,
   onRuntimeEnvironmentRevisionsChanged
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
+import {
+  claimNativeChatCliFork,
+  isNativeChatCliForkControllerActive,
+  useNativeChatCliForkPending
+} from './native-chat-cli-fork-pending'
+import { confirmNativeChatCliForkQueuedPrompts } from './native-chat-cli-fork-queued'
 import { resolveNativeChatCliForkIdentity } from './tab-session-history-switch'
-import type { NativeChatCliForkIdentity } from './tab-session-history-switch'
 import { translate } from '@/i18n/i18n'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { moveStructuredAgentLaunchDraft } from '@/lib/agent-session/launch/structured-agent-session-launch-draft'
-import { structuredAgentSessionDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import type { AppState } from '@/store/types'
 import type { AiVaultAgent } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
 
-const pending = new Map<string, AbortController>()
-const listeners = new Set<() => void>()
-const changed = () => listeners.forEach((listener) => listener())
-type PendingIdentity = Pick<NativeChatCliForkIdentity, 'executionHostScope' | 'sessionId'>
-const keyFor = (subject: PendingIdentity) => `${subject.executionHostScope}\0${subject.sessionId}`
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export { useNativeChatCliForkPending }
 
 /** The pane a new tab launched in; a split keeps it on the `first` side. */
 function launchedLeafId(node: TerminalPaneLayoutNode | null | undefined): string | undefined {
@@ -111,25 +108,15 @@ export async function reopenNativeChatCliForkOrigin(
   return true
 }
 
-export function useNativeChatCliForkPending(subject: PendingIdentity | null): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => !!subject && pending.has(keyFor(subject)),
-    () => false
-  )
-}
-
 export async function runNativeChatCliFork(args: {
   subject: NativeChatCliForkSubject
   tab: { id: string; worktreeId: string }
   agent: AiVaultAgent
+  confirm: ConfirmationDialogContextValue | null
   onComplete?: () => void
 }): Promise<void> {
   const { subject, tab } = args
-  const key = keyFor({ ...subject, executionHostScope: subject.request.executionHostScope })
-  if (pending.has(key)) {
-    return
-  }
+  const identity = { ...subject, executionHostScope: subject.request.executionHostScope }
   const owner = captureAiVaultCliForkOwner(subject.request.executionHostScope)
   const controller = new AbortController()
   const isCurrent = () => {
@@ -148,20 +135,18 @@ export async function runNativeChatCliFork(args: {
     return current?.executionHostScope === subject.request.executionHostScope
   }
   if (!isCurrent()) {
+    args.onComplete?.()
     return
   }
-  const release = () => {
-    if (pending.get(key) === controller) {
-      pending.delete(key)
-      changed()
-    }
+  const release = claimNativeChatCliFork(identity, controller)
+  if (!release) {
+    args.onComplete?.()
+    return
   }
   const abandon = () => {
     controller.abort()
     release()
   }
-  pending.set(key, controller)
-  changed()
   const stopSource = useAppStore.subscribe(() => {
     if (!isCurrent()) {
       abandon()
@@ -185,6 +170,19 @@ export async function runNativeChatCliFork(args: {
       localSettings: useAppStore.getState().settings,
       signal: controller.signal
     })
+    if (!isCurrent()) {
+      return
+    }
+    const confirmed = await confirmNativeChatCliForkQueuedPrompts({
+      sessionId: subject.sessionId,
+      executionHostScope: subject.request.executionHostScope,
+      pairingRevision: owner?.pairingRevision,
+      signal: controller.signal,
+      confirm: args.confirm
+    })
+    if (!confirmed || !isCurrent()) {
+      return
+    }
     const prepared = await prepareNativeChatCliFork(subject, {
       pairingRevision: owner?.pairingRevision,
       isCurrent,
@@ -226,7 +224,7 @@ export async function runNativeChatCliFork(args: {
       })
     }
   } catch (error) {
-    if (pending.get(key) === controller) {
+    if (isNativeChatCliForkControllerActive(identity, controller)) {
       notifyAiVaultSessionPreparationFailure(
         new Error(readIpcErrorMessage(error)),
         args.agent,

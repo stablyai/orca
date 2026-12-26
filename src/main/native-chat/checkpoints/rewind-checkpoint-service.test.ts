@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it } from 'vitest'
-import Database from '../../sqlite/sync-database'
-import { migrateJournalDomainSchema } from '../agent-session-journal/journal-domain-schema'
-import { readJournalSqlDatabase } from '../agent-session-journal/journal-sql-database-read'
-import { applyJournalWriterEffect } from '../agent-session-journal/journal-writer-effects'
+import type Database from '../../sqlite/sync-database'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
 import {
   RewindCheckpointService,
@@ -18,7 +15,7 @@ import {
   applyRewindCheckpointStorage,
   readRewindCheckpointStorage
 } from './rewind-checkpoint-sqlite'
-import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
+import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test-fixture'
 import { captureIndexStoreRoot } from './git-checkpoint-capture-index'
 import { resolveLocalGitIndexPath } from './git-checkpoint-repo-probe'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
@@ -64,35 +61,10 @@ async function createRepo(): Promise<string> {
   return dir
 }
 
-function createSqliteStorage(): { db: Database.Database; storage: RewindCheckpointStorage } {
-  const db = new Database(':memory:')
-  cleanupDbs.push(db)
-  migrateJournalDomainSchema(db)
-  const storage: RewindCheckpointStorage = {
-    get readOnly() {
-      return false
-    },
-    get isClosed() {
-      return false
-    },
-    read: async (operation) => {
-      const result = readJournalSqlDatabase(db, { kind: 'rewind-checkpoints', operation })
-      if (result.kind !== 'rewind-checkpoints') {
-        throw new Error(`unexpected read result ${result.kind}`)
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readJournalSqlDatabase returns the value for this exact operation kind.
-      return result.value as never
-    },
-    write: async (operation) => {
-      const result = applyJournalWriterEffect(db, '', { kind: 'rewind-checkpoints', operation })
-      if (!result || typeof result !== 'object' || !('rewindCheckpoints' in result)) {
-        throw new Error('missing rewind-checkpoints effect result')
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: applyJournalWriterEffect returns the value for this exact operation kind.
-      return result.rewindCheckpoints as never
-    }
-  }
-  return { db, storage }
+function createSqliteStorage() {
+  const opened = sqliteCheckpointStorage()
+  cleanupDbs.push(opened.db)
+  return opened
 }
 
 const silentLogger = {
@@ -278,6 +250,29 @@ describe('RewindCheckpointService', () => {
       })
     ).toEqual({ ok: false, reason: 'workspace-busy' })
     expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe('active-edit\n')
+  })
+
+  it('removes kept capture indexes from submodule git dirs on session delete', async () => {
+    const source = await createRepo()
+    const repo = await createRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'lib'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    await writeFile(path.join(repo, 'lib', 'tracked.txt'), 'dirty\n', 'utf8')
+    const { storage } = createSqliteStorage()
+    const service = new RewindCheckpointService(storage, silentLogger)
+
+    await service.captureTurnBaseline({
+      sessionId: 'sess-sub',
+      itemId: 'orca:send:s1',
+      cwd: repo,
+      wslDistro: null
+    })
+    const indexRoot = captureIndexStoreRoot(path.join(repo, '.git', 'modules', 'lib'))
+    expect(await readdir(indexRoot)).toHaveLength(1)
+
+    await service.deleteSessionCheckpoints('sess-sub')
+
+    expect(await readdir(indexRoot)).toEqual([])
   })
 
   it('resolves provider_item_id aliases, prunes rewound checkpoints, and sweeps all session refs on delete', async () => {

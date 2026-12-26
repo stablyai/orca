@@ -13,9 +13,10 @@ import {
   getContextualTourStepProgress,
   getMeasurableContextualTourTarget,
   getVisibleContextualTourStepIndexes
-} from './contextual-tour-gate'
+} from '@/lib/contextual-tours/contextual-tour-gate'
 import type { ActiveTourRenderState } from './ContextualTourOverlaySurface'
 import { getLocalizedContextualTourStepCopy } from './contextual-tour-step-copy'
+import { isTourWorkspaceFolder } from './contextual-tour-active-workspace'
 import { translate } from '@/i18n/i18n'
 
 export type ContextualTourMeasurementAction =
@@ -130,6 +131,7 @@ export function measureContextualTourOverlayRenderState(args: {
   tour: ContextualTour
   activeStepIndex: number
   sidebarOpen: boolean
+  activeWorkspaceIsFolder?: boolean
   keybindings: Parameters<typeof formatOptionalShortcutLabel>[1]
   previousTelemetryTotalSteps: number
 }): ContextualTourOverlayMeasurementResult {
@@ -173,7 +175,11 @@ export function measureContextualTourOverlayRenderState(args: {
     return { kind: 'cancel' }
   }
 
-  const localizedCopy = getLocalizedContextualTourStepCopy(activeStep.id)
+  const localizedCopy = getLocalizedContextualTourStepCopy(activeStep.id, {
+    get isFolderWorkspace() {
+      return isTourWorkspaceFolder(target.element, args.activeWorkspaceIsFolder)
+    }
+  })
   const sidebarAlreadyVisible =
     activeStep.primaryAction?.kind === 'show-worktrees' && args.sidebarOpen
   const primaryAction = sidebarAlreadyVisible

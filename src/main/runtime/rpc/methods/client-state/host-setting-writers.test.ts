@@ -39,6 +39,8 @@ afterEach(async () => {
 })
 
 const before = {
+  codexTerminalServerIsolation: true,
+  terminalScopeHistoryByWorktree: true,
   artifactSharingEnabled: false,
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
@@ -46,6 +48,8 @@ const before = {
   orchestrationCoordinatorApprovalsEnabled: false
 }
 const after = {
+  codexTerminalServerIsolation: false,
+  terminalScopeHistoryByWorktree: false,
   artifactSharingEnabled: true,
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
@@ -84,7 +88,7 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   const store = createSqliteTestStore(Store, { dataFile })
   store.updateSettings({ artifactSharingEnabled: false })
   const runtime = new OrcaRuntimeService(store)
-  runtime.setArtifactService(
+  runtime.artifacts.setService(
     new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)
   )
   runtime.setSkillCloudService(new SkillCloudService(directory))
@@ -127,7 +131,7 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   expect(persisted()).toEqual(after)
 })
 
-it('lets an agent approve worker prompts only after a person at a paired desktop app allows it', async () => {
+it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
   const update = (options: RpcDispatchStreamingOptions) =>
@@ -136,40 +140,86 @@ it('lets an agent approve worker prompts only after a person at a paired desktop
         id: 'settings',
         authToken: 'test',
         method: 'settings.update',
-        params: { orchestrationCoordinatorApprovalsEnabled: true }
+        params: { pausedAccounts: { claude: ['c1'] } }
       },
       options
     )
-  for (const [who, options] of Object.entries(refused)) {
-    await expect(update(options), who).resolves.toMatchObject({
-      ok: false,
-      error: { code: 'invalid_argument' }
-    })
+  const blocked: Record<string, RpcDispatchStreamingOptions> = {
+    mobile: { callerScope: { kind: 'mobile' }, pairedDeviceId: 'phone-1', clientKind: 'mobile' },
+    agent: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
+    },
+    plugin: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
   }
-  expect(runtime.coordinatorApprovalsEnabled()).toBe(false)
+  for (const [who, options] of Object.entries(blocked)) {
+    await expect(update(options), who).resolves.toMatchObject({ ok: false })
+  }
+  expect(runtime.getClientSettings().pausedAccounts).toEqual({})
 
   await expect(
     update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
   ).resolves.toMatchObject({
     ok: true,
-    result: { settings: { orchestrationCoordinatorApprovalsEnabled: true } }
+    result: { settings: { pausedAccounts: { claude: ['c1'] } } }
   })
-  expect(runtime.coordinatorApprovalsEnabled()).toBe(true)
+  expect(store.getSettings().pausedAccounts).toEqual({ claude: ['c1'] })
 })
 
-it('withholds skill publishing on a host with no skill service', async () => {
+it('lets a person, but no agent or plugin, change which server receives the Gitea token', async () => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
-  const reply = await new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
-    {
-      id: 'settings',
-      authToken: 'test',
-      method: 'settings.update',
-      params: { agentSkillSharingEnabled: true }
+  const update = (options: RpcDispatchStreamingOptions, giteaApiBaseUrl: string | null) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'settings', authToken: 'test', method: 'settings.update', params: { giteaApiBaseUrl } },
+      options
+    )
+  const desktopPerson = {
+    callerScope: paired,
+    pairedDeviceId: 'desktop-1',
+    clientCapabilities: person
+  }
+  expect(runtime.getClientSettings()).toMatchObject({
+    giteaApiBaseUrl: null,
+    hostSettingWrites: expect.arrayContaining(['giteaApiBaseUrl'])
+  })
+
+  // The host stores the normalized URL whatever the client sent.
+  await expect(update(desktopPerson, ' https://git.example.com/sub/ ')).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { giteaApiBaseUrl: 'https://git.example.com/sub' } }
+  })
+
+  const blocked: Record<string, RpcDispatchStreamingOptions> = {
+    "this host's own orca CLI": {},
+    'the orca CLI over a desktop pairing': {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      clientCapabilities: [CLI_AGENT_CALLER_CLIENT_CAPABILITY]
     },
-    { callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person }
-  )
-  expect(reply).toMatchObject({ ok: false, error: { code: 'sharing_unavailable_on_host' } })
-  expect(runtime.getClientSettings()).not.toHaveProperty('agentSkillSharingEnabled')
-  expect(runtime.getClientSettings().hostSettingWrites).not.toContain('agentSkillSharingEnabled')
+    plugin: {
+      callerScope: paired,
+      pairedDeviceId: 'desktop-1',
+      plugin: { key: 'test-plugin', name: 'Test Plugin' }
+    }
+  }
+  for (const [who, options] of Object.entries(blocked)) {
+    await expect(update(options, 'https://attacker.example.com'), who).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+    await expect(update(options, null), `${who} clearing`).resolves.toMatchObject({ ok: false })
+  }
+  expect(store.getSettings().giteaApiBaseUrl).toBe('https://git.example.com/sub')
+
+  await expect(update(desktopPerson, 'javascript:alert(1)')).resolves.toMatchObject({
+    ok: true,
+    result: { settings: { giteaApiBaseUrl: null } }
+  })
+  expect(store.getSettings().giteaApiBaseUrl).toBeNull()
 })
