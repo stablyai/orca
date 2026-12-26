@@ -102,8 +102,12 @@ describe('runOnceDue expiry without a deadline', () => {
         getBots: () => [],
         listAutomations: () => [automation],
         listAutomationRuns: () => runs,
-        getLatestAutomationOccurrence: () => null,
-        getAutomationScheduleSpreadMs: () => 0
+        parts: {
+          automations: {
+            getLatestAutomationOccurrence: () => null,
+            getAutomationScheduleSpreadMs: () => 0
+          }
+        }
       },
       runs: {
         createRun: async (_automation, scheduledFor, trigger = 'scheduled') => {

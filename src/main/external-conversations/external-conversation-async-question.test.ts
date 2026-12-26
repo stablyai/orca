@@ -11,8 +11,8 @@ import {
   structuredAgentSessionAwaitsAnswer
 } from '../../shared/agent-session/view/structured-agent-session-async-questions'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../shared/native-chat/input/questions/codex-async-question-input'
-import { makeTestBot } from '../bots/bot.test-fixture'
-import { botConversations } from '../bots/bot-conversations'
+import { makeTestBot } from '../bots/core/bot.test-fixture'
+import { botConversations } from '../bots/chats/bot-conversations'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { ConnectorPromptCards } from './connector-prompt-cards'
 import { asLocalBridge } from './external-conversation-watch-audiences'

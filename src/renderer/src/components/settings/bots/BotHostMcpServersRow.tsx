@@ -9,7 +9,7 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
-import { changed } from '@/components/bots/tools/bot-tools-revision'
+import { changed } from '@/lib/bots/settings/bot-tools-revision'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   isMcpServerOnInWorkspace,

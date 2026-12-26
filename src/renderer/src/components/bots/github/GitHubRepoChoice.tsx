@@ -26,7 +26,7 @@ import {
   botGitHubRepos,
   parseGitHubRepoNames
 } from '../../../../../shared/bots/connectors/bot-github-repos'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 
 /** The row's Repositories part; on a host too old to keep the choice, only a choice it already has. */

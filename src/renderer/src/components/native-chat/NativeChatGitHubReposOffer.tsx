@@ -14,7 +14,7 @@ import {
   botGitHubReposInclude
 } from '../../../../shared/bots/connectors/bot-github-repos'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
-import { botErrorMessage } from '../bots/bot-presentation'
+import { botErrorMessage } from '../bots/core/bot-presentation'
 import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
 import {
   NativeChatCardActions,

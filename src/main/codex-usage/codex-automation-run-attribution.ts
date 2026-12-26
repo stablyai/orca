@@ -83,6 +83,8 @@ export async function resolveCodexAutomationRunUsage(
     deps.getState().sessions.some((other) => {
       if (
         other.sessionId === session.sessionId ||
+        // A thread rooted elsewhere is an unrelated chat; an unknown root may be this run's subagent.
+        (other.rootSessionId && other.rootSessionId !== session.sessionId) ||
         !other.locationBreakdown.some((entry) => sessionLocations.has(entry.locationKey))
       ) {
         return false

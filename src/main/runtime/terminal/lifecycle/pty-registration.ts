@@ -16,7 +16,7 @@ import { orchestrationHostScopeOf } from '../../orchestration/terminal-authority
 import type { RuntimeMobileSessionCreateTerminalResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { mainTerminalRegistered } from '../surface/main-terminal-surfaces'
 import { assertPaneBoundAtRegistration, isRuntimeHostedWorkspace } from './bind-first-registration'
-import { bindAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
+import { bindAgyTerminalAuthority } from '../../../antigravity/credentials/agy-terminal-authority'
 import type { PtyRegistrationClaims } from './pty-registration-claims'
 import type { PtyRegistrationBinding } from './registered-launches'
 import { RegisteredLaunches } from './registered-launches'
@@ -75,7 +75,8 @@ export abstract class OrcaRuntimeWithRegisterPty extends RuntimeHeadlessTabPrope
     statusRowsOf: (paneKey) => this.getAgentStatusSnapshotForPaneFn?.(paneKey) ?? [],
     sleepRecordOf: (paneKey) => this.sleepingMailRecord(paneKey),
     savedPaneOf: (paneKey) => this.sleptAgents.savedPaneOf(paneKey),
-    latestDispatchOf: (paneKey) => this._orchestrationDb?.getLatestDispatchForTerminal('', paneKey),
+    latestDispatchOf: (paneKey) =>
+      this._orchestrationDb?.dispatchLookup.getLatestDispatchForTerminal('', paneKey),
     adoptFirstPty: (leafKey, ptyId, generation) =>
       this.terminalHandles.adoptFirstPtyForLeaf(leafKey, ptyId, generation),
     lineCursors: this.terminalLineCursors
@@ -169,7 +170,7 @@ export abstract class OrcaRuntimeWithRegisterPty extends RuntimeHeadlessTabPrope
     }
     const hostScope = orchestrationHostScopeOf(pty)
     if (paneKey && binding?.incarnationId && hostScope) {
-      this._orchestrationDb?.retainReplacedWorkerTerminalResources({
+      this._orchestrationDb?.workerTerminals.retainReplacedWorkerTerminalResources({
         paneKey,
         worktreeId,
         hostScope: JSON.stringify(hostScope),

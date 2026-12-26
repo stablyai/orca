@@ -1,9 +1,11 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { listQuickOpenFiles } from './filesystem-list-files'
+import { searchQuickOpenFilePaths } from './filesystem-search-file-paths'
 import {
   isFileNameFilterQueryTooLarge,
   splitFileNameFilterTokens
 } from '../../../../shared/file-listing/file-name-filter-tokens'
+import { QUICK_OPEN_RESULT_LIMIT } from '../../../../shared/quick-open/quick-open-path-search'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 export function registerFilesystemSearchHandlers(
@@ -36,6 +38,15 @@ export function registerFilesystemSearchHandlers(
         // This process serves no SSH targets; preserve the disconnected empty-list contract.
         if (args.connectionId) {
           return []
+        }
+        if (args.searchQuery) {
+          const { paths } = await searchQuickOpenFilePaths(args.rootPath, store, {
+            ...args,
+            query: args.searchQuery,
+            limit: args.maxResults ?? QUICK_OPEN_RESULT_LIMIT,
+            signal: controller?.signal
+          })
+          return paths
         }
         if (args.nameFilter !== undefined && isFileNameFilterQueryTooLarge(args.nameFilter)) {
           return []

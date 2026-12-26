@@ -245,7 +245,8 @@ export abstract class RuntimeHostServices extends OrcaRuntimeWithTerminalDrivers
     canRecoverPersistentLocalPtys: () => this.canRecoverPersistentLocalPtysFn(),
     isTerminalProvenAbsent: (candidate) => this.leafPtyAbsence.isProvenAbsent(candidate.ptyId),
     hasRequestedReleases: () =>
-      (this.getExistingOrchestrationDb()?.listWorkerTerminalReleaseBacklog(1).length ?? 0) > 0,
+      (this.getExistingOrchestrationDb()?.terminalListing.listWorkerTerminalReleaseBacklog(1)
+        .length ?? 0) > 0,
     reconcileRequestedReleases: async () => {
       const [{ reconcileRequestedWorkerTerminalReleases }, { sweepStoppedWorkerTerminals }] =
         await Promise.all([
@@ -299,7 +300,7 @@ export abstract class RuntimeHostServices extends OrcaRuntimeWithTerminalDrivers
     },
     emitWorktreeLifecycle: (event) => this.worktreeLifecycleEvents.emit(event),
     isBotGroupHome: async (id) =>
-      (await import('../../bots/bot-group-runtime')).isBotGroupHomeFolderWorkspace(this, id)
+      (await import('../../bots/groups/bot-group-runtime')).isBotGroupHomeFolderWorkspace(this, id)
   })
 
   readonly repositories = new RuntimeRepositoryCommands({

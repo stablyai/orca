@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BotSchema } from '../bot-record-schemas'
+import { BotSchema } from '../core/bot-record-schemas'
 import {
   botTakesGitHubRepo,
   gitHubThreadRepo,
@@ -7,7 +7,7 @@ import {
   withGitHubRepos
 } from './bot-github-repos'
 import { applyBotUpdates } from '../../rpc-contract/bots-params'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 
 const limited = makeTestBot({
   github: { repos: [{ fullName: 'acme/web', repoId: '777' }, { fullName: 'acme/Docs' }] }

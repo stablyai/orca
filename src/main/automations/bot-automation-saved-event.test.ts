@@ -47,8 +47,13 @@ async function waitWithFailedStarts(tries: number) {
   })
   const event = commentIn('acme/api')
   for (let i = 0; i < tries; i++) {
-    const run = store.createAutomationRun(automation, event.occurredAt, 'event', event)
-    store.updateAutomationRun({
+    const run = store.parts.automations.createAutomationRun(
+      automation,
+      event.occurredAt,
+      'event',
+      event
+    )
+    store.parts.automations.updateAutomationRun({
       runId: run.id,
       status: 'dispatch_failed',
       notStarted: true,

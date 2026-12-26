@@ -7,7 +7,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { GITHUB_ID_PATTERN } from '../../connector-bot-github-contract'
-import type { Bot } from '../bot-record-schemas'
+import type { Bot } from '../core/bot-record-schemas'
 
 export const BOT_MAX_GITHUB_REPOS = 100
 

@@ -19,7 +19,7 @@ import {
   withBotCancelledWait
 } from '../bots/automations/bot-cancelled-waits'
 import type { BotGitHubRepo } from '../bots/connectors/bot-github-repos'
-import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
+import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -200,7 +200,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     githubRepos?: BotGitHubRepo[] | null
   }
 export type BotDeleteParams = z.infer<typeof BotDelete>
-export { BotAvatarRead, BotAvatarUpload, type BotAvatarUploadParams } from './bot-avatar-params'
+export { BotAvatarRead, BotAvatarUpload } from './bot-avatar-params'
 export type BotSessionStartParams = z.infer<typeof BotSessionStart>
 /** A run that couldn't start, sent again from its card in that chat. */
 export const BotRunSendAgainParams = lazyZodSchema(() =>
@@ -215,7 +215,7 @@ export type BotChatResetParams = z.infer<typeof BotChatReset>
 
 /** Who can ask after the people an update takes off and adds, applied to the list the host has now.
  *  Throws botMembersFullError, saving nothing, when an add would pass a limit. */
-export function applyBotMemberUpdates(
+function applyBotMemberUpdates(
   members: readonly BotMember[],
   updates: Pick<BotUpdateParams['updates'], 'removeMember' | 'removeMembers' | 'addMembers'>
 ): BotMember[] {

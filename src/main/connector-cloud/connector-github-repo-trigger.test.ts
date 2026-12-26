@@ -5,8 +5,8 @@ import type { AutomationRun } from '../../shared/automations/history/automation-
 import { triggerRunEvent } from './connector-triggers'
 import { manualRunOccurrence } from '../automations/automation-rerun'
 import { botTakesSavedEvent } from '../automations/bot-automation-github-repos'
-import { botConversations } from '../bots/bot-conversations'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { botConversations } from '../bots/chats/bot-conversations'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { botChatFor } from '../external-conversations/external-conversation-bots'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 
