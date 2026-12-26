@@ -1,3 +1,4 @@
+import { useWorkspaceStatusColumns } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import {
   indexHiddenProjects,
@@ -99,11 +100,14 @@ export function useVisibleSidebarWorktrees(args: {
     hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices,
+    hideWorkspacesByStatus,
+    hiddenWorkspaceStatusIds,
     hidePoppedOutWorkspaces: rawHidePoppedOutWorkspaces,
     alwaysShowDefaultBranchWorkspace,
     visibleWorkspaceHostIds,
     workspaceHostScope
   } = filterState
+  const statusColumns = useWorkspaceStatusColumns()
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces === true && canHidePoppedOut()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
@@ -206,6 +210,9 @@ export function useVisibleSidebarWorktrees(args: {
           hideCliCreatedWorkspaces,
           hideDetachedHeadWorkspaces,
           hideWorkspacesFromOtherDevices,
+          hideWorkspacesByStatus,
+          hiddenWorkspaceStatusIds,
+          statusColumns,
           pairedDeviceIdsByEnvironment,
           alwaysShowDefaultBranchWorkspace,
           repoMap,
@@ -243,6 +250,9 @@ export function useVisibleSidebarWorktrees(args: {
       hideCliCreatedWorkspaces,
       hideDetachedHeadWorkspaces,
       hideWorkspacesFromOtherDevices,
+      hideWorkspacesByStatus,
+      hiddenWorkspaceStatusIds,
+      statusColumns,
       alwaysShowDefaultBranchWorkspace,
       workspaceHostScope,
       visibleWorkspaceHostIds,

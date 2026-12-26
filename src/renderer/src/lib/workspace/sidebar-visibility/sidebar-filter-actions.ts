@@ -22,6 +22,8 @@ export type SidebarFilterState = {
   hideCliCreatedWorkspaces: boolean
   hideDetachedHeadWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
+  hideWorkspacesByStatus: boolean
+  hiddenWorkspaceStatusIds: readonly string[]
   hidePoppedOutWorkspaces?: boolean
   /** Keeps each project's main workspace out of the "Hide sleeping" sweep; absent means on. */
   alwaysShowDefaultBranchWorkspace?: boolean
@@ -41,6 +43,8 @@ export function sidebarWorkspaceRowFilters(
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices,
+    hideWorkspacesByStatus: state.hideWorkspacesByStatus,
+    hiddenWorkspaceStatusIds: state.hiddenWorkspaceStatusIds,
     filterRepoIds: state.filterRepoIds,
     visibleHostIds: resolveVisibleWorkspaceHostIds(
       state.visibleWorkspaceHostIds,
@@ -58,6 +62,8 @@ export const SIDEBAR_FILTER_KEYS = [
   'hideCliCreatedWorkspaces',
   'hideDetachedHeadWorkspaces',
   'hideWorkspacesFromOtherDevices',
+  'hideWorkspacesByStatus',
+  'hiddenWorkspaceStatusIds',
   'hidePoppedOutWorkspaces',
   'alwaysShowDefaultBranchWorkspace',
   'visibleWorkspaceHostIds',
@@ -82,6 +88,8 @@ export function selectSidebarFilterState(state: StoreFilters): StoreFilters {
     hideCliCreatedWorkspaces: state.hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces: state.hideDetachedHeadWorkspaces,
     hideWorkspacesFromOtherDevices: state.hideWorkspacesFromOtherDevices,
+    hideWorkspacesByStatus: state.hideWorkspacesByStatus,
+    hiddenWorkspaceStatusIds: state.hiddenWorkspaceStatusIds,
     hidePoppedOutWorkspaces: state.hidePoppedOutWorkspaces,
     alwaysShowDefaultBranchWorkspace: state.alwaysShowDefaultBranchWorkspace,
     visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
@@ -110,7 +118,8 @@ export function getWindowSidebarFilters(
               hideAutomationGeneratedWorkspaces: false,
               hideCliCreatedWorkspaces: false,
               hideDetachedHeadWorkspaces: false,
-              hideWorkspacesFromOtherDevices: false
+              hideWorkspacesFromOtherDevices: false,
+              hideWorkspacesByStatus: false
             }
           : {})
       }
@@ -136,6 +145,8 @@ export type SidebarFilterSetters = Pick<
   | 'setHideCliCreatedWorkspaces'
   | 'setHideDetachedHeadWorkspaces'
   | 'setHideWorkspacesFromOtherDevices'
+  | 'setHideWorkspacesByStatus'
+  | 'setHiddenWorkspaceStatusIds'
   | 'setFilterRepoIds'
   | 'setVisibleWorkspaceHostIds'
 > &
@@ -166,6 +177,10 @@ const RESET_SIDEBAR_FILTER: Record<
     store.setHideWorkspacesFromOtherDevices(
       NO_WORKSPACE_ROW_FILTERS.hideWorkspacesFromOtherDevices
     ),
+  hideWorkspacesByStatus: (store) =>
+    store.setHideWorkspacesByStatus(NO_WORKSPACE_ROW_FILTERS.hideWorkspacesByStatus),
+  hiddenWorkspaceStatusIds: (store) =>
+    store.setHiddenWorkspaceStatusIds([...NO_WORKSPACE_ROW_FILTERS.hiddenWorkspaceStatusIds]),
   filterRepoIds: (store) => store.setFilterRepoIds([...NO_WORKSPACE_ROW_FILTERS.filterRepoIds]),
   visibleHostIds: (store) => store.setVisibleWorkspaceHostIds(null)
 }

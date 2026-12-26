@@ -94,6 +94,10 @@ export type PersistedUIState = {
   hideCliCreatedWorkspaces?: boolean
   /** Hide workspaces sitting on a detached HEAD; folder workspaces (no head at all) are unaffected. */
   hideDetachedHeadWorkspaces?: boolean
+  /** Hide workspaces whose board status is in hiddenWorkspaceStatusIds. */
+  hideWorkspacesByStatus?: boolean
+  /** The statuses "Hide by status" hides; absent means Done. */
+  hiddenWorkspaceStatusIds?: string[]
   /** Hide workspaces with known provenance from another paired device or the host UI. */
   hideWorkspacesFromOtherDevices?: boolean
   /** Hide workspaces, folder workspaces, and projects owned by another desktop window. */

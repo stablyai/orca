@@ -28,6 +28,7 @@ import type { WindowOwnershipLookup } from '../../../../../shared/window-ownersh
 import type { SidebarLineageParentIdentities } from '../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import type { BrowserActivityTab } from './visible-worktree-activity-inputs'
 import { buildDesktopWorkspaceRowFactReader } from './desktop-workspace-row-facts'
+import type { HostStatusColumnInputs } from '@/store/workspaces/status/host-workspace-status-columns'
 import { sidebarWorkspaceRowFilters } from './sidebar-filter-actions'
 import { getLineageAncestorIndex, getSortedWorktreeRankIndex } from './visible-worktree-indexes'
 
@@ -47,6 +48,10 @@ export type VisibleWorktreeOptions = {
   hideCliCreatedWorkspaces: boolean
   hideDetachedHeadWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
+  hideWorkspacesByStatus: boolean
+  hiddenWorkspaceStatusIds: readonly string[]
+  /** The local and paired hosts' board columns each row's status resolves against. */
+  statusColumns: HostStatusColumnInputs
   pairedDeviceIdsByEnvironment: ReadonlyMap<string, string>
   alwaysShowDefaultBranchWorkspace?: boolean
   repoMap: Map<string, Repo>
@@ -169,12 +174,4 @@ export function computeVisibleWorktrees(
     forcedVisibleWorktreeIds: opts.forcedVisibleWorktreeIds
   })
   return withoutRelayedWslCopies(visible, getWorktreeHostIdentity, opts.relayedWslCopies)
-}
-
-export function computeVisibleWorktreeIds(
-  worktreesByRepo: Record<string, Worktree[]>,
-  sortedKeys: readonly string[],
-  opts: VisibleWorktreeOptions
-): string[] {
-  return computeVisibleWorktrees(worktreesByRepo, sortedKeys, opts).map((worktree) => worktree.id)
 }

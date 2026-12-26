@@ -13,6 +13,8 @@ import {
 } from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveNotificationTabOwner } from '@/attention/notification-subject-owner'
+import { executionHostIdForNotificationOwner } from '@/attention/bot-spawned-agent'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
@@ -116,8 +118,16 @@ export function createStructuredAttentionSurface(
     isWorkspaceViewed: (workspaceId) => isWorkspaceOnScreen(state, workspaceId),
     // The on-screen scan still reads a selected chat under the Agents drawer, which would withdraw its alert.
     isWorkspaceActive: (workspaceId) => isActiveWorkspaceInView(state, workspaceId),
-    isWorkspaceMuted: (workspaceId) =>
-      isWorkspaceNotificationMutedBySidebarFilters(state, readRuntimeStatuses(), workspaceId),
+    isWorkspaceMuted: ({ workspaceId, surfaceKey }) => {
+      const tab =
+        surfaceKey === undefined ? null : findSubjectTab(state, workspaceId, surfaceKey, standInTab)
+      return isWorkspaceNotificationMutedBySidebarFilters(
+        state,
+        readRuntimeStatuses(),
+        workspaceId,
+        tab ? executionHostIdForNotificationOwner(resolveNotificationTabOwner(state, tab)) : null
+      )
+    },
     resolveViewedSubjectKey: (groupId) => {
       // Stand-ins can change independently of the workspace tabs.
       const tab =

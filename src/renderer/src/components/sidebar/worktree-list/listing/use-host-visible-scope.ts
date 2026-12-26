@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { selectVisibleSidebarFolderWorkspaces } from '#shared/sidebar-list/hosts/visible-folder-workspaces'
+import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
   selectPendingWorktreeCreationKeys,
   toPendingCreationRefs
@@ -17,7 +18,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SidebarWorktreeFilters } from './use-filters'
 import { windowProjectContentsReader } from './window-project-contents'
-import { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
+import type { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import {
   canHidePoppedOut,
   currentWindowKey
@@ -28,31 +29,42 @@ import {
   withoutPoppedOutProjectGroups,
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
-import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
 import {
-  filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
   filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 
+const NO_PAIRED_DEVICES: ReadonlyMap<string, string> = new Map()
+
+/** Folder rows the sidebar shows; pairedDevices only when hiding other devices, statuses only when hiding by status. */
 export function visibleSidebarFolders(
   folders: readonly FolderWorkspace[],
   groups: readonly ProjectGroup[],
   visibleHosts: ReadonlySet<ExecutionHostId> | null,
   defaultHostId: ExecutionHostId,
   botListed: ReadonlySet<string> | undefined,
-  pairedDevices: ReadonlyMap<string, string> | undefined
+  pairedDevices: ReadonlyMap<string, string> | undefined,
+  status?: {
+    hideWorkspacesByStatus?: boolean
+    hiddenWorkspaceStatusIds?: readonly string[]
+    workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  }
 ): readonly FolderWorkspace[] {
-  const hostVisible = filterFolderWorkspacesForVisibleHosts(
-    withoutBotListedFolderWorkspaces(folders, botListed),
-    groups,
-    visibleHosts,
-    defaultHostId
-  )
-  return pairedDevices
-    ? filterFolderWorkspacesFromOtherDevices(hostVisible, pairedDevices)
-    : hostVisible
+  return selectVisibleSidebarFolderWorkspaces({
+    folderWorkspaces: folders,
+    botListedWorktreeIdentities: botListed,
+    projectGroups: groups,
+    visibleHostIdSet: visibleHosts,
+    defaultHostId,
+    filters: {
+      hideWorkspacesFromOtherDevices: pairedDevices !== undefined,
+      hideWorkspacesByStatus: status?.hideWorkspacesByStatus === true,
+      hiddenWorkspaceStatusIds: status?.hiddenWorkspaceStatusIds ?? []
+    },
+    pairedDeviceIdsByEnvironment: pairedDevices ?? NO_PAIRED_DEVICES,
+    workspaceStatuses: status?.workspaceStatuses ?? []
+  })
 }
 
 // Apply host/device scope consistently to repos, project groups and folder workspaces.
@@ -85,8 +97,11 @@ export function useSidebarHostVisibleScope(args: {
     visibleWorkspaceHostIds,
     workspaceHostScope,
     hideWorkspacesFromOtherDevices,
+    hideWorkspacesByStatus,
+    hiddenWorkspaceStatusIds,
     hidePoppedOutWorkspaces: rawHidePoppedOutWorkspaces
   } = filterState
+  const workspaceStatuses = useAppStoreKey('workspaceStatuses')
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces === true && canHidePoppedOut()
   const ownershipIndex = useWindowOwnershipIndex()
   const thisWindowKey = currentWindowKey()
@@ -138,16 +153,20 @@ export function useSidebarHostVisibleScope(args: {
         visibleHostIdSet,
         defaultHostId,
         botListedWorktreeIdentities,
-        hideWorkspacesFromOtherDevices ? pairedDeviceIdsByEnvironment : undefined
+        hideWorkspacesFromOtherDevices ? pairedDeviceIdsByEnvironment : undefined,
+        { hideWorkspacesByStatus, hiddenWorkspaceStatusIds, workspaceStatuses }
       ),
     [
       botListedWorktreeIdentities,
       defaultHostId,
       folderWorkspaces,
+      hiddenWorkspaceStatusIds,
+      hideWorkspacesByStatus,
       hideWorkspacesFromOtherDevices,
       pairedDeviceIdsByEnvironment,
       projectGroups,
-      visibleHostIdSet
+      visibleHostIdSet,
+      workspaceStatuses
     ]
   )
   const foldersHere = useMemo(

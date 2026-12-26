@@ -19,7 +19,7 @@ import {
 } from './workspace-marker-raises'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
-import { folderRowOnHost, folderRowToMark } from './workspace-unread-flag-reads'
+import { folderRowOnHost, folderRowToMark, markedRowHostId } from './workspace-unread-flag-reads'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
 // The persisted workspace flag `isUnread`. Only the workspace-attention module writes it.
@@ -27,32 +27,27 @@ import type { AppStoreGet, AppStoreSet } from '../../types'
 export function markWorkspaceUnreadFlag(
   set: AppStoreSet,
   get: AppStoreGet,
-  worktreeId: string
+  worktreeId: string,
+  /** The news's host, so a same-ID row on another host stays read; unset resolves it. */
+  executionHostId?: ExecutionHostId
 ): void {
-  noteMarkerRaise(set, get, worktreeId)
+  // Capture the row’s host before async owner check: same-ID focus may move meanwhile. Current owners raise flags; legacy owners need renderer fallback.
+  const state = get()
+  const rowHostId = markedRowHostId(state, worktreeId, executionHostId)
+  noteMarkerRaise(set, get, worktreeId, rowHostId)
   if (!ORCA_SIDEBAR_INPUTS_IS_MAIN) {
-    raiseWorkspaceUnreadFlag(set, get, worktreeId)
+    raiseWorkspaceUnreadFlag(set, get, worktreeId, rowHostId)
     return
   }
-  // Capture the row’s host before async owner check: same-ID folder focus may move meanwhile. Current owners raise flags; legacy owners need renderer fallback.
-  const state = get()
-  const workspaceScope = parseWorkspaceKey(worktreeId)
-  const folderRow =
-    workspaceScope?.type === 'folder'
-      ? folderRowToMark(state, worktreeId, workspaceScope.folderWorkspaceId)
-      : undefined
-  const folderHostId = folderRow
-    ? getFolderWorkspaceHostId(folderRow, state.projectGroups)
-    : undefined
   const pending = pendingRaises.get(worktreeId) ?? { raises: 0, reads: 0 }
   pendingRaises.set(worktreeId, pending)
   pending.raises += 1
   const readsBefore = pending.reads
-  void ownerHostOwnsSidebarInputs(state, worktreeId, folderHostId)
+  void ownerHostOwnsSidebarInputs(state, worktreeId, rowHostId)
     .then((ownerRaises) => {
       // A read while the owner was being asked already covers this news.
       if (!ownerRaises && pending.reads === readsBefore) {
-        raiseWorkspaceUnreadFlag(set, get, worktreeId, folderHostId)
+        raiseWorkspaceUnreadFlag(set, get, worktreeId, rowHostId)
       }
     })
     .finally(() => {
@@ -78,16 +73,16 @@ function raiseWorkspaceUnreadFlag(
   set: AppStoreSet,
   get: AppStoreGet,
   worktreeId: string,
-  /** The folder row's host when the news arrived; unset picks the on-screen row now. */
-  folderHostId?: ExecutionHostId
+  /** The row's host when the news arrived; unset picks the on-screen row now. */
+  hostId?: ExecutionHostId
 ): void {
   const stamp = { lastActivityAt: Date.now() }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   if (workspaceScope?.type === 'folder') {
     const folderWorkspaceId = workspaceScope.folderWorkspaceId
     const state = get()
-    const marked = folderHostId
-      ? folderRowOnHost(state, folderWorkspaceId, folderHostId)
+    const marked = hostId
+      ? folderRowOnHost(state, folderWorkspaceId, hostId)
       : folderRowToMark(state, worktreeId, folderWorkspaceId)
     if (!marked || marked.isUnread) {
       return
@@ -116,22 +111,18 @@ function raiseWorkspaceUnreadFlag(
   }
   let shouldPersist = false
   set((s) => {
-    const worktree = findKnownWorktreeById(s, worktreeId)
+    const worktree = findKnownWorktreeById(s, worktreeId, hostId)
     if (!worktree || worktree.isUnread) {
       return s
     }
     shouldPersist = true
-    const nextWorktrees = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, {
-      isUnread: true,
-      ...stamp
-    })
+    const updates = { isUnread: true, ...stamp }
+    const nextWorktrees = applyWorktreeUpdates(s.worktreesByRepo, worktreeId, updates, hostId)
     const nextDetectedWorktrees = applyDetectedWorktreeUpdates(
       s.detectedWorktreesByRepo,
       worktreeId,
-      {
-        isUnread: true,
-        ...stamp
-      }
+      updates,
+      hostId
     )
     return {
       ...(nextWorktrees !== s.worktreesByRepo
@@ -151,12 +142,13 @@ function raiseWorkspaceUnreadFlag(
     set,
     get,
     worktreeId,
-    getResolvedExecutionHostIdForWorktree(get(), worktreeId),
+    hostId ?? getResolvedExecutionHostIdForWorktree(get(), worktreeId),
     persistPassiveWorktreeMetaForOwner(
       get,
       worktreeId,
       { isUnread: true, ...stamp },
-      'persist unread worktree state'
+      'persist unread worktree state',
+      hostId
     ),
     stamp.lastActivityAt
   )

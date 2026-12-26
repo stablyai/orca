@@ -34,6 +34,9 @@ export function haveSameVisibleOptions(
     a.hideCliCreatedWorkspaces === b.hideCliCreatedWorkspaces &&
     a.hideDetachedHeadWorkspaces === b.hideDetachedHeadWorkspaces &&
     a.hideWorkspacesFromOtherDevices === b.hideWorkspacesFromOtherDevices &&
+    a.hideWorkspacesByStatus === b.hideWorkspacesByStatus &&
+    sameOptionalStringList(a.hiddenWorkspaceStatusIds, b.hiddenWorkspaceStatusIds) &&
+    a.statusColumns === b.statusColumns &&
     a.pairedDeviceIdsByEnvironment === b.pairedDeviceIdsByEnvironment &&
     a.alwaysShowDefaultBranchWorkspace === b.alwaysShowDefaultBranchWorkspace &&
     a.repoMap === b.repoMap &&

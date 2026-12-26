@@ -13,6 +13,7 @@ import {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   activeWorkspaceRowFilterKeys,
+  getWorkspaceStatusOnHost,
   type WorkspaceRowFilters
 } from '../../../../../../shared/workspace-view/workspace-row-filters'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -33,10 +34,16 @@ import {
   getPairedDeviceIdsByEnvironment,
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
+import { selectWorkspaceStatusesForHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import { createSleepingSweepHiddenCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import { readBotHiddenWorktreeIdentities } from '@/components/bots/workspaces/use-bot-listed-worktree-identities'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+
+// Mirrors WorktreeList's model choice: desktop windows list main's feed (plan-sidebar-feed-rows.ts).
+const SIDEBAR_LISTS_MAIN_FEED = ORCA_SIDEBAR_INPUTS_IS_MAIN && !isPairedWebClientWindow()
 
 export type SidebarWorktreeFilters = ReturnType<typeof useSidebarWorktreeFilters>
 
@@ -87,6 +94,26 @@ const REVEAL_WORKSPACE: Record<keyof WorkspaceRowFilters, (context: RevealContex
       state.setShowSleepingWorkspaces(true)
     }
   },
+  hideWorkspacesByStatus: ({ state, worktree, repo, targetHostId }) => {
+    // Resolve as the list hiding the row does: folders and main's feed keep a runtime row's own id.
+    const status =
+      parseWorkspaceKey(worktree.id)?.type === 'folder'
+        ? getWorkspaceStatusOnHost(worktree, targetHostId, state.workspaceStatuses)
+        : SIDEBAR_LISTS_MAIN_FEED
+          ? getWorkspaceStatusOnHost(worktree, repo ? targetHostId : null, state.workspaceStatuses)
+          : getWorkspaceStatusOnHost(
+              worktree,
+              repo ? targetHostId : null,
+              selectWorkspaceStatusesForHost(state, worktree)
+            )
+    if (state.hiddenWorkspaceStatusIds.includes(status)) {
+      state.setHiddenWorkspaceStatusIds(
+        state.hiddenWorkspaceStatusIds.filter((id) => id !== status)
+      )
+    }
+  },
+  // The chosen statuses only narrow while "Hide by status" is on, which reveals above.
+  hiddenWorkspaceStatusIds: () => {},
   // Turning the exemption off only narrows; "Hide sleeping" above is what reveals.
   alwaysShowDefaultBranchWorkspace: () => {}
 }

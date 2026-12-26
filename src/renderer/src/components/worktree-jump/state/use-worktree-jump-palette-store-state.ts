@@ -1,3 +1,4 @@
+import { useWorkspaceStatusColumns } from '@/components/sidebar/workspace-status/presentation/use-workspace-board-statuses'
 import { useMemo, useSyncExternalStore } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useShallow } from '@/store/shallow'
@@ -203,6 +204,13 @@ export function useWorktreeJumpPaletteStoreState({
     'workspacePortScan',
     (workspacePortScan) => workspacePortScan?.result ?? null
   )
+  const hideWorkspacesByStatus = useAppStoreKey('hideWorkspacesByStatus')
+  const hiddenWorkspaceStatusIds = useAppStoreKey('hiddenWorkspaceStatusIds')
+  const workspaceStatusFilter = useMemo(
+    () => ({ hideWorkspacesByStatus, hiddenWorkspaceStatusIds }),
+    [hideWorkspacesByStatus, hiddenWorkspaceStatusIds]
+  )
+  const statusColumns = useWorkspaceStatusColumns()
   const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
   const openNewMarkdownInActiveWorkspace = appStoreActions.openNewMarkdownInActiveWorkspace
   const openNewTerminalTabInActiveWorkspace = appStoreActions.openNewTerminalTabInActiveWorkspace
@@ -269,6 +277,8 @@ export function useWorktreeJumpPaletteStoreState({
     hideAutomationGeneratedWorkspaces,
     hideCliCreatedWorkspaces,
     hideDetachedHeadWorkspaces,
+    workspaceStatusFilter,
+    statusColumns,
     hideWorkspacesFromOtherDevices,
     showSleepingWorkspaces,
     alwaysShowDefaultBranchWorkspace,

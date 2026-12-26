@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   AgentAttentionSubject,
   AgentAttentionSurface,
@@ -24,6 +25,8 @@ export type AgentAttentionUnreadWrite = {
   subjectKey: string | null
   groupId: string | null
   reason: AgentAttentionUnreadReason
+  /** The news's host, so a same-ID row on another host stays read. */
+  executionHostId?: ExecutionHostId
 }
 
 export type AgentAttentionDeliveryRequest = {
@@ -68,7 +71,7 @@ export function resolveAgentAttention(
 ): AgentAttentionDecision {
   const { workspaceId } = request.subject
   // Muted workspaces get no unread, banner, sound or push.
-  if (surface.isWorkspaceMuted(workspaceId)) {
+  if (surface.isWorkspaceMuted(request.subject)) {
     return { admitted: false, cause: 'muted-workspace' }
   }
   if (holds(request.coordinatorOnlyNews)) {

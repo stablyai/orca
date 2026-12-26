@@ -42,6 +42,7 @@ function haveSameVisibilityFields(a: Worktree, b: Worktree, checkBranchAndHead: 
     a.creatorProvenance === b.creatorProvenance &&
     a.runtimeOwnerEnvironmentId === b.runtimeOwnerEnvironmentId &&
     a.taskFolderMembers === b.taskFolderMembers &&
+    a.workspaceStatus === b.workspaceStatus &&
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolved rows may carry inline lineage read by getSameStoreLineageParent.
     (a as WorktreeWithInlineLineage).lineage === (b as WorktreeWithInlineLineage).lineage &&
     (!checkBranchAndHead || (a.branch === b.branch && a.head === b.head))

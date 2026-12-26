@@ -10,6 +10,7 @@ import { createUiFeatureActions } from './ui-slice-feature-actions'
 import { createUiTourActions } from './ui-slice-tour-actions'
 import { createUiTrustActions } from './ui-slice-trust-actions'
 import { createUiPreferenceActions } from './ui-slice-preference-actions'
+import { createWorkspaceStatusFilterActions } from './ui-slice-workspace-status-filter-actions'
 import { createUiSurfaceActions } from './ui-slice-surface-actions'
 import { createUiPersistenceActions } from './ui-slice-persistence-actions'
 import { createUiHydrationActions } from './ui-slice-hydration-actions'
@@ -28,6 +29,7 @@ export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get)
     ...createUiTourActions(set, get),
     ...createUiTrustActions(set, get),
     ...createUiPreferenceActions(set, get),
+    ...createWorkspaceStatusFilterActions(set),
     ...createUiSurfaceActions(set, get),
     ...createUiPersistenceActions(set, get),
     ...createUiHydrationActions(set, get),

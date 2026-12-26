@@ -15952,7 +15952,9 @@
           "keepDefaultBranchAria": "Manter a branch padrão visível ao ocultar espaços de trabalho em suspensão",
           "otherClients": "Ocultar espaços de trabalho de outros clientes",
           "otherClientsAria": "Ocultar espaços de trabalho criados por outros clientes Orca em servidores remotos compartilhados",
-          "poppedOut": "Ocultar espaços de trabalho em janelas separadas"
+          "poppedOut": "Ocultar espaços de trabalho em janelas separadas",
+          "hideByStatus": "Ocultar por status",
+          "hideStatusAria": "Ocultar espaços de trabalho em {{status}}"
         },
         "PreservedBranchBatchReviewDialog": {
           "38c947f7c5": "Selecionar todas",

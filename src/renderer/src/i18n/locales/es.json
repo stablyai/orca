@@ -8564,7 +8564,9 @@
           "keepDefaultBranchAria": "Mantener visible la rama predeterminada al ocultar los espacios de trabajo en reposo",
           "otherClients": "Ocultar espacios de trabajo de otros clientes",
           "otherClientsAria": "Ocultar espacios de trabajo creados desde otros clientes Orca en servidores remotos compartidos",
-          "poppedOut": "Ocultar espacios de trabajo en ventanas aparte"
+          "poppedOut": "Ocultar espacios de trabajo en ventanas aparte",
+          "hideByStatus": "Ocultar por estado",
+          "hideStatusAria": "Ocultar espacios de trabajo en {{status}}"
         },
         "SidebarWorkspaceOptionsMenu": {
           "95c9754653": "Diseño de actividad del Agent",

@@ -14,7 +14,8 @@ import {
   getWorktreeHostIdentity,
   type HostScopedWorktreeKey
 } from '../../worktree/host-qualified-identity'
-import type { Worktree } from '../../worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '../../worktree/types'
+import { getWorkspaceStatusOnHost } from '../../workspace-view/workspace-row-filters'
 import type { HostSectionOption } from '../hosts/host-section-rows'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import type { SidebarFeedView } from './sidebar-feed-rows'
@@ -149,6 +150,17 @@ export function feedWorktreeHostId(
 ): ExecutionHostId | null {
   const repo = index.repoOf(worktree)
   return repo ? getWorktreeExecutionHostId(worktree, repo, defaultHostId) : null
+}
+
+/** The status `worktree` is filed under on its own host. */
+export function feedWorktreeStatus(
+  index: Pick<SidebarFeedIndex, 'repoOf'>,
+  worktree: Worktree,
+  defaultHostId: ExecutionHostId,
+  statuses: readonly WorkspaceStatusDefinition[]
+): string {
+  const hostId = feedWorktreeHostId(index, worktree, defaultHostId)
+  return getWorkspaceStatusOnHost(worktree, hostId, statuses)
 }
 
 export function createHostScopedRepoOf(
