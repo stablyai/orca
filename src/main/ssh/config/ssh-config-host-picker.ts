@@ -35,6 +35,8 @@ export function searchSshConfigHosts(
   const normalizedQuery = query.trim().toLowerCase()
   const suppressedAliasSet = new Set(suppressedAliases.map(normalizeSshConfigAlias))
   const summaries: SshConfigHostSummary[] = []
+  // All that Restore brings back, so neither the limit nor the query applies.
+  const removedAliases: string[] = []
   const seenAliases = new Set<string>()
   let totalHostCount = 0
   let newHostCount = 0
@@ -51,6 +53,9 @@ export function searchSshConfigHosts(
     // Tombstones suppress bulk import, not picker visibility, so deleting a target cannot make config look empty.
     // Alias-only, because Restore re-adopts by alias.
     const previouslyRemoved = !aliasInOrca && suppressedAliasSet.has(normalizedAlias)
+    if (previouslyRemoved) {
+      removedAliases.push(entry.host)
+    }
     totalHostCount += 1
     // Match passive import: Add all preserves tombstones.
     newHostCount += alreadyInOrca || suppressedAliasSet.has(normalizedAlias) ? 0 : 1
@@ -68,7 +73,8 @@ export function searchSshConfigHosts(
     totalHostCount,
     newHostCount,
     matchCount,
-    hasMore: matchCount > summaries.length
+    hasMore: matchCount > summaries.length,
+    removedAliases
   }
 }
 

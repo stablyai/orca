@@ -8,7 +8,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import {
   remotePtyOwnerMachinePlatform,
   type RemotePtyOwnerMachine
-} from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
+} from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 
 /** OS whose PTY ingests the paste: the remote owner's, else this desktop's (local WSL still ingests through ConPTY). */
 export function resolvePasteIngestHostPlatform(

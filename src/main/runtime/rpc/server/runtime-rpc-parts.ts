@@ -182,7 +182,7 @@ export function createRuntimeRpcParts({
     transports,
     pairedDevices,
     removeDevices: pairing.removeDevices,
-    offers
+    offers: { ...offers, pairingAddress: serveNetworkSources?.pairingAddress ?? null }
   })
   const webSocketRequests = new WebSocketRequests({
     identity,

@@ -9,8 +9,11 @@ import type {
   KernelStartResult,
   PythonEnvironment
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { applyNotebookOutput, resetNotebookDisplays } from './ipynb-display-updates'
-import { fenced, noticeOutput, startRun, stopRuns } from './ipynb-kernel-runs'
+import {
+  applyNotebookOutput,
+  resetNotebookDisplays
+} from '@/lib/editor/notebook/ipynb-display-updates'
+import { fenced, noticeOutput, startRun, stopRuns } from '@/lib/editor/notebook/ipynb-kernel-runs'
 import {
   getSession,
   queueCells,
@@ -20,7 +23,7 @@ import {
   updateSession,
   type KernelSetup,
   type QueuedCell
-} from './ipynb-kernel-store'
+} from '@/lib/editor/notebook/ipynb-kernel-store'
 
 const INTERRUPT_STALL_MS = 10_000
 const currentStarts = new Map<string, symbol>()
