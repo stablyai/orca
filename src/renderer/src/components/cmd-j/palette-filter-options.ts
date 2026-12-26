@@ -1,16 +1,28 @@
-import { getRepoDisplayLabelKey, getRepoDisplayLabelsByPath } from '@/lib/repo-display-labels'
+import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
+import type { ProjectGroupingSettings } from '../../../../shared/project/grouping/project-grouping-settings'
+import {
+  getRepoDisplayLabelKey,
+  getRepoDisplayLabelsByPath
+} from '../../../../shared/repository/appearance/repo-display-labels'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host'
-import type { Project, ProjectHostSetup } from '../../../../shared/project-types'
-import type { Repo } from '../../../../shared/repo-types'
+} from '../../../../shared/execution-host/execution-host'
+import type { Project, ProjectHostSetup } from '../../../../shared/project/project-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { withoutHiddenRepos } from '../../../../shared/project/catalog/hidden-projects'
+import { indexProjectHostSetupsByProjectId } from '../../../../shared/project/catalog/project-compatibility-host-merge'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { getProjectHeaderRevealTarget } from '../sidebar/worktree-list/grouping/project-grouping'
-import type { ProjectGroupingModel } from '../sidebar/worktree-list/grouping/project-grouping'
-import type { SidebarHostOption } from '../sidebar/sidebar-host-options'
+import { getProjectHeaderRevealTarget } from '../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { ProjectGroupingModel } from '../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { SidebarHostOption } from '../sidebar/worktree-list/controls/sidebar-host-options'
+import { translateHostDisplayLabel } from '../../runtime/hosts/display/execution-host-label'
+import {
+  expandEquivalentExecutionHostIds,
+  pickerExecutionHosts
+} from '../../../../shared/execution-host/managed-orcad-execution-host'
 import { buildPaletteFilterOptionSearchText } from './palette-filter-option-list'
 
 export type PaletteFilterOption = {
@@ -26,19 +38,24 @@ function toFilterOption({
   id,
   label,
   detail,
-  count
+  count,
+  searchText
 }: {
   id: string
   label: string
   detail: string
   count: number
+  searchText?: string
 }): PaletteFilterOption {
   return {
     id,
     label,
     detail,
     count,
-    searchText: buildPaletteFilterOptionSearchText(label, detail)
+    searchText: buildPaletteFilterOptionSearchText(
+      label,
+      searchText ? `${detail} ${searchText}` : detail
+    )
   }
 }
 
@@ -53,6 +70,13 @@ export type PaletteFilterModel = {
   repoById: ReadonlyMap<string, Pick<Repo, 'connectionId' | 'executionHostId'>>
   /** The focused runtime host, which host-less repos and worktrees inherit. */
   defaultHostId: ExecutionHostId
+  /** Both ids of a merged SSH host, keyed by either; absent ids stand only for themselves. */
+  equivalentHostIdsById?: ReadonlyMap<string, readonly ExecutionHostId[]>
+}
+
+/** Single-choice axes are hidden, so the Filter menu only exists with two or more of either. */
+export function hasPaletteFilterChoices(model: PaletteFilterModel): boolean {
+  return model.hosts.length > 1 || model.repositories.length > 1
 }
 
 function buildRepoHostIndex(
@@ -99,12 +123,52 @@ function buildRepoIdsByProjectKey(
   return repoIdsByProjectKey
 }
 
+function buildProjectRepoIdsByRepoId(
+  projectHostSetups: readonly ProjectHostSetup[]
+): Map<string, readonly string[]> {
+  const projectRepoIdsByRepoId = new Map<string, readonly string[]>()
+  for (const setups of indexProjectHostSetupsByProjectId(projectHostSetups).values()) {
+    // Planned setups carry no repo yet, and Settings pages list only setups with one.
+    const repoIds = setups.flatMap((setup) => (setup.repoId.trim() ? [setup.repoId] : []))
+    for (const repoId of repoIds) {
+      projectRepoIdsByRepoId.set(repoId, repoIds)
+    }
+  }
+  return projectRepoIdsByRepoId
+}
+
+/** What the per-project Settings filter reads; built apart so worktree activity leaves it untouched. */
+export type PaletteSettingsFilterIndex = Pick<
+  PaletteFilterModel,
+  'hostIdsByRepoId' | 'defaultHostId'
+> & {
+  /** Repository IDs of every host setup in each repo's project, as one per-project Settings page covers. */
+  projectRepoIdsByRepoId: ReadonlyMap<string, readonly string[]>
+}
+
+export function buildPaletteSettingsFilterIndex({
+  repos,
+  projectHostSetups,
+  defaultHostId
+}: {
+  repos: readonly Repo[]
+  projectHostSetups: readonly ProjectHostSetup[]
+  defaultHostId: ExecutionHostId
+}): PaletteSettingsFilterIndex {
+  return {
+    hostIdsByRepoId: buildRepoHostIndex(repos, defaultHostId),
+    projectRepoIdsByRepoId: buildProjectRepoIdsByRepoId(projectHostSetups),
+    defaultHostId
+  }
+}
+
 export function buildPaletteFilterModel({
   repos,
   worktrees,
   hostOptions,
   projects,
   projectHostSetups,
+  groupingSettings,
   defaultHostId = LOCAL_EXECUTION_HOST_ID
 }: {
   repos: readonly Repo[]
@@ -112,19 +176,21 @@ export function buildPaletteFilterModel({
   hostOptions: readonly SidebarHostOption[]
   projects: readonly Project[]
   projectHostSetups: readonly ProjectHostSetup[]
+  groupingSettings?: ProjectGroupingSettings
   defaultHostId?: ExecutionHostId
 }): PaletteFilterModel {
   const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   const hostIdsByRepoId = buildRepoHostIndex(repos, defaultHostId)
   const repoIdsByProjectKey = buildRepoIdsByProjectKey([...repoById.values()], repoById, {
     projects,
-    projectHostSetups
+    projectHostSetups,
+    groupingSettings
   })
 
   const worktreeCountByHostId = new Map<string, number>()
   const worktreeCountByRepoId = new Map<string, number>()
   for (const worktree of worktrees) {
-    if (worktree.isArchived) {
+    if (worktree.isArchived || isWorktreeRetiredByRemoval(worktree)) {
       continue
     }
     const hostId = resolveWorktreeFilterHostId(worktree, repoById, defaultHostId)
@@ -136,18 +202,31 @@ export function buildPaletteFilterModel({
   }
 
   // Registry order (local first, then SSH/runtime) matches the sidebar host headers.
-  const hosts = hostOptions.map((host) =>
+  const hostRows = pickerExecutionHosts(hostOptions)
+  const hosts = hostRows.map((host) =>
     toFilterOption({
       id: host.id,
-      label: host.label,
+      label: translateHostDisplayLabel(host),
+      searchText: host.label,
       detail: host.detail,
-      count: worktreeCountByHostId.get(host.id) ?? 0
+      count: [host.id, ...(host.aliasHostIds ?? [])].reduce(
+        (count, hostId) => count + (worktreeCountByHostId.get(hostId) ?? 0),
+        0
+      )
     })
+  )
+  // Why keyed by both ids: a filter saved before a route flip names the id now merged away.
+  const equivalentHostIdsById = new Map(
+    hostOptions
+      .filter((host) => host.aliasHostIds || host.mergedIntoHostId)
+      .map((host) => [host.id, expandEquivalentExecutionHostIds(hostOptions, [host.id])] as const)
   )
 
   // Keep repository IDs aligned with the sidebar; project grouping remains a row concern.
   const repositoryLabels = getRepoDisplayLabelsByPath([...repoById.values()])
+  const listedRepoIds = new Set(withoutHiddenRepos(repos).map((repo) => repo.id))
   const repositories = [...repoById.values()]
+    .filter((repo) => listedRepoIds.has(repo.id))
     .map((repo) =>
       toFilterOption({
         id: repo.id,
@@ -164,6 +243,7 @@ export function buildPaletteFilterModel({
     repoIdsByProjectKey,
     hostIdsByRepoId,
     repoById,
-    defaultHostId
+    defaultHostId,
+    equivalentHostIdsById
   }
 }

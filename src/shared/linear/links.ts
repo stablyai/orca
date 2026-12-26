@@ -27,31 +27,8 @@ export function buildLinearWorkspaceApiSettingsUrl(organizationUrlKey?: string |
     : 'https://linear.app/settings/api'
 }
 
-export function buildLinearIssueUrl(args: {
-  identifier?: string | null
-  organizationUrlKey?: string | null
-}): string | null {
-  const identifier = args.identifier?.trim()
-  const organizationUrlKey = args.organizationUrlKey?.trim()
-  if (!identifier || !organizationUrlKey) {
-    return null
-  }
-  return `https://linear.app/${encodeURIComponent(organizationUrlKey)}/issue/${encodeURIComponent(identifier)}`
-}
-
 export function getLinearOrganizationUrlKeyFromIssueUrl(issueUrl?: string | null): string | null {
-  if (!issueUrl) {
-    return null
-  }
-  try {
-    const parsed = new URL(issueUrl)
-    if (parsed.hostname !== 'linear.app') {
-      return null
-    }
-    return parsed.pathname.split('/').find(Boolean) ?? null
-  } catch {
-    return null
-  }
+  return issueUrl ? (parseLinearIssueInput(issueUrl)?.organizationUrlKey ?? null) : null
 }
 
 export type ParsedLinearIssueInput = {
@@ -72,6 +49,10 @@ export type LinearIssueLinkUpdates = {
 
 const LINEAR_IDENTIFIER_PATTERN = /^(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9_]*-\d+$/
 
+function isLinearHost(host: string): boolean {
+  return host === 'linear.app' || host === 'www.linear.app'
+}
+
 export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | null {
   const trimmed = input.trim()
   if (!trimmed) {
@@ -84,29 +65,29 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
 
   try {
     const parsed = new URL(trimmed)
-    // Why: hostname alone accepts file://linear.app/..., which then passes
-    // validation and persists as a link. The GitHub parser already gates on
-    // protocol; this keeps the two in step.
+    // Require web protocols: hostname-only checks accept file://linear.app and persist unsafe links.
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return null
     }
-    if (parsed.hostname !== 'linear.app') {
+    if (!isLinearHost(parsed.hostname)) {
       return null
     }
     const parts = parsed.pathname.split('/').filter(Boolean)
     const issueIndex = parts.indexOf('issue')
-    const organizationUrlKey = parts[0]
     const rawIdentifier = issueIndex !== -1 ? parts[issueIndex + 1] : undefined
-    if (!organizationUrlKey || !rawIdentifier) {
+    if (!rawIdentifier) {
       return null
     }
     const identifier = decodeURIComponent(rawIdentifier).split(/[/?#]/)[0]
     if (!LINEAR_IDENTIFIER_PATTERN.test(identifier)) {
       return null
     }
+    if (issueIndex === 0) {
+      return { identifier: identifier.toUpperCase() }
+    }
     return {
       identifier: identifier.toUpperCase(),
-      organizationUrlKey: decodeURIComponent(organizationUrlKey)
+      organizationUrlKey: decodeURIComponent(parts[0])
     }
   } catch {
     return null
@@ -120,7 +101,7 @@ export function parseLinearIssueUrlIntent(input: string): LinearIssueUrlIntent |
     const pathMatch = /^\/([^/]+)\/issue\/([^/]+)(?:\/[^/]+)?\/?$/.exec(url.pathname)
     if (
       (url.protocol !== 'https:' && url.protocol !== 'http:') ||
-      url.host !== 'linear.app' ||
+      !isLinearHost(url.host) ||
       url.username !== '' ||
       url.password !== '' ||
       !pathMatch
@@ -195,8 +176,7 @@ export function findLinearIssueWorkspaceLookupIds(
 
   push(findLinearIssueWorkspaceIdFromStatus(intent, status))
 
-  // Why: saved API-key workspaces often omit organizationUrlKey. Probe those
-  // unknown-org workspaces and accept only an issue whose URL matches the org.
+  // Probe API-key workspaces missing organizationUrlKey; accept only matching issue-URL organizations.
   for (const workspace of status.workspaces ?? []) {
     if (!workspace.organizationUrlKey) {
       push(workspace.id)
@@ -235,8 +215,51 @@ export const LINEAR_ISSUE_LINK_CLEARED: LinearIssueLinkUpdates = {
   linkedLinearIssueOrganizationUrlKey: null
 }
 
-/** Shared by the CLI and the meta dialog so both persist identical state for
- *  identical input. Returns null when the input is neither empty nor parseable. */
+export type ParsedLinearCustomViewInput = {
+  viewIdOrSlug: string
+  organizationUrlKey?: string
+}
+
+const LINEAR_VIEW_TOKEN_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/
+
+export function parseLinearCustomViewInput(input: string): ParsedLinearCustomViewInput | null {
+  const trimmed = input.trim()
+  if (!trimmed) {
+    return null
+  }
+
+  if (!trimmed.includes('://')) {
+    return LINEAR_VIEW_TOKEN_PATTERN.test(trimmed) ? { viewIdOrSlug: trimmed } : null
+  }
+
+  try {
+    const url = new URL(trimmed)
+    const pathMatch =
+      /^\/([^/]+)(?:\/team\/[^/]+)?\/view\/([^/]+)(?:\/(?:issues|projects))?\/?$/.exec(url.pathname)
+    if (
+      (url.protocol !== 'https:' && url.protocol !== 'http:') ||
+      !isLinearHost(url.host) ||
+      url.username !== '' ||
+      url.password !== '' ||
+      !pathMatch
+    ) {
+      return null
+    }
+    const organizationUrlKey = decodeURIComponent(pathMatch[1])
+    const viewIdOrSlug = decodeURIComponent(pathMatch[2])
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(organizationUrlKey) ||
+      !LINEAR_VIEW_TOKEN_PATTERN.test(viewIdOrSlug)
+    ) {
+      return null
+    }
+    return { viewIdOrSlug, organizationUrlKey }
+  } catch {
+    return null
+  }
+}
+
+/** Share CLI/meta-dialog link state; return null for nonempty unparseable input. */
 export function buildLinearIssueLinkUpdates(input: string): LinearIssueLinkUpdates | null {
   if (input.trim() === '') {
     return { ...LINEAR_ISSUE_LINK_CLEARED }
@@ -249,9 +272,7 @@ export function buildLinearIssueLinkUpdates(input: string): LinearIssueLinkUpdat
 
   return {
     linkedLinearIssue: parsed.identifier,
-    // Both scoping fields describe the issue being REPLACED. A stale org key
-    // pins resolveLegacyLinearLinkWorkspace to the wrong org — not-found, or a
-    // silently wrong issue on a prefix collision. Nulling only costs a re-read.
+    // Clear replaced issue scope: stale org keys cause not-found or wrong-prefix matches. Clearing costs only a re-read.
     linkedLinearIssueWorkspaceId: null,
     linkedLinearIssueOrganizationUrlKey: parsed.organizationUrlKey ?? null
   }

@@ -1,0 +1,153 @@
+name: PR linked issue
+
+# A sweep, because GitHub blocks pull_request_target on public repos and fork pull_request tokens can't comment.
+on:
+  schedule:
+    - cron: '7-59/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: List what would change without commenting.
+        type: boolean
+        default: true
+
+permissions:
+  pull-requests: write
+
+concurrency:
+  group: pr-linked-issue
+  cancel-in-progress: false
+
+jobs:
+  remind:
+    name: Remind about linked issues
+    runs-on: ubuntu-slim
+    timeout-minutes: 8
+    steps:
+      - uses: actions/github-script@v8
+        env:
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        with:
+          script: |
+            const MARKER = '<!-- orca-linked-issue-reminder -->';
+            const MAX_REMINDERS = 30;
+            const { owner, repo } = context.repo;
+            const dryRun = process.env.DRY_RUN === 'true';
+            const now = Date.now();
+            // Overlaps earlier sweeps because GitHub delays or drops scheduled runs.
+            const oldest = now - 3 * 60 * 60 * 1000;
+            // GitHub can take a moment to resolve links after an edit; the next sweep picks these up.
+            const settled = now - 2 * 60 * 1000;
+
+            // Not authorAssociation: private org members can show up as CONTRIBUTOR.
+            const teamByLogin = new Map();
+            const isTeam = async (login) => {
+              if (!teamByLogin.has(login)) {
+                const { data } = await github.rest.repos.getCollaboratorPermissionLevel({
+                  owner, repo, username: login,
+                });
+                teamByLogin.set(login, ['admin', 'write'].includes(data.permission));
+              }
+              return teamByLogin.get(login);
+            };
+            // Maintainers also posted reminders by hand, so match anyone but the PR author.
+            const isReminder = (login, body, prAuthor) =>
+              login !== prAuthor && Boolean(body?.startsWith(MARKER));
+            // The sweep query only loads each PR's first 100 comments.
+            const findUnloadedReminder = async (pr) => {
+              if (pr.comments.totalCount <= pr.comments.nodes.length) return undefined;
+              const all = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: pr.number, per_page: 100,
+              });
+              return all.find((comment) => isReminder(comment.user?.login, comment.body, pr.author.login));
+            };
+
+            async function* recentPullRequests() {
+              let cursor = null;
+              for (;;) {
+                const result = await github.graphql(
+                  `query($owner: String!, $repo: String!, $cursor: String) {
+                    repository(owner: $owner, name: $repo) {
+                      defaultBranchRef { name }
+                      pullRequests(first: 50, after: $cursor, states: OPEN, orderBy: { field: UPDATED_AT, direction: DESC }) {
+                        pageInfo { hasNextPage endCursor }
+                        nodes {
+                          number updatedAt isDraft baseRefName
+                          author { login __typename }
+                          closingIssuesReferences(first: 1) { totalCount }
+                          userContentEdits(first: 10) { nodes { editor { login __typename } } }
+                          comments(first: 100) { totalCount nodes { databaseId body author { login } } }
+                        }
+                      }
+                    }
+                  }`,
+                  { owner, repo, cursor },
+                );
+                const { defaultBranchRef, pullRequests } = result.repository;
+                for (const pr of pullRequests.nodes) {
+                  if (Date.parse(pr.updatedAt) < oldest) return;
+                  // GitHub ignores closing keywords on PRs that target a non-default branch.
+                  if (pr.baseRefName === defaultBranchRef.name) yield pr;
+                }
+                if (!pullRequests.pageInfo.hasNextPage) return;
+                cursor = pullRequests.pageInfo.endCursor;
+              }
+            }
+
+            const seen = new Set();
+            let reminded = 0;
+            let removed = 0;
+            for await (const pr of recentPullRequests()) {
+              if (seen.has(pr.number) || pr.author?.__typename !== 'User') continue;
+              seen.add(pr.number);
+              const author = pr.author.login;
+              const reminder = pr.comments.nodes.find((comment) =>
+                isReminder(comment.author?.login, comment.body, author),
+              );
+
+              if (pr.closingIssuesReferences.totalCount > 0) {
+                const reminderId = reminder?.databaseId ?? (await findUnloadedReminder(pr))?.id;
+                if (reminderId) {
+                  core.info(`#${pr.number}: linked; removing the reminder`);
+                  removed += 1;
+                  if (!dryRun) {
+                    await github.rest.issues.deleteComment({ owner, repo, comment_id: reminderId });
+                  }
+                }
+                continue;
+              }
+              if (reminder || pr.isDraft || Date.parse(pr.updatedAt) > settled) continue;
+              if (reminded >= MAX_REMINDERS || (await isTeam(author))) continue;
+              if (await findUnloadedReminder(pr)) continue;
+
+              // A maintainer who edited the description may have unlinked the issue on purpose.
+              const editors = new Set(
+                (pr.userContentEdits?.nodes ?? []).flatMap(({ editor }) =>
+                  editor?.__typename === 'User' && editor.login !== author ? [editor.login] : [],
+                ),
+              );
+              let teamEdited = false;
+              for (const login of editors) teamEdited ||= await isTeam(login);
+              if (teamEdited) continue;
+
+              core.info(`#${pr.number} by ${author}: no linked issue; reminding`);
+              reminded += 1;
+              if (dryRun) continue;
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: pr.number,
+                body: [
+                  MARKER,
+                  `Thanks for the PR, @${author}! **It has no linked issue, so it won't be reviewed until you link one.**`,
+                  '',
+                  `1. Find the [existing issue](https://github.com/${owner}/${repo}/issues), or [open one](https://github.com/${owner}/${repo}/issues/new/choose).`,
+                  '2. Edit this PR\'s description to include `Fixes #<issue number>`.',
+                  '',
+                  '`Refs #123` or a plain mention does not count. If this PR only fixes part of an issue, open a smaller issue for that part and link it.',
+                  '',
+                  'This comment is removed automatically after an issue is linked.',
+                ].join('\n'),
+              });
+              await new Promise((resolve) => setTimeout(resolve, 2_000));
+            }
+            const team = [...teamByLogin].filter(([, value]) => value).map(([login]) => login);
+            core.info(`${dryRun ? '[dry run] ' : ''}Checked ${seen.size} PRs: ${reminded} reminded, ${removed} reminders removed. Team members seen: ${team.join(', ') || 'none'}.`);

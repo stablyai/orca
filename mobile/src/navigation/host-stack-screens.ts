@@ -1,21 +1,56 @@
-/** The screens `app/h/_layout.tsx` declares, shared so the native and page stacks cannot drift. */
+import type { Translate } from '../i18n/mobile-i18n'
+
+// Keep native/page stack declarations in sync.
 export const HOST_STACK_SCREENS = [
-  { name: '[hostId]/index', title: 'Host' },
-  { name: '[hostId]/edit', title: 'Edit host' },
-  { name: '[hostId]/accounts', title: 'Accounts' },
-  { name: '[hostId]/tasks', title: 'Tasks' },
-  { name: '[hostId]/session/[worktreeId]', title: 'Terminal' },
-  { name: '[hostId]/source-control/[worktreeId]', title: 'Source Control' },
-  { name: '[hostId]/agent-history/[worktreeId]', title: 'Agent Session History' },
-  { name: '[hostId]/review/[worktreeId]', title: 'Changes' },
-  { name: '[hostId]/pr/[worktreeId]', title: 'Pull Request' },
-  // Dev-flag only: redirects to the host screen unless the hybrid shell flag is on.
-  { name: '[hostId]/web', title: 'Workspace' },
-  // Last, and matched last: every pathname above has a file of its own, so this takes only what
-  // expo-router would otherwise send to Unmatched. Declared for the title alone — an undeclared
-  // child still renders, appended after these with this group's screenOptions.
-  { name: '[hostId]/[...page]', title: 'Workspace' }
+  {
+    name: '[hostId]/index',
+    title: (t: Translate) => t('navigation.hostStackScreens.host', 'Host')
+  },
+  {
+    name: '[hostId]/edit',
+    title: (t: Translate) => t('navigation.hostStackScreens.editComputer', 'Edit computer')
+  },
+  {
+    name: '[hostId]/accounts',
+    title: (t: Translate) => t('navigation.hostStackScreens.accounts', 'Accounts')
+  },
+  {
+    name: '[hostId]/mcp',
+    title: (t: Translate) => t('navigation.hostStackScreens.mcpServers', 'MCP servers')
+  },
+  {
+    name: '[hostId]/tasks',
+    title: (t: Translate) => t('navigation.hostStackScreens.tasks', 'Tasks')
+  },
+  {
+    name: '[hostId]/automations',
+    title: (t: Translate) => t('navigation.hostStackScreens.automations', 'Automations')
+  },
+  {
+    name: '[hostId]/session/[worktreeId]',
+    title: (t: Translate) => t('navigation.hostStackScreens.terminal', 'Terminal')
+  },
+  {
+    name: '[hostId]/source-control/[worktreeId]',
+    title: (t: Translate) => t('navigation.hostStackScreens.sourceControl', 'Source Control')
+  },
+  {
+    name: '[hostId]/agent-history/[worktreeId]',
+    title: (t: Translate) => t('navigation.hostStackScreens.agentSessionHistory', 'Agent history')
+  },
+  {
+    name: '[hostId]/review/[worktreeId]',
+    title: (t: Translate) => t('navigation.hostStackScreens.changes', 'Changes')
+  },
+  {
+    name: '[hostId]/pr/[worktreeId]',
+    title: (t: Translate) => t('navigation.hostStackScreens.pullRequest', 'Pull Request')
+  },
+  // Declare catch-all last for its title; named children must match first. Undeclared routes would render with group options anyway.
+  {
+    name: '[hostId]/[...page]',
+    title: (t: Translate) => t('navigation.hostStackScreens.workspace', 'Workspace')
+  }
 ] as const
 
-/** Tablet split view swaps the detail pane instantly; phones slide. */
 export type HostStackAnimation = 'none' | 'default'

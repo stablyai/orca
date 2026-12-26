@@ -1,38 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
-import { z } from 'zod'
-import { getAppEnvironment } from '../../shared/app-environment'
-import { writeSecureFile } from '../../shared/secure-file'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
-} from '../../shared/managed-account-types'
+} from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
 import { ManagedDataAccountProfileRemoval } from './profile-removal'
+import { managedDataAccountStateSchema } from './managed-data-account-state'
 import {
   captureManagedDataAccountOriginalEnvironment,
   restoreManagedDataAccountEnvironment
-} from '../../shared/managed-data-account-environment'
+} from '../../shared/agent-launch/environment/managed-data-account-environment'
 
 const MAX_INLINE_AUTH_BASELINES = 64
 const MAX_INLINE_AUTH_BYTES = 64 * 1024
 
 type InlineAuthBaseline = { value: string; selections: Set<string> }
-
-const stateSchema = z.object({
-  accounts: z
-    .array(
-      z.object({
-        id: z.uuid(),
-        label: z.string().min(1).max(120),
-        integrations: z.array(z.string()).max(64),
-        createdAt: z.number()
-      })
-    )
-    .max(64),
-  activeAccountId: z.uuid().nullable()
-})
 
 export class ManagedDataAccountService {
   private pending: Promise<unknown> = Promise.resolve()
@@ -47,7 +33,7 @@ export class ManagedDataAccountService {
     this.profileRemoval = new ManagedDataAccountProfileRemoval(
       root,
       (path) => this.assertOwned(path),
-      (contents) => stateSchema.parse(JSON.parse(contents)),
+      (contents) => managedDataAccountStateSchema.parse(JSON.parse(contents)),
       removeDirectory
     )
     if (existsSync(root)) {
@@ -69,8 +55,7 @@ export class ManagedDataAccountService {
     if (!existsSync(path)) {
       return { accounts: [], activeAccountId: null }
     }
-    this.assertOwned(path)
-    return stateSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+    return this.readState(path)
   }
 
   add(
@@ -98,22 +83,56 @@ export class ManagedDataAccountService {
           activeAccountId: id
         })
       } catch (error) {
-        rmSync(directory, { recursive: true, force: true })
+        let registered = true
+        try {
+          registered = this.readState(join(this.root, provider, 'accounts.json')).accounts.some(
+            (account) => account.id.toLowerCase() === id.toLowerCase()
+          )
+        } catch (metadataError) {
+          if (
+            metadataError instanceof Error &&
+            'code' in metadataError &&
+            metadataError.code === 'ENOENT'
+          ) {
+            registered = false
+          }
+          // Unreadable registry metadata cannot prove the profile is unregistered.
+        }
+        if (!registered) {
+          rmSync(directory, { recursive: true, force: true })
+        }
         throw error
       }
     })
   }
 
+  /** With `when`, selects only while it holds for the current selection, so a person's pick wins. */
   select(
     provider: ManagedDataAccountProvider,
-    accountId: string | null
+    accountId: string | null,
+    when?: (activeAccountId: string | null) => boolean
   ): Promise<ManagedDataAccountsState> {
     return this.mutate(async () => {
       const state = this.list(provider)
-      if (accountId !== null) {
-        this.requireAccount(provider, accountId)
-      }
-      return this.persist(provider, { ...state, activeAccountId: accountId })
+      const moves = when?.(state.activeAccountId) !== false
+      const activeAccountId =
+        accountId === null ? null : this.requireAccount(provider, accountId).id
+      return moves ? this.persist(provider, { ...state, activeAccountId }) : state
+    })
+  }
+
+  /** Marks a profile signed out after a sign-in failed on it; no `at` clears the mark. */
+  markSignedOut(provider: ManagedDataAccountProvider, id: string, at?: number): Promise<unknown> {
+    return this.mutate(async () => {
+      const state = this.list(provider)
+      const accounts: ManagedDataAccountsState['accounts'] = state.accounts.map(
+        ({ signedOutAt: prior, ...rest }) => {
+          const signedOutAt = rest.id.toLowerCase() === id.toLowerCase() ? at : prior
+          return signedOutAt === undefined ? rest : { ...rest, signedOutAt }
+        }
+      )
+      const changed = accounts.some((a, i) => a.signedOutAt !== state.accounts[i]?.signedOutAt)
+      return changed ? this.persist(provider, { ...state, accounts }) : state
     })
   }
 
@@ -133,18 +152,17 @@ export class ManagedDataAccountService {
   }
 
   launchEnvironment(provider: ManagedDataAccountProvider): Record<string, string> {
-    const state = this.list(provider)
-    if (!state.activeAccountId) {
-      return {}
-    }
-    return this.profileEnvironment(provider, state.activeAccountId)
+    const { activeAccountId } = this.list(provider)
+    return activeAccountId ? this.environmentForAccount(provider, activeAccountId) : {}
   }
 
   transcriptEnvironments(provider: ManagedDataAccountProvider): Record<string, string>[] {
     const state = this.list(provider)
     const selected = state.accounts.filter((account) => account.id === state.activeAccountId)
     const others = state.accounts.filter((account) => account.id !== state.activeAccountId)
-    return [...selected, ...others].map((account) => this.profileEnvironment(provider, account.id))
+    return [...selected, ...others].map((account) =>
+      this.environmentForAccount(provider, account.id, state)
+    )
   }
 
   captureOriginalEnvironment(
@@ -181,7 +199,7 @@ export class ManagedDataAccountService {
   }
 
   restoreOriginalEnvironment(environment: Record<string, string | undefined>): void {
-    // A copied reference needs the exact overlay captured by this host service.
+    // Restoring copied references requires the original overlay captured by this service.
     const selection = JSON.stringify([
       environment.ORCA_DATA_ACCOUNT_DATA_HOME,
       environment.ORCA_DATA_ACCOUNT_STATE_HOME
@@ -202,11 +220,12 @@ export class ManagedDataAccountService {
     this.inlineAuthBaselines.clear()
   }
 
-  private profileEnvironment(
+  environmentForAccount(
     provider: ManagedDataAccountProvider,
-    accountId: string
+    accountId: string,
+    state = this.list(provider)
   ): Record<string, string> {
-    const directory = this.requireAccount(provider, accountId)
+    const { directory } = this.requireAccount(provider, accountId, state)
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),
@@ -219,13 +238,18 @@ export class ManagedDataAccountService {
     return () => this.listeners.delete(listener)
   }
 
-  private requireAccount(provider: ManagedDataAccountProvider, id: string): string {
-    if (!this.list(provider).accounts.some((account) => account.id === id)) {
+  private requireAccount(
+    provider: ManagedDataAccountProvider,
+    id: string,
+    state = this.list(provider)
+  ): { id: string; directory: string } {
+    const account = state.accounts.find((entry) => entry.id.toLowerCase() === id.toLowerCase())
+    if (!account) {
       throw new Error('Managed account not found.')
     }
-    const directory = join(this.root, provider, id)
+    const directory = join(this.root, provider, account.id.toLowerCase())
     this.assertOwned(directory)
-    return directory
+    return { id: account.id, directory }
   }
 
   private persist(
@@ -237,11 +261,16 @@ export class ManagedDataAccountService {
     return checked
   }
 
+  private readState(path: string): ManagedDataAccountsState {
+    this.assertOwned(path)
+    return managedDataAccountStateSchema.parse(JSON.parse(readFileSync(path, 'utf8')))
+  }
+
   private writeState(
     provider: ManagedDataAccountProvider,
     state: ManagedDataAccountsState
   ): ManagedDataAccountsState {
-    const checked = stateSchema.parse(state)
+    const checked = managedDataAccountStateSchema.parse(state)
     const path = join(this.root, provider, 'accounts.json')
     if (existsSync(path)) {
       this.assertOwned(path)
@@ -254,7 +283,11 @@ export class ManagedDataAccountService {
 
   private notifyChanged(): void {
     for (const listener of this.listeners) {
-      listener()
+      try {
+        listener()
+      } catch {
+        console.warn('[managed-data-accounts] Account change listener failed.')
+      }
     }
   }
 

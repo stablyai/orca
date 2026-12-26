@@ -6,9 +6,13 @@
     "../src/renderer/src/**/*.tsx",
     "../src/preload/api-types.ts",
     "../src/preload/api/**/*",
-    "../src/shared/**/*"
+    "../src/main/pi/rpc/options/rpc-model-schema.ts",
+    "../src/main/pi/rpc/options/rpc-model-options.ts",
+    "../src/shared/**/*",
+    "../cloud/packages/connector-contract/src/connect-messages.ts"
   ],
   "compilerOptions": {
+    "noImplicitAny": true,
     "composite": true,
     "jsx": "react-jsx",
     "paths": {

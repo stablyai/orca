@@ -1,18 +1,16 @@
 import {
-  getRepoExecutionHostId,
-  getSshTargetIdForExecutionHost,
+  getRepoDialableSshTargetId,
   parseExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host'
+} from '../../../../shared/execution-host/execution-host'
 import type { Store } from '../../../persistence/loading-store/store'
-import { PROVIDER_REQUEST_ID_MAX_UTF8_BYTES } from '../../../../shared/detected-worktree-provider-contract'
+import { PROVIDER_REQUEST_ID_MAX_UTF8_BYTES } from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
 import type {
   ListDetectedWorktreesArgs,
   HostQualifiedDetectedWorktreeResult,
   DirectSshDetectedWorktreeRequest
-} from '../../../../shared/detected-worktree-provider-contract'
-import { isCurrentSshProviderAuthority } from '../../../ssh/ssh-provider-authority'
-import { getSshGitProvider } from '../../../providers/ssh-git-dispatch'
+} from '../../../../shared/worktree/catalog/detected-worktree-provider-contract'
+import { isCurrentSshProviderAuthority } from '../../../ssh/connection/authority/ssh-provider-authority'
 import {
   hasValidDirectSshAuthority,
   listDetectedWorktreesForCapturedRepo
@@ -21,7 +19,9 @@ import {
   findExactRepoOwner,
   isCapturedRepoCurrent,
   resolveRepoOwnershipEvidence
-} from './worktree-host-ownership'
+} from '../../../workspaces/catalog/worktree-host-ownership'
+import { withAbsenceReasons } from '../../../workspaces/removal/listing-absence-reasons'
+import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 
 export async function listHostQualifiedDetectedWorktrees(
   store: Store,
@@ -68,14 +68,13 @@ export async function listHostQualifiedDetectedWorktrees(
   if (!repo) {
     return rejected('ambiguous-owner')
   }
-  const connectionId = getSshTargetIdForExecutionHost(getRepoExecutionHostId(repo))
+  const connectionId = getRepoDialableSshTargetId(repo)
   if (
     (parsedHost.kind === 'local' && connectionId) ||
     (parsedHost.kind === 'ssh' && connectionId !== parsedHost.targetId)
   ) {
     return rejected('rejected')
   }
-  const provider = parsedHost.kind === 'ssh' ? getSshGitProvider(parsedHost.targetId) : undefined
   const isCurrent = (): boolean => {
     if (!isCapturedRepoCurrent(store, repo, args.executionHostId)) {
       return false
@@ -89,19 +88,12 @@ export async function listHostQualifiedDetectedWorktrees(
     if (parsedHost.kind !== 'ssh') {
       return true
     }
-    return (
-      capturedAuthority !== null &&
-      getSshGitProvider(parsedHost.targetId) === provider &&
-      isCurrentSshProviderAuthority(capturedAuthority)
-    )
+    return capturedAuthority !== null && isCurrentSshProviderAuthority(capturedAuthority)
   }
-  const result = await listDetectedWorktreesForCapturedRepo(
-    store,
-    repo,
-    isCurrent,
-    provider,
-    providerAbort
-  )
+  const result = await listDetectedWorktreesForCapturedRepo(store, repo, isCurrent, providerAbort)
+
+  dropWorkspacesTheListingInvalidates(store, result)
+
   if (!result) {
     return rejected('stale')
   }
@@ -112,6 +104,7 @@ export async function listHostQualifiedDetectedWorktrees(
       status: result.providerAbortStatus
     }
   }
+  const listing = withAbsenceReasons(store, repo, result)
   const status = result.authoritative ? 'complete' : 'non-authoritative'
   if (parsedHost.kind === 'local') {
     return {
@@ -119,7 +112,7 @@ export async function listHostQualifiedDetectedWorktrees(
       providerRequestId: args.providerRequestId,
       repoId: repo.id,
       authority: { kind: 'local', executionHostId: LOCAL_EXECUTION_HOST_ID },
-      result
+      result: listing
     }
   }
   if (!capturedAuthority) {
@@ -134,6 +127,6 @@ export async function listHostQualifiedDetectedWorktrees(
       executionHostId: args.executionHostId as `ssh:${string}`,
       ...capturedAuthority
     },
-    result
+    result: listing
   }
 }

@@ -1,19 +1,164 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { View } from 'react-native'
-import { styles } from './mobile-session-styles'
-import type { MobileSessionController } from './use-mobile-session-controller'
-import { MobileSessionContentRow } from './MobileSessionContentRow'
-import { MobileSessionHeader } from './MobileSessionHeader'
-import { MobileSessionSheets } from './MobileSessionSheets'
+import { stylesSheet } from './mobile-session-styles'
+import { useThemedStyles } from '../theme/themed-styles'
+import {
+  MobileSessionContentRow,
+  type MobileSessionContentRowController
+} from './MobileSessionContentRow'
+import { MobileSessionHeader, type MobileSessionHeaderController } from './MobileSessionHeader'
+import { MobileSessionSheets, type MobileSessionSheetsController } from './MobileSessionSheets'
+import {
+  MobileWorkerAutoCloseStrip,
+  type MobileWorkerAutoCloseStripController
+} from './tabs/MobileWorkerAutoCloseStrip'
+import {
+  BotChatOpenContext,
+  BotItemNumberOpenContext,
+  BotItemOpenContext,
+  BotPanelOpenContext
+} from '../bots/items/bot-item-open'
+import { openBotChatTab, type BotChatTabScope } from './bot-chat-tab-open'
+import { useResponsiveLayout } from '../layout/responsive-layout'
+import {
+  MobileSessionSidebar,
+  type MobileSessionSidebarController
+} from './tabs/MobileSessionSidebar'
+import { MobileSessionSidebarStage } from './tabs/MobileSessionSidebarStage'
+import { useMobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
+import { SidebarPageDragContext } from './tabs/sidebar-page-drag'
+import {
+  MobileSessionTabSummariesContext,
+  useMobileSessionTabSummaryChannel
+} from './tabs/use-mobile-session-tab-summaries'
+import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
+import { useSessionRouteRequest } from './use-session-route-request'
 
-export function MobileSessionSurface({ controller }: { controller: MobileSessionController }) {
-  const { setMobileSessionRootRef } = controller
+type MobileSessionSurfaceController = Pick<
+  MobileSessionGroups,
+  | 'route'
+  | 'workspace'
+  | 'tabState'
+  | 'selection'
+  | 'tabSwitching'
+  | 'accessorySelection'
+  | 'presentation'
+  | 'bot'
+  | 'nativeSessions'
+> &
+  MobileSessionSidebarController &
+  MobileSessionHeaderController &
+  MobileWorkerAutoCloseStripController &
+  MobileSessionContentRowController &
+  MobileSessionSheetsController
+
+export function MobileSessionSurface({
+  controller
+}: {
+  controller: MobileSessionSurfaceController
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const { setMobileSessionRootRef } = controller.accessorySelection
+  const layout = useResponsiveLayout()
+  const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
+  const latestChatTabScope: BotChatTabScope = {
+    client: controller.connection.client,
+    routeBot,
+    sessionTabs: controller.tabState.sessionTabs,
+    activeSessionTabId: controller.tabState.activeSessionTabId,
+    switchSessionTab: controller.tabSwitching.switchSessionTab,
+    openNativeSession: controller.nativeSessions.openNativeSession,
+    worktreeId: controller.route.worktreeId
+  }
+  const chatTabScopeRef = useRef(latestChatTabScope)
+  useEffect(() => {
+    chatTabScopeRef.current = latestChatTabScope
+  })
+  const openChat = useCallback((chat: { chatId: string; home?: true }) => {
+    openBotChatTab({ chatId: chat.chatId, home: chat.home === true }, chatTabScopeRef.current)
+  }, [])
+  // From the wide layout up the sidebar docks as a column; a phone, sideways too, slides the session aside.
+  const sidebar = useMobileSessionSidebar(layout.isWideLayout)
+  const summaries = useMobileSessionTabSummaryChannel()
+  // A notification naming a tab here lands on that tab, not behind the sidebar.
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  const { open: sidebarOpen, docked: sidebarDocked, close: closeSidebar } = sidebar
+  useEffect(() => {
+    if (paneRequest?.value && sidebarOpen && !sidebarDocked) {
+      closeSidebar()
+    }
+  }, [paneRequest])
+  const connectionIssue =
+    controller.presentation.presentedConnState !== 'connected' ||
+    controller.presentation.connectionEscalated ||
+    controller.presentation.showConnectionRetry
+  const openItem = useMemo(
+    () =>
+      itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid, fromChat: true }) : null,
+    [itemsOnPhone, openBotPanel]
+  )
+  const routeBotId = routeBot?.bot.id
+  // Keyed on the ids, so an Activity read that changes none doesn't redraw every card using the opener.
+  const automationIds = (routeBot?.activity?.automations ?? [])
+    .map((row) => row.automation.id)
+    .join('\n')
+  const panelOpener = useMemo(
+    () =>
+      itemsOnPhone && routeBotId
+        ? {
+            botId: routeBotId,
+            open: openBotPanel,
+            automationIds: new Set(automationIds.split('\n'))
+          }
+        : null,
+    [itemsOnPhone, routeBotId, openBotPanel, automationIds]
+  )
   return (
     <View ref={setMobileSessionRootRef} style={styles.container}>
-      <View style={styles.kavInner}>
-        <MobileSessionHeader controller={controller} />
-        {/* Content-row host (KTD2): on wide, content shares this row with the docked panel as the flex-1 left child. */}
-        <MobileSessionContentRow controller={controller} />
-      </View>
+      <MobileSessionSidebarStage
+        sidebar={sidebar}
+        cardLabel={
+          controller.selection.activeSessionTab?.title || controller.workspace.worktreeName
+        }
+        panel={
+          <MobileSessionSidebar
+            controller={controller}
+            sidebar={sidebar}
+            summaries={summaries}
+            place={controller.presentation.terminalSummary}
+            connectionIssue={connectionIssue}
+          />
+        }
+      >
+        <View style={styles.kavInner}>
+          <MobileSessionHeader
+            controller={controller}
+            summaries={summaries}
+            sidebar={sidebar}
+            connectionIssue={connectionIssue}
+          />
+          <MobileWorkerAutoCloseStrip controller={controller} />
+          {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
+          <BotItemOpenContext.Provider value={openItem}>
+            <BotItemNumberOpenContext.Provider value={openItemNumber}>
+              <BotChatOpenContext.Provider value={openChat}>
+                <BotPanelOpenContext.Provider value={panelOpener}>
+                  <SidebarPageDragContext.Provider value={sidebar.pageDrag}>
+                    {/* Split pane headings read their agent marks from the bar's summaries. */}
+                    <MobileSessionTabSummariesContext.Provider value={summaries}>
+                      <MobileSessionContentRow
+                        controller={controller}
+                        connectionIssue={connectionIssue}
+                      />
+                    </MobileSessionTabSummariesContext.Provider>
+                  </SidebarPageDragContext.Provider>
+                </BotPanelOpenContext.Provider>
+              </BotChatOpenContext.Provider>
+            </BotItemNumberOpenContext.Provider>
+          </BotItemOpenContext.Provider>
+        </View>
+      </MobileSessionSidebarStage>
       <MobileSessionSheets controller={controller} />
     </View>
   )

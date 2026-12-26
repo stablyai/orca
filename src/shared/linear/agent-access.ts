@@ -1,8 +1,10 @@
-export const LINEAR_SEARCH_DEFAULT_LIMIT = 20
+import type { LinearWriteIssueRef } from './agent-result-types'
+
+const LINEAR_SEARCH_DEFAULT_LIMIT = 20
 export const LINEAR_SEARCH_MAX_LIMIT = 50
 export const LINEAR_COMMENTS_CAP = 500
 export const LINEAR_COMMENT_BODY_CAP = 20_000
-export const LINEAR_CHILDREN_DEFAULT_DEPTH = 2
+const LINEAR_CHILDREN_DEFAULT_DEPTH = 2
 export const LINEAR_CHILDREN_MAX_DEPTH = 5
 export const LINEAR_CHILDREN_NODE_CAP = 200
 export const LINEAR_ATTACHMENTS_CAP = 100
@@ -22,6 +24,7 @@ export const LINEAR_ERROR_CODES = [
   'linear_invalid_assignee',
   'linear_invalid_label',
   'linear_invalid_parent',
+  'linear_comment_not_found',
   'linear_invalid_project',
   'linear_team_required',
   'linear_invalid_url',
@@ -34,7 +37,9 @@ export const LINEAR_ERROR_CODES = [
   'linear_permission_denied',
   'linear_auth_expired',
   'linear_network_error',
-  'linear_partial'
+  'linear_partial',
+  // A bot's comment on the issue that woke it, which it answers with `orca bot reply`.
+  'linear_waking_issue'
 ] as const
 
 export type LinearErrorCode = (typeof LINEAR_ERROR_CODES)[number]
@@ -64,43 +69,6 @@ export type LinearCurrentIssueContextHints = {
   cwd?: string
   remote?: boolean
 }
-
-export type {
-  LinearAttachResult,
-  LinearCollectionMeta,
-  LinearCommentAddResult,
-  LinearCreateResult,
-  LinearIssueAttachment,
-  LinearIssueChildNode,
-  LinearIssueCommentNode,
-  LinearIssueContextResult,
-  LinearIssueListResult,
-  LinearProjectListResult,
-  LinearIssueRelation,
-  LinearIssueSummary,
-  LinearNamedEntity,
-  LinearSearchIssueSummary,
-  LinearSearchResult,
-  LinearStatusSetResult,
-  LinearTeamLabelsResult,
-  LinearTeamListResult,
-  LinearTeamMembersResult,
-  LinearTeamStatesResult,
-  LinearTeamSummary,
-  LinearUserSummary,
-  LinearWorkspaceCandidate,
-  LinearWriteIssueRef,
-  LinearIssueTaskUpdateResult,
-  LinearSaveIssueResult
-} from './agent-result-types'
-export type { LinearIssueActivityEntry, LinearIssueActivityValue } from './issue-activity'
-export type { LinearInlineMedia } from './inline-media'
-export type { LinearMcpIssueListRequest, LinearMcpIssueListResult } from './mcp-issue-list'
-export type {
-  LinearIssueRelationship,
-  LinearIssueRelationWriteRequest,
-  LinearIssueRelationWriteResult
-} from './issue-relation-write'
 
 export type LinearWriteTargetRequest = {
   input?: string
@@ -143,6 +111,31 @@ export type LinearCommentAddRequest = LinearWriteTargetRequest & {
   body: string
   replyTo?: string
   writeId?: string
+  callerSessionId?: string
+}
+
+// Why: comment ids are workspace-unique UUIDs, so the comment alone names its issue.
+export type LinearCommentEditRequest = {
+  commentId: string
+  body: string
+  workspaceId?: string
+}
+
+export type LinearCommentDeleteRequest = {
+  commentId: string
+  workspaceId?: string
+}
+
+export type LinearCommentEditResult = {
+  comment: { id: string; url: string | null; parentId: string | null }
+  issue: LinearWriteIssueRef
+  meta: { workspaceId: string; bodyChars: number }
+}
+
+export type LinearCommentDeleteResult = {
+  comment: { id: string; parentId: string | null }
+  issue: LinearWriteIssueRef
+  meta: { workspaceId: string }
 }
 
 export type LinearAttachRequest = LinearWriteTargetRequest & {
