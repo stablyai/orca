@@ -270,6 +270,21 @@ it('fences a commands-only Stop and never escalates unlisted work to agent evict
   const receipt = vi.spyOn(current.store, 'commitOperationReceipt')
   receipt.mockRejectedValueOnce(new Error('cannot save'))
   expect((await stop(fence)).ok).toBe(false)
+  receipt.mockImplementationOnce(async (row) => {
+    await save(row)
+    views = [command, LISTED_TASK]
+  })
+  const changed = hostTestOperationId()
+  expect(await stop(fence, changed)).toMatchObject({ ok: true, value: { cancelled: false } })
+  views = [command]
+  await stop(fence, changed)
+  const history = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+  expect(
+    history.ok &&
+      history.page.items.filter(
+        ({ body }) => body.kind === 'status' && body.failure?.backgroundStop === 'all'
+      )
+  ).toHaveLength(1)
   const sessions = current.host.collaboratorsForTests().sessions
   const session = sessions.get(SESSION)!
   receipt.mockImplementationOnce(async (row) => {

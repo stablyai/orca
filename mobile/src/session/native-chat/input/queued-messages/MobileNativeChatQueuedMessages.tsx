@@ -28,7 +28,7 @@ import {
 import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
-import { MobileQueuedMessageCardRow, queuedCommandStopAction } from './MobileQueuedMessageCardRow'
+import { MobileQueuedMessageCardRow, useQueuedCommandStopSheet } from './MobileQueuedMessageCardRow'
 import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
@@ -126,6 +126,7 @@ export function MobileNativeChatQueuedMessages({
   const [ownStore] = useState(createMobileQueuedCardActionStore)
   const ownActions = useMobileQueuedCardActions(ownStore, '')
   const { busyIds, run } = actions ?? ownActions
+  const commandStop = useQueuedCommandStopSheet(cards, { busyIds, run }, t)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   // Folded by default above a prompt card, open above the composer; a choice holds until that changes.
   const abovePrompt = useContext(MobileNativeChatQueueAbovePromptContext)
@@ -276,7 +277,7 @@ export function MobileNativeChatQueuedMessages({
         onToggleExpanded={() => toggleExpanded(card.messageId)}
         onSend={() => void run(card.messageId, onSend)}
         onMore={() => setMenuFor(card.messageId)}
-        stopCommands={queuedCommandStopAction(card, { busyIds, run }, t)}
+        stopCommands={commandStop.action(card)}
         onEditorLayout={reveal}
         onRowHeight={(height) => measureRow({ messageIds, showAll }, card.messageId, height, show)}
       />
@@ -338,6 +339,7 @@ export function MobileNativeChatQueuedMessages({
           </MobileQueuedMessageScrollList>
         ) : null}
       </MobileNativeChatQueueFrame>
+      {commandStop.sheet}
       <ActionSheetModal
         visible={menuCard !== undefined}
         title={menuCard?.line}
@@ -363,7 +365,7 @@ export function MobileNativeChatQueuedMessages({
                 }
               ]
             : []),
-          ...[queuedCommandStopAction(menuCard, { busyIds, run }, t) ?? []].flat(),
+          ...[commandStop.action(menuCard) ?? []].flat(),
           ...(menuCard?.from && menuSender && openSender && agentMessageSenderCanOpen(menuSender)
             ? [
                 {

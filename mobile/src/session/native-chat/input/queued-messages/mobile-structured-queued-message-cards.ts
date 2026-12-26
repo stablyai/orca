@@ -34,7 +34,7 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
   // Leave plain waits uncaptioned; the question or queue-pause row already explains the hold.
   caption: string | null
   /** Set on the switch that only this chat's background commands hold. */
-  stopCommands?: () => Promise<boolean>
+  stopCommands?: { consent: object; request: () => Promise<boolean> }
 }
 
 function queuedMessageCardCaption(

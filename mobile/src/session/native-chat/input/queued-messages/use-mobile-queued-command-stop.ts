@@ -48,7 +48,7 @@ export function useQueuedCommandStop(
     held && fence !== null
       ? JSON.stringify([sessionKey, fence, messageId, chatAgent, held.switchesTo])
       : null
-  // Restoring the same chat after a disconnect must not revive its old alert.
+  // Restoring the same chat after a disconnect must not revive its old question.
   const consent = useMemo(() => (key === null ? null : { key }), [key])
   const latest = useRef(consent)
   useLayoutEffect(() => {
@@ -61,7 +61,7 @@ export function useQueuedCommandStop(
     if (consent === null) {
       return cards
     }
-    const stopCommands = async (): Promise<boolean> => {
+    const request = async (): Promise<boolean> => {
       // The mutation reads this same fence before it first waits, so it cannot move to a newer runtime.
       if (latest.current !== consent || stateRef?.current.fence !== fence) {
         return false
@@ -79,6 +79,7 @@ export function useQueuedCommandStop(
       }
       return status === 'accepted'
     }
+    const stopCommands = { consent, request }
     return cards.map((card) => (card.messageId === messageId ? { ...card, stopCommands } : card))
   }, [cards, consent, fence, messageId, mutate, onSendError, stateRef])
 }

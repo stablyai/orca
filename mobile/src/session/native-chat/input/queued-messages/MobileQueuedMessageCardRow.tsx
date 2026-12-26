@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { useSyncExternalStore } from 'react'
-import { Alert, Text, View, type LayoutRectangle } from 'react-native'
+import { useState, useSyncExternalStore } from 'react'
+import { Text, View, type LayoutRectangle } from 'react-native'
 import {
   AlertCircle,
   Bot,
@@ -18,6 +18,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
+import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
@@ -50,60 +51,80 @@ const subscribeNever = () => () => undefined
 /** Never a message id, so Edit and Delete stay available while the request is out. */
 const COMMAND_STOP_KEY = '\u0000command-stop'
 
-/** The card's button and its ⋯ row: asks, then sends one request. */
-export function queuedCommandStopAction(
-  card: MobileQueuedMessageCard | undefined,
+/** True for the first answer only, so a press on a closing sheet does nothing. */
+function firstAnswer(): () => boolean {
+  let open = true
+  return () => {
+    const first = open
+    open = false
+    return first
+  }
+}
+
+/** The card's button and its ⋯ row, and the one sheet both open; only a confirmed request takes the lock. */
+export function useQueuedCommandStopSheet(
+  cards: readonly MobileQueuedMessageCard[] | undefined,
   { busyIds, run }: MobileQueuedCardActions,
   t: Translate
-): ActionSheetAction | undefined {
-  const stopCommands = card?.stopCommands
-  if (!stopCommands || !card.switchesTo) {
-    return undefined
+) {
+  const [question, setQuestion] = useState<{
+    consent: object
+    agent: string
+    open: boolean
+    answer: () => boolean
+  } | null>(null)
+  const offer = question?.open ? cards?.find((card) => card.stopCommands)?.stopCommands : undefined
+  // A changed or lost offer closes its question for good: a later offer is a new consent.
+  const visible = question?.open === true && question.consent === offer?.consent
+  if (question?.open && !visible) {
+    setQuestion({ ...question, open: false })
   }
-  const agent = mobileTuiAgentLabel(card.switchesTo)
-  // Resolves once answered, so the card's action lock also covers the open question.
-  const ask = () =>
-    new Promise<boolean>((resolve) =>
-      Alert.alert(
-        t(
-          'chat.queuedMessages.stopCommandsTitle',
-          'Stop all {{from}} background commands so this chat can switch harness to {{agent}}?',
-          {
-            from: mobileTuiAgentLabel('codex'),
-            agent
-          }
-        ),
-        t(
-          'chat.queuedMessages.stopCommandsWarning',
-          "This includes every command running when Codex handles the request, even ones started after you confirm. Dev servers may stop and won't restart on their own. Your message stays queued."
-        ),
-        [
-          {
-            text: t('common.cancel', 'Cancel'),
-            style: 'cancel',
-            isPreferred: true,
-            onPress: () => resolve(false)
-          },
-          {
-            text: t('chat.queuedMessages.stopCommandsConfirm', 'Stop all commands'),
-            onPress: () => resolve(stopCommands())
-          }
-        ],
-        { cancelable: true, onDismiss: () => resolve(false) }
-      )
-    )
-  return {
-    id: 'stopCommands',
-    label: t(
-      'chat.queuedMessages.stopCommands',
-      'Stop all commands to switch harness to {{agent}}',
-      { agent }
-    ),
-    icon: CircleStop,
-    disabled: busyIds.has(COMMAND_STOP_KEY),
-    closeBeforePress: true,
-    onPress: () => void run(COMMAND_STOP_KEY, ask)
+  const close = () => {
+    question?.answer()
+    setQuestion(question && { ...question, open: false })
   }
+  const action = (card: MobileQueuedMessageCard | undefined): ActionSheetAction | undefined => {
+    if (!card?.stopCommands || !card.switchesTo) {
+      return undefined
+    }
+    const { consent } = card.stopCommands
+    const agent = mobileTuiAgentLabel(card.switchesTo)
+    return {
+      id: 'stopCommands',
+      label: t(
+        'chat.queuedMessages.stopCommands',
+        'Stop all commands to switch harness to {{agent}}',
+        { agent }
+      ),
+      icon: CircleStop,
+      disabled: busyIds.has(COMMAND_STOP_KEY),
+      closeBeforePress: true,
+      onPress: () => setQuestion({ consent, agent, open: true, answer: firstAnswer() })
+    }
+  }
+  // Kept after closing, so the sheet can slide away.
+  const sheet = question ? (
+    <ConfirmModal
+      visible={visible}
+      title={t(
+        'chat.queuedMessages.stopCommandsTitle',
+        'Stop all {{from}} background commands so this chat can switch harness to {{agent}}?',
+        { from: mobileTuiAgentLabel('codex'), agent: question.agent }
+      )}
+      message={t(
+        'chat.queuedMessages.stopCommandsWarning',
+        "This includes every command running when Codex handles the request, even ones started after you confirm. Dev servers may stop and won't restart on their own. Your message stays queued."
+      )}
+      confirmLabel={t('chat.queuedMessages.stopCommandsConfirm', 'Stop all commands')}
+      onConfirm={() => {
+        if (visible && offer && question.answer()) {
+          run(COMMAND_STOP_KEY, offer.request)
+        }
+      }}
+      onCancel={close}
+    />
+  ) : null
+  return { action, sheet }
 }
 
 type QueuedMessageCardRowProps = {

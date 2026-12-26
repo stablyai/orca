@@ -92,10 +92,12 @@ export async function runTargetedCancel(
       params.commandsOnly &&
       (!(await atRest(ctx)) || !commandsCurrent(params.childWork?.()) || !complete())
     ) {
+      await noteBackgroundStopFailed(ctx, params.clientOperationId, 'all')
       return { ok: true, value: { ...named, cancelled: false } }
     }
     const cancelled = await stopCapturedBackgroundTasks(ctx, {
       operationId: params.clientOperationId,
+      commandsOnly: params.commandsOnly,
       work: {
         targets,
         ...(capturedStops ? { targetCurrent: capturedStops.current } : {}),
@@ -156,6 +158,7 @@ async function stopCapturedBackgroundTasks(
   ctx: AgentSessionTurnContext,
   stop: {
     operationId: string
+    commandsOnly?: true
     work: Parameters<typeof stopStructuredAgentSessionBackgroundWork>[1]
     backgroundStop: 'task' | 'all'
   }
@@ -173,18 +176,26 @@ async function stopCapturedBackgroundTasks(
     )
     return false
   }
-  if (result.stillRunning) {
-    const words = agentSessionFailureWords(
-      agentSessionFailureFact('backgroundTaskNotStopped', { backgroundStop: stop.backgroundStop }),
-      { surface: 'row' }
-    )
-    await writeStructuredAgentSessionStopNote(
-      ctx,
-      stop.operationId,
-      { kind: 'status', ...words },
-      AGENT_JOURNAL_THREAD_SCOPE
-    )
+  if (result.stillRunning || (stop.commandsOnly && !result.cancelled)) {
+    await noteBackgroundStopFailed(ctx, stop.operationId, stop.backgroundStop)
     return false
   }
   return result.cancelled
+}
+
+async function noteBackgroundStopFailed(
+  ctx: AgentSessionTurnContext,
+  operationId: string,
+  backgroundStop: 'task' | 'all'
+): Promise<void> {
+  const words = agentSessionFailureWords(
+    agentSessionFailureFact('backgroundTaskNotStopped', { backgroundStop }),
+    { surface: 'row' }
+  )
+  await writeStructuredAgentSessionStopNote(
+    ctx,
+    operationId,
+    { kind: 'status', ...words },
+    AGENT_JOURNAL_THREAD_SCOPE
+  )
 }
