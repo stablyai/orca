@@ -9,6 +9,8 @@ describe('task title derived from a spec', () => {
       'Repo: /workspace',
       'Repo: app (local clone /workspace)',
       'Repo: /workspace/app',
+      'Repo: ../app',
+      'Repo: "/My Projects/app"',
       'Path: C:\\Users\\jane\\app',
       'Path: \\\\host\\share',
       'Repo: app (local clone "/Users/Jane (work)/app")'

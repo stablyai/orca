@@ -5,7 +5,7 @@ export const ORCHESTRATION_DISPLAY_NAME_MAX_LENGTH = 160
 // Bounds the Markdown pass on one huge spec line; a heading's link fits well within it.
 const SPEC_LINE_SCAN_LIMIT = 4_000
 // "Repo: /a/b" or "Repo: name (local clone /a/b)" and nothing else, so a label with prose stays a title.
-const LOCAL_PATH_START = String.raw`(?:~[/\\]|[A-Za-z]:[/\\]|\\\\|/[^\s/()])`
+const LOCAL_PATH_START = String.raw`(?:(?:~|\.\.?)[/\\]|[A-Za-z]:[/\\]|\\\\|/[^\s/()])`
 const QUOTED_LOCAL_PATH = String.raw`"${LOCAL_PATH_START}[^"]*"|'${LOCAL_PATH_START}[^']*'`
 const SPEC_LOCATION_VALUE = [
   QUOTED_LOCAL_PATH,
