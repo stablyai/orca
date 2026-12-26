@@ -228,8 +228,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   canSetOptionWhileIdle: Adapter['canSetOptionWhileIdle'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.canSetOptionWhileIdle?.(input) === true
-  noteModelPick: Adapter['noteModelPick'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.noteModelPick?.(input)
+  noteModelPick: Adapter['noteModelPick'] = (i) => this.live(i.sessionId)?.noteModelPick?.(i)
   captureMessageSteeringInputs: Adapter['captureMessageSteeringInputs'] = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.captureMessageSteeringInputs?.(input) ?? {
       kind: 'codex-unavailable'
@@ -264,6 +263,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   prepareChatDelete: NonNullable<Adapter['prepareChatDelete']> = async (id, roots) =>
     this.liveOwnerOrNull(id)?.prepareChatDelete?.(id, roots)
+
+  readOwnTitle = async (id: string) => (await this.liveOwnerOrNull(id)?.readOwnTitle?.(id)) ?? null
 
   closeSession: NonNullable<Adapter['closeSession']> = (...args) =>
     this.stopSession(args[0], (adapter) => adapter.closeSession?.(...args))

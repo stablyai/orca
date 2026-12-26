@@ -141,6 +141,7 @@ describe('main wakes a slept pane it owns', () => {
     ['antigravity', 'nothing more', {}],
     ['codex', 'a reset sequence', { resetsSequence: true }],
     ['codex', 'output before it', { printsFirst: true }],
+    ['codex', 'a listing before it', { listedFirst: true }],
     ['codex', "the old agent's ready screen", { oldScreen: CODEX_HEADER }]
   ] as const)(
     'holds a %s wake under its old terminal id until the resumed agent itself is ready (spawn reply with %s)',
@@ -295,7 +296,7 @@ function persistSleepRecord(
     updatedAt: 1,
     ...fields
   }
-  store.setWorkspaceSession!(
+  store.parts!.sessionSnapshots!.setWorkspaceSession!(
     {
       ...session,
       ...(tabTitle === undefined
@@ -338,17 +339,20 @@ function recordStarts(runtime: Awaited<ReturnType<typeof createRuntime>>['runtim
   return starts
 }
 
-type ResumedStart = { printsFirst?: boolean; resetsSequence?: boolean }
+type ResumedStart = { listedFirst?: boolean; printsFirst?: boolean; resetsSequence?: boolean }
 
 /** Main's resume after Agent Sleep: the pane's own terminal id again, under a new process. The
  *  daemon answers from its cold-restore cache, with no `providerSequence`; other starts send a reset. */
 function resumeUnderOldTerminalId(
   runtime: Awaited<ReturnType<typeof createRuntime>>['runtime'],
   agent: TuiAgent,
-  { printsFirst = false, resetsSequence = false }: ResumedStart = {}
+  { listedFirst = false, printsFirst = false, resetsSequence = false }: ResumedStart = {}
 ): void {
   runtime.startRestoredPane = async (pane) => {
     const name = runtime.sleptAgents.handleForSpawn(`${pane.tabId}:${pane.leafId}`)!
+    if (listedFirst) {
+      runtime.markPtyLivenessLive(PTY_ID)
+    }
     if (printsFirst) {
       runtime.onPtyData(PTY_ID, '\r\n', 2)
     }
@@ -380,7 +384,7 @@ async function untilResumed(
 function ptyControllerOf(
   runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']
 ): RuntimePtyController {
-  const controller: RuntimePtyController | null = runtime['ptyController']
+  const controller: RuntimePtyController | null = runtime.parts.ptyHost.ptyController
   if (!controller) {
     throw new Error('the harness sets a PTY controller')
   }

@@ -7,7 +7,7 @@ import { browserSiteDisplayKey } from '../../../../../../shared/browser/site-set
 import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getBrowserViewportPreset } from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import { publishBrowserPageSiteDisplay } from '../../host-guest/viewport/browser-page-zoom'
-import { useBrowserPageAgentViewport } from '../../host-guest/viewport/browser-page-agent-viewport'
+import { useBrowserPageAgentViewport } from '@/lib/browser/guest/browser-page-agent-viewport'
 import { useBrowserPageSiteDisplay } from '../toolbar/use-browser-page-site-display'
 import type { BrowserPageSiteDisplaySource } from '../toolbar/browser-page-site-display-source'
 

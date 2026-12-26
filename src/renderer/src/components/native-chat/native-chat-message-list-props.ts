@@ -5,7 +5,7 @@ import type { NativeChatTurnActivity } from '../../../../shared/native-chat/tran
 import type { StructuredAgentSessionHostWork } from './session/structured/use-structured-agent-session-transport-state'
 import type { NativeChatDeliveryNotice } from './messages/rows/NativeChatMessageRow'
 import type { NativeChatTimedRow } from './conversation/slots/native-chat-timed-rows'
-import type { NativeChatSubagentView } from './subagents/native-chat-open-subagent'
+import type { NativeChatSubagentView } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import type { StructuredAgentSubagentRoster } from '../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
 import type { NativeChatRailOutlineEntry } from './viewport/rail/native-chat-message-rail-items'
 import type { AgentSessionLatestTurn } from '../../../../shared/agent-session/agent-session-wire'

@@ -65,14 +65,14 @@ describe('a worker waiting on its own background task', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(TURN_END)
     db = new OrchestrationDb(':memory:')
-    const run = db.createRun({
+    const run = db.runs.createRun({
       objective: 'bg',
       coordinatorHandle: 'term_coordinator',
       coordinatorPaneKey: `tab_c:${PANE.split(':')[1]}`
     })
     runId = run.id
-    const task = db.createTask({ spec: 'run the soak', runId: run.id })
-    dispatchId = db.createDispatchContext({
+    const task = db.tasks.createTask({ spec: 'run the soak', runId: run.id })
+    dispatchId = db.dispatches.createDispatchContext({
       taskId: task.id,
       assigneeHandle: HANDLE,
       assigneePaneKey: PANE,
@@ -168,7 +168,10 @@ describe('a worker waiting on its own background task', () => {
     })
     expect(restarted.reportFailedLeadTurn(PANE)).toBe(true)
     // A prompt in between, then the all-clear of the same failed turn, report it under the same fence.
-    const target = { kind: 'local' as const, dispatch: db.getDispatchContextById(dispatchId)! }
+    const target = {
+      kind: 'local' as const,
+      dispatch: db.dispatches.getDispatchContextById(dispatchId)!
+    }
     const reportDeps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
     observeWorker(
       db,
@@ -213,8 +216,8 @@ describe('a worker waiting on its own background task', () => {
       if (!isOrcaSessionId(SESSION)) {
         throw new Error('test session id must be an Orca session id')
       }
-      chatDispatch = db.createDispatchContext({
-        taskId: db.createTask({ spec: 'watch CI', runId }).id,
+      chatDispatch = db.dispatches.createDispatchContext({
+        taskId: db.tasks.createTask({ spec: 'watch CI', runId }).id,
         assigneeHandle: formatOrcaSessionAddress(SESSION),
         creator: { kind: 'system' },
         maxDepth: Number.MAX_SAFE_INTEGER
@@ -310,7 +313,7 @@ describe('a worker waiting on its own background task', () => {
       db.db
         .prepare("INSERT INTO worker_dispatches (dispatch_id, state) VALUES (?, 'stopping')")
         .run(chatDispatch)
-      db.markWorkerStopUnknown(chatDispatch, 'stop unproven')
+      db.workerStops.markWorkerStopUnknown(chatDispatch, 'stop unproven')
       advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
 

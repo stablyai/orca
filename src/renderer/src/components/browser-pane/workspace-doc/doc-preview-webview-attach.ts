@@ -6,8 +6,8 @@ import {
   registerPersistentWebview,
   unregisterPersistentWebview,
   webviewRegistry
-} from '@/components/browser-pane/host-guest/webview-registry'
-import { reportBrowserGuestVisibility } from '../host-guest/browser-guest-activity'
+} from '@/lib/browser/guest/webview-registry'
+import { reportBrowserGuestVisibility } from '@/lib/browser/guest/browser-guest-activity'
 import { enableBrowserPinchZoom } from '@/components/browser-pane/host-guest/viewport/browser-pinch-zoom'
 import { isPageDocumentNavigationStart } from '@/components/browser-pane/host-guest/lifecycle/browser-page-webview-navigation-handlers'
 
