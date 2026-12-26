@@ -25075,7 +25075,7 @@
         "thenAt": "Läuft einmal: {{time}}",
         "thenLine": "Danach",
         "thenOnce": "Läuft einmal, sobald es eintritt",
-        "thenOnceBy": "Läuft einmal: {{time}}, falls bis dahin nichts eintritt",
+        "thenOnceBy": "Läuft einmal; falls nichts eintritt: {{time}}",
         "until": "Bis {{time}}",
         "updatedAutomation": "Automatisierung aktualisiert",
         "waiting": "Wartet",
