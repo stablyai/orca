@@ -15,6 +15,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import type { HostPairingIdentity } from './pairing/host-pairing-identity'
 import { relayedPhoneRoster } from './relayed-device-roster'
+import type { SavedSessionsPart } from '../../workspaces/session-hosts/saved-sessions-part'
 import { watchProjectWindowRows } from '../../window-ownership/project-window-rows'
 
 type PairedServerRelayHost = {
@@ -26,7 +27,6 @@ type PairedServerRelayHost = {
     | 'activeWorkspaceContext'
     | 'describeRecipeWorkspaceEnvironments'
     | 'getStatus'
-    | 'getWorkspaceSessionForHost'
     | 'notifyRelayHostRowsChanged'
     | 'notifyRelayHostsChanged'
     | 'notifyWorktreesChangedForRemoteClients'
@@ -38,6 +38,7 @@ type PairedServerRelayHost = {
     | 'requireStore'
     | 'windowOwnership'
   >
+  sessions: Pick<SavedSessionsPart, 'getWorkspaceSessionForHost'>
 }
 
 /** The servers this computer is paired to, reached by its own phones and paired clients through it. */
@@ -120,7 +121,7 @@ export class PairedServerRelay {
           serverRows: pairedServerRows ?? new OnDemandServerWorktreeRows(hosts),
           hostLabelOverrides: () =>
             getHostDisplayLabelOverrides(this.host.runtime.requireStore().getSettings()),
-          getWorkspaceSession: (hostId) => this.host.runtime.getWorkspaceSessionForHost(hostId),
+          getWorkspaceSession: (hostId) => this.host.sessions.getWorkspaceSessionForHost(hostId),
           recipeEnvironmentsFor: (hostId) =>
             this.host.runtime.describeRecipeWorkspaceEnvironments(hostId),
           ...createRecipeVmRelayLookups(this.host.userDataPath, () =>

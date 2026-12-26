@@ -235,6 +235,7 @@ describe('WindowOwnershipService project-window invariants', () => {
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({
       runtime,
+      sessions: runtime.parts.sessions,
       userDataPath: tmpdir(),
       identity: { deviceRegistry: null },
       nativeChatDefault: () => false

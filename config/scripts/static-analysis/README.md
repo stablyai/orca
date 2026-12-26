@@ -50,6 +50,9 @@ list and no `--prune`:
 [`main-folder-cycle`](process-boundaries/check-main-folder-cycle-ratchet.mjs) has no list: it fails when a change raises
 the number of `src/main` folder pairs that import each other, types included.
 
+[`runtime-shortcut-name`](ratchets/runtime-lifecycle/check-runtime-shortcut-name-ratchet.mjs) fails when a change raises
+the number of names in the runtime's `*_API` lists: call `runtime.parts.<part>.<name>` instead.
+
 ## Lists
 
 Each list is `config/<list>-baseline.txt`.

@@ -34,7 +34,11 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       const host = requireStructuredHost(ctx)
       const audience = structuredAgentsReadBy(ctx, host.knownAgentIds())
       return {
-        sessions: await listRestartOffers(ctx.runtime, host, audience),
+        sessions: await listRestartOffers(
+          ctx.runtime.parts.recovery.terminalWorkerRestartOffers,
+          host,
+          audience
+        ),
         // Acted-on offers whose agent did not carry on. Optional on the wire; older clients ignore it.
         failed: await host.restartResume.listFailures(audience)
       }
@@ -51,14 +55,23 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       const host = requireStructuredHost(ctx)
       // Offers this client was never shown stay for a client that can show them.
       const audience = structuredAgentsReadBy(ctx, host.knownAgentIds())
-      const dismissed = await dismissRestartOffers(ctx.runtime, host, params.sessionIds, audience)
+      const dismissed = await dismissRestartOffers(
+        ctx.runtime.parts.recovery.terminalWorkerRestartOffers,
+        host,
+        params.sessionIds,
+        audience
+      )
       if (params.sessionIds === undefined) {
         // Dismissal already removed everything this client sees; another read adds only a post-success failure point.
         return { dismissed, sessions: [], failed: [] }
       }
       return {
         dismissed,
-        sessions: await listRestartOffers(ctx.runtime, host, audience),
+        sessions: await listRestartOffers(
+          ctx.runtime.parts.recovery.terminalWorkerRestartOffers,
+          host,
+          audience
+        ),
         failed: await host.restartResume.listFailures(audience)
       }
     }
@@ -73,11 +86,12 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredHost(ctx)
       return continueRestartOffers(
-        ctx.runtime,
+        ctx.runtime.parts.recovery.terminalWorkerRestartOffers,
         host,
         params.sessionIds,
         structuredCallerFor(ctx).callerKey,
-        structuredAgentsReadBy(ctx, host.knownAgentIds())
+        structuredAgentsReadBy(ctx, host.knownAgentIds()),
+        (sessionIds) => ctx.runtime.projectVisibleStructuredAgentSessionTabs(sessionIds)
       )
     }
   }),
@@ -121,7 +135,11 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
         continuedSessionIds: [...continued],
         continued: answer.continued,
         ...(answer.skipped ? { skipped: answer.skipped } : {}),
-        sessions: await listRestartOffers(ctx.runtime, host, audience),
+        sessions: await listRestartOffers(
+          ctx.runtime.parts.recovery.terminalWorkerRestartOffers,
+          host,
+          audience
+        ),
         failed: await host.restartResume.listFailures(audience)
       }
     }

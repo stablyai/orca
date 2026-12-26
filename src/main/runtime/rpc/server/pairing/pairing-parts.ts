@@ -67,7 +67,8 @@ export function createPairingParts(host: PairingPartsHost) {
     userDataPath,
     identity,
     nativeChatDefault: (agent) => isStructuredNativeChatDefaultFor(runtime, agent),
-    runtime
+    runtime,
+    sessions: runtime.parts.sessions
   })
 
   const removal: PairedDeviceRemoval = new PairedDeviceRemoval({

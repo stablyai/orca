@@ -286,7 +286,7 @@ describe('teammate share removal', () => {
       kill: (ptyId) => (killed.push(ptyId), controller.kill(ptyId))
     })
 
-    await r.runtime.teammateWorkspaceEnding.endUnshared({ inventory: true })
+    await r.runtime.parts.workspaceRemoval.teammateWorkspaceEnding.endUnshared({ inventory: true })
 
     expect(killed).toEqual([])
     expect(r.runtime.parts.records.ptysById.get(terminal.ptyId)?.connected).toBe(true)
