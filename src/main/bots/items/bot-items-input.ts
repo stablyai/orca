@@ -16,6 +16,7 @@ import {
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import { BotItemError } from './bot-item-error'
 import type { BotItemMadeBy, BotItemRecord, BotItemSource } from './bot-items-schema'
+import type { BotItemChatOrigin } from './bot-item-chat-card-sql'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
 /** A bot writing from one of its own chats; the author is always the caller's bot. */
@@ -119,6 +120,8 @@ export type BotItemAddInput = {
   startedIn?: string
   /** Immutable Slack binding recorded on `made` only for verified direct human Slack openers. */
   slackOrigin?: BotItemSlackOrigin
+  /** The Feishu / Lark or Telegram chat a person started it in; its questions show there. */
+  chatOrigin?: BotItemChatOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
 }

@@ -111,16 +111,17 @@ const SET = defineMethod({
       : {}
     let suppressSlackOriginCard: true | undefined
     if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
-      const slackOrigin = await store.itemSlackOrigin(item.uid)
+      const origin =
+        (await store.itemSlackOrigin(item.uid)) ?? (await store.itemChatCard(item.uid))?.origin
       if (
-        slackOrigin &&
+        origin &&
         writer.actor.chatId === item.chatId &&
         (await shouldSuppressSlackOriginAsk(
           context.runtime,
           context.runtime.getOrchestrationDb(),
           writer.sessionId,
           writer.actor.chatId,
-          slackOrigin
+          origin
         ))
       ) {
         suppressSlackOriginCard = true

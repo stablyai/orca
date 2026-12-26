@@ -12,6 +12,7 @@ import { botItemViewsFromRows, ownerShowBotItem, type BotItemViewDeps } from './
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
+import { botItemChatCards } from './bot-item-chat-cards'
 import { botItemsFileExists, botItemsStoreFile } from './bot-items-input'
 import {
   BotItemLinkJoin,
@@ -163,6 +164,7 @@ export class BotItemsHost {
       .then((store) => store?.forgetBot(botId))
       .catch(warn)
     this.slackDrain?.nudge()
+    botItemChatCards()?.refresh()
   }
 
   /** This profile's store, opened only when its items file exists. */
@@ -237,6 +239,7 @@ export class BotItemsHost {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
       this.slackDrain?.nudge()
+      botItemChatCards()?.sync(items.map(({ uid }) => uid))
     }
   }
 

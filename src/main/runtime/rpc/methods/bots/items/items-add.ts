@@ -18,6 +18,7 @@ import type { RpcContext } from '../../../core'
 import type { BotItemWriter } from './items-caller'
 import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
+import type { BotItemChatOrigin } from '../../../../../bots/items/bot-item-chat-card-sql'
 import { keptAskers } from './close-acts-for'
 import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
@@ -39,7 +40,7 @@ export async function addItem(
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
+  const { startedIn, actsFor, slackOrigin, chatOrigin } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.bots.list())
@@ -58,6 +59,7 @@ export async function addItem(
       {
         ...fields,
         ...(slackOrigin ? { slackOrigin } : {}),
+        ...(chatOrigin ? { chatOrigin } : {}),
         ownerBotId: writer.bot.id,
         chatId: writer.actor.chatId,
         source: writer.source,
@@ -115,9 +117,10 @@ async function turnStart(
   startedIn: string | null
   actsFor: BotRequestAsker[] | null
   slackOrigin: BotItemSlackOrigin | null
+  chatOrigin: BotItemChatOrigin | null
 }> {
   try {
-    const { place, actsFor, slackOrigin } = await readBotTurnStart(
+    const { place, actsFor, slackOrigin, chatOrigin } = await readBotTurnStart(
       context.runtime,
       context.runtime.getOrchestrationDb(),
       writer.sessionId,
@@ -127,14 +130,15 @@ async function turnStart(
     return {
       startedIn: place?.url ?? null,
       actsFor: actsFor && keptAskers(actsFor),
-      slackOrigin
+      slackOrigin,
+      chatOrigin
     }
   } catch (error) {
     // A newest turn only the whole conversation's sends could place: neither, as designed.
     if (!(error instanceof Error && error.name === 'JournalWindowNotIndexed')) {
       console.warn('[bots] could not read where an item started', error)
     }
-    return { startedIn: null, actsFor: null, slackOrigin: null }
+    return { startedIn: null, actsFor: null, slackOrigin: null, chatOrigin: null }
   }
 }
 

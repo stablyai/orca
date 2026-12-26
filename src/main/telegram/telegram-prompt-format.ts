@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { BotItemChatCard } from '../bots/items/bot-item-chat-cards'
 import type {
   ConnectorPromptCards,
   PromptCardRetirement
@@ -117,6 +118,54 @@ export async function postTelegramPrompt(
     promptText: text,
     options
   }
+}
+
+/** Posts an item's question card, or rewrites the one at `ref`; its message id. */
+export async function putTelegramItemCard(
+  client: TelegramBotApiClient,
+  stateStore: TelegramStateStore,
+  target: TelegramConversationTarget,
+  externalId: string,
+  { key, title, body, options, closed }: BotItemChatCard,
+  ref?: string
+): Promise<string> {
+  const asked = `${title}\n\n${body}`
+  const chosen = closed?.label ? `✓ Selected: ${closed.label}` : '✓ Answered'
+  const status =
+    closed?.how === 'gone'
+      ? 'This prompt is no longer pending.'
+      : closed?.how === 'here'
+        ? chosen
+        : closed?.how === 'orca'
+          ? `${chosen} in Orca`
+          : options.length === 0
+            ? 'Answer in Orca to continue.'
+            : null
+  const message = {
+    chatId: target.chatId,
+    text: status
+      ? promptWithStatus(asked, status)
+      : escapeTelegramHtml(sliceAtCodeUnitLimit(asked, TELEGRAM_MAX_MESSAGE_CHARS)),
+    parseMode: 'HTML' as const,
+    replyMarkup: status
+      ? undefined
+      : buildPromptKeyboard(
+          key,
+          options.map(({ label }) => ({ id: '', label })),
+          false
+        )
+  }
+  if (ref) {
+    await client.editMessageText({ ...message, messageId: Number(ref) })
+    return ref
+  }
+  const sent = await client.sendMessage({
+    ...message,
+    messageThreadId: target.kind === 'topic' ? target.threadId : undefined,
+    replyToMessageId: target.kind === 'chain' ? target.rootMessageId : undefined
+  })
+  await stateStore.addMessageToThread(target.telegramBotId, externalId, sent.message_id)
+  return String(sent.message_id)
 }
 
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */

@@ -1,6 +1,7 @@
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import { randomUUID } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { BotItemChatCard } from '../bots/items/bot-item-chat-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
@@ -130,6 +131,60 @@ export async function postLarkPromptCard(
       }
     : null
 }
+
+/** Posts an item's question card, or rewrites the one at `ref`; its message id. */
+export async function putLarkItemCard(
+  client: LarkRestClient,
+  target: LarkDeliveryTarget,
+  externalId: string,
+  { key, title, body, options, closed }: BotItemChatCard,
+  ref: string | undefined,
+  replyInThreadDisabled: Set<string>
+): Promise<string> {
+  const card = closed
+    ? buildResolvedPromptCard({
+        title,
+        text: larkPlainWords(body),
+        note: larkCardText((words) => {
+          const line = words[ITEM_CLOSED_WORDS[closed.how]]
+          return closed.label
+            ? larkAnswerLine(closed.label, line)
+            : closed.how === 'orca'
+              ? larkAnswerLine(line)
+              : line
+        })
+      })
+    : buildPromptCard({
+        promptId: key,
+        externalId,
+        kind: 'question',
+        title,
+        body,
+        ...(options.length === 0 ? { note: larkCardText((words) => words.answerInOrca) } : {}),
+        options: options.map(({ label, recommended }, index) => ({
+          id: String(index),
+          label,
+          style: recommended ? 'primary' : 'default'
+        }))
+      })
+  if (ref) {
+    await client.patchCardMessage(ref, card)
+    return ref
+  }
+  // The key fits Lark's 50-character limit, so a retry within the hour posts nothing twice.
+  const sent = await deliverLarkMessage(client, target, 'interactive', card, {
+    replyInThreadDisabled,
+    uuid: key
+  })
+  return sent.messageId
+}
+
+const ITEM_CLOSED_WORDS = {
+  here: 'answeredHere',
+  orca: 'answeredInOrca',
+  gone: 'noLongerPending',
+  open_in_orca: 'answerInOrca'
+} as const
 
 function escapeLarkMarkdownInline(text: string): string {
   return text

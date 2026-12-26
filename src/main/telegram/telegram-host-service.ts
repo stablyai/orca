@@ -7,6 +7,7 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { botItemChatCards } from '../bots/items/bot-item-chat-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
 import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
@@ -158,6 +159,7 @@ export class TelegramHostService {
     }
     this.bridge.startWatching()
     void this.bridge.drainReplies()
+    botItemChatCards()?.refresh()
   }
 
   stop(): void {

@@ -26,6 +26,8 @@ import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
+import { installBotItemChatCards } from '../bots/items/bot-item-chat-cards'
+import { runtimeBotItemChatCards } from '../bots/items/bot-item-question-origin-runtime'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
@@ -245,6 +247,8 @@ export function installConnectorHost({
     installLocalThreadMute('telegram', null)
     installLocalThreadMute('lark', null)
   })
+  installBotItemChatCards(runtimeBotItemChatCards(runtime))
+  stops.push(() => installBotItemChatCards(null))
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,

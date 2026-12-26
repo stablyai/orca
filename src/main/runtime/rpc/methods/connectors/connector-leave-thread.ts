@@ -2,6 +2,7 @@
 // answers, until someone @mentions it. Orca decides which bot, which thread and whether this turn
 // may, from its own records; the agent names nothing. The thread is then owed Orca's own
 // confirmation, saved with the mute, which the turn's end posts.
+import { botItemChatCards } from '../../../../bots/items/bot-item-chat-cards'
 import type { SlackPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { ConnectorLeaveThread } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
@@ -193,6 +194,7 @@ function leaveFrom(
       if (key.source === 'slack') {
         void runtime.botItems?.slackDrain?.onUnlinked(key)
       }
+      botItemChatCards()?.refresh()
     } catch (error) {
       console.warn('[connectors] could not save that a bot left its thread', error)
       if (error instanceof ThreadMuteUnconfirmedError) {

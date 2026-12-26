@@ -10,6 +10,7 @@ import {
 import { SIGNED_OUT, type ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import type { ConnectorReplyBody } from '../../connector-cloud/connector-replies'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
+import { localReplyAccount } from '../../external-conversations/local-connector-replies'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -20,6 +21,7 @@ import {
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { resolveBotItemRuntimeHostId } from './bot-item-answer-format'
 import type { OriginThread } from './bot-item-question-origin-card'
+import { BotItemChatCards } from './bot-item-chat-cards'
 import { BotItemSlackDrain } from './bot-item-slack-drain'
 import { botMailSession } from '../chats/bot-mail-chat'
 
@@ -111,7 +113,8 @@ export function runtimeSlackDrainReplyPending(
     if (!replies) {
       throw new Error('structured_session_host_unavailable')
     }
-    const account = cloud?.signedInAccount() ?? undefined
+    // A local app's rows are its own account's, not the signed-in one's.
+    const account = localReplyAccount(link) ?? cloud?.signedInAccount() ?? undefined
     const excludeDeliveryIds = cloud?.setAsideReplyIds()
     return await replies.unsentAnswer(link.sessionId, link, undefined, {
       ...(account === undefined ? {} : { account }),
@@ -119,6 +122,44 @@ export function runtimeSlackDrainReplyPending(
     })
   }
 }
+
+const liveLinkOfChat =
+  (runtime: OrcaRuntimeService) =>
+  async (botId: string, chatId: string): Promise<OriginThread | null | 'unavailable'> => {
+    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    if (!bot) {
+      return null
+    }
+    const reach = await botChatMailReach(runtime, bot, chatId)
+    if (reach.kind === 'unavailable') {
+      return 'unavailable'
+    }
+    return reach.kind === 'reachable'
+      ? (findLinkForSession(runtime.requireStore(), reach.sessionId)?.link ?? null)
+      : null
+  }
+
+/** Question cards in Feishu / Lark and Telegram chats, over this runtime's own connections. */
+export const runtimeBotItemChatCards = (runtime: OrcaRuntimeService): BotItemChatCards =>
+  new BotItemChatCards({
+    store: async () =>
+      runtime.larkHost || runtime.telegramHost ? runtime.botItems.existingStore(false) : null,
+    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
+    linkOfChat: liveLinkOfChat(runtime),
+    replyPending: runtimeSlackDrainReplyPending(runtime),
+    accountOf: localReplyAccount,
+    put: async ({ source, externalId }, card, ref) =>
+      (await (source === 'lark' ? runtime.larkHost : runtime.telegramHost)?.bridge.putItemCard(
+        externalId,
+        card,
+        ref
+      )) ?? null,
+    changed: (items) => runtime.botItems.changed(items),
+    sendOwedMail: () =>
+      void runtime.botItems
+        .sendOwedMail()
+        .catch((error: unknown) => console.warn('[bots] items: mailing a comment failed', error))
+  })
 
 /** Durable host-side drain wired to this runtime's bots store, live links, and connector cloud. */
 export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
@@ -132,19 +173,7 @@ export function runtimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSl
     cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
     hasActiveHello: () => runtime.getConnectorCloud()?.hasActiveHello() === true,
     bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
-    linkOfChat: async (botId, chatId) => {
-      const bot = runtime.bots.list().find((entry) => entry.id === botId)
-      if (!bot) {
-        return null
-      }
-      const reach = await botChatMailReach(runtime, bot, chatId)
-      if (reach.kind === 'unavailable') {
-        return 'unavailable'
-      }
-      return reach.kind === 'reachable'
-        ? (findLinkForSession(runtime.requireStore(), reach.sessionId)?.link ?? null)
-        : null
-    },
+    linkOfChat: liveLinkOfChat(runtime),
     replyPending: runtimeSlackDrainReplyPending(runtime),
     sync: async (request, signal) =>
       (await runtime

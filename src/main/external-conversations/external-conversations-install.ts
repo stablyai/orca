@@ -1,3 +1,4 @@
+import { botItemChatCards } from '../bots/items/bot-item-chat-cards'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
   installLeaveLines,
@@ -167,7 +168,10 @@ export function installExternalConversations(
       onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
       onUnlinked: (dropped) => runtime.onConversationUnlinked?.(dropped),
-      onTurnEndSettled: (id) => runtime.botItems?.slackDrain?.onConversationSettled(id),
+      onTurnEndSettled: (id) => {
+        runtime.botItems?.slackDrain?.onConversationSettled(id)
+        botItemChatCards()?.settled(id)
+      },
       chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
         cloud: () => runtime.getConnectorCloud?.() ?? null

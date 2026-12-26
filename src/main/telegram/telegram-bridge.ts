@@ -1,5 +1,6 @@
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 // Bridges TelegramRouter events to ExternalConversationSeam, live status, inline buttons & outbox.
+import type { BotItemChatCard } from '../bots/items/bot-item-chat-cards'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
@@ -18,6 +19,7 @@ import {
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   handleTelegramPromptSeamEvent,
+  putTelegramItemCard,
   resolveTelegramCallback,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
@@ -203,6 +205,14 @@ export class TelegramBridge {
           stateStore: this.deps.stateStore
         })
       : Promise.resolve()
+  }
+
+  async putItemCard(externalId: string, card: BotItemChatCard, ref?: string) {
+    const target = parseTelegramConversationExternalId(externalId)
+    const client = target && this.deps.getClient(target.telegramBotId)
+    return client
+      ? putTelegramItemCard(client, this.deps.stateStore, target, externalId, card, ref)
+      : null
   }
 
   drainReplies = (onlyBotId?: string): Promise<void> =>

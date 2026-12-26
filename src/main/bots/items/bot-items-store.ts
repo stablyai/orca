@@ -7,6 +7,12 @@ import {
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
+import {
+  readChatCardUids,
+  readItemChatCard,
+  writeItemChatCard,
+  type BotItemPostedCard
+} from './bot-item-chat-card-sql'
 import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
 import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
@@ -126,6 +132,9 @@ export class BotItemsStore {
   reportFact: BotItemsReads['reportFact'] = (...args) => this.reads.reportFact(...args)
   itemSlackOrigin: BotItemsReads['itemSlackOrigin'] = (...args) =>
     this.reads.itemSlackOrigin(...args)
+  itemChatCard = (uid: string) => readItemChatCard(this.db, uid)
+  setItemChatCard = (uid: string, card: BotItemPostedCard) => writeItemChatCard(this.db, uid, card)
+  chatCardUids = () => readChatCardUids(this.db)
   madeActsFor: BotItemsReads['madeActsFor'] = (...args) => this.reads.madeActsFor(...args)
   linkedDispatchRefs: BotItemsReads['linkedDispatchRefs'] = (...args) =>
     this.reads.linkedDispatchRefs(...args)

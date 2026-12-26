@@ -8,6 +8,7 @@ import type {
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
 import { BotSchema, type Bot } from '../../shared/bot-types'
+import { installBotItemChatCards, type BotItemChatCards } from '../bots/items/bot-item-chat-cards'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
@@ -133,6 +134,25 @@ describe('Telegram reply drain', () => {
       onRetryAfter: extra.onRetryAfter ?? (() => {}),
       now: () => NOW
     })
+
+  it('frees a waiting question card only once the reply is off the outbox, a quiet one too', async () => {
+    const h = await harness()
+    const { journal, sentIds } = memoryJournal([
+      row('d-1', 'a-1', 'On it.'),
+      row('d-2', 'a-2', '', DM, 'quiet')
+    ])
+    const freed: string[][] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the drain calls only `settled`.
+    installBotItemChatCards({
+      settled: (id: string) => freed.push([id, ...sentIds])
+    } as unknown as BotItemChatCards)
+    cleanups.push(() => installBotItemChatCards(null))
+    await drain(h, journal)
+    expect(freed).toEqual([
+      [DM, 'd-1'],
+      [DM, 'd-1', 'd-2']
+    ])
+  })
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {
     const h = await harness()

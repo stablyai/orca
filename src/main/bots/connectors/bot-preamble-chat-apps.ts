@@ -64,6 +64,11 @@ export function buildNonSlackChatAppLines(
       lines.push(tagLine)
     }
   }
+  if (seen.has('lark') || seen.has('telegram')) {
+    lines.push(
+      "- An item a person started in your Feishu / Lark or Telegram chat: Orca posts its Needs you question there itself as a card, so don't repeat it."
+    )
+  }
   if (availableCount >= 2) {
     lines.push(
       '- Multiple chat apps are connected: if a request does not name which app, ask your owner which one before posting; never guess.'

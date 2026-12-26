@@ -3,6 +3,7 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
+import { botItemChatCards, parseBotItemCardKey } from '../bots/items/bot-item-chat-cards'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { larkToast as toast, openLarkQuestionCard, staleLarkCard } from './lark-card-tap-responses'
 import type { LarkAppCredential } from './lark-credential-store'
@@ -12,6 +13,7 @@ import {
   findLarkGroupThread,
   isLarkAddressedToOther,
   larkConversationExternalId,
+  larkReplyAccount,
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
@@ -256,6 +258,25 @@ export class LarkRouter {
     }
     if (!role) {
       return toast('warning', refusedText('answer'))
+    }
+    const itemKey = asLarkString(event.actionValue.promptId)
+    if (itemKey && parseBotItemCardKey(itemKey)) {
+      const answered = await botItemChatCards()?.answer({
+        key: itemKey,
+        index: Number(event.actionValue.optionId),
+        account: larkReplyAccount(app.appId),
+        botId: bot.id,
+        userId: event.operatorOpenId,
+        name: findLarkPersonName(app.appId, event.operatorOpenId, {
+          app,
+          bots: [bot],
+          stateStore: this.deps.stateStore
+        }),
+        role
+      })
+      return answered
+        ? toast('success', 'Response sent.')
+        : toast('info', 'This prompt is no longer pending.')
     }
     const mapKey = `${event.appId}:${event.openMessageId}`
     const prompt = this.promptCards.find(mapKey)
