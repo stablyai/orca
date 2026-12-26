@@ -28198,6 +28198,10 @@
       "skippedControlPaths": "Dieses Windows-Terminal hat Pfade mit Steuerzeichen übersprungen.",
       "uploadedWithoutPaste": "Upload abgeschlossen, aber die Pfade konnten nicht in das Terminal eingefügt werden."
     },
+    "manualRecoveryBanner": {
+      "title": "Dieses Terminal reagiert nicht mehr",
+      "body": "Orca hat es in den letzten Minuten bereits mehrmals erneut verbunden."
+    },
     "newerDaemonBanner": {
       "failedTitle": "Dieses Terminal konnte nicht erneut geöffnet werden",
       "title": "Dieses Terminal wurde in einer neueren Version von Orca geöffnet",
