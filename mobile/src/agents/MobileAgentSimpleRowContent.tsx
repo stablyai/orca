@@ -1,7 +1,9 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
+import { BOT_HOME_NAME } from '../../../src/shared/bots/chats/bot-home-of'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
@@ -203,9 +205,9 @@ export type SimpleSessionLines = {
 
 /** A Simple session row leads with the workspace, the name its owner gave the work, and puts the chat
  *  (its name, else the first message) under it; Feed (`feedLead`) puts its project there instead. A
- *  bot leads with its name over its last request; a worker, and a row whose section already names its
- *  workspace, keep the chat's title. With neither detail nor place the row is one line, its name
- *  centred. */
+ *  bot's Home leads with the bot's name, its other chats with their title, over the last request; a
+ *  worker, and a row whose section already names its workspace, keep the chat's title. With neither
+ *  detail nor place the row is one line, its name centred. */
 export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
@@ -216,12 +218,18 @@ export function simpleSessionLines(
   // Beside a chat's name or message the computer only crowds it; the list's filter picks one.
   const placeBy = (detail: string | null) => (feedLead || !detail ? at : null)
   if (row.entry.bot) {
-    const { agent } = row.entry
+    const { agent, bot } = row.entry
     const detail =
       botLatestRequestLine(agent) || agent.lastAssistantMessage?.trim().split('\n')[0] || null
+    // Every bot's Home is named alike, so only the bot's name tells them apart. A side chat can be named Home too.
+    const namesBot =
+      footer === 'workspace' &&
+      row.title === BOT_HOME_NAME &&
+      bot.chatSessionId !== null &&
+      agent.paneKey === chatPaneKey(bot.chatSessionId)
     return {
-      title: row.title,
-      chatTitle: true,
+      title: namesBot ? bot.name : row.title,
+      chatTitle: !namesBot,
       detail: detail && markdownPreviewLine(detail),
       place: placeBy(detail)
     }

@@ -48,7 +48,7 @@ async function setup() {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orcad-cutover-coordinator-'))
   directories.push(userDataPath)
   const store = createSqliteTestStore(Store, { dataFile: join(userDataPath, 'orca-data.json') })
-  store.addSshTarget(TARGET)
+  store.parts.sshTargets.addSshTarget(TARGET)
   store.addRepo({
     id: 'repo-1',
     path: '/srv/app',

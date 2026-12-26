@@ -38,7 +38,8 @@ describe('questions asked of an agent on a paired computer', () => {
     })
   }
 
-  const told = () => db.getAllMessagesForHandle('term_asker').map((m) => [m.thread_id, m.body])
+  const told = () =>
+    db.inbox.getAllMessagesForHandle('term_asker').map((m) => [m.thread_id, m.body])
 
   const conversationId = () =>
     db.peerMail.openHomePeerMailConversation({
@@ -69,14 +70,14 @@ describe('questions asked of an agent on a paired computer', () => {
       replyTo: 'msg_other_request',
       botAnswer
     })
-    expect(db.getMessageById('msg_notice')?.read).toBe(0)
+    expect(db.inbox.getMessageById('msg_notice')?.read).toBe(0)
     storePeerReply(runtime, db, conversation, 'msg_answer', {
       ...reply,
       replyTo: undefined,
       botAnswer
     })
-    expect(db.getMessageById('msg_notice')?.read).toBe(1)
-    expect(db.getMessageById('msg_status')?.read).toBe(0)
+    expect(db.inbox.getMessageById('msg_notice')?.read).toBe(1)
+    expect(db.inbox.getMessageById('msg_status')?.read).toBe(0)
     const result = storePeerReply(runtime, db, conversation, 'msg_result', { ...reply, botAnswer })
     expect(JSON.parse(result!.payload!).botAnswer.correction).toBeUndefined()
   })

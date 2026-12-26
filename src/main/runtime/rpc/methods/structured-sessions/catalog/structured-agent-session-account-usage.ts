@@ -165,6 +165,8 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
     name: 'agentSession.accountUsage',
     permission: 'workspace',
     share: 'not-shared',
+    // `/usage` in a Codex chat; phones offer it where the host advertises agent-session.account-usage.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async ({ sessionId }, ctx): Promise<AgentSessionAccountUsage> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)

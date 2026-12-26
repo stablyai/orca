@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useConfirmationDialog } from '../../dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import {
   BULK_TAB_CLOSE_COPY as COPY,

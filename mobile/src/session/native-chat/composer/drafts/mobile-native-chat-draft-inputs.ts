@@ -38,6 +38,10 @@ export function mobileNativeChatDraftDestination(scope: string): MobileNativeCha
   }
   return destination
 }
+/** Whether anything was written or sent from this scope since the page opened. */
+export function hasMobileNativeChatDraftDestination(scope: string): boolean {
+  return destinations.has(scope)
+}
 export function readMobileNativeChatDraftInputs(scope: string | null): MobileNativeChatDraftInputs {
   return scope ? (drafts.get(scope) ?? empty) : empty
 }
@@ -140,6 +144,8 @@ export function closeMobileNativeChatEditInputs(
   const target = typeof to === 'string' ? mobileNativeChatDraftDestination(to) : to
   if (target?.active) {
     updateMobileNativeChatDraftInputs(target, (current) => ({
+      ...input,
+      ...current,
       images: [
         ...current.images,
         ...input.images.filter(

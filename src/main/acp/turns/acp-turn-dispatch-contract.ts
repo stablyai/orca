@@ -33,7 +33,8 @@ export type AcpTurnSend = {
   /** Synchronous pre-release guard for queued steers whose preconditions can drift while waiting. */
   rejectBeforeStart?: () => SubmissionRejectionFact | null
 }
-export type AcpSteerMode = 'mail' | 'steer' | 'cancel'
+/** `wait` holds the send for the next prompt without cancelling the running one. */
+export type AcpSteerMode = 'mail' | 'steer' | 'cancel' | 'wait'
 
 export type AcpStructuredTurnsDeps = {
   connection: Pick<

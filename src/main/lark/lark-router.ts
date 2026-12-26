@@ -1,6 +1,6 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
-import { localSenderRole } from '../local-connectors/sender-role'
+import { localSenderRole, refusedText } from '../local-connectors/sender-role'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -25,18 +25,9 @@ import type {
   LarkInboundMessageEvent
 } from './lark-ws-events'
 
-export type {
-  LarkBufferedLine,
-  LarkPendingPrompt,
-  LarkRoutedMessage,
-  LarkRouterDeps
-} from './lark-router-types'
-export { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
-export {
-  DEFAULT_PAIRING_CODE_TTL_MS,
-  MAX_PAIRING_ATTEMPTS_PER_CODE,
-  MAX_PAIRING_ATTEMPTS_PER_SENDER
-} from './lark-pairing-codes'
+export type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
+export { larkConversationExternalId } from './lark-message-text'
+export { DEFAULT_PAIRING_CODE_TTL_MS } from './lark-pairing-codes'
 
 const mentionsApp = (app: LarkAppCredential, event: LarkInboundMessageEvent): boolean =>
   Boolean(app.botOpenId && event.mentions.some((m) => m.openId === app.botOpenId))
@@ -194,6 +185,10 @@ export class LarkRouter {
     if (decision.kind !== 'admit') {
       return
     }
+    if (await this.deps.isMessageGone?.(event)) {
+      decision.restoreTeammateContext()
+      return
+    }
     try {
       await this.deps.onAuthorizedMessage({
         app,
@@ -236,7 +231,7 @@ export class LarkRouter {
     const role = localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId)
     if (action === 'stop') {
       if (!role) {
-        return toast('warning', `Only authorized members can stop ${bot.name}.`)
+        return toast('warning', refusedText('stop this'))
       }
       const externalId = asLarkString(event.actionValue.externalId)
       const parsed = externalId ? parseLarkConversationExternalId(externalId) : null
@@ -260,7 +255,7 @@ export class LarkRouter {
       return toast('info', 'Action received.')
     }
     if (!role) {
-      return toast('warning', `Only authorized members can answer ${bot.name}.`)
+      return toast('warning', refusedText('answer'))
     }
     const mapKey = `${event.appId}:${event.openMessageId}`
     const prompt = this.promptCards.find(mapKey)

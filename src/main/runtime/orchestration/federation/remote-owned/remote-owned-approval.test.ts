@@ -15,6 +15,7 @@ import type {
   OrchestrationWorkerApprovalsFrame
 } from '../../../../../shared/orchestration/orchestration-crew'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecords } from '../../../terminal/records/terminal-records-contract'
 import { OrcaRuntimeRpcServer } from '../../../rpc/server/runtime-rpc'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { STATUS_METHODS } from '../../../rpc/methods/host-management/status'
@@ -27,7 +28,7 @@ import {
   createOrcaSessionId,
   formatOrcaSessionAddress
 } from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude-permission-hook-hold'
+import type { ClaudePermissionVerdict } from '../../../../agent-hooks/server/claude/claude-permission-hook-hold'
 import { subscribeOrchestrationWorkerApprovals } from '../../crew/runtime-crew-read-model'
 import {
   approvalReportId,
@@ -68,24 +69,24 @@ async function createPairedApprovalRig() {
   let currentScreen: readonly string[] = DIALOG_SCREEN
   const remoteRuntime = new OrcaRuntimeService()
   remoteRuntime.setOrchestrationDb(remoteDb)
-  vi.spyOn(remoteRuntime, 'readMachineName').mockReturnValue(REMOTE_SERVER_NAME)
-  vi.spyOn(remoteRuntime, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
-    paneKey === WORKER_PANE ? WORKER_HANDLE : null
+  vi.spyOn(remoteRuntime.parts.host, 'readMachineName').mockReturnValue(REMOTE_SERVER_NAME)
+  vi.spyOn(remoteRuntime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation(
+    (paneKey) => (paneKey === WORKER_PANE ? WORKER_HANDLE : null)
   )
-  vi.spyOn(remoteRuntime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
-    handle === WORKER_HANDLE ? 'inc_stub_1' : null
+  vi.spyOn(remoteRuntime.parts.records, 'getTerminalProcessIncarnation').mockImplementation(
+    (handle) => (handle === WORKER_HANDLE ? 'inc_stub_1' : null)
   )
-  vi.spyOn(remoteRuntime, 'getPtyRecordForPaneKey').mockImplementation((paneKey) =>
+  vi.spyOn(remoteRuntime.parts.records, 'getPtyRecordForPaneKey').mockImplementation((paneKey) =>
     paneKey === WORKER_PANE
       ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: terminalWorkerApprovals reads only ptyId, connectionId, and isWsl.
         ({
           ptyId: WORKER_PTY_ID,
           connectionId: null,
           isWsl: false
-        } as unknown as NonNullable<ReturnType<OrcaRuntimeService['getPtyRecordForPaneKey']>>)
+        } as unknown as NonNullable<ReturnType<TerminalRecords['getPtyRecordForPaneKey']>>)
       : null
   )
-  vi.spyOn(remoteRuntime['trustedScreens'], 'read').mockImplementation((ptyId) =>
+  vi.spyOn(remoteRuntime.parts.screens.trustedScreens, 'read').mockImplementation((ptyId) =>
     ptyId === WORKER_PTY_ID ? { lines: currentScreen } : null
   )
 
@@ -160,8 +161,8 @@ async function createPairedApprovalRig() {
     orchestrationEnvironmentTransport: transport
   })
   localRuntime.setOrchestrationDb(localDb)
-  vi.spyOn(localRuntime, 'readMachineName').mockReturnValue('Local Desktop')
-  vi.spyOn(localRuntime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+  vi.spyOn(localRuntime.parts.host, 'readMachineName').mockReturnValue('Local Desktop')
+  vi.spyOn(localRuntime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
 
   const localDispatcher = new RpcDispatcher({
     runtime: localRuntime,
@@ -218,7 +219,7 @@ async function createPairedApprovalRig() {
   cleanups.push(unsubscribe)
 
   // Seed local Run + remote worker placement, plus corresponding peer Run + worker on remote host.
-  const localRun = localDb.createRun({
+  const localRun = localDb.runs.createRun({
     objective: 'Paired worker approval proof',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
@@ -234,11 +235,11 @@ async function createPairedApprovalRig() {
       label: 'Local Desktop'
     }
   })
-  const remoteTask = remoteDb.createTask({
+  const remoteTask = remoteDb.tasks.createTask({
     runId: peerRun.run_id,
     spec: 'Run verification script on remote computer'
   })
-  const remoteDispatch = remoteDb.createDispatchContext({
+  const remoteDispatch = remoteDb.dispatches.createDispatchContext({
     taskId: remoteTask.id,
     assigneeHandle: WORKER_HANDLE,
     assigneePaneKey: WORKER_PANE,
@@ -493,8 +494,14 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
 
   it('lets a coordinator Allow a remote worker when only the coordinating computer switch is on', async () => {
     const rig = await createPairedApprovalRig()
-    const localSwitch = vi.spyOn(rig.localRuntime, 'coordinatorApprovalsEnabled')
-    const remoteSwitch = vi.spyOn(rig.remoteRuntime, 'coordinatorApprovalsEnabled')
+    const localSwitch = vi.spyOn(
+      rig.localRuntime.parts.orchestration,
+      'coordinatorApprovalsEnabled'
+    )
+    const remoteSwitch = vi.spyOn(
+      rig.remoteRuntime.parts.orchestration,
+      'coordinatorApprovalsEnabled'
+    )
 
     // 1. A's switch ON, B's switch OFF -> coordinator Allow with reason succeeds and delivers reason.
     localSwitch.mockReturnValue(true)
@@ -540,7 +547,7 @@ describe('remote-owned worker approval cards across real E2EE pairing', () => {
         typeof result.reasonMessageId === 'string'
           ? result.reasonMessageId
           : null
-      expect(reasonId && rig.remoteDb.getMessageById(reasonId)?.body).toBe(
+      expect(reasonId && rig.remoteDb.inbox.getMessageById(reasonId)?.body).toBe(
         'Approved to run verification.'
       )
     }

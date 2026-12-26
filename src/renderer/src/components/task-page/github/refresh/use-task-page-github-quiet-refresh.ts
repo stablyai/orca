@@ -1,14 +1,12 @@
-import type { TaskPageGitHubLandingRefreshModel } from './use-task-page-github-landing-refresh'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useRef } from 'react'
-import type { QuietRevalidateRunOwner } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-state'
+import type { QuietRevalidateRunOwner } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import { advanceTaskPageQuietRevalidateScope } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-revalidate'
-import { useTaskPageGitHubQuietRefreshEffect } from './use-task-page-github-quiet-refresh-effect'
-export type TaskPageGitHubQuietRefreshPreludeModel = ReturnType<
-  typeof useTaskPageGitHubQuietRefreshPrelude
->
-export function useTaskPageGitHubQuietRefreshPrelude(model: TaskPageGitHubLandingRefreshModel) {
-  const { githubWorkItemMutationQueryKey } = model
+export function useTaskPageGitHubQuietRefreshScope(
+  groups: Pick<TaskPageGroups, 'githubMutations'>
+) {
+  const { githubWorkItemMutationQueryKey } = groups.githubMutations
   // Nonce rerenders must preserve shared in-flight/trailing bookkeeping; track true unmount only.
   const quietRevalidateMountedRef = useMountedRef()
   const quietRevalidateOwnerRef = useRef<QuietRevalidateRunOwner>({})
@@ -23,21 +21,5 @@ export function useTaskPageGitHubQuietRefreshPrelude(model: TaskPageGitHubLandin
     githubWorkItemMutationQueryKey
   )
 
-  // Why: dedicated quiet revalidate path — never tasksFiltering / skeleton,
-  // never blanks pages, never bumps taskRefreshNonce. Single-flight with backoff
-  // trailing; never clear confirmed authority.
-  const nextModel = model as typeof model & {
-    quietRevalidateMountedRef: typeof quietRevalidateMountedRef
-    quietRevalidateOwnerRef: typeof quietRevalidateOwnerRef
-    quietRevalidateScopeRef: typeof quietRevalidateScopeRef
-  }
-  nextModel.quietRevalidateMountedRef = quietRevalidateMountedRef
-  nextModel.quietRevalidateOwnerRef = quietRevalidateOwnerRef
-  nextModel.quietRevalidateScopeRef = quietRevalidateScopeRef
-  return nextModel
+  return { quietRevalidateMountedRef, quietRevalidateOwnerRef, quietRevalidateScopeRef }
 }
-export function useTaskPageGitHubQuietRefresh(model: TaskPageGitHubLandingRefreshModel) {
-  const preludeModel = useTaskPageGitHubQuietRefreshPrelude(model)
-  return useTaskPageGitHubQuietRefreshEffect(preludeModel)
-}
-export type TaskPageGitHubQuietRefreshModel = ReturnType<typeof useTaskPageGitHubQuietRefresh>

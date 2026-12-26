@@ -25,7 +25,7 @@
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
 2 src/renderer/src/components/editor/EditorContent.tsx
 1 src/renderer/src/components/editor/csv/csv-link-routing.ts
-2 src/renderer/src/components/editor/external-changes/watching/editor-external-watch-targets.ts
+2 src/renderer/src/lib/editor/external-changes/watching/editor-external-watch-targets.ts
 1 src/renderer/src/components/editor/file-ownership/restored-editor-workspace-runtime-owner.ts
 2 src/renderer/src/components/editor/loading/useEditorPanelContentState.ts
 1 src/renderer/src/components/editor/loading/useEditorPanelFileContentLoader.ts
@@ -82,7 +82,7 @@
 2 src/renderer/src/components/setup-guide/use-setup-guide-progress.ts
 1 src/renderer/src/components/sidebar/chrome/SidebarSettingsHelpMenu.tsx
 1 src/renderer/src/components/sidebar/chrome/SidebarTaskNavButton.tsx
-1 src/renderer/src/components/sidebar/project-admission/drop/sidebar-project-drop.ts
+1 src/renderer/src/lib/files/drop/sidebar-project-drop.ts
 2 src/renderer/src/components/sidebar/project-admission/drop/useSidebarProjectDrop.ts
 2 src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-selection.ts
 1 src/renderer/src/components/sidebar/setup-script-prompts/SetupScriptPromptCard.tsx
@@ -96,7 +96,6 @@
 1 src/renderer/src/components/sidebar/workspace-board/surface/use-visible-workspace-kanban-worktree-ids.ts
 1 src/renderer/src/components/sidebar/workspace-card/review/WorkspaceAttachmentSearch.tsx
 1 src/renderer/src/components/sidebar/workspace-card/template/card-activity-parts.tsx
-1 src/renderer/src/components/sidebar/workspace-visibility/dialog/WorktreeVisibilityDialog.tsx
 1 src/renderer/src/components/sidebar/workspace-visibility/dialog/worktree-visibility-host-target.ts
 2 src/renderer/src/components/sidebar/worktree-list/controls/sidebar-host-options.ts
 1 src/renderer/src/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options.ts
@@ -106,9 +105,8 @@
 2 src/renderer/src/components/sidebar/worktree-list/listing/rendered-sidebar-worktree-order.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-filters.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-section-rows.ts
-1 src/renderer/src/components/sidebar/worktree-list/listing/visible-worktree-options-from-state.ts
-1 src/renderer/src/components/sidebar/worktree-list/listing/worktree-filter-visibility.ts
-1 src/renderer/src/components/sidebar/worktree-list/rows/ProjectGroupDialogs.tsx
+1 src/renderer/src/lib/workspace/sidebar-visibility/visible-worktree-options-from-state.ts
+1 src/renderer/src/lib/workspace/sidebar-visibility/worktree-filter-visibility.ts
 1 src/renderer/src/components/skills/SkillsPage.tsx
 3 src/renderer/src/components/skills/setup/LinearAgentSkillSetupPrompt.tsx
 1 src/renderer/src/components/skills/setup/linear-agent-skill-runtime.ts
@@ -152,13 +150,12 @@
 2 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-comment-footer.tsx
 15 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-edit-controller.tsx
 1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-edit-section.tsx
-4 src/renderer/src/components/task-page/linear/use-task-page-linear-context-state.ts
-5 src/renderer/src/components/task-page/linear/use-task-page-linear-view-state.ts
+3 src/renderer/src/components/task-page/linear/use-task-page-linear-context-state.ts
+4 src/renderer/src/components/task-page/linear/use-task-page-linear-view-state.ts
 3 src/renderer/src/components/task-page/use-task-page-detail-routing.ts
 2 src/renderer/src/components/task-page/use-task-page-provider-metadata.ts
-2 src/renderer/src/components/task-page/use-task-page-source-availability.ts
+1 src/renderer/src/components/task-page/use-task-page-source-availability.ts
 2 src/renderer/src/components/task-page/use-task-page-store-bindings.ts
-1 src/renderer/src/components/terminal-pane/controller/use-terminal-pane-controller.ts
 1 src/renderer/src/components/terminal-pane/layout/close/retire-unbound-runtime-terminal-pane.ts
 2 src/renderer/src/components/terminal-pane/layout/close/terminal-pane-close-admission.ts
 2 src/renderer/src/components/terminal-pane/layout/close/use-terminal-pane-close-actions.ts
@@ -176,18 +173,16 @@
 1 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-create-action.ts
 3 src/renderer/src/components/worktree-jump/workspaces/use-worktree-jump-palette-quick-actions.ts
 1 src/renderer/src/components/worktree-jump/workspaces/worktree-jump-palette-create-worktree.ts
-1 src/renderer/src/hooks/app-commands/settings-sidebar-ipc-bridge.ts
-1 src/renderer/src/hooks/composer-state/card-projection/composer-navigation-actions.ts
-1 src/renderer/src/hooks/composer-state/composer-source-state.ts
+1 src/renderer/src/app-shell/app-commands/settings-sidebar-ipc-bridge.ts
 1 src/renderer/src/hooks/composer-state/workspace-target/runtime-target-selection.ts
-2 src/renderer/src/hooks/ipc-events/app-lifetime-ipc-bridge.ts
-1 src/renderer/src/hooks/ipc-events/runtime-events/runtime-environment-subscription-selection.ts
-1 src/renderer/src/hooks/ipc-events/terminal/terminal-request-ipc-bridge.ts
+2 src/renderer/src/app-shell/ipc-events/app-lifetime-ipc-bridge.ts
+1 src/renderer/src/app-shell/ipc-events/runtime-events/runtime-environment-subscription-selection.ts
+1 src/renderer/src/app-shell/ipc-events/terminal/terminal-request-ipc-bridge.ts
 1 src/renderer/src/hooks/skills/discovery/use-active-skill-discovery-runtime-target.ts
 1 src/renderer/src/hooks/skills/discovery/useInstalledAgentSkills.ts
 1 src/renderer/src/hooks/skills/runtime/useActiveProjectSkillRuntime.ts
 2 src/renderer/src/hooks/useEditorExternalWatch.ts # the lazy EditorExternalWatch host moved here from ActiveWorkspaceSyncGate (3 -> 1)
-1 src/renderer/src/hooks/useIpcEvents.ts
+1 src/renderer/src/app-shell/ipc-events/useIpcEvents.ts
 1 src/renderer/src/lib/agent-session/resume/history/launch-ai-vault-session.ts
 6 src/renderer/src/lib/browser/navigation/http-link-destinations.ts
 1 src/renderer/src/lib/browser/navigation/http-link-localhost-route.ts # extracted from http-link-routing.ts
@@ -218,9 +213,9 @@
 2 src/renderer/src/runtime/hosts/observations/use-integration-provider-status-refresh.ts
 1 src/renderer/src/runtime/hosts/preflight/local-preflight-context.ts
 1 src/renderer/src/runtime/hosts/selection/default-creation-host.ts # the sanctioned reader of the default host
-17 src/renderer/src/runtime/jira/runtime-jira-client.ts
+11 src/renderer/src/runtime/jira/runtime-jira-client.ts
 2 src/renderer/src/runtime/jira/runtime-jira-summary-client.ts
-5 src/renderer/src/runtime/jira/runtime-jira-user-fields-client.ts
+4 src/renderer/src/runtime/jira/runtime-jira-user-fields-client.ts
 8 src/renderer/src/runtime/linear/runtime-linear-client.ts
 6 src/renderer/src/runtime/linear/runtime-linear-issue-client.ts
 12 src/renderer/src/runtime/linear/runtime-linear-project-client.ts

@@ -1,7 +1,7 @@
 // A bot's settings: one view with a root and drill-in subpages, shown by two hosts, the bot's right panel
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
 import { SettingsSubpageHeading } from '@/components/settings/navigation/SettingsBackButton'
-import { useResetOtherBotConnectorPage } from '../connectors/bot-connector-page'
+import { useResetOtherBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
@@ -19,7 +19,7 @@ import {
   type BotItemOpenRequest,
   declineBotItemOpenRequest,
   usePendingBotItemOpenRequest
-} from '../items/bot-item-open'
+} from '../items/opening/bot-item-open'
 import { useBotComputerName } from './BotComputerPage'
 import {
   createBotSettingsLeaveGuards,
@@ -31,7 +31,7 @@ import {
   botSettingsPageTitle,
   setBotSettingsPlace,
   useBotSettingsPlace
-} from './bot-settings-place'
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsRoot } from './BotSettingsRoot'
 import { SettingsControlsOffContext } from './BotSettingsRows'
 import { BotSettingsSubpage } from './BotSettingsSubpage'

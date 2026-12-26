@@ -97,11 +97,12 @@ export class EmulatorBridge {
 
   async getReusableActiveForWorktree(
     worktreeId: string,
-    device?: string
+    device?: string,
+    kind?: EmulatorBackendKind
   ): Promise<EmulatorSessionInfo | null> {
     const active = this.getActiveForWorktree(worktreeId)
     const backend = this.backendForActiveWorktree(worktreeId)
-    if (!active || !backend) {
+    if (!active || !backend || (kind && backend.kind !== kind)) {
       return null
     }
     if (device) {
@@ -191,14 +192,14 @@ export class EmulatorBridge {
     return backend.exec(device, command)
   }
 
-  async accessibilityTree(opts?: EmulatorTargetOpts): Promise<unknown> {
+  async accessibilityTree(opts?: EmulatorTargetOpts, readTimeoutMs?: number): Promise<unknown> {
     return this.runCapability('accessibilityTree', opts, async (backend, device) => {
       if (backend.kind !== 'ios') {
         return backend.accessibilityTree!(device)
       }
       const udid = await backend.resolveDeviceId(device)
       const axUrl = this.sessionRegistry.resolveIosAxUrl(udid, opts?.worktreeId)
-      return backend.accessibilityTree!(udid, axUrl)
+      return backend.accessibilityTree!(udid, axUrl, readTimeoutMs)
     })
   }
 
@@ -221,8 +222,13 @@ export class EmulatorBridge {
     return run(backend, device)
   }
 
-  async acquireHelperForDevice(device: string, options: EmulatorStartOptions = {}) {
-    const backend = await this.backendForDevice(device)
+  /** `kind` is the device's known backend; a simulator and an AVD can share a name. */
+  async acquireHelperForDevice(
+    device: string,
+    options: EmulatorStartOptions = {},
+    kind?: EmulatorBackendKind
+  ) {
+    const backend = (kind && this.backendForKind(kind)) || (await this.backendForDevice(device))
     return this.startLeases.acquire(backend, device, options, (info) =>
       this.sessionRegistry.hasActiveWorktreeForSession(info.deviceUdid)
     )

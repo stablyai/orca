@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { doesBotNoticeAffectPurposes } from '../../../../src/shared/bots/bot-change-scope'
+import { doesBotNoticeAffectPurposes } from '../../../../src/shared/bots/core/bot-change-scope'
 import { createPairedHostReadLimiter } from '../../../../src/shared/bots/hosts/paired-host-read-limiter'
 import {
   LOCAL_EXECUTION_HOST_ID,

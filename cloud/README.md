@@ -7,8 +7,10 @@ between them. A director assigns hosts to cells and coordinates migrations;
 cells carry the user connections.
 
 This directory is an independent pnpm workspace inside the Orca monorepo. Run
-its commands from `cloud/`, not the repository root. The exception is linting: the
-root `oxlint` covers this directory through `.oxlintrc.json`. The source is covered by
+its commands from `cloud/`, not the repository root. The exception is linting and
+formatting: the root `oxlint` and `oxfmt` cover this directory. Oversized files listed in the
+root `.oxfmtrc.json` are exempt for now: braces and formatting would push them past their size
+cap, so split one, then take it off the list. The source is covered by
 the repository's root [MIT license](../LICENSE).
 
 The [2026-10-21 security review](docs/relay-security-2026-10-21.md) records

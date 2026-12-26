@@ -1,8 +1,8 @@
 import {
-  orchestrationMailNotice,
+  isOrchestrationMessage,
   type AgentMessageSource
 } from '../../../../shared/agent-session/journal/agent-session-message-source'
-import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../shared/bots/groups/bot-group'
 import type Database from '../../../sqlite/sync-database'
 import type { JournalQueuePauseMarks, JournalReopenFloor } from './queued-message-pause-marks'
 import {
@@ -174,15 +174,15 @@ function failedTurnLimitFacts(
   }
 }
 
-/** An accepted mail turn lifts the failure. Keep earlier personal drafts held until a person continues. */
-export function protectDraftsOnMailRelease(
+/** An accepted mail or Task turn lifts the failure. Keep earlier personal drafts held until a person continues. */
+export function protectDraftsOnOrchestrationRelease(
   db: Database.Database,
   target: Target,
   sequence: number,
   { releasedMailTurn }: { releasedMailTurn?: string },
   source: AgentMessageSource | undefined
 ): void {
-  if (!releasedMailTurn || !orchestrationMailNotice(source)) {
+  if (!releasedMailTurn || !isOrchestrationMessage(source)) {
     return
   }
   const { failedAt, turnItemId, commandTurn } = readJournalDomainQueueFailure(db, target)
@@ -233,18 +233,28 @@ export function extendDraftMailHold(
   }
 }
 
-export function journalFailureHoldsMail(
+/** The host's release lets only mail and Tasks past a usage-limited turn. */
+export function journalFailureHoldsSend(
   db: Database.Database,
   target: Target,
   facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string },
-  mailNotice = true
+  from: AgentMessageSource | undefined
+): boolean {
+  const released = isOrchestrationMessage(from) ? facts : { reopenFloor: facts.reopenFloor }
+  return journalFailureHoldsMail(db, target, released)
+}
+
+export function journalFailureHoldsMail(
+  db: Database.Database,
+  target: Target,
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string }
 ): boolean {
   return readJournalDomainQueuePauseContext(
     db,
     target,
     facts.reopenFloor ?? null,
     [],
-    mailNotice ? facts.releasedMailTurn : undefined
+    facts.releasedMailTurn
   ).pauses.some(failureHoldsMail)
 }
 

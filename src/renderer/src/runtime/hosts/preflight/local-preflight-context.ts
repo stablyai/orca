@@ -119,7 +119,8 @@ export function getGlobalWindowsExecutionRuntimeContext(
 }
 
 export function getLocalRepoProjectExecutionRuntimeContext(
-  state: LocalProjectRuntimeState,
+  state: Partial<LocalProjectRuntimeState> &
+    Pick<LocalProjectRuntimeState, 'projects' | 'repos' | 'settings'>,
   repoId: string | null | undefined,
   appPlatform: NodeJS.Platform = getRendererAppPlatform(),
   wslContext: LocalProjectRuntimeWslContext = {}
@@ -303,7 +304,7 @@ function isLocalRuntimeWorktree(worktree?: Pick<Worktree, 'hostId'> | null): boo
 }
 
 function getLocalRuntimeProject(
-  state: LocalProjectRuntimeState,
+  state: Pick<LocalProjectRuntimeState, 'projects'>,
   projectId: string,
   repoId: string
 ) {

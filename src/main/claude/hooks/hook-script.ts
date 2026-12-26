@@ -35,6 +35,10 @@ import {
   wrapPosixClaudeDecisionPost
 } from './claude-hook-decision-script'
 import {
+  buildPosixClaudeHookPluginGuardLines,
+  buildWindowsClaudeHookPluginGuardLines
+} from './claude-hook-plugin-guard'
+import {
   WINDOWS_CLAUDE_BACKGROUND_JOB_GUARD,
   buildPosixClaudeBackgroundJobGuardLines
 } from '../../agent-hooks/installation/scripts/claude-background-job-guard'
@@ -72,7 +76,8 @@ export function getManagedScript(
             ...buildWindowsGrokReplayGuardLines(),
             ...buildWindowsCursorReplayGuardLines(),
             // Devin imports Claude hooks; skip duplicate posts to preserve Devin attribution.
-            'if not "%DEVIN_PROJECT_DIR%"=="" exit /b 0'
+            'if not "%DEVIN_PROJECT_DIR%"=="" exit /b 0',
+            ...buildWindowsClaudeHookPluginGuardLines()
           ]
         : []),
       // Avoid a PowerShell startup per hook.
@@ -91,7 +96,9 @@ export function getManagedScript(
     ...buildPosixScrubSafeEnvRestoreLines(),
     ...buildPosixHookPayloadCapture('exit', POSIX_HOOK_STDIN_EXEC),
     // A VS Code extension session can inherit the launching Orca pane's hook credentials.
-    ...(skipExternal ? buildPosixClaudeVSCodeHookGuardLines() : []),
+    ...(skipExternal
+      ? [...buildPosixClaudeVSCodeHookGuardLines(), ...buildPosixClaudeHookPluginGuardLines()]
+      : []),
     ...(decides ? buildPosixClaudeDecisionModeLines() : []),
     ...(skipExternal
       ? [...buildPosixGrokReplayGuardLines(), ...buildPosixCursorReplayGuardLines()]

@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { BotGroupMessage } from '../../../../../shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupPeerLine } from '../../../../../shared/bots/groups/bot-group-peer-line'
 
 /** A bot-to-bot hand-off: who asked whom, or whose reply the asker read, between the owner's messages. */

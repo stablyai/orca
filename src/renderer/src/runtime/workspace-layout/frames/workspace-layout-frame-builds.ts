@@ -47,6 +47,7 @@ import type { LayoutFrameSource } from './layout-frame-stream'
 import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
+import { filesDrawnWithoutText, withUnknownTextsFirst } from '../server/stored-texts-known-here'
 
 export { frameRetiredLocalRowBindingsPatch }
 
@@ -62,7 +63,7 @@ export type LayoutFrameBuildHolds = {
   /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
   draftsOnArrivalOnly?: boolean
   arrivingFiles?: LayoutFrameSource['arrivingFiles']
-  isSplitAcrossWindows?: (workspaceKey: string) => boolean
+  isShownInAnotherWindow?: (workspaceKey: string, isFileElsewhere?: boolean) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -110,7 +111,8 @@ function patchFromSlices(
   viewAndFacts: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const slices = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const built = holds.draftsOnArrivalOnly ? withUnknownTextsFirst(state, slices) : slices
   return buildLayoutFrameStorePatch(
     state,
     built,
@@ -123,9 +125,20 @@ function patchFromSlices(
         state.unifiedTabsByWorktree,
         built.unifiedTabsByWorktree,
         keys,
-        holds.arrivingFiles
+        holds.arrivingFiles,
+        filesDrawnWithoutText(state, built.editorDrafts)
       ),
-    holds.isSplitAcrossWindows
+    ({ worktreeId, filePath }) => {
+      const layout = cache[worktreeId]
+      return (
+        !layout ||
+        (holds.isShownInAnotherWindow?.(
+          worktreeId,
+          layout.filesInOtherWindows?.includes(filePath)
+        ) ??
+          false)
+      )
+    }
   )
 }
 
@@ -138,7 +151,10 @@ export function fullLayoutFrameBuildPatch(
 ): LayoutFrameBuildPatch {
   const built = new Set(keys)
   const own = splitWorkspaceSessionByHost(
-    { ...buildWorkspaceSessionPayload(state), ...buildUnifiedTabSessionData(state) },
+    {
+      ...buildWorkspaceSessionPayload(state, { keepsPairedDesktopTabs: true }),
+      ...buildUnifiedTabSessionData(state)
+    },
     (key) => (built.has(key) ? LOCAL_EXECUTION_HOST_ID : OTHER_WORKSPACES)
   )[LOCAL_EXECUTION_HOST_ID]!
   const { facts, desktopView } = loadWorkspaceLayoutWithoutReport(

@@ -1,3 +1,4 @@
+import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { Repo, WorktreeVisibilityDefaults } from '../../../../shared/repository/repo-types'
@@ -11,8 +12,12 @@ import {
   createWorktreeVisibilitySourceMatcher,
   resolveCustomWorktreeVisibilitySources
 } from '../../../../shared/worktree/visibility/visibility-sources'
+import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
 import { Store } from '../../loading-store/store'
+import { exportRequestOf } from '../execution/wsl-move-driver-plan-export'
+import { planWslMove } from './wsl-move-delta-plan'
+import { readWslMoveDriveWorkspaces } from './wsl-move-drive-workspaces'
 import { exportWslMoveManifest } from './wsl-move-manifest-export'
 
 const UNC_HOME = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
@@ -109,8 +114,8 @@ function moved(options: {
   })
   expect(blockers).toEqual([])
   const host = storeWith({ external: 'hide' })
-  host.stageOrcadMigrationCatalog(manifest, { now })
-  host.commitStagedOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.stageOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(manifest, { now })
   const hostPath = `/home/dev/${worktree.replaceAll('\\', '/')}`
   return {
     here: isListed(desktop, path),
@@ -172,4 +177,88 @@ it("keeps the project's own choice to hide, open tab or not", () => {
       openTab: true
     })
   ).toEqual({ here: false, onHost: false, hostTabs: 1 })
+})
+
+const STAYS = 'C:\\trees\\fix'
+
+/** Moves the project while its distro can't reach drive C, then says whether the host lists the folder. */
+async function listedOnceItsDriveIsBack(options: {
+  defaults?: WorktreeVisibilityDefaults
+  createdByOrca?: boolean
+}): Promise<boolean> {
+  const state = getDefaultPersistedState('/home/dev')
+  const worktreeId = `r::${STAYS}`
+  const desktop = new Store({
+    serializedState: JSON.stringify({
+      ...state,
+      repos: [repo],
+      worktreeMeta: {
+        [worktreeId]: {
+          ...WORKTREE_META_PERSISTED_DEFAULTS,
+          displayName: 'My fix',
+          comment: '',
+          isUnread: false,
+          sortOrder: 0,
+          lastActivityAt: 0,
+          ...(options.createdByOrca ? { orcaCreatedAt: 1 } : {})
+        }
+      },
+      settings: {
+        ...state.settings,
+        worktreeVisibilityDefaults: options.defaults ?? { external: 'hide' }
+      }
+    })
+  })
+  const driveWorkspaces = await readWslMoveDriveWorkspaces(
+    {
+      savedWorktreeIds: () => [worktreeId],
+      guestWorktrees: async () => ({
+        worktrees: [{ path: '/mnt/c/trees/fix', exists: false }],
+        mounts: new Map()
+      }),
+      windowsFolderExists: async () => true
+    },
+    desktop.getRepos(),
+    () => desktop.getWorkspaceSession(),
+    'Ubuntu',
+    []
+  )
+  const planned = planWslMove(
+    tmpdir(),
+    { repos: desktop.getRepos(), folderWorkspaces: [], projectGroups: [] },
+    'Ubuntu',
+    { repoIds: [], folderWorkspaceIds: [], highestGeneration: 0, repos: [] },
+    undefined,
+    {},
+    driveWorkspaces
+  )
+  if (planned.outcome !== 'ready') {
+    throw new Error(planned.code)
+  }
+  const { manifest } = exportWslMoveManifest(
+    desktop,
+    exportRequestOf(
+      {
+        plan: planned.plan,
+        host: { environmentId: 'wsl:Ubuntu' }
+      },
+      'm1',
+      now()
+    )
+  )
+  const host = storeWith({ external: 'hide' })
+  host.parts.orcadCatalogImports.stageOrcadMigrationCatalog(manifest, { now })
+  host.parts.orcadCatalogImports.commitStagedOrcadMigrationCatalog(manifest, { now })
+  return isListed(host, '/mnt/c/trees/fix')
+}
+
+it('lets the host list a workspace that stays here once its drive is back', async () => {
+  const folderRule: WorktreeVisibilityDefaults = {
+    external: 'hide',
+    customSources: [{ id: 'trees', rootPath: 'C:\\trees' }],
+    sourcePreferences: { custom: { trees: 'show' } }
+  }
+  expect(await listedOnceItsDriveIsBack({ defaults: folderRule })).toBe(true)
+  expect(await listedOnceItsDriveIsBack({ createdByOrca: true })).toBe(true)
+  expect(await listedOnceItsDriveIsBack({})).toBe(false)
 })
