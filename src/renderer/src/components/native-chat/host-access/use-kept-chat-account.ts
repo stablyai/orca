@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { keptAccountsChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { onKeptAccounts } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { readLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
@@ -63,10 +63,10 @@ function useClaudeAccountsKey(target: RuntimeClientTarget, watching: boolean): s
     ''
   )
   const [remote, setRemote] = useState(0)
-  useEffect(() => {
-    const changed = (): void => setRemote((count) => count + 1)
-    return watching && host ? keptAccountsChanged.on(changed, host) : undefined
-  }, [watching, host])
+  useEffect(
+    () => (watching && host ? onKeptAccounts(() => setRemote((n) => n + 1), host) : undefined),
+    [watching, host]
+  )
   return host ? String(remote) : local
 }
 
