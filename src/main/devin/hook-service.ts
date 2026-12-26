@@ -31,6 +31,7 @@ import {
   getDevinPosixManagedScriptFileName,
   getDevinRemoteConfigPath,
   getDevinRemoteManagedCommand,
+  getDevinWindowsPowerShellCommand,
   removeDevinManagedHooks
 } from './hook-settings'
 import {
@@ -112,22 +113,33 @@ export class DevinHookService {
     }
 
     const command = getDevinManagedCommand(scriptPath)
+    const windowsPowerShell =
+      process.platform === 'win32' ? getDevinWindowsPowerShellCommand(scriptPath) : undefined
     const missing: string[] = []
     let presentCount = 0
+    let commandMatchedCount = 0
     for (const event of DEVIN_EVENTS) {
       const definitions = Array.isArray(config.hooks?.[event.eventName])
         ? config.hooks![event.eventName]!
         : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
+      const hooks = definitions.flatMap((definition) => definition.hooks ?? [])
+      const hasCommand = hooks.some((hook) => hook.command === command)
+      const hasCurrentCommand = hooks.some(
+        (hook) =>
+          hook.command === command &&
+          (windowsPowerShell === undefined || hook.powershell === windowsPowerShell)
       )
-      if (hasCommand) {
+      if (hasCurrentCommand) {
         presentCount += 1
       } else {
         missing.push(event.eventName)
       }
+      if (hasCommand) {
+        commandMatchedCount += 1
+      }
     }
-    const managedHooksPresent = presentCount > 0
+    // Uninstall keys cleanup on this flag, so outdated entries must count even when they no longer satisfy installation.
+    const managedHooksPresent = commandMatchedCount > 0
     let state: AgentHookInstallState
     let detail: string | null
     if (missing.length === 0) {
@@ -162,7 +174,8 @@ export class DevinHookService {
     const nextConfig = applyDevinManagedHooks(
       source.config,
       command,
-      getDevinManagedScriptFileName()
+      getDevinManagedScriptFileName(),
+      process.platform === 'win32' ? getDevinWindowsPowerShellCommand(scriptPath) : undefined
     )
     writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(configPath, nextConfig, {

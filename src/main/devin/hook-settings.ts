@@ -13,6 +13,7 @@ import { resolveXdgAppConfigDirectory } from '../../shared/agent-launch/environm
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { quotePowerShellLiteral } from '../../shared/shell/launch/powershell-native-argument'
 
 const DEVIN_SCRIPT_BASE = 'devin-hook'
 
@@ -66,6 +67,11 @@ export function getDevinManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
 }
 
+// Devin's POSIX-shell Windows host cannot exec bare .cmd paths; the native powershell field skips the shell (#48483).
+export function getDevinWindowsPowerShellCommand(scriptPath: string): string {
+  return `& ${quotePowerShellLiteral(scriptPath)}`
+}
+
 export function getDevinRemoteManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
 }
@@ -73,7 +79,8 @@ export function getDevinRemoteManagedCommand(scriptPath: string): string {
 export function applyDevinManagedHooks(
   config: HooksConfig,
   command: string,
-  scriptFileName = getDevinManagedScriptFileName()
+  scriptFileName = getDevinManagedScriptFileName(),
+  windowsPowerShellCommand?: string
 ): HooksConfig {
   const nextHooks = { ...config.hooks }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
@@ -81,9 +88,13 @@ export function applyDevinManagedHooks(
   for (const event of DEVIN_EVENTS) {
     const current = Array.isArray(nextHooks[event.eventName]) ? nextHooks[event.eventName] : []
     const cleaned = removeManagedCommands(current, isManagedCommand)
+    const hook = buildManagedCommandHook(command)
+    if (windowsPowerShellCommand !== undefined) {
+      hook.powershell = windowsPowerShellCommand
+    }
     const definition: HookDefinition = {
       ...event.definition,
-      hooks: [buildManagedCommandHook(command)]
+      hooks: [hook]
     }
     nextHooks[event.eventName] = [...cleaned, definition]
   }
