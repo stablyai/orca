@@ -173,6 +173,7 @@ export type UiCommandEventApi = {
   }) => void
   onBrowserPageTabShortcut: (callback: (input: BrowserPageTabShortcut) => void) => () => void
   onToggleProjectsCollapse: (callback: () => void) => () => void
+  setBotRowsShortcutAvailable: (available: boolean) => void
   onFocusBrowserAddressBar: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onShowBrowserHistory: (callback: (target: BrowserPageCommandTarget) => void) => () => void
   onFindInBrowserPage: (source: BrowserFindSource, callback: () => void) => () => void

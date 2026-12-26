@@ -67,6 +67,8 @@ export const uiTabAndBrowserCommandsApi = {
       callback(input)
     return subscribeToIpc('ui:browserPageTabShortcut', listener)
   },
+  setBotRowsShortcutAvailable: (available: boolean): void =>
+    ipcRenderer.send('ui:setBotRowsShortcutAvailable', available),
   onToggleProjectsCollapse: (callback: () => void): (() => void) => {
     const listener = () => callback()
     return subscribeToIpc('ui:toggleProjectsCollapse', listener)

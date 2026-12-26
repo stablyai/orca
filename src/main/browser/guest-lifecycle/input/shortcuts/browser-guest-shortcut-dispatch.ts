@@ -10,6 +10,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-claims'
+import { canToggleBotRows } from '../../../../keybindings/bot-rows-shortcut'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
 import {
@@ -33,6 +34,7 @@ export type GuestShortcutInput = WindowShortcutInput & {
 
 export type GuestShortcutForwardContext = {
   browserTabId: string
+  heldBotRowCodes: Set<string>
   resolveRenderer: ResolveRenderer
   isLocalRenderer?: (renderer: Electron.WebContents) => boolean
   shouldForwardDictationShortcut?: ShouldForwardDictationShortcut
@@ -86,6 +88,25 @@ function usesPrimaryModifier(input: GuestShortcutInput): boolean {
   return process.platform === 'darwin'
     ? hasModifier(input, 'meta') || input.doubleTapModifier === 'Cmd'
     : hasModifier(input, 'control') || input.doubleTapModifier === 'Ctrl'
+}
+
+function claimBotRowPress(
+  { ctx, input, keybindings }: GuestKeyPress,
+  renderer: Electron.WebContents
+): boolean {
+  if (
+    !keybindingMatchesAction('sidebar.bots.toggleAllRows', input, process.platform, keybindings) ||
+    (mayBeAltGraph(input) && input.key?.length === 1) ||
+    textInputOwnsComposition(input) ||
+    shortcutProducesText(input, process.platform) ||
+    !canToggleBotRows(renderer)
+  ) {
+    return false
+  }
+  if (input.code) {
+    ctx.heldBotRowCodes.add(input.code)
+  }
+  return true
 }
 
 /** A page's right sidebar chord replays for plugin bindings, after the page and its grab shortcut get priority. */
@@ -289,7 +310,10 @@ export function forwardGuestShortcutInput(
   if (chord) {
     chord.send(renderer, browserTabId, workspaceId)
   } else if (!sendOrcaAction(press, renderer, isFloatingGuest, dictates)) {
-    if (action?.type === 'dictationKeyDown' || !replaysInRenderer()) {
+    if (
+      action?.type === 'dictationKeyDown' ||
+      (!replaysInRenderer() && !claimBotRowPress(press, renderer))
+    ) {
       return false
     }
     renderer.send('ui:browserPageTabShortcut', replayableShortcut(input))

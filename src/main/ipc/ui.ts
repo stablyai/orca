@@ -1,4 +1,5 @@
 import { ipcMain, type WebContents } from 'electron'
+import { setBotRowsShortcutAvailable } from '../keybindings/bot-rows-shortcut'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
   APP_MENU_SELECTION_ACTION_METHODS,
@@ -174,6 +175,12 @@ export function registerUIHandlers(
 
 /** Registers Store-free native paste and selection IPC handlers shared by main and backend modes. */
 export function registerNativeUIHandlers(): () => void {
+  ipcMain.removeAllListeners('ui:setBotRowsShortcutAvailable')
+  ipcMain.on('ui:setBotRowsShortcutAvailable', (event, available: unknown) => {
+    if (isFullTrustUIRendererMainFrame(event)) {
+      setBotRowsShortcutAvailable(event.sender.mainFrame, available === true)
+    }
+  })
   // A popout's native paste can reach images and files, so it may only answer a paste main requested.
   const canRunNativePaste = (sender: WebContents): boolean =>
     isFullTrustUIRenderer(sender) ||
@@ -215,6 +222,7 @@ export function registerNativeUIHandlers(): () => void {
   })
 
   return () => {
+    ipcMain.removeAllListeners('ui:setBotRowsShortcutAvailable')
     ipcMain.removeAllListeners?.('ui:performNativePaste')
     ipcMain.removeHandler?.('ui:performNativeSelectionAction')
   }
