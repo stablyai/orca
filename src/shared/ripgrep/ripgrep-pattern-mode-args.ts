@@ -25,7 +25,7 @@ export function ripgrepPatternArgs(
 /** Spells `\u00e9` as `\x{00e9}`: PCRE2 rejects \u and \U, and rg's default engine reads both alike. */
 function withPortableCodePoints(query: string): string {
   return query.replace(
-    /\\(?:u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|U\{([\da-fA-F]+)\}|U([\da-fA-F]{8})|[^])/g,
+    /\\(?:Q[^]*?(?:\\E|$)|u\{([\da-fA-F]+)\}|u([\da-fA-F]{4})|U\{([\da-fA-F]+)\}|U([\da-fA-F]{8})|[^])/g,
     (escape, ...hex: (string | undefined)[]) => {
       const digits = hex.slice(0, 4).find((value) => value !== undefined)
       return digits === undefined ? escape : `\\x{${digits}}`
@@ -38,6 +38,10 @@ const LINE_FEED_ESCAPE = /\\(?:n|c[jJ]|012|o\{0*12\}|x0[aA]|x\{0*[aA]\}|N\{U\+0*
 // (?s) only exists to let . match a line break.
 const DOT_MATCHES_LINE_BREAK = /\(\?[a-zA-Z]*s[a-zA-Z]*(?:-[a-zA-Z]*)?[:)]/y
 
+// PCRE2 reads \Q...\E as literal text; a POSIX class ends with a `]` of its own.
+const QUOTED_TEXT = /\\Q[^]*?(?:\\E|$)/y
+const POSIX_CLASS = /\[:\^?\w+:\]/y
+
 function matchAt(pattern: RegExp, text: string, index: number): string | undefined {
   pattern.lastIndex = index
   return pattern.exec(text)?.[0]
@@ -49,10 +53,14 @@ function multilineRegex(query: string): string | null {
   let namesLineBreak = false
   let classStart = -1
   let negatedClass = false
+  let previousToken = ''
   for (let index = 0; index < query.length; index += 1) {
     const ch = query[index]
     const lineFeed = matchAt(LINE_FEED_ESCAPE, query, index)
-    const token = lineFeed ?? (ch === '\\' ? query.slice(index, index + 2) : ch)
+    const token =
+      lineFeed ??
+      matchAt(classStart === -1 ? QUOTED_TEXT : POSIX_CLASS, query, index) ??
+      (ch === '\\' ? query.slice(index, index + 2) : ch)
     const isLineBreak = lineFeed !== undefined
     index += token.length - 1
     if (classStart !== -1) {
@@ -63,11 +71,13 @@ function multilineRegex(query: string): string | null {
       pattern += token
     } else if (isLineBreak) {
       namesLineBreak = true
-      pattern += '(?:\\r?\\n)'
+      // An explicit \r\n already names the CR.
+      pattern += previousToken === '\\r' ? '\\n' : '(?:\\r?\\n)'
     } else {
       // \R already matches CRLF, and only PCRE2 has it.
       namesLineBreak ||=
-        token === '\\R' || matchAt(DOT_MATCHES_LINE_BREAK, query, index) !== undefined
+        token === '\\R' ||
+        (token === '(' && matchAt(DOT_MATCHES_LINE_BREAK, query, index) !== undefined)
       if (token === '[') {
         negatedClass = query[index + 1] === '^'
         // A `]` that comes first is a member, not the end.
@@ -76,6 +86,7 @@ function multilineRegex(query: string): string | null {
       // --crlf cannot be combined with a pattern that names CR.
       pattern += token === '$' ? '(?:\\r?$)' : token
     }
+    previousToken = token
   }
   return namesLineBreak ? pattern : null
 }

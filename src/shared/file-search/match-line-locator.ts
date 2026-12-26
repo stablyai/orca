@@ -7,6 +7,14 @@ type MatchLine = {
   matchLength: number
 }
 
+/** Match length on its first line, without the line break (LF or CRLF) when the match crosses it. */
+function visibleLength(line: string, start: number, end: number): number {
+  if (end <= line.length) {
+    return end - start
+  }
+  return Math.max(0, line.length - (line.endsWith('\r') ? 1 : 0) - start)
+}
+
 /** Places each match on the line it starts on; a multi-line search reports adjacent matching lines as one record. */
 export function createMatchLineLocator(
   text: string,
@@ -18,8 +26,7 @@ export function createMatchLineLocator(
       lineContent: text,
       lineNumber: firstLineNumber,
       matchStart: start,
-      // The match can include the line break itself.
-      matchLength: Math.min(end, text.length) - start
+      matchLength: visibleLength(text, start, end)
     })
   }
   let lineStart = 0
@@ -38,12 +45,11 @@ export function createMatchLineLocator(
         break
       }
     }
-    const visibleEnd = lineContent.endsWith('\r') ? lineEnd - 1 : lineEnd
     return {
       lineContent,
       lineNumber,
       matchStart: start - lineStart,
-      matchLength: Math.max(0, Math.min(end, visibleEnd) - start)
+      matchLength: visibleLength(lineContent, start - lineStart, end - lineStart)
     }
   }
 }

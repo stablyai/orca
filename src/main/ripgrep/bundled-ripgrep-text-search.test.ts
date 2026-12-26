@@ -84,6 +84,10 @@ it('matches across line breaks and places each match on its own line', async () 
     ])
   }
   expect(await matchesByFile('(?s)a = 1;.+b', 'win.txt')).toEqual([['win.txt', [[1, 1, 6]]]])
+  // The `]` of [:alpha:] does not end the class, and \\Q...\\E is literal text.
+  writeFileSync(join(root, 'text.txt'), 'x?;\n\\n$\n')
+  expect(await matchesByFile('[[:alpha:]\\n];', 'text.txt')).toEqual([])
+  expect(await matchesByFile('\\Q\\n$\\E', 'text.txt')).toEqual([['text.txt', [[2, 1, 3]]]])
   // A negated class names no line break, and \\\\n is a backslash and an n.
   expect(await matchesByFile('2[^\\n]*$', 'win.txt')).toEqual([['win.txt', [[2, 5, 2]]]])
   expect(await matchesByFile('\\\\n')).toEqual([])
