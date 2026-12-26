@@ -90,8 +90,14 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
         .map(parseChoice)
         .filter((tier): tier is AgentSessionOptionChoice => tier !== null)
     : undefined
+  const contextWindows = Array.isArray(row.contextWindows)
+    ? row.contextWindows
+        .map(parseChoice)
+        .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
+    : undefined
   const description = text(row.description)
   const defaultEffort = text(row.defaultEffort)
+  const defaultContextWindow = text(row.defaultContextWindow)
   const resolvedModel = text(row.resolvedModel)
   return {
     id,
@@ -111,6 +117,8 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),
     ...(serviceTiers ? { serviceTiers } : {}),
+    ...(contextWindows?.length ? { contextWindows } : {}),
+    ...(defaultContextWindow ? { defaultContextWindow } : {}),
     ...(Array.isArray(row.chatEfforts)
       ? {
           chatEfforts: row.chatEfforts

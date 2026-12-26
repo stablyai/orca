@@ -53,11 +53,22 @@ export function acpModelMenuModels(input: {
       availableById.set(entry.modelId, entry)
     }
   }
+  const listedMetaById = new Map<string, ModelInfo['_meta']>()
+  for (const entry of rawModels) {
+    if (entry._meta) {
+      listedMetaById.set(entry.id, entry._meta)
+    }
+  }
   const variantEffortsByFamily = dialect.modelVariantFamilies?.effortsByFamily?.(rawModels)
   const familyEffortsById =
     availableModels.length > 0 ? dialect.familyEfforts?.(availableModels, modelOption) : undefined
   return listed.map((model) => {
-    const info = availableById.get(model.id)
+    const { _meta: _listedMeta, ...listedModel } = model
+    const listedInfo = availableById.get(model.id)
+    const meta = listedInfo?._meta ?? listedMetaById.get(model.id) ?? _listedMeta
+    const info =
+      listedInfo ??
+      (meta ? ({ modelId: model.id, name: model.label, _meta: meta } as ModelInfo) : undefined)
     const variantEfforts = variantEffortsByFamily
       ? variantEffortsByFamily.get(model.id)
       : dialect.modelVariantFamilies?.efforts(model.id, rawModels)
@@ -76,7 +87,11 @@ export function acpModelMenuModels(input: {
           ? { efforts: [], effortsKnown: false as const }
           : { efforts: [] }
     return {
-      ...model,
+      ...listedModel,
+      ...(advertised?.contextWindows ? { contextWindows: advertised.contextWindows } : {}),
+      ...(advertised?.defaultContextWindow
+        ? { defaultContextWindow: advertised.defaultContextWindow }
+        : {}),
       isDefault: false,
       // Fall back to the running session's menu when the advertised menu is empty.
       ...(advertised && (advertised.efforts.length > 0 || model.id !== currentModel)
@@ -201,6 +216,7 @@ export function buildAcpOptionsMenu(
   const modelOption = acpSelectByCategory(configOptions, 'model')
   const effortOption = acpEffortOption(configOptions)
   const current = acpCurrentModelAndEffort(dialect, configOptions, state)
+  const contextWindow = acpSelectByCategory(configOptions, 'context_window')?.currentValue
   const models = acpModelMenuModels({
     dialect,
     modelOption,
@@ -210,7 +226,8 @@ export function buildAcpOptionsMenu(
   })
   const confirmed = [
     ...(current.model ? ['model'] : []),
-    ...(current.effort !== undefined ? ['effort'] : [])
+    ...(current.effort !== undefined ? ['effort'] : []),
+    ...(contextWindow ? ['contextWindow'] : [])
   ]
   return withFastModeOption(
     {
@@ -219,6 +236,7 @@ export function buildAcpOptionsMenu(
       current: {
         ...(current.model ? { model: current.model } : {}),
         ...(current.effort !== undefined ? { effort: current.effort } : {}),
+        ...(contextWindow ? { contextWindow } : {}),
         confirmed
       }
     },

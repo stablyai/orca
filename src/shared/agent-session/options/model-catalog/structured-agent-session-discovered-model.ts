@@ -38,6 +38,33 @@ function effortOption(
   }
 }
 
+function contextWindowOption(
+  model: AgentSessionOptionsResult['models'][number]
+): CatalogOption | null {
+  const choices = model.contextWindows
+  if (!choices || choices.length <= 1) {
+    return null
+  }
+  const fallback = choices[0]!.value
+  const named =
+    model.defaultContextWindow !== undefined &&
+    choices.some((choice) => choice.value === model.defaultContextWindow)
+      ? model.defaultContextWindow
+      : undefined
+  return {
+    id: 'contextWindow',
+    label: 'Context window',
+    category: 'model_config',
+    kind: {
+      type: 'select',
+      choices,
+      defaultValue: named ?? fallback,
+      ...(named ? { defaultIsCliDefault: true as const } : {})
+    },
+    apply: {}
+  }
+}
+
 function fastModeOption(defaultValue: boolean): CatalogOption {
   return {
     id: 'fastMode',
@@ -81,6 +108,7 @@ export function discoveredModel(
   agent: AgentType
 ): CatalogModel {
   const effort = effortOption(model, agent)
+  const contextWindow = contextWindowOption(model)
   const serviceTier = model.serviceTiers?.length
     ? serviceTierOption(model.serviceTiers, model.defaultFastMode)
     : null
@@ -99,6 +127,7 @@ export function discoveredModel(
     ...(model.supportsAutoMode !== undefined ? { supportsAutoMode: model.supportsAutoMode } : {}),
     options: [
       ...(effort ? [effort] : []),
+      ...(contextWindow ? [contextWindow] : []),
       ...(serviceTier
         ? [serviceTier]
         : sessionSupportsFastMode && model.supportsFastMode === true

@@ -10,6 +10,23 @@ import type { AcpDialect } from './acp-dialect'
 const effortOptionsSchema = lazyZodSchema(() =>
   z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).min(1)
 )
+const contextWindowOptionsSchema = lazyZodSchema(() =>
+  z
+    .array(
+      z.object({
+        value: z.string().min(1),
+        name: z.string().min(1),
+        description: z.string().nullable().optional()
+      })
+    )
+    .min(2)
+)
+const contextWindowMetaSchema = lazyZodSchema(() =>
+  z.looseObject({
+    contextWindowOptions: contextWindowOptionsSchema,
+    defaultContextWindow: z.union([z.string(), z.number()]).optional()
+  })
+)
 const toolMetaSchema = lazyZodSchema(() =>
   z.looseObject({
     _meta: z.looseObject({ 'codebuddy.ai/toolName': z.string().min(1) })
@@ -132,14 +149,32 @@ export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
       return undefined
     }
     const options = effortOptionsSchema.safeParse(model._meta?.effortOptions).data
-    if (!options) {
+    const context = contextWindowMetaSchema.safeParse(model._meta ?? {}).data
+    if (!options && !context) {
       return undefined
     }
     // The ACP list omits CLI levels and live switches such as Off. Keep saved picks and CLI menus.
     return {
       efforts: [],
-      effortsKnown: false,
-      chatEfforts: options.map(({ value, name }) => ({ value, label: name }))
+      ...(options ? { effortsKnown: false as const } : {}),
+      ...(options
+        ? { chatEfforts: options.map(({ value, name }) => ({ value, label: name })) }
+        : {}),
+      ...(context
+        ? {
+            contextWindows: context.contextWindowOptions.map(({ value, name, description }) => ({
+              value,
+              label: name,
+              ...(description ? { description } : {})
+            })),
+            ...(context.defaultContextWindow !== undefined &&
+            context.contextWindowOptions.some(
+              ({ value }) => value === String(context.defaultContextWindow)
+            )
+              ? { defaultContextWindow: String(context.defaultContextWindow) }
+              : {})
+          }
+        : {})
     }
   },
   normalizeToolUpdate,

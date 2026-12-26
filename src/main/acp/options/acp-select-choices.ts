@@ -34,14 +34,23 @@ export function acpSelectChoices(option: SelectOption): SessionConfigSelectOptio
   return acpGroupedSelectChoices(option).map(({ groupName: _groupName, ...choice }) => choice)
 }
 
-type ListedModelChoice = { id: string; label: string; description?: string }
+type ListedModelChoice = {
+  id: string
+  label: string
+  description?: string
+  _meta?: Record<string, unknown> | null
+}
 
 function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoice[] {
   const byId = new Map<string, ListedModelChoice>()
   for (const row of rows) {
     const existing = byId.get(row.id)
     if (!existing || (!existing.description && row.description)) {
-      byId.set(row.id, row)
+      byId.set(row.id, {
+        ...existing,
+        ...row,
+        ...(!row._meta && existing?._meta ? { _meta: existing._meta } : {})
+      })
     }
   }
   return [...byId.values()]
@@ -60,7 +69,8 @@ function disambiguateGroupedModelLabels(
       choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
         ? `${choice.name} (${choice.groupName})`
         : choice.name,
-    ...(choice.description ? { description: choice.description } : {})
+    ...(choice.description ? { description: choice.description } : {}),
+    ...(choice._meta ? { _meta: choice._meta } : {})
   }))
 }
 
@@ -75,7 +85,8 @@ export function acpListedModels(
       : (models?.availableModels.map((model) => ({
           id: model.modelId,
           label: model.name,
-          ...(model.description ? { description: model.description } : {})
+          ...(model.description ? { description: model.description } : {}),
+          ...(model._meta ? { _meta: model._meta } : {})
         })) ?? [])
   )
 }

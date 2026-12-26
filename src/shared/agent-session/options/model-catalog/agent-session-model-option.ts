@@ -21,6 +21,10 @@ export type AgentSessionModelOption = {
   supportsFastMode?: boolean
   /** Whether this model runs Fast until the person picks; absent is off. */
   defaultFastMode?: boolean
+  /** Context window budgets this model offers; absent means the provider lists only one. */
+  contextWindows?: AgentSessionOptionChoice[]
+  /** Provider default context window id, when it names one of `contextWindows`. */
+  defaultContextWindow?: string
   /** Whether the model runs Approve for me; absent is unknown, which neither offers nor launches it. */
   supportsAutoMode?: boolean
   /** Provider tier IDs beyond standard; capable clients replace Fast with one speed choice including default. Absence means unknown. */

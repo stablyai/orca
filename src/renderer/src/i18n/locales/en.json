@@ -23686,6 +23686,7 @@
         "fastMode": "Fast mode",
         "speed": "Speed",
         "thinking": "Thinking",
+        "contextWindow": "Context window",
         "sessionOptions": "Session options",
         "chooseInAgentPicker": "Choose in agent picker…",
         "searchModels": "Search models…",
