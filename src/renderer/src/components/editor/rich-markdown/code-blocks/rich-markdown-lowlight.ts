@@ -30,8 +30,11 @@ function highlightBlocks(
     if (block.node.content.size > remaining) {
       return []
     }
-    remaining -= block.node.content.size
-    return highlightBlock(block, defaultLanguage)
+    const decorations = highlightBlock(block, defaultLanguage)
+    if (decorations.length > 0) {
+      remaining -= block.node.content.size
+    }
+    return decorations
   })
 }
 

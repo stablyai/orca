@@ -28,6 +28,11 @@ const NESTED_BLOCK = new RegExp(
 )
 // The editor would turn the + lines of a diff into - lines.
 const PLUS_LINE = /^\+/m
+// The reader scans a paragraph, list item or table row again for each of its markers.
+const NEXT_INLINE_TEXT = /\n(?=[ \t>]*(?:\n|\||[-*+] |\d{1,9}[.)] |#{1,6} ))/
+const INLINE_MARKERS = /[*~<]+|(?<!\w)_|_(?!\w)/g
+// Keeps that scan, and the one that writes the text back, within a 16 ms frame.
+const MAX_MARKER_SCAN = 1_000_000
 
 /** Editor handlers that insert pasted Markdown as Markdown; "Paste as plain text" stays literal. */
 function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
@@ -105,6 +110,13 @@ export function useGitHubMarkdownPaste(
     return () => window.removeEventListener(APP_MENU_PASTE_EVENT, onMenuPaste)
   }, [editorRef])
   return markdownPaste
+}
+
+/** Unfenced code or a log, say: thousands of characters in one paragraph with a `*` or `_` in each line. */
+function wouldStall(source: string): boolean {
+  return stripMarkdownCode(source)
+    .split(NEXT_INLINE_TEXT)
+    .some((text) => (text.match(INLINE_MARKERS)?.length ?? 0) * text.length > MAX_MARKER_SCAN)
 }
 
 /** Text the editor would drop or rewrite, by the rule that opens a description as plain text. */
@@ -207,7 +219,7 @@ function parsePastedMarkdown(
   text: string
 ): Slice | null {
   const source = text.replace(/\r\n?/g, '\n')
-  if (!editor?.markdown || !MARKDOWN.test(source) || wouldRewrite(source)) {
+  if (!editor?.markdown || !MARKDOWN.test(source) || wouldStall(source) || wouldRewrite(source)) {
     return null
   }
   const { schema, selection } = editor.view.state
