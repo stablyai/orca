@@ -55,6 +55,7 @@ export function ColumnResizeHandle({
   }
   return (
     <div
+      data-slot="column-resize-handle"
       role="separator"
       tabIndex={0}
       aria-orientation="vertical"
