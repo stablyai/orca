@@ -521,9 +521,9 @@ describe('stale MCP terminal counting and restart safety', () => {
     const soloSpec = pane('pty-shared-solo', '01', 's-shared', undefined, true)
     const solo = setupRuntime({ panes: [soloSpec] })
     try {
-      const { mcpStaleTerminals, parts } = solo.runtime
+      const { mcpStaleTerminals } = solo.runtime.parts.usageLimits
       expect(await mcpStaleTerminals.count()).toEqual({ count: 0, restartable: 0, busy: 0 })
-      const res = await parts.restarts.restartAgentPaneInPlace('pty-shared-solo', {
+      const res = await solo.runtime.parts.restarts.restartAgentPaneInPlace('pty-shared-solo', {
         agent: 'claude',
         providerSession: soloSpec.providerSession
       })
@@ -541,7 +541,7 @@ describe('stale MCP terminal counting and restart safety', () => {
       ]
     })
     try {
-      const { mcpStaleTerminals } = mix.runtime
+      const { mcpStaleTerminals } = mix.runtime.parts.usageLimits
       expect(await mcpStaleTerminals.count()).toEqual({ count: 3, restartable: 2, busy: 0 })
       expect(await mcpStaleTerminals.restartIdle()).toEqual({ restarted: 2, skipped: 1 })
       expect([...mix.stopped].sort()).toEqual(['pty-own-claude', 'pty-shared-codex'])
@@ -563,7 +563,7 @@ describe('stale MCP terminal counting and restart safety', () => {
           return new Map(panes.map((p) => [p, 'new-fingerprint']))
         }
       )
-      expect(await raceCtx.runtime.mcpStaleTerminals.count()).toEqual({
+      expect(await raceCtx.runtime.parts.usageLimits.mcpStaleTerminals.count()).toEqual({
         count: 0,
         restartable: 0,
         busy: 0
