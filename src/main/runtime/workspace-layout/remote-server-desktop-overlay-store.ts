@@ -32,7 +32,7 @@ import type { OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
 import { applyContentPatchToEntry } from './remote-server-overlay-content-patch'
 import { MovedDraftHandOver } from './remote-server-moved-draft-hand-over'
 import { RecoveredTexts } from './remote-server-recovered-texts'
-import { holdsRetiredTexts, retireTexts } from './remote-server-retired-texts'
+import { addUnreadEntry, holdsRetiredTexts, retireTexts } from './remote-server-retired-texts'
 import { unsavedServerFileKeys } from './remote-server-unsaved-files'
 import {
   draftWorkspaceKeys,
@@ -69,7 +69,8 @@ export class RemoteServerDesktopOverlayStore {
       REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME,
       OVERLAY_VERSION,
       parsePersistedOverlayFile,
-      debounceMs
+      debounceMs,
+      addUnreadEntry
     )
     this.entries = this.file.entries
     this.moved = new MovedDraftHandOver({
@@ -84,7 +85,12 @@ export class RemoteServerDesktopOverlayStore {
     this.hooks = hooks
     this.mergedCache.clear()
     this.moved.clear()
-    this.file.initialize(profileDirectory)
+    this.file.initialize(profileDirectory, (environmentIds) => {
+      this.mergedCache.clear()
+      for (const id of environmentIds) {
+        this.noteRetiredTexts(id)
+      }
+    })
     this.tabSelection.initialize(profileDirectory)
   }
 
@@ -304,10 +310,16 @@ export class RemoteServerDesktopOverlayStore {
       this.liveWindowKeys(),
       this.hooks.savesToSession?.(environmentId)
     )
-    if (holdsRetiredTexts(entry)) {
+    this.noteRetiredTexts(environmentId)
+    return texts
+  }
+
+  /** Until an open window reads them, nothing it types, saves or discards says anything about them. */
+  private noteRetiredTexts(environmentId: string): void {
+    const entry = this.entries.get(environmentId)
+    if (entry && holdsRetiredTexts(entry)) {
       this.moved.noteSetAside(environmentId)
     }
-    return texts
   }
 
   /** Unsaved texts are on disk when this returns; throws when that failed. */
