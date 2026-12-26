@@ -11,7 +11,8 @@ export async function readTextMergeDriverArgs(runGit: GitBranchCleanupExec): Pro
     '--null',
     '--name-only',
     '--get-regexp',
-    String.raw`^merge\..*\.driver$`
+    // Filtered below: `.` in a longer pattern does not match a non-UTF-8 byte in a driver name.
+    String.raw`^merge\.`
   ]).catch((error: unknown) => {
     // Only exit 1 means no driver is configured.
     if (exitedWithCode1(error)) {
@@ -19,9 +20,9 @@ export async function readTextMergeDriverArgs(runGit: GitBranchCleanupExec): Pro
     }
     throw error
   })
-  const keys = [...new Set(stdout.split('\0').filter(Boolean))]
-  // `-c` ends the key at its first `=`.
-  if (keys.some((key) => key.includes('='))) {
+  const keys = [...new Set(stdout.split('\0').filter((key) => key.endsWith('.driver')))]
+  // `-c` ends the key at its first `=`, and a non-UTF-8 name decodes to a different key.
+  if (keys.some((key) => /[=\uFFFD]/.test(key))) {
     throw new Error('A configured merge driver cannot be overridden')
   }
   return keys.flatMap((key) => ['-c', `${key}=git merge-file -q %A %O %B`])
