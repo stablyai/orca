@@ -276,7 +276,7 @@ export function createRichMarkdownExtensions({
     RichMarkdownOrderedList,
     RichMarkdownTaskList,
     RichMarkdownTaskItem.configure({ nested: true }),
-    ...createOrcaDetailsExtensions(),
+    ...createOrcaDetailsExtensions(codec),
     createRichMarkdownTable(htmlSuperscriptLinks),
     TableRow,
     ...richMarkdownTableCells,
