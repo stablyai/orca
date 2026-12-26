@@ -1,0 +1,208 @@
+diff --git a/src/main/ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers.ts b/src/main/ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers.ts
+index ad8768b2cbb9473f9575b4748a84512175663020..ffee69e6bb1435fb66a15354cb96eff5738cec0b 100644
+--- a/src/main/ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers.ts
++++ b/src/main/ipc/runtime-environments/connectivity/runtime-environment-connectivity-handlers.ts
+@@ -1,3 +1,4 @@
++import { startProbeLog } from '../../../start-probe-log'
+ import { connectRelayedWslHost, relayedWslHostCall } from '../relayed-wsl/relayed-wsl-host-calls'
+ import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+ import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
+@@ -110,6 +111,14 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
+       (environment) => !isGatedOffWslHost(environment)
+     )
+     await readSettingsWithRuntimeEnvironmentPreference(store, getUserDataPath())
++    startProbeLog(
++      'environments list',
++      environments.map((environment) => [
++        environment.id.slice(0, 8),
++        environment.orcadDeployment ?? null,
++        environment.pairingRevision ?? null
++      ])
++    )
+     return environments.map(publicRuntimeEnvironmentWithHostKey)
+   })
+   ipcMain.handle(
+diff --git a/src/main/ipc/session-write-trace.ts b/src/main/ipc/session-write-trace.ts
+index 81278cfc99ff43ab0ad7c1548418678f2b484ec7..2d81a9cf65e935af1e9dc08705a2e3391c675843 100644
+--- a/src/main/ipc/session-write-trace.ts
++++ b/src/main/ipc/session-write-trace.ts
+@@ -31,6 +31,7 @@ import { projectWindowSessionForRead } from '../runtime/window-ownership/window-
+ import { reopenedTextsSchema } from '../../shared/workspace-session/recovered-text'
+ import { canForgetWaitingText } from '../persistence/restoring-sessions/missing-workspace-unsaved-texts'
+ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
++import { probeFiles, startProbeLog } from '../start-probe-log'
+ 
+ export type SessionSenderResolver = (event: IpcMainInvokeEvent) => WindowWriteAttribution | null
+ 
+@@ -129,16 +130,26 @@ export function registerSessionReadAndFlushHandlers(
+         readonly deferHydrationConfirm?: boolean
+       } | null
+     ) => {
++      if (hostId?.startsWith('probe:')) {
++        startProbeLog('window', JSON.parse(hostId.slice(6)))
++        return getDefaultWorkspaceSession()
++      }
+       await runtime.windowOwnership?.ready
+ 
+       await runtime.remoteServerLayouts?.partitions.ready()
+ 
+       if (refusesWindowWrites(hostId) || isHiddenRetainedSourceSessionHostId(store, hostId)) {
++        startProbeLog('session:get hidden', hostId ?? 'local')
+         return getDefaultWorkspaceSession()
+       }
+       const stored = store.getWorkspaceSession(hostId)
+       const lastSeen = runtime.remoteServerLayouts?.partitions.readLastSeenSession(hostId, stored)
+       const session = lastSeen ?? stored
++      startProbeLog(`session:get ${hostId ?? 'local'}`, {
++        lastSeen: Boolean(lastSeen),
++        files: probeFiles(session),
++        stored: probeFiles(stored)
++      })
+       const senderWindowKey = resolveSender(event)?.windowKey ?? null
+       const requestedWorkspaceKeys = Array.isArray(options?.workspaceKeys)
+         ? options.workspaceKeys.filter(
+@@ -234,6 +245,13 @@ export function registerSessionReadAndFlushHandlers(
+         if (!sender) {
+           return
+         }
++        startProbeLog('overlay patch', {
++          set: Object.entries(patch.draftsSet ?? {}).map(([key, file]) => [
++            key.slice(-14),
++            file.dirtyDraftContent?.slice(-14) ?? null
++          ]),
++          remove: (patch.draftsRemove ?? []).map((key) => key.slice(-14))
++        })
+         await runtime.remoteServerLayouts?.partitions.ready()
+         if (runtime.remoteServerLayouts) {
+           applyRemoteDesktopOverlayPatch(
+diff --git a/src/main/persistence/migrating-orcad-catalog/retained-source/orcad-retained-source.ts b/src/main/persistence/migrating-orcad-catalog/retained-source/orcad-retained-source.ts
+index cb0e9c3e972fcd4c56f7f7ab9433a71a2bc86b8e..95cbf3dce54636a7d03fba6a5190a203889f9ed2 100644
+--- a/src/main/persistence/migrating-orcad-catalog/retained-source/orcad-retained-source.ts
++++ b/src/main/persistence/migrating-orcad-catalog/retained-source/orcad-retained-source.ts
+@@ -1,3 +1,4 @@
++import { startProbeLog } from '../../../start-probe-log'
+ import type { StorePartsPick } from '../../loading-store/store-parts'
+ import { createHash } from 'node:crypto'
+ import type { OrcadMigrationCatalogPayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+@@ -128,6 +129,10 @@ export async function reconcileManagedOrcadSshTargets(
+   try {
+     await restoreFencesFromManagedServers(userDataPath, store)
+     markChangedRetainedSources(userDataPath, store, now)
++    startProbeLog(
++      'reconciled',
++      store.getSshTargets().map((target) => [target.id, target.orcadFence ?? null])
++    )
+   } catch (error) {
+     console.warn('[ssh] Could not reconcile managed Orca server hosts:', error)
+   }
+diff --git a/src/main/start-probe-log.ts b/src/main/start-probe-log.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc380c25d1b90c26460fccfb04a196c9dcefff22
+--- /dev/null
++++ b/src/main/start-probe-log.ts
+@@ -0,0 +1,24 @@
++// Debug branch only: what the window reads at start, in order. Never merge.
++export function startProbeLog(step: string, value: unknown): void {
++  console.log(`[start-probe] ${new Date().toISOString()} ${step} ${JSON.stringify(value)}`)
++}
++
++export function probeFiles(session: {
++  openFilesByWorktree?: Record<
++    string,
++    readonly {
++      filePath: string
++      dirtyDraftContent?: string
++      runtimeEnvironmentId?: string | null
++    }[]
++  >
++}): unknown {
++  return Object.entries(session.openFilesByWorktree ?? {}).map(([key, files]) => [
++    key.slice(-24),
++    files.map((file) => [
++      file.filePath.slice(-14),
++      file.dirtyDraftContent?.slice(-14) ?? null,
++      file.runtimeEnvironmentId?.slice(0, 8) ?? null
++    ])
++  ])
++}
+diff --git a/src/renderer/src/app-shell/startup/start-store-probe.ts b/src/renderer/src/app-shell/startup/start-store-probe.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..95b10c21c913ad24ed0e7a3e13efd48afe4eb8a1
+--- /dev/null
++++ b/src/renderer/src/app-shell/startup/start-store-probe.ts
+@@ -0,0 +1,50 @@
++// Debug branch only: logs the window's open files and texts whenever they change after start. Never merge.
++import { useAppStore } from '../../store/index'
++import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
++import type { WorkspaceSessionHostRead } from '../../lib/workspace/persistence/workspace-session-host-hydration'
++import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
++
++function sendStartProbe(value: unknown): void {
++  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: debug channel the main handler intercepts.
++  void window.api.session.get(`probe:${JSON.stringify(value)}` as ExecutionHostId).catch(() => {})
++}
++
++export function startStoreProbe(): void {
++  let last = ''
++  const log = (): void => {
++    const state = useAppStore.getState()
++    const value = {
++      open: state.openFiles.map((file) => [
++        file.filePath.slice(-14),
++        file.worktreeId.slice(-14),
++        file.runtimeEnvironmentId?.slice(0, 8) ?? null,
++        state.editorDrafts[file.id]?.slice(-14) ?? null
++      ]),
++      repos: state.repos.map((repo) => [repo.path.slice(-10), repo.executionHostId ?? null])
++    }
++    const text = JSON.stringify(value)
++    if (text !== last) {
++      last = text
++      sendStartProbe({ step: 'store', ...value })
++    }
++  }
++  log()
++  const stop = subscribeAppStoreKeys(['openFiles', 'editorDrafts', 'repos'], log)
++  setTimeout(stop, 60_000)
++}
++
++export function sendReadProbe(
++  read: WorkspaceSessionHostRead,
++  sshHostByServer: ReadonlyMap<ExecutionHostId, ExecutionHostId>
++): void {
++  sendStartProbe({
++    step: 'read',
++    sshHostByServer: [...sshHostByServer],
++    repos: useAppStore
++      .getState()
++      .repos.map((repo) => [repo.path.slice(-10), repo.executionHostId ?? null]),
++    hydratedServers: read.hydratedRuntimeSessionHostIds,
++    hostByKey: read.contestedPrimaryHostBySessionKey,
++    parked: Object.keys(read.contestedHostWorkspaceSessions)
++  })
++}
+diff --git a/src/renderer/src/app-shell/startup/use-app-startup-hydration.ts b/src/renderer/src/app-shell/startup/use-app-startup-hydration.ts
+index cabefe2b0110582cb11641afc5508861787aef14..ac5a62f887450e53b60e103ac8dce0548b386028 100644
+--- a/src/renderer/src/app-shell/startup/use-app-startup-hydration.ts
++++ b/src/renderer/src/app-shell/startup/use-app-startup-hydration.ts
+@@ -1,3 +1,4 @@
++import { sendReadProbe, startStoreProbe } from './start-store-probe'
+ import { preloadWorktreeList } from '@/components/sidebar/worktree-list/listing/worktree-list-chunks'
+ import { FileExplorer } from '@/components/right-sidebar/right-sidebar-panel-loaders'
+ import { restoreStructuredLaunchSurfaces } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
+@@ -157,6 +158,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
+         )
+         gitEnvironmentPromise.catch(() => {})
+         const hydrationSessionChain = sessionReadPromise.then(async (sessionRead) => {
++          sendReadProbe(sessionRead, (await runtimeHostsPromise).sshHostIdByRuntimeHostId)
+           if (!cancelled) {
+             primeTerminalWebglForRestoredSession(sessionRead.session)
+           }
+@@ -209,6 +211,7 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
+         const layoutStreams = await layoutStreamsPromise
+         if (!cancelled) {
+           hydrateStartupSessionStores(actions, sessionRead, layoutStreams)
++          startStoreProbe()
+           restoreStructuredLaunchSurfaces()
+           recoverStrandedEditorDrafts()
+           // Discovery must not wait for terminal or SSH restoration.

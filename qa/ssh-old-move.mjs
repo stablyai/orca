@@ -138,6 +138,16 @@ async function newer(tag, tries) {
   }
   log(`RESULT newer, all: ${short(all, 4000)}`)
 }
+// #83368: exactly the steps after which a.txt stayed on "Loading..." in 3 of 4 rounds of run 51876992345: a project with unsaved text moves, one restart, then further starts, each opening the file
+async function justMoved(tag, n) {
+  const all = [], says = () => js(`return {editor:[...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,80)),readOnly:[...document.querySelectorAll('pre')].filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,80)),loading:[...document.querySelectorAll('div,span')].filter(e=>e.offsetParent&&!e.children.length&&/^(Loading|Unable to load|Couldn)/.test(e.innerText)).map(e=>e.innerText)}`)
+  await round(tag, 'new1text', 'text')
+  for (let k = 1; k <= n; k++) {
+    await start(tag, 'new'); await connect(); await sleep(8000); log('open ' + short(await open('new1text', true))); const t = Date.now(); let v; do { v = await says(); if (v.editor.length) break; await sleep(1000) } while (Date.now() - t < 40000); const ms = v.editor.length ? Date.now() - t : null; await q.shot(`justmoved-${k}`); let after = null; if (ms === null) { await open('first', false); after = await open('new1text', false) }
+    const f = readdirSync(q.out).filter((f) => f.startsWith(`app-${tag}-`)).sort().at(-1), pairing = (readFileSync(join(q.out, f), 'utf8').match(/Runtime environment pairing changed/g) ?? []).length, kept = (await texts()).some(([i, v]) => i === 'new1text/a.txt' && /MOVED-TEXT/.test(v)); all.push([k, ms, kept, pairing]); log(`RESULT just moved, start ${k}: editor ${ms === null ? 'NOT SHOWN in 40 s' : `shown after ${ms} ms`}, ${short(v)}; after another project and back ${short(after?.[2] ?? null)}; unsaved text kept ${kept}; pairing lines ${pairing}`); await end()
+  }
+  log(`RESULT just moved, all [start, ms or null, unsaved text kept, pairing lines]: ${short(all)}`)
+}
 // #82436: after the second move only the new Orca runs. The older one is needed before it: nothing else adds a project that can be moved
 async function calm(tag) {
   await round(tag, 'new1text', 'text')
@@ -185,6 +195,6 @@ export async function run(...hows) {
     await project('first'); log('open ' + short(await open('first', false))); log('older Orca lists ' + short(await rows())); await quiet(); await end()
     await start(tag, 'new'); let s = await connect(); for (let i = 0; i < 40 && s?.managedServer?.kind !== 'managed'; i++) { await sleep(5000); s = await js(`return await window.api.ssh.getState({targetId:A.id})`, { id: (await target())[0].id }) } log(`served by ${short(s, 900)}`); log('hosts ' + short(await target())); log('listed ' + short(await rows())); await q.shot('first-move'); if (s?.managedServer?.kind !== 'managed') throw new Error('SETUP: the host is not served by an Orca server'); log('RESULT the SSH stand-in is served by an Orca server after the first move'); await quiet(); await end()
     for (const d of ['ud', 'home']) cpSync(join(q.tmp, `${d}-${tag}`), join(q.tmp, `${d}-${tag}-copy`), { recursive: true, force: true, errorOnExist: false, filter: (p) => !/Singleton|lockfile$/i.test(p) }); log('profile copied')
-    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'probe') await twice(tag, 2); else if (h === 'newer') await newer(tag, 3); else if (h === 'calm') await calm(tag); else if (h === 'loading') await loading(tag, 6); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
+    let i = 0; for (const h of hows) if (h === 'stop') await stopCase(tag); else if (h === 'renew') await renewCase(tag); else if (h === 'twice') await twice(tag); else if (h === 'probe') await twice(tag, 2); else if (h === 'newer') await newer(tag, 3); else if (h === 'calm') await calm(tag); else if (h === 'justmoved') await justMoved(tag, 5); else if (h === 'loading') await loading(tag, 6); else await round(tag, `new${++i}${h === 'conflict' ? 'none' : h}`, h)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { try { await q.killApp() } catch {} process.exit(0) }
 }
