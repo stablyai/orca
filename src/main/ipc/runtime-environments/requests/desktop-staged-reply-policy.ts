@@ -54,7 +54,7 @@ export async function sendDesktopOneShotRequest(
     signal?.throwIfAborted()
     return sendRemoteRuntimeRequestOnOneLink(link, { ...call, validateStatus })
   }
-  const deadline = performance.now() + (responseTimeoutMs ?? timeoutMs)
+  let deadline = performance.now() + (responseTimeoutMs ?? timeoutMs)
   const response = await sendRemoteRuntimeRequestOnSocket(
     conn,
     method,
@@ -68,7 +68,10 @@ export async function sendDesktopOneShotRequest(
     prepareRequest,
     undefined,
     prepareGuard,
-    responseTimeoutMs
+    responseTimeoutMs,
+    (responseDeadline) => {
+      deadline = responseDeadline
+    }
   )
   return METHODS.has(method)
     ? readStagedReplyWithBudget(

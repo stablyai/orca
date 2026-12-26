@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sendDesktopOneShotRequest } from '../../../../ipc/runtime-environments/requests/desktop-staged-reply-policy'
 import { E2EEChannel } from './e2ee-channel'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeRequestSelection } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -27,6 +28,7 @@ const openHosts: Host[] = []
 let userDataPath = ''
 
 async function startHost(...modes: HostMode[]): Promise<Host> {
+  let stagedText = ''
   const keyPair = nacl.box.keyPair()
   const frames: Record<string, unknown>[] = []
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
@@ -49,7 +51,11 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
             }
           : null,
       onError: (code, reason) => ws.close(code, reason),
-      onReady: () => {}
+      onReady: () => {
+        if (mode === 'stage-reply') {
+          vi.advanceTimersByTime(1_200)
+        }
+      }
     })
     channel.onMessage((plaintext, reply) => {
       const frame: Record<string, unknown> = JSON.parse(plaintext)
@@ -58,9 +64,13 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
       if (frame.method === 'status.get') {
         const capabilities = mode === 'old-runtime' ? [] : ['orchestration.replay-only-retry.v1']
         reply(JSON.stringify({ ...meta, ok: true, result: { capabilities } }))
+      } else if (frame.method === 'rpc.readStagedReply') {
+        reply(JSON.stringify({ ...meta, ok: true, result: { text: stagedText } }))
       } else if (mode === 'respond') {
         reply(JSON.stringify({ ...meta, ok: true, result: { sent: true } }))
       } else if (mode === 'stage-reply') {
+        vi.advanceTimersByTime(100)
+        stagedText = JSON.stringify({ ...meta, ok: true, result: { id: 'item' } })
         reply(
           JSON.stringify({
             ...meta,
@@ -68,7 +78,7 @@ async function startHost(...modes: HostMode[]): Promise<Host> {
             error: {
               code: 'reply_staged',
               message: 'Staged',
-              data: { replyId: 'reply', length: 1 }
+              data: { replyId: 'reply', length: stagedText.length }
             }
           })
         )
@@ -143,6 +153,23 @@ afterEach(async () => {
 })
 
 describe('a paired request that times out', () => {
+  it('excludes slow authentication from the staged reply response budget', async () => {
+    vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+    try {
+      const host = await startHost('stage-reply', 'respond')
+      await expect(
+        sendDesktopOneShotRequest(host.connection, {
+          method: 'bots.items.owner.show',
+          params: { id: 'item' },
+          timeoutMs: 15_000,
+          responseTimeoutMs: 1_000
+        })
+      ).resolves.toMatchObject({ ok: true, result: { id: 'item' } })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('marks a pre-frame timeout unsent so the next request can be an ordinary send', async () => {
     const host = await startHost('stall', 'respond')
 
