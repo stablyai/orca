@@ -207,26 +207,12 @@ describe('saving a description others edited meanwhile', () => {
       saved: 'Steps\nby ana\nA2'
     },
     {
-      name: 'never reached GitHub, where others wrote',
-      failed: ['Steps\nA'],
-      theirs: 'Steps\nby ana',
-      mine: 'Steps\nA\nB',
-      saved: 'Steps\nby ana\nA\nB'
-    },
-    {
-      name: 'repeats a deletion that never reached GitHub, where others changed the line',
-      base: 'Steps\n- [ ] a\nEnd',
-      failed: ['Steps\nEnd'],
-      theirs: 'Steps\n- [x] a\nEnd',
-      mine: 'Steps\nEnd'
-    },
-    {
-      name: 'takes back a deletion that never reached GitHub, where others changed the line',
-      base: 'Steps\nA\nby ana',
-      failed: ['Steps\nA'],
-      theirs: 'Steps\nA\nby ana2',
-      mine: 'Steps\nA\nby ana\nB',
-      saved: 'Steps\nA\nby ana2\nB'
+      name: 'never reached GitHub, where others wrote elsewhere',
+      base: 'Steps\nEnd',
+      failed: ['Steps 2\nEnd'],
+      theirs: 'Steps\nEnd\nby ana',
+      mine: 'Steps 3\nEnd',
+      saved: 'Steps 3\nEnd\nby ana'
     },
     {
       name: 'removes a line that an earlier failed save did write',
@@ -240,6 +226,50 @@ describe('saving a description others edited meanwhile', () => {
     const updates = { body: mine, baseBody: base ?? 'Steps', unconfirmedBodies: failed }
     await updateIssue('/repo', 7, updates, null, {}, undefined, repository)
     expect(onGitHub).toBe(saved ?? mine)
+  })
+
+  const long = (text: string): string => Array.from({ length: 201 }, () => text).join('\n')
+  it.each([
+    {
+      name: 'others changed what a failed save may have written, and we removed the rest of it',
+      base: 'Steps',
+      failed: ['Steps\nA\nB'],
+      theirs: 'Steps\nA2\nB',
+      mine: 'Steps\nA'
+    },
+    {
+      name: 'others wrote where a failed save added a line',
+      base: 'Steps',
+      failed: ['Steps\nA'],
+      theirs: 'Steps\nby ana',
+      mine: 'Steps\nA\nB'
+    },
+    {
+      name: 'others changed a line that a failed save deleted',
+      base: 'Steps\n- [ ] a\nEnd',
+      failed: ['Steps\nEnd'],
+      theirs: 'Steps\n- [x] a\nEnd',
+      mine: 'Steps\nEnd'
+    },
+    {
+      name: 'our edit is too long to compare',
+      base: 'Steps',
+      theirs: 'Steps\nby ana',
+      mine: long('mine')
+    },
+    {
+      name: 'their edit is too long to compare',
+      base: 'Steps',
+      theirs: long('by ana'),
+      mine: 'Steps\nA'
+    }
+  ])('changes nothing on GitHub when $name', async ({ base, failed, theirs, mine }) => {
+    onGitHub = theirs
+    const updates = { title: 'New', body: mine, baseBody: base, unconfirmedBodies: failed }
+    const result = await updateIssue('/repo', 7, updates, null, {}, undefined, repository)
+    expect(result.ok).toBe(false)
+    expect(onGitHub).toBe(theirs)
+    expect(ghExecFileAsync).toHaveBeenCalledTimes(1)
   })
 
   it('reads nothing first for a client that sends no starting text', async () => {

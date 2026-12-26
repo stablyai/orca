@@ -1,6 +1,6 @@
 import { runRest } from './project-rest'
 import { projectGhExecOptions } from './project-host-execution'
-import { mergeDescriptionEdit } from '../work-items/description-merge'
+import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
 import type { GitHubProjectMutationResult } from '../../../shared/github/projects/project-result-types'
 import type { GitHubDescriptionEdit } from '../../../shared/work-items/issue-mutation-types'
 
@@ -25,5 +25,8 @@ export async function resolveDescriptionUpdate(
     return read
   }
   const edit = { body, baseBody, unconfirmedBodies }
-  return { ok: true, body: await mergeDescriptionEdit(edit, read.data.body ?? '') }
+  const merged = await mergeDescriptionEdit(edit, read.data.body ?? '')
+  return merged === null
+    ? { ok: false, error: { type: 'unknown', message: DESCRIPTION_NOT_SAVED } }
+    : { ok: true, body: merged }
 }

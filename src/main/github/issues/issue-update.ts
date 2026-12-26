@@ -21,7 +21,7 @@ import {
 } from '../../../shared/source-control/code-host-failure-copy'
 import type { ClassifiedError } from '../../../shared/errors/classified-error'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { mergeDescriptionEdit } from '../work-items/description-merge'
+import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
 
 const ISSUE_IDS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $duplicateOf: Int!, $withDuplicate: Boolean!) {
@@ -154,10 +154,11 @@ async function resolveIssueBody(
       ghOptions
     )
     const issue: { body?: string | null } = JSON.parse(stdout)
-    return {
-      ok: true,
-      body: await mergeDescriptionEdit({ body, baseBody, unconfirmedBodies }, issue.body ?? '')
-    }
+    const edit = { body, baseBody, unconfirmedBodies }
+    const merged = await mergeDescriptionEdit(edit, issue.body ?? '')
+    return merged === null
+      ? { ok: false, error: DESCRIPTION_NOT_SAVED }
+      : { ok: true, body: merged }
   } catch (err) {
     return classifiedFailure(classifyGhError(errorMessage(err)))
   } finally {

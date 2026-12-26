@@ -7,6 +7,8 @@ type LineEdit = { start: number; end: number; lines: string[] }
 // Keeps the comparison to a few milliseconds of the main process, whatever the texts are.
 const MAX_CHANGED_LINES = 200
 
+export const DESCRIPTION_NOT_SAVED = 'Failed to update description.'
+
 /** The same addition or deletion made at `start`, or null when that would give another text:
  *  around a repeated line the diff has several places to choose from. */
 function movedUpTo(from: string[], edit: LineEdit, start: number): LineEdit | null {
@@ -132,17 +134,15 @@ function comparableLines(text: string): string[] {
   return comparable === '' ? [] : comparable.split('\n')
 }
 
-/** Applies the edit from `base` to `mine` on top of what others wrote; on the same lines `mine` wins. */
-async function mergeEdit(base: string, mine: string, current: string): Promise<string> {
+/** Applies the edit from `base` to `mine` on top of what others wrote; on the same lines `mine` wins.
+ *  Null when a side has too many changes to compare. */
+async function mergeEdit(base: string, mine: string, current: string): Promise<string | null> {
   const from = comparableLines(base)
   const theirs = comparableLines(current)
-  if (theirs.join('\n') === from.join('\n')) {
-    return mine
-  }
   const ourEdits = await lineEdits(from, comparableLines(mine))
   const theirEdits = await lineEdits(from, theirs)
   if (!ourEdits || !theirEdits) {
-    return mine
+    return null
   }
   separateAdditions(from, ourEdits, theirEdits)
   const isReplaced = (edit: LineEdit): boolean => ourEdits.some((ours) => replaces(ours, edit))
@@ -195,8 +195,8 @@ async function changedLinesSince(
     : since.reduce((sum, edit) => sum + edit.end - edit.start + edit.lines.length, 0)
 }
 
-/** The text to save for an edit. A save can reach GitHub and still be reported as failed, so the
- *  retry's own earlier texts are not mistaken for what others wrote. */
+/** The text to save for an edit, or null when it cannot be told from what others wrote: a save can
+ *  reach GitHub and still be reported as failed. */
 export async function mergeDescriptionEdit(
   {
     body,
@@ -204,8 +204,13 @@ export async function mergeDescriptionEdit(
     unconfirmedBodies = []
   }: { body: string; baseBody: string } & GitHubDescriptionEdit,
   current: string
-): Promise<string> {
-  let startingText = baseBody
+): Promise<string | null> {
+  const currentText = comparableLines(current).join('\n')
+  const known = [baseBody, body, ...unconfirmedBodies]
+  if (known.some((text) => comparableLines(text).join('\n') === currentText)) {
+    return body
+  }
+  let startingText: string | null = null
   let fewestChanges = Infinity
   for (const attempt of unconfirmedBodies.toReversed()) {
     const changes = await changedLinesSince(baseBody, attempt, current)
@@ -214,5 +219,13 @@ export async function mergeDescriptionEdit(
       fewestChanges = changes
     }
   }
-  return mergeEdit(startingText, body, current)
+  if (startingText === null) {
+    for (const attempt of unconfirmedBodies) {
+      // Neither saved nor clearly unsaved: others may have reworded our lines.
+      if ((await changedLinesSince(attempt, baseBody, current)) === null) {
+        return null
+      }
+    }
+  }
+  return mergeEdit(startingText ?? baseBody, body, current)
 }
