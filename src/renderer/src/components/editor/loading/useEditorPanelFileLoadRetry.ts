@@ -157,9 +157,12 @@ export function useEditorPanelFileLoadRetry({
     (activeFileLoadError === WORKTREE_OWNER_UNREACHABLE_ERROR ||
       shouldRetryFileLoadError(activeFileLoadError, activeFileLoadErrorCode))
 
+  // Why: while it starts, a WSL host is paired anew; a read then fails and spends its retries. Ready re-arms it below.
+  const waitsForWslHost = wslHost !== null && wslHost.connectedEpoch === null
   // Any paired host: also covers a new pairing that is proven only after the retries ran out.
   useEffect(() => {
     if (
+      waitsForWslHost ||
       !runtimeEnvironmentId ||
       !activeFileLoadRetryId ||
       !activeFileLoadError ||
@@ -170,7 +173,14 @@ export function useEditorPanelFileLoadRetry({
     return subscribeRuntimeHostContactRegained(runtimeEnvironmentId, () =>
       reload(activeFileLoadRetryId, activeFileLoadError, 0)
     )
-  }, [activeFileLoadError, activeFileLoadRetryId, recoversOnConnect, reload, runtimeEnvironmentId])
+  }, [
+    activeFileLoadError,
+    activeFileLoadRetryId,
+    recoversOnConnect,
+    reload,
+    runtimeEnvironmentId,
+    waitsForWslHost
+  ])
 
   useEffect(() => {
     // Why the same target: switching to a file on another host is not that host connecting.

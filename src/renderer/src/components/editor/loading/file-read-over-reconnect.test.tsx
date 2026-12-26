@@ -5,6 +5,7 @@ import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/se
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslHostStatus } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useEditorPanelContentState } from './useEditorPanelContentState'
 
 type Read = PromiseWithResolvers<{ content: string; isBinary: boolean }>
@@ -147,6 +148,37 @@ it('reads again once a new pairing is proven to be the same host, after the retr
   await pair(pairing(2))
   await act(() => vi.advanceTimersByTimeAsync(0))
   await answer(1, 'on disk')
+  expect(content()?.content).toBe('on disk')
+})
+
+it('waits for a starting WSL host to be ready, although it is paired anew before that', async () => {
+  const wslHost = (state: WslHostStatus['state']) =>
+    act(async () =>
+      useAppStore.setState({
+        wslHostStatuses: {
+          server: { environmentId: 'server', distro: 'Ubuntu', state, detail: null }
+        }
+      })
+    )
+  await wslHost('distro-stopped')
+  const content = await restoreFile()
+  await answer(0, new Error('Ubuntu is stopped'))
+  await act(() => vi.advanceTimersByTimeAsync(LATER))
+  for (let read = 1; read < reads.length; read++) {
+    await answer(read, new Error('Ubuntu is stopped'))
+    await act(() => vi.advanceTimersByTimeAsync(LATER))
+  }
+  const before = reads.length
+
+  await wslHost('connecting')
+  await pair(pairing(2))
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(reads).toHaveLength(before)
+  expect(content()?.loadError).toBe('Ubuntu is stopped')
+
+  await wslHost('ready')
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  await answer(before, 'on disk')
   expect(content()?.content).toBe('on disk')
 })
 
