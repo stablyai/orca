@@ -14,7 +14,7 @@ import {
   resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
 import { resolveCodexPaneLaunchAccount } from '../../configuration/homes/codex-pane-launch-account'
-import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../ipc/pty/host-env/codex-home'
+import { CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE } from '../../../pty/host-env/codex-home'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-switch-reason'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
