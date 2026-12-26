@@ -205,14 +205,13 @@ pnpmfileChecksum: sha256-YKYPSRJBXMuAT8LA5TRsoetc/EOg37LxVs4xRg2anhQ=
 
 patchedDependencies:
   '@radix-ui/react-menu@2.1.24': a21d18697be25b83f91656d94ba7a64aaaf9eead32e404dacc23297c3363083b
-  '@tiptap/extension-details@3.31.3': dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b
-  '@tiptap/extension-list@3.31.3': 2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8
-  '@tiptap/markdown@3.31.3': 4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf
+  '@tiptap/extension-details@3.31.3': 96d8782e537e7e563a16c7a1d7b99fae4773740a01b03cebbccb44af4a9c81ac
+  '@tiptap/extension-list@3.31.3': 9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7
+  '@tiptap/markdown@3.31.3': 73fa30f192c28807422b2c1311e6b2e01a42553f85bf8c0c7082aced01b98f8d
   '@vscode/tree-sitter-wasm@0.3.1': 5d0ec04c18c7d6ca0ee781618004b2c3743533ca3e630f64196a5c0623db4ecd
   '@vscode/windows-process-tree@0.8.0': 67450c573f1c72742e4e9ae27deb1379b63104d45110a75a970cc6ad3a006bf1
   electron-updater@6.8.12: 10acc5f496a86d6f4e551fe83181c71822f9842f26f8994657e5a157de8991ae
   lint-staged@16.4.0: b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d
-  marked@17.0.6: 9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d
   micromark-core-commonmark@2.0.4: 279bc0999aabf7368201a81155cbedbf2b99b4c04bb35b694f27af00896daeb2
   micromark-extension-gfm-autolink-literal@2.1.0: 84426ed726b4445362ae8be1780108f51f1a7a7edc70cbff18190f9ffb6ebce7
   micromark-extension-gfm-footnote@2.1.0: 6d4602b1ff29adff70f7060b32187e28d9a2c91204b5eae00e228931c68ae26a
@@ -220,10 +219,7 @@ patchedDependencies:
   monaco-editor@0.55.1: 682720a01031206c4326e65c20355b6205ea02f3abd5617dd76c8e4b9c759b65
   node-pty@1.1.0: 86688355f5e058805a3112cc820a3e000a2498c6e3adda4e688e77689e474fe5
   pdfjs-dist@6.3.289: 424fde648e16c965ce45c55bdda49ecb3a4aa992c856900714c841c3f13f8415
-  picomatch@4.0.4: 76f93480db68f4e3e460f56ccd209911ee596325ff3ae5fcf356a454d36536f8
-  picomatch@4.0.7: 7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c
   serve-sim@0.1.50: 9a364f1fb9cb0ab28053784f3cef26e4b0bc3ca59571db7cc21fd5eb74802157
-  sprintf-js@1.1.3: 05316a8b01f155fe19a1e0cb4042c81d43d798a76755c407684e1199a18b1e08
   ssh2@1.17.0: c228f8d499c72f58993b3b58842cf40f5fd9e42de081023041fefce716fcaf81
   vitest@5.1.2: 8032e22ce10fe4786c07cc000615829dab912fb2240c5e63f74d9800efc80247
 
@@ -351,7 +347,7 @@ importers:
         version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-details':
         specifier: 3.31.3
-        version: 3.31.3(patch_hash=dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3)))(@tiptap/pm@3.31.3)
+        version: 3.31.3(patch_hash=96d8782e537e7e563a16c7a1d7b99fae4773740a01b03cebbccb44af4a9c81ac)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3)))(@tiptap/pm@3.31.3)
       '@tiptap/extension-image':
         specifier: 3.31.3
         version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
@@ -360,7 +356,7 @@ importers:
         version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-list':
         specifier: 3.31.3
-        version: 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+        version: 3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-mathematics':
         specifier: 3.31.3
         version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)(@types/katex@0.16.8)(katex@0.18.10)
@@ -372,7 +368,7 @@ importers:
         version: 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/markdown':
         specifier: 3.31.3
-        version: 3.31.3(patch_hash=4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+        version: 3.31.3(patch_hash=73fa30f192c28807422b2c1311e6b2e01a42553f85bf8c0c7082aced01b98f8d)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/pm':
         specifier: 3.31.3
         version: 3.31.3
@@ -545,8 +541,8 @@ importers:
         specifier: ^0.577.0
         version: 0.577.0(@types/react@19.3.4)(react@19.3.1)
       marked:
-        specifier: ^17.0.1
-        version: 17.0.6(patch_hash=9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d)
+        specifier: 17.0.6
+        version: 17.0.6
       mdast-util-gfm:
         specifier: ^3.1.0
         version: 3.1.0(supports-color@7.2.0)
@@ -9475,7 +9471,7 @@ snapshots:
       detect-libc: 2.1.2
       is-glob: 4.0.3
       node-addon-api: 7.1.1
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
     optionalDependencies:
       '@parcel/watcher-android-arm64': 2.6.0
       '@parcel/watcher-darwin-arm64': 2.6.0
@@ -10727,9 +10723,9 @@ snapshots:
       '@tiptap/pm': 3.31.3
     optional: true
 
-  '@tiptap/extension-bullet-list@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-bullet-list@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
   '@tiptap/extension-code-block@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
@@ -10740,7 +10736,7 @@ snapshots:
     dependencies:
       '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-details@3.31.3(patch_hash=dfb55ce5073bae587173e606c024536b1fa04194b5d6ef95f88c76a813c8640b)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3)))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-details@3.31.3(patch_hash=96d8782e537e7e563a16c7a1d7b99fae4773740a01b03cebbccb44af4a9c81ac)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/extension-text-style@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3)))(@tiptap/pm@3.31.3)':
     dependencies:
       '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
       '@tiptap/extension-text-style': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
@@ -10792,15 +10788,15 @@ snapshots:
       '@tiptap/pm': 3.31.3
       linkifyjs: 4.3.3
 
-  '@tiptap/extension-list-item@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-list-item@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-list-keymap@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-list-keymap@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
-  '@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
       '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
@@ -10814,9 +10810,9 @@ snapshots:
     optionalDependencies:
       '@types/katex': 0.16.8
 
-  '@tiptap/extension-ordered-list@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
+  '@tiptap/extension-ordered-list@3.31.3(@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))':
     dependencies:
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list': 3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
 
   '@tiptap/extension-paragraph@3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))':
     dependencies:
@@ -10852,11 +10848,11 @@ snapshots:
       '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
 
-  '@tiptap/markdown@3.31.3(patch_hash=4fe6aebb0d868ea9e8977f371bd088e96d5018ea8cf83a7ae3f3f924b87ee7cf)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
+  '@tiptap/markdown@3.31.3(patch_hash=73fa30f192c28807422b2c1311e6b2e01a42553f85bf8c0c7082aced01b98f8d)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)':
     dependencies:
       '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
       '@tiptap/pm': 3.31.3
-      marked: 17.0.6(patch_hash=9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d)
+      marked: 17.0.6
 
   '@tiptap/pm@3.31.3':
     dependencies:
@@ -10897,7 +10893,7 @@ snapshots:
       '@tiptap/core': 3.31.3(@tiptap/pm@3.31.3)
       '@tiptap/extension-blockquote': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-bold': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
-      '@tiptap/extension-bullet-list': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-bullet-list': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
       '@tiptap/extension-code': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
       '@tiptap/extension-code-block': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-document': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
@@ -10908,10 +10904,10 @@ snapshots:
       '@tiptap/extension-horizontal-rule': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
       '@tiptap/extension-italic': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
       '@tiptap/extension-link': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
-      '@tiptap/extension-list': 3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
-      '@tiptap/extension-list-item': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
-      '@tiptap/extension-list-keymap': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
-      '@tiptap/extension-ordered-list': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=2a4fabe3b9acd4e9b40cae623b3a748f66e3db488137c7bc5aa9b0ec2a3518f8)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-list': 3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3)
+      '@tiptap/extension-list-item': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-list-keymap': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
+      '@tiptap/extension-ordered-list': 3.31.3(@tiptap/extension-list@3.31.3(patch_hash=9068204b02d6e225ed4e671d1d1cf812fd818efdeeda1f321ed8083d1ca976e7)(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))(@tiptap/pm@3.31.3))
       '@tiptap/extension-paragraph': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
       '@tiptap/extension-strike': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
       '@tiptap/extension-text': 3.31.3(@tiptap/core@3.31.3(@tiptap/pm@3.31.3))
@@ -12222,9 +12218,9 @@ snapshots:
     dependencies:
       format: 0.2.2
 
-  fdir@6.5.0(picomatch@4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)):
+  fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
 
   fflate@0.8.4: {}
 
@@ -12966,7 +12962,7 @@ snapshots:
     dependencies:
       commander: 14.0.3
       listr2: 9.0.5
-      picomatch: 4.0.4(patch_hash=76f93480db68f4e3e460f56ccd209911ee596325ff3ae5fcf356a454d36536f8)
+      picomatch: 4.0.4
       string-argv: 0.3.2
       tinyexec: 1.1.2
       yaml: 2.9.1
@@ -13052,7 +13048,7 @@ snapshots:
 
   marked@14.0.0: {}
 
-  marked@17.0.6(patch_hash=9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d): {}
+  marked@17.0.6: {}
 
   matcher@3.0.0:
     dependencies:
@@ -13928,9 +13924,9 @@ snapshots:
 
   picocolors@1.1.1: {}
 
-  picomatch@4.0.4(patch_hash=76f93480db68f4e3e460f56ccd209911ee596325ff3ae5fcf356a454d36536f8): {}
+  picomatch@4.0.4: {}
 
-  picomatch@4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c): {}
+  picomatch@4.0.7: {}
 
   pirates@4.0.7: {}
 
@@ -14443,7 +14439,7 @@ snapshots:
       globalthis: 1.0.4
       json-stringify-safe: 5.0.1
       semver-compare: 1.0.0
-      sprintf-js: 1.1.3(patch_hash=05316a8b01f155fe19a1e0cb4042c81d43d798a76755c407684e1199a18b1e08)
+      sprintf-js: 1.1.3
     optional: true
 
   rolldown@1.2.16:
@@ -14679,7 +14675,7 @@ snapshots:
 
   space-separated-tokens@2.0.2: {}
 
-  sprintf-js@1.1.3(patch_hash=05316a8b01f155fe19a1e0cb4042c81d43d798a76755c407684e1199a18b1e08):
+  sprintf-js@1.1.3:
     optional: true
 
   ssh2@1.17.0(patch_hash=c228f8d499c72f58993b3b58842cf40f5fd9e42de081023041fefce716fcaf81):
@@ -14851,8 +14847,8 @@ snapshots:
 
   tinyglobby@0.2.17:
     dependencies:
-      fdir: 6.5.0(picomatch@4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c))
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      fdir: 6.5.0(picomatch@4.0.7)
+      picomatch: 4.0.7
     transitivePeerDependencies:
       - '@types/picomatch'
 
@@ -15096,7 +15092,7 @@ snapshots:
   vite@8.4.4(@types/node@18.19.130)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.47.1)(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
       postcss: 8.5.35
       rolldown: 1.5.1
       tinyglobby: 0.2.17
@@ -15115,7 +15111,7 @@ snapshots:
   vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.47.1)(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
       postcss: 8.5.35
       rolldown: 1.5.1
       tinyglobby: 0.2.17
@@ -15140,7 +15136,7 @@ snapshots:
       expect-type: 1.4.0
       magic-string: 1.4.5
       obug: 3.0.0
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
       std-env: 4.3.0
       tinybench: 6.2.5
       tinyexec: 1.3.1
@@ -15165,7 +15161,7 @@ snapshots:
       expect-type: 1.4.0
       magic-string: 1.4.5
       obug: 3.0.0
-      picomatch: 4.0.7(patch_hash=7c143f96c9f5a7cdcd18331c90fbedd016aef8b782982a2a6a015fa4087bf28c)
+      picomatch: 4.0.7
       std-env: 4.3.0
       tinybench: 6.2.5
       tinyexec: 1.3.1
