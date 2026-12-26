@@ -62,7 +62,7 @@ export function listedCatalogFingerprint(store: RuntimeStore, botsRoot?: string 
   const { workspaceDir, nestWorkspaces, workspaceDirHistory } = store.getSettings()
   return JSON.stringify([
     listedPaths(store, botsRoot),
-    store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath]),
+    store.getRepos().map((repo) => [repo.path, repo.worktreeBasePath, repo.nestWorkspaces]),
     workspaceDir,
     nestWorkspaces,
     workspaceDirHistory

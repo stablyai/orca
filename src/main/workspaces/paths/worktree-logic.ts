@@ -2,6 +2,7 @@ import { resolve, relative, isAbsolute, posix, sep, win32 } from 'node:path'
 import type { WorktreePathSettings } from './worktree-path-settings'
 import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { repoNestsWorkspaces } from '../../../shared/worktree/paths/repo-nest-workspaces'
 import {
   isWindowsAbsolutePathLike,
   resolveRuntimePath
@@ -11,7 +12,7 @@ import { splitWorktreeId } from '../../../shared/worktree/id'
 import { getWslHome, getWslHomeAsync } from '../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
-type WorktreeBasePathRepo = Pick<Repo, 'path' | 'worktreeBasePath'>
+type WorktreeBasePathRepo = Pick<Repo, 'path' | 'worktreeBasePath' | 'nestWorkspaces'>
 
 export {
   getWorktreeNameGitPlatform,
@@ -187,7 +188,7 @@ export function getWorktreePathSettings(
   wslMirrorDistro?: string
 ): WorktreePathSettings {
   return {
-    nestWorkspaces: settings.nestWorkspaces,
+    nestWorkspaces: repoNestsWorkspaces(repo, settings),
     workspaceDir: getEffectiveWorktreeBasePath(repo, settings),
     // Resolve distro once at the store boundary so create, authorization and watch placement agree.
     ...(wslMirrorDistro ? { wslMirrorDistro } : {})
@@ -200,7 +201,7 @@ export function getWorktreeCreationLayout(
 ): OrcaWorkspaceLayout {
   return {
     path: getEffectiveWorktreeBasePath(repo, settings),
-    nestWorkspaces: settings.nestWorkspaces
+    nestWorkspaces: repoNestsWorkspaces(repo, settings)
   }
 }
 

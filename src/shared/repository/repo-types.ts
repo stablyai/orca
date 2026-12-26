@@ -59,6 +59,8 @@ export type Repo = {
   worktreeBaseRef?: string
   /** Optional repo-scoped workspace root override. Relative paths resolve from `path`. */
   worktreeBasePath?: string
+  /** Whether new worktrees go in a folder named after this repo; absent follows the host's setting. */
+  nestWorkspaces?: boolean
   hookSettings?: RepoHookSettings
   editorFormatter?: EditorFormatter
   /** SSH target ID for remote repos. null/undefined = local. */

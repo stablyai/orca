@@ -18,6 +18,7 @@ export type SessionSearchScopeCatalog = {
     | 'kind'
     | 'folderUpgradeGitRootPath'
     | 'worktreeBasePath'
+    | 'nestWorkspaces'
     | 'connectionId'
     | 'executionHostId'
   >[]

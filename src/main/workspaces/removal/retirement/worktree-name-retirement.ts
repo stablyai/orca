@@ -13,6 +13,7 @@ import {
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { repoNestsWorkspaces } from '../../../../shared/worktree/paths/repo-nest-workspaces'
 import {
   computeRemoteWorktreePath,
   computeWorktreePathAsync,
@@ -132,7 +133,7 @@ async function getRetirementCollisionKey(
     repo.path,
     repo.worktreeBasePath ?? '',
     settings.workspaceDir,
-    settings.nestWorkspaces ? 'nested' : 'flat',
+    repoNestsWorkspaces(repo, settings) ? 'nested' : 'flat',
     settings.wslMirrorDistro ?? ''
   ].join('\u0000')
   const cached = collisionKeyCache.get(cacheKey)

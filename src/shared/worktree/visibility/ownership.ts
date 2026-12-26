@@ -10,6 +10,7 @@ import {
   resolveConfiguredWorktreeBasePaths,
   resolveWorkspaceLayoutPath
 } from '../paths/configured-worktree-base-path'
+import { repoNestsWorkspaces } from '../paths/repo-nest-workspaces'
 import {
   isAgentScratchWorktreePath,
   type AgentScratchWorktreePathMatcher
@@ -29,19 +30,25 @@ import type { DetectedWorktree, Worktree, WorktreeOwnership } from '../types'
 
 export function buildKnownOrcaWorkspaceLayouts(
   settings: Pick<GlobalSettings, 'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory'>,
-  repo?: Pick<Repo, 'path' | 'connectionId' | 'worktreeBasePath'>
+  repo?: Pick<Repo, 'path' | 'connectionId' | 'worktreeBasePath' | 'nestWorkspaces'>
 ): OrcaWorkspaceLayout[] {
   const layouts: OrcaWorkspaceLayout[] = []
-  for (const basePath of resolveConfiguredWorktreeBasePaths(repo)) {
-    layouts.push({ path: basePath, nestWorkspaces: settings.nestWorkspaces })
+  // The host's own mode stays known, so worktrees made before the project chose stay recognized.
+  const modes = [...new Set([repoNestsWorkspaces(repo, settings), settings.nestWorkspaces])]
+  for (const path of resolveConfiguredWorktreeBasePaths(repo)) {
+    appendWorkspaceLayouts(
+      layouts,
+      modes.map((nestWorkspaces) => ({ path, nestWorkspaces }))
+    )
   }
   if (settings.workspaceDir && shouldIncludeWorkspaceLayout(repo, settings.workspaceDir)) {
-    layouts.push({
-      path: repo
-        ? resolveWorkspaceLayoutPath(repo.path, settings.workspaceDir)
-        : settings.workspaceDir,
-      nestWorkspaces: settings.nestWorkspaces
-    })
+    const path = repo
+      ? resolveWorkspaceLayoutPath(repo.path, settings.workspaceDir)
+      : settings.workspaceDir
+    appendWorkspaceLayouts(
+      layouts,
+      modes.map((nestWorkspaces) => ({ path, nestWorkspaces }))
+    )
     appendWorkspaceLayouts(
       layouts,
       (settings.workspaceDirHistory ?? [])
@@ -53,7 +60,7 @@ export function buildKnownOrcaWorkspaceLayouts(
     )
   }
 
-  const wslLayouts = repo ? buildWslWorkspaceLayouts(repo.path, settings) : []
+  const wslLayouts = repo ? buildWslWorkspaceLayouts(repo.path, modes, settings) : []
   appendWorkspaceLayouts(layouts, wslLayouts)
 
   const seen = new Set<string>()
@@ -86,7 +93,8 @@ function shouldIncludeWorkspaceLayout(
 
 function buildWslWorkspaceLayouts(
   repoPath: string,
-  settings: Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDirHistory'>
+  currentModes: readonly boolean[],
+  settings: Pick<GlobalSettings, 'workspaceDirHistory'>
 ): OrcaWorkspaceLayout[] {
   const parsed = parseWslUncPath(repoPath)
   if (!parsed) {
@@ -101,7 +109,7 @@ function buildWslWorkspaceLayouts(
   const historicalModes = (settings.workspaceDirHistory ?? []).map(
     (layout) => layout.nestWorkspaces
   )
-  const modes = [settings.nestWorkspaces, ...historicalModes]
+  const modes = [...currentModes, ...historicalModes]
   return [...new Set(modes)].map((nestWorkspaces) => ({ path: root, nestWorkspaces }))
 }
 

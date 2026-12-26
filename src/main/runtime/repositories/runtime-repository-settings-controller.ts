@@ -57,6 +57,8 @@ type RepositoryUpdates = Partial<
   >
 > & {
   projectGroupOrder?: number | null
+  /** Only `null` clears it back to the host's setting. */
+  nestWorkspaces?: Repo['nestWorkspaces'] | null
   sourceControlAi?: Repo['sourceControlAi'] | null
   workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
   externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
@@ -76,6 +78,7 @@ const WORKTREE_VISIBILITY_INPUTS = [
   'importedExternalWorktreePaths',
   'agentWorktreeVisibility',
   'worktreeBasePath',
+  'nestWorkspaces',
   'customWorktreeVisibilitySources',
   'worktreeVisibilitySourcePreferences'
 ] as const satisfies readonly (keyof RepositoryUpdates)[]
@@ -174,14 +177,14 @@ export class RuntimeRepositorySettingsController {
     if (!updated) {
       throw new Error('repo_not_found')
     }
-    if ('worktreeBasePath' in updates) {
+    if ('worktreeBasePath' in updates || 'nestWorkspaces' in updates) {
       const { prepareLocalWorktreeRootForRepo } =
         await import('../../workspaces/creation/worktree-root-preparation')
       await prepareLocalWorktreeRootForRepo(store, updated)
       invalidateAuthorizedRootsCache()
     }
     this.deps.invalidateResolvedWorktrees()
-    if ('worktreeBasePath' in updates) {
+    if ('worktreeBasePath' in updates || 'nestWorkspaces' in updates) {
       this.deps.invalidateWorktreeScan(repo.id)
     }
     this.deps.notifyReposChanged()
