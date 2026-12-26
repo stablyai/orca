@@ -100,6 +100,12 @@ export function retireLaunch(
   pty.launchConfig = null
 }
 
+/** Main saw this process's launch end; a reattach's own copy of the launch must not bring it back. */
+export function isLaunchGone(pty: PtyLaunchFacts): boolean {
+  const evidence = pty.launchEvidence
+  return evidence?.kind === 'gone' && evidence.incarnationId === pty.incarnationId
+}
+
 /** Learning the first id of the same process binds its evidence; a new process can't still run its
  *  predecessor's launch, and the newcomer establishes its own. */
 export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId | null): void {
