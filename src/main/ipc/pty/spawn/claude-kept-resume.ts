@@ -1,4 +1,7 @@
-import { RESUME_COMMAND_REQUIRED } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import {
+  RESUME_COMMAND_REQUIRED,
+  resumeAccountErrors
+} from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { withoutInheritedClaudeConfigDir } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { coldRestoreSource } from '../../../pty/host-env/saved-resume-admission'
 import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
@@ -24,11 +27,11 @@ import type { RuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 
 type State = PtyIpcSpawnState | RuntimePtySpawnState
-type Reason = 'removed' | 'signed_out' | 'cannot_check'
+type Reason = keyof typeof resumeAccountErrors
 
 class ClaudeResumeAccountError extends Error {
   constructor(readonly reason: Reason) {
-    super(`claude_resume_account_${reason}`)
+    super(resumeAccountErrors[reason])
   }
 }
 

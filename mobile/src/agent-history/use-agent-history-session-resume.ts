@@ -145,6 +145,7 @@ export function useAgentHistorySessionResume({
         const launch = buildMobileAiVaultResumeLaunch({
           session: preparedSession,
           workspacePlatform: platform,
+          hostCapabilities: resumeHost.capabilities,
           hostTerminalWindowsShell: readMobileRuntimeTerminalWindowsShell(hostStatus),
           settings
         })

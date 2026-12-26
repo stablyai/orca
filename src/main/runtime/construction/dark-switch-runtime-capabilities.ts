@@ -1,3 +1,5 @@
+import { KEPT_CLAUDE_CREATE } from '../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { manualAccountMovesEnabled } from '../agent-session/launch/structured-agent-account-route'
 import { IMESSAGE_HOST_CAPABILITY } from '../../../shared/connector-imessage-contract'
 import { imessageConnectorOn } from '../../imessage/imessage-switch'
 import type { RuntimeCapability } from '../../../shared/remote-runtime/protocol/protocol-version'
@@ -23,6 +25,9 @@ export function darkSwitchRuntimeCapabilities(): RuntimeCapability[] {
     LAYOUT_EMPTY_GROUPS_CAPABILITY,
     LAYOUT_REMOTE_CLIENT_CAPABILITY
   ]
+  if (manualAccountMovesEnabled('claude')) {
+    capabilities.push(KEPT_CLAUDE_CREATE)
+  }
   if (imessageConnectorOn()) {
     capabilities.push(IMESSAGE_HOST_CAPABILITY)
   }

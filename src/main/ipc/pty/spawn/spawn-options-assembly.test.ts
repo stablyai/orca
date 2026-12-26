@@ -253,7 +253,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
           auth,
           'cmd'
         )
-      ).toThrow('cannot_check')
+      ).toThrow('could not verify')
     }
     stubPlatform('linux')
     for (const shellOverride of ['tcsh', 'csh', 'unknown']) {
@@ -263,7 +263,7 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
           auth,
           'posix'
         )
-      ).toThrow('cannot_check')
+      ).toThrow('could not verify')
     }
     stubPlatform('win32')
     const sequenced = { [sequence]: 'claude --resume fork' }
@@ -335,10 +335,8 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       ctx.applyTeamRules(ctx.spawnOptions)
       return ctx.spawnOptions.env?.CLAUDE_CONFIG_DIR
     }
-    await expect(cold()).rejects.toThrow('terminal_resume_command_required')
-    await expect(resume('cmd', 'win32', undefined, true)).rejects.toThrow(
-      'terminal_resume_command_required'
-    )
+    await expect(cold()).rejects.toThrow('Reopen it from History')
+    await expect(resume('cmd', 'win32', undefined, true)).rejects.toThrow('Reopen it from History')
     expect((await resume('cmd', 'win32')).spawnOptions.command).toContain('ORCA_CLAUDE_RESUME_HOME')
     const second = accounts.savedAccount('b')!
     second.signedOutAt = 2
