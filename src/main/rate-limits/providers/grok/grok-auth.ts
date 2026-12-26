@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { resolveGrokHomeDir } from '../../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 
 export function getGrokHome(): string {
@@ -90,7 +91,7 @@ function isPreferredGrokAuthKey(key: string): boolean {
 }
 
 function parseGrokAuthJson(raw: string): GrokAuthReadResult {
-  const parsed: unknown = JSON.parse(raw)
+  const parsed: unknown = JSON.parse(withoutByteOrderMark(raw))
   if (typeof parsed !== 'object' || parsed === null) {
     return { status: 'error', error: 'Grok auth file is invalid' }
   }
