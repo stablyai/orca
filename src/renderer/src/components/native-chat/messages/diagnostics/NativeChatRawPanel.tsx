@@ -23,7 +23,7 @@ import type { NativeChatStructuredViewProps } from '../../native-chat-view-types
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 const FOLD_LINES = 16
 const FOLD_CHARS = 1600
