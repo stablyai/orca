@@ -4,10 +4,14 @@ import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-o
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   currentWindowKey,
+  hasWindowOwnershipSnapshotHydrated,
+  isCurrentTabWindowWorkspace,
   isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,
   ownerWindowKeyOfAgentSession,
-  routeWorkspaceSelectionToOwner
+  routeWorkspaceSelectionToOwner,
+  splitWindowsElsewhere,
+  workspaceRefForRenderer
 } from './window-ownership-client'
 
 export type RoutableBotHome = {
@@ -73,7 +77,13 @@ export function routeBotOpen(
     })
     const isQuestion = target.kind === 'chat' && !!target.question
     // Keep the sender's link error visible.
-    if (!reviewId && target.kind !== 'file' && target.kind !== 'web' && !isQuestion) {
+    if (
+      !reviewId &&
+      target.kind !== 'file' &&
+      target.kind !== 'web' &&
+      target.kind !== 'groupRoom' &&
+      !isQuestion
+    ) {
       routeWorkspaceSelectionToOwner(homeWorkspaceKey, bot.hostId)
     }
     onResult?.(false)
@@ -86,6 +96,66 @@ export function routeBotOpen(
     ...(reviewId ? { reviewId } : {})
   }).then((result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')), fail)
   return true
+}
+
+/** True when selecting this home stays in this window, the rule `setActiveWorktree` applies. */
+export function isBotHomeOpenableHere(home: Omit<RoutableBotHome, 'id'>): boolean {
+  const homeWorkspaceKey = folderWorkspaceKey(home.folderWorkspaceId)
+  return (
+    isCurrentTabWindowWorkspace(homeWorkspaceKey, home.hostId) ||
+    isWorkspaceOwnedByThisWindow(homeWorkspaceKey, home.hostId)
+  )
+}
+
+/** True when no other window can show a tab of this home: this one holds it, with no tab window. */
+export function isBotHomeOnlyHere(home: Omit<RoutableBotHome, 'id'>): boolean {
+  // Until main's first snapshot lands, a client with windows can't tell.
+  const hasWindows = typeof window !== 'undefined' && window.api?.ownership !== undefined
+  if (hasWindows && !hasWindowOwnershipSnapshotHydrated()) {
+    return false
+  }
+  const homeWorkspaceKey = folderWorkspaceKey(home.folderWorkspaceId)
+  // Both: a tab window never lists itself as split off, but the home is not its own.
+  return (
+    isWorkspaceOwnedByThisWindow(homeWorkspaceKey, home.hostId) &&
+    splitWindowsElsewhere(homeWorkspaceKey, home.hostId).length === 0
+  )
+}
+
+/** Open a group's room, or with none named the one it last showed, in the window holding its home:
+ *  whether main took it, or null to open it here. */
+export function routeGroupRoomToOwner(
+  group: RoutableBotHome,
+  roomId?: string
+): Promise<boolean> | null {
+  if (isBotHomeOpenableHere(group)) {
+    return null
+  }
+  let settle: (ok: boolean) => void = () => {}
+  const taken = new Promise<boolean>((resolve) => {
+    settle = resolve
+  })
+  const target = { kind: 'groupRoom', ...(roomId ? { roomId } : {}) } as const
+  return routeBotOpen(group, target, settle) ? taken : null
+}
+
+/** Raise the window showing a group's room tab: whether main did, or null when this client has no windows. */
+export function raiseGroupRoomTab(
+  group: Omit<RoutableBotHome, 'id'>,
+  tabId: string
+): Promise<boolean> | null {
+  const select = typeof window !== 'undefined' ? window.api?.ownership?.select : undefined
+  if (!select) {
+    return null
+  }
+  const home = workspaceRefForRenderer(folderWorkspaceKey(group.folderWorkspaceId), group.hostId)
+  return select(home, { focus: true, tabId }).then(
+    (result) => result.ok,
+    (error: unknown) => {
+      console.warn('[ownership] Failed to select the window showing a group room:', error)
+      return false
+    }
+  )
 }
 
 /** True when this window owns the bot's home workspace (and known Home tab) and can open it locally without awaiting cross-window routing. */

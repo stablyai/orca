@@ -49,6 +49,7 @@ import {
 } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
 import { openRequestedBotTarget, resolveTargetBot } from './open-requested-bot-target'
+import { showRoutedGroupRoom } from './routed-group-room-open'
 
 /** Apply an owner-routed bot open locally. `order` is its place in line, taken as it arrived. */
 export async function applyBotOpenRequest(request: BotOpenRequest, order?: number): Promise<void> {
@@ -61,7 +62,10 @@ export async function applyBotOpenRequest(request: BotOpenRequest, order?: numbe
     const resolveBot = () => resolveTargetBot(request)
     return openRoutedBotQuestion(request, target.sessionId, target.question, resolveBot, order)
   }
-  if (target.kind === 'groupRoom' || target.kind === 'needsYou') {
+  if (target.kind === 'groupRoom') {
+    return showRoutedGroupRoom(request, target.roomId)
+  }
+  if (target.kind === 'needsYou') {
     await openRequestedBotTarget(request)
     return
   }

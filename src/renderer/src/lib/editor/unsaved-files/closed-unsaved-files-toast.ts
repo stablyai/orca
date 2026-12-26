@@ -9,11 +9,14 @@ import {
   assertEditorFileOperationCurrent,
   captureEditorFileOperationProvenance
 } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { awaitsServerFrames } from '@/runtime/workspace-layout/server/awaited-server-frames'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { holdsText, isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { reopenFromNotice } from './reopen-from-notice'
 import { holdTextsBeingReopened, isReopened, reportReopenedTexts } from './reopened-text-report'
 import {
   recordSelfWrite,
@@ -74,6 +77,22 @@ export async function reopenClosedUnsavedFiles(
         { worktreeId, operationProvenance },
         worktree.path
       )
+      const environmentId =
+        context.target.kind === 'environment' ? context.target.environmentId : null
+      const assertTabGoesToOwner = (): void => {
+        if (runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId) !== environmentId) {
+          throw new Error("Another host's copy of the workspace is selected")
+        }
+        // The first layout of a replaced stream drops this tab; a draft's text is not in the file yet.
+        if (
+          asDirtyDrafts &&
+          environmentId &&
+          awaitsServerFrames(useAppStore.getState(), environmentId, worktreeId)
+        ) {
+          throw new Error("The server's layout is not shown yet")
+        }
+      }
+      assertTabGoesToOwner()
       const { createUntitledMarkdownFile } = await loadChunkWithRetry(
         () => import('@/lib/editor/file-operations/create-untitled-markdown'),
         { reloadKey: 'closed-unsaved-files-toast', canRecover: () => false }
@@ -84,9 +103,11 @@ export async function reopenClosedUnsavedFiles(
         context.connectionId,
         context.target,
         {
-          recoveredDocument: asDirtyDrafts
-            ? { originalPath: file.filePath }
-            : { originalPath: file.filePath, content: file.content },
+          recoveredDocument: {
+            originalPath: file.filePath,
+            from: file.recoveredFrom,
+            ...(asDirtyDrafts ? {} : { content: file.content })
+          },
           operationProvenance,
           expectedSshConnectionGeneration: context.expectedSshConnectionGeneration,
           expectedSshTargetId: context.expectedSshTargetId,
@@ -104,10 +125,10 @@ export async function reopenClosedUnsavedFiles(
           ...fileInfo,
           id: fileInfo.filePath,
           isDirty: false,
-          runtimeEnvironmentId:
-            context.target.kind === 'environment' ? context.target.environmentId : undefined
+          runtimeEnvironmentId: environmentId ?? undefined
         }
       }
+      assertTabGoesToOwner()
       const store = useAppStore.getState()
       const fileId = await store.openFile(fileInfo, {
         preview: false,
@@ -143,14 +164,6 @@ export async function reopenClosedUnsavedFiles(
         error
       })
     }
-  }
-  if (failed.length > 0 && !asDirtyDrafts) {
-    toast.error(
-      translate(
-        'components.workspace.delete.unsavedEdits.reopenFailed',
-        "Some files couldn't be reopened. Open a workspace and try Reopen again."
-      )
-    )
   }
   return failed
 }
@@ -249,7 +262,7 @@ export function showClosedUnsavedFilesToast(
         reopening = true
         const asked = holder.files
         const release = holdTextsBeingReopened(asked.flatMap(({ draft }) => draft ?? []))
-        void reopenClosedUnsavedFiles(asked).then((failed) => {
+        void reopenFromNotice(asked, reopenClosedUnsavedFiles).then((failed) => {
           reopening = false
           const reopened = asked.flatMap((file) =>
             file.draft && !failed.includes(file) ? [file.draft] : []
