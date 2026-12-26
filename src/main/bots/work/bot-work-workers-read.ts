@@ -61,6 +61,7 @@ export async function readWorkers(
       agent: read?.agent ?? null,
       state: read?.state ?? 'unverifiable',
       idle: read ? read.state === 'working' && !sessionWorkerIsWorking(read) : false,
+      ...(read?.backgroundWait ? { backgroundWaitSince: read.backgroundWait.since } : {}),
       ...(read?.progressNote
         ? { progressNote: read.progressNote, progressUpdatedAt: read.progressUpdatedAt ?? null }
         : {}),

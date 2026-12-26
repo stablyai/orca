@@ -15,6 +15,8 @@ export type BotWorkerSummary = {
   state: OrchestrationSessionWorkerState | null
   /** Its Dispatch is open but its agent waits, on its coordinator or an answer. */
   idle?: boolean
+  /** Epoch ms when the turn ended while its background commands were still running. */
+  backgroundWaitSince?: number
   /** Passive live progress note recorded via `orchestration task-update --note` while working. */
   progressNote?: string | null
   /** Epoch ms the note was written; absent from older hosts. */
@@ -68,9 +70,17 @@ export function formatBotWorkerSummary(item: BotWorkerSummary, now: number): str
     item.source.source === 'app'
       ? `from Orca${titled}`
       : `from ${CONNECTOR_SOURCE_NAMES[item.source.source]}${titled}`
+  const status =
+    item.backgroundWaitSince !== undefined
+      ? `waiting on background commands (${age(item.backgroundWaitSince, now)})`
+      : item.idle
+        ? 'idle'
+        : item.state
+          ? STATE_WORDS[item.state]
+          : 'state unknown'
   return [
     `${item.id} ${who}`,
-    item.idle ? 'idle' : item.state ? STATE_WORDS[item.state] : 'state unknown',
+    status,
     ...(item.state === 'working' && item.progressNote
       ? [progressNoteText({ note: item.progressNote, updatedAt: item.progressUpdatedAt, now })]
       : []),

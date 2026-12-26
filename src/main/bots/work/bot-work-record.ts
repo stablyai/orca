@@ -183,7 +183,11 @@ export class BotWorkRecord {
         title: cleanBotWorkText(worker?.title ?? `dispatch:${row.dispatchId}`),
         agent: worker?.agent ?? null,
         state: worker?.state ?? null,
-        ...(worker?.idle ? { idle: true } : {}),
+        ...(worker?.backgroundWaitSince !== undefined
+          ? { backgroundWaitSince: worker.backgroundWaitSince }
+          : worker?.idle
+            ? { idle: true }
+            : {}),
         ...(worker?.state === 'working' && worker.progressNote
           ? {
               progressNote: cleanBotWorkText(worker.progressNote),
