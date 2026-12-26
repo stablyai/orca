@@ -37,6 +37,10 @@ export function getKnownWorktreeIdsForPurge(
         knownIds.add(worktree.id)
       }
     }
+    if (matchOptions.unhostedWorktreesMatchHost === true) {
+      // Kept ones have no row, so only this lets a later removal drop them.
+      detected.keptWorktreeIds?.forEach((id) => knownIds.add(id))
+    }
   } else {
     for (const worktree of selectWorktreesByRepo(state)[repoId] ?? []) {
       if (worktreeMatchesHost(worktree, hostId, matchOptions)) {
@@ -65,7 +69,7 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
   if (!detected.authoritative) {
     return []
   }
-  const detectedIds = new Set<string>()
+  const detectedIds = new Set<string>(detected.keptWorktreeIds)
   for (const worktree of detected.worktrees) {
     detectedIds.add(worktree.id)
   }

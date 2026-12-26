@@ -59,6 +59,7 @@ export function mergeDetectedWorktreesForHost(
     current.wslDistroStopped?.distro === refreshed.wslDistroStopped?.distro &&
     current.wslDistroStopped?.state === refreshed.wslDistroStopped?.state &&
     structuralValuesEqual(current.archivedInOrca, refreshed.archivedInOrca) &&
+    structuralValuesEqual(current.keptWorktreeIds, refreshed.keptWorktreeIds) &&
     current.worktrees === worktrees
   ) {
     return current

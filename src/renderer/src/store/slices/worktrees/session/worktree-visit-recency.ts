@@ -88,6 +88,7 @@ export function createPruneLastVisitedTimestamps(
       const validIdsByRepo = new Map<string, Set<string>>()
       const validWorktreeIds = new Set<string>()
       const validVisitKeys = new Set<string>()
+      const keptIds = new Set<string>()
       const addValidWorktree = (worktree: { id: string; hostId?: ExecutionHostId }): void => {
         validWorktreeIds.add(worktree.id)
         validVisitKeys.add(getWorktreeVisitKey(worktree.id, worktree.hostId))
@@ -104,6 +105,7 @@ export function createPruneLastVisitedTimestamps(
         if (result.authoritative) {
           validIdsByRepo.set(repoId, new Set(result.worktrees.map((worktree) => worktree.id)))
           result.worktrees.forEach(addValidWorktree)
+          result.keptWorktreeIds?.forEach((id) => keptIds.add(id))
         }
       }
       let changed = false
@@ -112,7 +114,7 @@ export function createPruneLastVisitedTimestamps(
         const id = getWorktreeIdFromVisitKey(key)
         const repoId = getRepoIdFromWorktreeId(id)
         const repoIds = validIdsByRepo.get(repoId)
-        if (!repoIds) {
+        if (!repoIds || keptIds.has(id)) {
           // Repo not yet hydrated (e.g. SSH not connected). Keep the entry.
           next[key] = ts
           continue

@@ -1,0 +1,188 @@
+// Deciding wrongly here deletes the tabs, terminal output and workspace links of a worktree that still exists.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { WorkspaceRemovalPart } from '../../runtime/workspaces/removal/workspace-removal-part'
+import { pruneLineageForMissingRepoWorktrees } from '../catalog/worktree-lineage-pruning'
+import { keptUnlistedLineageIds, keptUnlistedWorktreeIds } from './kept-unlisted-worktrees'
+import {
+  forgetWorkspacesRemovedInOrca,
+  noteWorkspaceRemovedInOrca
+} from './workspaces-removed-in-orca'
+
+const drive = vi.hoisted((): { present: Set<string>; probed: string[] } => ({
+  present: new Set(),
+  probed: []
+}))
+vi.mock('../catalog/local-worktree-path-presence', () => ({
+  localWorktreePathPresence: async (path: string) => {
+    const probed = path.replaceAll('\\', '/')
+    drive.probed.push(probed)
+    return drive.present.has(probed) ? 'directory' : 'missing'
+  }
+}))
+
+const DRIVE = 'C:/qamix/uc-c'
+const DISTRO = '\\\\wsl.localhost\\qarun\\home\\u\\qamix\\uc-in'
+const id = (path: string) => `${repo.id}::${path}`
+const main = (): GitWorktreeInfo => ({
+  path: repo.path,
+  head: 'a',
+  branch: 'refs/heads/main',
+  isBare: false,
+  isMainWorktree: true
+})
+const sessionWith = (...paths: string[]) => ({
+  getAllWorkspaceSessionPartitionIds: () => ['local' as const],
+  getWorkspaceSession: () =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the tab keys are read.
+    ({ tabsByWorktree: Object.fromEntries(paths.map((path) => [id(path), []])) }) as never
+})
+
+let root: string
+let repo: Repo
+let runs = 0
+
+/** Points one of the repo's records at `path`, as the Git that wrote it would. */
+function record(name: string, path: string): void {
+  writeFileSync(join(repo.path, '.git', 'worktrees', name, 'gitdir'), `${path}/.git\n`)
+}
+
+const kept = (...paths: string[]) => keptUnlistedWorktreeIds(sessionWith(...paths), repo, [main()])
+
+beforeEach(() => {
+  root = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-kept-worktree-')))
+  runs += 1
+  repo = { id: `r${runs}`, path: join(root, 'repo'), displayName: 'r', badgeColor: '', addedAt: 0 }
+  mkdirSync(repo.path)
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo.path, stdio: 'pipe' })
+  git('init', '-q')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init')
+  git('worktree', 'add', '-q', join(root, 'on-drive'))
+  git('worktree', 'add', '-q', join(root, 'in-distro'))
+  record('on-drive', '/mnt/c/qamix/uc-c')
+  record('in-distro', '/home/u/qamix/uc-in')
+  drive.present = new Set(['C:/qamix', DRIVE, `${DRIVE}/.git`])
+  drive.probed = []
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  rmSync(root, { recursive: true, force: true })
+})
+
+it('keeps worktrees the current Git cannot read, without looking at the distro', async () => {
+  await expect(kept(DRIVE, DISTRO)).resolves.toEqual([id(DRIVE), id(DISTRO)])
+  expect(drive.probed.filter((path) => !path.startsWith('C:/'))).toEqual([])
+})
+
+it('keeps a repaired worktree that WSL Git cannot read yet', async () => {
+  record('on-drive', DRIVE)
+  await expect(kept(DRIVE)).resolves.toEqual([id(DRIVE)])
+})
+
+it('keeps a worktree whose whole drive is away', async () => {
+  drive.present.clear()
+  await expect(kept(DRIVE)).resolves.toEqual([id(DRIVE)])
+})
+
+it('keeps everything it cannot check', async () => {
+  rmSync(join(repo.path, '.git'), { recursive: true })
+  await expect(kept(DISTRO)).resolves.toEqual([id(DISTRO)])
+})
+
+it('lets go of a worktree removed with Git, by hand or in Orca', async () => {
+  for (const name of ['on-drive', 'in-distro']) {
+    rmSync(join(repo.path, '.git', 'worktrees', name), { recursive: true })
+  }
+  drive.present = new Set(['C:/qamix'])
+  await expect(kept(DRIVE, DISTRO)).resolves.toEqual([])
+
+  mkdirSync(join(repo.path, '.git', 'worktrees', 'on-drive'), { recursive: true })
+  record('on-drive', '/mnt/c/qamix/uc-c')
+  await expect(kept(DRIVE)).resolves.toEqual([])
+
+  drive.present.add(DRIVE).add(`${DRIVE}/.git`)
+  noteWorkspaceRemovedInOrca(id(DRIVE))
+  await expect(kept(DRIVE)).resolves.toEqual([])
+  forgetWorkspacesRemovedInOrca('local', [id(DRIVE)])
+})
+
+it('does not take one worktree for another', async () => {
+  rmSync(join(repo.path, '.git', 'worktrees', 'in-distro'), { recursive: true })
+  await expect(
+    kept(
+      '\\\\wsl.localhost\\qarun\\home\\u\\qamix\\uc-c',
+      '\\\\wsl.localhost\\qarun\\home\\u\\QAMIX\\uc-in',
+      'C:/qamix/uc-c-2'
+    )
+  ).resolves.toEqual([])
+})
+
+it('keeps a published worktree whose tabs are not saved yet', async () => {
+  await keptUnlistedWorktreeIds(sessionWith(), repo, [main(), { ...main(), path: DRIVE }])
+  await expect(kept()).resolves.toEqual([id(DRIVE)])
+})
+
+it('changes nothing off Windows, on other hosts and in folder projects', async () => {
+  repo.executionHostId = 'ssh:box'
+  await expect(kept(DRIVE, DISTRO)).resolves.toEqual([])
+  repo.executionHostId = 'local'
+  repo.kind = 'folder'
+  await expect(kept(DRIVE, DISTRO)).resolves.toEqual([])
+  repo.kind = 'git'
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  await expect(kept(DRIVE, DISTRO)).resolves.toEqual([])
+})
+
+it('stops, and so deletes the output of, only terminals of removed worktrees', async () => {
+  const gone = 'C:/qamix/gone'
+  const part = new WorkspaceRemovalPart(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the missing-worktree stop reads.
+    {
+      host: {
+        service: { parts: { stops: { stopTerminalsForWorktree: async () => ({ stopped: 1 }) } } },
+        getLocalProvider: () => null,
+        inputs: {}
+      },
+      catalog: {
+        resolveRepoSelectorForConnection: async () => repo,
+        invalidateWorktreeScanCacheForRepo: () => {},
+        listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
+      }
+    } as never
+  )
+  await expect(
+    part.teardownMissingManagedWorktreeTerminals(repo.id, [id(DRIVE), id(DISTRO), id(gone)])
+  ).resolves.toEqual({ stoppedWorktreeIds: [id(gone)] })
+})
+
+it('keeps the parent/child link of an unreadable worktree', async () => {
+  const removed: string[] = []
+  const lineage = { [id(DISTRO)]: { parentWorktreeId: id(DRIVE), parentWorktreeInstanceId: 'p' } }
+  const store = {
+    getRepos: () => [repo],
+    getWorktreeMeta: () => undefined,
+    setWorktreeMeta: vi.fn(),
+    getAllWorktreeLineage: () => lineage,
+    removeWorktreeLineage: (target: { id: string }) => removed.push(target.id)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pruning reads only these.
+  const lineageStore = store as never
+  const prune = async () =>
+    pruneLineageForMissingRepoWorktrees(lineageStore, repo, [main()], {
+      preservedMetadataCandidateIds: new Set(
+        await keptUnlistedLineageIds(lineageStore, repo, [main()])
+      )
+    })
+  await prune()
+  expect(removed).toEqual([])
+  rmSync(join(repo.path, '.git', 'worktrees', 'in-distro'), { recursive: true })
+  await prune()
+  expect(removed).toEqual([id(DISTRO)])
+})

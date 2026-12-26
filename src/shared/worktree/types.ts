@@ -308,4 +308,6 @@ export type DetectedWorktreeListResult = {
   removedInOrca?: string[]
   /** Archived without a checkout: they keep their unsaved texts until they are restored. */
   archivedInOrca?: string[]
+  /** Not listed, but not proven removed either: what is saved for them stays. */
+  keptWorktreeIds?: string[]
 }

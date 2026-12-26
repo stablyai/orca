@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
 import { TEST_REPO } from '../../../repos/repo.test-fixture'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
+import { makeTab } from '../../../terminals/testing/terminal-tab.test-fixture'
 import { makeWorktree } from '../worktree.test-fixture'
 import { mergeFetchedWorktrees } from './fetched-worktree-merge'
 
@@ -84,4 +85,34 @@ it('drops only the texts that waited for a missing workspace once it was removed
     }
   })
   expect(store.getState().strandedEditorDrafts).toEqual({ [away]: [moved] })
+})
+
+it('keeps the tabs of a worktree that is only unreadable, and drops them once it is removed', () => {
+  vi.stubGlobal('window', { api: { worktrees: {} } })
+  const repoId = TEST_REPO.id
+  const away = makeWorktree({ id: `${repoId}::/away`, repoId, path: '/away', hostId: 'local' })
+  const store = createTestStore()
+  seedStore(store, {
+    repos: [{ ...TEST_REPO, executionHostId: 'local' }],
+    worktreesByRepo: { [repoId]: [away] },
+    tabsByWorktree: { [away.id]: [makeTab({ id: 'tab', worktreeId: away.id })] },
+    hasHydratedWorktreePurge: true
+  })
+  const list = (keptWorktreeIds?: string[]) =>
+    mergeFetchedWorktrees(store.setState, store.getState, {
+      repoId,
+      hostId: 'local',
+      ownerWasMissingAtStart: false,
+      requestStartedWorktrees: [],
+      refresh: {
+        status: 'admitted',
+        executionHostId: 'local',
+        result: { repoId, authoritative: true, source: 'git', worktrees: [], keptWorktreeIds }
+      }
+    })
+  list([away.id])
+  list([away.id])
+  expect(store.getState().tabsByWorktree[away.id]).toHaveLength(1)
+  list()
+  expect(store.getState().tabsByWorktree[away.id]).toBeUndefined()
 })
