@@ -1,3 +1,5 @@
+import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
 import { decodeHtmlEntities } from '../../../../shared/text/html-entities'
 import { readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
@@ -16,4 +18,16 @@ export function codexDelegatedPrompt(item: CodexThreadItem): string | null {
   }
   const input = readTextContent(item, 'output')?.match(DELEGATION)?.[1]
   return input ? decodeHtmlEntities(input) : null
+}
+
+export function codexDelegatedPromptBody(item: CodexThreadItem): AgentJournalItemBody | null {
+  const text = codexDelegatedPrompt(item)
+  return text === null
+    ? null
+    : {
+        kind: 'status',
+        tone: 'notice',
+        text,
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+      }
 }
