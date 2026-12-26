@@ -9,7 +9,7 @@ import { sameDraftOwner } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import { reownSavedNativeChatComposerDraft } from './native-chat-composer-draft-saved-owner'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
-import { reownNativeChatPendingAttachments } from '../attachments/chips/native-chat-pending-attachment-cache'
+import { reownNativeChatPendingAttachments } from '../attachments/native-chat-pending-attachment-cache'
 
 /** A moved chat's draft is owned by its new workspace, so removing the old one keeps it. */
 export function reownNativeChatComposerDraft(

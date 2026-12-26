@@ -1,5 +1,4 @@
-import { trackDraftWrite } from './native-chat-composer-draft-persistence'
-import { announceNativeChatComposerDraftScope } from './native-chat-composer-draft-broadcast'
+import { broadcastDraft, trackDraftWrite } from './native-chat-composer-draft-persistence'
 import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
@@ -21,7 +20,7 @@ export function reownSavedNativeChatComposerDraft(
     .then(
       () => {
         // Another window holding this draft would otherwise write the old owner back.
-        announceNativeChatComposerDraftScope(scopeKey)
+        broadcastDraft(scopeKey)
         return true
       },
       (error: unknown) => {
