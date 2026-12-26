@@ -1,6 +1,6 @@
 // The projects a bot links for skills: which skills each has, read on this host, and the bot's one
 // skill-only folder its chats load them from.
-import { lstat, mkdir, open, readdir, realpath, rm, symlink } from 'node:fs/promises'
+import { lstat, open, realpath } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotSkillProjectView } from '../../../shared/bots/skills/bot-skill-projects'
@@ -17,6 +17,7 @@ import type {
   LinkedSkillListing,
   LinkedSkills
 } from '../../native-chat/native-chat-skill-roots'
+import { syncSkillLinks } from './bot-skill-links'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -151,40 +152,6 @@ function skillLinks(skills: readonly ScannedSkill[]): Map<string, string> {
   return links
 }
 
-/** Makes one skills folder hold exactly these links, in place, so an agent watching it sees the
- *  change; anything there that isn't a link is left alone. */
-async function syncLinks(skillsDir: string, links: ReadonlyMap<string, string>): Promise<void> {
-  await mkdir(skillsDir, { recursive: true })
-  const present = new Set<string>()
-  for (const entry of await readdir(skillsDir, { withFileTypes: true })) {
-    if (!entry.isSymbolicLink()) {
-      continue
-    }
-    const path = join(skillsDir, entry.name)
-    const target = links.get(entry.name)
-    if (target !== undefined && (await realpath(path).catch(() => null)) === target) {
-      present.add(entry.name)
-    } else {
-      await rm(path, { force: true })
-    }
-  }
-  for (const [link, target] of links) {
-    if (present.has(link)) {
-      continue
-    }
-    const path = join(skillsDir, link)
-    await symlink(target, path, process.platform === 'win32' ? 'junction' : 'dir').catch(
-      async (error: NodeJS.ErrnoException) => {
-        // Taken counts only when it is this link (another Orca process made it); anything else
-        // there is left alone, and the sync fails so the chat gets the list instead.
-        if (error.code !== 'EEXIST' || (await realpath(path).catch(() => null)) !== target) {
-          throw error
-        }
-      }
-    )
-  }
-}
-
 const syncing = new Map<string, Promise<unknown>>()
 
 /** One scan-and-sync per folder at a time, in call order, so an older scan never lands over a
@@ -281,8 +248,13 @@ export async function linkedSkillProjects(
   const scanned = await serialized(folder, async () => {
     const read = await scanLinkedProjects(bot.skillProjects ?? [], repos, disabledSkills)
     const links = skillLinks(read.projects.flatMap((project) => project.skills))
-    await syncLinks(join(folder, 'skills'), links)
-    await syncLinks(join(folder, '.claude', 'skills'), links)
+    const unlinked = [
+      ...(await syncSkillLinks(join(folder, 'skills'), links)),
+      ...(await syncSkillLinks(join(folder, '.claude', 'skills'), links))
+    ]
+    if (unlinked.length > 0) {
+      throw new AggregateError(unlinked, 'Some linked project skills could not be linked')
+    }
     return read
   })
   const linked: LinkedSkills = {

@@ -179,7 +179,11 @@ describe('a start of a pane whose terminal is gone', () => {
       paneKey: PANE
     })
     await expect(
-      runtime.ensureRestoredPaneStarted({ worktreeId: WORKTREE, tabId: 't1', leafId: LEAF })
+      runtime.parts.restoredPanes.ensureRestoredPaneStarted({
+        worktreeId: WORKTREE,
+        tabId: 't1',
+        leafId: LEAF
+      })
     ).rejects.toThrow('WSL_BRIDGE_OFFLINE')
 
     expect(await savedText()).toContain('kept text')

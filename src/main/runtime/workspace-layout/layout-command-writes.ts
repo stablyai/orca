@@ -74,7 +74,7 @@ export class LayoutCommandWrites {
     requested: WindowLayoutCommand,
     run: RuntimeLayoutApplyRun | undefined
   ): Promise<LayoutApplyReply> {
-    const { host, orchestration, records, sessions } = this.deps
+    const { host, orchestration, sessions, restarts } = this.deps
     const command = this.keepingOfflineBinding(requested)
     return applyWindowLayoutCommand(
       host.requireStore(),
@@ -85,14 +85,7 @@ export class LayoutCommandWrites {
       command,
       {
         ...this.followUps,
-        onPaneMoved: (move) =>
-          rekeyMovedPaneOwners(
-            {
-              getExistingOrchestrationDb: () => orchestration.getExistingOrchestrationDb(),
-              movePaneLaunchFacts: (...pane) => records.paneStarts.moveLaunchFacts(...pane)
-            },
-            move
-          )
+        onPaneMoved: (move) => rekeyMovedPaneOwners({ orchestration, restarts: restarts() }, move)
       },
       { ...this.runs.runFor(command), ...run }
     )
