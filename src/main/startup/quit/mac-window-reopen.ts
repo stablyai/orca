@@ -1,7 +1,10 @@
 import { app, dialog } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { translateMain } from '../../i18n/main-i18n'
-import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import {
+  acceptUserForegroundRequest,
+  isBackgroundLaunch
+} from '../../window/activation/foreground-activation-policy'
 import { appWindows } from '../../window/app-window-registry'
 import { mainProcessState as state } from '../main-process-state'
 import { installedBundleDialog } from './installed-bundle-dialog'
@@ -56,7 +59,7 @@ export function isWindowlessBundleRestarting(): boolean {
   )
 }
 
-export function checkMacWindowReopen(): boolean {
+export function checkMacWindowReopen(userLaunch: boolean): boolean {
   if (
     process.platform !== 'darwin' ||
     !app.isPackaged ||
@@ -66,6 +69,10 @@ export function checkMacWindowReopen(): boolean {
     appWindows().length !== 0
   ) {
     return false
+  }
+  // Accept before reopen() starts: its restart prompt and window both depend on the launch policy.
+  if (userLaunch && !installedBundleRestart.isRestarting() && !isQuittingOrUpdating()) {
+    acceptUserForegroundRequest()
   }
   if (!reopening && !installedBundleRestart.isRestarting() && !isQuittingOrUpdating()) {
     reopening = true
