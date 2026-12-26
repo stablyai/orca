@@ -1,3 +1,4 @@
+import os from 'node:os'
 import path from 'node:path'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -5,6 +6,7 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
+import { expandLeadingHomePath } from '../../shared/file-access/home-path-expansion'
 import { projectGroupIdFromRepoId } from '../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../shared/repository/repo-types'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
@@ -13,11 +15,22 @@ import type {
   WorkspaceWindowClaim
 } from '../../shared/window-ownership/window-claims'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 export function normalizePathKey(rawPath: string): string {
   const normalized = path.resolve(rawPath).replace(/[/\\]+$/, '')
   return process.platform === 'win32' ? normalized.toLowerCase() : normalized
+}
+
+// Why: quoted args, `path:~/…` and some Windows shells hand the CLI a literal `~`.
+function expandCallerHome(raw: string): string {
+  // A WSL shell's `~` is its Linux home; a UNC cwd alone (PowerShell) proves no WSL shell, so none is passed.
+  return getWslCallerDistro('') ? raw : expandLeadingHomePath(raw, os.homedir())
+}
+
+function resolveTargetPath(raw: string, cwd: string): string {
+  return path.resolve(cwd, expandCallerHome(raw))
 }
 
 export function maybeResolveLocalPath(raw: string, cwd: string): string | null {
@@ -31,9 +44,28 @@ export function maybeResolveLocalPath(raw: string, cwd: string): string | null {
     raw.includes('/') ||
     raw.includes('\\')
   ) {
-    return normalizePathKey(path.resolve(cwd, raw))
+    return normalizePathKey(resolveTargetPath(raw, cwd))
   }
   return null
+}
+
+// Why: only `~` is expanded; WSL Linux and remote `path:` selectors must reach the runtime as typed.
+export function expandPathSelector(selector: string): string {
+  return selector.startsWith('path:')
+    ? `path:${expandCallerHome(selector.slice('path:'.length))}`
+    : selector
+}
+
+export function folderFallbackSelector(target: string, cwd: string): string {
+  if (target.startsWith('path:')) {
+    return `path:${resolveTargetPath(target.slice('path:'.length), cwd)}`
+  }
+  if (target.startsWith('name:') || target.startsWith('id:')) {
+    return target
+  }
+  return maybeResolveLocalPath(target, cwd)
+    ? `path:${resolveTargetPath(target, cwd)}`
+    : `name:${target}`
 }
 
 export function stripBranchPrefix(branch: string): string {
@@ -85,18 +117,21 @@ export function matchRepos(
     return candidates.filter((repo) => repo.id === stripped)
   }
   if (selector.startsWith('path:')) {
-    const targetPath = normalizePathKey(path.resolve(cwd, stripped))
+    const targetPath = normalizePathKey(resolveTargetPath(stripped, cwd))
     return candidates.filter((repo) => normalizePathKey(repo.path) === targetPath)
   }
-  const byId = candidates.filter((repo) => repo.id === stripped)
-  if (byId.length > 0) {
-    return byId
-  }
-  const resolvedPath = maybeResolveLocalPath(stripped, cwd)
-  if (resolvedPath) {
-    const byPath = candidates.filter((repo) => normalizePathKey(repo.path) === resolvedPath)
-    if (byPath.length > 0) {
-      return byPath
+  // Why: an explicit `name:` must not be re-read as an id or a path.
+  if (!selector.startsWith('name:')) {
+    const byId = candidates.filter((repo) => repo.id === stripped)
+    if (byId.length > 0) {
+      return byId
+    }
+    const resolvedPath = maybeResolveLocalPath(stripped, cwd)
+    if (resolvedPath) {
+      const byPath = candidates.filter((repo) => normalizePathKey(repo.path) === resolvedPath)
+      if (byPath.length > 0) {
+        return byPath
+      }
     }
   }
   const normalized = normalizeTypedName(stripped)
@@ -127,7 +162,7 @@ export function matchWorktrees(
     return candidates.filter((wt) => wt.id === id || wt.instanceId === id)
   }
   if (selector.startsWith('path:')) {
-    const targetPath = normalizePathKey(path.resolve(cwd, selector.slice('path:'.length)))
+    const targetPath = normalizePathKey(resolveTargetPath(selector.slice('path:'.length), cwd))
     return candidates.filter((wt) => normalizePathKey(wt.path) === targetPath)
   }
   const byId = candidates.filter((wt) => wt.id === selector || wt.instanceId === selector)

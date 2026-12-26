@@ -12,7 +12,7 @@ import {
   type DefaultHermesHomeInput,
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
-import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
+import { expandLeadingHomePath } from '../../../shared/file-access/home-path-expansion'
 import { qoderUserConfigDir } from '../../qoder/qoder-config-dir'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'

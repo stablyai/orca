@@ -14,7 +14,7 @@ import {
   normalizeTuiAgentArgsRecord,
   normalizeTuiAgentEnvRecord
 } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
+import { expandLeadingHomePath } from '../../../shared/file-access/home-path-expansion'
 import { normalizeWorkspaceDirInput } from '../../../shared/worktree/paths/workspace-dir-input'
 import type { RetiredGlobalSettings } from './retired-global-settings'
 

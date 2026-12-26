@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { ClaudeHookService } from '../claude/hook-service'
 import { OPENCLAUDE_HOOK_SETTINGS } from '../claude/hooks/hook-settings'
-import { resolveHomeDirOverride } from '../filesystem/home-path-expansion'
+import { resolveHomeDirOverride } from '../../shared/file-access/home-path-expansion'
 
 export const openClaudeHookService = new ClaudeHookService({
   agent: 'openclaude',
