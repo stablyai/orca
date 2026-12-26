@@ -75,7 +75,7 @@ async function applyOrMarkWithoutWindow(
   context: Parameters<typeof callerActivityMarks>[0] & {
     runtime: {
       applyAgentPaneActivity: (change: AgentPaneActivityChange) => Promise<void>
-      noteAgentListFallback: (patch: ActivityMarkPatch) => void
+      agentList: { noteFallback: (patch: ActivityMarkPatch) => void }
     }
   },
   change: AgentPaneActivityChange,
@@ -108,7 +108,7 @@ async function applyOrMarkWithoutWindow(
     }
     registry.apply(patch)
     // The window's verdicts predate this: worktree.ps shows it over them until the window publishes these panes.
-    runtime.noteAgentListFallback(patch)
+    runtime.agentList.noteFallback(patch)
   }
 }
 
@@ -190,6 +190,8 @@ export const AGENT_ACTIVITY_METHODS = [
     name: 'agentActivity.setRead',
     permission: 'workspace',
     share: 'not-shared',
+    // Read state lives with the host whose worktree.ps reports it.
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AgentActivitySetReadParams,
     handler: async (params, context) => {
       const change = {
@@ -235,6 +237,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: 'agentActivity.clear',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AgentActivityClearParams,
     handler: async (params, context) => {
       const { paneKeys } = params
@@ -262,6 +265,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_MARK_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: AgentActivityMarkParams,
     handler: (params, context) => callerActivityMarks(context).apply(params.patch)
   }),
@@ -269,6 +273,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_MARKS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: AgentActivityMarksParams,
     handler: (params, context): AgentActivityMarksResult =>
       callerActivityMarks(context).readSince(params.epoch, params.sinceRevision)
@@ -278,6 +283,7 @@ export const AGENT_ACTIVITY_METHODS = [
     name: AGENT_ACTIVITY_ORCHESTRATION_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentActivityOrchestrationParams,
     handler: async (params, { runtime }): Promise<AgentActivityOrchestrationResult> =>
       runtime.readAgentOrchestrationSince(params.sinceRevision)

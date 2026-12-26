@@ -4,7 +4,7 @@ import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
 import { handleDaemonFencedTermination } from './daemon-fenced-termination'
 import { performance } from 'node:perf_hooks'
-import * as ptyOwnerColors from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import type { ConnectedDaemonClient, DaemonClientConnections } from './daemon-client-connections'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonPtySpawnPreparations } from './daemon-pty-spawn-preparations'
@@ -111,10 +111,7 @@ export class DaemonRequestRouter {
           appliedSeq: this.options.host.closeStartupQueryAuthority(request.payload.sessionId)
         }
       case 'setColorQueryReplyColors':
-        ptyOwnerColors.setPtyOwnerHostColors(request.payload.colors)
-        return {}
-      case 'setLauncherColorQueryThemes':
-        ptyOwnerColors.setPtyOwnerLauncherThemes(request.payload.themes)
+        setPtyOwnerHostColors(request.payload.colors)
         return {}
       case 'write':
         return this.write(
@@ -177,9 +174,8 @@ export class DaemonRequestRouter {
           )
         }
       case 'confirmShellForeground':
-        return {
-          confirmed: await this.options.host.confirmShellForeground(request.payload.sessionId)
-        }
+      case 'confirmMouseTrackingStale':
+        return { confirmed: await this.options.host[request.type](request.payload.sessionId) }
       case 'setLaunchNote': {
         const change = parseDaemonLaunchNoteChange(request.payload.change)
         if (change) {

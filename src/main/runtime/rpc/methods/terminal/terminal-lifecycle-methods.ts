@@ -45,8 +45,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     ...notShared('workspace'),
     params: TerminalCreateParams,
     handler: async (params, context) => {
-      const { runtime, pairedDeviceId, clientId, clientKind, signal } = context
-      const colorClientKey = pairedDeviceId ?? clientId
+      const { runtime, pairedDeviceId, clientId, clientKind } = context
       // Paired viewers create in the background; only caller-local session-tab navigation may select it, never the host renderer.
       const pairedViewer = clientKind !== undefined
       const focus = pairedViewer ? false : params.focus === true
@@ -90,7 +89,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         return windowTabCreateReply(started)
       }
       // A teammate's create in their own Home runs there, in their own workspace.
-      const holder = await runtime.tabListHolderOf(params.worktree, context.callerScope)
+      const holder = await runtime.callerTabLists.holderOf(params.worktree, context.callerScope)
       const terminal = await runtime.dedupeTerminalCreate(
         pairedDeviceId ?? clientId ?? 'local',
         params.worktree,
@@ -122,8 +121,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...(params.terminalColorQueryReplies
               ? {
                   terminalColorQueryReplies: params.terminalColorQueryReplies,
-                  terminalViewAttributes: params.terminalViewAttributes,
-                  ...(colorClientKey ? { colorClient: { key: colorClientKey, signal } } : {})
+                  terminalViewAttributes: params.terminalViewAttributes
                 }
               : {}),
             // As terminal rename: the name is stored trimmed, a blank one means the automatic title.
@@ -236,7 +234,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
     ...notShared('workspace'),
     params: TerminalFocus,
     handler: async (params, { runtime, clientKind }) => ({
-      focus: await runtime.focusTerminal(params.terminal, {
+      focus: await runtime.terminalFocus.focus(params.terminal, {
         navigateHost: navigationTargetsHost(
           resolveRuntimeNavigationTarget({ navigation: params.navigation, clientKind })
         )
@@ -257,7 +255,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         )
       }
       return {
-        reveal: await runtime.revealTerminalPane({
+        reveal: await runtime.terminalFocus.revealPane({
           worktreeId: params.worktreeId,
           tabId: params.tabId,
           leafId: params.leafId ?? null,

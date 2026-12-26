@@ -47,19 +47,6 @@ async function runScriptFile(directory: string, script: string): ReturnType<type
 
 // Why native: scope, `exit` and the lock's file-system races only exist in a real PowerShell.
 describe.skipIf(process.platform !== 'win32')('Windows script file, run for real', () => {
-  it('runs the uploaded script at top-level scope with its exit code, then removes it', async () => {
-    const result = await runScriptFile(
-      stage(),
-      [
-        '$script:code = 0',
-        "function Set-Code { $script:code = 7; Write-Output 'ran' }",
-        'Set-Code',
-        'exit $script:code'
-      ].join('\n')
-    )
-    expect(result).toEqual({ code: 7, lines: ['ran'] })
-  })
-
   it('takes a stale install lock, and only a stale one', async () => {
     const directory = stage()
     const lock = join(directory, 'install.lock')

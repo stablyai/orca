@@ -17,7 +17,6 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/ru
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
-import type { PairedColorClient } from '../view/terminal-view-attribute-store'
 
 export type TerminalCreateOptions = {
   command?: string
@@ -74,8 +73,6 @@ export type TerminalCreateOptions = {
   terminalColorQueryReplies?: TerminalOscColorQueryReplyColors
   /** Unvalidated wire value: the creator's palette and cursor, pinned with its colours on a windowed host. */
   terminalViewAttributes?: unknown
-  /** The paired client sending those colours; a pinned PTY follows that client's later theme pushes. */
-  colorClient?: PairedColorClient
   viewMode?: 'terminal' | 'chat'
   /** The tab group a background create joins; defaults to the first group. */
   targetGroupId?: string
@@ -96,7 +93,7 @@ export type TerminalCreateOptions = {
   agentLaunchViewer?: () => AgentLaunchTabViewerRule
   tabId?: string
   leafId?: string
-  /** Layout-owner build: a pane this create writes stays when its start fails, showing why. */
+  /** A pane this create writes stays when its start fails, showing why. */
   keepPaneOnStartFailure?: true
   /** With `keepPaneOnStartFailure`: a start already known to fail; only its pane is written. */
   startFailure?: Error

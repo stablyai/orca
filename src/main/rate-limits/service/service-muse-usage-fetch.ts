@@ -130,7 +130,7 @@ export function prepareMuseUsageFetch(
   return settleSiblingProviderFetch(
     enabled
       ? import('../providers/muse/muse-usage-fetcher').then(({ fetchMuseRateLimits }) =>
-          fetchMuseRateLimits({ signal })
+          fetchMuseRateLimits({ signal, previous })
         )
       : Promise.resolve(previous)
   )

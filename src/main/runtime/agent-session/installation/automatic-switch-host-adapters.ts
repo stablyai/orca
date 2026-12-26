@@ -1,7 +1,7 @@
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { switchTargetHold } from './switch-target-hold'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { followAgyHostMove } from '../../../providers/accounts/automatic-antigravity-follow'
 import type { OrderedAccountProvider } from '../../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -12,7 +12,7 @@ import {
   automaticAccountSwitchAfter,
   type AutomaticAccountSwitchProvider
 } from '../../../../shared/settings/host-owned-settings'
-import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
+import { antigravityChatSignIn } from '../../../antigravity/chat/antigravity-chat-account'
 import type {
   AccountSwitchSettings,
   AccountSwitchStatePatch
@@ -28,7 +28,7 @@ import type { RateLimitService } from '../../../rate-limits/service/rate-limit-s
 import type { RuntimeAccountController } from '../environment/runtime-account-controller'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
 import type { RecoveryContextCache } from '../lifecycle/structured-session-recovery-options'
-import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-account-move'
+import type { AntigravityHostSwitch } from '../../session-lifecycle/projection/antigravity-running-pane-move-types'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { createPersistedPaneAccountOps } from '../../terminal/identity/terminal-pane-account-match'
 import {
@@ -152,6 +152,7 @@ export function createHostAutomaticSwitchAdapters(
                   inFlightSwitch = flight
                 },
                 settings: deps.settings,
+                saveState: (patch) => deps.requireStore().updateSettings?.(patch),
                 usageRateLimits: deps.usageRateLimits,
                 structuredAgentLaunchEnv: (s) => deps.structuredAgentLaunchEnv('codex', s),
                 selection: () => deps.hostAccountSelection('codex')
@@ -160,12 +161,12 @@ export function createHostAutomaticSwitchAdapters(
         : {}),
       switch: async (input) => {
         if (inFlightSwitch) {
-          await withTimeoutResult(inFlightSwitch, 15_000)
-          return
+          const wait = await withTimeoutResult(inFlightSwitch, 15_000)
+          return input.stop?.(wait.ok ? 'waiting' : 'timeout')
         }
         const selection = deps.hostAccountSelection(provider)
         if (!selection?.accountMutationIdle()) {
-          return
+          return input.stop?.(selection ? 'waiting' : 'could-not-check')
         }
         let releaseFlight!: () => void
         const flight = new Promise<void>((resolve) => {
@@ -245,7 +246,7 @@ export function createHostAutomaticSwitchAdapters(
         !store.flushPendingOrThrowAsync ||
         !store.updateSettings
       ) {
-        return
+        return input.stop?.('could-not-check')
       }
       const rateLimits = deps.usageRateLimits()
       const { switchAntigravityAfterLimit } =

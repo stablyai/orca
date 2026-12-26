@@ -24,11 +24,7 @@ import {
 } from '../pty/process-inspection'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import {
-  setPtyOwnerHostColors,
-  setPtyOwnerLauncherThemes,
-  type PtyOwnerLauncherThemes
-} from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
   advanceLoadGeneration,
   getLoadGeneration,
@@ -59,7 +55,7 @@ import {
   writeLocalPty
 } from './local-pty-session-operations'
 import { spawnLocalPty } from './local-pty-spawn'
-import { killAllLocalPtys, killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
+import { killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
 
 export class LocalPtyProvider implements IPtyProvider {
   private readonly foregroundAuthority = randomUUID()
@@ -146,9 +142,6 @@ export class LocalPtyProvider implements IPtyProvider {
   }
   setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
     setPtyOwnerHostColors(colors)
-  }
-  setLauncherColorQueryThemes(themes: PtyOwnerLauncherThemes): void {
-    setPtyOwnerLauncherThemes(themes)
   }
   acknowledgeDataEvent(_id: string, _charCount: number): void {
     /* no flow control for local */
@@ -290,9 +283,5 @@ export class LocalPtyProvider implements IPtyProvider {
 
   getPtyProcess(id: string): pty.IPty | undefined {
     return getLocalPtyProcess(id)
-  }
-
-  killAll(): void {
-    killAllLocalPtys()
   }
 }

@@ -1,8 +1,10 @@
+import { recomputeOn } from '@/lib/recompute-on'
+import { useTaskPageLinearContextState } from './use-task-page-linear-context-state'
+import type { TaskPageGroups } from '../task-page-groups'
 import { useLinearIssueListResult } from '@/lib/work-items/linear/linear-issue-committed-state'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store'
-import type { TaskPageDetailRoutingModel } from '../use-task-page-detail-routing'
 import { useState, useMemo, useRef, useEffect } from 'react'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { buildLinearIssueWorkspaceAttachmentIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
@@ -35,12 +37,17 @@ import type {
   LinearPrimaryTeamObservation
 } from '@/components/task-page/linear/issues/task-page-linear-issue-request'
 
-import { useTaskPageLinearContextState } from './use-task-page-linear-context-state'
-export type TaskPageLinearViewStatePreludeModel = ReturnType<
-  typeof useTaskPageLinearViewStatePrelude
->
-export function useTaskPageLinearViewStatePrelude(model: TaskPageDetailRoutingModel) {
-  const { selectedLinearWorkspaceId, allWorktrees, folderWorkspaces, linearStatus } = model
+export function useTaskPageLinearViewState(
+  groups: Pick<
+    TaskPageGroups,
+    'taskPage' | 'repoCatalog' | 'providerStatus' | 'accountScope' | 'sourceHosts'
+  >
+) {
+  const { settings } = groups.taskPage
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { allWorktrees, folderWorkspaces } = groups.repoCatalog
+  const { linearStatus } = groups.providerStatus
+  const { selectedLinearWorkspaceId } = groups.accountScope
   const [linearMode, setLinearMode] = useState<LinearMode>('issues')
   const [linearIssueLimit, setLinearIssueLimit] = useState(LINEAR_ITEM_LIMIT)
   const [linearIssuePage, setLinearIssuePage] = useState(0)
@@ -91,9 +98,9 @@ export function useTaskPageLinearViewStatePrelude(model: TaskPageDetailRoutingMo
     inOrcaLinkedLinearRefsRef.current = inOrcaLinkedLinearRefs
   }, [inOrcaLinkedLinearRefs])
 
-  const source = model.linearTaskSourceContext ?? defaultScopeSource(model.settings)
+  const source = linearTaskSourceContext ?? defaultScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
-  const scope = getLinearSourceScope(source)
+  const scope = recomputeOn([scopeKey], () => getLinearSourceScope(source))
   const linearIssueResult = useLinearIssueListResult<LinearIssue[]>(
     JSON.stringify([
       scopeKey,
@@ -168,92 +175,98 @@ export function useTaskPageLinearViewStatePrelude(model: TaskPageDetailRoutingMo
     setLoading: setLinearProjectIssuesLoading,
     setError: setLinearProjectIssuesError
   } = linearProjectIssueResult
-  const nextModel = Object.assign(model, {
-    linearAttachmentWorkspaces,
-    linearIssueAttachmentIndex,
-    inOrcaLinkedLinearRefs,
-    inOrcaLinkedLinearRefsSignature,
-    inOrcaLinkedLinearRefsRef,
-
-    linearMode: linearMode,
-    setLinearMode: setLinearMode,
-    linearIssues: linearIssues,
-    setLinearIssues: setLinearIssues,
-    linearIssueLimit: linearIssueLimit,
-    setLinearIssueLimit: setLinearIssueLimit,
-    linearIssuePage: linearIssuePage,
-    setLinearIssuePage: setLinearIssuePage,
-    linearIssueLoadingTargetPage: linearIssueLoadingTargetPage,
-    setLinearIssueLoadingTargetPage: setLinearIssueLoadingTargetPage,
-    linearIssuesHasMore: linearIssuesHasMore,
-    setLinearIssuesHasMore: setLinearIssuesHasMore,
-    linearLoading: linearLoading,
-    setLinearLoading: setLinearLoading,
-    linearError: linearError,
-    setLinearError: setLinearError,
-    linearSearchInput: linearSearchInput,
-    setLinearSearchInput: setLinearSearchInput,
-    appliedLinearSearch: appliedLinearSearch,
-    setAppliedLinearSearch: setAppliedLinearSearch,
-    linearIssueFiltersByWorkspaceId: linearIssueFiltersByWorkspaceId,
-    setLinearIssueFiltersByWorkspaceId: setLinearIssueFiltersByWorkspaceId,
-    linearAttributeFilterWorkspaceId: linearAttributeFilterWorkspaceId,
-    linearAttributeFilter: linearAttributeFilter,
-    linearAttributeFilterReadRef: linearAttributeFilterReadRef,
-    linearPrimaryTeamRef: linearPrimaryTeamRef,
-    linearViewMode: linearViewMode,
-    setLinearViewMode: setLinearViewMode,
-    linearGroupBy: linearGroupBy,
-    setLinearGroupBy: setLinearGroupBy,
-    linearOrderBy: linearOrderBy,
-    setLinearOrderBy: setLinearOrderBy,
-    linearDisplayProperties: linearDisplayProperties,
-    setLinearDisplayProperties: setLinearDisplayProperties,
-    linearTeamPropertyTouched: linearTeamPropertyTouched,
-    setLinearTeamPropertyTouched: setLinearTeamPropertyTouched,
-    linearRefreshNonce: linearRefreshNonce,
-    setLinearRefreshNonce: setLinearRefreshNonce,
-    linearProjectSearchInput: linearProjectSearchInput,
-    setLinearProjectSearchInput: setLinearProjectSearchInput,
-    appliedLinearProjectSearch: appliedLinearProjectSearch,
-    setAppliedLinearProjectSearch: setAppliedLinearProjectSearch,
-    linearProjectsResult: linearProjectsResult,
-    setLinearProjectsResult: setLinearProjectsResult,
-    linearProjectsLoading: linearProjectsLoading,
-    setLinearProjectsLoading: setLinearProjectsLoading,
-    linearProjectsError: linearProjectsError,
-    setLinearProjectsError: setLinearProjectsError,
-    selectedLinearProject: selectedLinearProject,
-    setSelectedLinearProject: setSelectedLinearProject,
-    selectedLinearProjectDetail: selectedLinearProjectDetail,
-    setSelectedLinearProjectDetail: setSelectedLinearProjectDetail,
-    linearProjectDetailLoading: linearProjectDetailLoading,
-    setLinearProjectDetailLoading: setLinearProjectDetailLoading,
-    linearProjectDetailError: linearProjectDetailError,
-    setLinearProjectDetailError: setLinearProjectDetailError,
-    linearProjectTab: linearProjectTab,
-    setLinearProjectTab: setLinearProjectTab,
-    linearProjectIssuesResult: linearProjectIssuesResult,
-    setLinearProjectIssuesResult: setLinearProjectIssuesResult,
-    linearProjectIssueLimit: linearProjectIssueLimit,
-    setLinearProjectIssueLimit: setLinearProjectIssueLimit,
-    linearProjectIssuePage: linearProjectIssuePage,
-    setLinearProjectIssuePage: setLinearProjectIssuePage,
-    linearProjectIssueLoadingTargetPage: linearProjectIssueLoadingTargetPage,
-    setLinearProjectIssueLoadingTargetPage: setLinearProjectIssueLoadingTargetPage,
-    linearProjectIssuesLoading: linearProjectIssuesLoading,
-    setLinearProjectIssuesLoading: setLinearProjectIssuesLoading,
-    linearProjectIssuesError: linearProjectIssuesError,
-    setLinearProjectIssuesError: setLinearProjectIssuesError,
-    linearIssueResult: linearIssueResult,
-    linearProjectIssueResult: linearProjectIssueResult
-  })
-  return nextModel
+  const linearContext = useTaskPageLinearContextState(groups)
+  return {
+    ...linearContext,
+    linearAttachments: {
+      linearAttachmentWorkspaces,
+      linearIssueAttachmentIndex,
+      inOrcaLinkedLinearRefsSignature,
+      inOrcaLinkedLinearRefsRef
+    },
+    linearIssueList: {
+      linearIssues,
+      setLinearIssues,
+      linearIssueLimit,
+      setLinearIssueLimit,
+      linearIssuePage,
+      setLinearIssuePage,
+      linearIssueLoadingTargetPage,
+      setLinearIssueLoadingTargetPage,
+      linearIssuesHasMore,
+      setLinearIssuesHasMore,
+      linearLoading,
+      setLinearLoading,
+      linearError,
+      setLinearError,
+      linearSearchInput,
+      setLinearSearchInput,
+      appliedLinearSearch,
+      setAppliedLinearSearch,
+      linearIssueResult
+    },
+    linearFilterState: {
+      linearIssueFiltersByWorkspaceId,
+      setLinearIssueFiltersByWorkspaceId,
+      linearAttributeFilterWorkspaceId,
+      linearAttributeFilter,
+      linearAttributeFilterReadRef,
+      linearPrimaryTeamRef
+    },
+    linearProjectList: {
+      linearProjectSearchInput,
+      setLinearProjectSearchInput,
+      appliedLinearProjectSearch,
+      setAppliedLinearProjectSearch,
+      linearProjectsResult,
+      setLinearProjectsResult,
+      linearProjectsLoading,
+      setLinearProjectsLoading,
+      linearProjectsError,
+      setLinearProjectsError
+    },
+    linearView: {
+      linearMode,
+      setLinearMode,
+      linearViewMode,
+      setLinearViewMode,
+      linearGroupBy,
+      setLinearGroupBy,
+      linearOrderBy,
+      setLinearOrderBy,
+      linearDisplayProperties,
+      setLinearDisplayProperties,
+      linearTeamPropertyTouched,
+      setLinearTeamPropertyTouched,
+      linearRefreshNonce,
+      setLinearRefreshNonce
+    },
+    linearProject: {
+      selectedLinearProject,
+      setSelectedLinearProject,
+      selectedLinearProjectDetail,
+      setSelectedLinearProjectDetail,
+      linearProjectDetailLoading,
+      setLinearProjectDetailLoading,
+      linearProjectDetailError,
+      setLinearProjectDetailError,
+      linearProjectTab,
+      setLinearProjectTab,
+      linearProjectIssuesResult,
+      setLinearProjectIssuesResult,
+      linearProjectIssueLimit,
+      setLinearProjectIssueLimit,
+      linearProjectIssuePage,
+      setLinearProjectIssuePage,
+      linearProjectIssueLoadingTargetPage,
+      setLinearProjectIssueLoadingTargetPage,
+      linearProjectIssuesLoading,
+      setLinearProjectIssuesLoading,
+      linearProjectIssuesError,
+      setLinearProjectIssuesError,
+      linearProjectIssueResult
+    }
+  }
 }
-export function useTaskPageLinearViewState(model: TaskPageDetailRoutingModel) {
-  const preludeModel = useTaskPageLinearViewStatePrelude(model)
-  return useTaskPageLinearContextState(preludeModel)
-}
-export type TaskPageLinearViewStateModel = ReturnType<typeof useTaskPageLinearViewState>
 
 export type LinearProjectTab = 'overview' | 'issues'

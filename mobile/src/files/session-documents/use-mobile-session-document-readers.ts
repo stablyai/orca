@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { isFloatingWorkspaceWorktreeId } from '../../session/floating-workspace'
 import { mobileTaskFilePath } from './mobile-task-file-path'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -25,19 +26,14 @@ import {
 } from './mobile-session-document-read-settlement'
 import type { FileDocState, MarkdownDocState } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
-import type { MobileSessionTabApplicationModel } from '../../session/tabs/use-mobile-session-tab-application'
 
-export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicationModel) {
-  const {
-    hostId,
-    worktreeId,
-    client,
-    connState,
-    markdownDocsRef,
-    setMarkdownDocs,
-    setFileDocs,
-    sessionTabsRef
-  } = scope
+export function useMobileSessionDocumentReaders(
+  scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'documents'>
+) {
+  const { hostId, worktreeId } = scope.route
+  const { client, connState } = scope.connection
+  const { markdownDocsRef, setMarkdownDocs, setFileDocs } = scope.documents
+  const { sessionTabsRef } = scope.tabState
   const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
   const taskFolders = useOptionalRouteCapability('mobile.task-folders.v1')
   // Restored desktop tabs may still carry checkout-relative names. Git diffs keep that spelling.
@@ -164,7 +160,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
   const readFileTab = useCallback(
     async (
       tab: Extract<MobileSessionTab, { type: 'file' }>,
-      /** Set for a tap or Refresh; a restored or landed-on tab stays passive (E9). */
+      /** Set for a tap or Refresh; a restored or landed-on tab stays passive. */
       wakeWslDistro = false
     ) => {
       if (!client) {
@@ -253,6 +249,3 @@ function documentReadErrorMessage(err: unknown, fallback: string): string {
   }
   return fallback
 }
-
-export type MobileSessionDocumentReadersModel = MobileSessionTabApplicationModel &
-  ReturnType<typeof useMobileSessionDocumentReaders>

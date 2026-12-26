@@ -10,10 +10,3 @@ export type SetColorQueryReplyColorsRequest = {
   type: 'setColorQueryReplyColors'
   payload: { colors: unknown }
 }
-
-/** Every connected paired client's theme, replacing the last set; keyed as its pinned sessions' launcherKey (v76+). */
-export type SetLauncherColorQueryThemesRequest = {
-  id: string
-  type: 'setLauncherColorQueryThemes'
-  payload: { themes: unknown }
-}

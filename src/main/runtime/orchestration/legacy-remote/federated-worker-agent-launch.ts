@@ -85,7 +85,7 @@ export async function launchFederatedWorkerAgent(args: {
           // Validation refuses this before the attachment exists; this only narrows the types.
           throw new Error('A remote new-top-level worktree requires an explicit --repo.')
         }
-        db.recordRemoteAttachmentStage({
+        db.remoteAttachments.recordRemoteAttachmentStage({
           dispatchId: params.dispatchId,
           stage: 'worktree_creating'
         })
@@ -99,7 +99,7 @@ export async function launchFederatedWorkerAgent(args: {
           onStartupTerminalCreated: (terminal) => {
             terminalCreation = terminal
             // Persist immediately so a post-spawn provisioning failure never reads as terminal-less.
-            db.recordRemoteAttachmentStage({
+            db.remoteAttachments.recordRemoteAttachmentStage({
               dispatchId: params.dispatchId,
               stage: 'worktree_creating',
               terminalHandle: terminal.handle
@@ -149,9 +149,10 @@ export async function launchFederatedWorkerAgent(args: {
           id: result.worktree.id,
           name: result.worktree.displayName,
           createdAt: result.worktree.createdAt ?? Date.now(),
-          hostScope: repoWorktreeHostScope(repoInfo)
+          hostScope: repoWorktreeHostScope(repoInfo),
+          baseRef: result.worktree.baseRef
         })
-        db.recordRemoteAttachmentStage({
+        db.remoteAttachments.recordRemoteAttachmentStage({
           dispatchId: params.dispatchId,
           stage: 'worktree_created',
           worktreeId: result.worktree.id,

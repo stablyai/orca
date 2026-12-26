@@ -1,5 +1,5 @@
 import { nextQueryCandidate, parsePtyStartupQuery } from './pty-startup-query'
-import { HOST_ANSWERS_QUERY, PtyOwnerColorQueryReplies } from './pty-owner-color-query-replies'
+import { PtyOwnerColorQueryReplies } from './pty-owner-color-query-replies'
 import { TerminalKittyKeyboardModeTracker } from '../../protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyOwnerBackend } from '../lifecycle/pty-owner-backend'
 import { PtyStartupReplyDelivery } from './pty-startup-reply-delivery'
@@ -15,8 +15,6 @@ import {
   type PtyStartupIngressOperation,
   type PtyStartupIngressOptions
 } from './pty-startup-ingress-contract'
-
-import './pty-startup-ingress-intent'
 
 // Why a default: every PTY has a startup window, because it bounds the long echo watch.
 const DEFAULT_STARTUP_WINDOW_MS = 5_000
@@ -284,24 +282,24 @@ export class PtyStartupIngress {
       }
       // What stands in for an answered query: nothing, or a mixed OSC's SETs for the viewers. An exited asker's
       // query is consumed unanswered: its reply could only reach the next reader as typed input.
-      const deliver = (reply: string) => asker === 'gone' || this.delivery.answer(reply, 'owner')
       const replacement =
         query.kind === 'kitty'
           ? this.delivery.answer(`\x1b[?${this.kittyModes.flags}u`, 'owner')
             ? ''
             : null
-          : this.colorQueries.answer(query, deliver)
+          : this.colorQueries.answer(query, (reply) =>
+              asker === 'gone' ? true : this.delivery.answer(reply, 'owner')
+            )
       if (query.kind === 'kitty' && replacement !== null) {
         this.scope.kitty = false
       }
-      // A failed write passes the query on, except under ConPTY, whose ESC-stripped echo of a downstream reply would
-      // leak into a cooked shell (#9651). A query left to the host reaches the viewers as on an unpinned PTY.
+      // A failed write passes the query on, except under ConPTY, whose ESC-stripped
+      // echo of a downstream reply would leak into a cooked shell (#9651).
       const seen = query.kind === 'appearance'
-      const conptyStrips = suppressConptyQuery && query.kind !== 'kitty'
-      if (replacement === HOST_ANSWERS_QUERY || (replacement === null && !conptyStrips)) {
-        this.emit(querySpan, false, querySpan.data, seen)
-      } else {
+      if (replacement !== null || (suppressConptyQuery && query.kind !== 'kitty')) {
         this.emit(querySpan, true, replacement ?? this.colorQueries.forwardedSets(query), seen)
+      } else {
+        this.emit(querySpan, false, querySpan.data, seen)
       }
       scanOffset = query.endIndex
       emittedOffset = query.endIndex

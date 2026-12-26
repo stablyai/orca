@@ -9,7 +9,6 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentWorkspaceTrustSpawnRequest } from '../../../shared/agent-launch/permissions/agent-workspace-trust-spawn-request'
 import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import type { PtyOwnerLauncherThemes } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import type { StartupCommandDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { PtyBackgroundStreamEvent, PtyDataEvent, PtyWriteUnavailableEvent } from './events'
@@ -221,8 +220,6 @@ export type IPtyProvider = {
   closeStartupQueryAuthority?: (id: string) => Promise<number> | number
   /** Host-wide viewer colours the PTY owner answers OSC 10/11 from. */
   setColorQueryReplyColors?: (colors: TerminalOscColorQueryReplyColors) => void
-  /** Each paired client's theme, which the PTYs it pinned answer theme queries with. */
-  setLauncherColorQueryThemes?: (themes: PtyOwnerLauncherThemes) => void
   acknowledgeDataEvent(id: string, charCount: number): void
   hasChildProcesses(id: string): Promise<boolean>
   supportsForegroundObservation?(id: string): boolean
@@ -231,6 +228,8 @@ export type IPtyProvider = {
   confirmForegroundProcess?: (id: string) => Promise<string | null>
   /** Fresh execution-host proof that the spawned shell owns the PTY foreground. */
   confirmShellForeground?: (id: string) => Promise<boolean>
+  /** Proof that armed mouse tracking was left by a dead program; hosts that cannot tell leave it out. */
+  confirmMouseTrackingStale?: (id: string) => Promise<boolean>
   /** Persist main's live launch where the PTY outlives main; only the daemon keeps one. */
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>
@@ -267,6 +266,8 @@ export type IPtyProvider = {
       replacedByRestart?: true
       /** The session's host went away; its pane and history stay to cold-restore. */
       hostLost?: true
+      /** With `hostLost`: this whole host is going down, so nothing should respawn the session now. */
+      hostStopping?: true
       /** The emitting provider already reported this exit to the runtime through configure().onExit. */
       runtimeFed?: true
     }) => void
