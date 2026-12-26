@@ -91,7 +91,7 @@ export async function writeResult(
   runtime.botItems.numbers.saw(record.number)
   runtime.botItems.changed([record])
   if (outcome.asked) {
-    runtime.hurryBotsChanged()
+    runtime.parts.bots.botChangeNotices.hurry()
   }
   const [view] = await runtime.botItems.views([record])
   const [item] = botItemsForClient([view!], context)

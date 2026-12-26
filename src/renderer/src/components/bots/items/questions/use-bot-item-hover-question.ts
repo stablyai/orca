@@ -7,7 +7,7 @@ import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
-import { botItemQuestionEvent } from '../../../../../../shared/bots/items/bot-item-question-view'
+import { botItemQuestionEvent } from '#shared/bots/items/bot-item-question-view'
 import {
   botItemQuickReplyText,
   type BotItemQuestionShape,

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
-import { makeTestBotItem } from '../../../../../../shared/bots/items/bot-item.test-fixture'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 import { useBotTranscriptFollow } from '../../chats/use-bot-transcript-follow'
 import {
   BOT_ITEM_COMMENT_ATTRIBUTE,

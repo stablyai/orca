@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { BotChangeScope } from '../../../shared/bots/core/bot-change-scope'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import { BotChangeNotices } from './bot-change-notices'
 
 beforeEach(() => void vi.useFakeTimers())

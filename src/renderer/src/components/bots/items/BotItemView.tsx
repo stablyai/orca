@@ -13,7 +13,7 @@ import { useBotItemViewFileContext, useBotItemWebLinkSource } from './links/bot-
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
-import { botItemEarlyQuestion } from '../../../../../shared/bots/items/bot-item-question-view'
+import { botItemEarlyQuestion } from '#shared/bots/items/bot-item-question-view'
 import { useBotItemQuestionSteps } from './questions/use-bot-item-question-steps'
 import { botItemOtherDraftsScope } from './questions/bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/items/bot-item-held-answers'

@@ -138,7 +138,6 @@ export const RUNTIME_BOTS_API = [
   'getExternalConversationSeam',
   'getSlackMirror',
   'holdQuestionSession',
-  'hurryBotsChanged',
   'imessageHost',
   'inAutomationLane',
   'larkHost',

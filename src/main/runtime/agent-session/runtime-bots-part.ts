@@ -151,9 +151,6 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   readonly notifyBotsChanged = (scope: BotChangeScope = {}): void =>
     this.botChangeNotices.changed(scope)
 
-  /** The change just made asks the owner something: it skips the rest of the notices' quiet window. */
-  readonly hurryBotsChanged = (): void => this.botChangeNotices.hurry()
-
   /** Connector settings can change before this host has any bots. */
   readonly notifyConnectorStatusChanged = (): void => this.botChangeNotices.connectorStatusChanged()
 
