@@ -1,5 +1,3 @@
-import { isPlainRecord } from '../validation/plain-record'
-
 /** `darwin-pre-14.6` is Macs whose own SQLite could not read chats, so they ramp separately (#78037). */
 export const BUN_AOT_ROLLOUT_PLATFORMS = ['darwin', 'darwin-pre-14.6', 'linux', 'win32'] as const
 
@@ -79,6 +77,11 @@ const ALLOWED_TOP_LEVEL_KEYS = new Set<string>([
 
 function isPercentInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100
+}
+
+// Its own copy: a release script loads this file and Node cannot resolve an extensionless import.
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function parseBunAotRolloutPolicy(
