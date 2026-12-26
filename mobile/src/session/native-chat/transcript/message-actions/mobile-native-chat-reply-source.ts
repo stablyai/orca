@@ -10,7 +10,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 export type MobileNativeChatReplyQuote = NonNullable<ReturnType<typeof nativeChatReplyQuoteOf>>
 
 export const MobileNativeChatReplySourceContext = createContext<
-  ((messageId: string, quote: MobileNativeChatReplyQuote) => void) | null
+  ((messageId: string, quote: MobileNativeChatReplyQuote, sourceMessageId?: string) => void) | null
 >(null)
 
 export function mobileNativeChatReplyExcerpt(message: NativeChatMessage): string {

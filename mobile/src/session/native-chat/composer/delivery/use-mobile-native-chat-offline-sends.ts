@@ -106,6 +106,9 @@ export function useMobileNativeChatOfflineQueue(args: {
           ...(queued.alternate ? { alternate: true } : {}),
           ...(queued.goal ? { goal: true } : {}),
           ...(queued.targetSelection ? { targetSelection: queued.targetSelection } : {}),
+          ...(queued.replySourceMessageId
+            ? { replySourceMessageId: queued.replySourceMessageId }
+            : {}),
           queued,
           onHandBack: putBack
         })
@@ -170,6 +173,9 @@ export function useMobileNativeChatOfflineQueue(args: {
         ...(replySessionId ? { sessionId: replySessionId } : {}),
         ...(intent?.alternate ? { alternate: true } : {}),
         ...(intent?.goal ? { goal: true } : {}),
+        ...((own?.replySourceMessageId ?? intent?.replySourceMessageId)
+          ? { replySourceMessageId: own?.replySourceMessageId ?? intent?.replySourceMessageId }
+          : {}),
         images: [...images],
         files: [...files],
         skills: own ? [...own.skills] : readMobileNativeChatPickedSkills(scope),

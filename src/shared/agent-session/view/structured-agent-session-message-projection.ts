@@ -52,6 +52,7 @@ export type StructuredAgentSessionOptimisticMessage = {
   sentWhileStopping?: true
   /** A steer the host holds until the running turn takes it in. */
   steers?: true
+  replySourceMessageId?: string
 }
 
 export function structuredAgentSessionCommandItemIds(

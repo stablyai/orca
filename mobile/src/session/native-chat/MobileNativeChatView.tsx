@@ -206,7 +206,6 @@ export function MobileNativeChatView({
     pickedTargetSelection,
     member,
     sendWithPin: tail.sendWithPin,
-    jumpToTail: tail.jumpToTail,
     replyComposerAvailable,
     held: member || (structuredActivityUi ? status !== 'ready' : waitingOnYou),
     composerPresent: !promptOwnsInput && !readFailedFinally && !clearing
@@ -389,7 +388,7 @@ export function MobileNativeChatView({
                     {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
                     {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
                     {...{ itemJump: replyNavigation.itemJump, pinchGesture, promptCardState }}
-                    replySource={onReplySourceUnavailable ? replyNavigation.jump : undefined}
+                    replySource={replyNavigation.jump}
                   />
                 </MobileNativeChatWaitingOnYouContext>
               </MobileWorkerApprovalReceiptsContext>

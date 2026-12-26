@@ -48,6 +48,7 @@ export type MobileNativeChatSendIntent = {
   goal?: true
   /** Composer text before its reply quote was added to the outgoing message. */
   originalReplyDraft?: string
+  replySourceMessageId?: string
   onReplyHandBack?: () => void
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true
@@ -75,6 +76,7 @@ export type MobileNativeChatSendIntent = {
     clientMessageId?: string
     priorClientMessageIds?: readonly string[]
     seq?: number
+    replySourceMessageId?: string
     paused?: 'failed' | 'closed' | 'unconfirmed'
     images: readonly PendingNativeChatImage[]
     files: readonly PendingNativeChatFile[]

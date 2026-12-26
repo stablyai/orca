@@ -77,7 +77,11 @@ export function useMobileNativeChatDrafts(args: {
   getComposerEditGeneration: () => number
   pending: MobileNativeChatPendingMessage[]
   imagePreviewsByMessageId: Record<string, string[]>
-  captureSendOrigin: (text: string, sentAt?: number) => MobileNativeChatSendOrigin | null
+  captureSendOrigin: (
+    text: string,
+    sentAt?: number,
+    replySourceMessageId?: string
+  ) => MobileNativeChatSendOrigin | null
   // Retain parked TUI text for sizing pre-clear: one Ctrl+U removes only one logical line.
   readSeededLaunchDraft: () => string | null
   readSeededLaunchDraftSeed: () => MobileNativeChatLaunchDraftSeed | null
@@ -162,7 +166,7 @@ export function useMobileNativeChatDrafts(args: {
   )
 
   const captureSendOrigin = useCallback(
-    (text: string, sentAt = Date.now()) => {
+    (text: string, sentAt = Date.now(), replySourceMessageId?: string) => {
       if (!draftKey) {
         return null
       }
@@ -186,7 +190,8 @@ export function useMobileNativeChatDrafts(args: {
             ? { afterEmptyTranscriptSessionId: sessionId }
             : {})
         },
-        sentAt
+        sentAt,
+        ...(replySourceMessageId ? { replySourceMessageId } : {})
       }
     },
     [draftKey, pendingKey, sessionId, transcriptSettled]

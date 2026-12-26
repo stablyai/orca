@@ -18,8 +18,11 @@ export function restoredMobileNativeChatReply(
     id: send.id,
     seq,
     text: send.text,
-    alternate: send.alternate,
-    sessionId: send.sessionId ?? undefined,
+    ...(send.alternate ? { alternate: true } : {}),
+    ...(send.goal ? { goal: true } : {}),
+    ...(send.sessionId ? { sessionId: send.sessionId } : {}),
+    ...(send.replySourceMessageId ? { replySourceMessageId: send.replySourceMessageId } : {}),
+    ...(send.targetSelection ? { targetSelection: send.targetSelection } : {}),
     skills: send.skills,
     skillOrigin: null,
     images: restoredImages(send.images),
@@ -38,7 +41,11 @@ export function queueReturnedMobileNativeChatReply(
   updateMobileNativeChatOfflineQueue(scope, (current) => {
     const existing = current.find((queued) => queued.id === send.id)
     const { sending: _sending, ...reply } =
-      existing ?? restoredMobileNativeChatReply(send, nextMobileNativeChatOfflineSendSeq())
+      existing ??
+      restoredMobileNativeChatReply(
+        send,
+        send.queueSequence ?? nextMobileNativeChatOfflineSendSeq()
+      )
     const returned: MobileNativeChatOfflineSend = {
       ...reply,
       clientMessageId:
@@ -50,7 +57,7 @@ export function queueReturnedMobileNativeChatReply(
     // Sharing the in-flight id keeps persistence from saving both copies during hand-back.
     return existing
       ? current.map((queued) => (queued === existing ? returned : queued))
-      : [...current, returned]
+      : [...current, returned].sort((left, right) => left.seq - right.seq)
   })
 }
 

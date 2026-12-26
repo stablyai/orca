@@ -224,10 +224,14 @@ describe('useMobileNativeChatOfflineQueue', () => {
       return true
     }
     const message = { skills: [], skillOrigin: null, images: [], files: [] }
-    restoreMobileNativeChatOfflineSends(SCOPE, [
-      { ...message, text: 'original prompt', targetSelection: target },
-      { ...message, text: 'follow-up' }
-    ])
+    restoreMobileNativeChatOfflineSends(
+      SCOPE,
+      [
+        { ...message, text: 'original prompt', targetSelection: target },
+        { ...message, text: 'follow-up' }
+      ],
+      []
+    )
     await mount('disconnected', send)
 
     const [row] = readMobileNativeChatOfflineSends(SCOPE)

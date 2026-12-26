@@ -66,7 +66,7 @@ export function withNativeChatReplyContext(
   }
   const quoted = target.excerpt
     .split(/\r?\n/)
-    .map((line) => (line.trim() ? `> ${line}` : '>'))
+    .map((line) => (line ? `> ${line}` : '>'))
     .join('\n')
   const head =
     target.author === 'agent'

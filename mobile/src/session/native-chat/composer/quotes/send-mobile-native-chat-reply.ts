@@ -59,6 +59,7 @@ export function mobileNativeChatSendWithReply(
     const accepted = await send(text, {
       ...intent,
       originalReplyDraft: draft,
+      replySourceMessageId: reply.target.messageId,
       onReplyHandBack: reply.clear
     })
     if (accepted) {

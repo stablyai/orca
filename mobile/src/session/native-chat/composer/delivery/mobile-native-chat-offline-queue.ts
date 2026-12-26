@@ -18,6 +18,7 @@ export type MobileNativeChatOfflineSend = {
   /** The most recent structured operation whose acceptance can retire this returned reply. */
   readonly clientMessageId?: string
   readonly priorClientMessageIds?: readonly string[]
+  readonly replySourceMessageId?: string
   readonly alternate?: true
   readonly goal?: true
   readonly images: readonly PendingNativeChatImage[]

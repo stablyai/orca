@@ -46,7 +46,7 @@ export function MobileNativeChatUserProse({
             'components.native-chat.reply.showOriginal',
             'Show the original message'
           )}
-          onPress={() => jump(message.id, quote)}
+          onPress={() => jump(message.id, quote, message.replySourceMessageId)}
           onLongPress={onLongPress}
           style={styles.replyQuote}
         >

@@ -14,7 +14,6 @@ export function useMobileNativeChatViewSend({
   pickedTargetSelection,
   member,
   sendWithPin,
-  jumpToTail,
   replyComposerAvailable,
   composerPresent
 }: {
@@ -27,7 +26,6 @@ export function useMobileNativeChatViewSend({
   pickedTargetSelection?: StructuredAgentSessionTargetSelection
   member: boolean
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
-  jumpToTail: () => void
   replyComposerAvailable?: RefObject<boolean>
   composerPresent: boolean
 }) {
@@ -55,13 +53,9 @@ export function useMobileNativeChatViewSend({
     async (...send: Parameters<typeof onSend>): Promise<boolean> => {
       // Retire the previous notice before this action can report a new one.
       onClearSendError?.()
-      const accepted = await sendWithPin(() => sendMessage(...send))
-      if (accepted) {
-        jumpToTail()
-      }
-      return accepted
+      return sendWithPin(() => sendMessage(...send))
     },
-    [sendMessage, onClearSendError, sendWithPin, jumpToTail]
+    [sendMessage, onClearSendError, sendWithPin]
   )
 
   return { offlineQueue, handleSend }

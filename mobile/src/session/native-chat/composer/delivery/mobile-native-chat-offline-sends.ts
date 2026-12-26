@@ -61,7 +61,8 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
     files,
     targetSelection,
     alternate,
-    goal
+    goal,
+    replySourceMessageId
   }: MobileNativeChatInFlightSend
 ): boolean {
   if (!targetSelection && !alternate && !goal) {
@@ -78,6 +79,7 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
       images: restoredImages(images),
       files: restoredFiles(files),
       ...(targetSelection ? { targetSelection } : {}),
+      ...(replySourceMessageId ? { replySourceMessageId } : {}),
       ...(alternate ? { alternate } : {}),
       ...(goal ? { goal } : {})
     })
@@ -105,6 +107,9 @@ export function savedMobileNativeChatOfflineSends(
             ...(send.paused === 'unconfirmed' ? { unconfirmed: true as const } : {}),
             ...(send.alternate ? { alternate: true as const } : {}),
             ...(send.goal ? { goal: true as const } : {}),
+            ...(send.replySourceMessageId
+              ? { replySourceMessageId: send.replySourceMessageId }
+              : {}),
             skills: send.skills,
             skillOrigin: send.skillOrigin,
             images: send.images.map(({ path }) => ({ path })),
@@ -214,7 +219,7 @@ export function settleMobileNativeChatOfflineSend(scope: string, id: string, sen
 export function restoreMobileNativeChatOfflineSends(
   scope: string,
   saved: readonly MobileNativeChatSavedQueuedSend[],
-  inFlight: readonly MobileNativeChatInFlightSend[] = []
+  inFlight: readonly MobileNativeChatInFlightSend[]
 ): void {
   updateMobileNativeChatOfflineQueue(scope, (current) => {
     const replies = inFlight.filter(

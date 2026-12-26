@@ -29,15 +29,15 @@ export function useMobileNativeChatReplySelection(
     },
     [inputRef, onToast, setTarget, t]
   )
-  if (!bot?.botId || bot.sessionId !== conversation.sessionId) {
-    return { actions: {}, composer: {} }
-  }
+  const botReady = Boolean(bot?.botId && bot.sessionId === conversation.sessionId)
   return {
-    actions: {
-      onReply: select,
-      replyComposerAvailable: available,
-      replyAgent: bot.name.replace(/\s+/g, ' ').trim()
-    },
+    actions: botReady
+      ? {
+          onReply: select,
+          replyComposerAvailable: available,
+          replyAgent: bot!.name.replace(/\s+/g, ' ').trim()
+        }
+      : {},
     composer: {
       reply: target ? { target, clear: () => setTarget(null, target) } : undefined,
       replyComposerAvailable: available,

@@ -16,18 +16,24 @@ function findReplySource(
   rows: readonly NativeChatMessage[],
   hasMore: boolean | undefined,
   messageId: string,
-  quote: MobileNativeChatReplyQuote
+  quote: MobileNativeChatReplyQuote,
+  sourceMessageId: string | undefined
 ): NativeChatMessage | null | undefined {
   const replyIndex = rows.findIndex((message) => message.id === messageId)
   if (replyIndex === -1 || !quote.excerpt) {
     return null
   }
+  const earlier = rows.slice(0, replyIndex)
+  if (sourceMessageId) {
+    const exact = earlier.find((message) => message.id === sourceMessageId)
+    if (exact) {
+      return exact
+    }
+  }
   const role = quote.author === 'agent' ? 'assistant' : 'user'
-  const candidates = rows
-    .slice(0, replyIndex)
-    .filter(
-      (message) => message.role === role && mobileNativeChatReplyExcerpt(message) === quote.excerpt
-    )
+  const candidates = earlier.filter(
+    (message) => message.role === role && mobileNativeChatReplyExcerpt(message) === quote.excerpt
+  )
   // The wire excerpt has no identity. An older page could contain a second match.
   return candidates.length > 1 ? null : hasMore ? undefined : candidates[0]
 }
@@ -46,6 +52,7 @@ export function useMobileNativeChatTranscriptJump(
   const [replyJump, setReplyJump] = useMobileNativeChatConversationState<{
     navigation: MobileSessionItemNavigation
     quote: MobileNativeChatReplyQuote
+    sourceMessageId?: string
   }>(conversation)
   const itemNavigation = transcript.navigation
   const itemTarget = itemNavigation?.target
@@ -61,7 +68,7 @@ export function useMobileNativeChatTranscriptJump(
     latestUnavailable.current = unavailable
   }, [unavailable])
   const jump = useCallback(
-    (messageId: string, quote: MobileNativeChatReplyQuote) => {
+    (messageId: string, quote: MobileNativeChatReplyQuote, sourceMessageId?: string) => {
       if (!sessionId) {
         return
       }
@@ -74,7 +81,7 @@ export function useMobileNativeChatTranscriptJump(
           }
         }
       }
-      const request = { navigation, quote }
+      const request = { navigation, quote, sourceMessageId }
       itemNavigation?.complete('aborted')
       setReplyJump(request)
     },
@@ -86,7 +93,13 @@ export function useMobileNativeChatTranscriptJump(
       navigation: replyJump?.navigation ?? itemNavigation,
       findRow: replyJump
         ? (rows, hasMore) =>
-            findReplySource(rows, hasMore, replyJump.navigation.target.itemId, replyJump.quote)
+            findReplySource(
+              rows,
+              hasMore,
+              replyJump.navigation.target.itemId,
+              replyJump.quote,
+              replyJump.sourceMessageId
+            )
         : undefined,
       ready: status === 'ready'
     }),

@@ -62,7 +62,11 @@ type Props = Pick<
   pinchGesture: LegacyComposedGesture
   /** The answer card's state, for the rows that would repeat its question. */
   promptCardState: MobileNativeChatPromptCardState | null
-  replySource?: (messageId: string, quote: MobileNativeChatReplyQuote) => void
+  replySource?: (
+    messageId: string,
+    quote: MobileNativeChatReplyQuote,
+    sourceMessageId?: string
+  ) => void
 }
 
 export function MobileNativeChatRowList(props: Props): ReactElement {

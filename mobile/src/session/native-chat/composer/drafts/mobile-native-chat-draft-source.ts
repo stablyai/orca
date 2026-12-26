@@ -72,7 +72,7 @@ setMobileNativeChatDraftSource({
   },
   restore: (scope, saved) => {
     registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
-    restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
+    restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [], saved.inFlight)
     const current = readMobileNativeChatDraft(scope, null)
     const inputs = readMobileNativeChatDraftInputs(scope)
     if (saved.targetSelection && !inputs.targetSelection && !inputs.targetSelectionTouched) {

@@ -34,6 +34,47 @@ vi.mock('@react-native-async-storage/async-storage', async () => {
   return { default: createInMemoryAsyncStorage() }
 })
 
+it('keeps a returned direct reply ahead of later queued messages with its source id', () => {
+  const scope = 'host\0worktree\0direct'
+  const text = '> Original A\n\nReply A'
+  try {
+    const id = beginMobileNativeChatInFlightSend(
+      {
+        draftKey: scope,
+        draftDestination: mobileNativeChatDraftDestination(scope),
+        draftEditGeneration: 0,
+        pendingKey: scope + '\0A',
+        normalizedText: text,
+        boundary: { afterMessageId: null },
+        sentAt: 1
+      },
+      'structured',
+      text,
+      { intent: { originalReplyDraft: 'Reply A', replySourceMessageId: 'message-A' } }
+    )!
+    expect(readMobileNativeChatInFlightSend(id)?.send).toMatchObject({
+      reply: true,
+      replySourceMessageId: 'message-A',
+      queueSequence: expect.any(Number)
+    })
+    queueMobileNativeChatOfflineSend(scope, {
+      text: 'Later reply',
+      sessionId: 'A',
+      skills: [],
+      images: [],
+      files: [],
+      skillOrigin: null
+    })
+    returnMobileNativeChatInFlightSend(id, 'failed')
+    const [head, tail] = readMobileNativeChatOfflineSends(scope)
+    expect([head.text, tail.text]).toEqual([text, 'Later reply'])
+    expect(head.replySourceMessageId).toBe('message-A')
+    expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeUndefined()
+  } finally {
+    closeMobileNativeChatTabDraft(scope)
+  }
+})
+
 it.each(['terminal', 'structured'] as const)(
   'recovers an unconfirmed %s retry ahead of its backlog',
   (kind) => {
@@ -52,7 +93,8 @@ it.each(['terminal', 'structured'] as const)(
         skills: [],
         images: [],
         files: [],
-        reply: true
+        reply: true,
+        targetSelection: { agent: 'codex' }
       },
       'unconfirmed'
     )
@@ -96,7 +138,10 @@ it.each(['terminal', 'structured'] as const)(
     restoreMobileNativeChatOfflineSends(scope, restored.queued!, restored.inFlight)
 
     const [head, tail] = readMobileNativeChatOfflineSends(scope)
-    expect([head, tail]).toMatchObject([{ text, sending: true }, { text: 'Later reply' }])
+    expect([head, tail]).toMatchObject([
+      { text, sending: true, targetSelection: { agent: 'codex' } },
+      { text: 'Later reply' }
+    ])
     expect(beginMobileNativeChatOfflineSend(scope, tail.id, false)).toBeUndefined()
     queueMobileNativeChatOfflineSend(scope, { ...tail, text: 'Reply B', sessionId: 'B' })
     const [, , other] = readMobileNativeChatOfflineSends(scope)
@@ -183,7 +228,7 @@ it('settles a restored reply only for its current operation in the original sess
     )
   ).get('late')!
   dropMobileNativeChatOfflineSends(scope)
-  restoreMobileNativeChatOfflineSends(scope, saved.queued!)
+  restoreMobileNativeChatOfflineSends(scope, saved.queued!, saved.inFlight)
   const [head] = readMobileNativeChatOfflineSends(scope)
   expect(head.clientMessageId).toBe('original-attempt')
   expect(beginMobileNativeChatOfflineSend(scope, head.id, true)).toBeDefined()
@@ -281,6 +326,66 @@ it('keeps a proven older acceptance through restart without settling the active 
   expect(savedMobileNativeChatOfflineSends(scope, [])).toMatchObject([content])
   expect(readMobileNativeChatOfflineSends(scope)[0].paused).toBeUndefined()
   closeMobileNativeChatTabDraft(scope)
+})
+
+it('preserves a restored reply between older and newer backlog across consecutive cold restores', () => {
+  const tab = 'cold-order'
+  const scope = 'host\0worktree\0' + tab
+  const reply = '> Original A\n\nReply A'
+  let snapshot: unknown = {
+    chatDrafts: {
+      [tab]: {
+        text: 'Fresh draft',
+        inFlight: [
+          {
+            id: 'retry-A',
+            kind: 'structured',
+            clientMessageId: 'operation-A',
+            sessionId: 'A',
+            text: reply,
+            normalizedText: reply,
+            reply: true,
+            queueSequence: 10_001
+          }
+        ],
+        queued: [
+          { text: 'Earlier', sessionId: 'A', seq: 10_000 },
+          { text: 'Later', sessionId: 'A', seq: 10_002 }
+        ]
+      }
+    }
+  }
+  try {
+    for (let reload = 0; reload < 2; reload += 1) {
+      const restored = parseSavedDrafts(snapshot).get(tab)!
+      registerSavedMobileNativeChatInFlightSends(scope, restored.inFlight)
+      restoreMobileNativeChatOfflineSends(scope, restored.queued!, restored.inFlight)
+      const inFlight = readMobileNativeChatInFlightSendsByScope().get(scope)!
+      expect(inFlight[0].queueSequence).toBe(readMobileNativeChatOfflineSends(scope)[1].seq)
+      snapshot = JSON.parse(
+        JSON.stringify({
+          chatDrafts: {
+            [tab]: {
+              text: restored.text,
+              inFlight,
+              queued: savedMobileNativeChatOfflineSends(scope, inFlight)
+            }
+          }
+        })
+      )
+      if (reload === 0) {
+        retireMobileNativeChatInFlightSends(scope)
+        dropMobileNativeChatOfflineSends(scope)
+      }
+    }
+    expect(readMobileNativeChatOfflineSends(scope).map(({ text }) => text)).toEqual([
+      'Earlier',
+      reply,
+      'Later'
+    ])
+  } finally {
+    closeMobileNativeChatTabDraft(scope)
+  }
 })
 
 it('keeps an unconfirmed retry ahead of its backlog across consecutive cold restores', () => {

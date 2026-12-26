@@ -56,6 +56,7 @@ export type MobileNativeChatInFlightSend = {
   queuedDuringWork?: boolean
   command?: boolean
   reply?: true
+  replySourceMessageId?: string
   queueSequence?: number
   previouslyUnconfirmed?: boolean
   // Set only for a queued send, so either one sends it back to the queue.
@@ -79,6 +80,7 @@ export type MobileNativeChatSavedQueuedSend = {
   clientMessageId?: string
   priorClientMessageIds?: readonly string[]
   seq?: number
+  replySourceMessageId?: string
   unconfirmed?: true
   alternate?: true
   goal?: true
@@ -188,9 +190,10 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
     ...(reply ? { reply: true } : {}),
-    ...(typeof send.queueSequence === 'number' &&
-    Number.isSafeInteger(send.queueSequence) &&
-    send.queueSequence >= 0
+    ...(typeof send.replySourceMessageId === 'string' && send.replySourceMessageId
+      ? { replySourceMessageId: send.replySourceMessageId }
+      : {}),
+    ...(typeof send.queueSequence === 'number' && Number.isSafeInteger(send.queueSequence)
       ? { queueSequence: send.queueSequence }
       : {}),
     ...(reply ? { previouslyUnconfirmed: send.previouslyUnconfirmed !== false } : {}),
@@ -243,8 +246,9 @@ function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueued
     ...(typeof send.sessionId === 'string'
       ? parsePriorClientMessageIds(send.priorClientMessageIds)
       : {}),
-    ...(typeof send.seq === 'number' && Number.isSafeInteger(send.seq) && send.seq >= 0
-      ? { seq: send.seq }
+    ...(typeof send.seq === 'number' && Number.isSafeInteger(send.seq) ? { seq: send.seq } : {}),
+    ...(typeof send.replySourceMessageId === 'string' && send.replySourceMessageId
+      ? { replySourceMessageId: send.replySourceMessageId }
       : {}),
     ...(send.unconfirmed === true ? { unconfirmed: true } : {}),
     ...parseSendMode(send),

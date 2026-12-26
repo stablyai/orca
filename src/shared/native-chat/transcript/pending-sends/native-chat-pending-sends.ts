@@ -14,6 +14,7 @@ export type NativeChatPendingSend = {
   writeUnconfirmedAt?: number
   text: string
   imagePaths?: string[]
+  replySourceMessageId?: string
   /** Client clock at send time; display placement never compares it with the host clock. */
   sentAt: number
   /** Host working epoch observed at send time; absent for an idle send, null for an unknown epoch. */
@@ -206,6 +207,7 @@ export function pendingSendsAsMessages(
       ...(entry.text.trim().length > 0 ? [{ type: 'text' as const, text: entry.text }] : [])
     ],
     timestamp: entry.sentAt,
+    ...(entry.replySourceMessageId ? { replySourceMessageId: entry.replySourceMessageId } : {}),
     pendingSend: nativeChatPendingSendPlacement(entry, workingEpoch),
     source: 'scrape' as const
   }))

@@ -15,6 +15,7 @@ import {
   readMobileNativeChatOfflineSends,
   removeMobileNativeChatOfflineSends
 } from './mobile-native-chat-offline-sends'
+import { nextMobileNativeChatOfflineSendSeq } from './mobile-native-chat-offline-queue'
 import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
@@ -67,6 +68,23 @@ function queuedPriorClientMessageIds(
   ]
 }
 
+function replySourceField(
+  sources: readonly (string | undefined)[]
+): Pick<MobileNativeChatInFlightSend, 'replySourceMessageId'> {
+  const source = sources.find((value) => value !== undefined && value !== '')
+  return source ? { replySourceMessageId: source } : {}
+}
+
+function inFlightQueueSequence(
+  queued: NonNullable<MobileNativeChatSendIntent['queued']> | undefined,
+  reply: boolean
+): Pick<MobileNativeChatInFlightSend, 'queueSequence'> {
+  if (queued?.sessionId && queued.seq !== undefined) {
+    return { queueSequence: queued.seq }
+  }
+  return reply ? { queueSequence: nextMobileNativeChatOfflineSendSeq() } : {}
+}
+
 function buildInFlightSendEntry(args: {
   origin: MobileNativeChatSendOrigin
   kind: MobileNativeChatInFlightSend['kind']
@@ -104,7 +122,12 @@ function buildInFlightSendEntry(args: {
       ...(priorClientMessageIds.length ? { priorClientMessageIds } : {}),
       ...(extra.command ? { command: true } : {}),
       ...(reply ? { reply: true, previouslyUnconfirmed: queued?.paused === 'unconfirmed' } : {}),
-      ...(queued?.sessionId && queued.seq !== undefined ? { queueSequence: queued.seq } : {}),
+      ...replySourceField([
+        queued?.replySourceMessageId,
+        extra.intent?.replySourceMessageId,
+        origin.replySourceMessageId
+      ]),
+      ...inFlightQueueSequence(queued, reply),
       ...(queuedMode?.alternate ? { alternate: true } : {}),
       ...(queuedMode?.goal ? { goal: true } : {}),
       normalizedText: origin.normalizedText,

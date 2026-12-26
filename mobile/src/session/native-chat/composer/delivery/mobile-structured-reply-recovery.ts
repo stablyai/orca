@@ -98,9 +98,7 @@ function mobileStructuredRecoveryProjection(
   }
   return {
     replyDisposition,
-    replyAccepted: (id: string) =>
-      recorded.get(id)?.dispatchState === 'accepted' ||
-      handoffs.get(id)?.dispatchState === 'accepted',
+    replyAccepted: (id: string) => mobileStructuredReplyTakenOver(replyDisposition(id)),
     hasSettled: (id: string) => {
       const replyId = mobileStructuredSavedReplyId(id)
       const entry = replyId ? readMobileNativeChatInFlightSend(replyId) : null

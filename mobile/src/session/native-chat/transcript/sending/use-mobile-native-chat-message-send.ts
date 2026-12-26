@@ -41,7 +41,11 @@ export function useMobileNativeChatMessageSend(args: {
   agentRef: MutableRefObject<string | null>
   // Capture control-send scope before await so later tab switches cannot record options on the wrong tab.
   commandSendRef: MutableRefObject<(command: string) => void>
-  captureSendOrigin: (text: string, sentAt?: number) => MobileNativeChatSendOrigin | null
+  captureSendOrigin: (
+    text: string,
+    sentAt?: number,
+    replySourceMessageId?: string
+  ) => MobileNativeChatSendOrigin | null
   readSeededLaunchDraftSeed: () => MobileNativeChatLaunchDraftSeed | null
   clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => boolean
   restoreRejectedDraft: MobileNativeChatRestoreDraft
@@ -84,7 +88,7 @@ export function useMobileNativeChatMessageSend(args: {
       const text = draftText.trimEnd()
       const originalDraft = intent?.originalReplyDraft ?? draftText
       const handle = handleRef.current
-      const origin = captureSendOrigin(text, sentAt)
+      const origin = captureSendOrigin(text, sentAt, intent?.replySourceMessageId)
       const agent = agentRef.current
       const recordCommand = commandSendRef.current
       // Connection drops precede lease collapse by one render; gate immediately to avoid waiting the whole send budget.

@@ -39,7 +39,11 @@ export function useMobileStructuredNativeChatSendBridge(args: {
     skills?: readonly AgentJournalSkillRef[],
     intent?: MobileNativeChatSendIntent
   ) => Promise<MobileNativeChatSendOutcome>
-  captureSendOrigin: (text: string) => MobileNativeChatSendOrigin | null
+  captureSendOrigin: (
+    text: string,
+    sentAt?: number,
+    replySourceMessageId?: string
+  ) => MobileNativeChatSendOrigin | null
   clearDraftForSend: (origin: MobileNativeChatSendOrigin, text: string) => boolean
   restoreRejectedDraft: (
     origin: MobileNativeChatSendOrigin,
@@ -82,7 +86,11 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             _sentAt?: number,
             intent?: MobileNativeChatSendIntent
           ): Promise<MobileNativeChatSendOutcome> => {
-            const origin = captureSendOrigin(text.trimEnd())
+            const origin = captureSendOrigin(
+              text.trimEnd(),
+              undefined,
+              intent?.replySourceMessageId
+            )
             if (!origin) {
               onSendError(
                 translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
