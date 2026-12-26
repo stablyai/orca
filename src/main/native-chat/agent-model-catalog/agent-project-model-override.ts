@@ -3,6 +3,7 @@ import { readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { checkDroidSettings, readDroidSettings } from './agent-model-catalog-droid-settings'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -10,6 +11,7 @@ import {
 import {
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
+  droidSettingsMayPickModel,
   ompSettingsMayPickModel,
   openCodeAgentFileMayPickModel,
   openCodeConfigMayPickModel,
@@ -28,21 +30,23 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-async function isProjectRoot(dir: string): Promise<boolean> {
+async function isProjectRoot(dir: string, signal?: AbortSignal): Promise<boolean> {
   const git = join(dir, '.git')
   try {
     const entry = await stat(git)
+    signal?.throwIfAborted()
     return entry.isFile() || (await exists(join(git, 'HEAD')))
   } catch {
     return false
   }
 }
 
-async function projectConfigDirectories(cwd: string): Promise<string[]> {
+async function projectConfigDirectories(cwd: string, signal?: AbortSignal): Promise<string[]> {
   const chain: string[] = []
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    signal?.throwIfAborted()
     chain.push(dir)
-    if (await isProjectRoot(dir)) {
+    if (await isProjectRoot(dir, signal)) {
       return chain
     }
     if (dirname(dir) === dir) {
@@ -228,6 +232,33 @@ export async function workspaceMayOverrideDefaultModel(input: {
         (error: unknown) => !isDefinitiveAbsence(error)
       )
     return (await mayLoadEnv(input.workspacePath)) || mayLoadEnv(homedir())
+  }
+  if (input.agent === 'droid') {
+    return checkDroidSettings(
+      input.workspacePath,
+      async (signal) => {
+        const home = input.accountHomePath ? resolve(input.accountHomePath) : null
+        for (const dir of await projectConfigDirectories(input.workspacePath, signal)) {
+          // Only settings.json in the pinned home belongs to the account.
+          const names =
+            dir === home ? ['settings.local.json'] : ['settings.json', 'settings.local.json']
+          for (const name of names) {
+            try {
+              const text = await readDroidSettings(join(dir, '.factory', name), signal)
+              if (droidSettingsMayPickModel(text)) {
+                return true
+              }
+            } catch (error) {
+              if (!isMissing(error)) {
+                return true
+              }
+            }
+          }
+        }
+        return false
+      },
+      true
+    )
   }
   // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]

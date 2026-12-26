@@ -2,9 +2,12 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   type AgentSessionAccountHome,
-  isLegacyAgentSessionAccountHome
+  agentSessionAccountHomePath
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { droidAccountDefault } from './agent-model-catalog-droid-settings'
+import { AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS } from './agent-model-catalog-listing-waiters'
 import type {
   AgentModelCatalogConfiguredChoice,
   AgentModelCatalogListing
@@ -102,23 +105,29 @@ export async function recordConfiguredDefault(
     if (!deps.workspaceMayOverrideDefaultModel) {
       return
     }
-    const workspacePath = await sessionWorkspacePath(deps, record)
-    if (
-      !workspacePath ||
-      (await deps.workspaceMayOverrideDefaultModel({
-        agent: record.provider,
-        workspacePath,
-        accountHomePath: isLegacyAgentSessionAccountHome(accountHome) ? accountHome.path : null
-      }))
-    ) {
+    const check = sessionWorkspacePath(deps, record).then((path) =>
+      path ? agentModelCatalogListedDefault(deps, record.provider, path, accountHome) : false
+    )
+    // Bound only the check so a late result cannot overwrite a newer chat's default.
+    const keep =
+      record.provider === 'droid'
+        ? await withTimeout(check, AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS, false)
+        : await check
+    if (!keep) {
       return
     }
+  }
+  // Even an unlisted model needs account confirmation before clearing a shared default.
+  const verified =
+    record.provider === 'droid' ? await droidAccountDefault(accountHome, choice) : choice
+  if (verified === undefined) {
+    return
   }
   if (
     current() &&
     deps.getRecord(record.sessionId)?.lease.runtimeFence === record.lease.runtimeFence
   ) {
-    deps.store.recordConfiguredDefault(fingerprint, choice, source)
+    deps.store.recordConfiguredDefault(fingerprint, verified, source)
   }
 }
 
@@ -130,6 +139,6 @@ export function agentModelCatalogListedDefault(
   workspacePath: string | null | undefined,
   home: AgentSessionAccountHome | null
 ): Promise<boolean | null> {
-  const accountHomePath = home && isLegacyAgentSessionAccountHome(home) ? home.path : null
+  const accountHomePath = agentSessionAccountHomePath(home)
   return workspaceKeepsListedDefault(deps, agent, workspacePath, accountHomePath).catch(() => null)
 }
