@@ -67,7 +67,12 @@ function sameValue(left: unknown, right: unknown): boolean {
 }
 
 function readItems(caller: BrowserExtensionCaller): BrowserExtensionProfileDocumentItems {
-  return getBrowserExtensionSyncStorageStore().read(caller.browserProfileId, caller.extension.id)
+  try {
+    return getBrowserExtensionSyncStorageStore().read(caller.browserProfileId, caller.extension.id)
+  } catch (error) {
+    console.warn('[browser-extensions] Could not read extension storage:', error)
+    throw new BrowserExtensionApiError('Could not read the saved items')
+  }
 }
 
 /** Saves `next`; returns and announces the changes for every key whose value differs. */
