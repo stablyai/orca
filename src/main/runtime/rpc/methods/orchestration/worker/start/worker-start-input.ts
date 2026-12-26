@@ -13,7 +13,7 @@ import type { CoordinatorChatPermission } from './worker-chat-permission'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import type { z } from 'zod'
-import type { WorkerAgentFallbackRecord } from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
+import type { WorkerAgentFallbackRecord } from '#shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStartParams } from '../../../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 
 export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {

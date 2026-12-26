@@ -18,7 +18,7 @@ import {
 import {
   parseWorkerFallbackAgents,
   workerFallbackFields
-} from '../../../shared/orchestration/workers/worker-agent-fallback'
+} from '#shared/orchestration/workers/worker-agent-fallback'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'

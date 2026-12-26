@@ -3,7 +3,7 @@ import {
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_FALLBACK_MODELS_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './worker-launch-handler'
 
