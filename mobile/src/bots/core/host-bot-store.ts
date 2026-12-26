@@ -95,7 +95,8 @@ export function forgetHostBots(pairedHostId: string): void {
   }
 }
 
-function allListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
+/** Every host's bots as read this launch, a host with Bots switched off included. */
+export function allListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
   if (snapshotVersion !== botsVersion) {
     const next = new Map<string, readonly PhoneBot[]>()
     for (const [key, entry] of entries) {
@@ -158,7 +159,7 @@ export const listedHostBotsMeta = (
 export function publishHostBots(
   key: string,
   read: Pick<HostBotsEntry, 'bots' | 'hideBotCreated'> &
-    Partial<Pick<HostBotsEntry, 'needsYou' | 'connectorStatus' | 'threadReplies'>>,
+    Partial<Pick<HostBotsEntry, 'enabled' | 'needsYou' | 'connectorStatus' | 'threadReplies'>>,
   source?: number,
   installationId?: string | null,
   epoch?: string
@@ -174,6 +175,7 @@ export function publishHostBots(
     installationId,
     epoch,
     bots,
+    enabled: read.enabled ?? true,
     hideBotCreated,
     needsYou,
     connectorStatus,
@@ -241,6 +243,10 @@ export function publishHostBotOthersWork(
 export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
 }
+
+/** Bots by listing key; a host not read this launch, or with Bots switched off, is missing. */
+export const readAllListedHostBots = (): ReadonlyMap<string, readonly PhoneBot[]> =>
+  new Map([...entries].flatMap(([key, { bots, enabled }]) => (enabled ? [[key, bots]] : [])))
 
 /** The listing key this exact bot object was published under; copies have none. */
 export function hostKeyOfBot(bot: object): string | undefined {

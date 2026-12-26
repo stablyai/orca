@@ -1,0 +1,30 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Bot" : {
+      "comment" : "Shortcuts: an Orca bot, as a type and as a parameter"
+    },
+    "List Bots" : {
+      "comment" : "Shortcuts action and App Shortcut title"
+    },
+    "Lists your Orca bots as the app last saw them. Open Orca to refresh the list." : {
+      "comment" : "Shortcuts action description"
+    },
+    "Message" : {
+      "comment" : "Shortcuts parameter"
+    },
+    "Message a Bot" : {
+      "comment" : "App Shortcut title"
+    },
+    "Opens Orca and sends a message to the bot's Home Chat. If the computer is offline, the message waits in Orca and is sent the next time Orca is open and connected." : {
+      "comment" : "Shortcuts action description"
+    },
+    "Send Message to Bot" : {
+      "comment" : "Shortcuts action title"
+    },
+    "The message is empty." : {
+      "comment" : "Shortcuts error"
+    }
+  },
+  "version" : "1.0"
+}

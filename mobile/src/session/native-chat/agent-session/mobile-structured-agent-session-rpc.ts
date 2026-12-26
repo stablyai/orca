@@ -89,12 +89,13 @@ export async function callAgentSession<TResult>(
   method: string,
   params: unknown,
   timeoutMs = STRUCTURED_SEND_TIMEOUT_MS,
-  options?: { failWhenDisconnected?: boolean }
+  options?: { failWhenDisconnected?: boolean; beforeSend?: () => void }
 ): Promise<TResult> {
   const pending = client.sendRequest(method, params, {
     timeoutMs,
     budgetSpansConnect: true,
-    ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {})
+    ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {}),
+    ...(options?.beforeSend ? { beforeSend: options.beforeSend } : {})
   })
   const response = await (TRACKED_AGENT_SESSION_READS.has(method)
     ? trackHostRequest(client, pending)
@@ -135,6 +136,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
   fields: Record<string, unknown>
   clientOperationId?: string
   timeoutMs?: number
+  /** Called as the request goes, after any wait to connect; a throw stops it. */
+  beforeSend?: () => void
   agentName?: string
   /** The chat's computer's shared update line, so a refusal only an update fixes names it. */
   hostUpdate?: string
@@ -148,6 +151,7 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     fields,
     clientOperationId,
     timeoutMs,
+    beforeSend,
     agentName,
     hostUpdate
   } = args
@@ -169,7 +173,8 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
         },
         ...fields
       },
-      timeoutMs
+      timeoutMs,
+      { beforeSend }
     )
     if (
       !result.ok &&

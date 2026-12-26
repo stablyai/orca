@@ -11,6 +11,8 @@ export type HostBotsEntry = {
   installationId?: string | null
   epoch?: string
   bots: readonly PhoneBot[]
+  /** False when the host's Bots switch is off: its list is then empty, though its bots remain. */
+  enabled: boolean
   hideBotCreated: boolean
   /** The status the host list rolled up for each bot, which its header shows too. */
   statusByBotId: ReadonlyMap<string, BotRowStatus>
