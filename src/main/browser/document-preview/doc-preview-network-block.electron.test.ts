@@ -8,7 +8,16 @@ import { buildPopupIdentityProbe } from '../electron-fixtures/popup-identity-ele
 const root = mkdtempSync(join(tmpdir(), 'orca-doc-preview-network-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-const LOCAL_READER = join(import.meta.dirname, 'testing/doc-preview-local-file-reader.ts')
+/** Stands in for the owning server's read, which would need a paired runtime. */
+const LOCAL_READER_ID = 'virtual:local-doc-preview-file-reader'
+const LOCAL_READER = `
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+export const readDocPreviewFile = async (grant, relativePath) => ({
+  ok: true,
+  bytes: await readFile(join(grant.root, relativePath)),
+  contentType: (relativePath.endsWith('.js') ? 'text/javascript' : 'text/html') + '; charset=utf-8'
+})`
 
 describe('document preview outside-request notice under Electron', () => {
   // Boots a real Electron: the policy, violation events and world isolation are Chromium's.
@@ -29,7 +38,8 @@ describe('document preview outside-request notice under Electron', () => {
           {
             name: 'local-doc-preview-reads',
             enforce: 'pre',
-            resolveId: (id) => (id.endsWith('/doc-preview-file-reader') ? LOCAL_READER : null)
+            resolveId: (id) => (id.endsWith('/doc-preview-file-reader') ? LOCAL_READER_ID : null),
+            load: (id) => (id === LOCAL_READER_ID ? LOCAL_READER : null)
           },
           {
             name: 'external-native-addons',

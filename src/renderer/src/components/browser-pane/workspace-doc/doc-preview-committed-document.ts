@@ -2,7 +2,7 @@ import {
   hasUnsafeDocPreviewSegment,
   parseDocPreviewUrl
 } from '../../../../../shared/document-preview/doc-preview-scheme'
-import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
+import { isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import type { DocPreviewGrantHandle } from '@/lib/browser/documents/doc-preview-grants'
 import { joinPath } from '@/lib/path'
 import type { DocPreviewDocument } from './doc-preview-document-actions'
