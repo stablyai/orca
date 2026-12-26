@@ -8,7 +8,10 @@ import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
-import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import {
+  NO_LINKED_SKILLS,
+  type NativeChatSkillRoot
+} from '../../../native-chat/native-chat-skill-roots'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import { codexStructuredLaunchPart } from './codex-structured-launch-resolution'
 
@@ -96,5 +99,67 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(launch.permissionPolicy).toEqual(codexStructuredPermissionPolicy('ask'))
     expect(launch.prefixArgs).toEqual(['--search'])
     expect(launch.args).not.toContain('--yolo')
+  })
+})
+
+describe('codexStructuredLaunchPart a2ui skill roots', () => {
+  async function resolveLaunch(a2ui: () => Promise<NativeChatSkillRoot | null>) {
+    const root = mkdtempSync(join(tmpdir(), 'codex-a2ui-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const accountHome = join(root, 'account')
+    const environment = { ORCA_CODEX_HOME: accountHome }
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
+    }
+    return codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+    })(
+      {
+        record,
+        launchDirectory: async () => join(root, 'repo'),
+        baseEnvironment: async () => environment,
+        launchEnv: () => ({}),
+        environment: async () => environment,
+        visuals: async () => null,
+        a2ui,
+        instructions: async () => null,
+        toolServers: async () => SessionMcpTools.none,
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        readOnly: null,
+        toolFree: false
+      },
+      {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      }
+    )
+  }
+
+  it('carries the a2ui skillsRoot when the skill is delivered', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-a2ui-plugin-'))
+    roots.push(root)
+    const pluginDir = join(root, 'native-chat-a2ui')
+    const { launch } = await resolveLaunch(async () => ({
+      pluginDir,
+      skillsRoot: join(pluginDir, 'skills')
+    }))
+    expect(launch.a2uiSkillsRoot).toBe(join(pluginDir, 'skills'))
+  })
+
+  it('leaves the a2ui skillsRoot out when nothing is delivered', async () => {
+    const { launch } = await resolveLaunch(async () => null)
+    expect(launch.a2uiSkillsRoot).toBeUndefined()
   })
 })

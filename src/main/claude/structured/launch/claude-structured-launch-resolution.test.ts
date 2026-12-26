@@ -207,3 +207,43 @@ it('uses System default without creating folders for an unsaved or wrong-runtime
   const provisionalHome = await router.prepareAccount('signin-provisional', 'setup')
   expect(existsSync(provisionalHome)).toBe(true)
 })
+
+it('loads the a2ui plugin dir when the skill is delivered and the CLI takes plugin dirs', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-a2ui-on-'))
+  roots.push(root)
+  const repo = join(root, 'repo')
+  mkdirSync(repo)
+  const pluginDir = join(root, 'native-chat-a2ui')
+  const record = {
+    ...agentSessionRecordFixture(agentSessionLeaseFixture()),
+    provider: 'claude',
+    providerHandleChain: []
+  }
+  const { launch } = await resolveClaudeLaunchPartFixture(
+    record,
+    {
+      cwd: repo,
+      providerHandle: null,
+      a2ui: async () => ({ pluginDir, skillsRoot: join(pluginDir, 'skills') })
+    },
+    { cliFlags: { check: async () => 'supported' } }
+  )
+  expect(launch.options.plugins ?? []).toContainEqual({ type: 'local', path: pluginDir })
+})
+
+it('leaves the plugins out when no a2ui skill is delivered', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-a2ui-off-'))
+  roots.push(root)
+  const repo = join(root, 'repo')
+  mkdirSync(repo)
+  const record = {
+    ...agentSessionRecordFixture(agentSessionLeaseFixture()),
+    provider: 'claude',
+    providerHandleChain: []
+  }
+  const { launch } = await resolveClaudeLaunchPartFixture(record, {
+    cwd: repo,
+    providerHandle: null
+  })
+  expect(launch.options.plugins).toBeUndefined()
+})

@@ -2,7 +2,10 @@ import type { AgentSessionJournalIdentity } from '../../../../shared/agent-sessi
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
-import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import {
+  NO_LINKED_SKILLS,
+  type NativeChatSkillRoot
+} from '../../../native-chat/native-chat-skill-roots'
 import {
   claudeStructuredLaunchPart,
   type ClaudeStructuredLaunchPartDeps
@@ -16,6 +19,7 @@ export function resolveClaudeLaunchPartFixture(
     providerHandle: AgentSessionJournalIdentity['providerHandle']
     readOnly?: ReadOnlySessionMode | null
     tools?: SessionMcpTools
+    a2ui?: () => Promise<NativeChatSkillRoot | null>
   },
   deps: Partial<ClaudeStructuredLaunchPartDeps> = {}
 ) {
@@ -32,6 +36,7 @@ export function resolveClaudeLaunchPartFixture(
       launchEnv: () => ({}),
       environment: async () => ({}),
       visuals: async () => null,
+      a2ui: launch.a2ui ?? (async () => null),
       instructions: async () => null,
       toolServers: async () => launch.tools ?? SessionMcpTools.none,
       linkedSkills: async () => NO_LINKED_SKILLS,
