@@ -127,18 +127,13 @@ export async function readAssignmentInventorySnapshot(
       targetRegistered: asInteger(regionalRehomeRow, 'target_registered'),
       completedLast24Hours: asInteger(regionalRehomeRow, 'completed_last_24_hours'),
       abortedLast24Hours: asInteger(regionalRehomeRow, 'aborted_last_24_hours'),
-      hostNotArrivedLast24Hours: asInteger(
-        regionalRehomeRow,
-        'host_not_arrived_last_24_hours'
-      ),
+      hostNotArrivedLast24Hours: asInteger(regionalRehomeRow, 'host_not_arrived_last_24_hours'),
       oldestActiveAgeMs: oldestActiveAt === null ? null : now - oldestActiveAt
     }
   }
 }
 
-export function formatAssignmentInventorySnapshot(
-  snapshot: AssignmentInventorySnapshot
-): string[] {
+export function formatAssignmentInventorySnapshot(snapshot: AssignmentInventorySnapshot): string[] {
   const lines = snapshot.cells.map(
     (cell) =>
       `[orca-relay] cell inventory cellId=${cell.cellId}` +

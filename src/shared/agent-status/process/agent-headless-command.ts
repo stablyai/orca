@@ -12,6 +12,10 @@ import { isOpenClaudeHeadlessCommand } from './openclaude-headless-command'
 import { isPrintModeHeadlessOneShotCommand } from './print-mode-headless-command'
 import type { TerminalAgent } from '../identity/terminal-agent'
 
+// Kiro's shell integration runs these from startup files, before any Kiro session exists.
+const isKiroShellHookCommand = (tokens: readonly string[]): boolean =>
+  tokens[1] === 'init' || tokens[1] === '_'
+
 // Agent-specific one-shot forms cannot accept pane prompts; DSH server/JSON-RPC modes must be excluded too.
 // Matchers receive the agent's own argv: tokens[0] is its binary or interpreter entrypoint, never the interpreter.
 const HEADLESS_ONE_SHOT_MATCHERS: Partial<
@@ -30,7 +34,8 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   zcode: isZCodeHeadlessOneShotCommand,
   dsh: isDshNonInteractiveCommand,
   dsb: isDsbHeadlessOneShotCommand,
-  reasonix: isReasonixHeadlessOneShotCommand
+  reasonix: isReasonixHeadlessOneShotCommand,
+  kiro: isKiroShellHookCommand
 }
 
 export function isHeadlessOneShotAgentCommand(

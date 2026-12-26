@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import pg from 'pg'
-import {
-  commitWithFinalWrite,
-  openRelayDatabase,
-  type RelayDatabase
-} from './database.js'
+import { commitWithFinalWrite, type RelayDatabase } from './database.js'
+import { openRelayDatabase } from './open-relay-database.js'
 
 const databaseUrl = process.env.ORCA_RELAY_TEST_POSTGRES_URL
 const describePostgres = databaseUrl ? describe : describe.skip
@@ -40,7 +37,9 @@ describePostgres('PostgreSQL counter write committed in the same round trip', ()
   beforeEach(async () => {
     await admin.query(`DELETE FROM ${table}`)
     await admin.query(`DELETE FROM ${table}_log`)
-    await admin.query(`INSERT INTO ${table} (id, n, cap) VALUES ('a', 0, 2), ('b', 0, 2), ('it''s', 0, 2)`)
+    await admin.query(
+      `INSERT INTO ${table} (id, n, cap) VALUES ('a', 0, 2), ('b', 0, 2), ('it''s', 0, 2)`
+    )
   })
 
   afterAll(async () => {

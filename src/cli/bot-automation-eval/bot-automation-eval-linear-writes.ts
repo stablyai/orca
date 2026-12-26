@@ -1,7 +1,7 @@
 // The stand-in's Linear writes: `set` on an issue, and a post with a title making one, each reading
 // every name first as linear-issue-fields.ts does, so nothing changes when one doesn't fit.
 // bot-automation-eval-linear.test.ts holds both to the cloud's recorded answers.
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
 import {
   applied,
   factsOf,
