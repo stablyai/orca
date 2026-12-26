@@ -9,9 +9,12 @@ import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
-import { formatCompactResetDuration } from '../usage/rate-limit-window-localized-label'
-import { getUsageHeadlineSection, isScopedUsageWindow } from '../usage/usage-headline-sections'
+import { formatWindowLabel } from '../usage/rate-limit-window-localized-label'
+import {
+  getUsageHeadlineSection,
+  isScopedUsageWindow,
+  shortUsageLabel
+} from '../usage/usage-headline-sections'
 import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { USAGE_WARNING_PERCENT } from '../usage/usage-health-tone'
@@ -47,13 +50,6 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
       labelFirst: isNamedBucket
     }
   ]
-}
-
-function formatSectionWindowLabel(window: RateLimitWindow, t: Translate, now: number): string {
-  const resetsAt = validResetAt(window.resetsAt)
-  return resetsAt == null || resetsAt <= now
-    ? formatWindowLabel(window.windowMinutes)
-    : formatCompactResetDuration(resetsAt - now, t)
 }
 
 // By length when either reset is unknown: an unstarted 5h window can't start inside a spent week.
@@ -202,23 +198,23 @@ export function getStatusBarUsageSections(
       return buckets.map((bucket) => ({
         key: bucket.name,
         window: bucket,
-        label: bucket.name,
+        label: shortUsageLabel(p, { label: bucket.name, window: bucket }, false, t),
         labelFirst: true
       }))
     }
     const fallback = p.session ?? p.monthly ?? p.weekly
     // Why: Copilot Free has no AIC bucket, so show its Chat/Completions headline, not an unlabeled bar.
     return fallback
-      ? [{ key: 'fallback', window: fallback, label: formatSectionWindowLabel(fallback, t, now) }]
+      ? [{ key: 'fallback', window: fallback, label: formatWindowLabel(fallback.windowMinutes) }]
       : getHeadlineSections(p, t)
   }
   const blocking = getBlockingWindow(getStackedWindows(p), now)
   const sections = [
     p.session
-      ? { key: 'session', window: p.session, label: formatSectionWindowLabel(p.session, t, now) }
+      ? { key: 'session', window: p.session, label: formatWindowLabel(p.session.windowMinutes) }
       : null,
     p.weekly
-      ? { key: 'weekly', window: p.weekly, label: formatSectionWindowLabel(p.weekly, t, now) }
+      ? { key: 'weekly', window: p.weekly, label: formatWindowLabel(p.weekly.windowMinutes) }
       : null,
     p.fableWeekly
       ? {
@@ -229,7 +225,7 @@ export function getStatusBarUsageSections(
       : null,
     // Monthly-only providers keep their limit inline; other plans show it in the details unless it blocks them.
     p.monthly && ((!p.session && !p.weekly) || blocking === p.monthly)
-      ? { key: 'monthly', window: p.monthly, label: formatSectionWindowLabel(p.monthly, t, now) }
+      ? { key: 'monthly', window: p.monthly, label: formatWindowLabel(p.monthly.windowMinutes) }
       : null
   ].filter((section) => section !== null)
   return collapseBlocked ? dropBlockedWindows(sections, blocking) : sections
