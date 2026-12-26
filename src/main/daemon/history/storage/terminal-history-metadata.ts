@@ -1,6 +1,6 @@
 import { existsSync, promises as fsPromises, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { MovedFolders } from '../../../../shared/wsl-move/moved-folder-path'
+import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { getHistorySessionDirName } from './history-paths'

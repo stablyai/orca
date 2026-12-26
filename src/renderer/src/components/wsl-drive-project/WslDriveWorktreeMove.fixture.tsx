@@ -1,5 +1,5 @@
-import type { DistroWorktreeMoveCheck } from '../../../../shared/wsl-move/distro-worktree-move-types'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import type { DistroWorktreeMoveCheck } from '#shared/wsl-move/distro-worktree-move-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
 import { WslDriveWorktreeMoveDialog } from './WslDriveWorktreeMoveDialog'

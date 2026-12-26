@@ -6,7 +6,7 @@ import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-f
 import type {
   DistroWorktreeMoveNotice,
   FinishedDistroWorktreeMoveNotice
-} from '../../../../shared/wsl-move/distro-worktree-move-types'
+} from '#shared/wsl-move/distro-worktree-move-types'
 import { isEnvFile, WslDriveOldFolderFiles } from './WslDriveOldFolderFiles'
 import { leftWorktreeLines } from './wsl-drive-worktree-move-copy'
 

@@ -8,8 +8,8 @@ import {
   writeProfileProjectDomainChanges
 } from '../../orca-profiles/project-transfer/profile-project-domain-state'
 import { migrateProfileProjectTransferParticipant } from '../../orca-profiles/project-transfer/profile-project-transfer-migration'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '../../../shared/wsl-move/wsl-drive-unc-state-dispositions'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { WSL_DRIVE_UNC_STATE_DISPOSITIONS } from '#shared/wsl-move/wsl-drive-unc-state-dispositions'
 import type { SavedStateRekey } from './saved-state-rekey'
 
 export function commitSavedStateRekey(

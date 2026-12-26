@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DistroWorktreeMoveCheck } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import type { DistroWorktreeMoveCheck } from '#shared/wsl-move/distro-worktree-move-types'
 import {
   isDistroWorktreeMoveSettled,
   listDistroWorktreeMoves,

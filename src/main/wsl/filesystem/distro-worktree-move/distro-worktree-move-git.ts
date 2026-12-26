@@ -5,8 +5,8 @@
  */
 import { readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, win32 } from 'node:path'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
-import { isUnsupportedWorktreeAddLockReasonError } from '../../../../shared/git/worktrees/git-worktree-command-capabilities'
+import { hasErrorCode } from '#shared/errors/errno-code'
+import { isUnsupportedWorktreeAddLockReasonError } from '#shared/git/worktrees/git-worktree-command-capabilities'
 import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune-guard'
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import { isThere } from './distro-worktree-move-check'

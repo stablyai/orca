@@ -1,9 +1,9 @@
 /** One look at whether Git for Windows can take a C:\ project over, with its worktrees in the distro. */
-import type { DistroWorktreeMovePlan } from '../../../../shared/wsl-move/distro-worktree-move-types'
+import type { DistroWorktreeMovePlan } from '#shared/wsl-move/distro-worktree-move-types'
 import type {
   WslDriveProjectBlocker,
   WslDriveProjectPreview
-} from '../../../../shared/wsl-move/wsl-drive-project-types'
+} from '#shared/wsl-move/wsl-drive-project-types'
 
 export type WslDriveProjectCheck = {
   preview: WslDriveProjectPreview

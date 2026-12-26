@@ -1,11 +1,11 @@
 /** The user's confirmed move of a C:\ project's worktrees out of its distro. */
 import { app } from 'electron'
-import { windowsDrivePathToLinux } from '../../../shared/file-access/wsl-paths'
+import { windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
 import type {
   DistroWorktreeMoveRequest,
   DistroWorktreeMoveResult
-} from '../../../shared/wsl-move/distro-worktree-move-types'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/wsl-move/distro-worktree-move-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { readProfileProjectTransferState } from '../../orca-profiles/project-transfer/profile-project-domain-state'
