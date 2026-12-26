@@ -826,6 +826,10 @@
           "hostCount_one": "{{count}} host",
           "hostCount_other": "{{count}} hosts"
         },
+        "SshRestoreRemovedHosts": {
+          "titleCount_one": "Restore {{count}} removed host?",
+          "titleCount_other": "Restore {{count}} removed hosts?"
+        },
         "WarpThemeImportModal": {
           "found_theme": "Found {{value0}} themes",
           "found_theme_one": "Found {{value0}} theme",
