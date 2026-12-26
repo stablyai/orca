@@ -19,6 +19,8 @@ export type BotChatRow = {
   homeOf?: BotHomeOf
   /** The chat asking for the list. */
   self: boolean
+  /** Open in a tab on this host. Omitted for teammates, older hosts and chats that cannot be checked here. */
+  tab?: boolean
   /** Takes no mail now: the delivery check refuses it (closed, run elsewhere, or not checkable). */
   closed: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */
