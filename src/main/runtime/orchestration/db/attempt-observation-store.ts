@@ -1,10 +1,11 @@
+import { OrchestrationStore } from './orchestration-store'
 import { OrchestrationError } from '../orchestration-error'
 import type {
   AttemptObservationFact,
   AttemptObservationFactInput,
   AttemptObservationFacet
 } from './attempt-observation-types'
-import type { OrchestrationDb } from './orchestration-db'
+import { ATTEMPT_OBSERVATION_FACT_COLUMN_LIST } from './row-column-lists'
 
 export type AttemptObservationStorageRow = {
   id: string
@@ -89,82 +90,7 @@ function validateInput(input: AttemptObservationFactInput): void {
   }
 }
 
-export function recordAttemptObservation(
-  this: OrchestrationDb,
-  input: AttemptObservationFactInput
-): { fact: AttemptObservationFact; duplicate: boolean } {
-  validateInput(input)
-  const existing = this.db
-    .prepare('SELECT * FROM attempt_observation_facts WHERE id = ?')
-    .get(input.id) as AttemptObservationStorageRow | undefined
-  if (existing) {
-    if (!sameFact(existing, input)) {
-      throw new OrchestrationError(
-        'observation_replay_conflict',
-        `Observation ${input.id} was replayed with different content.`
-      )
-    }
-    return { fact: exposeAttemptObservationFact(existing), duplicate: true }
-  }
-  const dispatch = this.getDispatchContextById(input.dispatchId)
-  if (!dispatch) {
-    throw new OrchestrationError(
-      'dispatch_not_found',
-      `Dispatch ${input.dispatchId} was not found.`
-    )
-  }
-  const occupied = this.db
-    .prepare('SELECT id FROM attempt_observation_facts WHERE dispatch_id = ? AND sequence = ?')
-    .get(input.dispatchId, input.sequence) as { id: string } | undefined
-  if (occupied) {
-    throw new OrchestrationError(
-      'observation_order_conflict',
-      `Dispatch ${input.dispatchId} observation sequence ${input.sequence} is already ${occupied.id}.`
-    )
-  }
-  this.db
-    .prepare(
-      `INSERT INTO attempt_observation_facts (
-         id, dispatch_id, task_id, sequence, authority_id, authority_clock, facet, payload,
-         source_observed_at, execution_received_at, home_received_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-    .run(
-      input.id,
-      input.dispatchId,
-      dispatch.task_id,
-      input.sequence,
-      input.authorityId,
-      input.authorityClock,
-      input.facet,
-      canonicalPayload(input.payload),
-      input.sourceObservedAt ?? null,
-      input.executionReceivedAt ?? null,
-      input.homeReceivedAt
-    )
-  const row = this.db
-    .prepare('SELECT * FROM attempt_observation_facts WHERE id = ?')
-    .get(input.id) as AttemptObservationStorageRow
-  return { fact: exposeAttemptObservationFact(row), duplicate: false }
-}
-
-export function getAttemptObservationFacts(
-  this: OrchestrationDb,
-  dispatchId: string
-): AttemptObservationFact[] {
-  return (
-    this.db
-      .prepare(
-        'SELECT * FROM attempt_observation_facts WHERE dispatch_id = ? ORDER BY sequence, rowid'
-      )
-      .all(dispatchId) as AttemptObservationStorageRow[]
-  ).map(exposeAttemptObservationFact)
-}
-
-/** A sibling attempt still running for the same Task. Both the outcome projection and the
- *  attention query must read the identical predicate or one reports an outcome the other calls
- *  unknown. `taskId`/`dispatchId` are SQL expressions the caller writes ('?' or a joined column),
- *  never user input. */
+/** Share the active-sibling predicate between outcome and attention queries; arguments are trusted SQL expressions. */
 export function activeSiblingAttemptSql(taskId: string, dispatchId: string): string {
   return `SELECT 1 FROM dispatch_contexts active
      JOIN worker_dispatches sibling ON sibling.dispatch_id = active.id
@@ -173,14 +99,81 @@ export function activeSiblingAttemptSql(taskId: string, dispatchId: string): str
        AND sibling.state NOT IN ('failed', 'succeeded', 'stopped', 'abandoned')`
 }
 
-export type AttemptObservationStoreMethods = {
-  recordAttemptObservation: typeof recordAttemptObservation
-  getAttemptObservationFacts: typeof getAttemptObservationFacts
-}
+export class AttemptObservationStore extends OrchestrationStore {
+  recordAttemptObservation(input: AttemptObservationFactInput): {
+    fact: AttemptObservationFact
+    duplicate: boolean
+  } {
+    return this.notifyCrewAfter('recordAttemptObservation', input, () => {
+      validateInput(input)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ATTEMPT_OBSERVATION_FACT_COLUMN_LIST names every AttemptObservationStorageRow column.
+      const existing = this.db
+        .prepare(
+          `SELECT ${ATTEMPT_OBSERVATION_FACT_COLUMN_LIST} FROM attempt_observation_facts WHERE id = ?`
+        )
+        .get(input.id) as AttemptObservationStorageRow | undefined
+      if (existing) {
+        if (!sameFact(existing, input)) {
+          throw new OrchestrationError(
+            'observation_replay_conflict',
+            `Observation ${input.id} was replayed with different content.`
+          )
+        }
+        return { fact: exposeAttemptObservationFact(existing), duplicate: true }
+      }
+      const dispatch = this.orchestration.dispatches.getDispatchContextById(input.dispatchId)
+      if (!dispatch) {
+        throw new OrchestrationError(
+          'dispatch_not_found',
+          `Dispatch ${input.dispatchId} was not found.`
+        )
+      }
+      const occupied = this.db
+        .prepare('SELECT id FROM attempt_observation_facts WHERE dispatch_id = ? AND sequence = ?')
+        .get(input.dispatchId, input.sequence) as { id: string } | undefined
+      if (occupied) {
+        throw new OrchestrationError(
+          'observation_order_conflict',
+          `Dispatch ${input.dispatchId} observation sequence ${input.sequence} is already ${occupied.id}.`
+        )
+      }
+      this.db
+        .prepare(
+          `INSERT INTO attempt_observation_facts (
+         id, dispatch_id, task_id, sequence, authority_id, authority_clock, facet, payload,
+         source_observed_at, execution_received_at, home_received_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          input.id,
+          input.dispatchId,
+          dispatch.task_id,
+          input.sequence,
+          input.authorityId,
+          input.authorityClock,
+          input.facet,
+          canonicalPayload(input.payload),
+          input.sourceObservedAt ?? null,
+          input.executionReceivedAt ?? null,
+          input.homeReceivedAt
+        )
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ATTEMPT_OBSERVATION_FACT_COLUMN_LIST names every AttemptObservationStorageRow column.
+      const row = this.db
+        .prepare(
+          `SELECT ${ATTEMPT_OBSERVATION_FACT_COLUMN_LIST} FROM attempt_observation_facts WHERE id = ?`
+        )
+        .get(input.id) as AttemptObservationStorageRow
+      return { fact: exposeAttemptObservationFact(row), duplicate: false }
+    })
+  }
 
-export function attachAttemptObservationStore(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    recordAttemptObservation,
-    getAttemptObservationFacts
-  })
+  getAttemptObservationFacts(dispatchId: string): AttemptObservationFact[] {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ATTEMPT_OBSERVATION_FACT_COLUMN_LIST names every AttemptObservationStorageRow column.
+    const rows = this.db
+      .prepare(
+        `SELECT ${ATTEMPT_OBSERVATION_FACT_COLUMN_LIST} FROM attempt_observation_facts WHERE dispatch_id = ? ORDER BY sequence, rowid`
+      )
+      .all(dispatchId) as AttemptObservationStorageRow[]
+    return rows.map(exposeAttemptObservationFact)
+  }
 }

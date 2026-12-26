@@ -1,5 +1,14 @@
 {
   "title": "The Orca Model",
   "defaultOpen": true,
-  "pages": ["worktrees", "tabs-panes-splits", "agents-sessions", "session-restore", "quick-open"]
+  "pages": [
+    "worktrees",
+    "multi-repo-projects",
+    "orca-yaml",
+    "secrets-and-environment",
+    "tabs-panes-splits",
+    "agents-sessions",
+    "session-restore",
+    "quick-open"
+  ]
 }

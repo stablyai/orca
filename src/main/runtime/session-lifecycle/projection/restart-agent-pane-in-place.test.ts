@@ -1,0 +1,260 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import {
+  partialRuntimeStore,
+  storeFolderWorkspace
+} from '../../construction/test-context/runtime-store-partial-fixture'
+import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
+import {
+  committingSpawn,
+  registerBoundPty
+} from '../../terminal/layout/bind-first-pane.test-fixture'
+
+const WORKSPACE = 'folder:ws'
+const TAB = 'tab-1'
+const LEAF = '11111111-1111-4111-8111-111111111111'
+const RUNNING = 'pty-relaunched'
+const BEFORE = 'pty-before-relaunch'
+const savedTab: TerminalTab = {
+  id: TAB,
+  ptyId: BEFORE,
+  worktreeId: WORKSPACE,
+  title: 'Terminal',
+  customTitle: null,
+  color: null,
+  sortOrder: 0,
+  createdAt: 1
+}
+
+let folder: string
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  rmSync(folder, { recursive: true, force: true })
+})
+
+const providerSession: AgentProviderSessionMetadata = {
+  key: 'session_id',
+  id: 'conversation',
+  transcriptPath: '/home/user/.claude/projects/ws/conversation.jsonl'
+}
+
+function savedLayout(savedPtyId: string, savedTabs: TerminalTab[]): WorkspaceSessionState {
+  return {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [WORKSPACE]: savedTabs },
+    terminalLayoutsByTabId: {
+      [TAB]: {
+        root: { type: 'leaf', leafId: LEAF },
+        activeLeafId: LEAF,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [LEAF]: savedPtyId }
+      }
+    },
+    sleepingAgentSessionsByPaneKey: {
+      [`${TAB}:${LEAF}`]: {
+        paneKey: `${TAB}:${LEAF}`,
+        tabId: TAB,
+        worktreeId: WORKSPACE,
+        agent: 'claude',
+        providerSession,
+        prompt: '',
+        state: 'working',
+        capturedAt: 1,
+        updatedAt: 1
+      }
+    }
+  }
+}
+
+/** The agent's terminal starts bound to its pane, then the saved layout changes under it. */
+function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
+  folder = mkdtempSync(join(tmpdir(), 'orca-restart-in-place-'))
+  let session = savedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const workspace = storeFolderWorkspace({
+    id: 'ws',
+    projectGroupId: 'group',
+    folderPath: folder
+  })
+  const store = withDurableRuntimeStore(
+    partialRuntimeStore({
+      getProjectGroups: () => [],
+      getProjects: () => [],
+      getFolderWorkspaces: () => [workspace],
+      getFolderWorkspace: () => workspace,
+      getWorkspaceSession: () => session,
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        }
+      }
+    })
+  )
+  const runtime = new OrcaRuntimeService(store)
+  const stopped: string[] = []
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async (ptyId: string) => {
+      stopped.push(ptyId)
+      return true
+    },
+    getForegroundProcess: async () => 'claude'
+  })
+  registerBoundPty(runtime, RUNNING, WORKSPACE, null, { tabId: TAB, leafId: LEAF })
+  session = savedLayout(savedPtyId, savedTabs)
+  return { runtime, stopped, store }
+}
+
+const codexRestartSpec = {
+  agent: 'codex' as const,
+  providerSession: {
+    key: 'session_id' as const,
+    id: '019b-codex-thread',
+    transcriptPath: '/home/user/.codex/sessions/2026/12/08/rollout-019b-codex-thread.jsonl'
+  },
+  useSelectedAccount: true as const
+}
+
+it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
+  const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  rt1.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async () => false,
+    prepareCodexAccountRestart: async ({ stop }) => {
+      await stop()
+      return { release: () => {} }
+    },
+    getForegroundProcess: async () => 'codex'
+  })
+  expect(await rt1.parts.restarts.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+    ok: false,
+    reason: 'stop_failed'
+  })
+
+  const { runtime: rt2 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  rt2.setPtyController({
+    write: () => true,
+    kill: () => true,
+    stopAndWait: async () => true,
+    prepareCodexAccountRestart: async ({ stop }) => {
+      await stop()
+      throw new Error('post_stop_prep_failed')
+    },
+    getForegroundProcess: async () => 'codex'
+  })
+  expect(await rt2.parts.restarts.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
+    ok: false,
+    reason: 'create_failed'
+  })
+})
+
+const pane = { worktreeId: WORKSPACE, tabId: TAB, leafId: LEAF }
+
+it.each(['bound', 'failed', 'sleep', 'slept'])(
+  'shares one replacement with concurrent opens (%s)',
+  async (outcome) => {
+    const succeeds = outcome !== 'failed'
+    const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+    if (outcome === 'sleep' || outcome === 'slept') {
+      const { mobileTerminals } = runtime.parts
+      const create = mobileTerminals.createRuntimeOwnedMobileSessionTerminal.bind(mobileTerminals)
+      mobileTerminals.createRuntimeOwnedMobileSessionTerminal = async (...args) => {
+        const result = await create(...args)
+        runtime.markPtyStopRequested('replacement')
+        if (outcome === 'slept') {
+          await runtime.onPtyExit('replacement', 0, undefined, { hostExitConfirmed: true })
+        }
+        return result
+      }
+    }
+    const spawns: (string | undefined)[] = []
+    const opens: ReturnType<typeof runtime.parts.restoredPanes.ensureRestoredPaneStarted>[] = []
+    const views: ReturnType<typeof runtime.parts.mobileTerminals.settledPaneForAttach>[] = []
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => 'claude',
+      stopAndWait: async (id) => {
+        runtime.markPtyStopRequested(id)
+        await runtime.onPtyExit(id, 0, undefined, {
+          providerExitObserved: true,
+          hostExitConfirmed: true
+        })
+        opens.push(
+          runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
+          runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)
+        )
+        for (const open of opens) {
+          void open.catch(() => {})
+        }
+        views.push(
+          runtime.parts.mobileTerminals.settledPaneForAttach(pane),
+          runtime.parts.mobileTerminals.settledPaneForAttach(pane)
+        )
+        return true
+      },
+      spawn: committingSpawn(runtime, async (args) => {
+        spawns.push(args.sessionId)
+        if (!succeeds || args.sessionId === RUNNING) {
+          throw new Error('spawn failed')
+        }
+        return { id: 'replacement' }
+      })
+    })
+    const result = await runtime.parts.restarts.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession
+    })
+    const attached = await Promise.all(views)
+    const joined = await Promise.all(opens)
+    expect(spawns).toHaveLength(1)
+    expect(spawns[0]).not.toBe(RUNNING)
+    if (outcome === 'sleep' || outcome === 'slept') {
+      expect(result).toEqual({ ok: false, reason: 'create_failed' })
+      expect(joined).toEqual([null, null])
+      const absent = outcome === 'slept' ? null : undefined
+      expect(attached.map((view) => view.ptyId)).toEqual([absent, absent])
+    } else if (succeeds) {
+      expect(result).toMatchObject({ ok: true, ptyId: 'replacement' })
+      expect(joined.map((pty) => pty?.id)).toEqual(['replacement', 'replacement'])
+      expect(attached.map((view) => view.ptyId)).toEqual(['replacement', 'replacement'])
+      expect(await runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane)).toEqual({
+        id: 'replacement'
+      })
+      expect(spawns).toHaveLength(1)
+    } else {
+      expect(result).toEqual({ ok: false, reason: 'create_failed' })
+      expect(joined).toEqual([null, null])
+      expect(attached).toMatchObject([
+        { consumed: false, resumable: true },
+        { consumed: false, resumable: true }
+      ])
+    }
+  }
+)
+
+it('does not stop a new process registered on the same terminal during checks', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const record = runtime.parts.records.ptysById.get(RUNNING)!
+  const result = await runtime.parts.restarts.restartAgentPaneInPlace(
+    RUNNING,
+    { agent: 'claude', providerSession },
+    () => {
+      Object.assign(record, { incarnationId: 'successor' })
+      return true
+    }
+  )
+  expect(stopped).toEqual([])
+  expect(result).toEqual({ ok: false, reason: 'not_local' })
+})

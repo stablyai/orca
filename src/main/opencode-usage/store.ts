@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { codexOpenCodeTokenDays } from '../usage/reporting/token-usage/agent-token-usage'
 import { join } from 'node:path'
 import type {
   OpenCodeUsageBreakdownKind,
@@ -9,55 +9,57 @@ import type {
   OpenCodeUsageSessionRow,
   OpenCodeUsageSnapshot,
   OpenCodeUsageSummary
-} from '../../shared/opencode-usage-types'
-import type { Store } from '../persistence'
+} from '../../shared/agent-usage/analytics/opencode-usage-types'
+import type { UsageStoreHost } from '../usage/usage-store-host'
 import type {
   OpenCodeUsageDailyAggregate,
   OpenCodeUsagePersistedState,
   OpenCodeUsageSession
 } from './types'
-import { openCodeUsageProvider } from './opencode-usage-provider'
 import { getDefaultState, normalizePersistedState } from './persisted-state-normalization'
+import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
+import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
 import {
-  filterDailyAggregatesByScopeAndRange,
-  filterSessionsByScopeAndRange
-} from './scope-range-filter'
+  dailyRowsOn,
+  filterUsageDaily,
+  filterUsageSessions
+} from '../usage/reporting/range-query/usage-scope-filters'
 import {
+  addCost,
   buildOpenCodeUsageBreakdownRows,
   buildOpenCodeUsageDailyPoints,
-  buildOpenCodeUsageRecentSessions,
   buildOpenCodeUsageSummary
 } from './snapshot-rollups'
-import { UsageProviderStoreLifecycle } from '../usage/usage-provider-store-lifecycle'
-
-let _openCodeUsageFile: string | null = null
-
-export function initOpenCodeUsagePath(): void {
-  _openCodeUsageFile = join(app.getPath('userData'), 'orca-opencode-usage.json')
-}
-
-function getOpenCodeUsageFile(): string {
-  if (!_openCodeUsageFile) {
-    _openCodeUsageFile = join(app.getPath('userData'), 'orca-opencode-usage.json')
-  }
-  return _openCodeUsageFile
-}
+import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
+import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
+import {
+  scanOpenCodeUsageDatabasesViaWorker,
+  splitUsageCacheFileViaWorker
+} from '../usage/scan-worker/usage-scan-worker-spawn'
 
 export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
   'processedDatabases',
   OpenCodeUsagePersistedState,
   'hasAnyOpenCodeData'
 > {
-  constructor(store: Pick<Store, 'getRepos' | 'getAllWorktreeMeta'>) {
-    super(store, {
+  constructor(host: UsageStoreHost) {
+    super(host, {
+      tokenUsage: {
+        provider: 'opencode',
+        selectDays: (state) => codexOpenCodeTokenDays(state.dailyAggregates)
+      },
       logTag: '[opencode-usage]',
-      resolveCacheFile: getOpenCodeUsageFile,
+      resolveCacheFile: () => join(host.userDataPath, 'orca-opencode-usage.json'),
       createDefaultState: getDefaultState,
       normalizeState: normalizePersistedState,
       sourceKey: 'processedDatabases',
       dataPresenceKey: 'hasAnyOpenCodeData',
-      jsonIndent: 2,
-      scan: openCodeUsageProvider.scan
+      scan: async (worktrees, sourceCache) => {
+        const accountDataDirs = await host.openCodeAccountDataDirs()
+        host.signal.throwIfAborted()
+        return scanOpenCodeUsageDatabasesViaWorker(worktrees, sourceCache, accountDataDirs)
+      },
+      splitCacheFile: splitUsageCacheFileViaWorker
     })
   }
 
@@ -93,6 +95,24 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     )
   }
 
+  /** Today's spend for the status bar: reads only today's day-sorted rows, never sessions. */
+  async getTodayTotals(): Promise<UsageTodayTotals | null> {
+    await this.refresh(false)
+    // Tracking may turn off while the refresh scan runs.
+    if (!this.state.scanState.enabled) {
+      return null
+    }
+    const day = formatLocalDay(new Date())
+    let tokens = 0
+    let estimatedCostUsd: number | null = null
+    for (const row of dailyRowsOn(this.state.dailyAggregates, day)) {
+      tokens += row.totalTokens
+      estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
+    }
+    // OpenCode records each message's cost itself, so no row is unpriced by Orca.
+    return { day, tokens, estimatedCostUsd, hasUnpricedModels: false }
+  }
+
   async getDaily(
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange
@@ -124,6 +144,7 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
   ): OpenCodeUsageBreakdownRow[] {
     return buildOpenCodeUsageBreakdownRows(
       kind,
+      scope,
       this.getFilteredDaily(scope, range),
       this.getFilteredSessions(scope, range)
     )
@@ -143,20 +164,20 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     range: OpenCodeUsageRange,
     limit = 10
   ): OpenCodeUsageSessionRow[] {
-    return buildOpenCodeUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildScopedUsageRecentSessions(scope, this.getFilteredSessions(scope, range), limit)
   }
 
   private getFilteredDaily(
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange
   ): OpenCodeUsageDailyAggregate[] {
-    return filterDailyAggregatesByScopeAndRange(this.state.dailyAggregates, scope, range)
+    return filterUsageDaily(this.state.dailyAggregates, scope, range)
   }
 
   private getFilteredSessions(
     scope: OpenCodeUsageScope,
     range: OpenCodeUsageRange
   ): OpenCodeUsageSession[] {
-    return filterSessionsByScopeAndRange(this.state.sessions, scope, range)
+    return filterUsageSessions(this.state.sessions, scope, range)
   }
 }

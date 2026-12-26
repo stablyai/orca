@@ -1,7 +1,11 @@
-import { readFile, readdir, readlink } from 'node:fs/promises'
-import { getProcessOutputFields } from '../../shared/process-output-field-scanner'
-import { readWindowsProcessTable } from '../windows/windows-process-table'
+import { readFile, readlink } from 'node:fs/promises'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
+import { getProcessOutputFields } from '../../shared/process-observation/process-output-field-scanner'
+import { loadWindowsProcessMetadata } from './windows-listener-metadata'
 import { runPortScanCommand } from './port-scan-command-client'
+import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
+import { loadDarwinProcessMetadata } from './darwin-process-metadata'
 import {
   partitionListenersNeedingMetadata,
   recallListenerMetadata,
@@ -12,11 +16,9 @@ import {
   type RawListeningPort,
   type WorkspacePortScanOptions
 } from './local-workspace-port-scan-state'
-import {
-  dedupeRawPorts,
-  parseAddressWithPort,
-  parseProcAddress
-} from './local-workspace-port-address'
+import { dedupeRawPorts, parseAddressWithPort } from './local-workspace-port-address'
+import { parseProcNetTcp, type ProcNetListener } from './linux-proc-net-listeners'
+import { resolveLinuxSocketOwners } from './linux-socket-owners'
 
 export function parseLsofListeningOutput(output: string): RawListeningPort[] {
   const ports: RawListeningPort[] = []
@@ -34,7 +36,7 @@ export function parseLsofListeningOutput(output: string): RawListeningPort[] {
     } else if (tag === 'c') {
       processName = value
     } else if (tag === 'f') {
-      socketId = undefined // each file record restarts; a socket without `d` must not inherit one
+      socketId = undefined // A file record lacking d must not inherit the preceding socket identity.
     } else if (tag === 'd') {
       socketId = value || undefined
     } else if (tag === 'n') {
@@ -48,43 +50,54 @@ export function parseLsofListeningOutput(output: string): RawListeningPort[] {
   return dedupeRawPorts(ports)
 }
 
+// Why: netstat localizes the state column (ABHÖREN on German Windows); only TCP listeners have a wildcard foreign address.
+const NETSTAT_LISTENER_FOREIGN_ADDRESSES = new Set(['0.0.0.0:0', '[::]:0'])
+
 export function parseNetstatListeningOutput(output: string): RawListeningPort[] {
   const ports: RawListeningPort[] = []
-  for (const line of output.split('\n')) {
-    const fields = getProcessOutputFields(line, 6)
-    if (fields[0]?.toUpperCase() !== 'TCP') {
+  // Find the next candidate listener, then slice just that row.
+  let offset = 0
+  let marker = output.indexOf(':0 ')
+  while (marker !== -1) {
+    const newline = output.indexOf('\n', offset)
+    const end = newline === -1 ? output.length : newline
+    if (end < marker) {
+      offset = end + 1
       continue
     }
-    const stateIndex = fields.findIndex((field) => field.toUpperCase() === 'LISTENING')
-    if (stateIndex < 2) {
+    const line = output.slice(offset, end)
+    offset = end + 1
+    marker = output.indexOf(':0 ', offset)
+    const fields = getProcessOutputFields(line, 8)
+    if (
+      fields.length < 5 ||
+      fields[0].toUpperCase() !== 'TCP' ||
+      !NETSTAT_LISTENER_FOREIGN_ADDRESSES.has(fields[2])
+    ) {
       continue
     }
     const parsed = parseAddressWithPort(fields[1])
-    const pid = Number.parseInt(fields[stateIndex + 1] ?? '', 10)
     if (!parsed) {
       continue
     }
+    const pid = Number.parseInt(fields.at(-1) ?? '', 10)
     ports.push({ ...parsed, pid: Number.isFinite(pid) ? pid : undefined })
   }
-  return dedupeRawPorts(ports)
-}
-
-export function parseProcNetTcp(content: string): { host: string; port: number; inode: number }[] {
-  const results: { host: string; port: number; inode: number }[] = []
-  const lines = content.split('\n')
-  for (let i = 1; i < lines.length; i++) {
-    const fields = getProcessOutputFields(lines[i], 10)
-    if (fields.length < 10 || fields[3] !== '0A') {
-      continue
-    }
-    const parsed = parseProcAddress(fields[1])
-    const inode = Number.parseInt(fields[9], 10)
-    if (!parsed || !Number.isFinite(inode) || inode === 0) {
-      continue
-    }
-    results.push({ ...parsed, inode })
+  // Why: a server bound to "localhost" listens on 127.0.0.1 and ::1; keep one row per pid+port like the IPv4-only scan did.
+  if (!ports.some((port) => port.host.includes(':'))) {
+    return dedupeRawPorts(ports)
   }
-  return results
+  const ipv4Listeners = new Set<string>()
+  for (const port of ports) {
+    if (!port.host.includes(':')) {
+      ipv4Listeners.add(`${port.pid}:${port.port}`)
+    }
+  }
+  return dedupeRawPorts(
+    ports.filter(
+      (port) => !port.host.includes(':') || !ipv4Listeners.has(`${port.pid}:${port.port}`)
+    )
+  )
 }
 
 export async function scanPlatformListeningPorts(
@@ -95,14 +108,16 @@ export async function scanPlatformListeningPorts(
     rememberListenerMetadata(scan.ports)
     return scan
   }
-  return { ...scan, ports: scan.ports.map(recallListenerMetadata) }
+  return process.platform === 'darwin'
+    ? scan
+    : { ...scan, ports: scan.ports.map(recallListenerMetadata) }
 }
 
 async function dispatchPlatformListeningPortScan(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
   if (process.platform === 'linux') {
-    return scanLinuxProcPorts()
+    return scanLinuxProcPorts(options)
   }
   if (process.platform === 'darwin') {
     return scanDarwinLsofPorts(options)
@@ -113,45 +128,86 @@ async function dispatchPlatformListeningPortScan(
   throw new Error(`Port scanning is not supported on ${process.platform}`)
 }
 
+let darwinAttributionFailed = false
+
 async function scanDarwinLsofPorts(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
-  const { stdout, spawnMs } = await runPortScanCommand('lsof', [
-    '-nP',
-    '-iTCP',
-    '-sTCP:LISTEN',
-    '-F',
-    // Why `d`: the socket's kernel identity is free on this command and lets the metadata cache
-    // tell a recycled pid on the same port apart from the process it remembered.
-    'pcnd'
-  ])
-  const ports = parseLsofListeningOutput(stdout)
-  if (shouldSkipMetadataCommands(spawnMs, options)) {
-    return { ports, metadataAvailable: false }
-  }
-  // Why: on a quiet machine the same servers keep listening, so the two metadata commands — the
-  // expensive half of the scan — would re-derive answers the last scan already has.
-  const { hydrated, pidsNeedingMetadata } = partitionListenersNeedingMetadata(ports, options)
-  if (pidsNeedingMetadata.size === 0) {
-    return { ports: hydrated, metadataAvailable: true }
-  }
-  const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata)
-  return {
-    ports: hydrated.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
-    metadataAvailable: true
+  const readFallback = () =>
+    runPortScanCommand('/usr/sbin/netstat', ['-aln', '-p', 'tcp'], 'listeners').catch(() => null)
+  const deferFallback =
+    !options.requireMetadata &&
+    options.deadline === undefined &&
+    !darwinAttributionFailed &&
+    (process.env.ORCA_MACOS_DEFER_PORT_NETSTAT ?? '1') === '1'
+  let listeners = options.requireMetadata || deferFallback ? null : await readFallback()
+  try {
+    const { stdout, spawnMs } = await runPortScanCommand(
+      '/usr/sbin/lsof',
+      [
+        '-O',
+        ...LSOF_NONBLOCKING_ARGS,
+        '-nP',
+        '-iTCP',
+        '-sTCP:LISTEN',
+        '-F',
+        // Socket identity distinguishes PID reuse on the same port for metadata caching.
+        'pcnd'
+      ],
+      'attribution',
+      undefined,
+      options.deadline
+    )
+    const ports = parseLsofListeningOutput(stdout)
+    if (shouldSkipMetadataCommands(spawnMs, options)) {
+      return { ports: ports.map(recallListenerMetadata), metadataAvailable: false }
+    }
+    // Reuse unchanged listener metadata to avoid the two expensive follow-up commands.
+    const { hydrated, pidsNeedingMetadata } = partitionListenersNeedingMetadata(ports, options)
+    if (pidsNeedingMetadata.size === 0) {
+      return { ports: hydrated, metadataAvailable: true }
+    }
+    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata, options.deadline)
+    return {
+      ports: hydrated.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
+      metadataAvailable: true
+    }
+  } catch (error) {
+    if (deferFallback) {
+      // After any attribution failure, prefetch the fallback again for the rest of this session.
+      darwinAttributionFailed = true
+      listeners = await readFallback()
+    }
+    if (!listeners) {
+      throw error
+    }
+    try {
+      return { ports: parseDarwinNetstatListeners(listeners.stdout), metadataAvailable: false }
+    } catch (parseError) {
+      // A malformed deferred reply must not mask an attribution timeout and skip backoff.
+      throw deferFallback ? error : parseError
+    }
   }
 }
 
 async function scanWindowsNetstatPorts(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
-  const { stdout, spawnMs } = await runPortScanCommand('netstat', ['-ano', '-p', 'tcp'])
+  // Why: `-p tcp` omits IPv6 sockets and netstat accepts one protocol, so list all and filter TCP rows.
+  const { stdout, spawnMs } = await runPortScanCommand(
+    windowsSystem32Binary('netstat.exe'),
+    ['-ano'],
+    undefined,
+    undefined,
+    options.deadline
+  )
   const ports = parseNetstatListeningOutput(stdout)
   if (shouldSkipMetadataCommands(spawnMs, options)) {
     return { ports, metadataAvailable: false }
   }
   const metadata = await loadWindowsProcessMetadata(
-    new Set(ports.flatMap((p) => (p.pid ? [p.pid] : [])))
+    new Set(ports.flatMap((p) => (p.pid ? [p.pid] : []))),
+    options.requireMetadata
   )
   return {
     ports: ports.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
@@ -159,13 +215,21 @@ async function scanWindowsNetstatPorts(
   }
 }
 
-async function scanLinuxProcPorts(): Promise<PlatformListeningPortScan> {
+async function scanLinuxProcPorts(
+  options: WorkspacePortScanOptions
+): Promise<PlatformListeningPortScan> {
+  const ownUid = process.getuid?.()
   const [tcp4, tcp6] = await Promise.all([
-    readProcNet('/proc/net/tcp'),
-    readProcNet('/proc/net/tcp6')
+    readProcNet('/proc/net/tcp', ownUid),
+    readProcNet('/proc/net/tcp6', ownUid)
   ])
   const sockets = [...tcp4, ...tcp6]
-  const inodeToPid = await mapLinuxInodesToPids(new Set(sockets.map((socket) => socket.inode)))
+  const inodeToPid = await resolveLinuxSocketOwners(
+    new Set(sockets.map((socket) => socket.inode)),
+    {
+      requireExact: options.requireMetadata
+    }
+  )
   const metadata = new Map<number, ProcessMetadata>()
   const rawPorts: RawListeningPort[] = []
 
@@ -177,6 +241,7 @@ async function scanLinuxProcPorts(): Promise<PlatformListeningPortScan> {
     rawPorts.push({
       host: socket.host,
       port: socket.port,
+      socketId: String(socket.inode),
       pid,
       ...metadata.get(pid ?? -1)
     })
@@ -186,53 +251,14 @@ async function scanLinuxProcPorts(): Promise<PlatformListeningPortScan> {
 }
 
 async function readProcNet(
-  filePath: string
-): Promise<{ host: string; port: number; inode: number }[]> {
+  filePath: string,
+  ownUid: number | undefined
+): Promise<ProcNetListener[]> {
   try {
-    return parseProcNetTcp(await readFile(filePath, 'utf-8'))
+    return parseProcNetTcp(await readFile(filePath, 'utf-8'), ownUid)
   } catch {
     return []
   }
-}
-
-async function mapLinuxInodesToPids(inodes: Set<number>): Promise<Map<number, number>> {
-  const result = new Map<number, number>()
-  if (inodes.size === 0) {
-    return result
-  }
-  let pids: string[]
-  try {
-    pids = (await readdir('/proc')).filter((entry) => /^\d+$/.test(entry))
-  } catch {
-    return result
-  }
-
-  for (const pidText of pids) {
-    let fds: string[]
-    try {
-      fds = await readdir(`/proc/${pidText}/fd`)
-    } catch {
-      continue
-    }
-    const pid = Number.parseInt(pidText, 10)
-    for (const fd of fds) {
-      let link: string
-      try {
-        link = await readlink(`/proc/${pidText}/fd/${fd}`)
-      } catch {
-        continue
-      }
-      const match = link.match(/^socket:\[(\d+)\]$/)
-      if (!match) {
-        continue
-      }
-      const inode = Number.parseInt(match[1], 10)
-      if (inodes.has(inode)) {
-        result.set(inode, pid)
-      }
-    }
-  }
-  return result
 }
 
 async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
@@ -246,80 +272,6 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
     commandLine: cmdline?.split('\u0000').join(' ').trim() || undefined,
     cwd
   }
-}
-
-async function loadDarwinProcessMetadata(pids: Set<number>): Promise<Map<number, ProcessMetadata>> {
-  const result = new Map<number, ProcessMetadata>()
-  const pidList = Array.from(pids).join(',')
-  if (!pidList) {
-    return result
-  }
-
-  // Why (#11161): sequential, not Promise.all — the probe worker dispatches one
-  // command at a time, so issuing both at once would only queue the second.
-  const cwdOutput = await runPortScanCommand('lsof', [
-    '-a',
-    '-p',
-    pidList,
-    '-d',
-    'cwd',
-    '-Fn'
-  ]).catch(() => null)
-  const commandOutput = await runPortScanCommand('ps', [
-    '-p',
-    pidList,
-    '-o',
-    'pid=',
-    '-o',
-    'command='
-  ]).catch(() => null)
-
-  let currentPid: number | null = null
-  for (const line of cwdOutput?.stdout.split('\n') ?? []) {
-    if (line.startsWith('p')) {
-      const pid = Number.parseInt(line.slice(1), 10)
-      currentPid = Number.isFinite(pid) ? pid : null
-    } else if (line.startsWith('n') && currentPid != null) {
-      result.set(currentPid, { ...result.get(currentPid), cwd: line.slice(1) || undefined })
-    }
-  }
-
-  for (const line of commandOutput?.stdout.split('\n') ?? []) {
-    const match = line.match(/^\s*(\d+)\s+(.+)$/)
-    if (!match) {
-      continue
-    }
-    const pid = Number.parseInt(match[1], 10)
-    result.set(pid, { ...result.get(pid), commandLine: match[2].trim() || undefined })
-  }
-
-  return result
-}
-
-async function loadWindowsProcessMetadata(
-  pids: Set<number>
-): Promise<Map<number, ProcessMetadata>> {
-  const result = new Map<number, ProcessMetadata>()
-  if (pids.size === 0) {
-    return result
-  }
-  try {
-    // Why the native snapshot: attributing ports used to fork a powershell.exe
-    // per scan just to turn PIDs into names. That is a ~700ms cold start, a
-    // conhost window, and one more thing a Group Policy can block -- for data
-    // the panel treats as optional anyway.
-    for (const row of await readWindowsProcessTable()) {
-      if (pids.has(row.pid)) {
-        result.set(row.pid, {
-          processName: row.name,
-          commandLine: row.command || undefined
-        })
-      }
-    }
-  } catch {
-    // Process metadata is optional; port rows still render without attribution.
-  }
-  return result
 }
 
 async function readTextIfAvailable(filePath: string): Promise<string | undefined> {

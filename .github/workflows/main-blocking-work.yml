@@ -1,0 +1,31 @@
+name: Main blocking work guards
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: main-blocking-work-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  ratchets:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      # The PR preflight runs spawn separately, so overlap it with the blocking-work ratchets here.
+      - name: Enforce synchronous launches
+        id: sync-spawn
+        if: '!cancelled()'
+        background: true
+        run: node_modules/.bin/bun config/scripts/static-analysis/process-boundaries/check-main-sync-spawn-ratchet.mjs
+      # Run the blocking-work ratchets over the full tree after every main merge.
+      - name: Enforce ratchets
+        env:
+          BUN_JSC_useFTLJIT: '0'
+        run: node_modules/.bin/bun config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs
+      - wait: sync-spawn

@@ -1,0 +1,327 @@
+// One "Connect Linear" / "Connect GitHub" / Sign in with Slack trip per host and source, as every setup surface sees it.
+// The host runs the trip as its own Orca account; this window opens its page in this computer's
+// regular browser (returning via an `orca://` deep link) or in the server's own Orca browser tab.
+import { refreshAfterConnectorConnect } from './connector-connect-refresh'
+import {
+  CONNECTOR_TRIP_CANCELLED as CANCELLED,
+  CONNECTOR_TRIP_EXPIRED as EXPIRED,
+  connectorTripCalls,
+  waitForConnectorTrip
+} from './bot-connector-host-calls'
+import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
+import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
+import type { BotRef } from './bot-hosts'
+import type { HttpLinkDestination } from './browser/navigation/http-link-routing'
+import { openConnectorPageIn } from './connector-page-browser-open'
+import type { ConnectorBrowser } from './connector-page-browser-policy'
+import { openConnectorLoopback, type ConnectorLoopbackHandle } from './connector-loopback-relay'
+import {
+  cancelPairedConnectorReturn,
+  CONNECTOR_TRIP_MS,
+  connectorReturnHost,
+  forgetPairedConnectorReturn,
+  hasConnectorReturnHost,
+  isCurrentPairedConnectorReturn,
+  rememberConnectorReturnHost,
+  resolvePairedConnectorReturn,
+  type PairedConnectorReturn
+} from './connector-return-host'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
+import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
+import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+
+import {
+  IDLE,
+  failWaitingConnectorTrip,
+  followConnectorRedemption,
+  setConnectorTrip,
+  subscribeToConnectorTrips,
+  trackConnectorRedemption,
+  tripOf
+} from './connector-connect-store'
+
+export {
+  hasConnectorResume,
+  useConnectorConnect,
+  type ConnectorConnectView
+} from './connector-connect-store'
+
+const FAILED = { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.failed } as const
+
+async function settle(
+  hostId: ExecutionHostId,
+  source: ConnectorConnectSource,
+  request: number,
+  result: BotSlackResult<ConnectorConnectRedeem>
+): Promise<void> {
+  const trip = tripOf(hostId, source)
+  if (!result.ok) {
+    if (request === trip.latest) {
+      const error = result.error
+      setConnectorTrip(trip, error === CANCELLED ? IDLE : { status: 'failed', error })
+    }
+    return
+  }
+  await refreshAfterConnectorConnect(source, hostId)
+  if (request === trip.latest) {
+    setConnectorTrip(trip, { status: 'linked', link: result.value })
+  }
+}
+
+/**
+ * Starts the host's trip and opens its page; `switchAccount` is "Not you?", which lets the person
+ * pick another account. `bot` lends its workspace for a server's page.
+ */
+export async function startConnectorConnect(
+  hostId: ExecutionHostId,
+  source: ConnectorConnectSource,
+  options: {
+    switchAccount?: boolean
+    bot?: BotRef
+    destination?: ConnectorBrowser
+    /** The surface starting it, which alone carries on once it links (see useResumeAfterConnect). */
+    owner?: string
+    /** Where the page opened, e.g. so a dialog in front of Orca's browser can step aside. */
+    onOpened?: (destination: HttpLinkDestination) => void
+    /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
+    addAccess?: { workspace?: string }
+    /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
+    onOlderHost?: () => void
+  } = {}
+): Promise<void> {
+  const trip = tripOf(hostId, source)
+  const request = ++trip.latest
+  cancelPairedConnectorReturn(source, hostId)
+  trip.owner = options.owner ?? null
+  setConnectorTrip(trip, { status: 'waiting' })
+  const { bot, destination } = options
+  let pairedReturn: PairedConnectorReturn | undefined
+  let loopback: ConnectorLoopbackHandle | null = null
+  if (destination === 'regular' && hostId !== LOCAL_EXECUTION_HOST_ID) {
+    const resolved = await resolvePairedConnectorReturn(hostId, Boolean(bot), FAILED.error)
+    if (!resolved.ok) {
+      const older = resolved.olderHost && request === trip.latest ? options.onOlderHost : undefined
+      await settle(hostId, source, request, older ? { ok: false, error: CANCELLED } : resolved)
+      older?.()
+      return
+    }
+    if (request !== trip.latest) {
+      return
+    }
+    pairedReturn = resolved.value
+    if (pairedReturn) {
+      loopback = await openConnectorLoopback(CONNECTOR_TRIP_MS)
+      if (request !== trip.latest) {
+        loopback?.cancel()
+        return
+      }
+    }
+  }
+  const calls = connectorTripCalls(hostId, source, pairedReturn?.pairingRevision)
+  const started = await calls.start(
+    options.switchAccount === true,
+    options.addAccess,
+    pairedReturn ? 'client' : undefined,
+    loopback ? { port: loopback.port, nonce: loopback.nonce } : undefined
+  )
+  if (!started.ok) {
+    loopback?.cancel()
+    await settle(hostId, source, request, started)
+    return
+  }
+  // A newer start replaced this one on the host meanwhile: its trip is not ours to cancel.
+  if (options.addAccess && started.value.addAccess !== true) {
+    loopback?.cancel()
+    if (request === trip.latest) {
+      void calls.cancel()
+      setConnectorTrip(trip, IDLE)
+      options.onOlderHost?.()
+    }
+    return
+  }
+  if (request !== trip.latest) {
+    loopback?.cancel()
+    return
+  }
+  const activeLoopback = loopback && started.value.clientLoopback === true ? loopback : null
+  if (loopback && !activeLoopback) {
+    loopback.cancel()
+  }
+  let opened: HttpLinkDestination | 'unrouted'
+  const useChosenBrowser = Boolean(
+    destination &&
+    (bot || (destination === 'regular' && (hostId === LOCAL_EXECUTION_HOST_ID || pairedReturn)))
+  )
+  if (useChosenBrowser && destination) {
+    // The browser can return a link before its open call reports back.
+    if (pairedReturn) {
+      rememberConnectorReturnHost(source, pairedReturn, activeLoopback?.cancel)
+      activeLoopback?.watch(
+        async (code) => ({
+          ok: (await redeemConnectorLink(source, code, undefined, pairedReturn)).ok
+        }),
+        () => {
+          forgetPairedConnectorReturn(source, pairedReturn)
+          failWaitingConnectorTrip(trip, request, EXPIRED)
+        }
+      )
+    }
+    const controller = new AbortController()
+    const abortIfReplaced = (): void => {
+      if (request !== trip.latest) {
+        controller.abort()
+      }
+    }
+    const unsubscribe = subscribeToConnectorTrips(abortIfReplaced)
+    const opening = openConnectorPageIn(
+      destination,
+      bot ?? null,
+      started.value.authorizeUrl,
+      controller.signal,
+      { keepView: source === 'linear' || source === 'discord' }
+    )
+    const didOpen = await waitForPromiseWithSignal(opening, controller.signal)
+      .catch(() => false)
+      .finally(unsubscribe)
+    if (request !== trip.latest) {
+      return
+    }
+    opened = didOpen ? (destination === 'regular' ? 'system-browser' : 'orca-browser') : 'unrouted'
+  } else {
+    activeLoopback?.cancel()
+    opened = openBotHostPage(hostId, started.value.authorizeUrl, { bot, local: 'system' })
+  }
+  if (opened === 'unrouted') {
+    forgetPairedConnectorReturn(source, pairedReturn)
+    void calls.cancel()
+    // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
+    const error =
+      useChosenBrowser && (destination === 'regular' || destination === 'local')
+        ? FAILED.error
+        : botHostHasPageBot(hostId)
+          ? CONNECT_NOT_ROUTED
+          : CONNECT_NO_BOT
+    await settle(hostId, source, request, { ok: false, error })
+    return
+  }
+  options.onOpened?.(opened)
+  if (!pairedReturn) {
+    rememberConnectorReturnHost(source, hostId)
+  }
+  const result = await waitForConnectorTrip(
+    calls,
+    started.value.tripId,
+    () => request === trip.latest,
+    Date.now() + CONNECTOR_TRIP_MS
+  )
+  if (!result.ok) {
+    if (pairedReturn && result.error !== CANCELLED) {
+      forgetPairedConnectorReturn(source, pairedReturn)
+    }
+    await settle(hostId, source, request, result)
+    return
+  }
+  if (result.value !== null) {
+    forgetPairedConnectorReturn(source, pairedReturn)
+    await settle(hostId, source, request, { ok: true, value: result.value })
+    return
+  }
+  // No loopback on the host: the trip ends at the client loopback or "Open Orca", or expires.
+  setTimeout(
+    () => {
+      forgetPairedConnectorReturn(source, pairedReturn)
+      if (request === trip.latest) {
+        setConnectorTrip(trip, { status: 'failed', error: EXPIRED })
+      }
+    },
+    pairedReturn ? Math.max(0, pairedReturn.expiresAt - Date.now()) : CONNECTOR_TRIP_MS
+  )
+}
+
+/**
+ * "Not you?": unlinks the account shown, then starts a trip that lets the owner pick another. The old
+ * identity never shows again, even if that trip is cancelled.
+ */
+export async function connectAnotherAccount(
+  hostId: ExecutionHostId,
+  source: ConnectorConnectSource,
+  unlink: () => Promise<BotSlackResult<undefined>>,
+  options: Omit<Parameters<typeof startConnectorConnect>[2] & object, 'switchAccount'> = {}
+): Promise<void> {
+  const trip = tripOf(hostId, source)
+  const request = ++trip.latest
+  cancelPairedConnectorReturn(source, hostId)
+  trip.owner = options.owner ?? null
+  setConnectorTrip(trip, { status: 'waiting' })
+  const unlinked = await unlink().catch(() => FAILED)
+  await refreshAfterConnectorConnect(source, hostId)
+  if (request !== trip.latest) {
+    return
+  }
+  if (!unlinked.ok) {
+    setConnectorTrip(trip, { status: 'failed', error: unlinked.error })
+    return
+  }
+  await startConnectorConnect(hostId, source, { ...options, switchAccount: true })
+}
+
+/** The "Open Orca" fallback's result, redeemed at once on the host whose trip it ended. */
+export async function redeemConnectorLink(
+  source: ConnectorConnectSource,
+  result: string,
+  generation?: number,
+  expected?: PairedConnectorReturn
+): Promise<BotSlackResult<ConnectorConnectRedeem>> {
+  const route = expected ?? connectorReturnHost(source)
+  const expired = { ok: false, error: EXPIRED } as const
+  if (route === null) {
+    return expired
+  }
+  const hostId = typeof route === 'string' ? route : route.hostId
+  const pairingRevision = typeof route === 'string' ? undefined : route.pairingRevision
+  const trip = tripOf(hostId, source)
+  const pending = trip.latest
+  const current = typeof route === 'string' || (await isCurrentPairedConnectorReturn(source, route))
+  if (trip.redemption?.request === trip.latest) {
+    return followConnectorRedemption(trip, trip.redemption, result, (activeGeneration) =>
+      hasConnectorReturnHost(source, route)
+        ? redeemConnectorLink(source, result, activeGeneration, expected)
+        : null
+    )
+  }
+  if (!current || trip.latest !== pending) {
+    if (connectorReturnHost(source) === null || expected) {
+      failWaitingConnectorTrip(trip, pending, EXPIRED)
+    }
+    return expired
+  }
+  const request = ++trip.latest
+  setConnectorTrip(trip, { status: 'waiting' })
+  const redemption = connectorTripCalls(hostId, source, pairingRevision)
+    .redeem(result)
+    .then(async (redeemed) => {
+      if (redeemed.ok && typeof route !== 'string') {
+        forgetPairedConnectorReturn(source, route)
+      }
+      await settle(hostId, source, request, redeemed)
+      return redeemed
+    })
+  return trackConnectorRedemption(trip, request, result, redemption, generation)
+}
+
+/** Ends the trip; the browser tab is left as is, and its return is no longer listened for. */
+export function cancelConnectorConnect(
+  hostId: ExecutionHostId,
+  source: ConnectorConnectSource
+): void {
+  const trip = tripOf(hostId, source)
+  trip.latest++
+  setConnectorTrip(trip, IDLE)
+  void connectorTripCalls(hostId, source, cancelPairedConnectorReturn(source, hostId)).cancel()
+}

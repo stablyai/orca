@@ -1,22 +1,26 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import {
   buildManagedCommandHook,
-  createManagedCommandMatcher,
-  getSharedManagedScriptPath,
-  isPlainObject,
-  wrapPosixHookCommand,
-  wrapWindowsHookCommand,
   type HookDefinition
-} from '../agent-hooks/installer-utils'
+} from '../agent-hooks/installation/configuration/hook-config-schema'
+import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
+import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
+import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { parseMuseSettingsText } from './hook-config-json'
+import { resolveXdgAppConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
 
 const MUSE_SCRIPT_BASE = 'muse-hook'
 
-// Muse 1.3 emits Claude-shaped lifecycle events; absent matchers cover every tool.
-// SubagentStart names the internal child sessions whose hooks must not drive pane status.
+// Muse 1.3 uses Claude-shaped events; subagent events track background children, never the parent's own status.
 export const MUSE_HOOK_EVENTS = [
   'SessionStart',
   'SubagentStart',
+  'SubagentStop',
   'SessionEnd',
   'Notification',
   'UserPromptSubmit',
@@ -25,16 +29,18 @@ export const MUSE_HOOK_EVENTS = [
   'PostToolUseFailure',
   'PermissionRequest',
   'Stop',
-  'StopFailure'
+  'StopFailure',
+  'Interrupt'
 ] as const
 
 export const MUSE_MANAGED_HOOKS_FILE_NAME = 'muse-hooks.json'
 
 function getMuseConfigDir(home: string): string {
-  // Why: honor XDG_CONFIG_HOME like the CLI does; default matches muse's own
-  // `~/.config/muse` resolution.
-  const xdg = process.env.XDG_CONFIG_HOME?.trim()
-  return xdg ? join(xdg, 'muse') : join(home, '.config', 'muse')
+  return resolveXdgAppConfigDirectory(
+    { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME },
+    home,
+    'muse'
+  )
 }
 
 export function getMuseConfigPath(): string {
@@ -54,7 +60,7 @@ export function getMuseManagedHooksPath(): string {
 }
 
 export function getMuseRemoteConfigPath(remoteHome: string): string {
-  // Why: remote XDG_CONFIG_HOME is unknown over SFTP; default matches muse's own resolution.
+  // SFTP does not expose remote XDG_CONFIG_HOME; use Muse's default path.
   return `${remoteHome.replace(/\/$/, '')}/.config/muse/settings.json`
 }
 
@@ -64,7 +70,7 @@ export function getMuseRemoteManagedHooksPath(remoteHome: string): string {
 
 export function getMuseManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsHookCommand(scriptPath)
+    ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)
 }
 
@@ -72,60 +78,40 @@ export function getMuseRemoteManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
 }
 
-// Why: the managed file is fully Orca-owned (muse runs it without a trust
-// step via `managed_hooks_path`), so generate it wholesale — no user content
-// to preserve, unlike an inline `hooks` block in settings.json.
+// This managed file contains no user content; unlike inline hooks, it can be replaced wholesale.
 export function buildMuseManagedHooksFile(command: string): string {
   const hooks: Record<string, HookDefinition[]> = {}
   for (const event of MUSE_HOOK_EVENTS) {
-    hooks[event] = [{ hooks: [buildManagedCommandHook(command)] }]
+    const hook = buildManagedCommandHook(command)
+    // Muse refuses synchronous Interrupt hooks.
+    hooks[event] = [{ hooks: [event === 'Interrupt' ? { ...hook, async: true } : hook] }]
   }
   return `${JSON.stringify({ hooks }, null, 2)}\n`
+}
+
+export async function refreshMuseManagedHooksFile(): Promise<void> {
+  const managedHooksPath = getMuseManagedHooksPath()
+  const [settings, existing] = await Promise.all([
+    readFile(getMuseConfigPath(), 'utf8').catch(() => null),
+    readFile(managedHooksPath, 'utf8').catch(() => null)
+  ])
+  const config = settings === null ? null : parseMuseSettingsText(settings, 'Muse settings.json')
+  if (!existing || config?.managed_hooks_path !== managedHooksPath) {
+    return
+  }
+  const next = buildMuseManagedHooksFile(getMuseManagedCommand(getMuseManagedScriptPath()))
+  if (existing !== next) {
+    await refreshManagedScriptIfPresent(managedHooksPath, next)
+  }
 }
 
 export function readManagedMuseHookEvents(
   parsed: unknown,
   isManagedCommand: (command: string | undefined) => boolean
 ): Set<string> {
-  const present = new Set<string>()
-  if (!isPlainObject(parsed) || !isPlainObject(parsed.hooks)) {
-    return present
-  }
-  for (const event of MUSE_HOOK_EVENTS) {
-    const definitions = parsed.hooks[event]
-    if (!Array.isArray(definitions)) {
-      continue
-    }
-    // Why: a hand-edited managed file can hold null definitions, non-array
-    // hook lists, or null entries — treat all of them as absent so status
-    // calculation never throws on user content.
-    if (
-      definitions.some((definition) =>
-        managedHookEntries(definition).some((hook) => isManagedCommand(hookEntryCommand(hook)))
-      )
-    ) {
-      present.add(event)
-    }
-  }
-  return present
+  return readManagedHookEventsFromJson(parsed, MUSE_HOOK_EVENTS, isManagedCommand)
 }
 
 export function getMuseManagedCommandMatcher(): (command: string | undefined) => boolean {
   return createManagedCommandMatcher(getMuseManagedScriptFileName())
-}
-
-function managedHookEntries(definition: unknown): readonly unknown[] {
-  if (!isPlainObject(definition)) {
-    return []
-  }
-  const hooks = definition.hooks
-  return Array.isArray(hooks) ? hooks : []
-}
-
-function hookEntryCommand(hook: unknown): string | undefined {
-  if (!isPlainObject(hook)) {
-    return undefined
-  }
-  const command = hook.command
-  return typeof command === 'string' ? command : undefined
 }

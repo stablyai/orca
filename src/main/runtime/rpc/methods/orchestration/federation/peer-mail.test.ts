@@ -1,0 +1,392 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  botChat,
+  DANA_ASKER,
+  DANA_OPENER,
+  receiveBotHomeMail
+} from './sending-bot-turn.test-fixture'
+import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { OrcaRuntimeService } from '../../../../orca-runtime'
+import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
+import { RpcDispatcher } from '../../../dispatcher'
+import type { RpcContext } from '../../../core'
+import { ORCHESTRATION_METHODS } from '../orchestration'
+import { readInboxReply } from '../../../../orchestration/db/messages/inbox-reply-read'
+import { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
+import { STATUS_METHODS } from '../../host-management/status'
+import { TERMINAL_QUERY_METHODS } from '../../terminal/terminal-query-methods'
+
+// Retries run at once so a recovering pull loop is observable without waiting out its backoff.
+vi.mock(
+  '../../../../orchestration/federation/relay/federation-relay-scheduler',
+  async (original) => ({
+    ...(await original<object>()),
+    federationRelayRetryDelayMs: () => 0
+  })
+)
+
+const A_PANE = 'tab_a:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const B_PANE = 'tab_b:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+const CHAT_ON_A = 'orca_session_id:11111111-1111-4111-8111-111111111111'
+const CHAT_ON_B = 'orca_session_id:22222222-2222-4222-8222-222222222222'
+
+type Side = { db: OrchestrationDb; runtime: OrcaRuntimeService; dispatcher: RpcDispatcher }
+
+describe('agent mail between paired Orca servers', () => {
+  let dir: string
+  let a: Side
+  let b: Side
+  let bCapabilities: (capabilities: string[]) => string[]
+  let bClientKind: 'runtime' | 'mobile'
+  let aCredential: string
+  let hasEnvironment: () => boolean
+  const cliServers = new Map<Side, OrcaRuntimeRpcServer>()
+
+  async function cli(side: Side, ...args: string[]) {
+    for (const name of [
+      'AGENT_SESSION_ID',
+      'TERMINAL_HANDLE',
+      'PANE_KEY',
+      'PAIRING_CODE',
+      'REMOTE_PAIRING',
+      'ENVIRONMENT',
+      'AGENT_LAUNCH_TOKEN'
+    ]) {
+      vi.stubEnv(`ORCA_${name}`, '')
+    }
+    for (const name of ['ID', 'INCARNATION', 'PROFILE_PATH']) {
+      vi.stubEnv(`ORCA_RUNTIME_SOURCE_${name}`, '')
+    }
+    const userDataPath = join(dir, side === a ? 'cli-a' : 'cli-b')
+    vi.stubEnv('ORCA_USER_DATA_PATH', userDataPath)
+    if (!cliServers.has(side)) {
+      mkdirSync(userDataPath, { recursive: true })
+      const server = new OrcaRuntimeRpcServer({
+        runtime: side.runtime,
+        userDataPath,
+        methods: [...STATUS_METHODS, ...TERMINAL_QUERY_METHODS, ...ORCHESTRATION_METHODS]
+      })
+      await server.start()
+      cliServers.set(side, server)
+    }
+    const logs = vi.spyOn(console, 'log').mockImplementation(() => {})
+    process.exitCode = 0
+    try {
+      const cliPath = '../../../../../../cli/index'
+      const { main } = await import(cliPath)
+      await main(['orchestration', ...args, '--json', '--full'])
+      const last: unknown = logs.mock.lastCall?.[0]
+      return typeof last === 'string' ? JSON.parse(last) : undefined
+    } finally {
+      logs.mockRestore()
+      process.exitCode = 0
+    }
+  }
+
+  function openSide(name: string, machine: string, transport?: OrchestrationEnvironmentTransport) {
+    const db = new OrchestrationDb(join(dir, `${name}.db`))
+    const runtime = new OrcaRuntimeService(null, undefined, {
+      orchestrationEnvironmentTransport: transport
+    })
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    const panes: Record<string, string> = { term_a: A_PANE, term_b: B_PANE }
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation(
+      (handle) => panes[handle] ?? null
+    )
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+      (handle) => panes[handle] ?? null
+    )
+    runtime.setOrchestrationDb(db)
+    return {
+      db,
+      runtime,
+      dispatcher: new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
+    }
+  }
+
+  const transport: OrchestrationEnvironmentTransport = {
+    resolve: () => ({
+      environmentId: 'env_b',
+      name: 'devB',
+      peerFingerprint: 'fingerprint_b',
+      homePeerFingerprint: aCredential
+    }),
+    hasEnvironment: () => hasEnvironment(),
+    call: async (_selector, method, params) => {
+      if (method === 'status.get') {
+        const status = b.runtime.getStatus()
+        return {
+          id: 'status',
+          ok: true,
+          result: { ...status, capabilities: bCapabilities(status.capabilities ?? []) },
+          _meta: { runtimeId: b.runtime.getRuntimeId() }
+        }
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      return (await b.dispatcher.dispatch(
+        {
+          id: `from_a_${method}`,
+          authToken: 'a-device-token',
+          method,
+          params,
+          orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+        },
+        {
+          authenticatedCallerFingerprint: aCredential,
+          pairedDeviceId: 'device_a',
+          clientKind: bClientKind
+        }
+      )) as RuntimeRpcResponse<unknown>
+    }
+  }
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'orca-peer-mail-'))
+    bCapabilities = (capabilities) => capabilities
+    bClientKind = 'runtime'
+    aCredential = 'fingerprint_a'
+    hasEnvironment = () => true
+    b = openSide('b', 'Build Box')
+    a = openSide('a', "Jinwoo's Mac", transport)
+  })
+
+  afterEach(async () => {
+    setStructuredAgentSessionHost(null)
+    for (const server of cliServers.values()) {
+      await server.stop()
+    }
+    cliServers.clear()
+    a.runtime.stopOrchestrationFederationRelay()
+    b.runtime.stopOrchestrationFederationRelay()
+    a.db.close()
+    b.db.close()
+    rmSync(dir, { recursive: true, force: true })
+    vi.unstubAllEnvs()
+  })
+
+  let requestCount = 0
+  function mutation(side: Side, method: string, params: Record<string, unknown>) {
+    requestCount += 1
+    return side.dispatcher.dispatch({
+      id: `${method}_${requestCount}`,
+      authToken: 'local',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: `request_${requestCount}`,
+      method,
+      params
+    })
+  }
+
+  function mailFor(side: Side, handle: string) {
+    return side.db.inbox.getUnreadMessages(handle)
+  }
+
+  /** `sending`: a bot on A whose chat's running turn opened with this message. */
+  function receivingBotHome(held = false, sending?: { opener: unknown }): string[] {
+    const sender = botChat('Scout', CHAT_ON_A.slice('orca_session_id:'.length))
+    const notes = receiveBotHomeMail(
+      b.runtime,
+      botChat('Docs', CHAT_ON_B.slice('orca_session_id:'.length)),
+      { held, opener: sending?.opener, others: sending ? [sender.record] : [] }
+    )
+    if (sending) {
+      vi.spyOn(a.runtime.bots, 'list').mockReturnValue([sender.bot])
+      vi.spyOn(a.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+        undefined
+      )
+    }
+    return notes
+  }
+
+  async function botAsksAcross(
+    opener: unknown,
+    to = 'bot:Docs',
+    type: 'question' | 'handoff' = 'question'
+  ) {
+    receivingBotHome(false, { opener })
+    const send = ORCHESTRATION_METHODS.find((method) => method.name === 'orchestration.send')!
+    const sessionId = CHAT_ON_A.slice('orca_session_id:'.length)
+    const context = {
+      runtime: a.runtime,
+      orchestrationCaller: {
+        address: CHAT_ON_A,
+        terminalHandle: null,
+        orcaSessionId: sessionId,
+        sessionId,
+        paneKey: null
+      }
+    }
+    await send.handler(
+      { from: CHAT_ON_A, on: 'devB', to, subject: 'Review it', type },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      context as unknown as RpcContext
+    )
+    const [message] = mailFor(b, CHAT_ON_B)
+    return JSON.parse(b.db.botRequests.getBotRequest(message!.id)!.record)
+  }
+
+  it.each(['bot:Docs', CHAT_ON_B, CHAT_ON_B.slice('orca_session_id:'.length)])(
+    "holds a teammate's turn on A to the teammate on B, never to the owner alone (to %s)",
+    async (to) => {
+      const record = await botAsksAcross(DANA_OPENER, to)
+      expect(record.askers).toEqual([{ kind: 'owner' }, DANA_ASKER])
+      expect(record.askedBy).toEqual([{ kind: 'owner' }, DANA_ASKER])
+      expect(turnActsForOwner({ askers: record.askers })).toBe(false)
+    }
+  )
+
+  it('settles only the question a reply names when two share a thread', async () => {
+    const ask = (subject: string, threadId?: string) =>
+      cli(
+        a,
+        'send',
+        '--from',
+        'term_a',
+        '--on',
+        'devB',
+        '--to',
+        'term_b',
+        '--subject',
+        subject,
+        '--type',
+        'question',
+        ...(threadId ? ['--thread-id', threadId] : [])
+      )
+    const first: string = (await ask('Which branch?')).result.message.id
+    const second: string = (await ask('Which port?', first)).result.message.id
+    expect(mailFor(b, 'term_b').map((m) => m.id)).toEqual([first, second])
+
+    await cli(b, 'reply', '--id', second, '--body', '5173', '--from', 'term_b')
+    a.runtime.ensureOrchestrationFederationRelay()
+    await vi.waitFor(() => expect(mailFor(a, 'term_a')).toHaveLength(1))
+
+    expect(mailFor(a, 'term_a')[0]).toMatchObject({ thread_id: first, reply_to: second })
+    const awaiting = a.db.db
+      .prepare('SELECT message_id FROM peer_questions_out WHERE awaiting = 1')
+      .all()
+      .map((row) => row.message_id)
+    expect(awaiting).toEqual([first])
+  })
+
+  it('delivers a reply queued before both servers restart exactly once', async () => {
+    await mutation(a, 'orchestration.send', {
+      from: 'term_a',
+      on: 'devB',
+      to: 'term_b',
+      subject: 'Long job'
+    })
+    const [onB] = mailFor(b, 'term_b')
+    await mutation(b, 'orchestration.reply', { id: onB!.id, body: 'Done.', from: 'term_b' })
+
+    a.runtime.stopOrchestrationFederationRelay()
+    a.db.close()
+    b.db.close()
+    b = openSide('b', 'Build Box')
+    a = openSide('a', "Jinwoo's Mac", transport)
+
+    a.runtime.ensureOrchestrationFederationRelay()
+    await vi.waitFor(() => expect(mailFor(a, 'term_a')).toHaveLength(1))
+    expect(b.db.peerMail.listPeerConversationIdsWithPendingReplies('fingerprint_a')).toEqual([])
+  })
+
+  it('takes mail between servers only from a paired computer, not a phone', async () => {
+    bClientKind = 'mobile'
+
+    const sent = await mutation(a, 'orchestration.send', {
+      from: 'term_a',
+      on: 'devB',
+      to: 'term_b',
+      subject: 'Hello'
+    })
+
+    expect(sent).toMatchObject({
+      ok: false,
+      error: { code: 'mail_requires_server_pairing' }
+    })
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
+  })
+
+  it('replays a peer mail send without delivering it twice', async () => {
+    const request = {
+      id: 'send_once',
+      authToken: 'local',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: 'peer_send_once',
+      method: 'orchestration.send',
+      params: {
+        from: 'term_a',
+        on: 'devB',
+        to: 'term_b',
+        subject: 'Only this server',
+        type: 'question'
+      }
+    }
+    expect(await a.dispatcher.dispatch(request)).toMatchObject({ ok: true })
+    expect(await a.dispatcher.dispatch(request)).toMatchObject({ ok: true })
+    expect(mailFor(b, 'term_b')).toMatchObject([{ subject: 'Only this server', type: 'question' }])
+  })
+
+  it('acknowledges a retried delivery after its recipient is gone, storing it once', async () => {
+    const deliver = {
+      conversationId: 'peerconv_aaaaaaaaaaaa',
+      messageId: 'msg_aaaaaaaaaaaa',
+      to: 'term_b',
+      senderLabel: "term_a on Jinwoo's Mac",
+      subject: 'Once'
+    }
+    const first = await transport.call('devB', 'orchestration.peerMailDeliver', deliver)
+    vi.mocked(b.runtime.parts.records.getLiveTerminalPaneKey).mockReturnValue(null)
+
+    const retried = await transport.call('devB', 'orchestration.peerMailDeliver', deliver)
+
+    expect(first).toMatchObject({ ok: true })
+    expect(retried).toMatchObject({ ok: true, result: { message: { id: 'msg_aaaaaaaaaaaa' } } })
+    expect(
+      readInboxReply(b.db, { limit: 10 }).messages.filter((message) => message.subject === 'Once')
+    ).toHaveLength(1)
+  })
+
+  it('refuses mail to a worker another Orca coordinates', async () => {
+    vi.spyOn(b.db.remoteStops, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
+      paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote', state: 'ready' } as never) : undefined
+    )
+
+    const sent = await mutation(a, 'orchestration.send', {
+      from: 'term_a',
+      on: 'devB',
+      to: 'term_b',
+      subject: 'Side mail'
+    })
+
+    expect(sent).toMatchObject({ ok: false, error: { code: 'capability_unsupported' } })
+    expect(readInboxReply(b.db, { limit: 10 }).messages).toEqual([])
+  })
+
+  it('keeps a queued reply when the server resets its tasks', async () => {
+    await mutation(a, 'orchestration.send', {
+      from: 'term_a',
+      on: 'devB',
+      to: 'term_b',
+      subject: 'Ask'
+    })
+    a.runtime.stopOrchestrationFederationRelay()
+    const [onB] = mailFor(b, 'term_b')
+    await mutation(b, 'orchestration.reply', { id: onB!.id, body: 'Kept.', from: 'term_b' })
+
+    b.db.resets.resetTasks()
+
+    a.runtime.ensureOrchestrationFederationRelay()
+    await vi.waitFor(() =>
+      expect(mailFor(a, 'term_a').map((message) => message.body)).toEqual(['Kept.'])
+    )
+  })
+})

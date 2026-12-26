@@ -1,20 +1,25 @@
 import { toast } from 'sonner'
-import { callRuntimeRpc } from '@/runtime/runtime-rpc-client'
-import type { RuntimeClientTarget } from '@/runtime/runtime-client-target'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { notifyWorkItemDetailsMutation } from '@/components/github/github-work-item-comment-mutations'
 import { runPullRequestStateUpdate } from '@/components/github/github-work-item-edit-mutations'
-import { getGitHubRuntimeRepoId } from '@/lib/github-source-runtime-context'
-import { GITHUB_PR_MERGE_METHOD_LABELS } from '../../../../../shared/github/pull-request-merge-methods'
-import type { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-request-merge-methods'
-import type {
-  GitHubOwnerRepo,
-  GitHubPRMergeMethod
-} from '../../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/task-source-context'
+import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
+import {
+  getPullRequestMergeConfirmationTitle,
+  getPullRequestMergeMethodLabel,
+  getPullRequestQueuedMessage,
+  getPullRequestStateConfirmationTitle
+} from '@/components/github/pull-request-confirmation-copy'
+import type { resolveGitHubPRMergeMethods } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+import type { GitHubPRMergeMethod } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { translate } from '@/i18n/i18n'
-import type { GitHubPRMergeStatePresentation } from '@/components/github-pr-merge-state'
+import type { GitHubPRMergeStatePresentation } from '@/components/github/github-pr-merge-state'
+import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 
 export async function changePullRequestState(args: {
   canMutateState: boolean
@@ -35,6 +40,7 @@ export async function changePullRequestState(args: {
   }) => Promise<boolean>
   setStatePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (!args.canMutateState || args.statePending) {
@@ -45,10 +51,7 @@ export async function changePullRequestState(args: {
       ? translate('auto.components.PullRequestPage.77482513f8', 'Close')
       : translate('auto.components.PullRequestPage.2f5195c6a0', 'Reopen')
   const confirmed = await args.confirm({
-    title: translate('auto.components.PullRequestPage.eec3706a6a', '{{value0}} PR #{{value1}}?', {
-      value0: label,
-      value1: args.item.number
-    }),
+    title: getPullRequestStateConfirmationTitle(args.nextState, args.item.number),
     description:
       args.nextState === 'closed'
         ? translate(
@@ -78,19 +81,17 @@ export async function changePullRequestState(args: {
       prRepo: args.prRepo,
       updates: { state: args.nextState }
     })
-    toast.success(
+    args.announce(
       args.nextState === 'closed'
         ? translate('auto.components.PullRequestPage.7aa3b5f706', 'Pull request closed')
         : translate('auto.components.PullRequestPage.710e47aa06', 'Pull request reopened')
     )
-    args.onMutated()
   } catch (err) {
     args.applyStatePatch(previousState)
     // Why: full sentences per state — interpolating the localized verb into a template mangles other locales.
     toast.error(
-      err instanceof Error
-        ? err.message
-        : args.nextState === 'closed'
+      readIpcErrorDetail(err) ??
+        (args.nextState === 'closed'
           ? translate(
               'auto.components.PullRequestPage.closePullRequestFailed',
               'Failed to close pull request'
@@ -98,10 +99,12 @@ export async function changePullRequestState(args: {
           : translate(
               'auto.components.PullRequestPage.reopenPullRequestFailed',
               'Failed to reopen pull request'
-            )
+            ))
     )
   } finally {
     args.setStatePending(false)
+    // Why: a failed response doesn't prove the host kept the old state; reread after the revert so the page shows what landed.
+    args.onMutated()
   }
 }
 
@@ -109,6 +112,8 @@ export async function mergePullRequest(args: {
   mergeDisabled: boolean
   method: GitHubPRMergeMethod
   item: GitHubWorkItem
+  /** The PR head the page shows; the host refuses the merge if GitHub's head moved past it. */
+  expectedHeadSha: string | null
   repoPath: string | null
   repoId: string | null
   sourceContext?: TaskSourceContext | null
@@ -121,17 +126,15 @@ export async function mergePullRequest(args: {
   }) => Promise<boolean>
   setMergePending: (value: boolean) => void
   applyStatePatch: (state: GitHubWorkItem['state']) => void
+  announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
   if (args.mergeDisabled) {
     return
   }
-  const label = GITHUB_PR_MERGE_METHOD_LABELS[args.method]
+  const label = getPullRequestMergeMethodLabel(args.method)
   const confirmed = await args.confirm({
-    title: translate('auto.components.PullRequestPage.eec3706a6a', '{{value0}} PR #{{value1}}?', {
-      value0: label,
-      value1: args.item.number
-    }),
+    title: getPullRequestMergeConfirmationTitle(args.method, args.item.number),
     description: translate(
       'auto.components.PullRequestPage.a63b3c159c',
       'This will update the pull request on GitHub.'
@@ -145,14 +148,15 @@ export async function mergePullRequest(args: {
   try {
     const result =
       args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.mergePR>>>(
+        ? await callRuntimeRpc(
             args.mergeTarget,
             'github.mergePR',
             {
               repo: getGitHubRuntimeRepoId(args.sourceContext, args.repoId ?? args.item.repoId),
               prNumber: args.item.number,
               method: args.method,
-              prRepo: args.prRepo
+              prRepo: args.prRepo,
+              expectedHeadSha: args.expectedHeadSha
             },
             { timeoutMs: 30_000 }
           )
@@ -162,13 +166,16 @@ export async function mergePullRequest(args: {
             sourceContext: args.sourceContext,
             prNumber: args.item.number,
             method: args.method,
-            prRepo: args.prRepo
+            prRepo: args.prRepo,
+            expectedHeadSha: args.expectedHeadSha
           })
     if (!result.ok) {
-      toast.error(result.error)
+      toast.error(codeHostErrorText(result))
       return
     }
-    args.applyStatePatch('merged')
+    if (!result.queued) {
+      args.applyStatePatch('merged')
+    }
     if (args.mergeTarget.kind === 'environment') {
       notifyWorkItemDetailsMutation(
         {
@@ -181,16 +188,20 @@ export async function mergePullRequest(args: {
         { local: false }
       )
     }
-    toast.success(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
-    args.onMutated()
+    if (result.queued) {
+      toast.success(getPullRequestQueuedMessage())
+    } else {
+      args.announce(translate('auto.components.PullRequestPage.c57873d721', 'Pull request merged'))
+    }
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
+      readIpcErrorDetail(err) ??
+        translate('auto.components.PullRequestPage.aae645d36d', 'Failed to merge pull request')
     )
   } finally {
     args.setMergePending(false)
+    // Why: a failed response doesn't prove the host kept the old state; reread on every attempted write.
+    args.onMutated()
   }
 }
 
@@ -215,7 +226,7 @@ export async function setPullRequestAutoMerge(args: {
   try {
     const result =
       args.mergeTarget.kind === 'environment'
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.setPRAutoMerge>>>(
+        ? await callRuntimeRpc(
             args.mergeTarget,
             'github.setPRAutoMerge',
             {
@@ -237,7 +248,7 @@ export async function setPullRequestAutoMerge(args: {
             prRepo: args.prRepo
           })
     if (!result.ok) {
-      toast.error(result.error)
+      toast.error(codeHostErrorText(result))
       return
     }
     if (args.mergeTarget.kind === 'environment') {
@@ -257,16 +268,15 @@ export async function setPullRequestAutoMerge(args: {
         ? translate('auto.components.PullRequestPage.5edbe7eefa', 'Auto-merge enabled')
         : translate('auto.components.PullRequestPage.0f5821b035', 'Auto-merge disabled')
     )
-    args.onMutated()
   } catch (err) {
     toast.error(
-      err instanceof Error
-        ? err.message
-        : enabled
+      readIpcErrorDetail(err) ??
+        (enabled
           ? translate('auto.components.PullRequestPage.d31f4b508c', 'Failed to enable auto-merge')
-          : translate('auto.components.PullRequestPage.973ef2fac9', 'Failed to disable auto-merge')
+          : translate('auto.components.PullRequestPage.973ef2fac9', 'Failed to disable auto-merge'))
     )
   } finally {
     args.setMergePending(false)
+    args.onMutated()
   }
 }

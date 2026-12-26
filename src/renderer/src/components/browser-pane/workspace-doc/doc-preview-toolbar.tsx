@@ -1,25 +1,19 @@
 import { useState } from 'react'
-import {
-  BrowserChromeToolbar,
-  type BrowserChromeElementTools
-} from '@/components/browser-pane/assemble-chrome/browser-chrome-toolbar'
-import { BrowserReloadControl } from '@/components/browser-pane/assemble-chrome/browser-reload-control'
-import { translate } from '@/i18n/i18n'
+import { BrowserChromeToolbar } from '@/components/browser-pane/assemble-chrome/toolbar/browser-chrome-toolbar'
+import type { BrowserChromeElementTools } from '@/components/browser-pane/assemble-chrome/toolbar/browser-annotate-tool-button'
+import { BrowserReloadControl } from '@/components/browser-pane/assemble-chrome/toolbar/browser-reload-control'
+import { useTranslate } from '@/i18n/use-translate'
 import { DocPreviewAddressEdit } from './doc-preview-address-edit'
 import type { DocPreviewDocumentIdentity } from './doc-preview-document-identity'
 import type { DocPreviewHistory } from './doc-preview-webview-history'
 import { DocPreviewOverflowMenu } from './doc-preview-overflow-menu'
 
-/**
- * Binds the shared browser chrome to a workspace document: the address bar becomes a read-only
- * identity chip, because a preview shows a path the reader cannot retype into something else.
- */
+/** Use document identity until editing begins; committed addresses can convert the preview into a URL page. */
 export function DocPreviewToolbar({
   identity,
   previewId,
   worktreeId,
   history,
-  loading,
   onReload,
   onHardReload,
   onCopyPath,
@@ -29,14 +23,14 @@ export function DocPreviewToolbar({
   elementTools,
   markupActive,
   onToggleMarkup,
-  markupDisabled
+  markupDisabled,
+  shareControl
 }: {
   identity: DocPreviewDocumentIdentity
   /** The browser page this preview is open in — what an address commit converts. */
   previewId: string
   worktreeId: string
   history: DocPreviewHistory
-  loading: boolean
   onReload: () => void
   /** Drops the grant and mints a new one — the preview's equivalent of ignoring every cache. */
   onHardReload: () => void
@@ -48,9 +42,12 @@ export function DocPreviewToolbar({
   markupActive: boolean
   onToggleMarkup: () => void
   markupDisabled: boolean
+  /** Absent for documents a share link can't render. */
+  shareControl?: React.ReactNode
 }): React.JSX.Element {
+  const t = useTranslate()
   const [reloadMenuOpen, setReloadMenuOpen] = useState(false)
-  const reloadLabel = translate(
+  const reloadLabel = t(
     'auto.components.editor.HtmlDocPreview.reloadPreviewControl',
     'Reload preview'
   )
@@ -60,22 +57,28 @@ export function DocPreviewToolbar({
       controls={{
         canGoBack: history.canGoBack,
         canGoForward: history.canGoForward,
-        loading,
         goBack: history.goBack,
         goForward: history.goForward,
         reload: onReload,
-        // Why a no-op: the identity chip has nothing to submit, so nothing can reach this.
+        // The custom address slot owns submission; the shared chrome callback is unreachable.
         navigate: () => {}
       }}
       addressSlot={
-        <DocPreviewAddressEdit identity={identity} previewId={previewId} worktreeId={worktreeId} />
+        <DocPreviewAddressEdit
+          identity={identity}
+          previewId={previewId}
+          worktreeId={worktreeId}
+          onReload={onReload}
+        />
       }
+      reloadLabel={reloadLabel}
+      includeReloadInOverflow={false}
       reloadControl={
         <BrowserReloadControl
+          browserPageId={previewId}
           menuOpen={reloadMenuOpen}
           onMenuOpenChange={setReloadMenuOpen}
           label={reloadLabel}
-          loading={loading}
           showShortcutHint={false}
           reloadShortcut=""
           hardReloadShortcut=""
@@ -84,42 +87,27 @@ export function DocPreviewToolbar({
           onHardReload={onHardReload}
         />
       }
-      // Cookie import is a browsing-session action; a preview reads workspace disk over a grant
-      // and has no session for cookies to land in.
-      importControl={null}
       elementTools={elementTools}
       markup={{
         active: markupActive,
         disabled: markupDisabled,
         onToggle: onToggleMarkup,
-        // Why false on a surface that is plainly visible: the draw-tool nudge fires once per
-        // install, and it belongs to the browsing pane. A reader who opened a document should not
-        // be the one who spends it.
+        // Reserve the once-per-install draw hint for browsing panes.
         canShowDiscoveryHint: false
       }}
-      viewSource={{
-        onSelect: onOpenSource,
-        label: translate(
-          'auto.components.editor.HtmlDocPreview.openSourceControl',
-          'Open source file'
-        )
-      }}
-      openExternal={{
-        onSelect: onOpenExternally,
-        label: translate(
-          'auto.components.editor.HtmlDocPreview.openExternallyControl',
-          'Open with default app'
-        )
-      }}
-      overflowMenu={
+      shareControl={shareControl}
+      overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
+          previewId={previewId}
           onReload={onReload}
           onHardReload={onHardReload}
           onOpenSource={onOpenSource}
+          onOpenExternally={onOpenExternally}
           onCopyPath={onCopyPath}
           onCopyRelativePath={onCopyRelativePath}
+          overflow={overflow}
         />
-      }
+      )}
     />
   )
 }

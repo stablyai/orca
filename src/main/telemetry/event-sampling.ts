@@ -1,0 +1,211 @@
+import { createHash } from 'node:crypto'
+import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
+import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
+import {
+  isWorkflowOutcomeEventName,
+  isWorkflowOutcomeSampledInstallId,
+  workflowOutcomeSlotFromProps
+} from '../../shared/telemetry/schemas/telemetry-workflow-outcome-schemas'
+import type { Store } from '../persistence/loading-store/store'
+
+export const HEALTH_SAMPLE_RATE = 0.05
+const HEALTH_SAMPLE_THRESHOLD = 500
+const HEALTH_SAMPLE_BUCKETS = 10_000
+
+/** Stable 5% per-install sample, salted with `health:` so it stays independent of other cohorts. */
+export function isHealthSampled(installId: string | null | undefined): boolean {
+  if (!installId) {
+    return false
+  }
+  const digest = createHash('sha256').update(`health:${installId}`).digest()
+  return digest.readUInt32BE(0) % HEALTH_SAMPLE_BUCKETS < HEALTH_SAMPLE_THRESHOLD
+}
+
+// Low-volume protected milestones: never sampled and exempt from the shared session ceiling.
+const PROTECTED_MILESTONE_EVENTS: ReadonlySet<string> = new Set<EventName>([
+  'first_agent_interaction',
+  'meaningful_activity_day'
+])
+
+export function isProtectedMilestoneEvent(name: string): boolean {
+  return PROTECTED_MILESTONE_EVENTS.has(name)
+}
+
+// First chat send per client each UTC day stays exact for adoption and active-day counts.
+export type ChatClient = 'desktop' | 'mobile'
+const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
+
+function chatClient(props: unknown): ChatClient {
+  return props !== null &&
+    typeof props === 'object' &&
+    'client' in props &&
+    props.client === 'mobile'
+    ? 'mobile'
+    : 'desktop'
+}
+
+const utcDayNumber = (now: number): number => Math.floor(now / 86_400_000)
+
+// Unread or distribution-only events: a tenth keeps every split readable.
+const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
+  'profile_state_authority_selected',
+  'wsl_usage_snapshot',
+  'add_repo_nested_scan_result',
+  'daemon_adopted',
+  // Control group for the denied twin's rate; a tenth keeps rare folder classes readable.
+  'daemon_pty_cwd_readable',
+  'native_chat_reset_continue',
+  'terminal_agent_wake_outcome',
+  'wsl_hook_install'
+])
+
+// Diagnostic repeats add nothing after the first per reason in a session.
+const unattributedHookReasonsSeen = new Set<string>()
+const workflowOutcomeSlotsSeen = new Set<number>()
+const deletedChatsDiscardFailuresSeen = new Set<string>()
+
+function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>): string | null {
+  if (props.failed !== true) {
+    return null
+  }
+  const stage = typeof props.stage === 'string' ? props.stage : ''
+  const reason = typeof props.failure_reason === 'string' ? props.failure_reason : ''
+  return `${stage}:${reason}`
+}
+
+const BOT_CAPS = { bot_agent_switch: 4, slack_question_card: 8, bot_workspace_cleanup_run: 4 }
+export type BotOutcomeEvent = keyof typeof BOT_CAPS
+const [botCounts, sessionResets] = [new Map<BotOutcomeEvent, number>(), new Set<() => void>()]
+let sessionGeneration = 0
+export const registerEventSamplingSessionReset = (fn: () => void) => void sessionResets.add(fn)
+export const getEventSamplingSessionGeneration = () => sessionGeneration
+export const hasBotOutcomeSessionBudget = (n: BotOutcomeEvent) =>
+  (botCounts.get(n) ?? 0) < BOT_CAPS[n]
+const isBotOutcomeEvent = (n: EventName): n is BotOutcomeEvent => n in BOT_CAPS
+
+function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string | undefined {
+  if (props === null || typeof props !== 'object') {
+    return undefined
+  }
+  const value =
+    key === 'fallback_reason'
+      ? 'fallback_reason' in props && props.fallback_reason
+      : 'reason' in props && props.reason
+  return typeof value === 'string' ? value : undefined
+}
+
+/** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
+export function telemetryEventSampleRate(
+  name: EventName,
+  props: Readonly<Record<string, unknown>>,
+  now: number,
+  savedTelemetry: () => TelemetrySettings | undefined
+): 0.1 | 0.01 | 0.001 | 0 | 1 {
+  if (name === 'native_chat_message_sent') {
+    const client = chatClient(props)
+    let day = chatMessageSentDay.get(client)
+    if (day === undefined) {
+      day = savedTelemetry()?.chatMessageSentDays?.[client] ?? -1
+      chatMessageSentDay.set(client, day)
+    }
+    return day === utcDayNumber(now) ? 0.1 : 1
+  }
+  if (name === 'agent_prompt_sent' || name === 'native_chat_prompt_submitted') {
+    return 0.01
+  }
+  if (name === 'daemon_audit_eligibility') {
+    return 0.001
+  }
+  if (TENTH_SAMPLED_EVENTS.has(name)) {
+    return 0.1
+  }
+  if (name === 'codex_trust_grant') {
+    // A retry deferred to an earlier cached result or a pending backfill; real errors keep their own reasons.
+    return stringProp(props, 'fallback_reason') === 'retry-cached' ? 0.01 : 1
+  }
+  if (name === 'agent_hook_unattributed') {
+    return unattributedHookReasonsSeen.has(stringProp(props, 'reason') ?? '') ? 0 : 1
+  }
+  if (isBotOutcomeEvent(name)) {
+    return hasBotOutcomeSessionBudget(name) ? 1 : 0
+  }
+  if (isWorkflowOutcomeEventName(name)) {
+    if (!isWorkflowOutcomeSampledInstallId(savedTelemetry()?.installId)) {
+      return 0
+    }
+    const slot = workflowOutcomeSlotFromProps(name, props)
+    return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
+  }
+  if (name === 'deleted_chats_discard') {
+    if (!isHealthSampled(savedTelemetry()?.installId)) {
+      return 0
+    }
+    const failureKey = deletedChatsDiscardFailureKey(props)
+    return failureKey !== null && deletedChatsDiscardFailuresSeen.has(failureKey) ? 0 : 1
+  }
+  return 1
+}
+
+/** Call only once the event is queued, so a dropped first send leaves the next one exact. */
+export function noteTelemetryEventQueued(
+  name: EventName,
+  props: Readonly<Record<string, unknown>>,
+  now: number,
+  store: Store
+): void {
+  if (name === 'agent_hook_unattributed') {
+    unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (isBotOutcomeEvent(name)) {
+    botCounts.set(name, (botCounts.get(name) ?? 0) + 1)
+    return
+  }
+  if (isWorkflowOutcomeEventName(name)) {
+    const slot = workflowOutcomeSlotFromProps(name, props)
+    if (slot !== null) {
+      workflowOutcomeSlotsSeen.add(slot)
+    }
+    return
+  }
+  if (name === 'deleted_chats_discard') {
+    const failureKey = deletedChatsDiscardFailureKey(props)
+    if (failureKey !== null) {
+      deletedChatsDiscardFailuresSeen.add(failureKey)
+    }
+    return
+  }
+  if (name !== 'native_chat_message_sent' && name !== 'native_chat_switch_outcome') {
+    return
+  }
+  const client = name === 'native_chat_switch_outcome' ? 'switch' : chatClient(props)
+  const day = utcDayNumber(now)
+  if (chatMessageSentDay.get(client) === day) {
+    return
+  }
+  chatMessageSentDay.set(client, day)
+  const telemetry = store.getSettings().telemetry
+  if (!telemetry) {
+    return
+  }
+  try {
+    store.updateSettings({
+      telemetry: {
+        ...telemetry,
+        chatMessageSentDays: { ...telemetry.chatMessageSentDays, [client]: day }
+      }
+    })
+  } catch (err) {
+    console.warn('[telemetry] failed to persist chat sampling day', err)
+  }
+}
+
+export function resetEventSamplingForSession(): void {
+  chatMessageSentDay.clear()
+  unattributedHookReasonsSeen.clear()
+  workflowOutcomeSlotsSeen.clear()
+  deletedChatsDiscardFailuresSeen.clear()
+  botCounts.clear()
+  sessionGeneration += 1
+  sessionResets.forEach((fn) => fn())
+}

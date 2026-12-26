@@ -1,0 +1,27 @@
+import { dirname, extname, relative } from 'node:path'
+import type { AiVaultAgentSource } from './ai-vault-agent-source'
+
+export function isDiscoverableSessionFile(
+  source: AiVaultAgentSource,
+  rootDir: string,
+  filePath: string
+): boolean {
+  if (!source.extensions.includes(extname(filePath).toLowerCase())) {
+    return false
+  }
+  if (source.filePredicate && !source.filePredicate(filePath, rootDir)) {
+    return false
+  }
+  const { directoryPredicate } = source
+  if (!directoryPredicate) {
+    return true
+  }
+  // Match walkSessionFiles: root children have depth 0.
+  return pathSegments(relative(rootDir, dirname(filePath)))
+    .filter(Boolean)
+    .every((name, depth) => directoryPredicate(name, depth))
+}
+
+export function pathSegments(filePath: string): string[] {
+  return filePath.split(/[\\/]/)
+}

@@ -1,6 +1,6 @@
 import { startPushBackground } from './push-background.js'
 import { loadPushConfig } from './config.js'
-import { openPushDatabase } from './push-database.js'
+import { openPushDatabase } from './database/push-database.js'
 import { createPushServer } from './push-server.js'
 
 const config = loadPushConfig()
@@ -31,7 +31,9 @@ server.listen(config.port, () => {
 
 let stopping = false
 const shutdown = (): void => {
-  if (stopping) return
+  if (stopping) {
+    return
+  }
   stopping = true
   // Cloud Run sends SIGKILL after ten seconds; leave time for explicit cleanup.
   const deadline = setTimeout(() => process.exit(1), 9_000)

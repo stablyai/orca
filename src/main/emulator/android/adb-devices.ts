@@ -1,6 +1,3 @@
-// Pure parsing/arg-building for the `adb` CLI. No process execution here:
-// the caller prepends the resolved adb binary path to every arg array.
-
 export type AndroidAdbDeviceState =
   | 'device'
   | 'offline'
@@ -16,15 +13,11 @@ export type AndroidAdbDevice = {
   isEmulator: boolean
   model?: string
   product?: string
+  transportId?: string
 }
 
 const DEVICES_HEADER = 'List of devices attached'
 
-/**
- * Parses `adb devices -l` stdout. Skips the header and blank lines. Each device
- * line is `<serial>\s+<state>[ key:value ...]`; `model`/`product` come from the
- * trailing `-l` tokens when present.
- */
 export function parseAdbDevices(stdout: string): AndroidAdbDevice[] {
   const devices: AndroidAdbDevice[] = []
 
@@ -40,8 +33,7 @@ export function parseAdbDevices(stdout: string): AndroidAdbDevice[] {
       continue
     }
 
-    // `no permissions` is the only two-word state adb emits; every other state
-    // is a single token, so the key:value tokens start one position later.
+    // "no permissions" occupies two state tokens before the key:value metadata.
     let state: AndroidAdbDeviceState
     let tokenStart: number
     if (tokens[1] === 'no' && tokens[2] === 'permissions') {
@@ -69,6 +61,8 @@ export function parseAdbDevices(stdout: string): AndroidAdbDevice[] {
         device.model = value
       } else if (key === 'product') {
         device.product = value
+      } else if (key === 'transport_id') {
+        device.transportId = value
       }
     }
 
@@ -78,10 +72,7 @@ export function parseAdbDevices(stdout: string): AndroidAdbDevice[] {
   return devices
 }
 
-/**
- * Parses `adb shell wm size` stdout. An `Override size:` line reflects the
- * active resolution, so it wins over `Physical size:` when both are present.
- */
+// Override size is the active resolution when both sizes are reported.
 export function parseWmSize(stdout: string): { width: number; height: number } | null {
   const override = /Override size:\s*(\d+)x(\d+)/.exec(stdout)
   const physical = /Physical size:\s*(\d+)x(\d+)/.exec(stdout)
@@ -92,15 +83,30 @@ export function parseWmSize(stdout: string): { width: number; height: number } |
   return { width: Number(match[1]), height: Number(match[2]) }
 }
 
-/** `adb shell getprop sys.boot_completed` prints `1` once the framework is up. */
+/** The default display's size in its current rotation, from `dumpsys window displays`. */
+export function parseCurrentDisplaySize(stdout: string): { width: number; height: number } | null {
+  const display = stdout.split(/(?=mDisplayId=)/).find((part) => /^mDisplayId=0\b/.test(part))
+  const match = /\bcur=(\d+)x(\d+)/.exec(display ?? '')
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : null
+}
+
 export function isBootCompleted(getpropStdout: string): boolean {
   return getpropStdout.trim() === '1'
+}
+
+/** adb reuses an exited emulator's serial, but numbers each connection anew. */
+export function adbConnectionKey(device: AndroidAdbDevice): string {
+  return `${device.serial} ${device.transportId ?? ''}`
 }
 
 export const adbDevicesArgs: readonly string[] = ['devices', '-l']
 
 export function adbShellArgs(serial: string, command: readonly string[]): string[] {
   return ['-s', serial, 'shell', ...command]
+}
+
+export function windowDisplaysArgs(serial: string): string[] {
+  return adbShellArgs(serial, ['dumpsys', 'window', 'displays'])
 }
 
 export function wmSizeArgs(serial: string): string[] {

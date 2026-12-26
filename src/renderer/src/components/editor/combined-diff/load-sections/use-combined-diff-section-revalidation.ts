@@ -1,22 +1,33 @@
 import React, { useEffect, useRef } from 'react'
-import type { OpenFile } from '@/store/slices/editor'
-import type { GitStatusEntry } from '../../../../../../shared/git-status-types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   type EditorPathMutationTarget
-} from '../../editor-autosave'
-import { buildCombinedGitStatusSignature } from '../resolve-changes/combined-diff-git-status-signature'
+} from '@/lib/editor/autosave/editor-autosave'
+import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { buildCombinedGitStatusSnapshot } from '../resolve-changes/combined-diff-git-status-signature'
 import {
   getCombinedDiffFileTreeSectionKey,
+  isGitStatusEntry,
+  type CombinedDiffFileTreeEntry,
   type CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 
-// Why: git status and on-disk writes both revalidate loaded rows; one hook owns both watches so
-// they cannot disagree about which sections are eligible.
+function loadedOrLoadingIndices(
+  loadedIndicesRef: CombinedDiffSectionLoadRegistry['loadedIndicesRef'],
+  loadingIndicesRef: CombinedDiffSectionLoadRegistry['loadingIndicesRef']
+): Set<number> {
+  return new Set([...loadedIndicesRef.current, ...loadingIndicesRef.current])
+}
+
+// Share status and disk-write watches so both apply identical eligibility rules.
 export function useCombinedDiffSectionRevalidation({
   file,
   gitStatusEntries,
+  hasUncommittedEntriesSnapshot,
   registry,
   requestSectionReload,
   sectionIndexByKeyRef,
@@ -26,45 +37,99 @@ export function useCombinedDiffSectionRevalidation({
 }: {
   file: OpenFile
   gitStatusEntries: GitStatusEntry[]
-  registry: CombinedDiffSectionLoadRegistry
-  requestSectionReload: (index: number) => void
+  hasUncommittedEntriesSnapshot: boolean
+  registry: Pick<
+    CombinedDiffSectionLoadRegistry,
+    'loadedIndicesRef' | 'loadingIndicesRef' | 'pendingIndexOidReloadsRef'
+  >
+  requestSectionReload: (index: number, pinnedIndexOid?: string) => void
   sectionIndexByKeyRef: React.RefObject<ReadonlyMap<string, number>>
-  // The entry set is structurally stable while individual section content/loading state changes.
-  // Use it for the status signature so progressive loads do not rescan the section array.
-  sectionEntries: readonly { path: string }[]
+  // Use stable entry paths for status signatures so progressive content loads cannot trigger full rescans.
+  sectionEntries: readonly CombinedDiffFileTreeEntry[]
   shouldAutoReloadFromGitStatus: boolean
   treeMode: CombinedDiffFileTreeMode
 }): string {
-  const { loadedIndicesRef } = registry
-  const combinedGitStatusSignature = React.useMemo(() => {
+  const { loadedIndicesRef, loadingIndicesRef, pendingIndexOidReloadsRef } = registry
+  const statusSnapshot = React.useMemo(() => {
     if (!shouldAutoReloadFromGitStatus) {
-      return ''
+      return null
     }
-    return buildCombinedGitStatusSignature(sectionEntries, gitStatusEntries)
+    return buildCombinedGitStatusSnapshot(sectionEntries, gitStatusEntries)
   }, [gitStatusEntries, sectionEntries, shouldAutoReloadFromGitStatus])
-  const prevCombinedGitStatusSignatureRef = useRef<string | null>(null)
+  const previousStatusSnapshotRef = useRef<ReturnType<
+    typeof buildCombinedGitStatusSnapshot
+  > | null>(null)
 
   useEffect(() => {
-    if (!shouldAutoReloadFromGitStatus) {
-      prevCombinedGitStatusSignatureRef.current = null
+    if (statusSnapshot === null) {
+      previousStatusSnapshotRef.current = null
       return
     }
-    if (prevCombinedGitStatusSignatureRef.current === null) {
-      prevCombinedGitStatusSignatureRef.current = combinedGitStatusSignature
+    const previousStatusSnapshot = previousStatusSnapshotRef.current
+    previousStatusSnapshotRef.current = statusSnapshot
+    if (
+      previousStatusSnapshot === null ||
+      previousStatusSnapshot.signature === statusSnapshot.signature
+    ) {
       return
     }
-    if (prevCombinedGitStatusSignatureRef.current === combinedGitStatusSignature) {
+    for (const index of loadedOrLoadingIndices(loadedIndicesRef, loadingIndicesRef)) {
+      const path = sectionEntries[index]?.path
+      if (
+        path !== undefined &&
+        previousStatusSnapshot.pathSignatures.get(path) !== statusSnapshot.pathSignatures.get(path)
+      ) {
+        requestSectionReload(index)
+      }
+    }
+  }, [loadedIndicesRef, loadingIndicesRef, requestSectionReload, sectionEntries, statusSnapshot])
+
+  const snapshotIndexOids = React.useMemo(() => {
+    if (!hasUncommittedEntriesSnapshot || (treeMode !== 'all' && treeMode !== 'uncommitted')) {
+      return null
+    }
+    // Staged and unstaged rows of a path share its index oid, so one entry covers both sections.
+    const oids = new Map<string, string>()
+    for (const entry of gitStatusEntries) {
+      if (entry.indexOid !== undefined) {
+        oids.set(entry.path, entry.indexOid)
+      }
+    }
+    return oids
+  }, [gitStatusEntries, hasUncommittedEntriesSnapshot, treeMode])
+  const previousSnapshotIndexOidsRef = useRef<ReadonlyMap<string, string> | null>(null)
+
+  useEffect(() => {
+    const previous = previousSnapshotIndexOidsRef.current
+    previousSnapshotIndexOidsRef.current = snapshotIndexOids
+    if (!previous || !snapshotIndexOids || previous === snapshotIndexOids) {
       return
     }
-    prevCombinedGitStatusSignatureRef.current = combinedGitStatusSignature
-    for (const index of loadedIndicesRef.current) {
-      requestSectionReload(index)
+    // A deferred pinned reload must move to the newest oid, or its mount discards the fresh body.
+    const indices = loadedOrLoadingIndices(loadedIndicesRef, loadingIndicesRef)
+    for (const index of pendingIndexOidReloadsRef.current.keys()) {
+      indices.add(index)
+    }
+    for (const index of indices) {
+      const entry = sectionEntries[index]
+      if (!entry || !isGitStatusEntry(entry)) {
+        continue
+      }
+      const previousOid = previous.get(entry.path)
+      const nextOid = snapshotIndexOids.get(entry.path)
+      // Staging (including `git add -p`) rewrites the index without changing the file or status
+      // letters. A missing row, such as after a commit, must not replace the review with an empty diff.
+      if (previousOid !== undefined && nextOid !== undefined && previousOid !== nextOid) {
+        requestSectionReload(index, nextOid)
+      }
     }
   }, [
-    combinedGitStatusSignature,
     loadedIndicesRef,
+    loadingIndicesRef,
+    pendingIndexOidReloadsRef,
     requestSectionReload,
-    shouldAutoReloadFromGitStatus
+    sectionEntries,
+    snapshotIndexOids
   ])
 
   useEffect(() => {
@@ -73,7 +138,7 @@ export function useCombinedDiffSectionRevalidation({
     }
     const handler = (event: Event): void => {
       const detail = (event as CustomEvent<EditorPathMutationTarget>).detail
-      if (!detail || detail.worktreeId !== file.worktreeId) {
+      if (!detail || detail.documentPath || detail.worktreeId !== file.worktreeId) {
         return
       }
       const hasRuntimeOwnerFilter = Object.hasOwn(detail, 'runtimeEnvironmentId')
@@ -105,5 +170,36 @@ export function useCombinedDiffSectionRevalidation({
     treeMode
   ])
 
-  return combinedGitStatusSignature
+  useEffect(() => {
+    if (treeMode !== 'all' && treeMode !== 'uncommitted') {
+      return
+    }
+    // Watch-gap resync has no paths and must refresh loaded snapshot-backed sections too; storm overflow only refreshes status.
+    const handler = (event: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVENT]): void => {
+      const { payload, runtimeEnvironmentId } = event.detail
+      if (
+        (runtimeEnvironmentId?.trim() || null) !== (file.runtimeEnvironmentId?.trim() || null) ||
+        normalizeRuntimePathForComparison(payload.worktreePath) !==
+          normalizeRuntimePathForComparison(file.filePath) ||
+        payload.resync !== true
+      ) {
+        return
+      }
+      // Retry in-flight reads too; they may have started before the missed write.
+      for (const index of loadedOrLoadingIndices(loadedIndicesRef, loadingIndicesRef)) {
+        requestSectionReload(index)
+      }
+    }
+    window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handler)
+    return () => window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handler)
+  }, [
+    file.filePath,
+    file.runtimeEnvironmentId,
+    loadedIndicesRef,
+    loadingIndicesRef,
+    requestSectionReload,
+    treeMode
+  ])
+
+  return statusSnapshot?.signature ?? ''
 }
