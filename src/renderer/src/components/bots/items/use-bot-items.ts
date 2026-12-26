@@ -306,12 +306,18 @@ export type BotItemShow = {
   earlierCursor?: string
 }
 
+export type BotItemShowEvents = Omit<BotItemShow, 'item'> & { item?: BotItem }
+
+type BotItemShowPage =
+  | { after: string; eventsOnly?: boolean }
+  | { newest: true; before?: string; eventsOnly?: boolean }
+
 /** Events after `after`, or with `newest` the newest page (before `before`). */
-export function showBotItem(
+export function showBotItem<P extends BotItemShowPage>(
   bot: BotRef,
   uid: string,
-  page: { after: string } | { newest: true; before?: string }
-): Promise<BotItemShow> {
+  page: P
+): Promise<P extends { eventsOnly: true } ? BotItemShowEvents : BotItemShow> {
   return callBotRpc(bot, 'bots.items.owner.show', { botId: bot.id, item: uid, ...page })
 }
 
