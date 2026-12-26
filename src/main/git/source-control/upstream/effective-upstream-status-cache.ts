@@ -101,17 +101,17 @@ export function getEffectiveUpstreamStatusWriteGeneration(
 export function getEffectiveUpstreamStatusCacheKey(
   worktreePath: string,
   branchName: string,
-  liveUpstreamName: string | undefined,
-  goneUpstreamName: string | undefined,
+  upstreamName: string | undefined,
+  isUpstreamGone: boolean,
   options: GitRuntimeOptions = {}
 ): string {
-  // Gone and live upstreams of one name key apart, so a ref fetched back never reads the gone answer.
+  // A ref that comes back must not read the answer cached while it was gone.
   return [
     worktreePath,
     options.wslDistro ?? 'host',
     branchName,
-    liveUpstreamName ?? '',
-    goneUpstreamName ?? ''
+    upstreamName ?? '',
+    isUpstreamGone ? 'gone' : ''
   ].join('\0')
 }
 
@@ -226,14 +226,12 @@ export function rememberEffectiveUpstreamStatus(
   cacheKey: string,
   status: GitUpstreamStatus,
   now: number,
-  canCacheNoUpstream: boolean,
-  upstreamGone: boolean,
+  probedSameNameOriginRef: boolean,
   writeGeneration: number,
   repoKey?: string | null
 ): void {
   // Positive state gates writes; probe each poll instead of caching stale permission to push.
-  // A gone upstream's push target is config-only; status re-reads the tracked ref and rekeys once it returns.
-  if (status.hasUpstream || (status.hasConfiguredPushTarget && !upstreamGone)) {
+  if (status.hasUpstream || status.hasConfiguredPushTarget) {
     effectiveUpstreamStatusCache.delete(cacheKey)
     effectiveUpstreamStatusWriteGeneration.set(cacheKey, ++writeGenerationSequence)
     trimEffectiveUpstreamStatusGeneration()
@@ -243,8 +241,7 @@ export function rememberEffectiveUpstreamStatus(
   if (getEffectiveUpstreamStatusWriteGeneration(cacheKey, repoKey) !== writeGeneration) {
     return
   }
-  // Cacheable once the probe read origin/<branch>, or status keys the gone tracked ref.
-  if (!canCacheNoUpstream) {
+  if (!probedSameNameOriginRef) {
     return
   }
   // Cache negative state briefly to avoid repeated probes while allowing new refs to appear.

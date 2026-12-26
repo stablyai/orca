@@ -15,6 +15,7 @@ import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-met
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
+import { readIgnoreCaseForStatus } from './status-untracked-directories'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
 import { waitForIndexLockRelease } from './status-index-lock-wait'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
@@ -22,6 +23,7 @@ import type { GetStatusOptions } from './get-status-options'
 import { statusReadLeaseOwner } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from '../mutations/rebase-index-observation'
 import { detectConflictOperation } from '../mutations/git-conflict-operation'
+import { readBranchNamedDetached } from '../resolve-git-dir'
 import {
   readOperationRunIdentity,
   readStableRunIdentity
@@ -30,12 +32,12 @@ import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-con
 import { getPublishTargetDisplayName } from '../../../../shared/git/remotes/git-publish-target-status'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { doesBranchOwnPushTargetSync } from '../../remotes/worktree-push-target-ownership'
-import { getEffectiveUpstreamStatusCacheKey } from '../upstream/effective-upstream-status-cache'
 import {
   getShortBranchName,
   readOrProbeEffectiveUpstreamStatus,
   shouldProbeEffectiveUpstreamStatus
 } from '../upstream/effective-upstream-status-probe'
+import { readGoneUpstreamStatus } from '../upstream/gone-upstream-status'
 import { readPushTargetStatusForGitStatus } from '../upstream/upstream'
 import { attachLineStats } from './status-line-stats'
 import {
@@ -132,7 +134,8 @@ async function runGetStatus(
   const {
     parser,
     stoppedEarly,
-    error: statusError
+    error: statusError,
+    stampedConfig: porcelainStampedConfig
   } = await readStatusPorcelain(worktreePath, options, limit, sharedLinks)
   let didHitLimit = false
   if (statusError === undefined) {
@@ -147,12 +150,13 @@ async function runGetStatus(
   }
 
   let entries: GitStatusEntry[] = []
-  const { head, branch, upstreamName: trackedUpstreamName, upstreamAheadBehind } = parser.branch
-  // Git omits branch.ab when the tracked ref is gone (deleted on the remote and pruned).
-  const liveUpstream =
-    trackedUpstreamName && upstreamAheadBehind
-      ? { name: trackedUpstreamName, ...upstreamAheadBehind }
-      : undefined
+  const { head, upstreamName, upstreamAheadBehind } = parser.branch
+  let { branch } = parser.branch
+  if (head && !branch && (await readBranchNamedDetached(worktreePath, options))) {
+    branch = 'refs/heads/(detached)'
+  }
+  // Git omits branch.ab once the tracked ref is gone; an unborn branch has none either way.
+  const goneUpstreamName = upstreamAheadBehind || head === '(initial)' ? undefined : upstreamName
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
@@ -186,8 +190,6 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
-  // An unborn branch has no branch.ab either, whether or not its upstream exists.
-  const goneUpstreamName = liveUpstream || head === '(initial)' ? undefined : trackedUpstreamName
   let isOwnedPushTarget = false
   let isTargetedPushTarget = false
   if (
@@ -196,13 +198,13 @@ async function runGetStatus(
     options.pushTarget &&
     doesBranchOwnPushTargetSync({
       currentBranch: branch,
-      upstreamName: trackedUpstreamName,
+      upstreamName,
       pushTarget: options.pushTarget
     })
   ) {
     isOwnedPushTarget = true
     const expectedUpstreamName = getPublishTargetDisplayName(options.pushTarget)
-    if (trackedUpstreamName !== expectedUpstreamName || upstreamAheadBehind === undefined) {
+    if (upstreamName !== expectedUpstreamName || upstreamAheadBehind === undefined) {
       isTargetedPushTarget = true
       upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
         wslDistro: options.wslDistro,
@@ -213,32 +215,44 @@ async function runGetStatus(
     }
   } else if (
     statusSucceeded &&
-    // A gone upstream's push config is a cheap read that capped scans still need for linked-review Push.
     (!didHitLimit || goneUpstreamName !== undefined) &&
     options.includeUpstreamStatus !== false &&
-    shouldProbeEffectiveUpstreamStatus(branch, liveUpstream?.name)
+    (upstreamAheadBehind === undefined || shouldProbeEffectiveUpstreamStatus(branch, upstreamName))
   ) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
-      const cacheKey = getEffectiveUpstreamStatusCacheKey(
-        worktreePath,
-        branchName,
-        liveUpstream?.name,
-        goneUpstreamName,
-        options
-      )
       // Shared probes outlive individual callers and can run alongside line counts.
       const { signal: _requestSignal, ...sharedProbeOptions } = options
-      upstreamProbe = readOrProbeEffectiveUpstreamStatus(
-        cacheKey,
-        worktreePath,
-        branchName,
-        goneUpstreamName,
-        sharedProbeOptions,
-        options.bypassEffectiveUpstreamNegativeCache === true
+      const probeEffectiveUpstream = () =>
+        readOrProbeEffectiveUpstreamStatus(
+          worktreePath,
+          branchName,
+          upstreamName,
+          goneUpstreamName !== undefined,
+          sharedProbeOptions,
+          options.bypassEffectiveUpstreamNegativeCache === true
+        )
+      upstreamProbe = (
+        goneUpstreamName
+          ? readGoneUpstreamStatus(
+              worktreePath,
+              branchName,
+              goneUpstreamName,
+              porcelainStampedConfig,
+              sharedProbeOptions
+            ).then((status) => status ?? (didHitLimit ? undefined : probeEffectiveUpstream()))
+          : probeEffectiveUpstream()
       ).catch(() => undefined)
     }
   }
+
+  // Reuse the stamped config read during porcelain scanning; otherwise read alongside follow-up probes.
+  const ignoreCasePromise = readIgnoreCaseForStatus(
+    worktreePath,
+    options,
+    statusSucceeded,
+    porcelainStampedConfig
+  )
 
   // Count only populated areas and skip truncated scans to avoid unbounded numstat work.
   let branchLineTotal: GitBranchLineTotal | undefined
@@ -266,7 +280,10 @@ async function runGetStatus(
     clearGitStatusLineStatsCacheKey(lineStatsCacheKey, lineStatsWriteToken)
   }
 
-  const effectiveUpstreamStatus = upstreamProbe ? await upstreamProbe : undefined
+  const [effectiveUpstreamStatus, ignoreCase] = await Promise.all([
+    upstreamProbe ?? Promise.resolve(undefined),
+    ignoreCasePromise
+  ])
   // Cancellation during follow-up probes must still reject.
   if (options.signal?.aborted) {
     const error = new Error('The operation was aborted.')
@@ -284,12 +301,12 @@ async function runGetStatus(
       : null
   const fallbackUpstreamStatus =
     effectiveUpstreamStatus ??
-    (liveUpstream
+    (upstreamName && upstreamAheadBehind
       ? {
           hasUpstream: true,
-          upstreamName: liveUpstream.name,
-          ahead: liveUpstream.ahead,
-          behind: liveUpstream.behind
+          upstreamName,
+          ahead: upstreamAheadBehind.ahead,
+          behind: upstreamAheadBehind.behind
         }
       : { hasUpstream: false, ahead: 0, behind: 0 })
   const resolvedUpstreamStatus = isTargetedPushTarget
@@ -307,6 +324,7 @@ async function runGetStatus(
     ...(conflictOperation !== 'unknown' ? { operationRunIdentity } : {}),
     head,
     branch,
+    ...(ignoreCase ? { ignoreCase: true } : {}),
     ...(readError !== undefined ? { readError } : {}),
     ...(options.includeIgnored ? { ignoredPaths: parser.ignoredPaths } : {}),
     ...(branchLineTotal ? { branchLineTotal } : {}),

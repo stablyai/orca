@@ -13,7 +13,7 @@ import type {
   CloneTargetCheck
 } from '../../../shared/git/clone/clone-target-check'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
@@ -110,15 +110,16 @@ export class RuntimeRepositoryCloneController {
     if (!this.deps.getStore()) {
       throw new Error('runtime_unavailable')
     }
-    const trimmedUrl = url.trim()
     const trimmedDestination = withoutWin32Namespace(destination.trim())
     if (!trimmedDestination) {
       throw new Error('Clone destination is required')
     }
-    const [{ deriveValidatedClonePath }, { runWithResolvedClonePathLock }] = await Promise.all([
-      import('../../git/repositories/cloning/repo-clone-path'),
-      import('../../git/repositories/cloning/clone-path-lock')
-    ])
+    const [{ cloneUrlFromGitHubPage, deriveValidatedClonePath }, { runWithResolvedClonePathLock }] =
+      await Promise.all([
+        import('../../git/repositories/cloning/repo-clone-path'),
+        import('../../git/repositories/cloning/clone-path-lock')
+      ])
+    const trimmedUrl = cloneUrlFromGitHubPage(url.trim())
     const clonePath = deriveValidatedClonePath({
       url: trimmedUrl,
       destination: trimmedDestination,

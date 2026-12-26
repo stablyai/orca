@@ -1,7 +1,7 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
-import { useBotForWorkspace } from '../bot-workspace'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'

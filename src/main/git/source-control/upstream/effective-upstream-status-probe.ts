@@ -1,12 +1,9 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import {
   getEffectiveGitUpstreamStatus,
-  getGitUpstreamStatusForUpstreamName,
-  getNoGitUpstreamStatus
+  getGitUpstreamStatusForUpstreamName
 } from '../../../../shared/git/remotes/git-effective-upstream'
-import { tracksOwnBranchOutsideOrigin } from '../../../../shared/git/remotes/git-branch-tracked-remote'
 import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
-import { createGitConfigSnapshotRunner } from '../../../../shared/git/commands/git-config-snapshot-runner'
 
 import {
   type GitRuntimeOptions,
@@ -16,6 +13,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   MAX_EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_ENTRIES,
   effectiveUpstreamStatusInFlight,
+  getEffectiveUpstreamStatusCacheKey,
   getEffectiveUpstreamStatusWriteGeneration,
   readCachedEffectiveUpstreamStatus,
   registerEffectiveUpstreamStatusRepoKey,
@@ -28,24 +26,26 @@ import {
   resolvedUpstreamNameCache
 } from './resolved-upstream-name-cache'
 
-type EffectiveUpstreamProbeResult = {
-  status: GitUpstreamStatus
-  canCacheNoUpstream: boolean
-}
-
 export function getShortBranchName(branch: string | undefined): string | null {
   const prefix = 'refs/heads/'
   return branch?.startsWith(prefix) ? branch.slice(prefix.length) : null
 }
 
 export async function readOrProbeEffectiveUpstreamStatus(
-  cacheKey: string,
   worktreePath: string,
   branchName: string,
-  goneUpstreamName: string | undefined,
+  upstreamName: string | undefined,
+  isUpstreamGone: boolean,
   options: GitRuntimeOptions = {},
   bypassCache = false
 ): Promise<GitUpstreamStatus> {
+  const cacheKey = getEffectiveUpstreamStatusCacheKey(
+    worktreePath,
+    branchName,
+    upstreamName,
+    isUpstreamGone,
+    options
+  )
   if (!bypassCache) {
     const cached = readCachedEffectiveUpstreamStatus(cacheKey, Date.now())
     if (cached) {
@@ -75,7 +75,6 @@ export async function readOrProbeEffectiveUpstreamStatus(
     cacheKey,
     worktreePath,
     branchName,
-    goneUpstreamName,
     writeGeneration,
     repoKey,
     options,
@@ -85,8 +84,7 @@ export async function readOrProbeEffectiveUpstreamStatus(
       cacheKey,
       result.status,
       Date.now(),
-      result.canCacheNoUpstream,
-      goneUpstreamName !== undefined,
+      result.probedSameNameOriginRef,
       writeGeneration,
       repoKey
     )
@@ -109,12 +107,11 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   cacheKey: string,
   worktreePath: string,
   branchName: string,
-  goneUpstreamName: string | undefined,
   writeGeneration: number,
   repoKey: string | null,
   options: GitRuntimeOptions = {},
   bypassCache = false
-): Promise<EffectiveUpstreamProbeResult> {
+): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
   const now = Date.now()
   const cached = resolvedUpstreamNameCache.get(cacheKey)
   if (cached && (bypassCache || cached.expiresAt <= now)) {
@@ -125,7 +122,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
         (args) => gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options)),
         cached.upstreamName
       )
-      return { status, canCacheNoUpstream: false }
+      return { status, probedSameNameOriginRef: false }
     } catch (error) {
       // Aborts prove nothing about ref state; retain the warm name cache.
       if (options.signal?.aborted) {
@@ -135,11 +132,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
       resolvedUpstreamNameCache.delete(cacheKey)
     }
   }
-  // A gone upstream that status alone answers needs only the push config, not a walk over other refs.
-  const result =
-    goneUpstreamName !== undefined && !upstreamNeedsEffectiveProbe(branchName, goneUpstreamName)
-      ? await probeGoneUpstream(worktreePath, branchName, goneUpstreamName, options)
-      : await probeEffectiveUpstreamStatus(worktreePath, branchName, options)
+  const result = await probeEffectiveUpstreamStatus(worktreePath, branchName, options)
   // A Fetch during the probe bumps the generation; its refs may resolve a different name.
   if (
     result.status.hasUpstream &&
@@ -165,7 +158,7 @@ async function probeEffectiveUpstreamStatus(
   worktreePath: string,
   branchName: string,
   options: GitRuntimeOptions = {}
-): Promise<EffectiveUpstreamProbeResult> {
+): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
   let probedSameNameOriginRef = false
   const status = await getEffectiveGitUpstreamStatus((args) => {
     if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
@@ -173,29 +166,7 @@ async function probeEffectiveUpstreamStatus(
     }
     return gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
   })
-  return { status, canCacheNoUpstream: probedSameNameOriginRef }
-}
-
-// Status saw the tracked ref missing; unless it was only the base, no other ref is followed and push config is left to read.
-async function probeGoneUpstream(
-  worktreePath: string,
-  branchName: string,
-  goneUpstreamName: string,
-  options: GitRuntimeOptions
-): Promise<EffectiveUpstreamProbeResult> {
-  const runGit = createGitConfigSnapshotRunner((args) =>
-    gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
-  )
-  if (
-    goneUpstreamName !== `origin/${branchName}` &&
-    !(await tracksOwnBranchOutsideOrigin(runGit, branchName))
-  ) {
-    return probeEffectiveUpstreamStatus(worktreePath, branchName, options)
-  }
-  return {
-    status: await getNoGitUpstreamStatus(runGit, branchName),
-    canCacheNoUpstream: true
-  }
+  return { status, probedSameNameOriginRef }
 }
 
 export function shouldProbeEffectiveUpstreamStatus(
@@ -206,13 +177,6 @@ export function shouldProbeEffectiveUpstreamStatus(
   if (!branchName) {
     return false
   }
-  return upstreamNeedsEffectiveProbe(branchName, upstreamName)
-}
-
-function upstreamNeedsEffectiveProbe(
-  branchName: string,
-  upstreamName: string | undefined
-): boolean {
   if (!upstreamName) {
     return true
   }

@@ -1,5 +1,5 @@
-// Perf contract (#66422): a branch whose tracked origin/<branch> was deleted costs one status read per poll, plus one
-// `git config --list -z` after start, after each Fetch/Pull, and after the 5-minute negative cache expires.
+// Perf contract (#66422): a branch whose tracked ref was deleted costs one status read per poll, plus one push-config
+// read after start and after each config edit; every poll used to walk its other refs (7 Git processes).
 import { execFileSync } from 'node:child_process'
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,6 @@ import * as gitRunner from '../../command-runner/git-exec-file'
 import * as gitStream from '../../command-runner/git-stream-stdout'
 import { gitFetch } from '../../remotes/remote'
 import { getStatus } from '../status/status-read'
-import { clearEffectiveUpstreamStatusCaches } from './effective-upstream-status-cache'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 
 installRealWorkerThreadChildProcesses()
@@ -25,30 +24,30 @@ function git(cwd: string, args: string[]): string {
   }).trim()
 }
 
-/** Records every Git argv a status read spawns, except the config read whose file stamps cache it outside tests. */
-function recordStatusReadGit(): string[][] {
-  const spawned: string[][] = []
+function recordStatusReadGit(): string[] {
+  const spawned: string[] = []
   const execFile = gitRunner.gitExecFileAsync
   const streamStdout = gitStream.gitStreamStdout
-  const record = (args: string[]): void => {
-    if (!(args[0] === 'config' && args.includes('--show-origin'))) {
-      spawned.push(args)
-    }
-  }
   vi.spyOn(gitRunner, 'gitExecFileAsync').mockImplementation((args, options) => {
-    record(args)
+    spawned.push(args.join(' '))
     return execFile(args, options)
   })
   vi.spyOn(gitStream, 'gitStreamStdout').mockImplementation((args, options) => {
-    record(args)
+    spawned.push(args.includes('status') ? 'status' : args.join(' '))
     return streamStdout(args, options)
   })
   return spawned
 }
 
+/** Config stamps are only reused once the file's timestamps have settled. */
+function settleStampClock(): void {
+  vi.setSystemTime(Math.max(Date.now(), vi.getRealSystemTime()) + 5_000)
+}
+
 const poll = async () => (await getStatus(work, { includeLineStats: false })).upstreamStatus
 
 beforeEach(async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
   root = await realpath(await mkdtemp(join(tmpdir(), 'orca-gone-upstream-')))
   vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'no-global-gitconfig'))
@@ -67,30 +66,30 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
-  clearEffectiveUpstreamStatusCaches()
+  vi.useRealTimers()
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
 
 describe('gone upstream status polling', () => {
-  it('reads only status, plus push config once per Fetch, while origin/<branch> stays deleted', async () => {
-    const spawned = recordStatusReadGit()
+  it('reads only status until the config changes, while the tracked ref stays deleted', async () => {
+    const configReads = ['config --list --show-origin -z', 'status', 'config --list -z']
     const gone = { hasUpstream: false, upstreamName: 'origin/feat', hasConfiguredPushTarget: true }
+    settleStampClock()
+    const spawned = recordStatusReadGit()
 
-    expect(await poll()).toEqual({ ...gone, ahead: 0, behind: 0 })
-    expect(spawned.map((args) => args.find((arg) => arg === 'status' || arg === '--list'))).toEqual(
-      ['status', '--list']
-    )
-
-    spawned.length = 0
     expect(await poll()).toMatchObject(gone)
-    expect(spawned).toHaveLength(1)
-    expect(spawned[0]).toContain('status')
+    expect(spawned.splice(0)).toEqual(configReads)
 
     await gitFetch(work)
     spawned.length = 0
     expect(await poll()).toMatchObject(gone)
-    expect(spawned.filter((args) => !args.includes('status'))).toEqual([['config', '--list', '-z']])
+    expect(spawned.splice(0)).toEqual(['status'])
+
+    git(work, ['config', 'branch.feat.description', 'edited'])
+    settleStampClock()
+    expect(await poll()).toMatchObject(gone)
+    expect(spawned.splice(0)).toEqual(configReads)
   })
 })

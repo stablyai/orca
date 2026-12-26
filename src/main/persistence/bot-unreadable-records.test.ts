@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../../shared/bots/bot.test-fixture'
+import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import {
   closeTestStores,
@@ -81,14 +81,6 @@ describe('unreadable bot records', () => {
     await quit(reopened)
     expect(readPersistedState().botsUnreadable).toEqual([unreadable, unknownAgent])
     expect(createStore().getBots()).toEqual([])
-  })
-
-  it('drops the legacy Ask default from quarantined records in the one-time permission migration', async () => {
-    const legacy = makeTestBot({ id: 'legacy', folder: '旧 名字' })
-    const { permissionMode: _legacyAsk, ...followsSettings } = legacy
-    seed({ bots: [legacy], botsPermissionDefaultMigrated: undefined })
-    await quit(createStore())
-    expect(readPersistedState().botsUnreadable).toEqual([followsSettings])
   })
 
   it('restores records this build can now read, even without a bots domain', async () => {

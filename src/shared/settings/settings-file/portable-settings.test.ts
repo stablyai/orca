@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { PROTECTED_SECRET_SLOT } from '../../../main/credentials/protected-secret-persistence'
-import { NEW_PROFILE_COHORT_SEEDS } from '../../../main/persistence/loading-store/profile-loading/new-profile-cohort-seeds'
 import { getDefaultSettings } from '../../orca-profiles/constants'
 import { SETTINGS_KEYS_NAMING_A_PATH } from '../../wsl-move/wsl-move-ui-dispositions'
 import {
   fromSettingsFileValue,
-  isPortableSettingKey,
   isValidPortableSetting,
   PORTABLE_SETTING_KEYS,
-  portableSettingName,
-  portableSettingNamed,
   toSettingsFileValue
 } from './portable-settings'
 
@@ -44,12 +40,6 @@ describe('portable settings', () => {
     expect(unsafe.filter((key) => portable.includes(key))).toEqual([])
   })
 
-  it('excludes settings that start differently for new and existing profiles', () => {
-    expect(Object.keys(NEW_PROFILE_COHORT_SEEDS).filter((key) => portable.includes(key))).toEqual(
-      []
-    )
-  })
-
   it('accepts every default, so a file Orca writes is one it can read', () => {
     const defaults = getDefaultSettings('/home/u')
     expect(
@@ -67,15 +57,6 @@ describe('portable settings', () => {
     expect(isValidPortableSetting('uiLanguage', 'xx')).toBe(false)
     expect(isValidPortableSetting('defaultTuiAgent', 'rm')).toBe(false)
     expect(isValidPortableSetting('defaultTuiAgent', null)).toBe(true)
-  })
-
-  it('gives every setting its own name in the file, distinct from every key', () => {
-    for (const key of PORTABLE_SETTING_KEYS) {
-      const name = portableSettingName(key)
-      expect(name).toMatch(/^[a-z]+\.[a-z][A-Za-z]*$/)
-      expect(portableSettingNamed(name)).toBe(key)
-      expect(isPortableSettingKey(name)).toBe(false)
-    }
   })
 
   it('reads back what it writes', () => {
