@@ -299,6 +299,31 @@ it.each([false, true])(
   }
 )
 
+it('retries the surviving phone conversation when the initial session is replaced', async () => {
+  const { started, firstInventory } = setupWake()
+  placeSleepingTab('placed')
+  const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
+  await started.promise
+  const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
+  useAppStore.setState({
+    sleepingAgentSessionsByPaneKey: {
+      ...records,
+      [paneKey]: { ...records[paneKey]!, providerSession: { key: 'session_id', id: 'replacement' } }
+    },
+    tabsByWorktree: { [worktreeId]: [] }
+  })
+  await switchAway()
+  returnHome()
+  firstInventory.resolve([])
+  await expect(pending).resolves.toBe('resumed')
+  const { pendingStartupByTabId, sleepingAgentSessionsByPaneKey } = useAppStore.getState()
+  const mounted = takePendingBackgroundTerminalWorktreeMount(worktreeId)
+  expect(
+    mounted?.tabIds?.map((id) => pendingStartupByTabId[id]?.resumeProviderSession?.id)
+  ).toEqual(['placed'])
+  expect(sleepingAgentSessionsByPaneKey[paneKey]?.providerSession?.id).toBe('replacement')
+})
+
 it('recovers a newly stranded tab on desktop without adding it to a blocked phone wake', async () => {
   const { started, firstInventory } = setupWake()
   placeSleepingTab('placed')
