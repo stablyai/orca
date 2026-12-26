@@ -69,7 +69,7 @@ export function BotGroupItemsEmptyState({
   ) : null
 
   if (members.length === 0) {
-    return null
+    return pairedBar
   }
   if (failedRetry && !ready) {
     return <BotItemsReadFailed onRetry={failedRetry} />
