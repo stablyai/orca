@@ -66,6 +66,7 @@ export const PAIRING_METHODS = [
     // Only this host's owner CLI gets the context; paired clients and phones never hold pairing-admin.
     permission: 'pairing-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PairingCreateOfferParamsSchema,
     handler: async (params, ctx) => {
       if (!ctx.pairingAdmin) {
@@ -83,6 +84,7 @@ export const PAIRING_METHODS = [
     name: PAIRING_LIST_DEVICES_METHOD,
     permission: 'pairing-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_params, ctx) => {
       if (!ctx.pairingAdmin) {
@@ -95,6 +97,7 @@ export const PAIRING_METHODS = [
     name: PAIRING_REVOKE_DEVICE_METHOD,
     permission: 'pairing-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PairingRevokeDeviceParamsSchema,
     handler: ({ deviceId }, ctx) => {
       if (!ctx.pairingAdmin) {
@@ -107,6 +110,7 @@ export const PAIRING_METHODS = [
     name: 'pairing.getEndpoints',
     permission: 'pairing-admin',
     share: SHARE_SELF,
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: PairingGetEndpointsParamsSchema,
     handler: async (params, ctx) => {
       if (!ctx.pairing) {
@@ -119,6 +123,7 @@ export const PAIRING_METHODS = [
     name: PAIRING_GET_DIRECT_ENDPOINTS_METHOD,
     permission: 'pairing-admin',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: PairingGetDirectEndpointsParamsSchema,
     handler: async (_params, ctx) => {
       if (!ctx.pairingDirectEndpoints) {
@@ -131,6 +136,7 @@ export const PAIRING_METHODS = [
     name: 'pairing.provisionRelay',
     permission: 'pairing-admin',
     share: SHARE_SELF,
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: PairingProvisionRelayParamsSchema,
     handler: async (params, ctx) => {
       if (!ctx.pairing) {
@@ -143,6 +149,7 @@ export const PAIRING_METHODS = [
     name: REGISTER_DEVICE_KEY_METHOD,
     permission: 'device-self',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: RegisterDeviceKeyParamsSchema,
     handler: (params, ctx) => {
       if (!ctx.deviceSelf) {
@@ -165,6 +172,7 @@ export const PAIRING_METHODS = [
     name: DECLARE_MOBILE_DEVICE_METHOD,
     permission: 'device-self',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop' },
     params: MobileDeviceIdentitySchema,
     handler: (params, ctx) => {
       ctx.deviceSelf?.declareMobileIdentity(params)
@@ -175,6 +183,7 @@ export const PAIRING_METHODS = [
     name: EXCHANGE_PAIRING_TICKET_METHOD,
     permission: 'device-self',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: ExchangePairingTicketParamsSchema,
     handler: (params, ctx) => {
       if (!ctx.deviceSelf) {
@@ -187,6 +196,7 @@ export const PAIRING_METHODS = [
     name: RENEW_PHONE_PASS_METHOD,
     permission: 'device-self',
     share: SHARE_SELF,
+    callers: { phone: 'paired-desktop', teammate: { class: 'own', hostWindow: 'none' } },
     params: RenewPhonePassParamsSchema,
     handler: async ({ phonePass }, ctx) => {
       if (!ctx.renewPhonePass) {
@@ -226,6 +236,7 @@ export const PAIRING_METHODS = [
     // Paired desktops lack pairing-admin but must manage their children within rpc-caller-scope.
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DelegatedMobileDeviceSyncParamsSchema,
     handler: (params, ctx) => {
       if (!ctx.delegatedMobileDevices) {
@@ -239,6 +250,8 @@ export const PAIRING_METHODS = [
     // A relayed phone can already run terminals here; this grants nothing new, and never pairing-admin.
     permission: 'workspace',
     share: 'not-shared',
+    // A relayed phone asks the server itself for its own pairing; the server refuses any other caller.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: DelegatedPhoneServerOfferParamsSchema,
     handler: async (params, ctx) => {
       if (!ctx.delegatedPhoneServerOffers) {
@@ -252,6 +265,7 @@ export const PAIRING_METHODS = [
     // A paired desktop can already run terminals here; this grants no runtime links or pairing-admin.
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PairedDesktopCreateMobileOfferParamsSchema,
     handler: async (params, ctx) => {
       if (!ctx.pairedDesktopMobileOffers) {
@@ -264,6 +278,7 @@ export const PAIRING_METHODS = [
     name: PAIRED_DESKTOP_LIST_MOBILE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: (_params, ctx) => {
       if (!ctx.pairedDesktopMobileOffers) {
@@ -276,6 +291,7 @@ export const PAIRING_METHODS = [
     name: PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: PairedDesktopRevokeMobileParamsSchema,
     handler: ({ deviceId }, ctx) => {
       if (!ctx.pairedDesktopMobileOffers) {

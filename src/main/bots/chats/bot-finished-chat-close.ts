@@ -5,14 +5,15 @@ import {
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
 import type { Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { botHomeOfSession } from '../../../shared/bots/bot-home-of'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import {
   journalSqlReads,
   personSentAfter
 } from '../../native-chat/agent-session-journal/journal-sql-reads'
+import { readStructuredAgentSessionDetachedJobs } from '../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
@@ -247,7 +248,10 @@ export async function closeIdleFinishedChat(
       return false
     }
   }
-  if (await hasQueuedRecoverableSubmission(host, sessionId)) {
+  if (
+    (await hasQueuedRecoverableSubmission(host, sessionId)) ||
+    (await readStructuredAgentSessionDetachedJobs(host.deps, sessionId)) !== 'none'
+  ) {
     return false
   }
   const recheck = (): boolean => {

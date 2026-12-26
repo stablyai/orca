@@ -2,12 +2,12 @@ import {
   demuxBackendPort,
   isDirectMethod,
   type BackendStreamFrame
-} from '../../shared/backend/backend-terminal-port-contract'
+} from '#shared/backend/backend-terminal-port-contract'
 import { ipcRenderer } from 'electron'
 import {
   BackendPortRpcCore as BackendPortRpc,
   type BackendPort
-} from '../../shared/backend/backend-port-rpc-core'
+} from '#shared/backend/backend-port-rpc-core'
 import {
   BACKEND_CONNECTION_CHANGED,
   BACKEND_DOCUMENT_RPC_LIMITS,
@@ -15,8 +15,8 @@ import {
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
   type BackendConnectionListener
-} from '../../shared/backend/backend-service-constants'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-constants'
+import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import { acquireBackendPort } from '../backend/acquire-backend-port'
 
 let connection: BackendPortRpc | undefined
