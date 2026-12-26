@@ -25192,11 +25192,6 @@
         "thenSlashCommand": "登入後，輸入 {{slashCommand}}。",
         "signsInAgy": "在你的瀏覽器中以 Google 登入 agy"
       },
-      "keptAccount": {
-        "removed": "帳戶已移除",
-        "sendWith": "使用 {{account}} 傳送",
-        "signInOnHost": "請在 {{host}} 上登入 {{account}}。"
-      },
       "antigravityAuth": {
         "chipLabel": "Antigravity 以 {{method}} 登入。變更",
         "verifyGoogleAccount": "驗證 Google 帳戶",

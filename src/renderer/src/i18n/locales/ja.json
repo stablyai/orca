@@ -24185,11 +24185,6 @@
         "thenSlashCommand": "サインインしてから {{slashCommand}} を入力してください。",
         "signsInAgy": "ブラウザで Google を使って agy にサインインします"
       },
-      "keptAccount": {
-        "removed": "アカウントが削除されました",
-        "sendWith": "{{account}} で送信",
-        "signInOnHost": "{{host}} で {{account}} にサインインしてください。"
-      },
       "antigravityAuth": {
         "chipLabel": "Antigravity のサインイン方法: {{method}}。変更",
         "chipTitle": "Antigravity のサインイン方法: {{method}}",

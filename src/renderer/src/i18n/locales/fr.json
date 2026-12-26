@@ -25006,11 +25006,6 @@
         "thenSlashCommand": "Connectez-vous, puis saisissez {{slashCommand}}.",
         "signsInAgy": "Connecte agy avec Google dans votre navigateur"
       },
-      "keptAccount": {
-        "removed": "Compte supprimé",
-        "sendWith": "Envoyer avec {{account}}",
-        "signInOnHost": "Connectez-vous à {{account}} sur {{host}}."
-      },
       "antigravityAuth": {
         "chipLabel": "Antigravity se connecte via {{method}}. Modifier",
         "chipTitle": "Antigravity se connecte via {{method}}",

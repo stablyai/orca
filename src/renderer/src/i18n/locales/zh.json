@@ -24180,11 +24180,6 @@
         "thenSlashCommand": "请先登录，然后输入 {{slashCommand}}",
         "signsInAgy": "在浏览器中使用 Google 登录 agy"
       },
-      "keptAccount": {
-        "removed": "账户已移除",
-        "sendWith": "使用 {{account}} 发送",
-        "signInOnHost": "请在 {{host}} 上登录 {{account}}。"
-      },
       "antigravityAuth": {
         "chipLabel": "更改 Antigravity 登录方式（当前：{{method}}）",
         "verifyGoogleAccount": "验证 Google 账号",

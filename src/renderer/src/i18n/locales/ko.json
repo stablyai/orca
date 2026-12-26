@@ -24063,11 +24063,6 @@
         "signedInNextAccount": "로그인되었습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다.",
         "notSignedInNextAccount": "{{agent}}에 ‘{{account}}’ 계정으로 로그인하지 않았습니다. 다음 메시지는 {{nextAccount}}을(를) 사용합니다."
       },
-      "keptAccount": {
-        "removed": "계정이 제거됨",
-        "sendWith": "{{account}}(으)로 보내기",
-        "signInOnHost": "{{host}}에서 {{account}}에 로그인하세요."
-      },
       "antigravityAuth": {
         "chipLabel": "Antigravity는 {{method}}(으)로 로그인합니다. 변경",
         "chipTitle": "Antigravity는 {{method}}(으)로 로그인합니다",

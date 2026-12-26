@@ -25043,11 +25043,6 @@
         "thenSlashCommand": "Oturum açtıktan sonra {{slashCommand}} yazın.",
         "signsInAgy": "agy oturumunu tarayıcınızda Google ile açar"
       },
-      "keptAccount": {
-        "removed": "Hesap kaldırıldı",
-        "sendWith": "{{account}} ile gönder",
-        "signInOnHost": "{{host}} üzerinde {{account}} hesabında oturum açın."
-      },
       "antigravityAuth": {
         "chipLabel": "Antigravity oturum açma yöntemi: {{method}}. Değiştir",
         "chipTitle": "Antigravity oturum açma yöntemi: {{method}}",

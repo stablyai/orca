@@ -25148,11 +25148,6 @@
         "thenSlashCommand": "Anmelden und dann {{slashCommand}} eingeben.",
         "signsInAgy": "Meldet agy im Browser mit Google an"
       },
-      "keptAccount": {
-        "removed": "Konto entfernt",
-        "sendWith": "Mit {{account}} senden",
-        "signInOnHost": "Melde dich auf {{host}} bei {{account}} an."
-      },
       "antigravityAuth": {
         "chipLabel": "Antigravity-Anmeldung: {{method}}. Ändern",
         "chipTitle": "Antigravity-Anmeldung: {{method}}",

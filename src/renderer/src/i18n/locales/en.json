@@ -25394,11 +25394,6 @@
         "thenSlashCommand": "Sign in, then type {{slashCommand}}.",
         "signsInAgy": "Signs agy in with Google in your browser"
       },
-      "keptAccount": {
-        "removed": "Account removed",
-        "sendWith": "Send with {{account}}",
-        "signInOnHost": "Sign in to {{account}} on {{host}}."
-      },
       "antigravityAuth": {
         "chipLabel": "Antigravity signs in with {{method}}. Change",
         "verifyGoogleAccount": "Verify Google account",

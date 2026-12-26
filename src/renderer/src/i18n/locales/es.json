@@ -24349,11 +24349,6 @@
         "thenSlashCommand": "Inicia sesión y luego escribe {{slashCommand}}.",
         "signsInAgy": "Inicia sesión en agy con Google en tu navegador"
       },
-      "keptAccount": {
-        "removed": "Cuenta eliminada",
-        "sendWith": "Enviar con {{account}}",
-        "signInOnHost": "Inicia sesión en {{account}} en {{host}}."
-      },
       "antigravityAuth": {
         "chipLabel": "Antigravity inicia sesión con {{method}}. Cambiar",
         "chipTitle": "Antigravity inicia sesión con {{method}}",

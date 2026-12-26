@@ -26043,11 +26043,6 @@
         "signedInNextAccount": "Вход выполнен. Следующее сообщение будет отправлено через {{nextAccount}}.",
         "notSignedInNextAccount": "В {{agent}} не выполнен вход в аккаунт {{account}}. Следующее сообщение будет отправлено через {{nextAccount}}."
       },
-      "keptAccount": {
-        "removed": "Аккаунт удалён",
-        "sendWith": "Отправить через {{account}}",
-        "signInOnHost": "Войдите в {{account}} на {{host}}."
-      },
       "antigravityAuth": {
         "chipLabel": "Способ входа в Antigravity: {{method}}. Изменить",
         "chipTitle": "Способ входа в Antigravity: {{method}}",
