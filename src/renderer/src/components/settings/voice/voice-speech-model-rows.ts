@@ -3,7 +3,10 @@ import type {
   SpeechModelState
 } from '../../../../../shared/speech/speech-types'
 import { isOfferedSpeechModel } from '../../../../../shared/speech/models/speech-model-retirement'
-import { speechModelQuality, type SpeechModelQuality } from './speech-model-quality'
+import {
+  speechModelQuality,
+  type SpeechModelQuality
+} from '../../../../../shared/speech/models/speech-model-quality'
 
 export type VoiceSpeechModelTab = 'local' | 'cloud'
 

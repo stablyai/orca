@@ -4,6 +4,7 @@ import {
   isExplainedTerminalError,
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
+  isPaneOwnerUnaskedDaemonError,
   isFolderWorkspacePathOnlyError,
   humanizeTerminalError
 } from './terminal-error-display'
@@ -12,18 +13,22 @@ import { AlertTriangle, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { isAgentLaunchOnlyError } from '../launch-outcome/agent-launch-pane-notice-text'
+import { isAgentLaunchOnlyError } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { hasClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import {
   failedSpawnEnvironmentFooter,
   withoutTerminalSpawnIssueRequest
 } from './terminal-spawn-error-display'
 import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
+import { isWslDistroMissingOnlyText } from '@/runtime/hosts/wsl/wsl-distro-missing-copy'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { PaneOwnerRetryOutcome } from '../pty-transport/pty-transport-types'
+import { withReleasedPaneOwnerCode } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 
 export function TerminalErrorToast({
   error,
+  sshReconnectOwned = false,
   agentId,
   paneOnClient = true,
   onDismiss,
@@ -31,44 +36,64 @@ export function TerminalErrorToast({
   onRetry,
   onRestoreTerminalFocus,
   onOpenNewTerminal,
-  onClosePane
+  onClosePane,
+  onConnectHost,
+  wslBridgeDistro = null
 }: {
   error: string
+  sshReconnectOwned?: boolean
   agentId?: string | null
   /** False for a pane on an SSH or remote host, or one whose host is not yet known. */
   paneOnClient?: boolean
   onDismiss: () => void
   onRestartDaemon?: () => void
-  onRetry?: () => Promise<boolean>
+  onRetry?: () => Promise<PaneOwnerRetryOutcome>
   onRestoreTerminalFocus?: () => void
   /** Leaves this pane and its saved session untouched. */
   onOpenNewTerminal?: () => void
   /** Dismissing only hides the toast; the dead pane needs a way out from where the user is looking (#21342). */
   onClosePane?: () => void
+  /** The pane's WSL host waits on the user's Connect (WSL hosts off): an expected state, not a bug. */
+  onConnectHost?: () => Promise<boolean>
+  /** The distro whose `\\wsl.localhost` share holds this pane's workspace, if any. */
+  wslBridgeDistro?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   // An SSH host state (reconnecting, or waiting for the user to sign in), not a bug to report.
-  const ssh = isSshSignInRequiredTerminalError(error) || isSshReconnectOwnedTerminalError(error)
+  const sshState =
+    sshReconnectOwned ||
+    isSshSignInRequiredTerminalError(error) ||
+    isSshReconnectOwnedTerminalError(error)
+  // A host waiting on the user's Connect is a host state too: no issue link, and Connect fixes it.
+  const hostState = sshState || onConnectHost !== undefined
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
-  const showClientEnvironment = paneOnClient && !ssh
+  const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
-  const showDaemonRestart = !ssh && onRestartDaemon && shouldOfferDaemonRestart(error)
+  const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
-    !ssh &&
+    !hostState &&
     !paneOwnerUnverified &&
     !showDaemonRestart &&
     !isAgentLaunchOnlyError(error) &&
     !isExplainedTerminalError(error) &&
     !isFolderWorkspacePathOnlyError(error) &&
-    !isWslDistroHoldText(error)
-  const humanizedError = humanizeTerminalError(error, agentId, t)
+    !isWslDistroHoldText(error) &&
+    !isWslDistroMissingOnlyText(error)
+  const [retryResult, setRetryResult] = useState<PaneOwnerRetryOutcome>(true)
+  // Why the plain hold copy: a restart cannot help while the session runs in another tab.
+  const humanizedError = humanizeTerminalError(
+    retryResult === 'running-elsewhere' ? withReleasedPaneOwnerCode(error) : error,
+    agentId,
+    t,
+    { bridgeDistro: wslBridgeDistro }
+  )
   // Why: the toast appends its own linked request, so the host's plain-text one would repeat it.
   const displayError = showIssueLink
     ? withoutTerminalSpawnIssueRequest(humanizedError)
     : humanizedError
   const [retrying, setRetrying] = useState(false)
-  const [retryFailed, setRetryFailed] = useState(false)
+  const [connecting, setConnecting] = useState(false)
   const [environmentFooter, setEnvironmentFooter] = useState<{
     error: string
     footer: string
@@ -101,14 +126,14 @@ export function TerminalErrorToast({
     }
     onRestoreTerminalFocus?.()
     setRetrying(true)
-    setRetryFailed(false)
+    setRetryResult(true)
     await runWithFinally(
       async () => {
         try {
-          setRetryFailed(!(await onRetry()))
+          setRetryResult(await onRetry())
         } catch {
           // Keep the safety warning available when a best-effort remount cannot start.
-          setRetryFailed(true)
+          setRetryResult(false)
         }
       },
       () => setRetrying(false)
@@ -118,14 +143,22 @@ export function TerminalErrorToast({
   return (
     <div
       data-terminal-error-toast
-      data-terminal-error-kind={paneOwnerUnverified ? 'owner-unverified' : ssh ? 'ssh' : 'error'}
+      data-terminal-error-kind={
+        paneOwnerUnverified
+          ? 'owner-unverified'
+          : sshState
+            ? 'ssh'
+            : hostState
+              ? 'host-connect'
+              : 'error'
+      }
       role="alert"
-      className={`scrollbar-sleek pointer-events-auto absolute inset-x-3 bottom-[min(0.75rem,10%)] z-50 flex max-h-[calc(100%-min(1.5rem,20%))] flex-col overflow-y-auto rounded-xl border bg-card text-card-foreground shadow-floating outline-none focus-visible:ring-2 focus-visible:ring-ring ${paneOwnerUnverified || ssh ? 'border-border' : 'border-destructive/50'}`}
+      className={`scrollbar-sleek pointer-events-auto absolute inset-x-3 bottom-[min(0.75rem,10%)] z-50 flex max-h-[calc(100%-min(1.5rem,20%))] flex-col overflow-y-auto rounded-xl border bg-card text-card-foreground shadow-floating outline-none focus-visible:ring-2 focus-visible:ring-ring ${paneOwnerUnverified || hostState ? 'border-border' : 'border-destructive/50'}`}
     >
       <div className="flex shrink-0 items-start gap-3 p-4">
         <span
           className={
-            paneOwnerUnverified || ssh
+            paneOwnerUnverified || hostState
               ? 'flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground'
               : 'flex size-8 shrink-0 items-center justify-center rounded-md bg-destructive/10 text-destructive'
           }
@@ -134,7 +167,7 @@ export function TerminalErrorToast({
         </span>
         <div className="min-w-0 flex-1 pt-1">
           <div className="text-sm font-semibold leading-5">
-            {paneOwnerUnverified || ssh
+            {paneOwnerUnverified || hostState
               ? t('auto.components.terminal.pane.TerminalErrorToast.title', 'Terminal issue')
               : t('auto.components.terminal.pane.TerminalErrorToast.errorTitle', 'Terminal error')}
           </div>
@@ -186,18 +219,41 @@ export function TerminalErrorToast({
             {footer}
           </div>
         ) : null}
-        {paneOwnerUnverified && retryFailed ? (
+        {paneOwnerUnverified && retryResult !== true ? (
           <p className="mt-3 text-xs text-destructive">
-            {t(
-              'auto.components.terminal.pane.TerminalErrorToast.retryUnavailable',
-              'Retry could not reconnect yet. Try again shortly.'
-            )}
+            {retryResult === 'running-elsewhere'
+              ? t(
+                  'auto.components.terminal.pane.TerminalErrorToast.retryRunningElsewhere',
+                  'This agent session is already running in another tab.'
+                )
+              : isPaneOwnerUnaskedDaemonError(error)
+                ? t(
+                    'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
+                    'Still held. Quit and reopen Orca.'
+                  )
+                : t(
+                    'auto.components.terminal.pane.TerminalErrorToast.retryUnavailable',
+                    'Retry could not reconnect yet. Try again shortly.'
+                  )}
           </p>
         ) : null}
         {showDaemonRestart ||
+        onConnectHost ||
         (paneOwnerUnverified && (onRetry || onOpenNewTerminal)) ||
         (onClosePane && isRemoteTerminalClosedError(error)) ? (
           <div className="mt-4 flex flex-wrap gap-2">
+            {onConnectHost ? (
+              <Button
+                size="sm"
+                disabled={connecting}
+                onClick={() => {
+                  setConnecting(true)
+                  void onConnectHost().finally(() => setConnecting(false))
+                }}
+              >
+                {t('auto.components.terminal.pane.TerminalErrorToast.connectHost', 'Connect')}
+              </Button>
+            ) : null}
             {showDaemonRestart ? (
               <Button size="sm" onClick={onRestartDaemon}>
                 {t('auto.components.terminal.pane.TerminalErrorToast.e4aa243f8c', 'Restart daemon')}

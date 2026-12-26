@@ -1,11 +1,12 @@
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   distanceFromBottom,
+  geometryOf,
   nextFollowingEnd,
-  NATIVE_CHAT_FOLLOW_REARM_PX,
-  readerGestureLeavesEnd
+  readerGestureLeavesEnd,
+  type ScrollGeometry
 } from '../../viewport/scroll/native-chat-autoscroll'
 import {
   MAX_NATIVE_CHAT_DISCLOSURES,
@@ -31,15 +32,15 @@ export function useNativeChatReasoningTailFollow(
   // The live line and the finished row are separate boxes; the finished one lands where the reader left.
   const [remembered] = useState(() => (rowKey === undefined ? undefined : memory?.get(rowKey)))
   const followsEndRef = useRef(remembered?.followsEnd ?? streaming)
-  const fromEndRef = useRef(0)
+  const previousGeometryRef = useRef<ScrollGeometry | null>(null)
 
   const moveTo = useCallback(
     (scroller: HTMLElement, target: number) => {
-      if (Math.abs(target - scroller.scrollTop) < 1) {
-        return
+      if (Math.abs(target - scroller.scrollTop) >= 1) {
+        marks.mark(target)
+        scroller.scrollTop = target
       }
-      marks.mark(target)
-      scroller.scrollTop = target
+      previousGeometryRef.current = geometryOf(scroller)
     },
     [marks]
   )
@@ -73,27 +74,26 @@ export function useNativeChatReasoningTailFollow(
 
   const onScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
-      const scroller = event.currentTarget
-      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-      const programmatic = marks.consume(event.nativeEvent, scroller.scrollTop, maxScroll)
-      const fromEnd = distanceFromBottom(scroller)
-      const readerLeftEnd =
-        !programmatic && followsEndRef.current && fromEnd > NATIVE_CHAT_FOLLOW_REARM_PX
-      followsEndRef.current = readerLeftEnd
-        ? false
-        : nextFollowingEnd({
-            following: followsEndRef.current,
-            programmatic,
-            geometry: scroller,
-            previousDistanceFromEnd: fromEndRef.current,
-            settling: false
-          })
-      fromEndRef.current = fromEnd
+      const geometry = geometryOf(event.currentTarget)
+      const previous = previousGeometryRef.current
+      followsEndRef.current = nextFollowingEnd({
+        following: followsEndRef.current,
+        programmatic: marks.consume(
+          event.nativeEvent,
+          geometry.scrollTop,
+          Math.max(0, geometry.scrollHeight - geometry.clientHeight)
+        ),
+        geometry,
+        previous,
+        previousDistanceFromEnd: previous ? distanceFromBottom(previous) : Number.POSITIVE_INFINITY,
+        settling: false
+      })
+      previousGeometryRef.current = geometry
       if (memory && rowKey !== undefined) {
         setWithLRU(
           memory,
           rowKey,
-          { followsEnd: followsEndRef.current, scrollTop: scroller.scrollTop },
+          { followsEnd: followsEndRef.current, scrollTop: geometry.scrollTop },
           MAX_NATIVE_CHAT_DISCLOSURES
         )
       }

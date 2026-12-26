@@ -6,15 +6,11 @@ import type {
 } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { SSH_CONFIG_HOST_RESULT_LIMIT } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { normalizeSshConfigAlias } from '../../../shared/remote-runtime/ssh/ssh-config-alias'
-import { loadUserSshConfig, type SshConfigHost } from './ssh-config-parser'
+import { activeSshConfigProxy, loadUserSshConfig, type SshConfigHost } from './ssh-config-parser'
 import { resolveWithSshG, type SshResolvedConfig } from './ssh-g-config-resolution'
 
 // Cache parsing/Include expansion for picker keystrokes; refresh when reopened.
 let cachedConfigHosts: SshConfigHost[] | null = null
-
-export function invalidateUserSshConfigHostCache(): void {
-  cachedConfigHosts = null
-}
 
 function getUserSshConfigHosts(refresh: boolean): SshConfigHost[] {
   if (refresh || cachedConfigHosts === null) {
@@ -39,6 +35,8 @@ export function searchSshConfigHosts(
   const normalizedQuery = query.trim().toLowerCase()
   const suppressedAliasSet = new Set(suppressedAliases.map(normalizeSshConfigAlias))
   const summaries: SshConfigHostSummary[] = []
+  // All that Restore brings back, so neither the limit nor the query applies.
+  const removedAliases: string[] = []
   const seenAliases = new Set<string>()
   let totalHostCount = 0
   let newHostCount = 0
@@ -55,6 +53,9 @@ export function searchSshConfigHosts(
     // Tombstones suppress bulk import, not picker visibility, so deleting a target cannot make config look empty.
     // Alias-only, because Restore re-adopts by alias.
     const previouslyRemoved = !aliasInOrca && suppressedAliasSet.has(normalizedAlias)
+    if (previouslyRemoved) {
+      removedAliases.push(entry.host)
+    }
     totalHostCount += 1
     // Match passive import: Add all preserves tombstones.
     newHostCount += alreadyInOrca || suppressedAliasSet.has(normalizedAlias) ? 0 : 1
@@ -72,7 +73,8 @@ export function searchSshConfigHosts(
     totalHostCount,
     newHostCount,
     matchCount,
-    hasMore: matchCount > summaries.length
+    hasMore: matchCount > summaries.length,
+    removedAliases
   }
 }
 
@@ -142,14 +144,16 @@ function toSummary(
   alreadyInOrca: boolean,
   previouslyRemoved = false
 ): SshConfigHostSummary {
+  const proxyCommand = activeSshConfigProxy(entry.proxyCommand)
+  const jumpHost = activeSshConfigProxy(entry.proxyJump)
   return {
     alias: entry.host,
     hostname: entry.hostname || entry.host,
     port: entry.port ?? 22,
     username: entry.user ?? '',
     ...(entry.identityFile ? { identityFile: entry.identityFile } : {}),
-    ...(entry.proxyCommand ? { proxyCommand: entry.proxyCommand } : {}),
-    ...(entry.proxyJump ? { jumpHost: entry.proxyJump } : {}),
+    ...(proxyCommand ? { proxyCommand } : {}),
+    ...(jumpHost ? { jumpHost } : {}),
     alreadyInOrca,
     ...(previouslyRemoved ? { previouslyRemoved: true } : {})
   }

@@ -1,9 +1,12 @@
+import { managesUpdates } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isDeepStrictEqual } from 'node:util'
+import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type { OrcaCloudTeamPolicy } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import {
   getVersionChannel,
+  hasDedicatedReleaseRepo,
   normalizeTagToVersion,
   type ReleaseChannel
 } from '../../../shared/updater/release-channel'
@@ -13,6 +16,7 @@ export type TeamUpdatePolicy = Pick<
   | 'updateChannel'
   | 'updateDelayDays'
   | 'minimumVersion'
+  | 'disableUpdates'
   | 'forceUpdates'
   | 'forceUpdateDelayDays'
   | 'forceUsesMemberDelay'
@@ -27,14 +31,18 @@ export type TeamUpdateApproval = {
   tags: readonly string[]
 }
 
-export function managesUpdates(policy: TeamUpdatePolicy | undefined): boolean {
+export function isTeamUpdatesDisabled(
+  policy: TeamUpdatePolicy | undefined,
+  currentVersion?: string
+): boolean {
   return (
-    policy?.updateChannel !== undefined ||
-    policy?.updateDelayDays !== undefined ||
-    policy?.minimumVersion !== undefined ||
-    policy?.forceUpdates === true
+    policy?.disableUpdates === true &&
+    !policy.emergency &&
+    !(currentVersion !== undefined && requiredMinimumVersion(policy, currentVersion) !== undefined)
   )
 }
+
+export { managesUpdates }
 
 export function sameTeamUpdatePolicy(
   left: TeamUpdatePolicy | undefined,
@@ -45,6 +53,7 @@ export function sameTeamUpdatePolicy(
     left?.updateChannel === right?.updateChannel &&
     left?.updateDelayDays === right?.updateDelayDays &&
     left?.minimumVersion === right?.minimumVersion &&
+    left?.disableUpdates === right?.disableUpdates &&
     left?.forceUpdates === right?.forceUpdates &&
     left?.forceUpdateDelayDays === right?.forceUpdateDelayDays &&
     left?.forceUsesMemberDelay === right?.forceUsesMemberDelay &&
@@ -89,6 +98,9 @@ export function requiresTeamRelease(
   currentVersion: string,
   version: string
 ): boolean {
+  if (isTeamUpdatesDisabled(policy, currentVersion)) {
+    return false
+  }
   const minimum = requiredMinimumVersion(policy, currentVersion)
   return (minimum || policy?.forceUpdates === true) && compareVersions(version, currentVersion) > 0
     ? !minimum || compareVersions(version, minimum) >= 0
@@ -98,9 +110,18 @@ export function requiresTeamRelease(
 export function teamAllowsUpdate(
   policy: TeamUpdatePolicy | undefined,
   approval: TeamUpdateApproval | null,
+  currentVersion: string,
   version: string,
   routineRelease: boolean
 ): boolean {
+  if (policy?.disableUpdates === true && !policy.emergency) {
+    // A required minimumVersion outranks disableUpdates, matching isTeamUpdatesDisabled;
+    // only releases that satisfy the minimum may pass the veto.
+    const minimum = requiredMinimumVersion(policy, currentVersion)
+    if (minimum === undefined || compareVersions(version, minimum) < 0) {
+      return false
+    }
+  }
   return (
     !managesUpdates(policy) ||
     (routineRelease &&
@@ -166,4 +187,41 @@ export function releaseSelectionPolicy({
     delayDays,
     ...(minimumVersion ? { minimumVersion } : {})
   }
+}
+
+/** Stateless client check on updater.install: enforces disableUpdates and team version constraints. */
+export function validatePinnedInstallPolicy(
+  currentVersion: string,
+  expectedVersion: string | undefined,
+  policyContext: { teamPolicy?: TeamUpdatePolicy; emergencyFloor: string | null }
+): 'allow' | 'disabled' | 'policy-blocked' {
+  const effectiveTeam = applyEmergencyUpdateFloor(
+    policyContext.teamPolicy,
+    policyContext.emergencyFloor,
+    currentVersion
+  )
+  if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
+    return 'disabled'
+  }
+  if (!managesUpdates(effectiveTeam)) {
+    return 'allow'
+  }
+  const expected = expectedVersion?.trim()
+  if (!expected || !isValidVersion(expected)) {
+    return 'policy-blocked'
+  }
+  if (isValidVersion(currentVersion) && compareVersions(expected, currentVersion) <= 0) {
+    return 'policy-blocked'
+  }
+  const channel = getVersionChannel(expected)
+  if (
+    !channel ||
+    hasDedicatedReleaseRepo(channel) ||
+    isPerfPrereleaseAppVersion(expected) ||
+    (effectiveTeam?.updateChannel === 'stable' && channel !== 'stable')
+  ) {
+    return 'policy-blocked'
+  }
+  const minimum = requiredMinimumVersion(effectiveTeam, currentVersion)
+  return minimum && compareVersions(expected, minimum) < 0 ? 'policy-blocked' : 'allow'
 }

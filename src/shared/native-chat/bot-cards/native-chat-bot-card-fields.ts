@@ -1,11 +1,12 @@
-import type { BotMemoryUpdatedNote } from '../../bots/bot-memory-updated-note'
-import type { ConnectorOffer } from '../../bots/bot-connector-offer'
-import type { BotCreateOffer } from '../../bots/bot-proposal'
-import type { BotImportDone, BotImportPlan } from '../../bots/bot-import-cards'
-import type { BotRequestCard } from '../../bots/bot-request-card'
+import type { BotMemoryUpdatedNote } from '../../bots/soul-memory/bot-memory-updated-note'
+import type { ConnectorOffer } from '../../bots/connectors/bot-connector-offer'
+import type { BotCreateOffer } from '../../bots/create/bot-proposal'
+import type { BotImportDone, BotImportPlan } from '../../bots/create/bot-import-cards'
+import type { BotRequestCard } from '../../bots/requests/bot-request-card'
 import type { GoogleSetupCardRef } from '../../google/google-setup-card'
 import type { ComposioSetupCardRef } from '../../composio/composio-setup-card'
 import type { AgentJournalToolAddedItem } from '../../agent-journal-orca-card-items'
+import type { SentSessionRequest } from '../transcript/events/sent-session-request'
 
 /** Each card a status line can carry in place of its text, by its field. */
 export type NativeChatBotCardFieldValues = {
@@ -18,6 +19,7 @@ export type NativeChatBotCardFieldValues = {
   botImportDone: BotImportDone
   /** A request to a bot, in the chat that sent it; read with `botRequestCardOf`. */
   botRequest: BotRequestCard
+  sentSessionRequest: SentSessionRequest
   /** A Google setup card in a bot's chat; read with `googleSetupCardOf`. */
   googleSetup: GoogleSetupCardRef
   /** A Composio setup card in a bot's chat; read with `composioSetupCardOf`. */

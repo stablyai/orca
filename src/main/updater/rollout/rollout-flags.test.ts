@@ -2,13 +2,13 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
+  latestRolloutConfig,
   parseRolloutConfig,
   recordRolloutPayload,
   resetRolloutConfigForTests,
-  resolveRolloutFlag,
-  rolloutBucket
+  resolveRolloutFlag
 } from './rollout-flags'
 
 const userData = { dir: '/nonexistent' }
@@ -34,31 +34,23 @@ vi.mock('../../persistence/loading-store/user-data-path', () => ({
 const flags = (entry: unknown) =>
   parseRolloutConfig({ rollout: { version: 1, flags: { 'mac-menu-bar-helper': entry } } })
 
-describe('mac-menu-bar-helper rollout', () => {
-  it('bakes on only for prerelease builds and lets the kill switch win everywhere', () => {
-    const resolve = (config: ReturnType<typeof flags>, appVersion: string) =>
-      resolveRolloutFlag('mac-menu-bar-helper', { config, appVersion, installId: 'install' })
-    expect(resolve(null, '1.4.290')).toBe(false)
-    expect(resolve(null, '1.4.290-rc.3')).toBe(true)
-    expect(resolve(flags({ state: 'off' }), '1.4.290-rc.3')).toBe(false)
-    expect(resolve(flags({ state: 'on', maxVersion: '1.4.289' }), '1.4.290')).toBe(false)
-    expect(resolve(flags({ state: 'on' }), '1.4.290')).toBe(true)
-    expect(resolve(flags({ state: 'on', percent: 'all' }), '1.4.290')).toBe(false)
-  })
-
-  it('admits a stable percentage by install bucket and never without an install id', () => {
-    const config = flags({ state: 'on', percent: 10 })
-    const ids = Array.from({ length: 4000 }, (_, i) => `install-${i}`)
-    const admitted = ids.filter((installId) =>
-      resolveRolloutFlag('mac-menu-bar-helper', { config, appVersion: '1.4.290', installId })
-    )
-    expect(admitted.length / ids.length).toBeGreaterThan(0.08)
-    expect(admitted.length / ids.length).toBeLessThan(0.12)
-    expect(admitted.every((id) => rolloutBucket(id, 'mac-menu-bar-helper') < 10)).toBe(true)
-    expect(
-      resolveRolloutFlag('mac-menu-bar-helper', { config, appVersion: '1.4.290', installId: null })
-    ).toBe(false)
-  })
+it('deletes the old chat journal on no build, prerelease included, until the block admits a share', () => {
+  const resolve = (entry: unknown, appVersion: string, installId: string | null = 'install') =>
+    resolveRolloutFlag('legacy-journal-delete', {
+      config: parseRolloutConfig({
+        rollout: { version: 1, flags: entry ? { 'legacy-journal-delete': entry } : {} }
+      }),
+      appVersion,
+      installId
+    })
+  for (const appVersion of ['1.4.290', '1.4.290-hourly.202612010000']) {
+    expect(resolve(undefined, appVersion)).toBe(false)
+    expect(resolve({ state: 'default' }, appVersion)).toBe(false)
+    expect(resolve({ state: 'on', percent: 0 }, appVersion)).toBe(false)
+    expect(resolve({ state: 'on', percent: 50 }, appVersion, null)).toBe(false)
+    expect(resolve({ state: 'on', percent: 100 }, appVersion)).toBe(true)
+    expect(resolve({ state: 'off' }, appVersion)).toBe(false)
+  }
 })
 
 it('keeps a saved kill switch when the next entry is unreadable, and drops it only when removed', () => {
@@ -98,42 +90,14 @@ it('saves the newest of two overlapping payloads, so a kill switch is not lost',
   }
 })
 
-it('narrows only stable builds with a percentage; prerelease keeps the helper', () => {
-  const config = flags({ state: 'on', percent: 0 })
-  const resolve = (appVersion: string) =>
-    resolveRolloutFlag('mac-menu-bar-helper', { config, appVersion, installId: 'install' })
-  expect(resolve('1.4.290')).toBe(false)
-  expect(resolve('1.4.290-rc.3')).toBe(true)
-})
-
-it('keeps one write in flight and only the newest pending value while the disk stalls', async () => {
-  userData.dir = mkdtempSync(join(tmpdir(), 'rollout-flags-'))
+it('keeps a received kill switch when its save failed and the next entry is unreadable', async () => {
+  // '/nonexistent' fails every save.
   resetRolloutConfigForTests()
-  const payload = (state: string, percent?: number) => ({
-    rollout: { version: 1, flags: { 'mac-menu-bar-helper': { state, percent } } }
+  const payload = (entry: unknown) => ({
+    rollout: { version: 1, flags: { 'journal-stored-output-writes': entry } }
   })
-  let release = (): void => {}
-  disk.stall = new Promise((resolve) => (release = resolve))
-  disk.writes = 0
-  try {
-    const first = recordRolloutPayload(payload('on', 1))
-    await vi.waitFor(() => expect(disk.writes).toBe(1))
-    const saves = Array.from({ length: 1000 }, (_, i) =>
-      recordRolloutPayload(payload('on', i % 100))
-    )
-    // An unreadable entry keeps the newest pending one rather than the stalled write's.
-    saves.push(recordRolloutPayload(payload('off')), recordRolloutPayload(payload('bogus')))
-    expect(disk.writes).toBe(1)
-    release()
-    await Promise.all([first, ...saves])
-    expect(disk.writes).toBe(2)
-    expect(JSON.parse(readFileSync(join(userData.dir, 'rollout-flags.json'), 'utf8'))).toEqual({
-      'mac-menu-bar-helper': { state: 'off' }
-    })
-  } finally {
-    disk.stall = null
-    rmSync(userData.dir, { recursive: true, force: true })
-    userData.dir = '/nonexistent'
-    resetRolloutConfigForTests()
-  }
+  await recordRolloutPayload(payload({ state: 'off' }))
+  await recordRolloutPayload(payload({ state: 'off', percent: 'invalid' }))
+  expect(latestRolloutConfig()).toEqual({ 'journal-stored-output-writes': { state: 'off' } })
+  resetRolloutConfigForTests()
 })

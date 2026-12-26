@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { BotItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
+import type { BotItemQuestionShape } from '../../../../../shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswer,
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
-} from '../../../../../shared/bots/bot-item-held-answers'
+} from '../../../../../shared/bots/items/bot-item-held-answers'
 import { BotItemQuestionStep } from './BotItemQuestionStep'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
@@ -90,7 +90,8 @@ const actions: BotItemQuickReplyActions = {
   send: () => {},
   edit: () => {},
   restore: () => true,
-  type: () => {}
+  type: () => {},
+  otherDraftsScope: (askId) => `bot-item-other:fixture:${askId}`
 }
 
 /** The card with its picks kept here, so a fixture's clicks pick, swap and reopen as in the app.
@@ -107,7 +108,12 @@ function Card({
   const [picks, setPicks] = useState(() =>
     picked.map((pick) => (typeof pick === 'string' ? botItemHeldAnswer(pick) : pick))
   )
+  const [checks, setChecks] = useState<readonly (ReadonlySet<string> | undefined)[]>(() =>
+    shape.decisions.map(() => undefined)
+  )
+  const [drafts, setDrafts] = useState<readonly string[]>(() => shape.decisions.map(() => ''))
   const [reopened, setReopened] = useState<number | null>(null)
+  const [skipped, setSkipped] = useState<readonly number[]>([])
   const lines = shape.decisions.flatMap((_, index) => (answered[index] ? [] : [index]))
   const steps: BotItemQuestionSteps = {
     askId: 'q1',
@@ -116,21 +122,62 @@ function Card({
     lines,
     pick: (index, words) => {
       setReopened((at) => (at === index ? null : at))
+      setSkipped((at) => at.filter((line) => line !== index))
       setPicks((previous) =>
-        previous.map((held, at) =>
-          at === index && !botItemHeldAnswerIsReply(held, words) ? botItemHeldAnswer(words) : held
-        )
+        previous.map((held, at) => {
+          if (at !== index) {
+            return held
+          }
+          if (!words) {
+            return null
+          }
+          return botItemHeldAnswerIsReply(held, words) ? held : botItemHeldAnswer(words)
+        })
       )
+      return null
     },
     bind: () => {},
     reopened,
     reopen: setReopened,
-    send: () => (picks.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'),
+    skipped,
+    skip: (index, on) =>
+      setSkipped((at) => [...at.filter((line) => line !== index), ...(on ? [index] : [])]),
+    send: (override) => {
+      const posting = picks.map((pick, at) =>
+        override && at === override.index
+          ? override.words
+            ? botItemHeldAnswer(override.words)
+            : null
+          : pick
+      )
+      return posting.some(Boolean) ? 'sent' : lines.length > 0 ? 'empty' : 'none'
+    },
     sending: false
   }
   return (
     <div className="bg-card px-3.5 py-3">
-      <BotItemQuestionStep shape={shape} answered={answered} steps={steps} actions={actions} />
+      <BotItemQuestionStep
+        shape={shape}
+        answered={answered}
+        steps={steps}
+        actions={actions}
+        drafts={drafts}
+        onDraftChange={(index, words) =>
+          setDrafts((previous) => previous.map((draft, at) => (at === index ? words : draft)))
+        }
+        checks={checks}
+        onChecksChange={(index, next) =>
+          setChecks((previous) =>
+            previous.map((checked, at) => (at === index ? next(checked) : checked))
+          )
+        }
+        onDropLine={(index) => {
+          setDrafts((previous) => previous.map((draft, at) => (at === index ? '' : draft)))
+          setChecks((previous) =>
+            previous.map((checked, at) => (at === index ? undefined : checked))
+          )
+        }}
+      />
     </div>
   )
 }
@@ -176,6 +223,14 @@ export const fourPartialWide = defineFixture({
 export const fourAllWide = defineFixture({
   width: 600,
   render: () => <Card shape={four} picked={['Ship it', 'No', 'Design', 'After the beta']} />
+})
+// The first question skipped: it folds to "Skipped" (click to undo) and the next shows.
+export const skippedFirst = defineFixture({
+  width: 300,
+  render: () => <Card shape={four} picked={[null, 'No', null, null]} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-label="Skip this question"]')?.click()
+  }
 })
 // A long question folds to a short label before its answer.
 export const longFolded = defineFixture({
@@ -257,3 +312,77 @@ export const heldWithFiles = defineFixture({
     />
   )
 })
+
+const multiPair: BotItemQuestionShape = {
+  body: '',
+  decisions: [
+    {
+      question: 'Which workspaces should I remove?',
+      multi: true,
+      replies: [
+        { label: 'Workspace A', recommended: true },
+        { label: 'Workspace B', recommended: false },
+        { label: 'Workspace C', recommended: false }
+      ]
+    },
+    two.decisions[1]!
+  ]
+}
+
+export const multiFirst = defineFixture({
+  width: 300,
+  render: () => <Card shape={multiPair} picked={none(multiPair)} />,
+  interact: (frame) => {
+    const rows = [...frame.querySelectorAll<HTMLElement>('button[aria-pressed]')]
+    rows[0]?.click()
+    rows[2]?.click()
+  }
+})
+export const multiLast = defineFixture({
+  width: 300,
+  render: () => <Card shape={multiPair} picked={[null, 'Yes, for a month']} />,
+  interact: (frame) => {
+    const rows = [...frame.querySelectorAll<HTMLElement>('button[aria-pressed]')]
+    rows[0]?.click()
+    rows[1]?.click()
+  }
+})
+
+const longOptionDecision = {
+  question: 'How should we roll out the new sidebar?',
+  replies: [
+    {
+      label: 'Start with a small beta group',
+      detail: 'Give testers a week to report issues before opening up the rollout.',
+      recommended: true
+    },
+    {
+      label:
+        'Wait for the next scheduled release and announce the new sidebar with the rest of the changes in the release notes',
+      recommended: false
+    },
+    { label: 'Ship today', recommended: false }
+  ]
+}
+const longOptionsShape: BotItemQuestionShape = { body: '', decisions: [longOptionDecision] }
+const longOptionsMultiShape: BotItemQuestionShape = {
+  body: '',
+  decisions: [{ ...longOptionDecision, multi: true }]
+}
+
+export const longOptions = defineFixture({
+  width: 300,
+  render: () => <Card shape={longOptionsShape} picked={[longOptionDecision.replies[1]!.label]} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-label$="Change answer"]')?.click()
+  }
+})
+export const longOptionsWide = defineFixture({ ...longOptions, width: 600 })
+export const longOptionsMulti = defineFixture({
+  width: 300,
+  render: () => <Card shape={longOptionsMultiShape} picked={none(longOptionsMultiShape)} />,
+  interact: (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-pressed]')?.click()
+  }
+})
+export const longOptionsMultiWide = defineFixture({ ...longOptionsMulti, width: 600 })

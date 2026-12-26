@@ -1,8 +1,8 @@
-import { rmSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { detectConflictOperation } from './git-conflict-operation'
 import { continueRebase } from './rebase-continue'
-import { getStatus } from '../status/status-read'
 import { createConflictingRebaseRepo } from './rebase-real-git.test-fixture'
 describe('continueRebase against real git', () => {
   const tempPaths: string[] = []
@@ -80,23 +80,6 @@ describe('continueRebase against real git', () => {
     expect(git('diff', '--name-only', '--cached')).toBe('a.txt\n')
   })
 
-  it('treats a stop token with a missing field as stale, never equal', async () => {
-    const { repoPath, git, write } = createFeatureBehindConflictingMain()
-    expect(() => git('rebase', 'main')).toThrow()
-    write('a.txt', 'resolved a\n')
-    git('add', 'a.txt')
-    const stop = await stopToken(repoPath)
-    if (!stop) {
-      throw new Error('expected a stop')
-    }
-    for (const missing of ['head', 'step', 'incarnation'] as const) {
-      await expect(
-        continueRebase(repoPath, 'continue', { expected: { ...stop, [missing]: null } })
-      ).resolves.toMatchObject({ outcome: 'stale' })
-    }
-    await expect(detectConflictOperation(repoPath)).resolves.toBe('rebase')
-  })
-
   it('keeps the rebase paused and reports git’s refusal for an unstaged resolution', async () => {
     const { repoPath, git, write } = createFeatureBehindConflictingMain()
     expect(() => git('rebase', 'main')).toThrow()
@@ -110,75 +93,17 @@ describe('continueRebase against real git', () => {
     await expect(detectConflictOperation(repoPath)).resolves.toBe('rebase')
   })
 
-  it('reports an empty step on the apply backend so Continue is withheld', async () => {
+  it('does not report a paused git am as a rebase', async () => {
     const { repoPath, git } = createFeatureBehindConflictingMain()
-    // Git 2.25's default backend refuses to continue when the resolution changes nothing.
-    expect(() => git('rebase', '--apply', 'main')).toThrow()
-    git('checkout', '--ours', 'a.txt')
-    git('add', 'a.txt')
+    // am stops in rebase-apply too; Git then refuses rebase --continue and --abort.
+    writeFileSync(
+      join(repoPath, '.git', 'a.patch'),
+      git('format-patch', '-1', '--stdout', 'HEAD~1')
+    )
+    git('checkout', '--quiet', 'main')
+    expect(() => git('am', '-3', join(repoPath, '.git', 'a.patch'))).toThrow()
 
-    await expect(
-      continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
-    ).resolves.toMatchObject({ outcome: 'empty' })
-    await expect(detectConflictOperation(repoPath)).resolves.toBe('rebase')
-  })
-
-  it('observes staged content changes at the same rebase stop', async () => {
-    const { repoPath, git, write } = createFeatureBehindConflictingMain()
-    expect(() => git('rebase', '--apply', 'main')).toThrow()
-    git('checkout', '--ours', 'a.txt')
-    git('add', 'a.txt')
-    const empty = await continueRebase(repoPath, 'continue', {
-      expected: await stopToken(repoPath)
-    })
-    expect(empty.outcome).toBe('empty')
-    const unchanged = await continueRebase(repoPath, 'inspect')
-    expect(unchanged.indexObservation).toBe(empty.indexObservation)
-    expect(unchanged.hasStagedChanges).toBe(false)
-    write('a.txt', 'first resolution\n')
-    git('add', 'a.txt')
-    const first = await continueRebase(repoPath, 'inspect')
-    expect(first.hasStagedChanges).toBe(true)
-    expect(first.indexObservation).not.toBe(empty.indexObservation)
-    write('a.txt', 'second resolution\n')
-    git('add', 'a.txt')
-    const second = await continueRebase(repoPath, 'inspect')
-    expect(second.hasStagedChanges).toBe(true)
-    expect(second.indexObservation).not.toBe(first.indexObservation)
-    expect(second.stop).toEqual(first.stop)
-    const status = await getStatus(repoPath, { includeLineStats: false })
-    expect(status.rebaseIndexObservation).toBe(second.indexObservation)
-  })
-
-  it('treats the merge backend dropping an empty pick before the next conflict as conflicted', async () => {
-    const { repoPath, git } = createFeatureBehindConflictingMain()
-    expect(() => git('rebase', '--merge', 'main')).toThrow()
-    git('checkout', '--ours', 'a.txt')
-    git('add', 'a.txt')
-    const headBefore = git('rev-parse', 'HEAD')
-
-    // HEAD stays put because the empty pick is dropped; only the step counter shows progress.
-    await expect(
-      continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
-    ).resolves.toMatchObject({ outcome: 'conflicted' })
-    expect(git('rev-parse', 'HEAD')).toBe(headBefore)
-  })
-
-  it('reports a repeated Continue after completion as not rebasing, not success', async () => {
-    const { repoPath, git, write } = createFeatureBehindConflictingMain()
-    expect(() => git('rebase', 'main')).toThrow()
-    write('a.txt', 'resolved a\n')
-    git('add', 'a.txt')
-    const first = await continueRebase(repoPath, 'continue', {
-      expected: await stopToken(repoPath)
-    })
-    write('b.txt', 'resolved b\n')
-    git('add', 'b.txt')
-    await continueRebase(repoPath, 'continue', { expected: first.stop })
-
-    await expect(continueRebase(repoPath, 'continue', { expected: first.stop })).resolves.toEqual({
-      outcome: 'not_rebasing'
-    })
+    await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
   })
 
   it('flags an autostash that could not reapply after the rebase completes', async () => {

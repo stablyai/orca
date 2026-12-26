@@ -133,7 +133,7 @@ export const AutomationCreate = lazyZodSchema(() =>
       destination: Destination,
       // The native chat whose agent ran the command, to show the saved automation there.
       callerSessionId: OptionalString,
-      // No --runs-in was given: it runs in the calling chat when that is one of the bot's own.
+      // The default target (also a wait's plain `chat`) can bind to the bot's calling chat.
       runsInDefault: z.literal(true).optional(),
       // What a CLI from before runsInDefault sends for a wait given no --runs-in.
       waitInCallerChat: z.literal(true).optional()

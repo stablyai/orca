@@ -1,9 +1,12 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import {
   orcadUpdateAnywayConfirmation,
+  orcadUpdateConsent,
   type OrcadManagedPastLiveTerminals
 } from '../../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '../../../../../src/shared/errors/error-message'
 import {
   managedServerStatusRead,
   managedServerUpdate,
@@ -18,7 +21,7 @@ export type ManagedServerUpdate = {
     | { phase: 'idle' }
     | { phase: 'updating' }
     | { phase: 'updated' }
-    /** Deferred over terminals the server has; Update anyway passes them, as on the desktop. */
+    /** Update anyway confirms the same restart conditions as on the desktop. */
     | { phase: 'confirm'; pastLiveTerminals: OrcadManagedPastLiveTerminals }
     | { phase: 'failed'; reason: string }
 }
@@ -107,7 +110,10 @@ async function readStatus(
   }
 }
 
-/** Asks the computer to update its server; a deferral over live terminals waits for Update anyway. */
+/**
+ * Asks the computer to update its server and waits for confirmation when required.
+ * Resolves true when the computer refused the update.
+ */
 export async function runManagedServerUpdate(
   desktopClient: RpcClient,
   key: string,
@@ -115,14 +121,15 @@ export async function runManagedServerUpdate(
   /** Whether the computer's own list says its SSH to the server is up, once the phone can ask it. */
   serverConnected: () => Promise<boolean>,
   pastLiveTerminals?: OrcadManagedPastLiveTerminals
-): Promise<void> {
+): Promise<boolean> {
   if (read(key).run.phase === 'updating') {
-    return
+    return false
   }
   const owner = ownerOf(key)
   const incumbentVersion = read(key).status?.activeVersion ?? null
   write(key, owner, (update) => ({ ...update, run: { phase: 'updating' } }))
   let lost: ManagedServerUpdate['run'] | null = null
+  let refused = false
   try {
     const outcome = managedServerUpdate.interpret(
       await managedServerUpdate.request(
@@ -146,29 +153,27 @@ export async function runManagedServerUpdate(
       }))
     } else {
       const confirmation = pastLiveTerminals ? null : orcadUpdateAnywayConfirmation(outcome)
+      refused = confirmation === null
       write(key, owner, (update) => ({
         ...update,
         run: confirmation
           ? {
               phase: 'confirm',
-              pastLiveTerminals: {
-                incumbentVersion,
-                ...(confirmation === 'uncounted' ? { uncounted: true as const } : {})
-              }
+              pastLiveTerminals: orcadUpdateConsent(incumbentVersion, confirmation)
             }
           : { phase: 'failed', reason: outcome.reason }
       }))
     }
   } catch (error) {
     // A lost reply proves nothing: the desktop may still have updated it, so the read below decides.
-    lost = { phase: 'failed', reason: error instanceof Error ? error.message : String(error) }
+    lost = { phase: 'failed', reason: errorMessage(error) }
     const failed = lost
     write(key, owner, (update) => ({ ...update, run: failed }))
   }
   // A server forgotten meanwhile (its computer removed) is not asked again, nor kept. After a lost
   // reply the desktop's SSH may be down, and a read would make it dial; the next visit reads instead.
   if (owners.get(key) !== owner || (lost !== null && !(await serverConnected()))) {
-    return
+    return refused
   }
   // The server may have moved on (or been moved on by another desktop): read what it runs now.
   await readStatus(desktopClient, key, environmentId, owner)
@@ -183,6 +188,7 @@ export async function runManagedServerUpdate(
       ? { ...update, run: { phase: 'updated' } }
       : update
   )
+  return refused
 }
 
 /** Closes a confirm or a finished result; an update in flight keeps going. */
@@ -230,9 +236,38 @@ export function managedServerUpdateDue(update: ManagedServerUpdate): boolean {
   )
 }
 
+/**
+ * The computer has no newer build to deploy, yet offers itself an Orca the server is short of: the
+ * server gets that version only once the computer updates. Read from the computer's own offer and
+ * the server's last status, both on this screen.
+ */
+export function managedServerBehindComputer(
+  update: ManagedServerUpdate,
+  computerOffer: string | null
+): boolean {
+  const status = update.status
+  return (
+    computerOffer !== null &&
+    status !== null &&
+    !status.held &&
+    status.availableUpdate === null &&
+    status.activeAppVersion !== null &&
+    !hasReachedAppVersion(status.activeAppVersion, computerOffer)
+  )
+}
+
 /** The keys among these with something to show, joined by newlines: a string, so only a change in
  *  that set re-renders. */
-export function useDueManagedServerUpdateKeys(keys: readonly string[]): string {
-  const due = (): string => keys.filter((key) => managedServerUpdateDue(read(key))).join('\n')
+export function useDueManagedServerUpdateKeys(
+  keys: readonly string[],
+  computerOffer: string | null
+): string {
+  const due = (): string =>
+    keys
+      .filter((key) => {
+        const update = read(key)
+        return managedServerUpdateDue(update) || managedServerBehindComputer(update, computerOffer)
+      })
+      .join('\n')
   return useSyncExternalStore(listeners.subscribe, due, due)
 }

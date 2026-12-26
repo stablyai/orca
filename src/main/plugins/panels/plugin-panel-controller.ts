@@ -27,6 +27,7 @@ import {
   type ResolvedPluginPanelSession
 } from './panel-lifetime/plugin-panel-sessions'
 import type { PluginPanelCaller } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type PluginPanelControllerOptions = {
   resolveApprovedPlugin: (pluginKey: string) => ValidDiscoveredPlugin | null
@@ -174,6 +175,7 @@ export class PluginPanelController {
       binding.surface,
       {
         ...(origin.desktop ? { webContentsId: origin.callerWebContentsId } : {}),
+        ...(origin.desktop && parsed.data.click ? { click: parsed.data.click } : {}),
         panel: panelCaller(binding)
       }
     )
@@ -310,9 +312,7 @@ export class PluginPanelController {
       }
       return html
     } catch (error) {
-      log(
-        `${surface} entry ${entryPath} rejected: ${error instanceof Error ? error.message : String(error)}`
-      )
+      log(`${surface} entry ${entryPath} rejected: ${errorMessage(error)}`)
       return null
     }
   }

@@ -35,12 +35,9 @@ const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:openCloudConsole'
 ] as const
 
-const ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS = [
-  'orcaProfiles:orgMembersList',
-  'orcaProfiles:orgMemberInvite',
-  'orcaProfiles:orgInviteRevoke',
-  'orcaProfiles:orgMemberChangeRole',
-  'orcaProfiles:orgMemberRemove'
+const ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS = [
+  'orcaProfiles:accountDeletionPreview',
+  'orcaProfiles:accountDeletionStart'
 ] as const
 
 export function registerOrcaProfileHandlers(
@@ -71,9 +68,9 @@ export function registerOrcaProfileHandlers(
     registerOrcaProfileActionHandlers(store, orcaAccount, options, ipc)
   })
 
-  registerLazyIpcHandleGroup(ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS, async (ipc) => {
-    const { registerOrcaProfileOrgMemberHandlers } =
-      await import('./orca-profile-org-members-handlers')
-    registerOrcaProfileOrgMemberHandlers(ipc)
+  registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {
+    const { registerOrcaProfileAccountDeletionHandlers } =
+      await import('./orca-profile-account-deletion-handlers')
+    registerOrcaProfileAccountDeletionHandlers(orcaAccount, ipc)
   })
 }

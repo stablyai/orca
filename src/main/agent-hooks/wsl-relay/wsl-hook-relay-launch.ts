@@ -4,7 +4,10 @@ import { join } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import { relayBundleCandidates } from '../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../wsl/execution/wsl-guest-launcher-revision'
-import { orcadPosixNodeRuntimeGlobs } from '../../managed-server/install/orcad-node-runtime-globs'
+import {
+  orcadPosixNodeRuntimeGlobs,
+  orcadPosixStandaloneBinaryGlobs
+} from '../../managed-server/install/orcad-node-runtime-globs'
 
 import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-transport-writer'
 import {
@@ -54,8 +57,9 @@ function guestRelayDirExpr(version: string): string {
 /** Probe candidate Node versions: noninteractive sh may miss a newer nvm installation. */
 export function buildGuestLaunchScript(version: string): string {
   const dir = guestRelayDirExpr(version)
-  // A WSL host distro may have no system node but usually has orcad's pinned runtime.
+  // A WSL host distro may have no system node; fall back to orcad's pinned Node or standalone Bun binary.
   const [orcadRuntime, orcadMachineRuntimes] = orcadPosixNodeRuntimeGlobs()
+  const [standaloneSlots, machineStandaloneSlots] = orcadPosixStandaloneBinaryGlobs()
   return [
     '#!/bin/sh',
     `d="${dir}"`,
@@ -69,8 +73,18 @@ export function buildGuestLaunchScript(version: string): string {
     '    break',
     '  fi',
     'done',
-    `[ -n "$n" ] || exit ${WSL_HOOK_RELAY_NO_NODE_EXIT_CODE}`,
-    `exec "$n" "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
+    `if [ -n "$n" ]; then exec "$n" "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"; fi`,
+    'unset BUN_OPTIONS BUN_BE_BUN',
+    `for c in ${standaloneSlots} ${machineStandaloneSlots}; do`,
+    '  [ -n "$c" ] && [ -x "$c" ] || continue',
+    `  if [ -f "$(dirname "$c")/.aot" ] && [ "$(cat "$(dirname "$c")/.aot" 2>/dev/null)" = "1" ] && "$c" --version >/dev/null 2>&1; then`,
+    `    exec "$c" --orca-internal-child run-script "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
+    '  fi',
+    `  if BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
+    `    exec env BUN_BE_BUN=1 "$c" --config=/dev/null --no-env-file "$d/${WSL_HOOK_RELAY_BUNDLE_NAME}"`,
+    '  fi',
+    'done',
+    `exit ${WSL_HOOK_RELAY_NO_NODE_EXIT_CODE}`,
     ''
   ].join('\n')
 }
@@ -153,6 +167,8 @@ export async function launchWslRelayWithInstall(options: {
   version: string
   io: WslRelayLaunchIo
   isDisposed: () => boolean
+  /** Asked before each later wsl.exe run: the first one's failure may be the distro stopping. */
+  isBlocked: () => Promise<boolean>
   onChild: (child: ChildProcessWithoutNullStreams) => void
   onNoNode: () => void
   onFailure: (message: string) => void
@@ -161,6 +177,18 @@ export async function launchWslRelayWithInstall(options: {
   const { distro, env, bundleJsPath, version, io } = options
   let installTried = false
   let transientRetries = 0
+  const stopped = async (): Promise<boolean> => {
+    const blocked = await options.isBlocked()
+    // The running list can take seconds; the relay may be torn down meanwhile.
+    if (options.isDisposed()) {
+      return true
+    }
+    if (!blocked) {
+      return false
+    }
+    options.onFailure('the distro stopped while the relay started')
+    return true
+  }
   for (;;) {
     if (options.isDisposed()) {
       return
@@ -190,13 +218,22 @@ export async function launchWslRelayWithInstall(options: {
       ) {
         transientRetries++
         await new Promise((resolve) => setTimeout(resolve, io.transientRetryDelayMs))
+        if (await stopped()) {
+          return
+        }
         continue
       }
       if (!installTried) {
         installTried = true
+        if (await stopped()) {
+          return
+        }
         const script = buildGuestInstallScript(io.readBundle(bundleJsPath), version)
         const result = await io.runInstall(distro, script, env)
         if (result.code === 0) {
+          if (await stopped()) {
+            return
+          }
           continue
         }
         options.onFailure(

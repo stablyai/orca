@@ -39,6 +39,9 @@ export function buildWorktreePurgeSurfacePatch(
   return {
     localOnlyScrollbackByTabId: omitByTabId(s.localOnlyScrollbackByTabId),
     runtimePaneTitlesByTabId: omitByTabId(s.runtimePaneTitlesByTabId),
+    runtimePaneTitleAuthoritativeRevisionByTabId: omitByTabId(
+      s.runtimePaneTitleAuthoritativeRevisionByTabId
+    ),
     automaticAgentResumeClaimsByTabId: omitByTabId(s.automaticAgentResumeClaimsByTabId),
     nativeChatLaunchPromptByTabId: omitByTabId(s.nativeChatLaunchPromptByTabId),
     nativeChatLaunchDraftByTabId: omitByTabId(s.nativeChatLaunchDraftByTabId),
@@ -72,12 +75,14 @@ export function buildWorktreePurgeSurfacePatch(
     sleepingAgentSessionsByPaneKey: sleeping.sleepingAgentSessionsByPaneKey,
     structuredChatSleptAtByPaneKey: omitByPaneKey(s.structuredChatSleptAtByPaneKey),
     unreadTerminalTabs: omitByTabId(s.unreadTerminalTabs),
-    unreadTerminalPanes: omitByPaneKey(s.unreadTerminalPanes),
     unreadAgentCompletionPanes: omitByPaneKey(s.unreadAgentCompletionPanes),
     lastTerminalInputAtByPaneKey: omitByPaneKey(s.lastTerminalInputAtByPaneKey),
     browserPagesByWorkspace: omitByBrowserWorkspaceId(s.browserPagesByWorkspace),
     browserAnnotationsByPageId: omitByPageId(s.browserAnnotationsByPageId),
     browserAnnotationMarkerIdsByPageId: omitByPageId(s.browserAnnotationMarkerIdsByPageId),
+    browserAudiblePageIds: omitByPageId(s.browserAudiblePageIds),
+    browserCertificateFailuresByPageId: omitByPageId(s.browserCertificateFailuresByPageId),
+    browserAudioMutedTabIds: omitByBrowserWorkspaceId(s.browserAudioMutedTabIds),
     remoteBrowserPageHandlesByPageId: omitters.omitBrowserPageHandles(),
     pendingAddressBarFocusByPageId: omitByPageId(s.pendingAddressBarFocusByPageId),
     // createBrowserTab writes both the workspace id and the page id into this map.

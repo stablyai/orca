@@ -10,7 +10,7 @@ import {
 } from '../appearance/native-chat-appearance-style'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
-import { openNativeChatSubagent } from './native-chat-open-subagent'
+import { openNativeChatSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import {
   NativeChatSubagentSheetLayer,
   NativeChatSubagentSheetPromptSlot
@@ -33,6 +33,7 @@ function agents(state: State): NativeChatSubagentEntry[] {
       tokens: 191_300,
       startedAt: T0,
       agentType: 'Explore',
+      model: 'claude-haiku-5-5',
       ...settled,
       ...(state === 'completed'
         ? {
@@ -110,7 +111,9 @@ function session(state: State): NativeChatLiveSession {
             state: 'working',
             tokens: 12_400,
             startedAt: T0 + 60_000,
-            agentType: 'Explore'
+            agentType: 'Explore',
+            model: 'claude-haiku-5-5',
+            effort: 'high'
           }
         ]
       }

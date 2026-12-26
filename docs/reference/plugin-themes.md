@@ -26,9 +26,10 @@ file of at most 16 KiB, or 64 KiB for an icon theme.
   colors the whole app.
 - [Theme tokens](plugin-theme-tokens.md) lists every public token and what it falls back to
   when omitted. Other variables cannot be set.
-- Values must be colors: hex, a color function (`rgb`, `hsl`, `oklch`, …) or a color name.
-  `transparent`, `currentColor`, CSS-wide keywords, lengths, `calc()`, `var()` and `url()` are
-  refused.
+- Values must be exactly one color: hex, a color function (`rgb`, `hsl`, `oklch`, …) or a color
+  name, written the way CSS defines it. `transparent` (except for `--chat-inline-code-border`,
+  where it removes the border), `currentColor`, CSS-wide keywords, lengths, `calc()`, `var()`,
+  `url()`, incomplete functions like `rgb()` or `rgb(1)` and bare words like `srgb` are refused.
 - Values must also look the same wherever Orca paints them. CSS system colors (`Canvas`,
   `CanvasText`, `Field`, `Highlight`, `AccentColor`, legacy ones like `WindowText`, …),
   `light-dark()`, relative colors (`rgb(from …)`), escapes and comments are refused:
@@ -44,7 +45,7 @@ file of at most 16 KiB, or 64 KiB for an icon theme.
   background and on `--chat-user-message`, `--chat-muted-foreground` 4.5:1 on the chat
   background and on code blocks, and
   `--worktree-sidebar-active`, `--chat-user-message`, `--chat-inline-code` (against the chat link
-  color), `--chat-code-block` and the diff line and character tints 4.5:1 with the text drawn on
+  color, and the bold color unless `--chat-inline-code-foreground` is set), `--chat-code-block` and the diff line and character tints 4.5:1 with the text drawn on
   them. Those surfaces, `--chat-inline-code`, `--chat-selection`, `--editor-selection` and
   `--host-badge` may be translucent; they are checked as painted over the surface beneath.
 - An omitted surface token paints exactly what Orca paints without a theme. The code editor's

@@ -4,7 +4,6 @@ import type {
   BrowserWorkspace
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
@@ -161,6 +160,23 @@ const browserWorkspaceByIdCache = new WeakMap<
   Map<string, BrowserWorkspace>
 >()
 const browserPageByIdCache = new WeakMap<Record<string, BrowserPage[]>, Map<string, BrowserPage>>()
+
+/** A caller-allocated page id must name no tab or page yet: a reused one would alias that page. */
+export function assertBrowserPageIdUnused(
+  state: {
+    browserTabsByWorktree: Record<string, BrowserWorkspace[]>
+    browserPagesByWorkspace: Record<string, BrowserPage[]>
+  },
+  browserPageId: string | undefined
+): void {
+  if (
+    browserPageId &&
+    (findWorkspace(state.browserTabsByWorktree, browserPageId) ||
+      findPage(state.browserPagesByWorkspace, browserPageId))
+  ) {
+    throw new Error(`Browser page ${browserPageId} already exists`)
+  }
+}
 
 export function findWorkspace(
   browserTabsByWorktree: Record<string, BrowserWorkspace[]>,

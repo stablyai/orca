@@ -1,4 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useContext, useRef, useState } from 'react'
+import { BotHomeEntry } from '../../session/bot-home-entry'
+import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -42,6 +44,7 @@ export function useLiveWorktreeName({
   worktreeId
 }: Params): LiveWorktreeName {
   const t = useMobileTranslation()
+  const initialRead = useRef(useContext(BotHomeEntry)?.read)
   // Floating workspaces have no worktree record; probing would keep fallback polling forever.
   const isFloatingWorkspace = isFloatingWorkspaceWorktreeId(worktreeId)
   const routeNameHint = routeName?.trim() ?? ''
@@ -81,17 +84,16 @@ export function useLiveWorktreeName({
       }
       let stale = false
       let eventStreamReady = false
+      let reusedAdmission = false
       let hasSuccessfulRefresh = false
-      let fallbackInterval: ReturnType<typeof setInterval> | null = null
+      let cancelPoll: (() => void) | undefined
       let refreshInFlight = false
       let refreshSuperseded = false
       const repoId = getRepoIdFromWorktreeId(worktreeId)
 
       const stopFallbackPoll = (): void => {
-        if (fallbackInterval !== null) {
-          clearInterval(fallbackInterval)
-          fallbackInterval = null
-        }
+        cancelPoll?.()
+        cancelPoll = undefined
       }
       const refreshWorktreeName = async (): Promise<void> => {
         if (stale || refreshInFlight) {
@@ -99,9 +101,18 @@ export function useLiveWorktreeName({
         }
         refreshInFlight = true
         try {
-          const response = await sessionWorktreeRecordRead.request(client, {
-            worktree: `id:${worktreeId}`
-          })
+          const initial = initialRead.current
+          initialRead.current = undefined
+          const seed =
+            !eventStreamReady && initial?.client === client && initial.worktreeId === worktreeId
+              ? initial.response
+              : undefined
+          reusedAdmission = seed?.ok === true
+          const response =
+            seed ??
+            (await sessionWorktreeRecordRead.request(client, {
+              worktree: `id:${worktreeId}`
+            }))
           if (stale || refreshSuperseded) {
             return
           }
@@ -159,13 +170,10 @@ export function useLiveWorktreeName({
       }
 
       const startFallbackPoll = (): void => {
-        if (stale || fallbackInterval !== null) {
+        if (stale || cancelPoll) {
           return
         }
-        fallbackInterval = setInterval(
-          () => void refreshWorktreeName(),
-          WORKTREE_NAME_FALLBACK_POLL_MS
-        )
+        cancelPoll = pollWorktreeName(refreshWorktreeName)
       }
       const invalidateAndRefresh = (): void => {
         hasSuccessfulRefresh = false
@@ -185,12 +193,11 @@ export function useLiveWorktreeName({
         }
         if (event.type === 'ready') {
           eventStreamReady = true
-          if (hasSuccessfulRefresh) {
-            stopFallbackPoll()
-          }
-          if ('replayed' in event) {
-            // A reopened stream or path switch missed title notices.
+          // The admission read predates this subscription and can miss a rename.
+          if (reusedAdmission || 'replayed' in event) {
             invalidateAndRefresh()
+          } else if (hasSuccessfulRefresh) {
+            stopFallbackPoll()
           }
           return
         }
@@ -232,4 +239,14 @@ export function useLiveWorktreeName({
     branch: worktreeName.worktreeId === worktreeId ? (worktreeName.branch ?? null) : null,
     resolution: resolved.worktreeId === worktreeId ? resolved.resolution : 'unknown'
   }
+}
+
+function pollWorktreeName(refresh: () => Promise<void>): () => void {
+  const timer = setInterval(() => {
+    // Skip fallback polling while backgrounded so inactive phones don't wake the radio every 3s.
+    if (AppState.currentState === 'active') {
+      void refresh()
+    }
+  }, WORKTREE_NAME_FALLBACK_POLL_MS)
+  return () => clearInterval(timer)
 }

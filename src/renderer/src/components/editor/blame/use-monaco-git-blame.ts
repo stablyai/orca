@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
+import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
 import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
@@ -12,13 +14,15 @@ import {
   type LineBlame
 } from './git-blame-line-store'
 import { blameHoverMarkdown, formatLineBlameSummary } from './git-blame-presentation'
-import { openFileById, resolveGitBlameTarget, type GitBlameTarget } from './git-blame-target'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { resolveGitBlameTarget, type GitBlameTarget } from './git-blame-target'
 
 type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
 type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
 
-// monaco.editor.CursorChangeReason.Explicit: arrow keys, clicks, go-to; typing is NotSet.
-const CURSOR_CHANGE_EXPLICIT = 3
+// The gap is part of the injected text, not a CSS margin, so the caret at the start of it stays
+// flush with the code. Non-breaking spaces never render as `renderWhitespace` dots.
+const INLINE_BLAME_GAP = '\u00a0'.repeat(5)
 
 function commitIndexForHeadLine(ranges: number[], headLine: number): number {
   const line = headLine + 1
@@ -40,7 +44,7 @@ function commitIndexForHeadLine(ranges: number[], headLine: number): number {
 
 /**
  * Blame for the cursor line: an inline annotation when enabled, and the focused-line store the
- * status bar reads. Git runs once per HEAD; edits remap the buffer onto the HEAD text instead.
+ * status bar reads. Blame reuses verified baseline inputs; edits remap onto the HEAD text instead.
  */
 export function useMonacoGitBlame(params: {
   mountedEditor: editor.IStandaloneCodeEditor | null
@@ -49,11 +53,12 @@ export function useMonacoGitBlame(params: {
   inlineEnabled: boolean
 }): void {
   const { mountedEditor, fileId, passiveMirror, inlineEnabled } = params
-  const eligible = useAppStore((state) => {
-    const file = openFileById(state.openFiles, fileId)
+  const eligible = useAppStoreKey('openFiles', (openFiles) => {
+    const file = openFileIndex(openFiles).get(fileId)
     return !!file && canUseChangesModeForFile(file)
   })
-  const statusBarEnabled = useAppStore(
+  const statusBarEnabled = useAppStoreFields(
+    ['statusBarVisible', 'statusBarItems'],
     (state) => state.statusBarVisible && state.statusBarItems.includes('git-blame')
   )
   const enabled = eligible && !passiveMirror && (inlineEnabled || statusBarEnabled)
@@ -155,8 +160,10 @@ export function useMonacoGitBlame(params: {
             options: {
               showIfCollapsed: true,
               after: {
-                content: formatLineBlameSummary(line),
-                inlineClassName: 'orca-git-blame-inline'
+                content: INLINE_BLAME_GAP + formatLineBlameSummary(line),
+                inlineClassName: 'orca-git-blame-inline',
+                // End and clicks past the line end would otherwise put the caret after the blame.
+                cursorStops: monaco.editor.InjectedTextCursorStops.Left
               },
               ...(line.kind === 'commit' ? { hoverMessage: blameHoverMarkdown(line.commit) } : {})
             }
@@ -166,7 +173,7 @@ export function useMonacoGitBlame(params: {
       publish(line)
     }
 
-    // Main answers from its commit-keyed cache unless HEAD moved, so reloading is one rev-parse.
+    // Main revalidates the committed baseline and ignore inputs before reusing cached attribution.
     const loads = { generation: 0 }
     // `focus`: HEAD probably unchanged, so a failed reply keeps blame. `status`: the HEAD entry
     // appeared or vanished, so HEAD may have moved. `headMoved`: it did; hide the old baseline now.
@@ -175,7 +182,7 @@ export function useMonacoGitBlame(params: {
       loads.generation += 1
       const generation = loads.generation
       const state = useAppStore.getState()
-      const file = openFileById(state.openFiles, fileId)
+      const file = openFileIndex(state.openFiles).get(fileId)
       const target = file ? resolveGitBlameTarget(state, file) : null
       headKey = target?.git.worktreeId ?? null
       if (!target) {
@@ -204,7 +211,7 @@ export function useMonacoGitBlame(params: {
         known.target.git.worktreeId === target.git.worktreeId &&
         known.target.git.worktreePath === target.git.worktreePath &&
         known.target.relativePath === target.relativePath
-      // Main answers `unchanged` when HEAD hasn't moved, so a focus reload resends nothing.
+      // A verified baseline token lets a focus reload avoid resending unchanged attribution.
       const knownHeadOid = sameFile ? known.blame.headOid : undefined
       void getRuntimeGitBlame(target.git, target.relativePath, knownHeadOid).then((result) => {
         if (disposed || generation !== loads.generation) {
@@ -246,7 +253,10 @@ export function useMonacoGitBlame(params: {
         update()
       }),
       ed.onDidChangeCursorPosition((event) => {
-        if (event.reason === CURSOR_CHANGE_EXPLICIT || event.source === 'mouse') {
+        if (
+          event.reason === monaco.editor.CursorChangeReason.Explicit ||
+          event.source === 'mouse'
+        ) {
           typing = false
         }
         update()
