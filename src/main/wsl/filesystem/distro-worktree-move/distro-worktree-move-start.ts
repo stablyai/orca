@@ -16,6 +16,7 @@ import type {
   WslDriveProjectPreview
 } from '../../../../shared/wsl-move/wsl-drive-project-types'
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WslMoveTerminalScope } from '../../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import {
   isDistroWorktreeMoveSettled,
@@ -200,12 +201,18 @@ function readScope(
   saved: PersistedState,
   confirmed: ConfirmedDistroWorktrees
 ): { ids: Set<string> } | DistroWorktreeMoveResult {
-  const { worktreeIds, worktrees } = rekeyDistroWorktrees(saved, confirmed)
+  // Also those that would stay behind: whether Git makes their folder again isn't known yet.
+  const { worktreeIds, worktrees, followed } = rekeyDistroWorktrees(saved, confirmed)
   const both = worktrees.find(({ keepsSavedState }) => keepsSavedState)
   if (both) {
     return { outcome: 'saved-data-conflict', detail: both.oldPath }
   }
-  const ids = new Set(worktreeIds.keys())
+  const ids = new Set([
+    ...worktreeIds.keys(),
+    ...followed.flatMap(({ folderWorkspaceId }) =>
+      folderWorkspaceId ? folderWorkspaceKey(folderWorkspaceId) : []
+    )
+  ])
   const agents = findResumableAgents(saved, ids)
   return agents ? { outcome: 'agents-open', ...agents } : { ids }
 }

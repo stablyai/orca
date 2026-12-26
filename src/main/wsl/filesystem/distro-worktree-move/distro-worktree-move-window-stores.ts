@@ -28,7 +28,7 @@ export function listPendingDistroWorktreeWindowStores(
       distro: move.distro,
       worktreeIds: move.worktreeIds,
       rootPaths: [],
-      movedFolders: movedFoldersOf(move, move.stayed),
+      movedFolders: movedFoldersOf(move),
       storeIds: WSL_MOVE_RENDERER_REWRITE_STORE_IDS.filter(
         (id) => !move.rewrittenStores.includes(id)
       )

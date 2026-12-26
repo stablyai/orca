@@ -6,6 +6,13 @@ import type { PersistedState } from '../../../../shared/orca-profiles/persisted-
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
+import {
+  movedFolderInDistro,
+  movedFolderPath,
+  type MovedFolder,
+  type MovedFolders
+} from '../../../../shared/wsl-move/moved-folder-path'
+import { isLocalFolderWorkspace, isLocalRepo } from '../wsl-drive-unc-project-scope'
 import type { DistroWorktreeMove } from './distro-worktree-move-journal'
 
 export type SavedWorktreeState = Pick<PersistedState, 'repos' | 'worktreeMeta' | 'workspaceSession'>
@@ -31,10 +38,11 @@ export function findResumableAgents(
 
 /**
  * Every checkout saved state names in the distro, also hidden or forgotten ones Git no longer
- * lists: one inside the old folder stays there with its files.
+ * lists: one inside the old folder stays there with its files. No folder project is one.
  */
 export function savedCheckouts(saved: SavedWorktreeState, distro: string): string[] {
   const { tabsByWorktree, unifiedTabs, openFilesByWorktree } = saved.workspaceSession
+  const folderRepoIds = new Set(saved.repos.filter(isFolderRepo).map(({ id }) => id))
   const ids = [
     ...Object.keys(saved.worktreeMeta),
     ...[tabsByWorktree, unifiedTabs, openFilesByWorktree]
@@ -42,7 +50,10 @@ export function savedCheckouts(saved: SavedWorktreeState, distro: string): strin
       .map(normalizeWorkspaceSessionKeyToWorkspaceId)
   ]
   const folders = [
-    ...ids.flatMap((id) => splitWorktreeId(id)?.worktreePath ?? []),
+    ...ids.flatMap((id) => {
+      const worktree = splitWorktreeId(id)
+      return worktree && !folderRepoIds.has(worktree.repoId) ? worktree.worktreePath : []
+    }),
     ...saved.repos.flatMap((repo) =>
       isFolderRepo(repo)
         ? []
@@ -76,6 +87,33 @@ export function foldersLeftBehind(
           !existsSync(join(targetPath, folder.slice(oldPath.length)))
       )
     )
+}
+
+/** Folder projects and folder workspaces at or inside a moved folder: they go where it went. */
+export function foldersThatFollow(
+  saved: Pick<PersistedState, 'repos' | 'folderWorkspaces' | 'projectGroups'>,
+  folders: MovedFolders
+): { repoIds: string[]; moved: MovedFolder[] } {
+  const newPlaceOf = (path: string): MovedFolder[] => {
+    const from = wslUncPathToLinux(path, folders.distro)
+    const to = movedFolderPath(path, folders)
+    const toInDistro = from && movedFolderInDistro(from, folders)
+    return from && to && toInDistro ? [{ from, to, toInDistro }] : []
+  }
+  const projects = saved.repos
+    .filter((repo) => isFolderRepo(repo) && isLocalRepo(repo))
+    .flatMap(({ id, path }) => newPlaceOf(path).map((folder) => ({ id, folder })))
+  return {
+    repoIds: projects.map(({ id }) => id),
+    moved: [
+      ...projects.map(({ folder }) => folder),
+      ...(saved.folderWorkspaces ?? [])
+        .filter((workspace) => isLocalFolderWorkspace(saved, workspace))
+        .flatMap(({ id, folderPath }) =>
+          newPlaceOf(folderPath).map((folder) => ({ ...folder, folderWorkspaceId: id }))
+        )
+    ]
+  }
 }
 
 /** The conversations open in a tab of any workspace. */
