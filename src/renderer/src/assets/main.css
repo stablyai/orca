@@ -3977,7 +3977,7 @@ html.native-shell body > .status-bar-change-notice-card {
 }
 
 /* Chromium assumes a rotating layer covers its whole clip area; without this tight clip, content painted after a ring gets extra pane-size layers (#73861).
-   The margin keeps a turned ring's square corners whole; cutting them changes its edge smoothing. */
+   3px keeps a small ring's turned corners whole; a wider margin reaches nearby text and brings the layers back. */
 .spinner-layer-bounds {
   overflow: clip;
   overflow-clip-margin: 3px;
