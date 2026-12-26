@@ -31,6 +31,7 @@ import {
   gitHubPRFileToBranchEntry,
   indexPRFiles,
   usePRFileCommentableLines,
+  getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
@@ -105,11 +106,8 @@ export function PRFilesCombinedDiffViewer({
     [baseSha, diffEntrySignature, headSha, prNumber, prRepo, repoId, sourceScope]
   )
   const viewStateKey = useMemo(
-    () =>
-      [repoId || repoPath, prNumber, prRepo ? githubRepoIdentityKey(prRepo) : '', sourceScope].join(
-        '\0'
-      ),
-    [prNumber, prRepo, repoId, repoPath, sourceScope]
+    () => getPRFilesViewKey({ repoId, repoPath, prNumber, prRepo, sourceContext }),
+    [prNumber, prRepo, repoId, repoPath, sourceContext]
   )
   const [sections, setSections] = useState<DiffSection[]>([])
   const [sideBySide, setSideBySide] = useState(false)
@@ -399,6 +397,7 @@ export function PRFilesCombinedDiffViewer({
                     openSectionTitle={openOnGitHubTitle}
                     renderHeaderTrailingContent={renderViewedCheckbox}
                     imageUploadAddress={imageUploadAddress}
+                    draftScope={viewStateKey}
                     onAddLineComment={handleAddLineComment}
                     addLineCommentLabel={addCommentLabel}
                     addLineCommentPlaceholder={addCommentPlaceholder}

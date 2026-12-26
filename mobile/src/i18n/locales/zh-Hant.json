@@ -410,6 +410,7 @@
     "turnEffects": {
       "automationUpdated": "已更新「{{name}}」",
       "automationCreated": "已建立「{{name}}」",
+      "remembered_one": "已記住 {{count}} 則資訊",
       "title": "變更內容",
       "remembered_other": "已記住 {{count}} 則資訊"
     },
@@ -739,6 +740,10 @@
       "reconnectToEdit": "請重新連線後再編輯。",
       "sendFailedWaitForAgent": "無法傳送 — 請在代理程式完成後點一下「傳送」重試",
       "stoppedBeforeSent": "在傳送前已停止",
+      "stopCommands": "停止所有命令以切換到 {{agent}}",
+      "stopCommandsTitle": "要停止所有 {{from}} 背景命令，讓此聊天切換到 {{agent}} 嗎？",
+      "stopCommandsWarning": "這包括 Codex 處理請求時正在執行的所有命令，即使是你確認之後才啟動的命令。開發伺服器可能會停止，且不會自動重新啟動。你的訊息仍會保留在佇列中。",
+      "stopCommandsConfirm": "停止所有命令",
       "couldNotSend": "無法傳送",
       "couldNotSendRetryAfterTurn": "無法傳送 · 本回合結束後可重試"
     },
@@ -1456,6 +1461,7 @@
         "title": "已從 {{app}} 匯入 {{name}}",
         "unchanged": "{{app}} 中的內容皆未變更。",
         "soulOnComputer": "請在電腦上的 Orca 中開啟靈魂與記憶。",
+        "automations_one": "{{count}} 個自動化",
         "automations_other": "{{count}} 個自動化",
         "pausedTitle": "{{things}}已暫停",
         "pausedWhy": "舊的 {{name}} 關閉後，再開啟這些自動化。",
@@ -1590,6 +1596,7 @@
       "turnedOff_one": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
       "turnedOff_other": "整理已關閉：最近 {{count}} 次整理失敗。{{error}}",
       "title": "整理已關閉",
+      "meta_one": "上一次整理失敗",
       "meta_other": "最近 {{count}} 次整理皆失敗"
     },
     "mcp": {
@@ -1654,6 +1661,7 @@
       "turnedOff_one": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
       "turnedOff_other": "已關閉「四處檢視」：最近 {{count}} 次檢視皆失敗。請在「設定」中重新開啟。",
       "title": "「四處檢視」已關閉",
+      "meta_one": "上一次檢視失敗",
       "meta_other": "最近 {{count}} 次檢視皆失敗"
     },
     "sharedHeld": {
@@ -2397,6 +2405,7 @@
         "runs": "執行記錄",
         "since": "自 {{time}} 起執行了 {{count}} 次",
         "all": "全部",
+        "count_one": "{{count}} 次執行",
         "count_other": "{{count}} 次執行"
       },
       "botFold": {
@@ -3077,7 +3086,11 @@
     },
     "filePreviewShare": {
       "preparing": "正在準備分享檔案…",
-      "retry": "重試分享"
+      "retry": "重試分享",
+      "savingVideo": "正在儲存影片…",
+      "saveVideoFailed": "無法儲存影片",
+      "videoTooLarge": "大於 256 MB 的影片無法儲存到手機",
+      "videoHostOutdated": "請更新執行此工作區的 Orca 以儲存影片"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 編輯器"
@@ -3161,7 +3174,9 @@
     },
     "filePreviewActions": {
       "openInSession": "在工作階段中開啟",
-      "saveFirst": "請先儲存變更"
+      "saveFirst": "請先儲存變更",
+      "saveVideo": "儲存影片",
+      "videoSaved": "已儲存影片"
     },
     "markdownFileLink": {
       "openFailed": "無法開啟 {{path}}",
@@ -4332,6 +4347,7 @@
       "interactiveAgentNotSignedIn": "請在執行此聊天的電腦上啟動 `{{loginCommand}}` 並使用 `{{slashCommand}}` 登入 {{agent}}。",
       "launchFolderMissing": "此聊天執行所在的資料夾已不存在。請恢復該資料夾以繼續此聊天。",
       "launchPreparationFailed": "Orca 無法在執行此聊天的電腦上準備啟動 {{agent}}。",
+      "wslDriveWorkspaceOffline": "此工作區位於 {{distro}} 內，Orca 不再從 Windows 開啟它。請在電腦上將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
       "managedAccountEnvOverride": "此次 Claude 啟動設定了自己的 Anthropic 登入變數。請移除這些變數以使用受管理的 Claude 帳戶。",
       "managedAccountUnsupported": "只要 WSL 中有新增 Claude 帳戶，Claude 聊天就需要使用 Windows Claude 帳戶。",
       "modelUnavailable": "{{agent}} 無法使用 {{detail}}。請選擇其他模型並重新傳送。",
@@ -4431,6 +4447,7 @@
     },
     "header": {
       "backToWorktrees": "返回工作樹",
+      "backToChat": "返回對話",
       "moreActions": "更多工作階段操作",
       "reconnectToDesktop": "重新連線至電腦",
       "showSidebar": "顯示側邊欄",
@@ -6844,6 +6861,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請在電腦上將它們移到 {{distro}} 主機，或從 Orca 中移除。如果 {{distro}} 使用 WSL 1，請先在電腦上轉換：{{command}}",
+      "wslBridgeOfflineDrive": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在電腦上以其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
       "allAutomations": "全部自動化",
       "schedule": "排程",
       "agent": "代理程式",
@@ -7039,8 +7058,6 @@
         "unsupported": "所選自動化主機不支援此專案。"
       },
       "wslDistroStopped": "WSL 發行版 {{distro}} 已停止，因此這次排程執行沒有啟動它。請啟動該發行版或使用「立即執行」；它執行期間，之後的排程會照常進行。",
-      "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請將它們移到 {{distro}} 主機，或從 Orca 中移除。",
-      "wslBridgeOfflineDrive": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
       "botsOff": "設定中已關閉 Bots，因此 Orca 略過了這次執行。",
       "botsOffByTeam": "你的團隊已關閉 Bots，因此 Orca 略過了這次執行。",
       "botMissing": "執行這個自動化的 bot 已不存在。",
@@ -8273,6 +8290,7 @@
     "items": {
       "chat": {
         "card": {
+          "itemsAdded_one": "已新增 {{count}} 個項目",
           "byYou": "由你操作",
           "byAnotherAgent": "由另一個代理程式操作",
           "inChat": "在「{{chat}}」中",
@@ -8283,7 +8301,9 @@
           "linkedTo": "已連結 {{name}} · {{status}}",
           "linked": "已連結 · {{status}}",
           "itemsAdded_other": "已新增 {{count}} 個項目",
+          "itemsDone_one": "已完成 {{count}} 個項目",
           "itemsDone_other": "已完成 {{count}} 個項目",
+          "itemsUpdated_one": "已更新 {{count}} 個項目",
           "itemsUpdated_other": "已更新 {{count}} 個項目",
           "fromChat": "來自「{{chat}}」"
         },
@@ -8439,6 +8459,7 @@
         "links": "連結",
         "activity": "活動",
         "showEarlier": "顯示較早的",
+        "earlierFailed": "無法顯示較早的。",
         "showLess": "收合",
         "showMore": "顯示更多",
         "placeOf": "第 {{index}} 個，共 {{total}} 個",

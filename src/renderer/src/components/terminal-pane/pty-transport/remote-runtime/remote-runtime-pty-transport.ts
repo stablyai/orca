@@ -343,6 +343,7 @@ export function createRemoteRuntimePtyTransport(
   // A terminal this pane just created has no history, so an empty first image there is not a gap.
   let spawnedHandle: string | null = null
   let inputReadySubscription: number | null = null
+  let gridHoldSubscription: number | null = null
 
   function setAttachmentReady(ready: boolean): void {
     attachmentReady = ready
@@ -3509,6 +3510,9 @@ export function createRemoteRuntimePtyTransport(
           }
         },
         onSnapshot: (data, meta) => {
+          if (meta?.mode2031Subscribed && isCurrentSubscription()) {
+            storedCallbacks.onMode2031Subscribed?.()
+          }
           // Why: an empty snapshot can still carry a pending mid-escape tail that must replay so the next live chunk completes it.
           if ((data || meta?.pendingEscapeTailAnsi) && isCurrentSubscription()) {
             // Why printable: a host model holding only mode/cursor bytes paints a cursor-only pane.
@@ -3708,6 +3712,7 @@ export function createRemoteRuntimePtyTransport(
             unconfirmedClaim = null
           }
           if (isCurrentSubscription() && subscribedPtyId) {
+            gridHoldSubscription = generation
             setFitOverride(subscribedPtyId, event.mode, event.cols, event.rows)
           }
         },
@@ -3716,6 +3721,8 @@ export function createRemoteRuntimePtyTransport(
             unconfirmedClaim = null
           }
           if (isCurrentSubscription() && subscribedPtyId) {
+            // Why: it follows the first grid report, which goes unheard when its size is still 0x0.
+            gridHoldSubscription = generation
             setDriverForPty(subscribedPtyId, driver)
           }
         },
@@ -4544,6 +4551,8 @@ export function createRemoteRuntimePtyTransport(
       clearPublishedHandleWait()
       inputBatcher.flush()
       inputBatcher.clear()
+      // Why again: the flush journals its keys, and no ack can reach a pane that has left.
+      inputJournal.discard()
       viewportBatcher.flush()
       outputProcessor.clearAccumulatedState()
       if (!connected && !handle) {
@@ -4586,6 +4595,8 @@ export function createRemoteRuntimePtyTransport(
       clearPublishedHandleWait()
       inputBatcher.flush()
       inputBatcher.clear()
+      // Why again: the flush journals its keys, and no ack can reach a pane that has left.
+      inputJournal.discard()
       viewportBatcher.flush()
       outputProcessor.clearAccumulatedState()
       unregisterShutdownHandlers(remotePtyId)
@@ -4719,6 +4730,8 @@ export function createRemoteRuntimePtyTransport(
       viewportBatcher.queue(cols, rows)
       return true
     },
+
+    isGridHoldKnown: () => gridHoldSubscription === subscriptionGeneration,
 
     isConnected() {
       return (

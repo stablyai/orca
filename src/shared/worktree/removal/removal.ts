@@ -28,6 +28,7 @@ export function unconfirmedCheckoutAtPathError(worktreePath: string): Error {
 }
 
 export const LOCKED_WORKTREE_REMOVAL_PREFIX = 'Worktree is locked by Git.'
+const GIT_WORKTREE_LOCK_MESSAGE = 'cannot remove a locked working tree'
 
 export const UNSTOPPED_PTY_REMOVAL_PREFIX = 'Failed to physically stop every PTY for worktree:'
 
@@ -102,10 +103,7 @@ export function assertWorktreeUnlockedForRemoval(
 
 export function isLockedWorktreeRemovalError(message: string): boolean {
   const error = worktreeRemovalDiagnostic(message)
-  return (
-    error.includes(LOCKED_WORKTREE_REMOVAL_PREFIX) ||
-    error.includes('cannot remove a locked working tree')
-  )
+  return error.includes(LOCKED_WORKTREE_REMOVAL_PREFIX) || error.includes(GIT_WORKTREE_LOCK_MESSAGE)
 }
 
 export function getLockedWorktreeRemovalReason(error: string): string | null {
@@ -131,6 +129,12 @@ export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
 export function worktreeRemovalDiagnostic(message: string): string {
   if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
     return ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX
+  }
+  if (
+    message.startsWith(LOCKED_WORKTREE_REMOVAL_PREFIX) ||
+    message.startsWith(`fatal: ${GIT_WORKTREE_LOCK_MESSAGE}`)
+  ) {
+    return LOCKED_WORKTREE_REMOVAL_PREFIX
   }
   if (message.startsWith(DIRTY_WORKTREE_REMOVAL_DETAIL)) {
     return DIRTY_WORKTREE_REMOVAL_DETAIL

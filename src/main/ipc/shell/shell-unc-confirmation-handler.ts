@@ -1,14 +1,13 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { translateMain } from '../../i18n/main-i18n'
 import { formatUncHostForDisplay, normalizeUncHostKey } from '../../../shared/file-access/unc-host'
-import { approveUncHostForSession } from '../filesystem/access/unc-host-approval'
+import type { ShellCorePort } from './shell-core-port'
 
 export type UncHostConfirmDecision = 'allow-once' | 'always-allow' | 'cancel'
 
 export function registerShellUncConfirmationHandler(
-  store: RuntimeStore,
+  core: Pick<ShellCorePort, 'approveUncHost'>,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle(
@@ -50,19 +49,10 @@ export function registerShellUncConfirmationHandler(
           ? await dialog.showMessageBox(parentWindow, options)
           : await dialog.showMessageBox(options)
       if (result.response === 0) {
-        approveUncHostForSession(hostKey)
-        return 'allow-once'
+        return (await core.approveUncHost(hostKey, false)) ? 'allow-once' : 'cancel'
       }
       if (result.response === 1) {
-        approveUncHostForSession(hostKey)
-        const existing = store.getSettings().allowedUncHosts ?? []
-        if (!existing.some((entry) => normalizeUncHostKey(entry) === hostKey)) {
-          store.updateSettings?.(
-            { allowedUncHosts: [...existing, hostKey] },
-            { notifyListeners: true }
-          )
-        }
-        return 'always-allow'
+        return (await core.approveUncHost(hostKey, true)) ? 'always-allow' : 'cancel'
       }
       return 'cancel'
     }

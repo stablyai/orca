@@ -2858,14 +2858,20 @@
     },
     "filePreviewShare": {
       "preparing": "Preparing file to share…",
-      "retry": "Retry share"
+      "retry": "Retry share",
+      "savingVideo": "Saving video…",
+      "saveVideoFailed": "Couldn't save video",
+      "videoTooLarge": "Videos over 256 MB can’t be saved to the phone",
+      "videoHostOutdated": "Update Orca where this workspace runs to save videos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} editor"
     },
     "filePreviewActions": {
       "openInSession": "Open in session",
-      "saveFirst": "Save your changes first"
+      "saveFirst": "Save your changes first",
+      "saveVideo": "Save video",
+      "videoSaved": "Video saved"
     },
     "filePreviewScreen": {
       "fileActions": "More file actions",
@@ -3135,6 +3141,7 @@
     "header": {
       "showSidebar": "Show sidebar",
       "backToWorktrees": "Back to worktrees",
+      "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
       "reconnectToDesktop": "Reconnect to desktop",
       "moreActions": "More session actions",
@@ -3727,6 +3734,7 @@
       "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
       "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
       "launchPreparationFailed": "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
+      "wslDriveWorkspaceOffline": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. On your computer, remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
       "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
       "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
       "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
@@ -7956,6 +7964,7 @@
         "links": "Links",
         "activity": "Activity",
         "showEarlier": "Show earlier",
+        "earlierFailed": "Couldn’t show earlier.",
         "showEarlierCount": "Show {{count}} earlier",
         "showLess": "Show less",
         "showMore": "Show more",
@@ -9564,6 +9573,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. On your computer, move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it there first: {{command}}",
+      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. On your computer, open them at their Windows drive path, or remove them from Orca.",
       "reuseAgentSession": "Reuse agent session",
       "allAutomations": "All automations",
       "runOnSchedule": "Run {{name}} on schedule",
@@ -9759,8 +9770,6 @@
         "unsupported": "The selected automation host does not support this project."
       },
       "wslDistroStopped": "The WSL distro {{distro}} is stopped, so this scheduled run did not start it. Start the distro or use Run now; later runs go ahead while it runs.",
-      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca.",
-      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "botMissing": "The bot this automation runs as no longer exists.",

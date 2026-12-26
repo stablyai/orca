@@ -23,6 +23,7 @@ import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { HeadlessScreens } from '../output/headless-screens-contract'
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { RestoredHandlePanes } from '../surface/restored-handle-panes'
 
 /** List, show, read, resolve, rename and focus terminals. */
@@ -48,6 +49,7 @@ export type TerminalQueries = {
 }
 
 export type TerminalQueriesDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -81,8 +83,6 @@ export const TERMINAL_QUERIES_API = [
   'refreshAuthoritativeTerminalInventory',
   'renameTerminal',
   'resolveActiveTerminal',
-  'resolveTerminalCwd',
-  'resolveTerminalFileUriHostname',
   'resolveTerminalPane',
   'setPaneTitle',
   'showTerminal',

@@ -3223,7 +3223,11 @@
     },
     "filePreviewShare": {
       "preparing": "Preparando el archivo para compartirlo…",
-      "retry": "Volver a intentar compartir"
+      "retry": "Volver a intentar compartir",
+      "savingVideo": "Guardando vídeo…",
+      "saveVideoFailed": "No se pudo guardar el vídeo",
+      "videoTooLarge": "Los vídeos de más de 256 MB no se pueden guardar en el teléfono",
+      "videoHostOutdated": "Actualiza Orca donde se ejecuta este espacio de trabajo para guardar vídeos"
     },
     "filePreviewEditableSource": {
       "editorLabel": "Editor de {{title}}"
@@ -3307,7 +3311,9 @@
     },
     "filePreviewActions": {
       "openInSession": "Abrir en sesión",
-      "saveFirst": "Guarda primero los cambios"
+      "saveFirst": "Guarda primero los cambios",
+      "saveVideo": "Guardar vídeo",
+      "videoSaved": "Vídeo guardado"
     },
     "markdownFileLink": {
       "openFailed": "No se pudo abrir {{path}}",
@@ -4509,6 +4515,7 @@
       "interactiveAgentNotSignedIn": "Inicia sesión en {{agent}} ejecutando `{{loginCommand}}` y usando `{{slashCommand}}` en el equipo donde se ejecuta este chat.",
       "launchFolderMissing": "La carpeta en la que se ejecutaba este chat ya no existe. Restáurela para continuar este chat.",
       "launchPreparationFailed": "Orca no pudo preparar el inicio de {{agent}} en el equipo que ejecuta este chat.",
+      "wslDriveWorkspaceOffline": "Este espacio de trabajo está dentro de {{distro}}, que Orca ya no abre desde Windows. En tu equipo, quítalo de Orca (sus archivos se quedan en {{distro}}) o ábrelo desde una terminal de WSL.",
       "managedAccountEnvOverride": "Este inicio de Claude define sus propias variables de inicio de sesión de Anthropic. Quítelas para usar una cuenta de Claude administrada.",
       "managedAccountUnsupported": "Mientras haya una cuenta de Claude agregada en WSL, los chats de Claude necesitan una cuenta de Claude de Windows.",
       "modelUnavailable": "{{agent}} no pudo usar {{detail}}. Elige otro modelo y vuelve a enviar el mensaje.",
@@ -4617,6 +4624,7 @@
     },
     "header": {
       "backToWorktrees": "Volver a los worktrees",
+      "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",
       "showSidebar": "Mostrar barra lateral",
@@ -7075,6 +7083,8 @@
   },
   "automations": {
     "mobile": {
+      "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. En tu equipo, muévelos al host {{distro}} o quítalos de Orca. Si {{distro}} usa WSL 1, conviértelo allí primero: {{command}}",
+      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. En tu equipo, ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "allAutomations": "Todas las automatizaciones",
       "schedule": "Cronograma",
       "agent": "Agente",
@@ -7272,8 +7282,6 @@
         "unsupported": "El host seleccionado para la automatización no admite este proyecto."
       },
       "wslDistroStopped": "La distribución WSL {{distro}} está detenida, así que esta ejecución programada no la inició. Inicia la distribución o usa Ejecutar ahora; las ejecuciones posteriores continúan mientras esté en marcha.",
-      "wslBridgeOffline": "Los proyectos de {{distro}} abiertos desde Windows están sin conexión. Muévelos al host {{distro}} o quítalos de Orca.",
-      "wslBridgeOfflineDrive": "Los proyectos de unidades de Windows abiertos a través de {{distro}} están sin conexión. Ábrelos en su ruta de unidad de Windows, o quítalos de Orca.",
       "botsOff": "Los bots están desactivados en Ajustes, así que Orca omitió esta ejecución.",
       "botsOffByTeam": "Tu equipo desactivó los bots, así que Orca omitió esta ejecución.",
       "botMissing": "El bot con el que se ejecuta esta automatización ya no existe.",
@@ -8660,6 +8668,7 @@
         "links": "Enlaces",
         "activity": "Actividad",
         "showEarlier": "Mostrar anteriores",
+        "earlierFailed": "No se pudieron mostrar los anteriores.",
         "showLess": "Mostrar menos",
         "showMore": "Mostrar más",
         "placeOf": "{{index}} de {{total}}",
