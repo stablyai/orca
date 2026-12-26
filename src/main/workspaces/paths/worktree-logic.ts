@@ -25,10 +25,17 @@ export function ensurePathWithinWorkspace(targetPath: string, workspaceDir: stri
   const rel = relative(resolvedWorkspaceDir, resolvedTargetPath)
 
   if (isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) {
-    throw new Error('Invalid worktree path')
+    throw new Error(invalidWorktreePathMessage(workspaceDir))
   }
 
   return resolvedTargetPath
+}
+
+/** A Windows path saved for a Linux or macOS host fails every create, so say which settings to change. */
+function invalidWorktreePathMessage(workspaceDir: string): string {
+  return process.platform !== 'win32' && /^(?:\\\\|[A-Za-z]:[\\/])/.test(workspaceDir)
+    ? `New worktrees are set to go to ${workspaceDir}, which is a Windows path. Change Worktree location in the project's settings, or Workspace directory in General settings.`
+    : 'Invalid worktree path'
 }
 
 /** Keep WSL worktrees on the distro filesystem to avoid cross-filesystem I/O and Windows-shell startup. */

@@ -36,6 +36,7 @@ export const STRUCTURED_CHAT_LANES = [
   },
   { directory: ['src', 'main', 'provider-process'] },
   { directory: ['src', 'main', 'acp'] },
+  { directory: ['src', 'main', 'agent-acp'] },
   { directory: ['src', 'main', 'jsonl-rpc'] },
   { directory: ['src', 'main', 'pi'], basename: /^rpc-/ }
 ]
