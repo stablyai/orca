@@ -15,7 +15,7 @@ const SEPARATOR = '\u0000'
 /** What a removal dialog says goes besides unsaved open files; no lines when there is none. */
 export function useRemovalLostTextLines(
   targets: readonly WorktreePurgeTarget[],
-  project: RemovedProject | null = null
+  projects?: readonly RemovedProject[]
 ): readonly string[] {
   const t = useTranslate()
   // Drafts live outside the store, so a load that lands while the dialog is open counts them again.
@@ -42,7 +42,7 @@ export function useRemovalLostTextLines(
       'localOnlyScrollbackByTabId',
       'wslMovedProjects'
     ],
-    (s) => removalLostTextLines(collectRemovalLostTexts(s, targets, project), t).join(SEPARATOR)
+    (s) => removalLostTextLines(collectRemovalLostTexts(s, targets, projects), t).join(SEPARATOR)
   )
   return joined ? joined.split(SEPARATOR) : []
 }

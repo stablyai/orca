@@ -50,26 +50,32 @@ function hasSavedTerminalText(state: LostTextsState, tabId: string): boolean {
   )
 }
 
-/** As the removal does: a project's missing workspaces go with it unless another host has the project. */
+/** As the removal does: a project's missing workspaces go with it unless a host keeps the project. */
 function removesKeptTextsOf(
   state: LostTextsState,
   targets: readonly WorktreePurgeTarget[],
-  project: RemovedProject | null
+  projects: readonly RemovedProject[] | undefined
 ): (workspaceKey: string) => boolean {
-  if (!project) {
+  if (!projects) {
     const ids = new Set(targets.map(({ id }) => id))
     return (key) => ids.has(key)
   }
-  const isElsewhere = state.repos.some(
-    (repo) => repo.id === project.repoId && getRepoExecutionHostId(repo) !== project.hostId
-  )
-  return (key) => !isElsewhere && getRepoIdFromWorktreeId(key) === project.repoId
+  const repoIds = new Set(projects.map(({ repoId }) => repoId))
+  for (const repo of state.repos) {
+    const isRemoved = projects.some(
+      ({ repoId, hostId }) => repoId === repo.id && hostId === getRepoExecutionHostId(repo)
+    )
+    if (!isRemoved) {
+      repoIds.delete(repo.id)
+    }
+  }
+  return (key) => repoIds.has(getRepoIdFromWorktreeId(key))
 }
 
 export function collectRemovalLostTexts(
   state: LostTextsState,
   targets: readonly WorktreePurgeTarget[],
-  project: RemovedProject | null = null
+  projects?: readonly RemovedProject[]
 ): RemovalLostTexts {
   const draftKeys = captureWorkspaceChatDraftKeys(
     state,
@@ -77,12 +83,13 @@ export function collectRemovalLostTexts(
   )
   return {
     chatDrafts: countWorkspaceChatDrafts(draftKeys),
-    savedTerminals: targets
-      .flatMap(({ id }) => state.tabsByWorktree[id] ?? [])
+    // Two hosts can share a workspace id, and its tabs.
+    savedTerminals: [...new Set(targets.map(({ id }) => id))]
+      .flatMap((id) => state.tabsByWorktree[id] ?? [])
       .filter(({ id }) => hasSavedTerminalText(state, id)).length,
     keptFiles: textsOfRemovedWorkspaces(
       state.strandedEditorDrafts,
-      removesKeptTextsOf(state, targets, project)
+      removesKeptTextsOf(state, targets, projects)
     ).map((file) => file.relativePath || file.filePath)
   }
 }

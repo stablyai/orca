@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../ui/dialog'
+import { RemovedProjectLosses } from './RemovedProjectLosses'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import type { SettingsSearchEntry } from '../search/settings-search'
@@ -281,6 +282,7 @@ export function RepositoryRemoveProjectSection({
                       )}
                     </p>
                   ) : null}
+                  <RemovedProjectLosses setups={setups} />
                 </div>
               </div>
             </DialogDescription>

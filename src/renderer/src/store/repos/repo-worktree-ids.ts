@@ -62,17 +62,16 @@ export function countOpenTerminalTabs(
   return count
 }
 
-/** Chat tabs that removing this project's host row will close. */
-export function countOpenRepoChatTabs(
-  state: RepoWorktreeCatalog & {
+/** Chat tabs that removing these workspaces will close. */
+export function countOpenChatTabs(
+  state: {
     unifiedTabsByWorktree: Readonly<
       Record<string, readonly { contentType: TabContentType }[] | undefined>
     >
   },
-  projectId: string,
-  hostId: string
+  workspaceIds: readonly string[]
 ): number {
-  return getKnownRepoWorktreeIds(state, projectId, hostId)
+  return [...new Set(workspaceIds)]
     .flatMap((worktreeId) => state.unifiedTabsByWorktree[worktreeId] ?? [])
     .filter((tab) => tab.contentType === 'agent-session').length
 }

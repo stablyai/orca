@@ -17,7 +17,7 @@ import {
   isRuntimeOwnedSshTargetId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { countOpenRepoChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
+import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-worktree-ids'
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
@@ -99,7 +99,10 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           ),
     [detectedWorktreesByRepo, folderWorkspaceId, hostId, repoId, worktreesByRepo]
   )
-  const lostTextLines = useRemovalLostTextLines(unsavedTargets, repoId ? { repoId, hostId } : null)
+  const lostTextLines = useRemovalLostTextLines(
+    unsavedTargets,
+    repoId ? [{ repoId, hostId }] : undefined
+  )
 
   // The main checkout is the project itself; every other row on this host leaves Orca with it (#17645).
   const linkedWorkspaceCount = useMemo(
@@ -143,9 +146,13 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
           }
         )
 
-  const openChatCount = useAppStoreFields(
-    ['worktreesByRepo', 'detectedWorktreesByRepo', 'unifiedTabsByWorktree'],
-    (s) => (alsoOnWslHost && repoId && hostId ? countOpenRepoChatTabs(s, repoId, hostId) : 0)
+  const openChatCount = useAppStoreFields(['unifiedTabsByWorktree'], (s) =>
+    hostId
+      ? countOpenChatTabs(
+          s,
+          unsavedTargets.map(({ id }) => id)
+        )
+      : 0
   )
 
   // Translate the whole sentence for reorderable locales, then restore emphasis at the name sentinel.
