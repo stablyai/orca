@@ -221,8 +221,9 @@ export class BotController {
     )
   }
 
-  /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost. */
-  update(botId: string, edit: BotEdit): Promise<Bot> {
+  /** A function reads the bot as saved, inside the queue, so a concurrent edit is not lost.
+   *  `recordOnly` saves a setting bot.json doesn't hold without writing or seeding the home. */
+  update(botId: string, edit: BotEdit, { recordOnly = false } = {}): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
@@ -250,7 +251,7 @@ export class BotController {
         updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      if (home.known || pictureChoice) {
+      if (!recordOnly && (home.known || pictureChoice)) {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
         this.specialties.delete(bot.id)
       }

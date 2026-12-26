@@ -107,13 +107,18 @@ export const BOT_MEMORY_METHODS = [
       const updated =
         params.bytes === undefined
           ? bot
-          : await context.runtime.bots.update(bot.id, (current) => {
-              if (botMemoryBudgetBytes(current) === params.bytes) {
-                return null
-              }
-              changed = true
-              return { memoryBudgetBytes: params.bytes }
-            })
+          : await context.runtime.bots.update(
+              bot.id,
+              (current) => {
+                if (botMemoryBudgetBytes(current) === params.bytes) {
+                  return null
+                }
+                changed = true
+                return { memoryBudgetBytes: params.bytes }
+              },
+              // Seeding a missing MEMORY.md here would make the reported bytes stale.
+              { recordOnly: true }
+            )
       return { ...botMemoryStatusOf(updated, memory), changed }
     }
   }),
