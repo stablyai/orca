@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { WorkspaceStatus, Worktree } from '../../../../../../shared/worktree/types'
-import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
-import { buildSidebarRowPlan } from './build-rows.test-fixture'
+import {
+  cloneDefaultWorkspaceStatuses,
+  getWorkspaceStatusGroupKey
+} from '../../../../../../shared/workspace/status/workspace-statuses'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { getPinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
+import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
+import { createSidebarPRGroupReader } from './pr-group-key'
 import { repoMap, worktree } from './worktree-list-groups-test-fixtures'
 
 function row(id: string, workspaceStatus: WorkspaceStatus): Worktree {
@@ -35,19 +41,28 @@ describe('workspace-status lanes', () => {
       'child-b': edge('child-b', 'parent'),
       grandchild: edge('grandchild', 'child-a')
     }
-    const plan = buildSidebarRowPlan(
-      'workspace-status',
-      rows,
+    const plan = planSidebarRows({
+      groupBy: 'workspace-status',
+      sortBy: 'smart',
+      worktrees: rows,
       repoMap,
-      null,
-      new Set(),
-      undefined,
-      undefined,
-      undefined,
-      lineage,
-      undefined,
-      true
-    )
+      repos: [...repoMap.values()],
+      prGroupOf: createSidebarPRGroupReader(repoMap, null),
+      workspaceStatuses: cloneDefaultWorkspaceStatuses(),
+      projectOrderBy: 'manual',
+      lineageById: lineage,
+      worktreeMap: new Map(rows.map((entry) => [entry.id, entry])),
+      nestLineage: true,
+      projectGroups: [],
+      placeholderRepoIds: new Set(),
+      importedWorktreesByRepo: new Map(),
+      newExternalWorktreesInboxByRepo: new Map(),
+      pendingCreations: [],
+      folderWorkspaces: [],
+      defaultHostId: LOCAL_EXECUTION_HOST_ID,
+      pinnedDisplayPolicy: getPinnedWorktreeDisplayPolicy(),
+      filterRepoIds: []
+    })
     const idsIn = (status: WorkspaceStatus): string[] =>
       (plan.occurrencePlan.bySection.get(getWorkspaceStatusGroupKey(status)) ?? []).map(
         (occurrence) => occurrence.row.id
