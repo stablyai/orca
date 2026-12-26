@@ -1,4 +1,5 @@
 import { botAutomationPrecheckEnv, type BotPrecheckHomeOf } from './bot-automation-precheck-env'
+import { admitStandaloneCommand, runStandaloneCommand } from './standalone-command'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -52,6 +53,8 @@ type DispatchContext = Pick<
   botDispatcher: AutomationBotLauncher | null
   chatDispatcher?: AutomationLauncher | null
   resolveTarget(automation: Automation): AutomationRunTargetResult
+  /** Throws when the selected workspace no longer resolves, even if its directory remains. */
+  requireLiveWorkspace?(automation: Automation, target: AutomationRepoRunTarget): Promise<void>
   /** A claimed run skipped before launch; repeats of one refusal fold before the claim. */
   onRunRefused?(automation: Automation, error: string): void
 }
@@ -137,13 +140,15 @@ export async function requestAutomationDispatch(
   let target = resolveCurrentTarget()
   const refusal = describeScheduledRefusal({
     target,
-    canDispatch: canDispatchTo(
-      {
-        repo: Boolean(automation.surface === 'chat' ? ctx.chatDispatcher : ctx.launcher()),
-        bot: Boolean(ctx.botDispatcher)
-      },
-      target
-    )
+    canDispatch:
+      Boolean(automation.command) ||
+      canDispatchTo(
+        {
+          repo: Boolean(automation.surface === 'chat' ? ctx.chatDispatcher : ctx.launcher()),
+          bot: Boolean(ctx.botDispatcher)
+        },
+        target
+      )
   })
   if (refusal || !target.ok) {
     return refuse(refusal ?? automationRunFailure('noDispatchHost'))
@@ -170,6 +175,19 @@ export async function requestAutomationDispatch(
   const lateRefusal = describeScheduledRefusal({ target, canDispatch: true })
   if (lateRefusal || !target.ok) {
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
+  }
+  if (automation.command !== undefined) {
+    const result = await runStandaloneCommand(automation, run, target.cwd, () =>
+      admitStandaloneCommand({
+        // A saved directory can outlive its workspace, so ask the live catalog as a launch does.
+        requireLiveWorkspace: async () =>
+          'repo' in target ? ctx.requireLiveWorkspace?.(automation, target) : undefined,
+        readRun,
+        resolveCurrentTarget
+      })
+    )
+    const current = readRun()
+    return current.status === 'dispatching' ? ctx.runs.updateRun(result) : returnDurable(current)
   }
   // Launch in main, rechecking what a long precheck can invalidate.
   const launchInMain = <Target extends RunTarget>(

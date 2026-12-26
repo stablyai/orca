@@ -91,8 +91,12 @@ function automationWorkingDirectory(
   )
   const folderHostId =
     host.kind === 'ssh' ? toSshExecutionHostId(host.targetId) : LOCAL_EXECUTION_HOST_ID
-  // Prechecks run on the project's host, where another host's folder path does not exist.
-  return folderHostId === getRepoExecutionHostId(repo) ? folder.folderPath : repo.path
+  if (folderHostId === getRepoExecutionHostId(repo)) {
+    return folder.folderPath
+  }
+  // Prechecks run on the project's host, where another host's folder path does not exist. A command
+  // is the whole run, so it never falls back to a directory that was not selected.
+  return automation.command ? null : repo.path
 }
 
 function resolveAutomationOwnerRefusal(

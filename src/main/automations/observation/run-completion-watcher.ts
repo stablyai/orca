@@ -32,7 +32,8 @@ export function describeStrandedAutomationRun(run: AutomationRun): string {
     return 'Orca stopped before this run could launch.'
   }
   if (run.status === 'dispatching') {
-    return 'Orca stopped before this run reported that its agent started.'
+    // A claimed run may have already acted, and Run now would repeat it.
+    return 'Orca stopped before this run reported that its agent started or its command finished. Its outcome is unknown, so check its effects before running it again.'
   }
   return 'Orca lost the terminal for this run before it reported completion.'
 }
