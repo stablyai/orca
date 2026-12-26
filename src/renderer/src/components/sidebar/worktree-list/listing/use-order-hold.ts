@@ -20,10 +20,11 @@ const LIST_SELECTORS: [OrderHoldList, string][] = [
 let pointerList: OrderHoldList | null = null
 let pressedList: OrderHoldList | null = null
 let dragList: OrderHoldList | null = null
-let rowPopupList: OrderHoldList | null = null
-let rowPopupObserver: MutationObserver | null = null
-/** Where the pointer is while a row popup holds; null once it leaves the window. */
-let popupPointer: { x: number; y: number } | null = null
+let rowMenuList: OrderHoldList | null = null
+let rowMenuObserver: MutationObserver | null = null
+/** Where the pointer is while a row menu holds; null once it leaves the window. */
+let menuPointer: { x: number; y: number } | null = null
+let cardCrossing: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<() => void>()
 
 export function orderHoldListOf(target: EventTarget | null): OrderHoldList | null {
@@ -37,34 +38,35 @@ type Engagement = {
   pointer: OrderHoldList | null
   pressed: OrderHoldList | null
   drag: OrderHoldList | null
-  rowPopup: OrderHoldList | null
+  rowMenu: OrderHoldList | null
 }
 
 function update(next: Partial<Engagement>): void {
-  const before = [pointerList, pressedList, dragList, rowPopupList].join()
+  const before = [pointerList, pressedList, dragList, rowMenuList].join()
   pointerList = next.pointer === undefined ? pointerList : next.pointer
   pressedList = next.pressed === undefined ? pressedList : next.pressed
   dragList = next.drag === undefined ? dragList : next.drag
-  rowPopupList = next.rowPopup === undefined ? rowPopupList : next.rowPopup
-  if (rowPopupList === null) {
-    rowPopupObserver?.disconnect()
-    rowPopupObserver = null
-    window.removeEventListener('pointermove', trackPopupPointer, true)
+  rowMenuList = next.rowMenu === undefined ? rowMenuList : next.rowMenu
+  if (next.pointer !== undefined && cardCrossing !== null) {
+    clearTimeout(cardCrossing)
+    cardCrossing = null
   }
-  if (before !== [pointerList, pressedList, dragList, rowPopupList].join()) {
+  if (rowMenuList === null) {
+    rowMenuObserver?.disconnect()
+    rowMenuObserver = null
+    window.removeEventListener('pointermove', trackMenuPointer, true)
+  }
+  if (before !== [pointerList, pressedList, dragList, rowMenuList].join()) {
     listeners.forEach((listener) => listener())
   }
 }
 
 function isEngaged(list: OrderHoldList): boolean {
-  return pointerList === list || pressedList === list || dragList === list || rowPopupList === list
+  return pointerList === list || pressedList === list || dragList === list || rowMenuList === list
 }
 
 const OPEN_ROW_MENU_TRIGGER =
   '[data-worktree-sidebar-container] [aria-haspopup="menu"][aria-expanded="true"], [data-order-hold-list="projects"][aria-expanded="true"]'
-
-const OPEN_ROW_CARD_TRIGGER =
-  '[data-worktree-sidebar-container] [data-slot="hover-card-trigger"][data-state="open"]'
 
 /** A project row's menu is portaled out of the list. Its button stays in the row; a right-click anchor names its list. */
 function findOpenRowMenu(): HTMLElement | null {
@@ -72,58 +74,66 @@ function findOpenRowMenu(): HTMLElement | null {
   return menuId ? document.getElementById(menuId) : null
 }
 
-/** A row's details card is portaled too, and stays open for a moment while the pointer crosses to it. */
-function findOpenRowCard(): HTMLElement | null {
-  return document.querySelector(OPEN_ROW_CARD_TRIGGER)
-    ? document.querySelector<HTMLElement>('[data-slot="hover-card-content"][data-state="open"]')
-    : null
+function trackMenuPointer(event: PointerEvent): void {
+  menuPointer = { x: event.clientX, y: event.clientY }
 }
 
-function trackPopupPointer(event: PointerEvent): void {
-  popupPointer = { x: event.clientX, y: event.clientY }
-}
-
-/** A closing popup uncovers the list under a still pointer: events say so only after the rows moved, so ask the layout. */
-function isPopupPointerOverProjects(): boolean {
+/** A closing menu uncovers the list under a still pointer: events say so only after the rows moved, so ask the layout. */
+function isMenuPointerOverProjects(): boolean {
   const rect = document.querySelector('[data-worktree-sidebar-container]')?.getBoundingClientRect()
   return (
-    popupPointer !== null &&
+    menuPointer !== null &&
     rect !== undefined &&
-    popupPointer.x >= rect.left &&
-    popupPointer.x < rect.right &&
-    popupPointer.y >= rect.top &&
-    popupPointer.y < rect.bottom
+    menuPointer.x >= rect.left &&
+    menuPointer.x < rect.right &&
+    menuPointer.y >= rect.top &&
+    menuPointer.y < rect.bottom
   )
 }
 
-/** Escape or a click elsewhere closes a popup without a pointerover, so the popup itself ends its hold. */
-function observeRowPopupClose(popup: HTMLElement): void {
-  rowPopupObserver?.disconnect()
-  window.addEventListener('pointermove', trackPopupPointer, true)
-  rowPopupObserver = new MutationObserver(() => {
-    if (!popup.isConnected || popup.dataset.state !== 'open') {
-      update({ rowPopup: null, ...(isPopupPointerOverProjects() && { pointer: 'projects' }) })
+/** Escape or a click elsewhere closes a menu without a pointerover, so the menu itself ends its hold. */
+function observeRowMenuClose(menu: HTMLElement): void {
+  rowMenuObserver?.disconnect()
+  window.addEventListener('pointermove', trackMenuPointer, true)
+  rowMenuObserver = new MutationObserver(() => {
+    if (!menu.isConnected || menu.dataset.state !== 'open') {
+      update({ rowMenu: null, ...(isMenuPointerOverProjects() && { pointer: 'projects' }) })
     }
   })
-  rowPopupObserver.observe(popup, { attributeFilter: ['data-state'] })
-  rowPopupObserver.observe(document.body, { childList: true })
+  rowMenuObserver.observe(menu, { attributeFilter: ['data-state'] })
+  rowMenuObserver.observe(document.body, { childList: true })
 }
 
-/** While a popup unmounts, the pointer is briefly over the bare body. */
+const OPEN_ROW_CARD_TRIGGER =
+  '[data-worktree-sidebar-container] [data-slot="hover-card-trigger"][data-state="open"]'
+
+/** Outlasts the card's 120 ms close delay, in which the pointer can still reach it by way of the editor. */
+const CARD_CROSSING_MS = 150
+
+function isRowCardOpen(): boolean {
+  return document.querySelector(OPEN_ROW_CARD_TRIGGER) !== null
+}
+
+/** A row's details card is portaled too, so being on it is being on the row. */
 function pointerListAt(target: EventTarget | null): OrderHoldList | null {
-  return pointerList === 'projects' && target === document.body && isPopupPointerOverProjects()
-    ? 'projects'
-    : orderHoldListOf(target)
+  const onRow =
+    target instanceof Element &&
+    // While a menu unmounts, the pointer is briefly over the bare body.
+    (target === document.body
+      ? pointerList === 'projects' && isMenuPointerOverProjects()
+      : target.closest('[data-slot="hover-card-content"]') !== null && isRowCardOpen())
+  return onRow ? 'projects' : orderHoldListOf(target)
 }
 
 function movePointerTo(pointer: OrderHoldList | null): void {
-  const rowPopup =
-    pointerList === 'projects' && pointer !== 'projects'
-      ? (findOpenRowMenu() ?? findOpenRowCard())
-      : null
-  if (rowPopup) {
-    observeRowPopupClose(rowPopup)
-    update({ pointer, rowPopup: 'projects' })
+  const leaves = pointerList === 'projects' && pointer !== 'projects'
+  const rowMenu = leaves ? findOpenRowMenu() : null
+  if (rowMenu) {
+    observeRowMenuClose(rowMenu)
+    update({ pointer, rowMenu: 'projects' })
+  } else if (leaves && pointer === null && isRowCardOpen()) {
+    // Not until the card closes: one kept open for a link would freeze the order.
+    cardCrossing ??= setTimeout(() => update({ pointer: null }), CARD_CROSSING_MS)
   } else {
     update({ pointer })
   }
@@ -131,7 +141,7 @@ function movePointerTo(pointer: OrderHoldList | null): void {
 
 function handlePointerOver(event: Event): void {
   if (event instanceof PointerEvent) {
-    trackPopupPointer(event)
+    trackMenuPointer(event)
   }
   movePointerTo(pointerListAt(event.target))
 }
@@ -151,7 +161,7 @@ function endAfterEvent(end: 'pressed' | 'drag'): void {
 
 // Pointer events pause during a drag, so its end also ends the hover hold.
 function endNativeDrag(): void {
-  update({ pointer: null, rowPopup: null })
+  update({ pointer: null, rowMenu: null })
   endAfterEvent('drag')
 }
 
@@ -162,8 +172,8 @@ const WINDOW_HANDLERS: [string, (event: Event) => void][] = [
     'pointerout',
     (event) => {
       if (event instanceof PointerEvent && event.relatedTarget === null) {
-        // An open row popup still belongs to its row, so it keeps the hold until it closes.
-        popupPointer = null
+        // An open row menu still acts on its row, so it keeps the hold until it closes.
+        menuPointer = null
         movePointerTo(null)
       }
     }
@@ -197,7 +207,7 @@ function subscribe(listener: () => void): () => void {
       for (const [type, handler] of WINDOW_HANDLERS) {
         window.removeEventListener(type, handler, true)
       }
-      update({ pointer: null, pressed: null, drag: null, rowPopup: null })
+      update({ pointer: null, pressed: null, drag: null, rowMenu: null })
     }
   }
 }
