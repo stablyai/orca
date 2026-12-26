@@ -1,7 +1,7 @@
 import {
   getOrcadSshDeployment,
   isDirectUserPairedRuntimeEnvironment
-} from '../../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 
 /** Orca pairs a managed SSH server again by itself; 'needs-link' is a server only the user can pair again. */

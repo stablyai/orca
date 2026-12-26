@@ -1,4 +1,4 @@
-import { RuntimeRepairDialog } from '../../../../runtime-access/RuntimeRepairDialog'
+import { RuntimeRepairDialog } from '@/components/runtime-access/RuntimeRepairDialog'
 import { useRecoveryServerDetails } from '../../recovery/server-outage/remote-server-outage'
 
 /** Panes reattach by themselves once the server accepts this computer again. */
