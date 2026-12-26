@@ -48,7 +48,7 @@ export function MobileBotItemsScreen() {
   const navigation = useNavigation()
   const router = useRouteHandoff()
   const back = useCallback(() => navigation.goBack(), [navigation])
-  // Opening a chat pops only Items. Back from Activity also leaves the bot.
+  // Opening a chat pops only Items. Back to Activity or another bot skips this session too.
   useBotItemsPageBack(key, back)
   const backPastBot = useBackPastBeneath()
   const close = 'only' in open && open.only ? backPastBot : back

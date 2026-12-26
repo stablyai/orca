@@ -361,7 +361,7 @@ export function MobileWebShellScreen({
     }
   }, [hostId, unreadable])
 
-  const openingLabel = shellOpeningLabel(route, t)
+  const openingLabel = shellOpeningLabel(route.params?.open ? route : pageRoute, t)
   if (overlay && state.kind !== 'ready') {
     return null
   }

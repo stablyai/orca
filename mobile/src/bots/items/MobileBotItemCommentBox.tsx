@@ -5,15 +5,7 @@
 // The chat's field and mic: the session's dictation lands here while the box is its target. Photos
 // attach with the chat's + and thumbnails, each named [Image #N] in the words. Idle and unfocused it is
 // chat's pill; in use, chat's card.
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject
-} from 'react'
+import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { WifiOff, X } from 'lucide-react-native'
@@ -35,6 +27,7 @@ import { useMobileNativeChatComposerMenu } from '../../session/native-chat/compo
 import { useMobileNativeChatMentionBots } from '../../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
 import { shownDictationPreview } from '../../session/native-chat/composer/menus/mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatWorkspaceCatalog } from '../../session/native-chat/composer/attachments/use-mobile-native-chat-workspace-catalog'
+import { useRouteShown } from '../../navigation/route-shown'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { ComposerSendButton } from '../../components/composer-input/ComposerSendButton'
 import { InputFocusBackdrop } from '../../components/composer-input/InputFocusBackdrop'
@@ -67,9 +60,10 @@ import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotDraftImages } from '../core/use-bot-draft-images'
 import {
   botItemCommentDraftKey,
+  botItemCommentScope,
   botItemCommentDrafts as drafts,
-  writeBotItemCommentDraft,
-  shownBotItemCommentDrafts as shownDrafts
+  useBotItemCommentDraft,
+  writeBotItemCommentDraft
 } from './bot-item-comment-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
@@ -135,27 +129,25 @@ export function MobileBotItemCommentBox({
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
   const key = botItemCommentDraftKey(hostId, item.uid)
-  const [text, setTextState] = useState(() => drafts.get(key) ?? '')
+  const shown = useRouteShown() && !boxHidden
+  const text = useBotItemCommentDraft(key, shown)
   const quote = question && !replyMark.hidden ? question : null
-  const [error, setError] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<{ text: string; message: string } | null>(null)
+  if (refusal && refusal.text !== text) {
+    setRefusal(null)
+  }
+  const error = refusal?.message
+  const refuse = (message: string) => setRefusal({ text, message })
   const cancelRef = useRef<HostInstance>(null)
   const setText = useCallback(
     (next: string) => {
-      setTextState(next)
-      setError(null)
+      setRefusal(null)
       writeBotItemCommentDraft(key, next)
     },
     [key]
   )
-  useEffect(() => {
-    shownDrafts.set(key, setText)
-    // Text returned to the draft between the first render and this registration shows too.
-    setTextState(drafts.get(key) ?? '')
-    return () => void shownDrafts.delete(key)
-  }, [key, setText])
-  // A late transcript lands in this item's draft even after the box closed.
-  const insertDictation = useCallback(
-    (insert: (draft: string) => string) => setText(insert(drafts.get(key) ?? '')),
+  const editText = useCallback(
+    (edit: (draft: string) => string) => setText(edit(drafts.get(key) ?? '')),
     [setText, key]
   )
   const boxRef = useRef<HostInstance>(null)
@@ -210,19 +202,19 @@ export function MobileBotItemCommentBox({
     },
     focusField: () => input.current?.focus()
   })
-  const scope = `bot-item-comment:${item.uid}`
+  const scope = botItemCommentScope(key)
   const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value: text,
-    insertDictation,
+    insertDictation: editText,
     placeCaret: menu.placeCaret
   })
   const photos = useBotDraftImages({
     client,
     draftKey: item.uid,
     sessionId: attachTo,
-    editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
+    editText,
     showToast
   })
   const micActive = mic?.micActive ?? false
@@ -243,7 +235,7 @@ export function MobileBotItemCommentBox({
           throw error
         }
         // The phone chat's words for the same refusal.
-        setError(
+        refuse(
           t(
             'bots.items.skillLimit',
             'Message not sent. Keep at most {{limit}} selected skill files and try again.',
@@ -260,7 +252,7 @@ export function MobileBotItemCommentBox({
       )
       // Refused, the comment stays in the box, saying why.
       if (limit) {
-        return setError(botItemHeldAnswersLimitNotice(t, limit))
+        return refuse(botItemHeldAnswersLimitNotice(t, limit))
       }
       triggerSelection()
       pickedSkills.delete(key)

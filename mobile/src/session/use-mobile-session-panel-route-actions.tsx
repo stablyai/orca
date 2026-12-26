@@ -115,7 +115,7 @@ export function useMobileSessionPanelRouteActions(
       return
     }
     const descriptor = panelRouteDescriptor(action.panel)
-    router.push({
+    return router.push({
       pathname: descriptor.pathname,
       params: {
         hostId,

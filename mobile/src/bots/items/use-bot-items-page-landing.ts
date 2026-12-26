@@ -8,8 +8,7 @@ import type { BotSettingsTarget } from '../settings/MobileBotSettingsRoot'
 
 export type BotPanelOpen =
   | { tab: 'items' }
-  /** `only`: opened from outside the bot (Activity), so leaving the page leaves the bot too.
-   *  `fromChat`: opened from the bot's own chat, so the item's Back returns there, not to the list. */
+  /** `only` skips the host bot on Back. `fromChat` returns to chat unless the item docks beside it. */
   | { item: string; only?: true; fromChat?: true }
   | { access: string; only?: true }
   /** Settings, on one of its pages. `only`: opened from a chat, so Back on that page returns there. */
@@ -21,7 +20,7 @@ type LandingPage = 'access' | 'settings' | `item:${string}` | `automation:${stri
 /** Whether `open` shows one page with no list behind it: from outside the bot, or an item its chat
  *  opened, unless the panel is docked beside that chat, which is still on show. */
 export function isDirectBotPanelOpen(open: BotPanelOpen, docked: boolean): boolean {
-  return Boolean(('only' in open && open.only) || ('fromChat' in open && open.fromChat && !docked))
+  return 'fromChat' in open && open.fromChat ? !docked : Boolean('only' in open && open.only)
 }
 
 /** The panel's pager; a `direct` page's Back leaves the panel, with no list to go back to. */

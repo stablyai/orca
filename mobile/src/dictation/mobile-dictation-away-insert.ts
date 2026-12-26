@@ -1,3 +1,4 @@
+import { editBotItemCommentScope } from '../bots/items/bot-item-comment-drafts'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { editMobileNativeChatDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { mobileNativeChatDraftTakesWords } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-table'
@@ -27,11 +28,10 @@ export async function insertMobileDictationAway(
     if (!mobileNativeChatDraftTakesWords(target.scope, target.question ?? null)) {
       return false
     }
-    editMobileNativeChatDraft(
-      target.scope,
-      (current) => insertDictationText(current, text, null).text,
-      target.question ?? null
-    )
+    const append = (current: string) => insertDictationText(current, text, null).text
+    if (!editBotItemCommentScope(target.scope, append)) {
+      editMobileNativeChatDraft(target.scope, append, target.question ?? null)
+    }
     return true
   }
   if (target?.field !== 'live' || !owner.client) {
