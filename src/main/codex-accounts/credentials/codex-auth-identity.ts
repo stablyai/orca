@@ -1,5 +1,6 @@
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { codexPlanWorkspaceLabel } from '../../../shared/agent-accounts/codex/codex-plan-workspace-label'
+import { withoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 
 export type CodexAuthIdentity = {
   chatgptUserId?: string | null
@@ -226,7 +227,7 @@ function readFreshnessFromAuthContents(contents: string): number | null {
 
 function parseJsonRecord(contents: string): Record<string, unknown> | null {
   try {
-    const parsed = JSON.parse(contents) as unknown
+    const parsed: unknown = JSON.parse(withoutByteOrderMark(contents))
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : null
