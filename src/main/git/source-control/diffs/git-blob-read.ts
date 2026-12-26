@@ -17,7 +17,7 @@ import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
-import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
+import { readModifiedDiskBaseline, type ModifiedDiskBaseline } from './modified-disk-baseline'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 import { readWorkingTreeSymlink } from './git-symlink-blob-read'
@@ -33,7 +33,7 @@ export type GitBlobReadResult = {
   exists: boolean
   /** Working directories remain distinct from absent paths for nested gitlinks. */
   isDirectory?: boolean
-  utf8DiskSignature?: () => Promise<string>
+  diskBaseline?: () => Promise<ModifiedDiskBaseline>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
   /** Fetching or pruning an object changes the preview without changing the index or HEAD. */
@@ -324,7 +324,7 @@ async function bufferToBlob(
       isBinary: false,
       exists: true,
       // Saves compare original disk bytes, and oversized diffs won't need a signature.
-      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
+      ...(retainUtf8DiskSignature ? { diskBaseline: () => readModifiedDiskBaseline(buffer) } : {})
     }
   }
   return {
