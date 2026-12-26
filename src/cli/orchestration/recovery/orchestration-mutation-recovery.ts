@@ -105,14 +105,22 @@ export function orchestrationMutationRecoveryError(
           ]),
     ...(readsStdin ? ['Pipe the same input into the retry again; it reads stdin.'] : [])
   ]
+  const failure = stripUnsafeRetryAdvice(error.message, requestId)
+  const outcome = inProgress
+    ? [failure, ...nextSteps]
+    : unsent
+      ? [
+          failure,
+          'Nothing was sent: Orca did not answer the check that runs before the orchestration mutation, so the mutation did not run.',
+          ...nextSteps
+        ]
+      : [
+          // stderr shows only this line; the failure alone invites a duplicate rerun.
+          `The orchestration mutation may already have taken effect; do not assume it failed. Orchestration mutation request ID: ${requestId}. ${nextSteps[0]} ${failure}`,
+          ...nextSteps.slice(1)
+        ]
   const message = [
-    stripUnsafeRetryAdvice(error.message, requestId),
-    inProgress
-      ? undefined
-      : unsent
-        ? 'Nothing was sent: Orca did not answer the check that runs before the orchestration mutation, so the mutation did not run.'
-        : 'The orchestration mutation may already have taken effect; do not assume it failed.',
-    ...nextSteps,
+    ...outcome,
     typeof data?.failedStage === 'string' ? `Failed stage: ${data.failedStage}.` : undefined,
     Array.isArray(data?.residualResources)
       ? `Residual resources: ${JSON.stringify(data.residualResources)}.`

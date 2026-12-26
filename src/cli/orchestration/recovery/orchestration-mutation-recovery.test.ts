@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import {
   orchestrationMutationRecoveryError,
   renderCommand
 } from './orchestration-mutation-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { reportCliError } from '../../output/cli-error'
 
 describe('orchestration mutation recovery', () => {
   it.runIf(process.platform !== 'win32')(
@@ -141,6 +142,34 @@ describe('orchestration mutation recovery', () => {
     })
     expect(result.data).not.toHaveProperty('originalCommand')
     expect((result.data as { recovery: object }).recovery).not.toHaveProperty('retryCommand')
+  })
+
+  it('warns on stderr alone that a lost worker-start may be running, so a rerun starts no duplicate', () => {
+    const stderr = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const stdout = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const error = orchestrationMutationRecoveryError(
+        new RuntimeClientError(
+          'remote_runtime_unavailable',
+          'Remote Orca runtime closed the connection.',
+          {
+            orchestrationRequestId: 'request_lost',
+            originalCommand: ['orca-ide', 'orchestration', 'worker-start', '--on', 'win']
+          }
+        ),
+        { flags: new Map([['on', 'win']]), method: 'orchestration.workerStart' }
+      )
+      reportCliError(error, false, { conciseOrchestration: true })
+
+      expect(stderr.mock.calls).toEqual([
+        [
+          'error: remote_runtime_unavailable: The orchestration mutation may already have taken effect; do not assume it failed. Orchestration mutation request ID: request_lost. Run orca-ide orchestration request-show --request request_lost --environment local --on win --json before retrying. Remote Orca runtime closed the connection.'
+        ]
+      ])
+    } finally {
+      stderr.mockRestore()
+      stdout.mockRestore()
+    }
   })
 
   it('renders for the active Windows shell instead of ComSpec, which every Windows shell inherits', () => {
