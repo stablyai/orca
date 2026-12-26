@@ -345,4 +345,4 @@
 23 src/main/sqlite/row-cache/keyed-json-row-cache.ts
 6 src/main/sqlite/sync-database.ts # +1: Bun-only one-shot read on open that creates a missing WAL -shm
 13 src/main/sqlite/versioned-cache-database.ts
-20 src/main/workspaces/cleanup/workspace-cleanup-bot-orchestration-queries.ts
+20 src/main/workspaces/cleanup/scan/workspace-cleanup-bot-orchestration-queries.ts
