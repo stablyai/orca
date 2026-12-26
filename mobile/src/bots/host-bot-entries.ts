@@ -185,6 +185,7 @@ export function drawHostBotEntries(
         ? []
         : hostBotChatItems({
             tree,
+            ownChats: listing.ownChats?.[bot.id],
             branches: branches.map((branch) => ({ ...branch, lines: branch.lines.map(place) })),
             home: drawnHome,
             homeIdentity: identity(home.row),
