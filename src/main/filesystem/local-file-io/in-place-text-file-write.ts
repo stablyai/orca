@@ -1,7 +1,12 @@
 import { constants, type Stats } from 'node:fs'
-import { open, statfs, type FileHandle } from 'node:fs/promises'
+import { open, stat, statfs, type FileHandle } from 'node:fs/promises'
+import {
+  FILE_WRITE_OK,
+  type FileWriteResult
+} from '#shared/file-write/file-write-disk-precondition'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { lstat, rm } from '../asar-transparent-fs'
+import { fileStatSignature } from '../file-stat-signature'
 import { isSameIdentity } from './filesystem-path-containment'
 import { readFileHandleBytes } from './local-regular-file-read'
 
@@ -90,24 +95,56 @@ async function isNearlyFull(filePath: string, byteLength: number): Promise<boole
   }
 }
 
-/** Keeps links, owner and mode. False when the file is missing, or intact on a mount that needs a plain write. */
-async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<boolean> {
+/** Stat signatures of the compared file; `path` differs from `opened` only on a mount that reports the two differently. */
+export type TextFileVersion = { opened: string; path: string }
+
+// A rename can leave the read handle pointing at a file the path no longer names.
+export async function textWriteConflict(
+  filePath: string,
+  version: TextFileVersion | null
+): Promise<Extract<FileWriteResult, { ok: false }> | undefined> {
+  try {
+    const current = fileStatSignature(await stat(filePath, { bigint: true }))
+    return current === version?.path ? undefined : { ok: false, diskConflict: 'changed' }
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) === 'ENOENT') {
+      return version === null ? undefined : { ok: false, diskConflict: 'missing' }
+    }
+    throw error
+  }
+}
+
+/** Keeps links, owner and mode. Undefined when a plain write is needed, `restored` when it needs a new compare first. */
+async function replaceTextInPlace(
+  filePath: string,
+  bytes: Buffer,
+  version?: TextFileVersion
+): Promise<FileWriteResult | 'restored' | undefined> {
   let handle: FileHandle
   try {
     handle = await open(filePath, constants.O_RDWR)
   } catch {
-    return false
+    return undefined
   }
   let inPlace = false
   try {
-    const { size } = await handle.stat()
+    const stats = await handle.stat({ bigint: true })
+    if (version !== undefined && fileStatSignature(stats) !== version.opened) {
+      return { ok: false, diskConflict: 'changed' }
+    }
+    const size = Number(stats.size)
     let oldText: Buffer = Buffer.alloc(0)
-    let writing = false
-    let shortened = false
+    let phase: 'read' | 'write' | 'truncate' | 'shortened' = 'read'
     try {
       oldText = await readFileHandleBytes(handle, 0, Math.min(size, bytes.length))
       const nearlyFull = size !== bytes.length && (await isNearlyFull(filePath, bytes.length))
-      writing = true
+      if (version !== undefined) {
+        const conflict = await textWriteConflict(filePath, version)
+        if (conflict) {
+          return conflict
+        }
+      }
+      phase = 'write'
       if (nearlyFull && bytes.length > size) {
         // APFS can refuse to shrink a grown file, so the old part must be on disk before it grows.
         await writeRange(handle, bytes, 0, oldText.length)
@@ -118,31 +155,33 @@ async function replaceTextInPlace(filePath: string, bytes: Buffer): Promise<bool
         await writeRange(handle, bytes, oldText.length, bytes.length)
         await writeRange(handle, bytes, 0, oldText.length)
       }
-      writing = false
       if (size > bytes.length) {
         // Any wait here lets file watchers read the new text with the old end.
         if (nearlyFull) {
           await flush(handle)
         }
+        phase = 'truncate'
         await handle.truncate(bytes.length)
-        shortened = true
+        phase = 'shortened'
       }
       // Until this, a power loss could keep the new bytes with the old length.
       await flush(handle)
       inPlace = true
-      return true
+      return FILE_WRITE_OK
     } catch (error) {
-      if (shortened) {
+      if (phase === 'shortened') {
         throw error
       }
-      const intact = await restoreOldText(handle, oldText, size, bytes.length)
+      const started = phase !== 'read'
+      const intact = !started || (await restoreOldText(handle, oldText, size, bytes.length))
       const code = errnoCodeOrUnknown(error)
       // A file can allow truncation but refuse every write, including the retry.
-      const denied = writing && (code === 'EPERM' || code === 'EACCES')
-      if (intact && !denied && NO_IN_PLACE_WRITES.has(code)) {
-        return false
+      const denied = phase === 'write' && (code === 'EPERM' || code === 'EACCES')
+      if (!intact || denied || !NO_IN_PLACE_WRITES.has(code)) {
+        throw error
       }
-      throw error
+      // The restored prefix cannot prove the untouched tail, and coarse timestamps can hide an edit there.
+      return started && version !== undefined ? 'restored' : undefined
     }
   } finally {
     const closed = handle.close()
@@ -174,23 +213,46 @@ async function restoreOldText(
   }
 }
 
+// Bun's writeFile can report success with the old tail still present when shrinking fails.
+async function writeWholeText(filePath: string, bytes: Buffer): Promise<void> {
+  const handle = await open(filePath, 'w')
+  try {
+    await handle.writeFile(bytes)
+  } finally {
+    await handle.close()
+  }
+}
+
 /** Saves without emptying the file first, so a save that fails keeps the old text. */
-export async function writeTextFile(
+export async function writeTextFile(filePath: string, content: string): Promise<void> {
+  const bytes = Buffer.from(content, 'utf-8')
+  if (!(await replaceTextInPlace(filePath, bytes)) && !(await createTextFile(filePath, bytes))) {
+    await writeWholeText(filePath, bytes)
+  }
+}
+
+/** `writeTextFile` for the file `version` names, null for a missing one. After `restored`, compare again and pass `plain`. */
+export async function writeTextFileVersion(
   filePath: string,
   content: string,
-  createMode?: number
-): Promise<void> {
+  version: TextFileVersion | null,
+  { createMode, plain }: { createMode?: number; plain: boolean }
+): Promise<FileWriteResult | 'restored'> {
   const bytes = Buffer.from(content, 'utf-8')
-  if (
-    !(await replaceTextInPlace(filePath, bytes)) &&
-    !(await createTextFile(filePath, bytes, createMode))
-  ) {
-    // Bun's writeFile can report success with the old tail still present when shrinking fails.
-    const handle = await open(filePath, 'w')
-    try {
-      await handle.writeFile(bytes)
-    } finally {
-      await handle.close()
+  if (version === null) {
+    if (await createTextFile(filePath, bytes, createMode)) {
+      return FILE_WRITE_OK
+    }
+  } else if (!plain) {
+    const result = await replaceTextInPlace(filePath, bytes, version)
+    if (result) {
+      return result
     }
   }
+  const conflict = await textWriteConflict(filePath, version)
+  if (conflict) {
+    return conflict
+  }
+  await writeWholeText(filePath, bytes)
+  return FILE_WRITE_OK
 }
