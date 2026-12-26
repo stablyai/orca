@@ -127,7 +127,7 @@ export function HostAgentLaunchSettings({
     }
     setSaveFailed(false)
     try {
-      const settings = await mutateHostAgentLaunchSettings(owner, mutation, controller.signal)
+      const settings = await mutateHostAgentLaunchSettings(owner, mutation)
       if (!controller.signal.aborted) {
         setRead({ ...latest, settings })
         acknowledged?.(latest.settings, settings)

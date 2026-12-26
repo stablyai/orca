@@ -196,8 +196,7 @@ export async function readHostAgentLaunchDefaults(
 
 export async function mutateHostAgentLaunchSettings(
   owner: AgentLaunchSettingsOwner,
-  mutation: AgentLaunchSettingsMutation,
-  signal?: AbortSignal
+  mutation: AgentLaunchSettingsMutation
 ): Promise<AgentLaunchSettings> {
   if (
     !(await runtimeEnvironmentSupportsCapability(
@@ -246,16 +245,14 @@ export async function mutateHostAgentLaunchSettings(
     { kind: 'environment', environmentId: owner.environmentId },
     'settings.mutateAgentLaunch',
     mutation,
-    { expectedEnvironmentPairingRevision: owner.pairingRevision, signal, timeoutMs: 15_000 }
+    { expectedEnvironmentPairingRevision: owner.pairingRevision, timeoutMs: 15_000 }
   )
-  if (!signal?.aborted) {
-    for (const [key, entry] of inFlightLaunchSettingsReads) {
-      if (entry.environmentId === owner.environmentId) {
-        inFlightLaunchSettingsReads.delete(key)
-      }
+  for (const [key, entry] of inFlightLaunchSettingsReads) {
+    if (entry.environmentId === owner.environmentId) {
+      inFlightLaunchSettingsReads.delete(key)
     }
-    settingsListeners.forEach((listener) => listener(owner, mutation))
   }
+  settingsListeners.forEach((listener) => listener(owner, mutation))
   return result.settings
 }
 
