@@ -17,7 +17,6 @@ import {
   runtimeTargetSupportsSkillDelete
 } from '../../../runtime/skills/configuration/runtime-skills-client'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   skillDeleteActionLabel,
   skillDeleteBlockedLines,
@@ -57,8 +56,6 @@ export function useSkillDeleteFlow(
   hostLabel: string | null,
   onDeleted: (result: SkillDeleteResult) => void
 ): SkillDeleteFlow {
-  // Equal again after switching away and back, unlike `runtimeTarget` itself.
-  const targetKey = runtimeTarget && getRuntimeTargetHostId(runtimeTarget)
   const confirm = useConfirmationDialog()
   const mountedRef = useMountedRef()
   const [probeGeneration, setProbeGeneration] = useState(0)
@@ -66,11 +63,13 @@ export function useSkillDeleteFlow(
     'checking' | 'supported' | 'unsupported' | 'unavailable'
   >('checking')
   const [running, setRunning] = useState(false)
-  const [results, setResults] = useState<ReadonlyMap<typeof targetKey, SkillDeleteResult>>(
-    () => new Map()
+  const [results, setResults] = useState<
+    ReadonlyMap<RuntimeClientTarget | null, SkillDeleteResult>
+  >(() => new Map())
+  const isSelectedTarget = useLatestHandler(
+    (target: RuntimeClientTarget) => target === runtimeTarget
   )
-  const isSelectedTarget = useLatestHandler((key: typeof targetKey) => key === targetKey)
-  // The caller refreshes the `runtimeTarget` object it holds now, not the one from before a switch.
+  // After switching away and back, the caller's current callback refreshes the list.
   const notifyDeleted = useLatestHandler(onDeleted)
 
   useEffect(() => {
@@ -109,13 +108,13 @@ export function useSkillDeleteFlow(
       setRunning(true)
       try {
         const plan = await previewSkillDeletionOnRuntimeTarget(runtimeTarget, request)
-        if (!isSelectedTarget(targetKey)) {
+        if (!isSelectedTarget(runtimeTarget)) {
           return false
         }
         const actionable = plan.skills.filter((skill) => !skill.blocked)
         if (actionable.length === 0) {
           // Persist blocked reasons instead of offering destructive confirmation for a plan that removes nothing.
-          setResults((current) => new Map(current).set(targetKey, blockedOnlyResult(plan)))
+          setResults((current) => new Map(current).set(runtimeTarget, blockedOnlyResult(plan)))
           toast.error(skillDeleteNothingToDoLabel(plan.skills.length))
           return false
         }
@@ -145,7 +144,7 @@ export function useSkillDeleteFlow(
           confirmLabel: translate('common.delete', 'Delete'),
           confirmVariant: 'destructive'
         })
-        if (!confirmed || !isSelectedTarget(targetKey)) {
+        if (!confirmed || !isSelectedTarget(runtimeTarget)) {
           return false
         }
         const outcome = await deleteSkillsOnRuntimeTarget(runtimeTarget, request)
@@ -156,8 +155,8 @@ export function useSkillDeleteFlow(
         if (deleted > 0) {
           toast.success(skillDeletedToast(deleted))
         }
-        setResults((current) => new Map(current).set(targetKey, outcome))
-        if (isSelectedTarget(targetKey)) {
+        setResults((current) => new Map(current).set(runtimeTarget, outcome))
+        if (isSelectedTarget(runtimeTarget)) {
           notifyDeleted(outcome)
         }
         return true
@@ -173,7 +172,7 @@ export function useSkillDeleteFlow(
         }
       }
     },
-    [confirm, hostLabel, isSelectedTarget, mountedRef, notifyDeleted, runtimeTarget, targetKey]
+    [confirm, hostLabel, isSelectedTarget, mountedRef, notifyDeleted, runtimeTarget]
   )
 
   return {
@@ -183,15 +182,15 @@ export function useSkillDeleteFlow(
         ? null
         : unsupportedReason(runtimeTarget, capability),
     running,
-    result: results.get(targetKey) ?? null,
+    result: results.get(runtimeTarget) ?? null,
     dismissResult: useCallback(
       () =>
         setResults((current) => {
           const next = new Map(current)
-          next.delete(targetKey)
+          next.delete(runtimeTarget)
           return next
         }),
-      [targetKey]
+      [runtimeTarget]
     ),
     reprobe: useCallback(() => setProbeGeneration((generation) => generation + 1), []),
     requestDelete
