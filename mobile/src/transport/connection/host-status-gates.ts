@@ -263,6 +263,9 @@ export function useHostStatusGates(args: {
       ...(statusRefreshed ? { statusRefreshed: true as const } : {}),
       ...(proven.hostInstallationId ? { hostInstallationId: proven.hostInstallationId } : {}),
       ...(proven.hostPlatform ? { hostPlatform: proven.hostPlatform } : {}),
+      ...(proven.terminalWindowsShell !== undefined
+        ? { terminalWindowsShell: proven.terminalWindowsShell }
+        : {}),
       ...(proven.hostUpdateSupport ? { hostUpdateSupport: proven.hostUpdateSupport } : {}),
       ...(proven.agentSessionsHidden ? { agentSessionsHidden: true as const } : {})
     })
