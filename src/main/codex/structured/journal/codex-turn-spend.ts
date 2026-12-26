@@ -5,13 +5,18 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 export class CodexTurnSpend {
   private previous: number | undefined = 0
   private active?: { id: string; total?: number; incomplete: boolean }
+  private readonly interrupted = new Set<string>()
 
   observe(id: string, params: unknown): void {
     if (this.active?.id !== id) {
       if (this.active) {
+        this.interrupted.add(this.active.id)
         this.previous = undefined
       }
-      this.active = { id, incomplete: this.previous === undefined }
+      this.active = {
+        id,
+        incomplete: this.previous === undefined || this.interrupted.has(id)
+      }
     }
     const current = this.active
     const usage = readRecord(readRecord(params).tokenUsage)
@@ -50,6 +55,7 @@ export class CodexTurnSpend {
   }
 
   settle(id: string): void {
+    this.interrupted.delete(id)
     if (!this.active || this.active.id === id) {
       // A turn with no report breaks the chain of known starting counts.
       this.previous = this.active?.total
@@ -60,5 +66,6 @@ export class CodexTurnSpend {
   clear(): void {
     this.active = undefined
     this.previous = 0
+    this.interrupted.clear()
   }
 }
