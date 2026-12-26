@@ -1,10 +1,24 @@
 import { isCloudChatAgent } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
 import type { CloudWorkerErrorCode } from '../../../../../shared/orchestration/workers/cloud-worker-error-codes'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/workspaces/bot-homes'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { RuntimeStore } from '../../../construction/runtime-store-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { chatWorkerDispatches } from '../turn-stops/chat-worker-error-escalation'
 import { CLOUD_WORKERS_PER_CHAT, cloudWorkerSlotsUsed } from './cloud-worker-slots'
+
+/** The host's setting, for chats whose own switch nobody has touched. A bot's own chats have no
+ *  switch and can answer people who can't see this computer, so it never covers them. */
+export function cloudWorkersOnByDefault(
+  store: Partial<Pick<RuntimeStore, 'getSettings' | 'getBots'>> | null | undefined,
+  workspaceId: string
+): boolean {
+  return (
+    store?.getSettings?.()?.orchestrationCloudWorkersEnabled === true &&
+    !botOfHomeWorkspace(store.getBots?.() ?? [], workspaceId)
+  )
+}
 
 export type CloudWorkerBlock = { code: CloudWorkerErrorCode; message: string }
 
@@ -41,7 +55,7 @@ export function cloudWorkersBlock(
 /** The whole gate for one start. Synchronous, so the caller can insert the Dispatch with nothing in
  *  between: a switch turned off or a slot taken meanwhile is always seen. */
 export function cloudWorkerStartBlock(
-  runtime: { cloudWorkersEnabled(): boolean },
+  runtime: { cloudWorkersEnabled(workspaceId: string): boolean },
   db: OrchestrationDb,
   caller: { sessionId: string; orcaSessionId: string } | null | undefined
 ): CloudWorkerBlock | null {
@@ -53,7 +67,7 @@ export function cloudWorkerStartBlock(
         '--cloud works only from an agent in an Orca chat on this computer. Run the task here without --cloud.'
     }
   }
-  const block = cloudWorkersBlock(chat, runtime.cloudWorkersEnabled(), db)
+  const block = cloudWorkersBlock(chat, runtime.cloudWorkersEnabled(chat.location.workspaceId), db)
   if (block) {
     return block
   }

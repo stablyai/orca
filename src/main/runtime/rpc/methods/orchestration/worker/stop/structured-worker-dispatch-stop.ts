@@ -14,7 +14,7 @@ export async function stopStructuredDispatch(
   structured: StructuredWorkerIdentity
 ): Promise<WorkerStopReceipt> {
   // Read first: closing the chat may drop what names the cloud session.
-  const cloudNote = cloudWorkerStopNote(db, dispatchId, structured.sessionId)
+  const cloudNote = await cloudWorkerStopNote(db, dispatchId, structured.sessionId)
   const stop = await stopStructuredWorker(structured, runtime, { evictedBy: 'worker-stop' })
   if (!stop.stopped && stop.whenStartEnds) {
     // Its agent is still starting: the stop stays pending until that start ends, never blocking here.

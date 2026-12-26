@@ -5,7 +5,10 @@ import { parseGitHubRemoteIdentity } from '../../../../../../../github/repositor
 import { gitExecFileAsync } from '../../../../../../../git/command-runner/git-exec-file'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { CloudWorker } from '../../../../../../orchestration/workers/cloud/cloud-worker'
-import type { OrchestrationEntryCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  sessionCallerOf,
+  type OrchestrationEntryCaller
+} from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import { refuseCloudWorker, requireCloudWorkerVendor } from './cloud-worker-start'
 
 type CloudWorkerSource = Pick<CloudWorker, 'repo' | 'branch' | 'commit'> & {
@@ -86,6 +89,13 @@ export async function prepareCloudWorker(
   if (!start.agent || !start.why) {
     return undefined
   }
+  const startedBy = sessionCallerOf(start.caller)?.orcaSessionId
+  if (!startedBy) {
+    return refuseCloudWorker(
+      'cloud_worker_needs_chat',
+      '--cloud works only from an agent in an Orca chat on this computer. Run the task here without --cloud.'
+    )
+  }
   if (start.mode.mode !== 'structured' || !start.worktreeId) {
     return refuseCloudWorker(
       'cloud_worker_unsupported',
@@ -94,5 +104,5 @@ export async function prepareCloudWorker(
   }
   await requireCloudWorkerVendor(start.agent, start.caller)
   const { warning, ...source } = await resolveCloudWorkerSource(runtime, start.worktreeId)
-  return { worker: { agent: start.agent, why: start.why, ...source }, warning }
+  return { worker: { agent: start.agent, startedBy, why: start.why, ...source }, warning }
 }

@@ -10,7 +10,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
 import { cloudChatBridgeArgs } from '../bridge/cloud-chat-bridge-args'
-import { cloudChatThreadsDirectory } from '../bridge/cloud-chat-thread-store'
+import { cloudChatThreadsDirectory } from '../bridge/cloud-chat-thread'
 
 /** The bridge runs under Orca's own Node. On Windows an ended Codex leaves its cloud turn running,
  *  so Stop could not stop it. */

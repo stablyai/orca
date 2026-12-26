@@ -21,8 +21,7 @@ export function cloudWorkerSlotsUsed(
     .prepare(
       `SELECT w.start_options, w.state, w.updated_at, d.status
        FROM dispatch_contexts d JOIN worker_dispatches w ON w.dispatch_id = d.id
-       WHERE d.creator_orca_session_id = ?
-         AND json_extract(w.start_options, '$.cloud.agent') IS NOT NULL
+       WHERE json_extract(w.start_options, '$.cloud.startedBy') = ?
          AND (d.status IN ('pending', 'dispatched')
            OR w.state IN ('start_unknown', 'stop_unknown', 'abandoned', 'stopped'))`
     )

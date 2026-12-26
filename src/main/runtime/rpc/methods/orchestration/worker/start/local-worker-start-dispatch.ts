@@ -49,6 +49,10 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
+  if (cloud) {
+    // Nothing below awaits, so the switch and the free slot still hold when the Dispatch is saved.
+    requireCloudWorkerAdmission(runtime, db, callerSession)
+  }
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
     qualifyLiveWorkerFollowUp(
@@ -103,9 +107,6 @@ export function createLocalWorkerStartDispatch(
         : 'orchestration_default'
       : 'existing_worktree',
     ...(cloud ? { cloud } : {})
-  }
-  if (cloud) {
-    requireCloudWorkerAdmission(runtime, db, callerSession)
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),

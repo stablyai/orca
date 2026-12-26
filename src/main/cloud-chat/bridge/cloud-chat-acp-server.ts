@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { errorMessage } from '../../../shared/errors/error-message'
-import type { CloudChatThread, CloudChatThreadStore } from './cloud-chat-thread-store'
+import type { CloudChatThread } from './cloud-chat-thread'
+import type { CloudChatThreadStore } from './cloud-chat-thread-store'
 import {
   CLOUD_CHAT_BUSY_ERROR_NAME,
   CLOUD_CHAT_USAGE_LIMIT_ERROR_NAME

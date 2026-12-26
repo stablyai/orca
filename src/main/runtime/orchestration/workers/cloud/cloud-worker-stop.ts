@@ -5,17 +5,17 @@ import type { OrchestrationDb } from '../../db/orchestration-db'
 import { cloudWorkerOf } from './cloud-worker'
 
 /** What a stop leaves running, for a vendor whose CLI has no way to stop a cloud session. */
-export function cloudWorkerStopNote(
+export async function cloudWorkerStopNote(
   db: OrchestrationDb,
   dispatchId: string,
   sessionId: string
-): string | null {
+): Promise<string | null> {
   const worker = cloudWorkerOf(db, dispatchId)
   const provider = worker && cloudChatProvider(worker.agent)
   if (!provider || provider.stopsTurns) {
     return null
   }
   const host = getStructuredAgentSessionHost()
-  const url = host ? readCloudChatThread(host, sessionId).url : null
+  const url = host ? (await readCloudChatThread(host, sessionId)).url : null
   return `Orca stopped following this worker, but ${provider.label} can only be stopped on its own page, so it may still be running${url ? `: ${url}` : '.'}`
 }

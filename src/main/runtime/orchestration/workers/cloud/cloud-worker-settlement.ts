@@ -46,7 +46,7 @@ async function readCloudWorkerTurn(sessionId: string, turnId: string): Promise<C
     withoutToolOutput: true,
     withoutReasoning: true
   })
-  const thread = readCloudChatThread(host, sessionId)
+  const thread = await readCloudChatThread(host, sessionId)
   return cloudWorkerTurn(readCloudWorkerResult(snapshot.items), thread)
 }
 

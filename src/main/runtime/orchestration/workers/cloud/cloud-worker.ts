@@ -10,6 +10,9 @@ import { workerStartOptions } from '../launch/worker-launch-observation'
 /** Kept in a Dispatch's start options: what runs in a vendor's cloud, why, and on which commit. */
 export type CloudWorker = {
   agent: CloudChatAgent
+  /** The chat whose limit it counts toward. Always the attested caller: a Dispatch's creator is
+   *  missing when a start leaves out `--from`. */
+  startedBy: string
   /** The starting agent's own words, shown to the person. */
   why: string
   repo: string
@@ -20,6 +23,7 @@ export type CloudWorker = {
 const Saved = lazyZodSchema(() =>
   z.object({
     agent: z.string().refine(isCloudChatAgent),
+    startedBy: z.string(),
     why: z.string(),
     repo: z.string(),
     branch: z.string(),

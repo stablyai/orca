@@ -33,6 +33,7 @@ import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/na
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
 import { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-session-wiring'
+import { cloudWorkersOnByDefault } from '../../orchestration/workers/cloud/cloud-worker-admission'
 import { withCloudWorkerNote } from '../../orchestration/workers/cloud/cloud-worker-note'
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
 import type { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
@@ -164,7 +165,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       ...botDeps,
       turnContext: withCloudWorkerNote(
         botDeps.turnContext,
-        () => context.requireStore().getSettings().orchestrationCloudWorkersEnabled === true,
+        (workspaceId) => cloudWorkersOnByDefault(context.requireStore(), workspaceId),
         () => context.getOrchestrationDbIfAvailable()
       ),
       claudeCliFlags: claudeCliFlagSupport,
