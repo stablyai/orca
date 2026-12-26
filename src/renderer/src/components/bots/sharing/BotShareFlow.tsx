@@ -8,6 +8,7 @@ import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BOT_SHARE_ERRORS } from '../../../../../shared/bots/sharing/bot-share-errors'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
+import { noteChanged } from '#shared/bots/sharing/bot-share-pick-lists'
 import { botShareFlagPage } from './bot-share-flags'
 import {
   botShareFlagSpot,
@@ -78,11 +79,6 @@ function justNow(): string {
   return new Date().toISOString()
 }
 
-/** The note as a link carries it, near enough to compare with the candidate's. */
-function noteOf(note: string): string {
-  return note.trim()
-}
-
 function ShareBody({
   bot,
   start,
@@ -129,8 +125,7 @@ function ShareBody({
   }
   const upToDate =
     link && candidate && state.committed && link.digest !== null
-      ? candidate.botDigest === link.digest &&
-        noteOf(state.note) === (candidate.bot.setupNote ?? '')
+      ? candidate.botDigest === link.digest && !noteChanged(state.note, candidate)
       : null
 
   const publish = async (
@@ -245,7 +240,12 @@ function ShareBody({
             page={page}
             ctx={ctx}
             backLabel={nav.length > 1 ? pageTitle(nav.at(-2)!, t) : bot.name}
-            onBack={() => setNav((current) => current.slice(0, -1))}
+            onBack={() => {
+              setNav((current) => current.slice(0, -1))
+              if (page.kind === 'list' && page.list === 'note') {
+                state.recheckNote()
+              }
+            }}
           />
         </div>
         <Footer

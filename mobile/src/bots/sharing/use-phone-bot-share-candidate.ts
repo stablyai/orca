@@ -1,6 +1,7 @@
 // What a Publish or Update link would send, built on the bot's computer from the picks on screen;
 // the desktop's useBotShareCandidate.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { noteChanged } from '../../../../src/shared/bots/sharing/bot-share-pick-lists'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botShareErrorMessage } from './bot-share-copy'
@@ -26,6 +27,8 @@ export type PhoneShareCandidateState = {
     change: Partial<PhoneShareSelection>,
     fresh?: { setupNote: string }
   ) => Promise<PhoneShareCandidate | null>
+  /** Builds again when the note on screen isn't the one checked, as leaving its page does. */
+  recheckNote: () => void
   rebuild: () => void
 }
 
@@ -124,6 +127,16 @@ export function usePhoneBotShareCandidate(
   }, [build, begin])
 
   const source = startFrom === 'local' ? 'local' : 'defaults'
+  const select: PhoneShareCandidateState['select'] = (change, fresh) => {
+    const next = { ...selection, ...change }
+    setSelection(next)
+    return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
+  }
+  const committed =
+    built !== null &&
+    !building &&
+    !error &&
+    JSON.stringify(built.selection) === JSON.stringify(selection)
   return {
     candidate: built?.candidate ?? null,
     selection,
@@ -132,17 +145,14 @@ export function usePhoneBotShareCandidate(
       noteEdited.current = true
       setNote(next)
     },
-    committed:
-      built !== null &&
-      !building &&
-      !error &&
-      JSON.stringify(built.selection) === JSON.stringify(selection),
+    committed,
     building,
     error,
-    select: (change, fresh) => {
-      const next = { ...selection, ...change }
-      setSelection(next)
-      return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
+    select,
+    recheckNote: () => {
+      if (built && (!committed || noteChanged(noteRef.current, built.candidate))) {
+        void select({})
+      }
     },
     rebuild: () => void build(selection, !built && begin === 'last' ? 'last' : source)
   }

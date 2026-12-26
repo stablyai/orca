@@ -22,7 +22,7 @@ import { SettingsSection } from '../../settings/settings-screen-frame'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { botShareFlagLabel, botShareLines } from './bot-share-copy'
+import { botShareCheckSummary, botShareFlagLabel, botShareLines } from './bot-share-copy'
 import { FlagLine, FlagRow } from './MobileBotShareFiles'
 import {
   notShared,
@@ -345,6 +345,7 @@ export function ShareListPage({ list, ctx }: { list: ShareList; ctx: ShareContex
     case 'check':
       return (
         <SettingsSection first>
+          {ctx.spots.length === 0 ? <ListRow title={botShareCheckSummary([], t)} /> : null}
           {ctx.spots.map((spot) => {
             const page = shareFlagPage(spot, t)
             return (

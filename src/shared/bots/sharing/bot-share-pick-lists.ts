@@ -11,6 +11,11 @@ export function toggled(picked: readonly string[], name: string, on: boolean): s
   return on ? [...picked, name] : picked.filter((entry) => entry !== name)
 }
 
+/** Whether the note on screen is another one than the candidate was built and checked with. */
+export function noteChanged(note: string, candidate: { bot: { setupNote?: string } }): boolean {
+  return note.trim() !== (candidate.bot.setupNote ?? '')
+}
+
 /** Every memory file a share can carry: all of them, or the first BOT_SHARE_MAX_PICKS when there are more. */
 export function allMemory(notes: readonly { topic: string }[]): string[] {
   return notes.slice(0, BOT_SHARE_MAX_PICKS).map((note) => note.topic)

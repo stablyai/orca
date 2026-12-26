@@ -5,7 +5,7 @@ import type { BotShareFlag } from './bot-package'
  *  the bot home (null for text kept in bot.json, which has no file to open). */
 export type BotShareFlagSpot = {
   flag: BotShareFlag
-  /** A `bots.share.view` part, or null for no page. */
+  /** A `bots.share.view` part, `note` for the setup note's own page, or null for no page. */
   part: string | null
   where: string
   file: string
@@ -52,8 +52,9 @@ function manifestSpot(
       }
     }
   }
-  const part = field === 'setupNote' ? 'note' : null
-  return { part, where: field, file: field, homePath: null }
+  return field === 'setupNote'
+    ? { part: 'note', where: 'setup note', file: field, homePath: null }
+    : { part: null, where: field, file: field, homePath: null }
 }
 
 function placeFlag(flag: BotShareFlag, candidate: BotShareFlagSource): BotShareFlagSpot {
