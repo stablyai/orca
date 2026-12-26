@@ -1,7 +1,12 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import type { GuestTaskName } from '#shared/runtime/guest-program'
+import {
+  GUEST_TASK_RUNNING,
+  type GuestHistoryTaskName,
+  type GuestTaskName
+} from '#shared/runtime/guest-program'
+import { endUnprovenHistoryRuns } from '../guest-program/guest-program-history-runs'
 import { startGuestTask, type GuestTaskAttempt } from '../guest-program/guest-program-task'
 import { wslGuestHelpersHost } from '../guest-program/wsl-guest-program-host'
 import { ensureWslPinnedRuntime } from './wsl-pinned-runtime'
@@ -74,13 +79,30 @@ type WslGuestHelperArgs = {
  * The same helper as a task of the guest helpers, tried first where they are installed. Only for a
  * helper that is safe to run again after it stopped at any point: a failure repeats it on Node.
  */
-export type RepeatableGuestTask = { name: GuestTaskName; succeeded: (stdout: string) => boolean }
+export type RepeatableGuestTask = {
+  name: Exclude<GuestTaskName, GuestHistoryTaskName>
+  succeeded: (stdout: string) => boolean
+}
+
+/**
+ * A helper that moves conversations. Node runs it only when its Bun run never began; after that the
+ * caller gets the failure, and the next run is on Node.
+ */
+export type HistoryGuestTask = {
+  name: GuestHistoryTaskName
+  /** Whether it ran to its end, also when that end is a refusal. */
+  answered: (code: number, stdout: string) => boolean
+}
 
 /** Runs a bundled guest helper inside the distro, on Orca's pinned Node by default; returns its stdout. */
 export async function runWslGuestNodeHelper(
-  args: WslGuestHelperArgs & { task?: RepeatableGuestTask }
+  args: WslGuestHelperArgs & { task?: RepeatableGuestTask | HistoryGuestTask }
 ): Promise<string> {
-  const pending = args.task && startGuestTask(wslGuestHelpersHost(args.distro), args.task.name)
+  const host = wslGuestHelpersHost(args.distro)
+  if (args.task && 'answered' in args.task) {
+    await endUnprovenHistoryRuns(host)
+  }
+  const pending = args.task && startGuestTask(host, args.task.name)
   if (!args.task || !pending) {
     return runOnPinnedNode(args)
   }
@@ -97,17 +119,28 @@ export async function runWslGuestNodeHelper(
   let ok = false
   try {
     const stdout = await runOnPinnedNode(args)
-    ok = args.task.succeeded(stdout)
+    ok = isGuestTaskAnswer(args.task, 0, stdout)
     return stdout
   } finally {
     launch.usedCurrent({ ok, durationMs: performance.now() - startedAt })
   }
 }
 
+function isGuestTaskAnswer(
+  task: RepeatableGuestTask | HistoryGuestTask,
+  code: number | null,
+  stdout: string
+): boolean {
+  if (code === null) {
+    return false
+  }
+  return 'answered' in task ? task.answered(code, stdout) : code === 0 && task.succeeded(stdout)
+}
+
 /** Null when the helper should run on Node. */
 async function runGuestTaskAttempt(
   args: WslGuestHelperArgs,
-  task: RepeatableGuestTask,
+  task: RepeatableGuestTask | HistoryGuestTask,
   attempt: GuestTaskAttempt,
   signal: AbortSignal
 ): Promise<string | null> {
@@ -126,13 +159,26 @@ async function runGuestTaskAttempt(
     args.maxOutputBytes
   )
   const code = result.timedOut ? null : result.code
-  const stdout = result.stdout.trim()
-  const ok = code === 0 && task.succeeded(stdout)
+  const stdout = taskOutput(result.stdout)
+  const ok = isGuestTaskAnswer(task, code, stdout)
   const outcome = await attempt.end({ code, ok })
-  if (outcome === 'unknown') {
-    throw new Error(`WSL ${args.distro}: ${describeWslProcessFailure(result)}`)
+  if (outcome === 'untouched') {
+    return null
   }
-  return outcome === 'finished' && ok ? stdout : null
+  if (outcome === 'finished' && code === 0 && (ok || 'answered' in task)) {
+    return stdout
+  }
+  if (outcome === 'finished' && !('answered' in task)) {
+    return null
+  }
+  throw new WslGuestRunError(`WSL ${args.distro}: ${describeWslProcessFailure(result)}`, code)
+}
+
+/** Without the program's own lines: some helpers report problems by printing anything at all. */
+function taskOutput(stdout: string): string {
+  const marker = `${GUEST_TASK_RUNNING}\n`
+  const start = stdout.indexOf(marker)
+  return (start === -1 ? stdout : stdout.slice(start + marker.length)).trim()
 }
 
 async function runOnPinnedNode(args: WslGuestHelperArgs): Promise<string> {

@@ -5,7 +5,7 @@ import {
 /** A message to a worker that finished becomes its next Task: worker-start run for the sender, on that same worker.
  *  Open workers take it in place, closed ones reopen in their saved conversation, and agents that keep none start fresh. */
 
-import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots-items-worker-origin'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots/items/worker-origin'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
   carryWorkerResumeSession,

@@ -1,6 +1,6 @@
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { LinkedBotItem } from '../../../bots-items-worker-origin'
+import type { LinkedBotItem } from '../../../bots/items/worker-origin'
 import { withWorkerStartNext } from '../../receipt-next'
 import { noteTerminalFallbackOnItem } from './worker-chat-lineage'
 import { withKeepOpenDefault } from './worker-keep-open-default'

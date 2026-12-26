@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream, realpath as realpathCallback, realpathSync, statSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { promisify } from 'node:util'
-import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
+import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 
 // Match realpathSync's spelling on Windows SUBST drives so async and sync fingerprints agree.
 const resolveFingerprintPath = promisify(realpathCallback)

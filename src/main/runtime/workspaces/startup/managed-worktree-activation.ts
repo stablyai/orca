@@ -112,7 +112,7 @@ export class ManagedWorktreeActivation {
         const worktreeId = worktree.id
         void this.host.queueSleepingAgentWake(worktreeId)
         // Wake records live in the repo host's partition, including SSH.
-        const records = this.host.getStore()?.getWorkspaceSession?.(getRepoExecutionHostId(repo))
+        const records = this.host.getStore()?.getWorkspaceSession(getRepoExecutionHostId(repo))
         sleepingAgentWake = phoneWakeReport(
           records?.sleepingAgentSessionsByPaneKey,
           worktreeId,

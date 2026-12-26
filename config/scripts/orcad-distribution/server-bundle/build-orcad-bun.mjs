@@ -59,6 +59,7 @@ import { stageOrcadWindowsRegistry } from './orcad-windows-registry.mjs'
 import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
+import { prepareAgentLaunchSmoke, verifyAgentLaunch } from './orcad-agent-launch-smoke.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
 import { BUN_AOT_TYPED_SOURCE_ARGS } from '../../desktop-build/bun-aot-typed-source.mjs'
 
@@ -523,10 +524,13 @@ if (shouldSmoke) {
     }
     const userDataDir = join(isolatedCwd, 'user-data')
     mkdirSync(userDataDir, { recursive: true })
+    const agentLaunchEnv = isWindowsTarget
+      ? null
+      : prepareAgentLaunchSmoke(isolatedCwd, userDataDir)
     await new Promise((resolveSmoke, rejectSmoke) => {
       const child = spawn(orcadBinPath, ['--port', '0', '--json', '--no-pairing'], {
         cwd: isolatedCwd,
-        env: { ...process.env, ORCA_USER_DATA: userDataDir },
+        env: { ...process.env, ...agentLaunchEnv, ORCA_USER_DATA: userDataDir },
         stdio: ['ignore', 'pipe', 'pipe']
       })
       let stdout = ''
@@ -566,6 +570,19 @@ if (shouldSmoke) {
             child.kill('SIGKILL')
             rejectSmoke(new Error(`Unexpected startup error during Bun orcad boot:\n${stderr}`))
             return
+          }
+          if (agentLaunchEnv) {
+            try {
+              verifyAgentLaunch(orcadBinPath, {
+                folder: isolatedCwd,
+                userDataDir,
+                timeout: SMOKE_PROBE_TIMEOUT_MS
+              })
+            } catch (error) {
+              child.kill('SIGKILL')
+              rejectSmoke(error)
+              return
+            }
           }
           child.kill('SIGTERM')
           const shutdownTimer = setTimeout(() => {

@@ -18,7 +18,7 @@ import {
 import { requireFleetOwner } from '../../orchestration/fleet-dashboard/fleet-owner-gate'
 import { refuseUntrustedHost } from '../../orchestration/hosts/host-start-target'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { sendBotFirstTurn } from './bots-create'
+import { sendBotFirstTurn } from './bots/roster/bots-create'
 
 const CREATE_TIMEOUT_MS = 30_000
 const CreatedBot = lazyZodSchema(() =>

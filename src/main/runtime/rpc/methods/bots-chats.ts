@@ -8,13 +8,13 @@ import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { botChatForOpen } from './bots-chat-reach'
-import { botNamed, namedOrCallerBot } from './bots-caller-bot'
-import { focusOpensBotGroupRoom } from './bots-chat-group-room'
-import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
+import { botChatForOpen } from './bots/chats/chat-reach'
+import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
+import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
+import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
-import { readBotChats } from './bots-chat-list'
+import { readBotChats } from './bots/chats/chat-list'
 
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',

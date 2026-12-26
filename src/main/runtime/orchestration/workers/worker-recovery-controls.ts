@@ -146,7 +146,7 @@ function createAdoption(
     getSavedSession: (worktreeId) => {
       const hostId = sessions.sessionHostIdOf(worktreeId)
       return (
-        host.store?.getWorkspaceSession?.(hostId) ??
+        host.store?.getWorkspaceSession(hostId) ??
         sessions.getWorkspaceSessionForWorktree(worktreeId)
       )
     },
