@@ -1,12 +1,13 @@
 import { replayIntoTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { useAppStore } from '@/store/index'
-import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { isTerminalBlank } from '../output/fresh-spawn-follow-reset'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { resolveTerminalTabId } from '../terminal-tab-id'
 
 const CLEAR_SAVED_SCREEN = '\x1b[0m\x1b[2J\x1b[3J\x1b[H'
-const painted = new WeakSet<object>()
+// Sessions whose saved text was asked for; `written` once it is in the pane.
+const shown = new WeakMap<object, { written: boolean }>()
 
 export type SavedScreenSession = PaneSessionBase &
   Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'transportStreamGeneration'>
@@ -18,12 +19,9 @@ function writeSavedScreen(session: SavedScreenSession, data: string): void {
   })
 }
 
-/** Shows a refused pane's saved text while its WSL project is offline; read-only, starts nothing. */
-export async function paintOfflineSavedScreen(
-  session: SavedScreenSession,
-  reason: string | undefined
-): Promise<void> {
-  if (session.runtimeEnvironmentId || painted.has(session) || !wslBridgeOfflineRefusal(reason)) {
+/** Shows a refused WSL pane's saved text (project offline, distro stopped); read-only, starts nothing. */
+export async function paintRefusedPaneSavedScreen(session: SavedScreenSession): Promise<void> {
+  if (session.runtimeEnvironmentId || shown.has(session)) {
     return
   }
   const state = useAppStore.getState()
@@ -32,22 +30,28 @@ export async function paintOfflineSavedScreen(
   if (!ptyId) {
     return
   }
-  painted.add(session)
+  const paint = { written: false }
+  shown.set(session, paint)
   const generation = session.transportStreamGeneration
   const screen = await window.api.pty.readNewerDaemonHeldScreen(ptyId).catch(() => null)
   if (
     screen &&
-    painted.has(session) &&
+    shown.get(session) === paint &&
     !session.disposed &&
-    generation === session.transportStreamGeneration
+    generation === session.transportStreamGeneration &&
+    // A pane that already shows text keeps it, or the text would be there twice.
+    isTerminalBlank(session.pane.terminal)
   ) {
+    paint.written = true
     writeSavedScreen(session, screen.scrollback)
   }
 }
 
 /** The terminal started after all: its own restore paints the same text. */
-export function clearOfflineSavedScreen(session: SavedScreenSession): void {
-  if (painted.delete(session) && !session.disposed) {
+export function clearRefusedPaneSavedScreen(session: SavedScreenSession): void {
+  const written = shown.get(session)?.written
+  shown.delete(session)
+  if (written && !session.disposed) {
     writeSavedScreen(session, CLEAR_SAVED_SCREEN)
   }
 }
