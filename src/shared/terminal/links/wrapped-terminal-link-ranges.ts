@@ -2,6 +2,7 @@ import {
   canStartHardWrappedPath,
   getHardWrappedPathPrefix,
   getHardWrappedPathSuffix,
+  hardWrappedFragmentText,
   isClosedPathWrapper,
   isFileListing,
   isHardWrappedPathContinuation,
@@ -208,26 +209,24 @@ export function buildHardWrappedPathLogicalLineCandidates(
     }
     const canStartWholeRow = canStartHardWrappedPath(start.text)
     const startSuffix = getHardWrappedPathSuffix(start)
-    const canStartBoundary = Boolean(
-      startSuffix &&
-      (canStartHardWrappedPath(startSuffix.text) ||
-        isIncompleteHardWrappedPathStart(startSuffix.text))
-    )
     // Why: hover calls this for every terminal row; reject non-path starts
     // before translating their possible continuation rows.
-    if (!canStartWholeRow && !canStartBoundary) {
+    if (!canStartWholeRow && !startSuffix) {
       continue
     }
 
-    const sourceRows: { row: HardWrappedPathFragmentRow; y: number }[] = [{ row: start, y: startY }]
+    const sourceRows = [{ row: start, y: startY, fragmentText: start.text }]
+    let previous = start.text
     for (let rowY = startY + 1; rowY < startY + maxRows && !isFileListing(sourceRows); rowY++) {
       const line = buffer.getLine(rowY)
       const row = line ? trimHardWrappedPathRow(line) : null
       if (!row) {
         break
       }
-      sourceRows.push({ row, y: rowY })
-      if (!isHardWrappedPathContinuation(row.text)) {
+      const fragmentText = hardWrappedFragmentText(previous, row.text)
+      previous = row.text
+      sourceRows.push({ row, y: rowY, fragmentText })
+      if (!isHardWrappedPathContinuation(fragmentText)) {
         break
       }
     }
@@ -237,7 +236,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
       let text = ''
       const rows: WrappedLogicalRow[] = []
       for (const sourceRow of sourceRows) {
-        if (sourceRow.y > startY && !isHardWrappedPathFragment(sourceRow.row.text)) {
+        if (sourceRow.y > startY && !isHardWrappedPathFragment(sourceRow.fragmentText)) {
           break
         }
         rows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, text.length))
@@ -252,7 +251,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
       }
     }
 
-    if (!startSuffix || !canStartBoundary) {
+    if (!startSuffix) {
       continue
     }
     let boundaryText = startSuffix.text
@@ -260,7 +259,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
     let reachedMixedContinuation = false
     for (let rowIndex = 1; rowIndex < sourceRows.length; rowIndex++) {
       const sourceRow = sourceRows[rowIndex]
-      if (isHardWrappedPathContinuation(sourceRow.row.text)) {
+      if (isHardWrappedPathContinuation(sourceRow.fragmentText)) {
         boundaryRows.push(toWrappedLogicalRow(sourceRow.row, sourceRow.y, boundaryText.length))
         boundaryText += sourceRow.row.text
         if (isClosedPathWrapper(boundaryText)) {
@@ -270,7 +269,7 @@ export function buildHardWrappedPathLogicalLineCandidates(
       }
 
       reachedMixedContinuation = true
-      const finalPrefix = getHardWrappedPathPrefix(sourceRow.row)
+      const finalPrefix = getHardWrappedPathPrefix(sourceRow.row, sourceRow.fragmentText)
       if (finalPrefix && finalPrefix.text.length < sourceRow.row.text.length) {
         const canClosePath = canStartHardWrappedPath(boundaryText + finalPrefix.text)
         // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but a closing `#L10` is still the path's line.

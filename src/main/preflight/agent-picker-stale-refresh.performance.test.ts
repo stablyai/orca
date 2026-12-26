@@ -109,7 +109,7 @@ vi.mock('../command-path/command-path-directory-worker-client', () => ({
 import {
   _resetHydrateShellPathCache,
   hydrateShellPath
-} from '../startup/shell-environment/hydrate-shell-path'
+} from '../shell-environment/hydrate-shell-path'
 import { invalidatePersistedWindowsPathCache } from '../pty/environment/windows-environment-path'
 import { invalidateWslGuestEnvironment } from '../wsl/execution/wsl-guest-environment'
 import { resetCodexAppDiscoveryCachesForTests } from '../../shared/shell/command-resolution/codex-app-launcher'

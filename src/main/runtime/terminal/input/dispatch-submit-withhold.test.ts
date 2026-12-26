@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { sendRestartContinuePrompt } from '../../construction/orca-runtime-terminal-worker-restart-resume'
+import { sendRestartContinuePrompt } from '../../orchestration/workers/restart-resume/restart-continue-prompt'
 
 const COMPOSER = '\x1b[?2004h\x1b[?1049h› Ask Codex to do anything\r\n'
 // Codex's hooks review, opening over a brief that was already pasted.
@@ -41,17 +41,11 @@ it.each([
       getForegroundProcess: async () => 'codex',
       getSize: () => ({ cols: 100, rows: 30 })
     })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the protected registration a spawned worker terminal goes through; no public seam exists.
-    const internals = runtime as unknown as {
-      registerPty: (ptyId: string, worktreeId: string) => void
-      issuePtyHandle: (pty: unknown) => void
-      ptysById: Map<string, unknown>
-      handles: Map<string, unknown>
-    }
-    internals.registerPty('pty-1', 'wt-1')
+    const { records } = runtime.parts
+    runtime.registerPty('pty-1', 'wt-1')
     runtime.onPtyData('pty-1', COMPOSER, seq)
-    internals.issuePtyHandle(internals.ptysById.get('pty-1'))
-    const [handle] = internals.handles.keys()
+    records.issuePtyHandle(records.ptysById.get('pty-1')!)
+    const [handle] = records.handles.keys()
     try {
       const hold = dialog ? 'agent-interactive-prompt' : 'terminal-input'
       if (prompt === 'restart continue') {

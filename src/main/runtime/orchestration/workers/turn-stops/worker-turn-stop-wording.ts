@@ -12,6 +12,7 @@ const LAST_OUTPUT_MAX_CHARS = 2_000
 
 export const WORKER_STOP_SUBJECTS: Record<WorkerTurnStopReason, string> = {
   finished: 'Worker stopped without reporting',
+  interrupted: 'Worker turn interrupted without reporting',
   errored: 'Worker stopped on an error without reporting',
   'needs-input': 'Worker is waiting on a prompt',
   exited: 'Worker exited without reporting',
@@ -153,6 +154,9 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
     ].join('\n')
   }
   const { task, dispatchId } = context
+  if (stop.reason === 'interrupted') {
+    return `Worker ${stop.from}'s last turn was stopped before it finished, and Orca has not seen it continue. It has not sent worker_done for task ${task}. The Dispatch is still open and its chat is kept. Check the worker, then send it a message to continue or stop it.`
+  }
   if (stop.reason === 'background-wait') {
     return describeBackgroundWait(stop, context)
   }
@@ -270,9 +274,13 @@ function describeNextStep(
     ]
   }
   if (stop.reason === 'start-blocked') {
-    const by = stop.blockedStart ? ` by ${new Date(stop.blockedStart.readyBy).toISOString()}` : ''
+    const readyBy = stop.blockedStart?.readyBy
+    const limit =
+      readyBy === undefined
+        ? ''
+        : ` If it isn't ready by ${new Date(readyBy).toISOString()}, the start fails and you're told then.`
     return [
-      `Tell the user what it shows and ask them to answer it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports. If it isn't ready${by}, the start fails and you're told then. Meanwhile, carry on with other work or end your turn.`,
+      `Tell the user what it shows and ask them to answer it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports.${limit} Meanwhile, carry on with other work or end your turn.`,
       `If the user doesn't want to, stop it with your Orca CLI's \`orchestration worker-stop --dispatch ${dispatchId}\`.`
     ]
   }

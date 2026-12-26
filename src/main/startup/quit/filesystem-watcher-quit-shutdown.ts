@@ -1,5 +1,5 @@
 import { closeAllWatchers } from '../../ipc/filesystem/watchers/filesystem-watcher-shutdown'
-import { disposeWorktreeBaseDirectoryWatchers } from '../../ipc/worktrees/creation/worktree-base-directory-watcher'
+import { disposeWorktreeBaseDirectoryWatchers } from '../../workspaces/watchers/base-directory/worktree-base-directory-watcher'
 import { stopLazyFolderRepoGitUpgradeWatch } from '../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
 import { mainProcessState as state } from '../main-process-state'
 

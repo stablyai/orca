@@ -7,7 +7,7 @@ import type { AgentSessionSignInEnv } from '../../../../../../shared/agent-sessi
 import { isNativeLocalLocation } from '../../../../../../shared/execution-host/execution-host'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import { acpLaunchSpecForAccount } from '../../../../../acp/launch/acp-launch-command'
-import { acpLaunchSpecFor } from '../../../../../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../../../agent-acp/acp-launch-registry'
 import { structuredAgentSettingsEnv } from '../../../../agent-session/environment/structured-agent-launch-env'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
@@ -59,6 +59,7 @@ export const STRUCTURED_AGENT_SESSION_SIGN_IN_ENV_METHODS = [
     name: 'agentSession.signInEnv',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async ({ sessionId }, ctx): Promise<AgentSessionSignInEnv> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)

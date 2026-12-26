@@ -154,7 +154,8 @@ function restartWindow(): void {
       },
       activeWorktreeId: HERE,
       activeWorkspaceExecutionHostId: 'local',
-      workspaceSessionReady: true
+      workspaceSessionReady: true,
+      startupWorktreeRefreshCompleted: true
     },
     true
   )

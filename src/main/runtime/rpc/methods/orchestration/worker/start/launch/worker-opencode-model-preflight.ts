@@ -3,7 +3,6 @@ import {
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
 import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
-import { readWorkerListedEfforts } from './worker-listed-efforts'
 import {
   prepareLocalWorkerStart,
   type prepareFederationAttachmentWorkerStart
@@ -13,6 +12,7 @@ import {
   type WorkerStartSelectorLabel
 } from '../worker-start-selector-refusal'
 import type { WorkerStartInput } from '../worker-start-input'
+import { readAntigravityListedEfforts } from '../../../../../../agent-session/model-catalog/antigravity-listed-efforts'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -79,7 +79,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
     createsWorktree,
     runtime,
     openCodeModelLaunchSupported,
-    listedEfforts: await readWorkerListedEfforts(runtime, launchParams, resolveTarget)
+    listedEfforts: await readAntigravityListedEfforts(runtime, launchParams, resolveTarget)
   })
   const warning = probeDropWarning ?? prepared.launch.warning
   return { ...prepared, ...(warning ? { warning } : {}) }

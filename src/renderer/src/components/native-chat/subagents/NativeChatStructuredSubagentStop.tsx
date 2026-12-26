@@ -67,10 +67,13 @@ export function NativeChatStructuredSubagentStop({
           type="button"
           variant="outline"
           size="xs"
+          className="min-w-0 shrink"
           disabled={stopping}
           onClick={() => stop.onStop(stopId)}
         >
-          {stopping ? t('components.native-chat.status.stopping', 'Stopping…') : sayTask('stop')}
+          <span className="truncate">
+            {stopping ? t('components.native-chat.status.stopping', 'Stopping…') : sayTask('stop')}
+          </span>
         </Button>
       )}
     </span>

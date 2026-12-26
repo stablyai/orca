@@ -1,3 +1,4 @@
+import { groupedBy } from '../collections/grouped-by'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
@@ -219,12 +220,14 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       defaultHostId
     )
     // Project ambiguity is independent of section/host filters; repoMap decides it, candidate maps gate notice eligibility.
+    const importedById = groupedBy([...importedWorktreesByRepo.values()], ({ repo }) => repo.id)
+    const inboxById = groupedBy(
+      [...newExternalWorktreesInboxByRepo.values()],
+      ({ repo }) => repo.id
+    )
     let noticeHostContextLabelByRepoId: ReturnType<typeof getNoticeHostContextLabels>
     if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
-      const noticeRepoIds = new Set([
-        ...importedWorktreesByRepo.keys(),
-        ...newExternalWorktreesInboxByRepo.keys()
-      ])
+      const noticeRepoIds = new Set([...importedById.keys(), ...inboxById.keys()])
       noticeHostContextLabelByRepoId = getNoticeHostContextLabels(
         noticeRepoIds,
         repoMap.keys(),
@@ -290,8 +293,8 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
       defaultHostId,
       hostLabelById,
       projectIndex,
-      importedWorktreesByRepo,
-      newExternalWorktreesInboxByRepo,
+      importedById,
+      inboxById,
       pendingByRepo,
       mixedWorktreeHostContextLabels,
       noticeHostContextLabelByRepoId,

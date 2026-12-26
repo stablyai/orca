@@ -41,14 +41,9 @@ export type ConversationSwitchRecord = Pick<
 export type ConversationChat = StructuredAgentTurnHost &
   Pick<
     StructuredAgentSessionHost,
-    | 'respondToPrompt'
-    | 'cancel'
-    | 'subscribeTurnCompletions'
-    | 'journalReads'
-    | 'currentWork'
-    | 'publishedWork'
-    | 'conversation'
+    'subscribeTurnCompletions' | 'journalReads' | 'currentWork' | 'publishedWork' | 'conversation'
   > & {
+    mutations: Pick<StructuredAgentSessionHost['mutations'], 'respondToPrompt' | 'cancel'>
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
     willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
@@ -285,7 +280,7 @@ export async function stopChat(
     return refused(refusalOf(signal))
   }
   try {
-    const result = await chat.cancel(callerFor(link), { envelope: mutation })
+    const result = await chat.mutations.cancel(callerFor(link), { envelope: mutation })
     return result.ok ? { outcome: 'accepted' } : refused('agent_not_reachable')
   } catch {
     return { outcome: 'unknown', reason: 'writer_failed' }

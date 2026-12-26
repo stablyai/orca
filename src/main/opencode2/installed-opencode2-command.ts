@@ -12,12 +12,17 @@ import {
 import type { AiVaultSearchResponse } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { buildAiVaultResumeCommand } from '../../shared/ai-vault/resume/ai-vault-resume-command'
 import { stripWindowsPathQuotes } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   copyWindowsDiscoveryPaths,
   readWindowsDiscoveryPath
 } from '../pty/environment/windows-discovery-path'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { probeOpenCodeLaunchCapabilities } from '../opencode/model-launch/opencode-launch-capabilities'
+import {
+  readGuestWindowsDriveMountsAsync,
+  withoutWindowsDriveMountDirs
+} from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { windowsSearchPathMayReachWsl } from '../wsl/filesystem/wsl-mapped-drive-verification'
 import { blockedWslDistroForPath, wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
@@ -26,7 +31,12 @@ export async function installedOpenCode2Command(
   wslDistro: string | null,
   copying = false
 ): Promise<string | undefined> {
-  let env = process.env
+  // On a WSL host, a Windows copy must not become the command: it can't open the distro's sessions.
+  const mounts = wslDistro ? [] : await readGuestWindowsDriveMountsAsync()
+  let env =
+    mounts.length > 0
+      ? { ...process.env, PATH: withoutWindowsDriveMountDirs(process.env.PATH ?? '', mounts) }
+      : process.env
   if (copying && !wslDistro && process.platform === 'win32') {
     // Check and search the same PATH even if the environment changes while resolving a drive.
     env = { ...process.env }
@@ -53,9 +63,12 @@ export async function installedOpenCode2Command(
   const hasOpenCode2 = wslDistro
     ? (await pluginApi('opencode2')) !== 'unknown'
     : (await resolveCommandOnLocalPath('opencode2', { env })) !== null
-  return !hasOpenCode2 && (await pluginApi('opencode')) === 'v2'
-    ? 'opencode --standalone'
-    : undefined
+  if (hasOpenCode2 || (await pluginApi('opencode')) !== 'v2') {
+    return undefined
+  }
+  // The terminal's own PATH can put a Windows copy first, so name the distro's.
+  const distroCopy = mounts.length > 0 ? await resolveCommandOnLocalPath('opencode', { env }) : null
+  return `${distroCopy ? quotePosixShellUnlessPlain(distroCopy) : 'opencode'} --standalone`
 }
 
 const windowsCopies = new InFlightPromiseDedupe<string | undefined>(

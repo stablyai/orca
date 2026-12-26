@@ -37,6 +37,7 @@ import {
 import { useMobileNativeChatImageUpload } from './use-mobile-native-chat-image-upload'
 import type { PendingNativeChatFile } from './mobile-native-chat-file-attachment'
 import type { StructuredMobileSendAttachment } from '../delivery/use-mobile-structured-send-with-outcome'
+import { sleep as defaultSleep } from '../../../../../../src/shared/timers/sleep'
 
 type CurrentRef<T> = { readonly current: T }
 type ShowToast = (message: string, durationMs?: number) => void
@@ -108,9 +109,6 @@ const sendingImageIds = new Map<string | null, readonly string[]>()
 const notSent = () => translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
 const notSentDisconnected = () =>
   translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
-
-const defaultSleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms))
 
 export function useMobileNativeChatImageAttachments({
   client,

@@ -132,7 +132,7 @@ async function reopenKept(c: Chat, turns: unknown[]) {
         reattached: false,
         rebuilt: true,
         ownServer: false,
-        releaseOutput: () => {},
+        releaseOutput: async () => {},
         endedWork: () => undefined,
         openWork: () => undefined
       }

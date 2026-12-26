@@ -21,10 +21,7 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'selectedRepoRequiresConnection'
     | 'selectedRepoConnectInProgress'
   > &
-  Pick<
-    ComposerGroups['sourceContextState'],
-    'name' | 'attachmentPaths' | 'linkedWorkItem' | 'note'
-  > &
+  Pick<ComposerGroups['sourceContextState'], 'name' | 'linkedWorkItem' | 'note'> &
   Pick<
     ComposerGroups['workspaceIdentityState'],
     | 'branchNameOverride'
@@ -88,10 +85,6 @@ export type ComposerCardActionProps = {
   onReuseSelectedBranchChange: ComposerGroups['workItemSourceActions']['handleReuseSelectedBranchChange']
   showCreateMultiple: boolean
   onCreateMultipleChange: ComposerGroups['asyncComposerState']['setCreateMultiple']
-  getAttachmentLabel: (pathValue: string) => string
-  onNativeFileDrop?: ComposerGroups['attachmentDropState']['applyNativeDrop']
-  onAddAttachment: () => void
-  onRemoveAttachment: (pathValue: string) => void
   onToggleAdvanced: () => void
   onSetupChoiceRevealed: () => void
   createDisabled: boolean
@@ -103,7 +96,6 @@ export type ComposerCardActionProps = {
   onSetupDecisionChange: ComposerGroups['asyncComposerState']['setSetupDecision']
   onSetupAgentStartupPolicyChange: ComposerGroups['providerRuntimeSync']['handleSetupAgentStartupPolicyChange']
   canUseSparseCheckout: boolean
-  selectedRepoPath: string | null
   onSparseSelectPreset: ComposerGroups['branchStartPointActions']['handleSparseSelectPreset']
   sparseControlsEnabled?: boolean
 }

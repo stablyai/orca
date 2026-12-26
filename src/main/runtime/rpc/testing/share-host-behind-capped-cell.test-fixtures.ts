@@ -27,6 +27,7 @@ const overflow = defineStreamingMethod({
   name: 'runtime.clientEvents.subscribe',
   permission: 'workspace',
   share: SHARE_SCOPED,
+  callers: { phone: 'paired-desktop', teammate: { class: 'filtered', hostWindow: 'none' } },
   params: null,
   handler: async (_params, { sendBinary }) => {
     for (let index = 0; index < 32; index += 1) {

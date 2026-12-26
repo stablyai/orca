@@ -3,7 +3,7 @@ import { argvRequestsServeMode } from '../serve-launch/serve-mode-argv'
 import {
   writeStartupDiagnosticLine,
   type StartupDiagnosticSink
-} from '../diagnostics/startup-diagnostics'
+} from '../../diagnostics/startup-diagnostics'
 
 export const SINGLE_INSTANCE_LOCK_FAILURE_MESSAGE =
   '[single-instance] Another Orca instance is already running for this userData profile; exiting this launch after requesting the existing window. If no Orca process is running, this may be an Electron/macOS single-instance lock failure.'

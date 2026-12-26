@@ -40,34 +40,38 @@ vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => ({
   statWithoutArchiveLock: vi.fn(async () => ({ isFile: () => true, isDirectory: () => false }))
 }))
 
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { registerShellHandlers } from './shell'
+import type { ShellCorePort } from './shell-core-port'
 
 const SHARE = '\\\\wsl.localhost\\Ubuntu\\mnt\\d\\App\\a.md'
 const VS_CODE = 'C:\\Code\\bin\\code.cmd'
 const NOTEPAD = 'C:\\Tools\\notepad++.exe'
-const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
-const open = () => handlers.get('shell:openFilePath')!({}, '/mnt/d/App/a.md', 'runtime:wsl-ubuntu')
+const handlers = new Map<string, IpcHandleListener>()
+const invoke = (channel: string, ...args: unknown[]): unknown =>
+  Reflect.apply(handlers.get(channel)!, undefined, [{}, ...args])
+const open = () => invoke('shell:openFilePath', '/mnt/d/App/a.md', 'runtime:wsl-ubuntu')
 const realPlatform = process.platform
 
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   running.mockResolvedValue(true)
   runProcess.mockResolvedValue({ code: 0, stdout: 'D:\\App\\a.md\n' })
-  const ipc = { handle: (channel: string, handler: never) => handlers.set(channel, handler) }
-  registerShellHandlers(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers read only these store members.
-    {
-      getSettings: () => ({
-        allowedUncHosts: [],
-        openInApplications: [{ command: VS_CODE }, { command: NOTEPAD }]
-      }),
-      getRepos: () => [],
-      getSshTarget: () => undefined
-    } as unknown as Parameters<typeof registerShellHandlers>[0],
-    async () => [],
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a registrar only needs handle.
-    ipc as unknown as Parameters<typeof registerShellHandlers>[2]
-  )
+  const ipc: IpcHandleRegistrar = {
+    handle: (channel, handler) => {
+      handlers.set(channel, handler)
+    }
+  }
+  const core: ShellCorePort = {
+    getOpenInApplications: () => [
+      { id: 'vscode', label: 'VS Code', command: VS_CODE },
+      { id: 'notepad', label: 'Notepad++', command: NOTEPAD }
+    ],
+    permitNetworkPaths: async (paths) => paths.map(() => false),
+    getSshTarget: () => undefined,
+    approveUncHost: () => true
+  }
+  registerShellHandlers(core, async () => [], ipc)
 })
 
 afterEach(() => {
@@ -85,8 +89,9 @@ it('reveals a link itself, though wslpath names the file it points to', async ()
     code: 0,
     stdout: args.at(-1) === '/mnt/d/App' ? 'D:\\App\n' : 'D:\\Other\\real.md\n'
   }))
-  const openInFileManager = handlers.get('shell:openInFileManager')!
-  await expect(openInFileManager({}, '/mnt/d/App/a.md', 'runtime:wsl-ubuntu')).resolves.toEqual({
+  await expect(
+    invoke('shell:openInFileManager', '/mnt/d/App/a.md', 'runtime:wsl-ubuntu')
+  ).resolves.toEqual({
     ok: true
   })
   expect(reveal).toHaveBeenCalledWith('D:\\App\\a.md')
@@ -109,7 +114,7 @@ it.each([
   [NOTEPAD, ['D:\\App\\a.md']]
 ])('opens it in %s', async (command, args) => {
   const request = { path: '/mnt/d/App/a.md', ownerHostId: 'runtime:wsl-ubuntu', command }
-  await expect(handlers.get('shell:openInExternalEditor')!({}, request)).resolves.toEqual({
+  await expect(invoke('shell:openInExternalEditor', request)).resolves.toEqual({
     ok: true
   })
   expect(launch.mock.calls[0]?.[0].spawnArgs).toEqual(args)

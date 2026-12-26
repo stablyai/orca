@@ -22,6 +22,7 @@ import {
   isUngroupedCrossStoreLineage,
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
+import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
 
 export function summaryHostId(summary: RuntimeWorktreePsSummary): ExecutionHostId | null {
   return summary.hostId ? normalizeExecutionHostId(summary.hostId) : LOCAL_EXECUTION_HOST_ID
@@ -72,7 +73,7 @@ export function buildFolderMembership(
     let worker = false
     for (let id: string | null = worktreeId; id !== null && !seen.has(id);) {
       seen.add(id)
-      const edge = parentEdges[id]
+      const edge: WorktreeLineage | undefined = parentEdges[id]
       worker ||= edge !== undefined && isOrchestrationLineage(edge)
       const row = byIdentity.get(composeWorktreeHostIdentity(hostId, id))
       // An archived ancestor hides its subtree from the folder.

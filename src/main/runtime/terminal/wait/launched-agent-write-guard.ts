@@ -1,7 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import type { LaunchedAgentForeground } from './launched-agent-foreground'
+import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
 const SHELL_RETURN_MARKERS = ['\x1b[?2004', '\x1b]133;'] as const
 const MARKER_CARRY_CHARS = Math.max(...SHELL_RETURN_MARKERS.map((marker) => marker.length)) - 1
@@ -129,7 +129,7 @@ export function createLaunchedAgentWriteGuard(
   return { beforeWrite, dispose }
 }
 
-/** Fresh worker launches share prompt-write guards; caller-supplied terminals have no launch to guard. */
+/** Fresh worker launches and woken agents share prompt-write guards; an agent already running has no start to guard. */
 export function createWorkerBriefWriteGuard(
   runtime: LaunchedAgentWriteGuardRuntime,
   agent: string | null | undefined,

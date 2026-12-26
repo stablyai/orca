@@ -13,6 +13,7 @@ export type RpcDispatchStreamingOptions = Pick<
   | 'signal'
   | 'clientId'
   | 'pairedDeviceId'
+  | 'pairedDeviceHeldByOneClient'
   | 'pairedDeviceParentId'
   | 'caller'
   | 'plugin'
@@ -73,6 +74,7 @@ export function rpcContextFromTransport(
         : undefined,
     clientId: options?.clientId,
     pairedDeviceId: options?.pairedDeviceId,
+    pairedDeviceHeldByOneClient: options?.pairedDeviceHeldByOneClient,
     pairedDeviceParentId: options?.pairedDeviceParentId,
     caller: resolveRpcCallerIdentity(options),
     plugin: options?.plugin,

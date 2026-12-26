@@ -39,7 +39,7 @@ type LiveDataCallbackSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'admitRecoveryBytes'
-    | 'deferredReattachLiveData'
+    | 'reattachDeferral'
     | 'hasReceivedPtyOutput'
     | 'agentCompletionCoordinator'
     | 'observeStartupDraftPasteReadiness'
@@ -99,9 +99,9 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       // A hidden ordering slice is a suffix of the chunk.
       return session.admitStreamBytes(bytes, { ...streamChunk, data: carvedRemainder })
     }
-    if (session.deferredReattachLiveData !== null) {
+    if (session.reattachDeferral.active) {
       const ackCredit = takeCurrentTerminalDeliveryCredit()
-      session.deferredReattachLiveData.enqueue({
+      session.reattachDeferral.defer({
         data,
         ptyId: session.transport.getPtyId(),
         streamGeneration,

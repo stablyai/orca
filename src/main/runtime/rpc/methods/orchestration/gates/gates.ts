@@ -20,6 +20,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.run',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RunParams,
     access: { kind: 'localOnly', targets: {} },
     handler: (params, { runtime, orchestrationCaller, callerScope }) => {
@@ -64,6 +65,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.runStop',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RunStopParams,
     access: { kind: 'localOnly', targets: {} },
     handler: (_params, { runtime }) => {
@@ -86,6 +88,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.gateCreate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GateCreateParams,
     access: {
       kind: 'localOnly',
@@ -108,6 +111,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.gateResolve',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GateResolveParams,
     access: {
       kind: 'writes',
@@ -130,6 +134,7 @@ export const ORCHESTRATION_GATE_METHODS = [
     name: 'orchestration.gateList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: GateListParams,
     access: {
       kind: 'reads',

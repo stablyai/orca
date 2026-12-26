@@ -488,7 +488,7 @@ describe('git-checkpoint uninstalled LFS filter guard (STA-23544)', () => {
     const rotOid = await git(injectRepo, ['rev-parse', 'HEAD:doc.rot'])
     const codeOid = await git(injectRepo, ['rev-parse', 'HEAD:code.ts'])
 
-    const ctx = await prepareSeededRestoreContext({ cwd: injectRepo })
+    const ctx = await prepareSeededRestoreContext({ cwd: injectRepo }, { commitOid })
     try {
       await git(injectRepo, ['read-tree', commitOid], ctx.scratchEnv)
       const resolved = await resolveRestoreCandidatesWithFallbackLfs({

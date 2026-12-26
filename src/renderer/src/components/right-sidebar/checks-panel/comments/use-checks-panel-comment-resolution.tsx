@@ -212,19 +212,37 @@ export function useChecksPanelCommentResolution({
     setAgentComposerState
   ])
   const commentResolutionBlockedReason = commentResolutionAckBusy
-    ? 'Still finishing the previous comment launch.'
+    ? t(
+        'auto.components.right.sidebar.checks.panel.content.commentLaunchStillFinishing',
+        'Still finishing the previous comment launch.'
+      )
     : commentsLoading
-      ? 'Comments are still loading.'
+      ? t(
+          'auto.components.right.sidebar.checks.panel.content.commentsStillLoading',
+          'Comments are still loading.'
+        )
       : actionDisabledReason('resolveComments')
         ? actionDisabledReason('resolveComments')
         : !activeReview
-          ? 'Open a PR or MR before launching an AI action.'
+          ? t(
+              'auto.components.right.sidebar.checks.panel.content.openReviewBeforeAiAction',
+              'Open a PR or MR before launching an AI action.'
+            )
           : !repo
-            ? 'Select a repository before launching an AI action.'
+            ? t(
+                'auto.components.editor.check.run.details.fix.with.ai.4f2d9a8c17',
+                'Select a repository before launching an AI action.'
+              )
             : activeReview.provider === 'github' && !prNumber
-              ? 'Open a GitHub PR before resolving comments.'
+              ? t(
+                  'auto.components.right.sidebar.checks.panel.content.openGitHubPrBeforeResolvingComments',
+                  'Open a GitHub PR before resolving comments.'
+                )
               : activeReview.provider === 'gitlab' && !activeGitLabReview
-                ? 'Open a GitLab MR before resolving comments.'
+                ? t(
+                    'auto.components.right.sidebar.checks.panel.content.openGitLabMrBeforeResolvingComments',
+                    'Open a GitLab MR before resolving comments.'
+                  )
                 : undefined
   return {
     handleResolve,

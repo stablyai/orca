@@ -2,7 +2,7 @@ import type { BrowserWindow } from 'electron'
 import type { MainWindowLaunchFailedReason } from '../../../shared/telemetry/schemas/telemetry-app-event-schemas'
 import { systemPowerGeneration } from '../../power/system-power-lifecycle'
 import { track } from '../../telemetry/client'
-import { isHostStoppingOrShuttingDown, onHostShutdown } from '../quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 
 export const MAIN_WINDOW_LAUNCH_TIMEOUT_MS = 20_000
 export const MAIN_WINDOW_LAUNCH_LATE_GRACE_MS = 5_000

@@ -1,5 +1,6 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import {
+  withHeldArrivals,
   withHeldProjectRecency,
   type SidebarFeedIndex
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
@@ -21,6 +22,9 @@ let pressedList: OrderHoldList | null = null
 let dragList: OrderHoldList | null = null
 let rowMenuList: OrderHoldList | null = null
 let rowMenuObserver: MutationObserver | null = null
+/** Where the pointer is while a row menu holds; null once it leaves the window. */
+let menuPointer: { x: number; y: number } | null = null
+let cardCrossing: ReturnType<typeof setTimeout> | null = null
 const listeners = new Set<() => void>()
 
 export function orderHoldListOf(target: EventTarget | null): OrderHoldList | null {
@@ -43,9 +47,14 @@ function update(next: Partial<Engagement>): void {
   pressedList = next.pressed === undefined ? pressedList : next.pressed
   dragList = next.drag === undefined ? dragList : next.drag
   rowMenuList = next.rowMenu === undefined ? rowMenuList : next.rowMenu
+  if (next.pointer !== undefined && cardCrossing !== null) {
+    clearTimeout(cardCrossing)
+    cardCrossing = null
+  }
   if (rowMenuList === null) {
     rowMenuObserver?.disconnect()
     rowMenuObserver = null
+    window.removeEventListener('pointermove', trackMenuPointer, true)
   }
   if (before !== [pointerList, pressedList, dragList, rowMenuList].join()) {
     listeners.forEach((listener) => listener())
@@ -65,27 +74,87 @@ function findOpenRowMenu(): HTMLElement | null {
   return menuId ? document.getElementById(menuId) : null
 }
 
+function trackMenuPointer(event: PointerEvent): void {
+  menuPointer = { x: event.clientX, y: event.clientY }
+}
+
+/** A closing menu uncovers the list under a still pointer: events say so only after the rows moved, so ask the layout. */
+function isMenuPointerOverProjects(): boolean {
+  const rect = document.querySelector('[data-worktree-sidebar-container]')?.getBoundingClientRect()
+  return (
+    menuPointer !== null &&
+    rect !== undefined &&
+    menuPointer.x >= rect.left &&
+    menuPointer.x < rect.right &&
+    menuPointer.y >= rect.top &&
+    menuPointer.y < rect.bottom
+  )
+}
+
 /** Escape or a click elsewhere closes a menu without a pointerover, so the menu itself ends its hold. */
 function observeRowMenuClose(menu: HTMLElement): void {
   rowMenuObserver?.disconnect()
+  window.addEventListener('pointermove', trackMenuPointer, true)
   rowMenuObserver = new MutationObserver(() => {
     if (!menu.isConnected || menu.dataset.state !== 'open') {
-      update({ rowMenu: null })
+      update({ rowMenu: null, ...(isMenuPointerOverProjects() && { pointer: 'projects' }) })
     }
   })
   rowMenuObserver.observe(menu, { attributeFilter: ['data-state'] })
   rowMenuObserver.observe(document.body, { childList: true })
 }
 
-function handlePointerOver(event: Event): void {
-  const pointer = orderHoldListOf(event.target)
-  const rowMenu = pointerList === 'projects' && pointer !== 'projects' ? findOpenRowMenu() : null
+const OPEN_ROW_CARD_TRIGGER =
+  '[data-worktree-sidebar-container] [data-slot="hover-card-trigger"][data-state="open"]'
+
+/** Outlasts the card's 120 ms close delay, in which the pointer can still reach it by way of the editor. */
+const CARD_CROSSING_MS = 150
+
+function isRowCardOpen(): boolean {
+  return document.querySelector(OPEN_ROW_CARD_TRIGGER) !== null
+}
+
+/** Cards the pointer reached from a row; bots and other surfaces use the same card element. */
+const rowCards = new WeakSet<Element>()
+
+/** A row's details card is portaled too, so being on it is being on the row. */
+function isOnRowCard(target: Element): boolean {
+  const card = target.closest('[data-slot="hover-card-content"]')
+  if (card && pointerList === 'projects' && isRowCardOpen()) {
+    rowCards.add(card)
+  }
+  return card !== null && rowCards.has(card)
+}
+
+function pointerListAt(target: EventTarget | null): OrderHoldList | null {
+  const onRow =
+    target instanceof Element &&
+    // While a menu unmounts, the pointer is briefly over the bare body.
+    (target === document.body
+      ? pointerList === 'projects' && isMenuPointerOverProjects()
+      : isOnRowCard(target))
+  return onRow ? 'projects' : orderHoldListOf(target)
+}
+
+function movePointerTo(pointer: OrderHoldList | null): void {
+  const leaves = pointerList === 'projects' && pointer !== 'projects'
+  const rowMenu = leaves ? findOpenRowMenu() : null
   if (rowMenu) {
     observeRowMenuClose(rowMenu)
     update({ pointer, rowMenu: 'projects' })
+  } else if (leaves && pointer === null && isRowCardOpen()) {
+    // Not until the card closes: one kept open for a link would freeze the order.
+    cardCrossing ??= setTimeout(() => update({ pointer: null }), CARD_CROSSING_MS)
   } else {
     update({ pointer })
   }
+}
+
+function handlePointerOver(event: Event): void {
+  if (event instanceof PointerEvent) {
+    trackMenuPointer(event)
+  }
+  movePointerTo(pointerListAt(event.target))
 }
 
 let presses = 0
@@ -114,7 +183,9 @@ const WINDOW_HANDLERS: [string, (event: Event) => void][] = [
     'pointerout',
     (event) => {
       if (event instanceof PointerEvent && event.relatedTarget === null) {
-        update({ pointer: null, rowMenu: null })
+        // An open row menu still acts on its row, so it keeps the hold until it closes.
+        menuPointer = null
+        movePointerTo(null)
       }
     }
   ],
@@ -184,14 +255,17 @@ export function useOrderHeldWhileEngaged(
   return next.ids
 }
 
-/** As above for project sections in Recent order: they keep the stamps they had at engagement. */
+/** As above for project sections in Recent order: they keep the stamps they had at engagement, or when added since. */
 export function useProjectRecencyHeldWhileEngaged<T extends Pick<SidebarFeedIndex, 'worktrees'>>(
   index: T,
   projectOrderBy: ProjectOrderBy
 ): T {
   const holds = useListEngaged('projects') && projectOrderBy === 'recent'
   const [heldFrom, setHeldFrom] = useState<T | null>(null)
-  const nextHeldFrom = holds ? (heldFrom ?? index) : null
+  const nextHeldFrom = useMemo(
+    () => (holds ? (heldFrom ? withHeldArrivals(heldFrom, index) : index) : null),
+    [holds, heldFrom, index]
+  )
   if (nextHeldFrom !== heldFrom) {
     setHeldFrom(nextHeldFrom)
   }

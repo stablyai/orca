@@ -17,6 +17,7 @@ import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
+import { codexDelegatedPromptBody } from './codex-delegated-prompt'
 import { codexImageItemBody } from './codex-image-item-translation'
 import { commandActionFacts } from './codex-command-action-class'
 import {
@@ -230,6 +231,10 @@ export function codexJournalItem(
           : { kind: 'message', role: item.type === 'userMessage' ? 'user' : 'assistant', blocks },
       handled: true
     }
+  }
+  const delegatedPrompt = codexDelegatedPromptBody(item)
+  if (delegatedPrompt) {
+    return { body: delegatedPrompt, handled: true }
   }
   if (item.type === 'commandExecution') {
     return commandItem(item)

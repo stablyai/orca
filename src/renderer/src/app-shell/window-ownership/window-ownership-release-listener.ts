@@ -10,7 +10,6 @@ import {
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import { useAppStore } from '@/store/index'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import {
   abortOwnershipReleaseHold,
@@ -22,20 +21,10 @@ import {
   settleOwnershipHeldInputAck,
   takeOwnershipHeldInput
 } from '@/runtime/window-ownership/pty-ownership-release-hold'
+import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/releasing-workspaces'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
 export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
-
-const releasingWorkspacesByTransferId = new Map<string, Set<WorkspaceIdentity>>()
-
-export function isWorkspaceReleasingInThisWindow(workspace: WorkspaceIdentity): boolean {
-  for (const workspaces of releasingWorkspacesByTransferId.values()) {
-    if (workspaces.has(workspace)) {
-      return true
-    }
-  }
-  return false
-}
 
 type ReleaseScope = {
   readonly groupIds?: readonly string[]

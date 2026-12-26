@@ -324,10 +324,11 @@ const keepWindowCopy = (): void => {}
 export function recordLayoutApply(
   state: Parameters<typeof sendLayoutApply>[0],
   worktreeId: string,
-  command: WindowLayoutCommand
+  command: WindowLayoutCommand,
+  apply: LayoutApplyHandlers['apply'] = keepWindowCopy
 ): void {
   sendLayoutApply(state, worktreeId, command, {
-    apply: keepWindowCopy,
+    apply,
     asToday: keepWindowCopy,
     drawn: true
   })

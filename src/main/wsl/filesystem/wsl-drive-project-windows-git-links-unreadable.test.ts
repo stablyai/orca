@@ -166,6 +166,14 @@ describe('Windows Git conversion worktree-link guard', () => {
     }
   )
 
+  it('refuses a drive project whose .git folder is gone', async () => {
+    await removeTree(realGitDir)
+    await expect(convertDriveProject()).resolves.toEqual({
+      ok: false,
+      blockers: [expectedBlocker]
+    })
+  })
+
   it.each(['folder', 'record'] as const)(
     'refuses a UNC project with an unreadable %s',
     async (target) => {

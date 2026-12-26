@@ -99,10 +99,12 @@ export function NativeChatImageGalleryDialog({
   const decodedSrc = hasDecoded ? loaded.src : undefined
   const preview = read.status === 'loading' ? decodedSrc : undefined
   const original = image.source.kind === 'url' ? image.source.url : (preview ?? read.src)
-  const { src: readable, blocked } = useNativeChatImageOriginal(
+  const { src: readySrc, blocked } = useNativeChatImageOriginal(
     original,
     decodedSrc ?? image.validatedSrc
   )
+  // A changed file keeps its last picture until the new one is inspected.
+  const readable = readySrc ?? (original && !blocked ? decodedSrc : undefined)
   // The payload that would not decode, not the image: a reread brings a new URL and another try.
   const [undecodable, setUndecodable] = useState<string | null>(null)
   const decoded = !readable || readable !== undecodable

@@ -6,7 +6,7 @@ import {
 import { captureActiveRpcCall, getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { BrowserError } from '../../browser-error'
 import { getRequestedPageUrl, runExpectingPageUrl } from '../../cdp/input/browser-expected-page-url'
-import { releaseHeldPageInput } from '../../cdp/input/guest-direct-key-input'
+import { releaseHeldPageInput } from '../../cdp/input/held-page-input-release'
 import { withFileChooserBlocked } from '../../cdp/input/guest-file-chooser'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { onBrowserJavaScriptDialogOpened } from '../../guest-lifecycle/prompts/browser-javascript-dialogs'

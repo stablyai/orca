@@ -128,7 +128,11 @@ async function joinOrRunTerminalSwitch(
             ...legacy,
             adapter: onward
               ? adapter
-              : { ...adapter, switch: (req) => adapter.switch(req).then(stripOnward) },
+              : {
+                  ...adapter,
+                  switch: (req: Parameters<typeof adapter.switch>[0]) =>
+                    adapter.switch(req).then(stripOnward)
+                },
             onward: {
               originalId: args.originalId,
               originalCut: args.originalCut,

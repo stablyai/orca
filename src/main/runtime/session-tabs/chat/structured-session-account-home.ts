@@ -15,6 +15,7 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import type { StructuredAgentLaunchEnvSettings } from '../../agent-session/environment/structured-agent-launch-env'
+import type { StructuredAgentAccountHomeRequest } from '../../agent-session/installation/structured-agent-runtime-registration-types'
 
 type AgentSessionAccountHome = accountHome.AgentSessionAccountHome
 
@@ -54,7 +55,14 @@ export class StructuredAgentAccountHomes {
     if (!registration) {
       return null
     }
-    return async ({ launchEnv, location }, permissionMode?: string) =>
+    return async (
+      {
+        launchEnv,
+        location
+      }: Pick<StructuredAgentAccountHomeRequest, 'launchEnv'> &
+        Partial<Pick<StructuredAgentAccountHomeRequest, 'location'>>,
+      permissionMode?: string
+    ) =>
       registration.resolveAccountHome(
         {
           launchEnv,

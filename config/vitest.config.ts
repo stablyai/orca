@@ -15,7 +15,7 @@ import {
   filesSafeToShareWorker,
   workerFilePatterns
 } from './scripts/test-runtime/execution-policy/vitest-shared-worker-files.mjs'
-import { gitSigningOffEnv } from './scripts/test-runtime/environment/vitest-git-signing-env.mjs'
+import { gitFixtureConfigEnv } from './scripts/test-runtime/environment/vitest-git-fixture-config-env.mjs'
 import RuntimeSequencer from './scripts/test-runtime/execution-policy/vitest-runtime-sequencer.mjs'
 import { getNodeRuntimeInclude } from './scripts/test-runtime/sqlite-admission/vitest-node-runtime-files.mjs'
 import { nodeRuntimePool } from './scripts/test-runtime/node-worker/vitest-node-runtime-pool.ts'
@@ -39,7 +39,7 @@ const balancedShards = process.env.ORCA_BALANCE_UNIT_SHARDS === '1'
 // An Orca terminal publishes its WSL hosts gate to children; empty reads as unset, so tests resolve their own.
 // Direct vitest runs must not reveal or focus windows, as `pnpm test` already ensures.
 const testEnv = {
-  ...gitSigningOffEnv(),
+  ...gitFixtureConfigEnv(),
   ORCA_WSL_HOSTS_GATE_STATE: '',
   ORCA_BACKGROUND_LAUNCH: '1'
 }

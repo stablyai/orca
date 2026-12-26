@@ -204,7 +204,8 @@ export function useMobileStructuredAgentSession(
     questionItemId: questionPrompt?.itemId,
     mutate,
     questionAnswersSupported: hostSupport?.questionAnswers ?? null,
-    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText }
+    composer: { send: rewindState.sendWithOutcome, append: args.appendComposerText },
+    sendFollowUp: options.steering === 'inject' ? turnIndicator.sendFollowUp : null
   })
   const busy = isWorking || queueSendsNext
   const liveQueue = online && state.status === 'ready' && savedAt === null
@@ -220,6 +221,7 @@ export function useMobileStructuredAgentSession(
     queueCurrent: state.status !== 'loading' && savedAt === null,
     nextWhileMonitoring:
       liveQueue && backgroundTasks.view.isMonitoring ? state.nextQueuedMessageId : null,
+    commandStop: { state, stateRef },
     batchWorking: sendsWait,
     batchTurn: { turnId, queueSendsNext, sendsOut, sends },
     batchPromptOpen: approvalPrompt !== null || questionPrompt !== null,

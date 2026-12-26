@@ -29,9 +29,9 @@ import {
   startNativeChatCatalogModelDiscovery,
   usesLocalHostModelCatalog
 } from '../catalog/native-chat-session-option-discovery'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
-const subscribeEmpty = (): (() => void) => () => {}
 const getEmptySnapshot = (): SessionOptionDescriptor[] => EMPTY_SNAPSHOT
 
 // Kept across chat remounts, as on the phone: the same agent session repeating its model is not
@@ -189,7 +189,7 @@ export function useNativeChatSessionOptions(args: {
   }, [agent, modelListKey, requestEnrichment, surface])
 
   const snapshot = useSyncExternalStore(
-    surface?.subscribe ?? subscribeEmpty,
+    surface?.subscribe ?? subscribeToNothing,
     surface?.getSnapshot ?? getEmptySnapshot,
     surface?.getSnapshot ?? getEmptySnapshot
   )

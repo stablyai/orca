@@ -19,11 +19,23 @@ export const gitPackRepackSchema = lazyZodSchema(() =>
         'unsupported_git',
         'probe_timed_out',
         'deferred',
-        'failed'
+        'failed',
+        // Orca stopped waiting but Git kept going; a `finished_late` event follows if the app stays open.
+        'still_running'
       ]),
       blocked_by: z
-        .enum(['shallow', 'maintenance_lock', 'gc_pid', 'missing_object', 'other'])
+        .enum([
+          'shallow',
+          'maintenance_lock',
+          'gc_pid',
+          'missing_object',
+          'disk_full',
+          'out_of_memory',
+          'other'
+        ])
         .optional(),
+      lock_age_bucket: z.enum(['lt_10m', '10m_1h', '1h_6h', 'gte_6h']).optional(),
+      finished_late: z.boolean().optional(),
       shallow: z.boolean().optional(),
       partial_clone: z.boolean().optional(),
       shallow_repack_enabled: z.boolean(),

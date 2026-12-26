@@ -29,8 +29,9 @@ import { withChatTabChanges } from '../../session-tabs/chat/agent-session-tab-la
 import { collectSavedStructuredAgentSessionIds } from './saved-structured-agent-session-restoration'
 import { chatTabCommandsSettled } from '../../terminal/layout/session-layout-apply.test-fixture'
 import { stopStructuredAgentSessionRuntime } from '../installation/structured-agent-session-runtime'
+import * as agentCommands from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { closeBotsDbStores } from '../../../bots/db-worker/bots-db-worker-entry'
-import { inProcessBotsDbWorkerClient } from '../../../bots/work/bot-work-worker.test-fixture'
+import { runBotsDbWorkerInProcess } from '../../../bots/work/bot-work-worker.test-fixture'
 
 export const B = 'chat-b-0002',
   C = 'chat-c-0003',
@@ -52,6 +53,11 @@ beforeEach(async () => {
   vi.stubEnv('USERPROFILE', join(root, 'home'))
   vi.stubEnv('CODEX_HOME', join(root, 'home', '.codex'))
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+  vi.spyOn(agentCommands, 'resolveStructuredAgentCommandAsync').mockImplementation(async () => ({
+    command: join(root, 'agent-not-installed'),
+    prefixArgs: []
+  }))
+  runBotsDbWorkerInProcess()
 })
 // Every runtime a test opened, a reloaded one's predecessor too: each holds `root`'s orchestration
 // database open until its process would exit.
@@ -78,43 +84,30 @@ export class AuthorityRuntime extends OrcaRuntimeService {
   constructor(...args: ConstructorParameters<typeof OrcaRuntimeService>) {
     super(...args)
     runtimes.add(this)
+    const { chats, recovery, tabs } = this.parts
+    const continueAfter = recovery.continueAfterStartupRestoration.bind(recovery)
+    recovery.continueAfterStartupRestoration = (restoration) => {
+      const continuing = continueAfter(restoration)
+      launchContinuations.add(
+        continuing.catch(() => {}).then(() => chats.structuredAgentSessionLaunchContinuation.done)
+      )
+      return continuing
+    }
+    tabs.refreshMobileSessionPtyRecords = async () => new Set()
   }
 
   /** As its process exiting would: the orchestration database's connection, and its threads. */
   closeOrchestrationDb(): void {
-    this._orchestrationDb?.close()
-    this._orchestrationDb = null
+    const { orchestrationDatabase } = this.parts.orchestration
+    orchestrationDatabase.current?.close()
+    orchestrationDatabase.current = null
   }
 
-  protected override createBotsDbWorkerClient() {
-    return inProcessBotsDbWorkerClient()
-  }
-
-  protected override structuredAgentCatalogDependencies() {
-    const missing = () => ({ command: join(root, 'agent-not-installed'), prefixArgs: [] })
-    return {
-      ...super.structuredAgentCatalogDependencies(),
-      resolveClaudeCommand: missing,
-      resolveCodexCommand: missing
-    }
-  }
-
-  protected override continueAfterStartupRestoration(restoration: Promise<void>) {
-    const continuing = super.continueAfterStartupRestoration(restoration)
-    launchContinuations.add(
-      continuing.catch(() => {}).then(() => this.structuredAgentSessionLaunchContinuation.done)
-    )
-    return continuing
-  }
-
-  protected override async refreshMobileSessionPtyRecords() {
-    return new Set<string>()
-  }
   capturedSelection() {
-    return this.legacyStructuredSessionTabIds
+    return this.parts.host.inputs.legacyStructuredSessionTabIds
   }
   live(id: string) {
-    return this.localChatTabs.isPresented(id)
+    return this.parts.chats['localChatTabs'].isPresented(id)
   }
 }
 

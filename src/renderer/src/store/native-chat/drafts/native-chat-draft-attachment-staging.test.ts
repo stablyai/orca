@@ -8,7 +8,7 @@ import { serializeNativeChatAgentReferences } from './native-chat-agent-referenc
 import { agentReferenceToken } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { captureComposerFiles, pickedAudioFiles } from './native-chat-audio-references'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AgentSessionAttachmentPathUploadResult } from '../../../../../shared/agent-session/agent-session-attachments'
+import type { AgentSessionAttachmentPathUploadResult } from '#shared/agent-session/agent-session-attachments'
 import {
   captureNativeChatStagedInput,
   hasNativeChatStagedFiles,

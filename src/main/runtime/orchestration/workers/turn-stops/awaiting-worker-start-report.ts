@@ -58,7 +58,7 @@ export async function reportBlockedWorkerStart(
   dispatchId: string,
   handle: string,
   reason: RuntimeTerminalWaitBlockedReason,
-  readyBy: number
+  readyBy: number | undefined
 ): Promise<void> {
   const screen = await readWorkerStartScreen(runtime, handle)
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)

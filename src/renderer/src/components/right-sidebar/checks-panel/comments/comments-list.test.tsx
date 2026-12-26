@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { captureGitHubImageUpload } from '@/components/github/github-image-upload'
 import { useAppStore } from '@/store/index'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
@@ -10,6 +11,10 @@ import type {
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { PRCommentsList } from './comments-list'
 import { useChecksPanelCommentMutations } from './use-checks-panel-comment-mutations'
+
+vi.mock(import('@/components/github/github-image-upload'), () => ({
+  captureGitHubImageUpload: vi.fn()
+}))
 
 beforeEach(() => useAppStore.setState({ addPRConversationComment: post }))
 afterEach(cleanup)
@@ -59,6 +64,10 @@ function Panel({ prNumber, comments }: { prNumber: number; comments?: PRComment[
         commentsLoading={false}
         loadingSkeleton={false}
         selectionContextKey={shownKey}
+        imageUploadAddress={{
+          runtime: { kind: 'local' },
+          target: { kind: 'slug', owner: 'acme', repo: 'widgets' }
+        }}
         onAddComment={handleAddPRComment}
         onReply={async () => ({ ok: true })}
       />
@@ -111,6 +120,37 @@ it('closes a box left with its text erased, but not while it is open', () => {
   rerender(<Panel prNumber={8} />)
   rerender(<Panel prNumber={9} />)
   expect(box()).toBeNull()
+})
+
+it('keeps a reply whose only content is an image still uploading', async () => {
+  let finish: (url: string) => void = () => {}
+  vi.mocked(captureGitHubImageUpload).mockReturnValue(
+    () => new Promise((resolve) => (finish = resolve))
+  )
+  const comments = ['ann', 'bob'].map((author, index) => ({
+    id: index + 1,
+    author,
+    authorAvatarUrl: '',
+    body: 'Hello',
+    createdAt: '2026-01-01T00:00:00Z',
+    url: ''
+  }))
+  render(<Panel prNumber={11} comments={comments} />)
+  const replyButtons = screen.getAllByRole('button', { name: 'Reply' })
+  fireEvent.click(replyButtons[0])
+  const uploadingBox = screen.getByPlaceholderText<HTMLTextAreaElement>(/^Reply to/)
+  const { placeholder } = uploadingBox
+  const image = new File(['x'], 'shot.png', { type: 'image/png' })
+  await act(async () => {
+    fireEvent.paste(uploadingBox, {
+      clipboardData: { files: [image], types: [], getData: () => '' }
+    })
+  })
+  fireEvent.click(replyButtons[1])
+  await act(async () => finish('https://example.com/shot.png'))
+  expect(screen.getByPlaceholderText(placeholder)).toMatchObject({
+    value: '![shot.png](<https://example.com/shot.png>)'
+  })
 })
 
 it('moves an erased reply to the next comment, and keeps a written one', () => {

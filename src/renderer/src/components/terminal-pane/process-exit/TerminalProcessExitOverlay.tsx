@@ -2,6 +2,7 @@ import { RotateCw, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PaneProcessExit } from './pane-process-exit'
+import { terminalInputClosedCopy } from './terminal-input-closed-copy'
 
 export function TerminalProcessExitOverlay({
   processExit,
@@ -15,16 +16,14 @@ export function TerminalProcessExitOverlay({
   const t = useTranslate()
   const capacityError = processExit.reason === 'git-bash-console-capacity'
   const inputClosed = processExit.reason === 'input-closed'
+  const inputClosedCopy = terminalInputClosedCopy(t)
   const title = capacityError
     ? t(
         'auto.components.terminal.pane.TerminalProcessExitOverlay.capacityTitle',
         'Git Bash console limit reached'
       )
     : inputClosed
-      ? t(
-          'auto.components.terminal.pane.TerminalProcessExitOverlay.inputClosedTitle',
-          'Terminal stopped accepting input'
-        )
+      ? inputClosedCopy.title
       : t('auto.components.terminal.pane.TerminalProcessExitOverlay.failedTitle', 'Terminal exited')
   const detail = capacityError
     ? t(
@@ -32,10 +31,7 @@ export function TerminalProcessExitOverlay({
         'Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.'
       )
     : inputClosed
-      ? t(
-          'auto.components.terminal.pane.TerminalProcessExitOverlay.inputClosedDetail',
-          'Its program may still be running, but typing no longer reaches it. Restarting ends that program and opens a new terminal here.'
-        )
+      ? inputClosedCopy.detail
       : t(
           'auto.components.terminal.pane.TerminalProcessExitOverlay.endedDetail',
           'The terminal is no longer running.'
@@ -55,12 +51,14 @@ export function TerminalProcessExitOverlay({
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             <X />
             {inputClosed
-              ? t('auto.components.terminal.pane.TerminalProcessExitOverlay.dismiss', 'Dismiss')
+              ? inputClosedCopy.dismiss
               : t('auto.components.terminal.pane.TerminalProcessExitOverlay.close', 'Close')}
           </Button>
           <Button type="button" size="sm" onClick={onRestart}>
             <RotateCw />
-            {t('auto.components.terminal.pane.TerminalProcessExitOverlay.restart', 'Restart')}
+            {inputClosed
+              ? inputClosedCopy.restart
+              : t('auto.components.terminal.pane.TerminalProcessExitOverlay.restart', 'Restart')}
           </Button>
         </div>
       </div>

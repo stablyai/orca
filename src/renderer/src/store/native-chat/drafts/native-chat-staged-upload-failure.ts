@@ -1,9 +1,11 @@
-import { CODEX_AUDIO_FILE } from '../../../../../shared/agent-session/agent-session-attachments'
 // Failed staged-upload states. The host-aware half loads lazily: it reads the store, which statically imports the staged uploads.
 import type * as HostWait from './native-chat-staged-upload-host-wait'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import type { NativeChatStagedUploadState } from './native-chat-staged-uploads'
-import type { AgentSessionAttachmentPathUploadResult as PathResult } from '../../../../../shared/agent-session/agent-session-attachments'
+import {
+  CODEX_AUDIO_FILE,
+  type AgentSessionAttachmentPathUploadResult as PathResult
+} from '#shared/agent-session/agent-session-attachments'
 import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   nativeChatTextAttachmentParts,

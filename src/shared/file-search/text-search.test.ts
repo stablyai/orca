@@ -6,6 +6,7 @@ import {
   ingestGitGrepLine,
   ingestRgJsonLine
 } from './text-search'
+import { singleIncludeFolderSegments } from './text-search-glob-patterns'
 
 describe('ingestRgJsonLine', () => {
   const makeMatch = (
@@ -79,4 +80,9 @@ describe('ingestGitGrepLine', () => {
     const f = Array.from(acc.fileMap.values())[0]
     expect(f.relativePath).toBe('weird:name.ts')
   })
+})
+
+it('reads a backslash in an included folder name as a separator only on Windows', () => {
+  expect(singleIncludeFolderSegments('..\\\\outside/**', 'win32')).toBeNull()
+  expect(singleIncludeFolderSegments('..\\\\outside/**', 'linux')).toEqual(['..\\outside'])
 })

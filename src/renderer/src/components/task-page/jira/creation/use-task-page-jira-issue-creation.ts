@@ -12,6 +12,7 @@ import { jiraCreateIssue } from '@/runtime/jira/runtime-jira-user-fields-client'
 import { jiraGetIssue } from '@/runtime/jira/runtime-jira-client'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function useTaskPageJiraIssueCreation(
@@ -128,9 +129,8 @@ export function useTaskPageJiraIssueCreation(
     } catch (error) {
       if (submitProviderRuntimeContextKey === providerRuntimeContextKeyRef.current) {
         toast.error(
-          error instanceof Error
-            ? taskProviderErrorText(error.message)
-            : translate('auto.components.TaskPage.aec5feeb69', 'Failed to create Jira issue.')
+          taskProviderErrorText(readIpcErrorDetail(error)) ||
+            translate('auto.components.TaskPage.aec5feeb69', 'Failed to create Jira issue.')
         )
       }
     } finally {

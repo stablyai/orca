@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/react'
 import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
+import { toLf } from '#shared/editor/saving/editor-line-endings'
 
 /** Keeps the composer's document and its Markdown source in step. */
 export function createGitHubComposerSourceSync(
@@ -63,7 +64,7 @@ export function createGitHubComposerSourceSync(
         return
       }
       load(editor, source, () =>
-        editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(source, codec), {
+        editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(toLf(source), codec), {
           contentType: 'markdown',
           emitUpdate: false
         })

@@ -4,7 +4,7 @@ import type { Bot } from '../../../shared/bot-types'
 import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { readBotChats } from '../../runtime/rpc/methods/bots-chats'
+import { readBotChats } from '../../runtime/rpc/methods/bots/chats/chat-list'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore

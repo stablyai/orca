@@ -17,6 +17,8 @@ export type NativeChatSubagentView = {
   noteParent?: (parentId: string | null) => void
   /** Its rows are not read yet, so how it ended is not known. */
   unread?: true
+  /** Its last read failed; reads its rows again at once. */
+  retryRead?: () => void
   /** What it was asked, where its own rows say it rather than the call that started it. */
   prompt?: string
   /** Present on the sheet's view: what its header offers beyond the switcher. */

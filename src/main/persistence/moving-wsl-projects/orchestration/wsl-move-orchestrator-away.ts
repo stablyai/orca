@@ -1,10 +1,11 @@
 /**
  * Orca's own moves that wait for the user to step away: re-checked every few minutes on a timer of
- * their own (no other commit replaces it) while the last step waited for that, or could not yet
- * tell whether the distro runs, and reported at most once a day per distro and `reportSlot`.
+ * their own (no other commit replaces it) while the last step waited for that, found the distro
+ * stopped or could not tell, and reported at most once a day per distro and `reportSlot`.
  */
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import type {
+  WslMoveHostReadiness,
   WslMoveOrchestratorEvent,
   WslMoveOrchestratorPorts
 } from './wsl-move-orchestrator-ports'
@@ -24,7 +25,7 @@ const REPORT_SLOTS = [
 
 /** Phone waits have their own slots: a wait for the user the same day must not hide them. */
 function reportSlot(
-  end: Exclude<WslMoveOrchestratorStepEnd, { held: true } | undefined>
+  end: Exclude<WslMoveOrchestratorStepEnd, { held: true } | { notRunning: true } | undefined>
 ): (typeof REPORT_SLOTS)[number] {
   if (!('away' in end)) {
     return 'host-unverified'
@@ -80,6 +81,9 @@ export class WslMoveOrchestratorAwayWaits {
             Math.min(unverified, WSL_MOVE_ORCHESTRATOR_UNPAUSED_RETRY_MS.length - 1)
           ]
     this.arm(key, record, delay)
+    if ('notRunning' in end) {
+      return
+    }
     this.reportDaily(
       key,
       record,
@@ -161,4 +165,16 @@ export function userPresent(
 ): WslMoveOrchestratorStepEnd {
   const presence = ports.presence()
   return presence === 'away' ? undefined : { away: presence }
+}
+
+/** Whether a step whose host was not readied checks again: only Orca's `own` move waits for a stopped distro. */
+export function hostNotReady(
+  readiness: WslMoveHostReadiness,
+  own: boolean,
+  awayRecheck: boolean
+): WslMoveOrchestratorStepEnd {
+  if (own && readiness === 'not-running') {
+    return { notRunning: true }
+  }
+  return awayRecheck && readiness === 'unverifiable' ? { unverified: true } : undefined
 }

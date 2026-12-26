@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { pendingBotWorkResume } from '../../runtime/construction/bot-work-allowed'
 import { isTransientSqliteContention } from '../../sqlite/sqlite-read-failure'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import type { BotGroupRuntime } from './bot-group-runtime'
 

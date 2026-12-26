@@ -3,8 +3,8 @@
  * must stay self-contained): webNavigation's events.UrlFilter lists and webRequest's RequestFilter.
  */
 
-import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { matchesExtensionMatchPattern } from '#shared/browser/extensions/browser-extension-match-pattern'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 type Fields = Record<string, unknown>
 

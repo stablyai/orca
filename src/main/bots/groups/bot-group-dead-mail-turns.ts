@@ -87,7 +87,7 @@ async function settle(
     return false
   }
   const host = await requireStructuredHost(groups.runtime)
-  const answer = await host.sendAnswer(turn.sessionId, turn.operationId)
+  const answer = await host.reads.sendAnswer(turn.sessionId, turn.operationId)
   if (ANSWERED.has(answer.kind)) {
     return true
   }

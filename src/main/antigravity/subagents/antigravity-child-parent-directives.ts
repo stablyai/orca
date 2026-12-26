@@ -25,6 +25,7 @@ export type ParentTranscriptDirective =
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
   | { kind: 'stop-all'; endOffset?: number }
+  | { kind: 'server-restart'; endOffset?: number }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
 const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
@@ -183,10 +184,11 @@ export function parseParentMessage(
       const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
       if (idleId) {
         directives.push({ kind: 'idle', id: idleId })
+      } else if (body.includes('stopped due to server restart')) {
+        directives.push({ kind: 'server-restart', endOffset: lineEndOffset })
       } else if (
         body.includes('All your subagents and background tasks have been stopped') ||
-        body.includes('stopped due to user force cancellation') ||
-        body.includes('stopped due to server restart')
+        body.includes('stopped due to user force cancellation')
       ) {
         directives.push(stopAllDirective(lineEndOffset))
       } else if (sender?.toLowerCase() === 'system') {

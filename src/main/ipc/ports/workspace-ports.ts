@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   WorkspacePortKillRequest,
@@ -15,12 +14,9 @@ import {
 } from '../../ports/workspace-port-ownership'
 import { skippedWorkspacePortScan } from '../../ports/local-workspace-port-scanner'
 import { probeWorkspacePortPage } from '../../ports/workspace-port-page-probe'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 
-export function registerWorkspacePortIpcHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerWorkspacePortIpcHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   const inFlightScans = new Map<
     string,
     { result: Promise<WorkspacePortScanResult>; queued: boolean }

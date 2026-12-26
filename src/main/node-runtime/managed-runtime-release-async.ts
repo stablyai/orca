@@ -108,6 +108,7 @@ export async function resolveInstalledRuntimeReleaseAsync(
   }
 }
 
+/** Require every pinned companion beside the resolved executable; never launch an isolated server file. */
 export async function copyBesidePinnedMembersAsync(
   command: string,
   pin: ManagedRuntimePin | null

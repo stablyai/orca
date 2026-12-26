@@ -170,7 +170,7 @@ export async function runAntigravityNotFoundContinue(
       admitted: async () => {
         if (!input.isDispatchOpen()) {
           cancelledAfterAdmit = true
-          await host.settleLateDispatch({
+          await host.mutations.settleLateDispatch({
             sessionId: request.sessionId,
             clientMessageId: clientOperationId,
             state: 'rejected',

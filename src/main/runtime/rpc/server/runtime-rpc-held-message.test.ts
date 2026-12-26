@@ -87,8 +87,8 @@ beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-held-dispatch-'))
   runtime = new OrcaRuntimeService()
   db = new OrchestrationDb(join(userDataPath, 'orchestration.db'))
-  vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime.bots, 'assertEnabled').mockReturnValue(undefined)
   const bot = {
     id: 'bot-1',
@@ -113,7 +113,7 @@ beforeEach(async () => {
           })
         }
       },
-      sessionAgent: () => 'claude',
+      reads: { sessionAgent: () => 'claude' },
       historyItem: async () => null,
       send: async (_caller: unknown, params: (typeof sends)[number]) => {
         sends.push(params)
@@ -195,7 +195,7 @@ describe('a held message through the dispatcher', () => {
     // Its record isn't gone yet.
     const teammates = new TeammatePhones({ passes: { verify: vi.fn() }, endPhones: () => {} })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a held message reads only the teammates' phones.
-    runtime.phoneAccess = { teammates } as unknown as PhoneAccountAccess
+    runtime.parts.bots.phoneAccess = { teammates } as unknown as PhoneAccountAccess
     const accountPhone = { accountId: 'acct-alice', sessionId: 'rtf_alice', phoneKey: 'key' }
     const row = await server.getBotShareDevices()!.add({
       botId: 'bot-1',

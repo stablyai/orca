@@ -1,3 +1,4 @@
+import { sha256 } from '@noble/hashes/sha256'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -16,6 +17,8 @@ import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { bytesDocumentBoxes, type BytesDocumentBox } from './editor-bytes-document-boxes'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { bytesToHex } from '#shared/hashing/orca-hook-content-hash'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
 const listeners = createListenerSet()
 // Per tab id: the mounted view holding edits it has not yet serialized into the draft.
@@ -74,9 +77,26 @@ function dropSettledDrafts(state: AppState, previous: AppState): void {
   }
 }
 
+const SHA256_SLICE_BYTES = 256 * 1024
+
+/** Hashes on the main thread in slices, so a large file never blocks input. */
+async function sha256InSlices(bytes: Uint8Array): Promise<Uint8Array> {
+  const hash = sha256.create()
+  for (let offset = 0; offset < bytes.length; offset += SHA256_SLICE_BYTES) {
+    if (offset > 0) {
+      await yieldToEventLoop()
+    }
+    hash.update(bytes.subarray(offset, offset + SHA256_SLICE_BYTES))
+  }
+  return hash.digest()
+}
+
 export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
+  // Why the fallback: a page on plain HTTP, such as Orca Web on a LAN address, has no crypto.subtle.
+  const digest = crypto.subtle
+    ? new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    : await sha256InSlices(bytes)
+  return bytesToHex(digest)
 }
 
 export const subscribeEditorBytes = listeners.subscribe

@@ -79,14 +79,21 @@ export function takeStayedTabs(
       ...own,
       tabsByWorktree: { [worktreeId]: keptTerminals },
       browserTabsByWorktree: { [worktreeId]: keptBrowsers },
-      terminalLayoutsByTabId: Object.fromEntries(
-        Object.entries(own.terminalLayoutsByTabId).filter(([id]) => keptTerminalIds.has(id))
-      ),
+      terminalLayoutsByTabId: only(own.terminalLayoutsByTabId, keptTerminalIds),
       browserPagesByWorkspace: without(own.browserPagesByWorkspace, badBrowsers)
     },
     (_owner, tab) => showsKept(tab) && claim(worktreeId, [`tab:${tab.id}`])
   )
-  const session = withFreeGroupIds(kept, worktreeId, (id) => claim(worktreeId, [`group:${id}`]))
+  const shownTerminalIds = new Set([
+    ...keptTerminals.map(({ id }) => id),
+    ...(kept.unifiedTabs?.[worktreeId] ?? []).map(({ entityId }) => entityId)
+  ])
+  const session = withFreeGroupIds(
+    // A bar-only terminal goes with its tab, which can lose its id above.
+    { ...kept, terminalLayoutsByTabId: only(kept.terminalLayoutsByTabId, shownTerminalIds) },
+    worktreeId,
+    (id) => claim(worktreeId, [`group:${id}`])
+  )
   assertOrcadMigrationDormantWorkspaceSessionReferences({
     session,
     owns: (ownerKey) => ownerKey === worktreeId,
@@ -210,6 +217,10 @@ function idClaims(host: WorkspaceSessionState): (owner: string, keys: string[]) 
 function idsLeftOut(rows: readonly { id: string }[], kept: readonly { id: string }[]): Set<string> {
   const keptIds = new Set(kept.map(({ id }) => id))
   return new Set(rows.map(({ id }) => id).filter((id) => !keptIds.has(id)))
+}
+
+function only<T>(record: Record<string, T>, ids: ReadonlySet<string>): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([id]) => ids.has(id)))
 }
 
 function without<T>(

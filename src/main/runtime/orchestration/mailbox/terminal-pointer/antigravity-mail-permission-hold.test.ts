@@ -214,13 +214,15 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
 
       // Block PTY A with an open permission prompt and neutral status so its Enter defers.
       runtime.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS, 'agy'), 2)
-      const ptyA = runtime['ptysById'].get(PTY_ID)
+      const ptyA = runtime.parts.records.ptysById.get(PTY_ID)
       expect(ptyA).toBeDefined()
       ptyA!.lastAgentStatus = null
       ptyA!.lastAgentStatusObservedLive = true
       await vi.advanceTimersByTimeAsync(1_000)
 
-      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(true)
+      expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(
+        true
+      )
       expect(enterCount(write)).toBe(0)
 
       // Hand mailbox M over to PTY B while PTY A remains blocked (not taking input).
@@ -234,20 +236,22 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       runtime.deliverPendingMessagesForHandle(mailbox)
       await vi.advanceTimersByTimeAsync(100)
 
-      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
+      expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(
+        false
+      )
       expect(
         write.mock.calls.filter(
           ([id, payload]) => id === SECOND_PTY_ID && isMailboxPointer(payload)
         )
       ).toHaveLength(1)
       expect(
-        runtime['orchestrationMailboxPointerDelivery']['state'].hasActiveWatermark(mailbox)
+        runtime.parts.mail.orchestrationMailboxPointerDelivery['state'].hasActiveWatermark(mailbox)
       ).toBe(true)
 
       // Retiring PTY A or attempting a stale watermark clear for PTY A must NOT clear PTY B's active watermark.
-      const state = runtime['orchestrationMailboxPointerDelivery']['state']
+      const state = runtime.parts.mail.orchestrationMailboxPointerDelivery['state']
       expect(state.clearWatermark(mailbox, message.sequence, PTY_ID)).toBe(false)
-      runtime['orchestrationMailboxPointerDelivery'].retirePty(PTY_ID)
+      runtime.parts.mail.orchestrationMailboxPointerDelivery.retirePty(PTY_ID)
       expect(state.hasActiveWatermark(mailbox)).toBe(true)
 
       // PTY B submits Enter cleanly; PTY A never receives Enter.
