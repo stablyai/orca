@@ -365,7 +365,11 @@ describe('account_sign_in_result telemetry', () => {
     copyCompletion.success = false
     copyCompletion.error = 'OAuth callback returned access_denied'
     const rateLimits = { refreshForCodexAccountChange: async () => {} }
-    const runtimeHome = { clearLastWrittenAuthJson: () => {}, syncForCurrentSelection: () => {} }
+    const runtimeHome = {
+      clearLastWrittenAuthJson: () => {},
+      syncForCurrentSelection: () => {},
+      whenRunningAccountHistoryPassEnds: async () => {}
+    }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
     const codex = new CodexAccountService(store, rateLimits as never, runtimeHome as never)
     await expect(codex.addAccount({ copyLink: true })).rejects.toThrow('Codex sign-in failed.')

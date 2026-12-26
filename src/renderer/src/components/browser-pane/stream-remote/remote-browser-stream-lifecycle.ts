@@ -29,6 +29,7 @@ import {
 } from './remote-browser-stream-tokens'
 import type { RemoteBrowserStreamLifecycleDeps } from './remote-browser-stream-lifecycle-deps'
 import { createRemoteBrowserRecoveryTracker } from '@/diagnostics/telemetry/remote-outcome-telemetry'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 // Own one pane’s screencast and recovery outside React so races can be driven with injected dependencies.
 export class RemoteBrowserStreamLifecycle {
@@ -219,10 +220,13 @@ export class RemoteBrowserStreamLifecycle {
     await assertRemoteBrowserScreencastSupported({
       environmentId: target.environmentId,
       supportsScreencast: deps.supportsScreencast,
-      callRpc: passive
-        ? (target, method, params, options) =>
-            deps.callRpc(target, method, params, { ...options, wake: false })
-        : deps.callRpc
+      callRpc: (target, method, params, options) =>
+        deps.callRpc<RuntimeStatus>(
+          target,
+          method,
+          params,
+          passive ? { ...options, wake: false } : options
+        )
     })
     if (!tokens.isCurrent(operationToken)) {
       return null

@@ -1,6 +1,6 @@
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
-import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../ipc/pty/host-env/codex-restart-runtime'
+import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
 import { retireReplacedPaneBinding } from '../../ipc/pty/pane/pane-owner-replacement'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'

@@ -1,6 +1,6 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
-import { invalidateAuthorizedRootsCacheForRepo } from '../../../ipc/worktrees/removal/registered-worktree-roots-scoped-invalidation'
+import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import {
   readWorktreeMetaForHost,
   removeWorktreeMetaRow
@@ -71,6 +71,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
         purge: (...args) => this.purgeRemovedWorktree(...args),
         ptyStopFor: (...args) => deps.stops.removalPtys.stopFor(...args),
         registrations: deps.host.service,
+        records: this,
         fileWatchers: {
           acquireRemoval: (...args) => deps.commands.acquireFileWatcherRemoval(...args),
           closeForRemoval: (path) => deps.commands.closeFileWatchersForRemoval(path)

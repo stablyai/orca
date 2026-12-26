@@ -37,6 +37,7 @@ export const BROWSER_IDENTITY_METHODS = [
     name: 'browser.identity.get',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => ({
       ...(await hostIdentity().get()),
@@ -47,6 +48,7 @@ export const BROWSER_IDENTITY_METHODS = [
     name: 'browser.identity.set',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BrowserIdentitySet,
     handler: async ({ mode, reset }, { runtime }) => {
       const result = await hostIdentity().set(mode, { reset })

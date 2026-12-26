@@ -18,6 +18,7 @@ import {
   clearSshHostServerStatus,
   getSshHostServerStatus
 } from '../../ssh/host-server/ssh-host-server-status'
+import { isOrcadDeltaMoveRunning } from '../../managed-server/migration/cutover/orcad-delta-moves-running'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
   connectionManager,
@@ -41,18 +42,22 @@ export function broadcastSshState(targetId: string, state: SshConnectionState): 
   const enrichedState = withSshRemotePlatform(targetId, state)
   sshDesktopHost().publish('ssh:state-changed', { targetId, state: enrichedState })
   // Paired clients lack local SSH IPC; publish runtime events to clear stale reconnect overlays.
-  currentRuntime?.notifySshStateChanged?.(targetId, enrichedState)
+  currentRuntime?.parts.recovery.notifySshStateChanged(targetId, enrichedState)
 }
 
 function withSshRemotePlatform(targetId: string, state: SshConnectionState): SshConnectionState {
   const authority = getSshProviderAuthority(targetId)
   const managedServer = state.managedServer ?? getSshHostServerStatus(targetId)
+  const fence = getSshTargetRegistryStore()?.getTarget(targetId)?.orcadFence
   return {
     ...state,
     targetId,
     providerEpoch: authority.providerEpoch,
     connectionGeneration: authority.connectionGeneration,
-    ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {})
+    ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {}),
+    ...(fence && (fence.sourceChangedAt || isOrcadDeltaMoveRunning(targetId))
+      ? { unmovedProjectsServerId: fence.environmentId }
+      : {})
   }
 }
 

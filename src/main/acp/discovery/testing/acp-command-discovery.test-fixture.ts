@@ -1,5 +1,5 @@
 import type { ProviderProcessCloseResult } from '../../../provider-process/provider-process-close'
-import { acpLaunchSpecFor } from '../../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../../agent-acp/acp-launch-registry'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 
 export const OMP = acpLaunchSpecFor('omp')!

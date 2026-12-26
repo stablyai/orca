@@ -283,6 +283,7 @@ export function NativeChatQuestionCard({
     <NativeChatQuestionAnswerField
       step={index}
       multiline={freeTextInput?.multiline === true}
+      singleLine={freeTextInput !== undefined && freeTextInput.multiline !== true}
       compact={typedOnly}
       inline={inlineAnswerSubmit}
       value={otherText[index] ?? ''}

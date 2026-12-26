@@ -57,6 +57,7 @@ export class PiRpcTurns {
       send: (frame) =>
         deps.send({ ...frame, streamingBehavior: this.working ? 'steer' : 'followUp' }),
       settled: deps.settled,
+      rootExited: deps.rootExited,
       failed: deps.failed,
       accepted: (id, at, held) => {
         deps.accepting?.(id, this.opening)
@@ -90,6 +91,9 @@ export class PiRpcTurns {
   }
   get working(): boolean {
     return this.active !== undefined
+  }
+  get hasRecoverableTurn(): boolean {
+    return this.working && !this.stopped && !this.settlingTurn
   }
   get activity(): number {
     return this.revision

@@ -133,7 +133,7 @@ export function repeatedRow(
     : undefined
 }
 
-/** What the row keeps that no terminal report carries: its provider session, main agent and wait. */
+/** What the row keeps that no terminal report carries: its provider session, main agent, input box reading and wait. */
 export function preservedRowIdentity(
   { payload, previous, newRun }: TerminalReport,
   /** The event lifted a restarted agent's fence, so the row's wait is not its own. */
@@ -163,6 +163,8 @@ export function preservedRowIdentity(
     (previous?.payload.mainAgent && previous.payload.state === payload.state && sameAgent
       ? previous.payload.mainAgent
       : undefined)
+  // Pi reports its input box only when it changes, so losing the reading here would lose it for good.
+  const composerDraft = sameAgent && !newRun ? previous?.payload.composerDraft : undefined
   const passiveWaitReason =
     previous && !newRun && !restarted
       ? carryPassiveWaitReason(
@@ -175,6 +177,7 @@ export function preservedRowIdentity(
     payload: {
       ...payload,
       ...(mainAgent ? { mainAgent } : {}),
+      ...(composerDraft === undefined ? {} : { composerDraft }),
       ...(passiveWaitReason ? { passiveWaitReason } : {})
     }
   }

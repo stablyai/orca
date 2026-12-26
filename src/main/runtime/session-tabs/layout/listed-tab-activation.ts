@@ -234,7 +234,8 @@ export class ListedTabActivation {
 
   private recordUserOpen({ automatic, worktreeId }: Activation, tabId: string): void {
     if (!automatic) {
-      recordShownTerminalUserOpen(this.deps.host.service, worktreeId, tabId)
+      const { records, tabs } = this.deps
+      recordShownTerminalUserOpen({ records, tabs }, worktreeId, tabId)
     }
   }
 

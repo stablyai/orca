@@ -15,6 +15,7 @@ import {
 } from '#shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { RetainedSourcePartitionExclusionCache } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-retained-source-session'
+import { MovedSourceWorkspaceCache } from '../../../persistence/migrating-orcad-catalog/retained-source/orcad-moved-source-workspaces'
 import {
   failedWorktreeRemovals,
   pendingWorktreeRemovals
@@ -23,7 +24,6 @@ import { crewWorkspaceNames } from '../../orchestration/crew/crew-workspace-name
 import { SessionPtyOwnership } from '../../session-lifecycle/projection/session-pty-ownership'
 import { MobileSessionSurfaceMembership } from '../../session-tabs/restoration/mobile-session-surface-membership'
 import { commitRuntimeSessionEdit } from '../../terminal/stop/worktree-terminal-stop'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type {
   ExactPersistedTerminalSurface,
   ExactTerminalSurface
@@ -47,13 +47,13 @@ export class SavedSessionsPart implements SavedSessions {
     hasTopologyRevision: (repoId) => this.deps.records.topologyRevisionByRepo.has(repoId),
     hasPersistedSurface: (worktreeId, tabId, leafId) =>
       this.deps.records.terminalSurfaceIdentity.isPersisted(worktreeId, tabId, leafId),
-    getMainOwnedWorkspaces: () =>
-      startedMainTerminalSurfaces(this.deps.host.service)?.ownedWorkspaces(),
+    getMainOwnedWorkspaces: () => this.deps.mainSurfaces.started?.ownedWorkspaces(),
     getPty: (ptyId) => this.deps.records.ptysById.get(ptyId),
     paneOf: (pty) => this.deps.records.paneOfPty(pty)
   })
 
   private readonly retainedSourceExclusions = new RetainedSourcePartitionExclusionCache()
+  private readonly movedSourceWorkspaces = new MovedSourceWorkspaceCache()
 
   constructor(private readonly deps: SavedSessionsDeps) {
     const { host, records, ptyHost, tabs } = deps
@@ -63,7 +63,7 @@ export class SavedSessionsPart implements SavedSessions {
       paneOf: (pty) => records.paneOfPty(pty),
       findPtyForTab: (worktreeId, tab) => tabs().findPtyForMobileTerminalTab(worktreeId, tab),
       getWorkspaceSession: (worktreeId) => this.getWorkspaceSessionForWorktree(worktreeId),
-      isRendererTab: (tabId) => records.tabs.has(tabId),
+      isRendererTab: (tabId) => records.windowTabs.has(tabId),
       setPairedRendererSessionOwnership: (ptyId, owned) =>
         tabs().pairedRendererTerminals.setOwned(ptyId, owned)
     })
@@ -78,7 +78,7 @@ export class SavedSessionsPart implements SavedSessions {
   }
 
   getWorkspaceSessionForHost(hostId: ExecutionHostId): WorkspaceSessionState | null {
-    return this.deps.host.store?.getWorkspaceSession?.(hostId) ?? null
+    return this.deps.host.store?.getWorkspaceSession(hostId) ?? null
   }
 
   setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void {
@@ -116,6 +116,13 @@ export class SavedSessionsPart implements SavedSessions {
 
   findSessionHostId(worktreeId: string): WorkspaceSessionPartitionId | null {
     return this.workspaceSessions.tryGetHostId(worktreeId)
+  }
+
+  layoutStreamHostIdOf(worktreeId: string): WorkspaceSessionPartitionId | null {
+    const hostId = this.findSessionHostId(worktreeId)
+    const isMoved =
+      hostId && this.movedSourceWorkspaces.has(this.deps.host.store, hostId, worktreeId)
+    return isMoved ? null : hostId
   }
 
   findExecutionHostId(worktreeId: string): ExecutionHostId | null {
@@ -160,6 +167,7 @@ export class SavedSessionsPart implements SavedSessions {
 
   refreshRetainedSourcePartitionExclusions(invalidate: (hostId: ExecutionHostId) => void): void {
     this.retainedSourceExclusions.refresh(this.deps.host.store, invalidate)
+    this.movedSourceWorkspaces.refresh(this.deps.host.store, invalidate)
   }
 
   hasExactPersistedTerminalSurfaceIdentity(expected: ExactPersistedTerminalSurface): boolean {

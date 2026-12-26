@@ -48,6 +48,7 @@ import { reconcileWslHostBridgePorts } from '../../../shared/remote-runtime/host
 import { changesWslHostAccounts } from '../../wsl/orcad/wsl-orcad-host-account-push'
 import {
   addWslHostThenSeedPermission,
+  forgetPushesOfRemovedHosts,
   pushHostAccounts,
   pushHostChatAutoName,
   seedHostPermission
@@ -166,6 +167,7 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
   ) {
     wireWslNodeRuntimePrefetch({ store: args.store, userDataPath: args.getUserDataPath() })
   }
+  forgetPushesOfRemovedHosts()
   args.store.onSettingsChanged((updates, settings) => {
     const ready = (): ReturnType<typeof created.getStatuses> =>
       created.getStatuses().filter((status) => status.state === 'ready')

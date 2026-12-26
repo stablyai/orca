@@ -33,7 +33,7 @@ async function reopenAtOnce(chats: number, loaded: number): Promise<number> {
     relay: {
       reattached: false,
       ownServer: false,
-      releaseOutput: () => {},
+      releaseOutput: async () => {},
       endedWork: () => undefined,
       openWork: () => undefined,
       claimHelper: () => true,

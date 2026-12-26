@@ -1,4 +1,5 @@
 import { session } from 'electron'
+import { DOC_PREVIEW_CONTENT_SECURITY_POLICY } from '../../../shared/document-preview/doc-preview-content-security-policy'
 import {
   DOC_PREVIEW_PARTITION,
   DOC_PREVIEW_SCHEME,
@@ -20,20 +21,6 @@ export function getDocPreviewSession(): Electron.Session {
 export function isDocPreviewSession(candidate: Electron.Session): boolean {
   return docPreviewSession !== null && candidate === docPreviewSession
 }
-
-// Block outbound requests that could exfiltrate grant-readable files.
-// DNS prefetch bypasses these hooks; the guest renderer disables it.
-const DOC_PREVIEW_CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "frame-src 'self'",
-  "object-src 'none'"
-  // Electron 43 ignores WebRTC CSP; installDocPreviewGuestPolicy enforces IP handling.
-].join('; ')
 
 function notFound(message: string): Response {
   return new Response(message, {
