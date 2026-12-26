@@ -26,6 +26,10 @@ import {
   TEAMMATE
 } from '../../../bots/team-share/teammate-tabs.test-support'
 import { setRuntimeBrowserCommandsFactory } from '../../../runtime/browser/installation/runtime-browser-commands-factory'
+import {
+  bindPairedTeammateView,
+  clearPairedTeammateViews
+} from '../../../../shared/remote-runtime/pairing/paired-teammate-views'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import { structuredAgentSessionCreateParams } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { structuredAgentSessionCreateFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
@@ -72,6 +76,7 @@ const Response = z.looseObject({
 type Response = z.infer<typeof Response>
 
 afterEach(async () => {
+  clearPairedTeammateViews()
   setTeammateViewHost(null)
   setRuntimeBrowserCommandsFactory(null)
   await settleTeammateRig()
@@ -255,6 +260,16 @@ it('opens no view for a stranger, a declined share, an agent hosted elsewhere or
   expect(late.closed()).toBe(true)
   // Another teammate's view stands on their own share.
   expect(await viewOf(OTHER)).toMatchObject({ ok: true })
+})
+
+it('refuses a view whose paired server was removed, so its window leaves it', async () => {
+  const view = openView(await rig())
+  bindPairedTeammateView(view.K, 'env-removed')
+
+  const gone = await view.subscribe('session.tabs.subscribe', { worktree: view.worktree })
+
+  expect(gone.frames).toMatchObject([{ ok: false, error: { message: 'unknown_tab_list_person' } }])
+  expect(gone.closed()).toBe(true)
 })
 
 it('stamps what the owner types in a teammate’s workspace as his own', () => {
