@@ -26,7 +26,7 @@ type Turn = Event['first_turn']
 function observe(
   provider: string | undefined,
   surface: Event['surface'],
-  readOwner: (kept: boolean) => Owner,
+  readOwner: () => Owner,
   key: string,
   fence?: number,
   conversation = key
@@ -43,6 +43,7 @@ function observe(
   if (!accounts || accounts.length < 2) {
     return
   }
+  const owner = readOwner()
   const selection =
     provider === 'claude'
       ? settings.activeClaudeManagedAccountIdsByRuntime
@@ -51,7 +52,6 @@ function observe(
   const pick = normalizeHostAccountPick(selection?.hostPick, selected)
   const last_pick = pick?.by ?? 'none'
   const enabled = manualAccountMovesEnabled(provider)
-  const owner = readOwner(enabled && !!pick?.keep)
   const keep = last_pick === 'person' && (!enabled || pick?.keep)
   const wanted = keep && owner !== undefined ? 'own' : 'current'
   const saved = accounts.find((a) => a.id === owner)
@@ -122,7 +122,7 @@ function observe(
   return observation
 }
 
-export function chatStart(record: AgentSessionRecord, target?: { accountId: string | null }) {
+export function chatStart(record: AgentSessionRecord) {
   if (
     record.lease.claimStatus === 'live' ||
     !record.providerHandleChain.length ||
@@ -133,8 +133,7 @@ export function chatStart(record: AgentSessionRecord, target?: { accountId: stri
   return observe(
     record.provider,
     'chat',
-    // Under Keep, a start bound to an account is one a person chose for this chat.
-    (kept) => (kept && target ? target.accountId : provenAccountId(record)),
+    () => provenAccountId(record),
     record.sessionId,
     record.lease.runtimeFence
   )
