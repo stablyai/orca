@@ -1,37 +1,26 @@
 import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
+import { ConnectionGate } from './connection-gate.js'
 
-// Caps worker and prune traffic at poolMax - 1 connections so request-path lookups always find one.
-export function reserveRequestConnection(database: PushDatabase, poolMax: number): PushDatabase {
-  return limitPushDatabaseConcurrency(database, Math.max(1, poolMax - 1))
-}
+type Admit = <T>(run: () => Promise<T>) => Promise<T>
 
 export function limitPushDatabaseConcurrency(
   database: PushDatabase,
   capacity: number
 ): PushDatabase {
-  let active = 0
-  const waiting: (() => void)[] = []
-  const admit = async <T>(run: () => Promise<T>): Promise<T> => {
-    if (active >= capacity) {
-      await new Promise<void>((resolve) => waiting.push(resolve))
-    } else {
-      active++
-    }
-    try {
-      return await run()
-    } finally {
-      const next = waiting.shift()
-      if (next) {
-        next()
-      } else {
-        active--
-      }
-    }
-  }
+  const gate = new ConnectionGate(capacity)
+  const admit: Admit = (run) => gate.run(run)
+  return admitPushDatabase(database, { query: admit, transaction: admit })
+}
+
+// Gates each lone query and each whole transaction, not the queries inside one.
+export function admitPushDatabase(
+  database: PushDatabase,
+  admit: { query: Admit; transaction: Admit }
+): PushDatabase {
   return {
     dialect: database.dialect,
-    query: (sql, params) => admit(() => database.query(sql, params)),
-    transaction: (operation) => admit(() => database.transaction(operation)),
+    query: (sql, params) => admit.query(() => database.query(sql, params)),
+    transaction: (operation) => admit.transaction(() => database.transaction(operation)),
     lockQuotaScope: (key) => database.lockQuotaScope(key),
     tryLockScope: (key) => database.tryLockScope(key),
     tryLockSharedScope: (key) => database.tryLockSharedScope(key),

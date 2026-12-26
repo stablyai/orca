@@ -36,18 +36,21 @@ export class DurablePushStore {
   constructor(
     private readonly database: PushDatabase,
     private readonly now = Date.now,
-    // Claim, finish and prune traffic; accept() and renew() stay on the request-path database.
-    private readonly background = database
+    // Renewal and completion of claimed deliveries; accept() stays on the request-path database.
+    private readonly background = database,
+    // Claims and prune, capped below the background share so completions always have room.
+    private readonly housekeeping = background
   ) {
-    // Wait outside the background pool so competing claims leave room for lease completion.
-    this.claims = limitPushDatabaseConcurrency(background, 3)
+    // Wait outside the shared pool so competing claims leave room for lease completion.
+    this.claims = limitPushDatabaseConcurrency(housekeeping, 3)
   }
 
   async accept(
     host: string,
     registrationId: string,
     notification: PushNotification,
-    hint?: string
+    hint?: string,
+    database = this.database
   ): Promise<PushSendResult> {
     const now = this.now()
     const kind = notification.kind ?? 'alert'
@@ -60,7 +63,7 @@ export class DurablePushStore {
     const fingerprint = createHash('sha256')
       .update(JSON.stringify({ kind, ...content }))
       .digest('hex')
-    return this.database.transaction<PushSendResult>(async (tx) => {
+    return database.transaction<PushSendResult>(async (tx) => {
       await tx.lockQuotaScope(`push-events:${host}`)
       const [existing] = await tx.query('SELECT * FROM push_events WHERE event_id = ?', [eventId])
       if (existing && existing.fingerprint !== fingerprint) {
@@ -211,9 +214,9 @@ export class DurablePushStore {
     }
   }
 
-  // Ungated: a keyed one-row write must not queue behind claims, or a lease can lapse mid-send.
+  // Shares the completions' reserved room: queued behind claims, a lease could lapse mid-send.
   async renew(delivery: QueuedPushDelivery): Promise<void> {
-    await this.database.query(
+    await this.background.query(
       "UPDATE push_delivery_batches SET lease_until = ? WHERE batch_id = ? AND lease_token = ? AND state = 'pending'",
       [this.now() + DELIVERY_LEASE_MS, delivery.id, delivery.lease]
     )
@@ -308,12 +311,11 @@ export class DurablePushStore {
     params: unknown[],
     orderBy?: 'created_at'
   ): Promise<PushPruneSweep> {
-    const lockRows = this.background.dialect === 'postgres' ? ' FOR UPDATE SKIP LOCKED' : ''
-    const order = orderBy ? ` ORDER BY ${orderBy}` : ''
+    const lockRows = this.housekeeping.dialect === 'postgres' ? ' FOR UPDATE SKIP LOCKED' : ''
     let total = 0
     for (let batch = 0; batch < PRUNE_MAX_BATCHES; batch++) {
-      const [result] = await this.background.query(
-        `DELETE FROM ${table} WHERE (${key}) IN (SELECT ${key} FROM ${table} WHERE ${where}${order} LIMIT ${PRUNE_BATCH_ROWS}${lockRows})`,
+      const [result] = await this.housekeeping.query(
+        `DELETE FROM ${table} WHERE (${key}) IN (SELECT ${key} FROM ${table} WHERE ${where}${orderBy ? ` ORDER BY ${orderBy}` : ''} LIMIT ${PRUNE_BATCH_ROWS}${lockRows})`,
         params
       )
       const changes = Number(result?.changes ?? 0)

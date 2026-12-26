@@ -22,7 +22,8 @@ export class PushHostSessionStore {
 
   constructor(
     private readonly database: PushDatabase,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly databases: { replacement?: PushDatabase; housekeeping?: PushDatabase } = {}
   ) {
     this.verified = new VerifiedSessionCache(now)
   }
@@ -31,18 +32,20 @@ export class PushHostSessionStore {
     const sessionToken = randomBytes(32).toString('base64url')
     const createdAt = this.now()
     const expiresAt = createdAt + PUSH_LIMITS.sessionTtlMs
-    const replaceSession = this.database.transaction(async (transaction) => {
-      // One active session per desktop bounds rows even for self-minted hosts that flood proofs.
-      await transaction.lockQuotaScope(`orca-push-session:${hostFingerprint}`)
-      await transaction.query('DELETE FROM push_sessions WHERE host_fingerprint = ?', [
-        hostFingerprint
-      ])
-      await transaction.query(
-        `INSERT INTO push_sessions (token_hash, host_fingerprint, expires_at, created_at)
+    const replaceSession = (this.databases.replacement ?? this.database).transaction(
+      async (transaction) => {
+        // One active session per desktop bounds rows even for self-minted hosts that flood proofs.
+        await transaction.lockQuotaScope(`orca-push-session:${hostFingerprint}`)
+        await transaction.query('DELETE FROM push_sessions WHERE host_fingerprint = ?', [
+          hostFingerprint
+        ])
+        await transaction.query(
+          `INSERT INTO push_sessions (token_hash, host_fingerprint, expires_at, created_at)
          VALUES (?, ?, ?, ?)`,
-        [hashSessionToken(sessionToken), hostFingerprint, expiresAt, createdAt]
-      )
-    })
+          [hashSessionToken(sessionToken), hostFingerprint, expiresAt, createdAt]
+        )
+      }
+    )
     // Invalidate on failure too: a lost COMMIT reply can hide a committed replacement.
     await replaceSession.finally(() => this.verified.invalidateHost(hostFingerprint))
     return { sessionToken, expiresAt, hostFingerprint }
@@ -79,9 +82,10 @@ export class PushHostSessionStore {
   }
 
   async pruneExpired(): Promise<number> {
-    const [result] = await this.database.query('DELETE FROM push_sessions WHERE expires_at < ?', [
-      this.now()
-    ])
+    const [result] = await (this.databases.housekeeping ?? this.database).query(
+      'DELETE FROM push_sessions WHERE expires_at < ?',
+      [this.now()]
+    )
     return Number(result?.changes ?? 0)
   }
 }

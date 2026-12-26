@@ -37,7 +37,8 @@ export class PushHostChallengeStore {
   constructor(
     private readonly database: PushDatabase,
     private readonly gatewayOrigin: string,
-    private readonly now: () => number = Date.now
+    private readonly now: () => number = Date.now,
+    private readonly housekeeping = database
   ) {}
 
   async issue(hostPublicKeyB64: string): Promise<IssuedPushChallenge | null> {
@@ -135,9 +136,10 @@ export class PushHostChallengeStore {
   // as 'expired' rather than as an unknown challenge.
   async pruneExpired(): Promise<number> {
     const cutoff = this.now() - PUSH_LIMITS.clockSkewToleranceMs
-    const [result] = await this.database.query('DELETE FROM push_challenges WHERE expires_at < ?', [
-      cutoff
-    ])
+    const [result] = await this.housekeeping.query(
+      'DELETE FROM push_challenges WHERE expires_at < ?',
+      [cutoff]
+    )
     return Number(result?.changes ?? 0)
   }
 }
