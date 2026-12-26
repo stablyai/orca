@@ -18,6 +18,13 @@ import {
 } from './check-changed-direct-tests.mjs'
 import { cmdEscapedLength, runMobileTests } from './check-changed-mobile-tests.mjs'
 import { planChangedChecks } from './check-changed-selection.mjs'
+import {
+  BUN_PREFERRED_RATCHETS,
+  isRatchetScript,
+  MAIN_BLOCKING_RATCHET_ENV,
+  MAIN_BLOCKING_RATCHETS,
+  ratchetTreeEnv
+} from '../../static-analysis/ratchet-runner/run-ratchets.mjs'
 import { resolveOxcCliInvocation } from '../../tool-invocation/oxc-cli-invocation.mjs'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
 
@@ -211,7 +218,9 @@ function buildWorkspacePackages(root, env) {
   }
 }
 
-export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive }) {
+const scriptName = (check) => path.basename(check.args?.[0] ?? '')
+
+export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, transitive, treeEnv }) {
   const node = process.execPath
   const oxlint = resolveOxcCliInvocation('oxlint', 'oxlint', root)
   const oxfmt = resolveOxcCliInvocation('oxfmt', 'oxfmt', root)
@@ -225,9 +234,7 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       steps: [
         step(node, [
           'config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs',
-          ...plan.typecheckProjects.map((config) => `--project=${config}`),
-          // A worker cap means a shared host; 4 checkers cut typecheck CPU by about a third.
-          ...(maxWorkers ? [`--checkers=${Math.max(2, Number(maxWorkers) * 2)}`] : [])
+          ...plan.typecheckProjects.map((config) => `--project=${config}`)
         ])
       ]
     })
@@ -343,13 +350,37 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
       })
     }
   }
+  const scripts = new Set(plan.checks.map(scriptName))
+  const coalesceMainBlocking = [...MAIN_BLOCKING_RATCHETS].every((script) => scripts.has(script))
+  if (coalesceMainBlocking) {
+    tasks.push({
+      name: 'main-blocking ratchets (sync-fs, api, helper)',
+      steps: [
+        {
+          ...step(bun(), [
+            'config/scripts/static-analysis/ratchet-runner/run-main-blocking-ratchets.mjs'
+          ]),
+          extraEnv: { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
+        }
+      ]
+    })
+  }
   for (const check of plan.checks) {
+    if (coalesceMainBlocking && MAIN_BLOCKING_RATCHETS.has(scriptName(check))) {
+      continue
+    }
+    const useBun = check.runtime === 'bun' || BUN_PREFERRED_RATCHETS.has(scriptName(check))
     tasks.push({
       name: check.name,
       steps: [
         check.oxlint
           ? step(oxlint.command, [...oxlint.prefixArgs, ...check.oxlint])
-          : step(check.runtime === 'bun' ? bun() : node, check.args)
+          : {
+              ...step(useBun ? bun() : node, check.args),
+              extraEnv: MAIN_BLOCKING_RATCHETS.has(scriptName(check))
+                ? { ...treeEnv, ...MAIN_BLOCKING_RATCHET_ENV }
+                : treeEnv
+            }
       ]
     })
   }
@@ -359,15 +390,20 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
 export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   const startedAt = performance.now()
   const failures = []
+  const warnings = []
   const timeoutMs = stepTimeoutMs || null
   for (const steps of task.groups ?? [task.steps]) {
-    for (const { program, args, label = args?.[0], independent, run } of steps) {
+    for (const { program, args, extraEnv, label = args?.[0], independent, run } of steps) {
       let output
       try {
         const result = await (run
           ? run({ root, env, runProcess, timeoutMs })
-          : runProcess({ program, args, cwd: root, env, timeoutMs }, 'tail'))
+          : runProcess(
+              { program, args, cwd: root, env: { ...env, ...extraEnv }, timeoutMs },
+              'tail'
+            ))
         if (result.code === 0 && !result.timedOut) {
+          warnings.push(...(result.stderr?.match(/^warning: .*/gm) ?? []))
           continue
         }
         output = result.stdout + result.stderr
@@ -387,7 +423,7 @@ export async function runTask(task, { root, env, runProcess, stepTimeoutMs }) {
   return {
     task,
     ok: failures.length === 0,
-    output: failures.join('\n'),
+    output: (failures.length > 0 ? failures : warnings).join('\n'),
     elapsed: seconds(startedAt)
   }
 }
@@ -456,8 +492,11 @@ export async function main(root, argv) {
   const { runProcess, runProcessSync } = await import('@orca/process-host')
   const { resolvePinnedBunExecutable } =
     await import('../../tool-invocation/pinned-bun-executable.mjs')
-  const bun = () => resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun'
+  let resolvedBun
+  const bun = () => (resolvedBun ??= resolvePinnedBunExecutable(root, runProcessSync) ?? 'bun')
+  const ratchetCount = plan.checks.filter((check) => isRatchetScript(scriptName(check))).length
   const tasks = buildTasks(root, plan, {
+    treeEnv: await ratchetTreeEnv(root, ratchetCount),
     files,
     mergeBase,
     maxWorkers: options.maxWorkers,
@@ -487,7 +526,7 @@ export async function main(root, argv) {
     })
     running.delete(task.name)
     if (result.ok) {
-      console.log(`✓ ${task.name} (${result.elapsed})`)
+      console.log([`✓ ${task.name} (${result.elapsed})`, result.output].filter(Boolean).join('\n'))
     } else {
       console.error(`\n✗ ${task.name} (${result.elapsed})\n${result.output}`)
     }

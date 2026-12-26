@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { TerminalController } from './use-terminal-controller'
 
@@ -17,8 +17,10 @@ export function TerminalLegacyBrowserPanes({
     renderedActiveWorktreeId,
     workspaceSurfaces
   } = controller
-  const activeWorktreeBrowserTabs = useAppStore((state) =>
-    renderedActiveWorktreeId ? state.browserTabsByWorktree[renderedActiveWorktreeId] : undefined
+  const activeWorktreeBrowserTabs = useAppStoreKey(
+    'browserTabsByWorktree',
+    (browserTabsByWorktree) =>
+      renderedActiveWorktreeId ? browserTabsByWorktree[renderedActiveWorktreeId] : undefined
   )
   return (
     <div

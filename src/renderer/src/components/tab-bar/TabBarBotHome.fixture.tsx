@@ -178,7 +178,7 @@ export const homeOverflowing = defineFixture({
   render: () => <BotHomeTabsFixture sideChats={12} />
 })
 
-// A narrow split: the strip shrinks to its tab floor and scrolls, then Home narrows to its icons.
+// A narrow split: the strip shrinks to its tab floor and scrolls, then Home narrows and truncates its title.
 export const homeNarrowSplit = defineFixture({
   width: 160,
   store: STORE,

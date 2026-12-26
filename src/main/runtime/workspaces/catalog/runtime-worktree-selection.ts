@@ -69,6 +69,15 @@ export type RemovalPtyStopOptions = Pick<
   'allowUnverifiedPtyStop' | 'beforePtyStop' | 'beforeCallerStop'
 >
 
+export function localRemovalBranchPolicy(options: RemoveManagedWorktreeOptions) {
+  return {
+    isArchive: Boolean(options.archive),
+    // Only unattended cleanup supplies the idle veto. Manual removals keep the full proof budget.
+    backgroundBranchProof: Boolean(options.beforePtyStop && !options.archive),
+    verifiedMergedBranch: options.archive ? undefined : options.verifiedMergedBranch
+  }
+}
+
 export function getRuntimeWorktreeRemovalOptionsKey(
   options: Pick<
     RemoveManagedWorktreeOptions,
@@ -109,7 +118,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
 }
 
 // Null host is host-unaware; unstamped legacy rows are adoptable, but either explicit host spelling must match exactly.
-export function runtimeRepoMatchesExecutionHost(
+function runtimeRepoMatchesExecutionHost(
   repo: Pick<Repo, 'connectionId' | 'executionHostId'>,
   executionHostId?: ExecutionHostId | null
 ): boolean {
@@ -155,8 +164,4 @@ export function getExplicitWorktreeIdSelector(selector: string | undefined): str
   }
   const id = selector.slice(3)
   return id.length > 0 ? id : null
-}
-
-export function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
-  return Object.keys(gitOptions).length > 0
 }

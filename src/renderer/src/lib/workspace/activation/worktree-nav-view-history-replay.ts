@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { nextGitHubItemOpenAct } from '@/lib/work-items/github/github-item-open-act'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 
 // Replay via setActiveView: open*Page would mutate previousViewBefore* or duplicate history (navigateToIndex).
@@ -19,6 +20,11 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
       automationsPageFocusTitleOnOpen: true
     })
     return
+  }
+  if (entry === 'tasks' || entry.kind === 'task-detail') {
+    // Back/Forward is the user's entry into Tasks, so its first list pass may start a stopped WSL distro.
+    const state = useAppStore.getState()
+    state.recordTaskOpenAct(entry === 'tasks' ? state.taskPageData.taskSource : entry.source)
   }
   if (entry === 'tasks') {
     useAppStore.setState((state) => ({
@@ -49,6 +55,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
         openGitHubWorkItem: entry.workItem,
         openGitHubSourceContext: entry.sourceContext,
         openGitHubInitialTab: entry.initialTab,
+        openGitHubOpenAct: nextGitHubItemOpenAct(entry.workItem),
         openGitLabWorkItem: undefined,
         openGitLabSourceContext: undefined,
         openLinearIssue: undefined,

@@ -13,10 +13,15 @@ export type OnboardingApi = {
   getChatUiLaunchTipVariant: () => Promise<ChatUiLaunchTipVariant>
 }
 
+/** 'waiting' leaves the one-time ask unspent until more clean runs or onboarding settles. */
+export type StarNagAgentValueMomentResult =
+  | { status: 'ready'; mode: 'gh' | 'web' }
+  | { status: 'waiting' }
+  | { status: 'busy' }
+  | { status: 'skipped' }
+
 export type StarNagApi = {
-  onShow: (
-    callback: (payload?: { mode?: 'gh' | 'web'; surface?: 'card' | 'toast' }) => void
-  ) => () => void
+  onShow: (callback: (payload?: { mode?: 'gh' | 'web' }) => void) => () => void
   onHide: (callback: () => void) => () => void
   dismiss: () => Promise<void>
   later: () => Promise<void>
@@ -25,7 +30,7 @@ export type StarNagApi = {
   openWeb: () => Promise<void>
   starOrca: () => Promise<boolean>
   forceShow: () => Promise<void>
-  agentValueMoment: () => Promise<{ status: 'ready'; mode: 'gh' | 'web' } | { status: 'skipped' }>
+  onRecorderChanged: (callback: (enabled: boolean) => void) => () => void
+  agentValueMoment: (count: number) => Promise<StarNagAgentValueMomentResult>
   showAgentValueMoment: () => Promise<void>
-  onboardingCompleted: () => Promise<void>
 }

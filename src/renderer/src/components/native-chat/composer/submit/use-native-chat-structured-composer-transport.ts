@@ -4,6 +4,7 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import { AGENT_SESSION_MCP_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useMemo, type Dispatch, type SetStateAction } from 'react'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
+import { structuredAgentSessionComposerSnapshot } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { localizeStructuredComposerOutcome } from '@/components/native-chat/composer/submit/structured-composer-command-error-text'
 import {
   structuredAgentAcceptsImages,
@@ -21,7 +22,7 @@ import type { AgentSessionThreadGoalChange } from '../../../../../../shared/agen
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 
 function nativeChatSessionAttachmentNotReadyNotice(
@@ -138,8 +139,8 @@ export function useNativeChatStructuredComposerTransport(args: {
   const mcpTray = useNativeChatMcpTray(props.sessionId, props.isVisible)
   const { fork, sideChat } = forks
   // Turned off while one shows: the read restarts without asking, and this hides what it held.
-  const showsPromptSuggestions = useAppStore((state) =>
-    nativeChatShowsPromptSuggestions(state.settings)
+  const showsPromptSuggestions = useAppStoreKey('settings', (settings) =>
+    nativeChatShowsPromptSuggestions(settings)
   )
   return useMemo((): NativeChatStructuredComposerTransport => {
     const threadGoal = controller.threadGoal
@@ -161,6 +162,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           ? {
               open: () =>
                 openNativeChatAccountUsageModal({
+                  provider: props.agent,
                   sessionId: props.sessionId,
                   target: props.target
                 })
@@ -203,7 +205,10 @@ export function useNativeChatStructuredComposerTransport(args: {
           text,
           {
             agent: props.agent,
-            snapshot: controller.optionSnapshot,
+            snapshot: structuredAgentSessionComposerSnapshot(
+              controller.optionSnapshot,
+              harnessSwitch?.pickedTargetSelection !== undefined
+            ),
             invokeAction: async (id) => {
               setOptionPickerRequest({ id, consume: () => setOptionPickerRequest(null) })
               return true

@@ -1,11 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { EphemeralVmRuntimeRecord } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import {
-  getEphemeralVmHostState,
-  type EphemeralVmHostLifecycle,
-  type ExecutionHostVmState
-} from '../../../../../shared/execution-host/execution-host-health'
+import type { EphemeralVmHostLifecycle } from '../../../../../shared/execution-host/execution-host-health'
 import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 /** The lifecycle facts the UI reads; recipe results (pairing codes, keys) never enter the store. */
@@ -14,7 +10,7 @@ export type EphemeralVmWorkspaceRuntime = Pick<
   'id' | 'status' | 'runtimeEnvironmentId'
 > & {
   workspaceId: string
-  /** Repository the recipe was launched from, shared by its successive VM checkouts. */
+  /** The local repo the recipe ran from; every VM of that recipe shares it. */
   sourceRepoId?: string
   /** Why the VM is in resume_failed / failed, as persisted on the record. */
   failure?: EphemeralVmFailure
@@ -25,8 +21,6 @@ export type EphemeralVmWorkspaceRuntime = Pick<
 export type EphemeralVmLifecycleSlice = {
   /** Live (not cleaned up) VM runtimes by the workspace they back. */
   ephemeralVmRuntimesByWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime>
-  /** Only a current snapshot can establish that a workspace has no VM. */
-  ephemeralVmCatalogStatus: 'pending' | 'failed' | 'loaded'
   /** Workspaces whose VM resume is in flight; the record only flips when it finishes. */
   wakingEphemeralVmWorkspaceIds: Record<string, true>
   refreshEphemeralVmRuntimes: () => Promise<void>
@@ -122,7 +116,6 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
   EphemeralVmLifecycleSlice
 > = (set) => ({
   ephemeralVmRuntimesByWorkspaceId: {},
-  ephemeralVmCatalogStatus: 'pending',
   wakingEphemeralVmWorkspaceIds: {},
   refreshEphemeralVmRuntimes: () => {
     const listRuntimes = window.api?.ephemeralVm?.listRuntimes
@@ -130,37 +123,18 @@ export const createEphemeralVmLifecycleSlice: StateCreator<
       return Promise.resolve()
     }
     const sequence = ++refreshSequence
-    // Keep a failed retry in the same state so it cannot schedule itself again.
-    set((state) =>
-      state.ephemeralVmCatalogStatus === 'loaded' ? { ephemeralVmCatalogStatus: 'pending' } : state
-    )
     const refresh = (async (): Promise<void> => {
-      let next: EphemeralVmLifecycleSlice['ephemeralVmRuntimesByWorkspaceId']
-      try {
-        next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
-      } catch (error) {
-        if (sequence !== refreshSequence) {
-          return latestRefresh
-        }
-        // Retain the previous map for lifecycle readers, but no longer rely on missing entries.
-        set((state) =>
-          state.ephemeralVmCatalogStatus !== 'failed'
-            ? { ephemeralVmCatalogStatus: 'failed' }
-            : state
-        )
-        throw error
-      }
+      const next = projectEphemeralVmWorkspaceRuntimes(await listRuntimes())
       // Out-of-order replies must not roll a newer lifecycle status back; a superseded caller
       // settles with the newer read, so it never acts on a store that has not caught up.
       if (sequence !== refreshSequence) {
         return latestRefresh
       }
-      set((state) => ({
-        ephemeralVmCatalogStatus: 'loaded',
-        ephemeralVmRuntimesByWorkspaceId: sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
-          ? state.ephemeralVmRuntimesByWorkspaceId
-          : next
-      }))
+      set((state) =>
+        sameRuntimes(state.ephemeralVmRuntimesByWorkspaceId, next)
+          ? state
+          : { ephemeralVmRuntimesByWorkspaceId: next }
+      )
     })()
     latestRefresh = refresh
     return refresh
@@ -230,25 +204,4 @@ export function selectEphemeralVmWorkspaceWaking(
   workspaceId: string
 ): boolean {
   return state.wakingEphemeralVmWorkspaceIds?.[workspaceId] === true
-}
-
-export function selectEphemeralVmWorkspaceState(
-  state: Partial<LifecycleInput>,
-  workspaceId: string
-): ExecutionHostVmState | null {
-  const runtime = selectEphemeralVmWorkspaceRuntime(state, workspaceId)
-  return runtime
-    ? getEphemeralVmHostState(
-        runtime.status,
-        Boolean(state.wakingEphemeralVmWorkspaceIds?.[workspaceId])
-      )
-    : null
-}
-
-/** The persisted reason behind a Resume failed / Setup failed row. */
-export function selectEphemeralVmWorkspaceFailure(
-  state: Partial<LifecycleInput>,
-  workspaceId: string
-): EphemeralVmFailure | null {
-  return selectEphemeralVmWorkspaceRuntime(state, workspaceId)?.failure ?? null
 }

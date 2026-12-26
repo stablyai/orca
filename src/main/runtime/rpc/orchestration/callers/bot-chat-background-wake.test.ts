@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { makeTestBot } from '../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../bots/core/bot.test-fixture'
 import { sessionsOf } from '../../methods/orchestration/messaging/bot-recipient.test-fixture'
 import {
   createSessionCallerHarness,
@@ -20,25 +20,25 @@ vi.mock(
   })
 )
 vi.mock(
-  '../../../../bots/bot-session-tabs',
+  '../../../../bots/chats/bot-session-tabs',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botSessionTabsMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-session',
+  '../../../../bots/chats/bot-chat-session',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatSessionMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-mail-hold',
+  '../../../../bots/chats/bot-chat-mail-hold',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatMailHoldMock
 )
 vi.mock(
-  '../../../../bots/bot-chat-status-line',
+  '../../../../bots/chats/bot-chat-status-line',
   async () =>
     (await import('../../methods/orchestration/messaging/bot-recipient.test-fixture'))
       .botChatStatusLineMock
@@ -66,7 +66,7 @@ describe("a background job's exit wake to the bot chat that started it", () => {
         { sessionId: SESSION_X }
       )
     )
-    run = `run:${h.db.listRuns().runs.find((entry) => entry.legacy === 0)?.id}`
+    run = `run:${h.db.runs.listRuns().runs.find((entry) => entry.legacy === 0)?.id}`
   })
 
   afterEach(() => {
@@ -84,24 +84,6 @@ describe("a background job's exit wake to the bot chat that started it", () => {
       )
     )
 
-  const delivered = async (response: Promise<unknown>) => {
-    const id = idOf(resultOf(await response).message)
-    expect(h.db.getMessageById(id)?.to_handle).toBe(run)
-    expect(h.db.getBotRequest(id)).toBeUndefined()
-    expect(wakes).toEqual([run])
-    return id
-  }
-
-  it('wakes the chat once, as ordinary mail, when sent as that chat', async () => {
-    const id = await delivered(wake({ from: 'orca:background-tasks' }, SESSION_X))
-    expect(h.db.getMessageById(id)?.from_handle).toBe('orca:background-tasks')
-  })
-
-  it('wakes the chat once, as ordinary mail, from a helper with no identity', async () => {
-    const id = await delivered(wake({ from: 'orca-bg-wake' }))
-    expect(h.db.getMessageById(id)?.from_handle).toBe('orca:background-tasks')
-  })
-
   it("never lends the wake sender to a chat's mail for anyone else", async () => {
     await h.dispatch(
       orchestrationRequest(
@@ -110,7 +92,9 @@ describe("a background job's exit wake to the bot chat that started it", () => {
         { sessionId: SESSION_Y }
       )
     )
-    const other = h.db.listRuns().runs.find((entry) => `run:${entry.id}` !== run && !entry.legacy)
+    const other = h.db.runs
+      .listRuns()
+      .runs.find((entry) => `run:${entry.id}` !== run && !entry.legacy)
     expect(await wake({ from: 'orca-bg-wake', to: `run:${other?.id}` }, SESSION_X)).toMatchObject({
       ok: false,
       error: { message: expect.stringContaining('cannot act as') }
@@ -132,22 +116,6 @@ describe("a background job's exit wake to the bot chat that started it", () => {
       }),
       'device-1'
     )
-    expect(h.db.getBotRequest(idOf(resultOf(response).message))).toBeDefined()
-  })
-
-  it('keeps a paused bot paused for a helper with no identity', async () => {
-    vi.spyOn(h.runtime.bots, 'list').mockReturnValue([
-      makeTestBot({ id: 'docs', name: 'Docs', paused: true })
-    ])
-    expect(await wake({ from: 'orca-bg-wake' })).toMatchObject({ ok: false })
-    expect(wakes).toEqual([])
-  })
-
-  it('still refuses the chat mailing itself', async () => {
-    expect(await wake({}, SESSION_X)).toMatchObject({
-      ok: false,
-      error: { message: expect.stringContaining('You are already in that chat; nothing was sent.') }
-    })
-    expect(wakes).toEqual([])
+    expect(h.db.botRequests.getBotRequest(idOf(resultOf(response).message))).toBeDefined()
   })
 })

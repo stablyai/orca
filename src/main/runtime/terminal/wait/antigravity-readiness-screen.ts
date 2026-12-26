@@ -1,11 +1,13 @@
 import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
-import { isAntigravityIdleComposerBody } from '../../../../shared/terminal/input/antigravity-composer'
+import {
+  isAntigravityComposerRule,
+  isAntigravityIdleComposerBody
+} from '../../../../shared/terminal/input/antigravity-composer'
 import { hasAntigravityInteractiveDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
 
-// Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
-const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}$`)
 const COMPOSER_CARET_RE = /^>(?:$|\s)/
+// Why String.raw: the orcad bundle must stay ASCII, and oxfmt unescapes \uXXXX in regex literals.
 const BRAILLE_SPINNER_RE = new RegExp(String.raw`^[\u2800-\u28ff]`)
 const SIGNING_IN_LINE_RE = new RegExp(String.raw`^(?:[\u2800-\u28ff]\s*)?signing in\.\.\.$`, 'i')
 // agy 1.4.x-1.5.x renders announcement cards with a left bar (`┃ esc to dismiss`); also match light/double/ASCII variants.
@@ -107,7 +109,7 @@ function findAnnouncementLineInRows(rows: readonly string[]): number {
   const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_WRAPPED_MODE_HINT_ROWS + 5))
   const rules: number[] = []
   for (let i = start; i < rows.length; i += 1) {
-    if (COMPOSER_RULE_RE.test(rows[i])) {
+    if (isAntigravityComposerRule(rows[i])) {
       rules.push(i)
     }
   }
@@ -213,7 +215,7 @@ function findAntigravityComposerBoxBounds(
   const start = Math.max(0, rows.length - (MAX_FOOTER_ROWS + MAX_COMPOSER_DRAFT_ROWS + 10))
   const rules: number[] = []
   for (let i = start; i < rows.length; i += 1) {
-    if (COMPOSER_RULE_RE.test(rows[i])) {
+    if (isAntigravityComposerRule(rows[i])) {
       rules.push(i)
     }
   }
@@ -267,7 +269,7 @@ export function hasAntigravityFeedbackSurvey(lines: readonly string[]): boolean 
   const rows: string[] = []
   for (let i = lines.length - 1; i >= 0 && rows.length < FEEDBACK_SURVEY_SCAN_ROWS; i -= 1) {
     const row = lines[i].trim()
-    if (COMPOSER_RULE_RE.test(row)) {
+    if (isAntigravityComposerRule(row)) {
       break
     }
     if (row.length > 0) {
@@ -310,7 +312,7 @@ export function isAntigravityProgramSigningIn(args: {
   }
   const caughtUp = args.readCaughtUp()
   if (caughtUp !== null) {
-    if (caughtUp.alternateScreen || isAntigravitySigningInScreen(caughtUp.lines)) {
+    if (isAntigravitySigningInScreen(caughtUp.lines)) {
       return true
     }
     return (
