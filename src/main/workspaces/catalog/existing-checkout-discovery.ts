@@ -17,14 +17,14 @@ import {
   isRealLocalDirectory,
   readLocalDirectory,
   scanNestedReposWithFilesystem
-} from '../../../project-groups/nested-repo-discovery'
+} from '../../project-groups/nested-repo-discovery'
 import {
   findWslHostWindowsDrivePath,
   isSpelledOnWindowsDriveMount,
   readWslHostWindowsDriveMounts
-} from '../../../runtime/terminal/launch/wsl-host-windows-drive-guard'
-import type { WindowsDriveMount } from '../../../wsl/filesystem/wsl-guest-drive-mountinfo'
-import { runGitProbeOnHost } from '../../../workspaces/catalog/repo-git-remote-identity'
+} from '../../runtime/terminal/launch/wsl-host-windows-drive-guard'
+import type { WindowsDriveMount } from '../../wsl/filesystem/wsl-guest-drive-mountinfo'
+import { runGitProbeOnHost } from './repo-git-remote-identity'
 
 const HOME_CHECKOUT_ROOTS = ['git', 'orca', 'src', 'code', 'projects', 'repos', 'dev', 'work']
 // Reaches root/<group>/<owner>/<repo>/<checkout>; checkouts are never descended into, so depth stays cheap.
