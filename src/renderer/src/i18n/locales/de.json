@@ -9302,10 +9302,7 @@
           "0e0e6764af": "Enthaltene Projekte",
           "55f75628c0": "Projektordner auf dem Datenträger werden nicht gelöscht.",
           "removeContainedProjects_one": "{{count}} enthaltenes Projekt entfernen",
-          "removeContainedProjects_other": "{{count}} enthaltene Projekte entfernen",
-          "deleteGroupDescription": "<name>{{name}}</name> löschen.",
-          "moreProjects_one": "+{{count}} weiteres",
-          "moreProjects_other": "+{{count}} weitere"
+          "removeContainedProjects_other": "{{count}} enthaltene Projekte entfernen"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "Abbrechen",
@@ -18161,9 +18158,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} Zeilen hinzugefügt, {{value1}} Zeilen gelöscht",
                       "8a9b97b666": "{{value0}} Zeilen hinzugefügt",
                       "52c366d88d": "{{value0}} Zeilen gelöscht",
+                      "additions_one": "{{count}} Hinzufügung",
+                      "additions_other": "{{count}} Hinzufügungen",
+                      "deletions_one": "{{count}} Löschung",
+                      "deletions_other": "{{count}} Löschungen",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} — Testcode: {{value1}} Zeilen hinzugefügt, {{value2}} Zeilen gelöscht",
                       "6b2d0f14a7": "Tests",
                       "9e4a3c5081": "Nicht-Testcode",
@@ -29874,6 +29875,17 @@
       "changeSettingToo": "Den Worktree-Speicherort zu ändern, reicht allein nicht: Seine anderen Ordner oben liegen ebenfalls außerhalb von {{distro}}.",
       "changeSetting": "Ändere „Worktree-Speicherort“ in den Projekteinstellungen auf einen Ordner innerhalb von {{distro}} oder leere das Feld. Prüfe dann erneut.",
       "openSettings": "Projekteinstellungen öffnen"
+    },
+    "stayedWorkspace": {
+      "folderMissingWithText": "Einige Tabs und nicht gespeicherte Änderungen bleiben auf diesem Computer. Sie kehren zurück, sobald dieser Ordner verfügbar ist.",
+      "folderMissing": "Einige Tabs bleiben auf diesem Computer. Sie kehren zurück, sobald dieser Ordner verfügbar ist.",
+      "hostOutdated": "Einige Tabs bleiben auf diesem Computer, bis der {{distro}}-Host aktualisiert ist.",
+      "notTaken": "Einige Tabs bleiben auf diesem Computer.",
+      "textAtNextStart": "Nicht gespeicherte Änderungen in diesem Arbeitsbereich werden beim nächsten Start von Orca geöffnet.",
+      "outputKept": "Seine Terminal-Tabs werden mit einer neuen Shell geöffnet. Ihre bisherige Ausgabe bleibt auf diesem Computer.",
+      "chatsKept": "Seine Chats sind in der Seitenleiste unter „Auf WSL-Hosts verschoben“.",
+      "close": "Schließen",
+      "hostHasTabs": "Einige Tabs bleiben auf diesem Computer, weil dieser Arbeitsbereich eigene Tabs hat. Um seine Terminal- und Browser-Tabs zu übernehmen, hier alle Tabs schließen und Orca neu starten."
     }
   },
   "onboarding": {
