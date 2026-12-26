@@ -1,3 +1,4 @@
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type {
@@ -41,10 +42,16 @@ export function workspaceCardShowOptions(
 export function buildWorkspaceCardFacts(card: WorktreeCardController): WorkspaceCardFacts {
   const { worktree, repo, hoverReview } = card
   const attachments = getReadonlyWorkspaceAttachments(worktree)
+  let attachmentCount = 0
   let nonReviewCount = 0
   let reviewAttachmentCount = 0
   for (let index = 0; index < attachments.length; index += 1) {
-    if (attachments[index].type === 'issue') {
+    const item = attachments[index]
+    if (!isTaskIntegrationVisible(card.settings, item.provider)) {
+      continue
+    }
+    attachmentCount += 1
+    if (item.type === 'issue') {
       nonReviewCount += 1
     } else {
       reviewAttachmentCount += 1
@@ -107,7 +114,7 @@ export function buildWorkspaceCardFacts(card: WorktreeCardController): Workspace
       pending: card.reviewChecks.pending
     },
     links: {
-      count: attachments.length,
+      count: attachmentCount,
       nonReviewCount,
       hasReview: reviewAttachmentCount > 0 || card.statusLaneReview != null,
       issue: Boolean(card.hoverIssue),

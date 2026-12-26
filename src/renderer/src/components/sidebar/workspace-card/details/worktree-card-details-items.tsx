@@ -1,6 +1,7 @@
 import React from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import { WorktreeCardDetailsHover } from './WorktreeCardMeta'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
@@ -47,7 +48,10 @@ export function renderWorktreeCardIndicators(
   let referenceItems: WorkspaceAttachment[] | null = null
   for (let index = 0; index < attachments.length; index += 1) {
     const item = attachments[index]
-    if (newCardStyleV2 && item.type !== 'issue') {
+    if (
+      !isTaskIntegrationVisible(card.settings, item.provider) ||
+      (newCardStyleV2 && item.type !== 'issue')
+    ) {
       continue
     }
     detailItemCount += 1
@@ -225,6 +229,7 @@ export function WorktreeCardReferenceDetailsHover({
     Boolean(card.hoverIssue && 'url' in card.hoverIssue && card.hoverIssue.url)
   return (
     <WorktreeCardDetailsHover
+      integrationVisibility={card.settings}
       workspace={worktree}
       repo={repo}
       linkedItems={linkedItems}
@@ -270,6 +275,7 @@ export function WorktreeCardMetaDetailsHover({
   const { worktree, repo, affiliateListMode, metaIssue, metaReview, workspacePorts } = card
   return (
     <WorktreeCardDetailsHover
+      integrationVisibility={card.settings}
       workspace={worktree}
       repo={repo}
       referenceDetails={card.referenceDetails}
@@ -328,6 +334,7 @@ export function WorktreeCardIdentityHover({
   const hoverControl = card.detailsHoverControl
   return (
     <WorktreeCardDetailsHover
+      integrationVisibility={card.settings}
       workspace={worktree}
       repo={repo}
       referenceDetails={card.referenceDetails}

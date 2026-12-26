@@ -7,13 +7,13 @@ import { useLinearIssueResult } from '@/lib/work-items/linear/linear-issue-commi
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import { getSelectedWorkspaceId } from '@/store/slices/linear/linear-cache'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
 import React, { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
+import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
 import { useJiraSourceConnection } from './use-jira-source-connection'
 import { useJiraUrlSource } from './use-jira-url-source'
 import { useLinearSourceConnection } from './use-linear-source-connection'
@@ -155,10 +155,12 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     [props.linearSourceContext, selectedRepo]
   )
   const state = useWorkItemSourceState(textOnly, value)
+  const linearVisible = isTaskIntegrationVisible(settings, 'linear')
+  const jiraEnabled = isTaskIntegrationVisible(settings, 'jira') && !disabled && !textOnly
   // Why: Linear's status must come from the host the search runs on, not the focused one (#32924).
   const hasLinearSearchSource = linearSourceContext !== null
   const linearConnection = useLinearSourceConnection({
-    enabled: hasLinearSearchSource && !disabled && !textOnly,
+    enabled: linearVisible && hasLinearSearchSource && !disabled && !textOnly,
     sourceContext: linearSourceContext
   })
   const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
@@ -186,29 +188,21 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
   const source = linearSourceContext ?? defaultScopeSource(settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const jiraConnection = useJiraSourceConnection({
-    enabled: !disabled && !textOnly && jiraSourceContext !== null,
+    enabled: jiraEnabled && jiraSourceContext !== null,
     sourceContext: jiraSourceContext
   })
   const jiraConnectionStatus = jiraConnection.status
   const jiraSource = useJiraUrlSource({
     value,
-    enabled:
-      !disabled &&
-      !textOnly &&
-      (state.mode === 'smart' || state.mode === 'jira') &&
-      !sourceSelected,
+    enabled: jiraEnabled && (state.mode === 'smart' || state.mode === 'jira') && !sourceSelected,
     sourceContext: jiraSourceContext,
     connection: jiraConnection
   })
   const jiraProject = useJiraComposerProject(
     selectedRepo,
     jiraSourceContext,
-    !disabled && !textOnly && state.mode === 'jira'
+    jiraEnabled && state.mode === 'jira'
   )
-  const showJiraSiteContext =
-    state.mode === 'jira' && jiraConnectionStatus?.selectedSiteId === 'all'
-  const jiraStatusId = React.useId()
-  const linearStatusId = React.useId()
   const availability = useSmartWorkspaceFieldAvailability({
     props,
     state,
@@ -219,15 +213,17 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     expectedPreflightContextKey,
     refreshPreflightStatus,
     linearStatus,
+    linearVisible,
     // A host-scoped source loads independently instead of refreshing the focused runtime's store.
     linearStatusChecked: hasLinearSearchSource || linearStatusChecked,
     linearStatusPending: hasLinearSearchSource && !linearConnection.loaded,
     checkLinearConnection,
-    jiraConnection
+    jiraConnection,
+    jiraEnabled
   })
   const linearUrlIntentOwnsInput =
-    parseBoundedSmartWorkspaceLinearIssueUrlIntent(value) !== null &&
-    (state.mode === 'smart' || state.mode === 'linear')
+    availability.linearUrlIntent !== null &&
+    (availability.mode === 'smart' || availability.mode === 'linear')
   const query = linearUrlIntentOwnsInput ? value : state.debouncedQuery
   const ordinaryLinearQuery =
     !disabled &&
@@ -235,9 +231,8 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     !linearUrlIntentOwnsInput &&
     !jiraSource.intent &&
     availability.linearAvailable &&
-    linearStatus.connected === true &&
     isSmartWorkspaceSourceQueryWithinLimit(query) &&
-    (state.mode === 'smart' || state.mode === 'linear')
+    (availability.mode === 'smart' || availability.mode === 'linear')
   const linearResultScope = JSON.stringify([
     scopeKey,
     linearWorkspaceIdOverride,
@@ -295,10 +290,10 @@ export function useWorkItemSourceFoundation(props: NormalizedWorkItemSourceSearc
     jiraConnectionStatus,
     jiraConnection,
     jiraSource,
-    jiraSourceConnected: jiraConnectionStatus?.connected === true,
     ...jiraProject,
-    showJiraSiteContext,
-    jiraStatusId,
-    linearStatusId
+    showJiraSiteContext:
+      availability.mode === 'jira' && jiraConnectionStatus?.selectedSiteId === 'all',
+    jiraStatusId: React.useId(),
+    linearStatusId: React.useId()
   }
 }

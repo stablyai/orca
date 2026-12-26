@@ -4,7 +4,6 @@ import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { getJiraIssueSearchQuery } from '../../../../../shared/new-workspace/smart-workspace-source-results'
 import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../../shared/new-workspace/smart-workspace-source-query'
-import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
 import {
   EMPTY_REPO_SEARCH_REPOS,
   type NormalizedWorkItemSourceSearchProps,
@@ -61,11 +60,7 @@ export function useWorkItemSourceSearch({
     }
     return names
   }, [repoWorktrees, detectedRepoWorktrees])
-  const { linearLoading, setLinearUrlLoadingFeedbackQuery } = foundation
-  const linearUrlIntent = useMemo(
-    () => parseBoundedSmartWorkspaceLinearIssueUrlIntent(foundation.value),
-    [foundation.value]
-  )
+  const { linearLoading, linearUrlIntent, setLinearUrlLoadingFeedbackQuery } = foundation
   const linearUrlIntentOwnsInput =
     linearUrlIntent !== null && (foundation.mode === 'smart' || foundation.mode === 'linear')
   const linearQuery = linearUrlIntentOwnsInput ? foundation.value : foundation.debouncedQuery

@@ -1,15 +1,18 @@
+import { closeHiddenTrackerSetup } from '../task-list/tracker-setup-visibility'
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connection'
+import { useHostQuery } from '../../query/host-query'
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
 import { normalizeLinearFilter } from '../item-detail/mobile-tasks-item-mapping'
 import { taskRuntimeStatusRead } from './mobile-task-runtime-operations'
-import { firstPaintTaskKeys } from './task-query-storage'
+import { firstPaintTaskKeys, NO_TASK_INPUT, TASKS_TARGET } from './task-query-storage'
 import {
   readKeptTaskHydration,
   readTaskHydration,
   readTaskJiraStatus,
+  taskHydrationQuery,
   taskHydrationWrites,
   type TaskHydration
 } from './task-queries'
@@ -17,11 +20,116 @@ import { MOBILE_TASKS_CAPABILITY } from './mobile-tasks-capability'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   filterAvailableTaskProviders,
-  normalizeVisibleTaskProviders
+  isTaskIntegrationVisible,
+  normalizeVisibleTaskProviders,
+  resolveVisibleTaskProvider
 } from '../../../../src/shared/work-items/task-providers'
 
 import { translate } from '../../i18n/mobile-i18n'
 import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options'
+
+function providerView(
+  settings: Pick<
+    TaskHydration['settings'],
+    'visibleTaskProviders' | 'jiraIntegrationVisible' | 'linearIntegrationVisible'
+  >,
+  glabInstalled: boolean,
+  linearConnected: boolean
+) {
+  const preferredProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders).filter(
+    (provider) => isTaskIntegrationVisible(settings, provider)
+  )
+  const linearIsConnected = linearConnected && isTaskIntegrationVisible(settings, 'linear')
+  const availableProviders = filterAvailableTaskProviders(preferredProviders, {
+    gitlabInstalled: glabInstalled,
+    linearConnected: linearIsConnected
+  })
+  const visibleProviders =
+    preferredProviders.includes('linear') && !availableProviders.includes('linear')
+      ? [...availableProviders, 'linear' as const]
+      : availableProviders
+  return { preferredProviders, visibleProviders, linearIsConnected }
+}
+
+function useLiveTaskProviders(model: ClientSettingsActionsModel): void {
+  const {
+    client,
+    hostId,
+    jiraAccountBindingRef,
+    linearAccountBindingRef,
+    provider,
+    setLinearConnected,
+    setLinearApiKeyDraft,
+    setLinearConnectState,
+    setLinearConnectError,
+    setShowJiraConnect,
+    setShowLinearConnect,
+    setVisibleProviders,
+    setProvider,
+    taskUiReady,
+    visibleProviders
+  } = model
+  // Observe the same hydration as the opening read. On a host visibility change only update
+  // the provider controls: replaying the whole saved view would overwrite an in-progress search.
+  const { data: liveHydration } = useHostQuery(
+    taskHydrationQuery,
+    { hostId, client },
+    TASKS_TARGET,
+    NO_TASK_INPUT,
+    { enabled: taskUiReady, staleTime: Infinity }
+  )
+  const { visibleTaskProviders, jiraIntegrationVisible, linearIntegrationVisible } =
+    liveHydration?.settings ?? {}
+  const glabInstalled = liveHydration?.glabInstalled
+  const linearConnected = liveHydration?.linearConnected
+  useLayoutEffect(() => {
+    if (!taskUiReady || glabInstalled === undefined || linearConnected === undefined) {
+      return
+    }
+    const next = providerView(
+      { visibleTaskProviders, jiraIntegrationVisible, linearIntegrationVisible },
+      glabInstalled,
+      linearConnected
+    )
+    setVisibleProviders((current) => replaceEqualDeep(current, next.visibleProviders))
+    setLinearConnected(next.linearIsConnected)
+    closeHiddenTrackerSetup(
+      { linearIntegrationVisible, jiraIntegrationVisible },
+      {
+        linearAccountBindingRef,
+        jiraAccountBindingRef,
+        setShowLinearConnect,
+        setLinearApiKeyDraft,
+        setLinearConnectState,
+        setLinearConnectError,
+        setShowJiraConnect
+      }
+    )
+  }, [
+    taskUiReady,
+    visibleTaskProviders,
+    jiraIntegrationVisible,
+    linearIntegrationVisible,
+    linearConnected,
+    glabInstalled,
+    jiraAccountBindingRef,
+    linearAccountBindingRef,
+    setLinearConnected,
+    setLinearApiKeyDraft,
+    setLinearConnectState,
+    setLinearConnectError,
+    setShowJiraConnect,
+    setShowLinearConnect,
+    setVisibleProviders
+  ])
+
+  useEffect(() => {
+    if (visibleProviders.includes(provider)) {
+      return
+    }
+    setProvider(resolveVisibleTaskProvider(provider, visibleProviders))
+  }, [provider, setProvider, visibleProviders])
+}
 
 export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel) {
   const {
@@ -90,16 +198,11 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
     const resume = hydration.ui?.taskResumeState ?? {}
     setGithubProjectHiddenFieldIdsByView(resume.githubProjectHiddenFieldIdsByView ?? {})
 
-    const preferredProviders = normalizeVisibleTaskProviders(settings.visibleTaskProviders)
-    const linearIsConnected = hydration.linearConnected
-    const availableProviders = filterAvailableTaskProviders(preferredProviders, {
-      gitlabInstalled: hydration.glabInstalled,
-      linearConnected: linearIsConnected
-    })
-    const nextVisibleProviders =
-      preferredProviders.includes('linear') && !availableProviders.includes('linear')
-        ? [...availableProviders, 'linear' as const]
-        : availableProviders
+    const {
+      preferredProviders,
+      visibleProviders: nextVisibleProviders,
+      linearIsConnected
+    } = providerView(settings, hydration.glabInstalled, hydration.linearConnected)
     setLinearConnected(linearIsConnected)
     if (!linearIsConnected) {
       setLinearWorkspaces([])
@@ -317,6 +420,8 @@ export function useMobileTasksRuntimeHydration(model: ClientSettingsActionsModel
       stale = true
     }
   }, [client, connState, hostId, hydrationAttempt])
+
+  useLiveTaskProviders(model)
 
   return {
     ...model,

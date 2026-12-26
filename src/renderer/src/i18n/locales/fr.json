@@ -2755,7 +2755,13 @@
       },
       "azureDevOps": {
         "selfHostedBaseUrlHint": "Si vous auto-hébergez Azure DevOps Server, définissez aussi ORCA_AZURE_DEVOPS_API_BASE_URL."
-      }
+      },
+      "description": "Connectez des services d’hébergement de code et choisissez les intégrations de tâches qui apparaissent dans Orca.",
+      "showJira": "Afficher Jira dans Orca",
+      "showLinear": "Afficher Linear dans Orca",
+      "taskProviderVisibility": "Affichez cette intégration dans Orca. La masquer ne supprime ni la connexion ni les paramètres.",
+      "taskProviderVisibilityDisabled": "Affichez à nouveau cette intégration.",
+      "taskProviderVisibilityFailed": "Impossible d’enregistrer la visibilité de l’intégration."
     },
     "shareSkills": {
       "teamDisabled": "Votre équipe a désactivé le partage de skills.",
@@ -3148,6 +3154,11 @@
     "openIn": {
       "labelRequired": "Saisissez un libellé de menu pour enregistrer cette application.",
       "commandRequired": "Saisissez une commande de terminal pour enregistrer cette application."
+    },
+    "tasks": {
+      "providerCardsDescription": "Chaque carte présente les étapes de configuration et indique si le fournisseur apparaît dans Tâches.",
+      "providersDescription": "Choisissez les outils de suivi qui apparaissent dans Tâches.",
+      "setupDescription": "Configurez les fournisseurs et choisissez ceux qui apparaissent dans Tâches."
     }
   },
   "menu": {
@@ -4564,7 +4575,6 @@
         "85f4fd7710": "Sources de tâches",
         "ab4b21b58e": "Nommage des branches, refs de base et Git AI Author.",
         "09607cb0fe": "Git & gestion de code source",
-        "33a5e1d597": "Connectez GitHub, GitLab, Linear et les services d'hébergement de sources.",
         "2b043783ef": "Intégrations",
         "2cd4ea75da": "Valeurs par défaut des espaces de travail, configuration de l'app et maintenance.",
         "13241992bd": "Général",
@@ -4598,7 +4608,6 @@
         "linearDescription": "Fonctionnement de Linear dans Orca, checklist de configuration, skill d'agent et exemples de prompts.",
         "pluginsTitle": "Plugins",
         "pluginsDescription": "Installez et gérez les plugins Orca.",
-        "tasksDescription": "Connectez des fournisseurs, installez le skill Linear et choisissez ce qui apparaît dans Tâches.",
         "artifactsTitle": "Artefacts",
         "artifactsDescription": "Partagez des fichiers HTML et Markdown avec votre équipe et gérez leurs liens publics.",
         "automationsTitle": "Automatisations",
@@ -11842,7 +11851,6 @@
           "b79b5b31e9": "Shells, moteur de rendu, sessions et comportement du terminal.",
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Nommage des branches, refs de base et Git AI Author.",
-          "b07041697f": "Connectez GitHub, GitLab, Linear et les services d'hébergement de sources.",
           "c9ca101a3b": "Intégrations",
           "7807c11c4d": "Général",
           "6855b0f77d": "Terminez les workflows essentiels qui rendent Orca utile au travail parallèle avec des agents.",
@@ -11862,7 +11870,6 @@
           "devDescription": "Outils réservés au développement pour exercer les états de l'UI.",
           "linearTitle": "Linear",
           "linearDescription": "Fonctionnement de Linear dans Orca, checklist de configuration, skill d'agent et exemples de prompts.",
-          "tasksDescription": "Connectez des fournisseurs, installez le skill Linear et choisissez ce qui apparaît dans Tâches.",
           "remoteServersDescription": "Exécutez Orca sur une autre machine et travaillez dessus depuis ici.",
           "noSettingsFoundForQuery": "Aucun paramètre trouvé pour \"{{value0}}\"",
           "045db77e21": "Hôtes SSH",
@@ -12119,10 +12126,8 @@
           "linearDescription": "Connectez Linear, installez le skill d'agent et affichez-le dans Tâches.",
           "jiraDescription": "Connectez Jira Cloud ou Jira auto-hébergé et affichez-le dans Tâches.",
           "setupTitle": "Configuration de la gestion des tâches",
-          "setupDescription": "Connectez les fournisseurs et gardez-en au moins un visible dans Tâches. Installez la compétence Linear pour que les agents lisent et mettent à jour les tickets.",
           "incompleteBannerTitle": "Certains fournisseurs visibles doivent encore être configurés",
           "incompleteBannerBody": "Masquez les fournisseurs que vous n'utilisez pas, ou dépliez une carte et terminez ses étapes.",
-          "providersDescription": "Connectez les fournisseurs, installez la compétence Linear et choisissez les sources affichées dans Tâches.",
           "integrationsHint": "Les identifiants de tous les fournisseurs se trouvent aussi sous",
           "integrationsLink": "Intégrations",
           "skillHint": ". Une fois Linear connecté, des exemples d'utilisation restent disponibles sous Paramètres → Linear.",
@@ -13957,7 +13962,6 @@
             "3d81c26d78": "source",
             "cf0e3e0c2f": "fournisseur",
             "2ec54bee51": "tâches",
-            "providersDescription": "Connectez des fournisseurs de tâches, installez le skill d'agent Linear et choisissez ce qui apparaît dans Tâches.",
             "setup": "configuration",
             "apiKey": "clé API",
             "skill": "skill",
@@ -19438,8 +19442,7 @@
             "review_step_description": "Connectez un fournisseur de revue pour qu'Orca affiche le statut des PR ou MR, les vérifications et les revues.",
             "task_step_title": "Lancez des agents sur vos tâches sans quitter Orca",
             "reviewConnectedSummary": "Connexion à <provider>{{provider}}</provider> active pour le statut des revues",
-            "tasksConnectedSummary": "Connexion à <sources/> active pour les tâches",
-            "codeHostTasksSummary": "Issues de <provider>{{provider}}</provider> disponibles comme tâches · ajoutez Linear ou Jira si votre équipe y planifie son travail"
+            "tasksConnectedSummary": "Connexion à <sources/> active pour les tâches"
           },
           "connect": {
             "integration": {
@@ -31768,6 +31771,9 @@
       "tile12": {
         "title": "PDF, images, CSV, Markdown"
       }
+    },
+    "integrations": {
+      "codeHostTasksSummary": "Issues de <provider>{{provider}}</provider> disponibles comme tâches"
     }
   },
   "setupScriptPrompt": {

@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react'
 
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
 import {
   getWorkspacePortsByWorktreeId,
@@ -25,6 +26,8 @@ function selectWorktreeCardSettings(settings: GlobalSettings | null) {
     return null
   }
   return {
+    jiraIntegrationVisible: settings.jiraIntegrationVisible,
+    linearIntegrationVisible: settings.linearIntegrationVisible,
     hostSettingOverrides: settings.hostSettingOverrides,
     compactWorktreeCards: settings.compactWorktreeCards,
     worktreeCardDetailsRow: settings.worktreeCardDetailsRow,
@@ -71,9 +74,19 @@ export function useWorktreeCardFoundation({
   const newCardStyle = compactLine || drawnCardStyle !== 'classic'
   const newCardStyleV2 = compactLine || drawnCardStyle === 'v2'
   const compactWorktreeCards = settings?.compactWorktreeCards === true
+  const jiraVisible = isTaskIntegrationVisible(settings, 'jira')
+  const linearVisible = isTaskIntegrationVisible(settings, 'linear')
   const cardDetails = useMemo(
-    () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
-    [cardProps, compactWorktreeCards, newCardStyle]
+    () =>
+      getWorktreeCardDetails(
+        cardProps.filter(
+          (property) =>
+            (property !== 'jira-issue' || jiraVisible) &&
+            (property !== 'linear-issue' || linearVisible)
+        ),
+        { compactWorktreeCards, newCardStyle }
+      ),
+    [cardProps, compactWorktreeCards, newCardStyle, jiraVisible, linearVisible]
   )
   const { compactCards } = cardDetails
   const handleEditIssue = useCallback(

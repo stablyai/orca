@@ -3171,7 +3171,13 @@
       },
       "azureDevOps": {
         "selfHostedBaseUrlHint": "Für einen selbst gehosteten Azure DevOps Server zusätzlich ORCA_AZURE_DEVOPS_API_BASE_URL setzen."
-      }
+      },
+      "description": "Verbinde Code-Hosting-Dienste und wähle, welche Aufgabenintegrationen in Orca angezeigt werden.",
+      "showJira": "Jira in Orca anzeigen",
+      "showLinear": "Linear in Orca anzeigen",
+      "taskProviderVisibility": "Zeige diese Integration in Orca an. Beim Ausblenden bleiben die Verbindung und die Einstellungen erhalten.",
+      "taskProviderVisibilityDisabled": "Zeige diese Integration wieder an.",
+      "taskProviderVisibilityFailed": "Die Sichtbarkeit der Integration konnte nicht gespeichert werden."
     },
     "shareSkills": {
       "teamDisabled": "Dein Team hat das Teilen von Skills deaktiviert.",
@@ -3559,6 +3565,11 @@
     "openIn": {
       "labelRequired": "Gib eine Menübeschriftung ein, um diese App zu speichern.",
       "commandRequired": "Gib einen Terminalbefehl ein, um diese App zu speichern."
+    },
+    "tasks": {
+      "providerCardsDescription": "Jede Karte zeigt die Einrichtungsschritte und ob der Anbieter im Bereich Aufgaben angezeigt wird.",
+      "providersDescription": "Wähle, welche Issue-Tracker im Bereich Aufgaben angezeigt werden.",
+      "setupDescription": "Richte die Anbieter ein und wähle, welche im Bereich Aufgaben angezeigt werden."
     }
   },
   "menu": {
@@ -4961,7 +4972,6 @@
         "85f4fd7710": "Aufgabenquellen",
         "ab4b21b58e": "Branch-Benennung, Basisreferenzen und Git AI Author.",
         "09607cb0fe": "Git & Quellcodeverwaltung",
-        "33a5e1d597": "GitHub, GitLab, Linear und Dienste zum Hosten von Quellcode verbinden.",
         "2b043783ef": "Integrationen",
         "2cd4ea75da": "Standardeinstellungen für Arbeitsbereiche, App-Einrichtung und Wartung.",
         "13241992bd": "Allgemein",
@@ -4995,7 +5005,6 @@
         "linearDescription": "Funktionsweise von Linear in Orca, Einrichtungscheckliste, Agenten-Skill und Beispiel-Prompts.",
         "pluginsTitle": "Plugins",
         "pluginsDescription": "Orca-Plugins installieren und verwalten.",
-        "tasksDescription": "Anbieter verbinden, den Linear-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
         "artifactsTitle": "Artefakte",
         "artifactsDescription": "HTML- und Markdown-Dateien mit dem Team teilen und ihre öffentlichen Links verwalten.",
         "automationsTitle": "Automatisierungen",
@@ -12097,7 +12106,6 @@
           "b79b5b31e9": "Shells, Renderer, Sitzungen und Terminalverhalten.",
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Branch-Benennung, Basisreferenzen und Git AI Author.",
-          "b07041697f": "GitHub, GitLab, Linear und Dienste zum Hosten von Quellcode verbinden.",
           "c9ca101a3b": "Integrationen",
           "7807c11c4d": "Allgemein",
           "6855b0f77d": "Die grundlegenden Abläufe abschließen, die Orca für die parallele Arbeit mit Agenten nützlich machen.",
@@ -12117,7 +12125,6 @@
           "devDescription": "Werkzeuge nur für die Entwicklung zum Testen von UI-Zuständen.",
           "linearTitle": "Linear",
           "linearDescription": "Funktionsweise von Linear in Orca, Einrichtungscheckliste, Agenten-Skill und Beispiel-Prompts.",
-          "tasksDescription": "Anbieter verbinden, den Linear-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
           "remoteServersDescription": "Orca auf einem anderen Rechner ausführen und von hier aus damit arbeiten.",
           "noSettingsFoundForQuery": "Keine Einstellungen für „{{value0}}“ gefunden",
           "045db77e21": "SSH-Hosts",
@@ -12374,10 +12381,8 @@
           "linearDescription": "Linear verbinden, den Agenten-Skill installieren und Linear unter „Aufgaben“ anzeigen.",
           "jiraDescription": "Jira Cloud oder selbst gehostetes Jira verbinden und unter „Aufgaben“ anzeigen.",
           "setupTitle": "Aufgabenverwaltung einrichten",
-          "setupDescription": "Anbieter verbinden und mindestens einen unter „Aufgaben“ sichtbar lassen. Den Linear-Skill installieren, damit Agenten Tickets lesen und aktualisieren können.",
           "incompleteBannerTitle": "Einige sichtbare Anbieter müssen noch eingerichtet werden",
           "incompleteBannerBody": "Nicht verwendete Anbieter ausblenden oder eine Karte aufklappen und die Einrichtungsschritte abschließen.",
-          "providersDescription": "Anbieter verbinden, den Linear-Skill installieren und auswählen, welche Quellen unter „Aufgaben“ erscheinen.",
           "integrationsHint": "Zugangsdaten für alle Anbieter befinden sich auch unter",
           "integrationsLink": "Integrationen",
           "skillHint": ". Nach dem Verbinden von Linear bleiben Nutzungsbeispiele unter Einstellungen → Linear verfügbar.",
@@ -14212,7 +14217,6 @@
             "3d81c26d78": "Quelle",
             "cf0e3e0c2f": "Anbieter",
             "2ec54bee51": "Aufgaben",
-            "providersDescription": "Aufgabenanbieter verbinden, den Linear-Agenten-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
             "setup": "Einrichtung",
             "apiKey": "API-Schlüssel",
             "skill": "Skill",
@@ -19622,8 +19626,7 @@
             "review_step_description": "Einen Review-Anbieter verbinden, damit Orca den PR- oder MR-Status, Checks und Reviews anzeigen kann.",
             "task_step_title": "Agenten für Aufgaben direkt in Orca starten",
             "reviewConnectedSummary": "<provider>{{provider}}</provider> für den Review-Status verbunden",
-            "tasksConnectedSummary": "<sources/> für Aufgaben verbunden",
-            "codeHostTasksSummary": "Issues von <provider>{{provider}}</provider> als Aufgaben verfügbar · Linear oder Jira hinzufügen, falls das Team dort seine Arbeit plant"
+            "tasksConnectedSummary": "<sources/> für Aufgaben verbunden"
           },
           "connect": {
             "integration": {
@@ -31133,6 +31136,9 @@
       "tile12": {
         "title": "PDFs, Bilder, CSV, Markdown"
       }
+    },
+    "integrations": {
+      "codeHostTasksSummary": "Issues von <provider>{{provider}}</provider> als Aufgaben verfügbar"
     }
   },
   "setupScriptPrompt": {

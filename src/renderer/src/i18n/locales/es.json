@@ -2098,7 +2098,13 @@
       },
       "azureDevOps": {
         "selfHostedBaseUrlHint": "Si usas un Azure DevOps Server autohospedado, define también ORCA_AZURE_DEVOPS_API_BASE_URL."
-      }
+      },
+      "description": "Conecta servicios de alojamiento de código y elige qué integraciones de tareas aparecen en Orca.",
+      "showJira": "Mostrar Jira en Orca",
+      "showLinear": "Mostrar Linear en Orca",
+      "taskProviderVisibility": "Muestra esta integración en Orca. Si la ocultas, se conservan la conexión y la configuración.",
+      "taskProviderVisibilityDisabled": "Vuelve a mostrar esta integración.",
+      "taskProviderVisibilityFailed": "No se pudo guardar la visibilidad de la integración."
     },
     "shareSkills": {
       "teamDisabled": "Tu equipo desactivó la opción de compartir skills.",
@@ -2491,6 +2497,11 @@
     "openIn": {
       "labelRequired": "Introduce una etiqueta de menú para guardar esta aplicación.",
       "commandRequired": "Introduce un comando de terminal para guardar esta aplicación."
+    },
+    "tasks": {
+      "providerCardsDescription": "Cada tarjeta indica los pasos de configuración y si el proveedor aparece en Tareas.",
+      "providersDescription": "Elige qué sistemas de seguimiento aparecen en Tareas.",
+      "setupDescription": "Configura los proveedores y elige cuáles aparecen en Tareas."
     }
   },
   "menu": {
@@ -3907,7 +3918,6 @@
         "85f4fd7710": "Fuentes de tareas",
         "ab4b21b58e": "Nombres de rama, refs base y Git AI Author.",
         "09607cb0fe": "Git y control de código fuente",
-        "33a5e1d597": "Conecta GitHub, GitLab, Linear y servicios de hosting de código.",
         "2b043783ef": "Integraciones",
         "2cd4ea75da": "Ajustes predeterminados del espacio de trabajo, configuración de la app y mantenimiento.",
         "13241992bd": "General",
@@ -3941,7 +3951,6 @@
         "linearDescription": "Cómo funciona Linear en Orca, lista de configuración, habilidad del agente y ejemplos de prompts.",
         "pluginsTitle": "Plugins",
         "pluginsDescription": "Instala y administra plugins de Orca.",
-        "tasksDescription": "Conecta proveedores, instala la habilidad de Linear y elige qué aparece en Tareas.",
         "artifactsTitle": "Artefactos",
         "artifactsDescription": "Comparte archivos HTML y Markdown con tu equipo y gestiona sus enlaces públicos.",
         "automationsTitle": "Automatizaciones",
@@ -11141,7 +11150,6 @@
           "b79b5b31e9": "Shells, renderizador, sesiones y comportamiento del terminal.",
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Nombres de rama, refs base y Git AI Author.",
-          "b07041697f": "Conecta GitHub, GitLab, Linear y servicios de alojamiento de código fuente.",
           "c9ca101a3b": "Integraciones",
           "7807c11c4d": "General",
           "6855b0f77d": "Termina los flujos de trabajo principales que hacen que Orca sea útil para el trabajo de agentes en paralelo.",
@@ -11161,7 +11169,6 @@
           "devDescription": "Herramientas solo de desarrollo para probar estados de la UI.",
           "linearTitle": "Linear",
           "linearDescription": "Cómo funciona Linear en Orca, lista de configuración, habilidad del agente y ejemplos de prompts.",
-          "tasksDescription": "Conecta proveedores, instala la habilidad de Linear y elige qué aparece en Tareas.",
           "remoteServersDescription": "Ejecuta Orca en otra máquina y trabaja en ella desde aquí.",
           "noSettingsFoundForQuery": "No se encontraron configuraciones para \"{{value0}}\"",
           "045db77e21": "Hosts SSH",
@@ -11418,10 +11425,8 @@
           "linearDescription": "Conecta Linear, instala la habilidad del agente y muéstralo en Tareas.",
           "jiraDescription": "Conecta Jira Cloud o Jira autohospedado y muéstralo en Tareas.",
           "setupTitle": "Configuración de gestión de tareas",
-          "setupDescription": "Conecta proveedores y mantén al menos uno visible en Tareas. Instala la habilidad de Linear para que los agentes lean y actualicen incidencias.",
           "incompleteBannerTitle": "Algunos proveedores visibles aún necesitan configuración",
           "incompleteBannerBody": "Oculta los proveedores que no uses o expande una tarjeta y completa sus pasos.",
-          "providersDescription": "Conecta proveedores, instala la habilidad de Linear y elige qué fuentes aparecen en Tareas.",
           "integrationsHint": "Las credenciales de todos los proveedores también están en",
           "integrationsLink": "Integraciones",
           "skillHint": ". Después de conectar Linear, los ejemplos de uso están en Ajustes → Linear.",
@@ -13256,7 +13261,6 @@
             "3d81c26d78": "fuente",
             "cf0e3e0c2f": "proveedor",
             "2ec54bee51": "tareas",
-            "providersDescription": "Conecta proveedores de tareas, instala la habilidad de agente de Linear y elige qué aparece en Tareas.",
             "setup": "configuración",
             "apiKey": "clave de API",
             "skill": "habilidad",
@@ -18781,8 +18785,7 @@
             "review_step_description": "Conecta un proveedor de revisión para que Orca pueda mostrar el estado de PR o MR, checks y revisiones.",
             "task_step_title": "Iniciar agentes en tus tareas sin salir de Orca",
             "reviewConnectedSummary": "Conexión con <provider>{{provider}}</provider> activa para el estado de revisión",
-            "tasksConnectedSummary": "Conexión con <sources/> activa para tareas",
-            "codeHostTasksSummary": "Issues de <provider>{{provider}}</provider> disponibles como tareas · añade Linear o Jira si tu equipo planifica el trabajo allí"
+            "tasksConnectedSummary": "Conexión con <sources/> activa para tareas"
           },
           "connect": {
             "integration": {
@@ -31768,6 +31771,9 @@
       "tile12": {
         "title": "PDF, imágenes, CSV, Markdown"
       }
+    },
+    "integrations": {
+      "codeHostTasksSummary": "Issues de <provider>{{provider}}</provider> disponibles como tareas"
     }
   },
   "setupScriptPrompt": {

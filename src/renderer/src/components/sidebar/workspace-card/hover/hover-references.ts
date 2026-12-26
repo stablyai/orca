@@ -1,3 +1,4 @@
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -29,7 +30,7 @@ import { isSameName } from './hover-agent-lines'
 
 export type HoverReferenceSource = Pick<
   WorktreeCardDetailsHoverProps,
-  'referenceDetails' | 'review' | 'issue' | 'linearIssue' | 'jiraIssue'
+  'integrationVisibility' | 'referenceDetails' | 'review' | 'issue' | 'linearIssue' | 'jiraIssue'
 > & {
   workspace?: Worktree
   /** The workspace's whole list of links, rather than only the review and tasks given. */
@@ -65,12 +66,11 @@ function getReferenceRows(source: HoverReferenceSource): WorkspaceLinkedItemRow[
       : undefined
     return reviewRow ? [{ ...reviewRow, detail }, ...tasks] : tasks
   }
-  const linked = getWorkspaceLinkedItemRows(workspace, source, referenceDetails)
-  const live = getUnstoredLiveReviewRow(
-    getWorkspaceAttachments(workspace),
-    review,
-    referenceDetails
+  const attachments = getWorkspaceAttachments(workspace).filter((item) =>
+    isTaskIntegrationVisible(source.integrationVisibility, item.provider)
   )
+  const linked = getWorkspaceLinkedItemRows(workspace, source, referenceDetails, attachments)
+  const live = getUnstoredLiveReviewRow(attachments, review, referenceDetails)
   const reviews = linked.filter((row) => row.item.type !== 'issue')
   return [
     ...(source.linkedItemsFilter === 'tasks' ? [] : live ? [live, ...reviews] : reviews),

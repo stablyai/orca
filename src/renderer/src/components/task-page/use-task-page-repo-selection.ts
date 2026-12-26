@@ -11,9 +11,9 @@ import {
 import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'
 import { buildSelectedReposKey } from '@/components/task-page/task-page-work-item-pagination'
 import {
+  hideTaskProviderPreference,
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
-  resolveVisibleTaskProvider,
   type TaskProvider
 } from '../../../../shared/work-items/task-providers'
 import {
@@ -144,14 +144,16 @@ export function useTaskPageRepoSelection(
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
           linearConnected: linearConnected === true
         },
-        defaultTaskSource
+        defaultTaskSource,
+        settings
       ),
     [
       defaultTaskSource,
       linearConnected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
-      preflightStatus?.glab?.installed
+      preflightStatus?.glab?.installed,
+      settings
     ]
   )
   const localizedOptions = recomputeOn([languageRevision], readLocalizedOptions)
@@ -162,20 +164,9 @@ export function useTaskPageRepoSelection(
   )
   const hideTaskSource = useCallback(
     (provider: TaskProvider, label: string) => {
-      const visibleWithoutProvider = preferredVisibleTaskProviders.filter(
-        (visibleProvider) => visibleProvider !== provider
-      )
-      // Empty provider lists mean all, so hiding one source must leave another selected.
-      const nextVisibleTaskProviders: TaskProvider[] =
-        visibleWithoutProvider.length > 0 ? visibleWithoutProvider : ['github']
-      const nextDefaultTaskSource = resolveVisibleTaskProvider(
-        defaultTaskSource,
-        nextVisibleTaskProviders
-      )
-      void updateSettings({
-        visibleTaskProviders: nextVisibleTaskProviders,
-        defaultTaskSource: nextDefaultTaskSource
-      }).catch(() => {
+      void updateSettings(
+        hideTaskProviderPreference(preferredVisibleTaskProviders, defaultTaskSource, provider)
+      ).catch(() => {
         toast.error(
           translate('auto.components.TaskPage.e9139db03f', 'Failed to hide {{value0}}.', {
             value0: label

@@ -66,6 +66,10 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
       return
     }
     const binding = linearAccountBindingRef.current
+    // Closing the drawer or hiding Linear clears the binding before a queued submit can run.
+    if (!binding) {
+      return
+    }
     const isCurrent = () =>
       linearAccountBindingRef.current === binding && clientRef.current === client
     setLinearConnectState('connecting')

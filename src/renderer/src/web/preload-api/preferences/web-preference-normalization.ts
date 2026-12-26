@@ -77,6 +77,10 @@ export function stripBrowserLocalRuntimeSettings(
     'nativeChatProviders',
     'voice',
     'hostNotifications',
+    'jiraIntegrationVisible',
+    'linearIntegrationVisible',
+    'defaultTaskSource',
+    'visibleTaskProviders',
     'newTabMenuLayout',
     'floatingTerminalNewTabMenuLayout',
     'terminalThemeDark',
@@ -282,4 +286,29 @@ export function stripStaleEnvironmentRuntimeSettings(settings: Partial<GlobalSet
   delete settings.experimentalNewWorktreeCardStyle
   delete settings.workspaceDir
   delete settings.nestWorkspaces
+}
+
+export function requiresWriteAck(
+  updates: Partial<GlobalSettings>,
+  runtimeUpdates: Partial<GlobalSettings>
+): boolean {
+  return (
+    typeof updates.jiraIntegrationVisible === 'boolean' ||
+    typeof updates.linearIntegrationVisible === 'boolean' ||
+    typeof runtimeUpdates.workspaceDir === 'string' ||
+    typeof runtimeUpdates.nestWorkspaces === 'boolean' ||
+    typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
+  )
+}
+
+export function requiresPairedHost(updates: Partial<GlobalSettings>): boolean {
+  return (
+    typeof updates.workspaceDir === 'string' ||
+    typeof updates.nestWorkspaces === 'boolean' ||
+    typeof updates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
+    typeof updates.jiraIntegrationVisible === 'boolean' ||
+    typeof updates.linearIntegrationVisible === 'boolean' ||
+    typeof updates.worktreeCardDetailsRow === 'boolean' ||
+    typeof updates.experimentalWorktreeCardV2 === 'boolean'
+  )
 }

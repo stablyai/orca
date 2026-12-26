@@ -2050,7 +2050,13 @@
       },
       "azureDevOps": {
         "selfHostedBaseUrlHint": "セルフホスト版の Azure DevOps Server を使用する場合は、ORCA_AZURE_DEVOPS_API_BASE_URL も設定してください。"
-      }
+      },
+      "description": "コードホスティングサービスを接続し、Orca に表示するタスク連携を選択します。",
+      "showJira": "Orca に Jira を表示",
+      "showLinear": "Orca に Linear を表示",
+      "taskProviderVisibility": "この連携を Orca に表示します。非表示にしても、接続や設定は保持されます。",
+      "taskProviderVisibilityDisabled": "この連携を再表示します。",
+      "taskProviderVisibilityFailed": "連携の表示設定を保存できませんでした。"
     },
     "shareSkills": {
       "teamDisabled": "チームがスキルの共有を無効にしています。",
@@ -2438,6 +2444,11 @@
     "openIn": {
       "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
       "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
+    },
+    "tasks": {
+      "providerCardsDescription": "各カードには設定手順と、その提供元がタスクに表示されるかどうかが示されます。",
+      "providersDescription": "タスクに表示する課題管理ツールを選択します。",
+      "setupDescription": "提供元を設定し、タスクに表示するものを選択します。"
     }
   },
   "menu": {
@@ -3840,7 +3851,6 @@
         "85f4fd7710": "タスクソース",
         "ab4b21b58e": "ブランチの名前、ベース参照、および Git AI Author。",
         "09607cb0fe": "Git とソース管理",
-        "33a5e1d597": "GitHub、GitLab、Linear、およびソースホスティングサービスを接続します。",
         "2b043783ef": "連携",
         "2cd4ea75da": "ワークスペースのデフォルト、アプリのセットアップ、メンテナンス。",
         "13241992bd": "一般",
@@ -3874,7 +3884,6 @@
         "linearDescription": "Orca での Linear の仕組み、セットアップチェックリスト、Agent スキル、プロンプト例。",
         "pluginsTitle": "プラグイン",
         "pluginsDescription": "Orca プラグインをインストール・管理します。",
-        "tasksDescription": "プロバイダーを接続し、Linear スキルをインストールして、タスクに表示する項目を選択します。",
         "artifactsTitle": "アーティファクト",
         "artifactsDescription": "HTML および Markdown ファイルをチームと共有し、パブリックリンクを管理します。",
         "automationsTitle": "自動化",
@@ -10942,7 +10951,6 @@
           "b79b5b31e9": "シェル、レンダラー、セッション、およびターミナルの動作。",
           "3de4bbb841": "ターミナル",
           "cfa34f4465": "ブランチの名前、ベース参照、および Git AI Author。",
-          "b07041697f": "GitHub、GitLab、Linear、およびソースホスティングサービスを接続します。",
           "c9ca101a3b": "連携",
           "7807c11c4d": "一般",
           "6855b0f77d": "Orca を並列 Agent 作業に活用するためのコアワークフローを完了します。",
@@ -10962,7 +10970,6 @@
           "devDescription": "UI の状態を確認するための開発者専用ツール。",
           "linearTitle": "Linear",
           "linearDescription": "Orca での Linear の仕組み、セットアップチェックリスト、Agent スキル、プロンプト例。",
-          "tasksDescription": "プロバイダーを接続し、Linear スキルをインストールして、タスクに表示する項目を選択します。",
           "remoteServersDescription": "別のマシンで Orca を実行し、ここから作業します。",
           "noSettingsFoundForQuery": "検索条件に一致する設定が見つかりませんでした:「{{value0}}」",
           "045db77e21": "SSH ホスト",
@@ -11219,10 +11226,8 @@
           "linearDescription": "Linear に接続し、Agent スキルをインストールして、タスクに表示します。",
           "jiraDescription": "Jira Cloud またはセルフホスト版 Jira に接続し、タスクに表示します。",
           "setupTitle": "タスク管理のセットアップ",
-          "setupDescription": "プロバイダーを接続し、タスクに少なくとも 1 つ表示してください。Agent がチケットを読み書きするには Linear スキルをインストールします。",
           "incompleteBannerTitle": "表示中の一部のプロバイダーは設定が必要です",
           "incompleteBannerBody": "使用しないプロバイダーを非表示にするか、カードを展開して手順を完了してください。",
-          "providersDescription": "プロバイダーを接続し、Linear スキルをインストールして、タスクに表示するソースを選択します。",
           "integrationsHint": "すべてのプロバイダーの認証情報は",
           "integrationsLink": "連携",
           "skillHint": "でも管理できます。Linear の接続後、使用例は設定 → 連携 → Linear で確認できます。",
@@ -13057,7 +13062,6 @@
             "3d81c26d78": "ソース",
             "cf0e3e0c2f": "プロバイダー",
             "2ec54bee51": "タスク",
-            "providersDescription": "タスクプロバイダーを接続し、Linear Agent スキルをインストールして、タスクに表示する項目を選択します。",
             "setup": "セットアップ",
             "apiKey": "APIキー",
             "skill": "スキル",
@@ -18488,8 +18492,7 @@
             "review_step_description": "レビュープロバイダーを接続すると、Orca が PR や MR の状態・チェック・レビューを表示できます。",
             "task_step_title": "Orca から離れずに、タスクから Agent を開始",
             "reviewConnectedSummary": "レビュー状況の確認用に <provider>{{provider}}</provider> と接続済み",
-            "tasksConnectedSummary": "タスク用に <sources/> と接続済み",
-            "codeHostTasksSummary": "<provider>{{provider}}</provider> の Issue をタスクとして利用可能 · チームが Linear や Jira で作業を計画している場合は追加してください"
+            "tasksConnectedSummary": "タスク用に <sources/> と接続済み"
           },
           "connect": {
             "integration": {
@@ -31162,6 +31165,9 @@
       "tile12": {
         "title": "PDF、画像、CSV、Markdown"
       }
+    },
+    "integrations": {
+      "codeHostTasksSummary": "<provider>{{provider}}</provider> の Issue をタスクとして利用可能"
     }
   },
   "setupScriptPrompt": {

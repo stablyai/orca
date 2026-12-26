@@ -37,7 +37,6 @@ import {
   shouldShowSettingsHostScopePicker
 } from '@/components/settings/host-scope/SettingsHostScopePicker'
 import { useIntegrationProviderStatusRefresh } from '@/runtime/hosts/observations/use-integration-provider-status-refresh'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { IntegrationStep } from './connect-integration-step'
 import {
@@ -47,6 +46,8 @@ import {
 } from './use-integration-connection-status'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
 
 type TrackerConnectionState = { connected: boolean; checking: boolean }
 
@@ -150,6 +151,12 @@ export function ConnectIntegrationsList({
   defaultHost?: RuntimeClientTarget
 } = {}): React.JSX.Element {
   const t = useTranslate()
+  const linearVisible = useAppStoreKey('settings', (settings) =>
+    isTaskIntegrationVisible(settings, 'linear')
+  )
+  const jiraVisible = useAppStoreKey('settings', (settings) =>
+    isTaskIntegrationVisible(settings, 'jira')
+  )
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   const [hostChoice, setHostChoice] = useState<RuntimeClientTarget | null>(null)
@@ -188,15 +195,17 @@ export function ConnectIntegrationsList({
   const pickedIsDefault =
     isWebClient || (activeHostScope.available && isSameHost(activeHostScope.target, defaultHost))
   const pickedLinear = usePickedHostLinearConnection(
-    pickedIsDefault ? NO_PICKED_HOST : activeHostScope
+    pickedIsDefault || !linearVisible ? NO_PICKED_HOST : activeHostScope
   )
-  const pickedJira = usePickedHostJiraConnection(pickedIsDefault ? NO_PICKED_HOST : activeHostScope)
+  const pickedJira = usePickedHostJiraConnection(
+    pickedIsDefault || !jiraVisible ? NO_PICKED_HOST : activeHostScope
+  )
   const status = statusForHostScope(
     defaultStatus,
     pickedPreflight,
     pickedIsDefault,
-    pickedLinear,
-    pickedJira
+    linearVisible ? pickedLinear : { connected: false, checking: false },
+    jiraVisible ? pickedJira : { connected: false, checking: false }
   )
   const [reviewReopened, setReviewReopened] = useState(false)
 
@@ -221,7 +230,9 @@ export function ConnectIntegrationsList({
     taskToggle.whenTrackerDone === trackerDone &&
     taskToggle.whenReviewDone === reviewDone
   // Keep dedicated trackers discoverable until one connects, even when code-host issues already satisfy tasks.
-  const taskExpanded = taskToggleCurrent ? taskToggle.expanded : reviewDone && !trackerDone
+  // Active steps cannot be toggled; keep code-host setup reachable even with both trackers hidden.
+  const taskExpanded =
+    flow.task === 'active' || (taskToggleCurrent ? taskToggle.expanded : reviewDone && !trackerDone)
 
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
@@ -296,8 +307,8 @@ export function ConnectIntegrationsList({
               <Trans
                 i18n={i18n}
                 defaults={t(
-                  'auto.components.feature.wall.ConnectIntegrationsList.codeHostTasksSummary',
-                  '<provider>{{provider}}</provider> issues available as tasks · add Linear or Jira if your team plans work there',
+                  'featureWall.integrations.codeHostTasksSummary',
+                  '<provider>{{provider}}</provider> issues available as tasks',
                   { provider: status.codeHostTaskProviderName }
                 )}
                 components={{ provider: <span className="font-semibold text-foreground" /> }}
@@ -312,16 +323,22 @@ export function ConnectIntegrationsList({
             })
           }
         >
-          <IntegrationCardGroup>
-            <LinearIntegrationCard
-              hostScope={cardHostScope}
-              pickedConnection={pickedIsDefault ? undefined : pickedLinear}
-            />
-            <JiraIntegrationCard
-              hostScope={cardHostScope}
-              pickedConnection={pickedIsDefault ? undefined : pickedJira}
-            />
-          </IntegrationCardGroup>
+          {linearVisible || jiraVisible ? (
+            <IntegrationCardGroup>
+              {linearVisible ? (
+                <LinearIntegrationCard
+                  hostScope={cardHostScope}
+                  pickedConnection={pickedIsDefault ? undefined : pickedLinear}
+                />
+              ) : null}
+              {jiraVisible ? (
+                <JiraIntegrationCard
+                  hostScope={cardHostScope}
+                  pickedConnection={pickedIsDefault ? undefined : pickedJira}
+                />
+              ) : null}
+            </IntegrationCardGroup>
+          ) : null}
           <p className="px-1 pt-0.5 text-[12px] leading-snug text-muted-foreground">
             {t(
               'auto.components.feature.wall.ConnectIntegrationsList.code_host_tasks_caption',

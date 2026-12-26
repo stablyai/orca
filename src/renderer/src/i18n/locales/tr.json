@@ -3126,7 +3126,13 @@
       },
       "azureDevOps": {
         "selfHostedBaseUrlHint": "Azure DevOps Server'ı kendiniz barındırıyorsanız ORCA_AZURE_DEVOPS_API_BASE_URL değişkenini de ayarlayın."
-      }
+      },
+      "description": "Kod barındırma hizmetlerine bağlanın ve Orca’da hangi görev entegrasyonlarının görüneceğini seçin.",
+      "showJira": "Jira’yı Orca’da göster",
+      "showLinear": "Linear’ı Orca’da göster",
+      "taskProviderVisibility": "Bu entegrasyonu Orca’da gösterin. Gizlediğinizde bağlantınız ve ayarlarınız korunur.",
+      "taskProviderVisibilityDisabled": "Bu entegrasyonu yeniden gösterin.",
+      "taskProviderVisibilityFailed": "Entegrasyonun görünürlük ayarı kaydedilemedi."
     },
     "shareSkills": {
       "teamDisabled": "Ekibiniz beceri paylaşımını kapattı.",
@@ -3514,6 +3520,11 @@
     "openIn": {
       "labelRequired": "Bu uygulamayı kaydetmek için bir menü etiketi girin.",
       "commandRequired": "Bu uygulamayı kaydetmek için bir terminal komutu girin."
+    },
+    "tasks": {
+      "providerCardsDescription": "Her kart, kurulum adımlarını ve sağlayıcının Görevler bölümünde görünüp görünmediğini gösterir.",
+      "providersDescription": "Görevler bölümünde hangi sorun takip araçlarının görüneceğini seçin.",
+      "setupDescription": "Sağlayıcıları kurun ve hangilerinin Görevler bölümünde görüneceğini seçin."
     }
   },
   "menu": {
@@ -4910,7 +4921,6 @@
         "85f4fd7710": "Görev Kaynakları",
         "ab4b21b58e": "Branch adlandırma, taban referanslar ve Git AI Yazarı.",
         "09607cb0fe": "Git ve Kaynak Kontrolü",
-        "33a5e1d597": "GitHub, GitLab, Linear ve kaynak barındırma hizmetlerini bağlayın.",
         "2b043783ef": "Entegrasyonlar",
         "2cd4ea75da": "Çalışma alanı varsayılanları, uygulama kurulumu ve bakım.",
         "13241992bd": "Genel",
@@ -4944,7 +4954,6 @@
         "linearDescription": "Linear'ın Orca'da nasıl çalıştığı, kurulum kontrol listesi, ajan becerisi ve örnek istemler.",
         "pluginsTitle": "Eklentiler",
         "pluginsDescription": "Orca eklentilerini yükleyin ve yönetin.",
-        "tasksDescription": "Sağlayıcıları bağlayın, Linear becerisini yükleyin ve Görevler bölümünde nelerin görüneceğini seçin.",
         "artifactsTitle": "Artifact'ler",
         "artifactsDescription": "HTML ve Markdown dosyalarını ekibinizle paylaşın ve genel bağlantılarını yönetin.",
         "automationsTitle": "Otomasyonlar",
@@ -12014,7 +12023,6 @@
           "b79b5b31e9": "Kabuklar, render motoru, oturumlar ve terminal davranışı.",
           "3de4bbb841": "Terminal",
           "cfa34f4465": "Branch adlandırması, taban ref'leri ve Git AI Yazarı.",
-          "b07041697f": "GitHub, GitLab, Linear ve kaynak barındırma hizmetlerine bağlanın.",
           "c9ca101a3b": "Entegrasyonlar",
           "7807c11c4d": "Genel",
           "6855b0f77d": "Orca'yı paralel ajan çalışması için kullanışlı kılan temel iş akışlarını tamamlayın.",
@@ -12034,7 +12042,6 @@
           "devDescription": "UI durumlarını test etmek için yalnızca geliştiricilere yönelik araçlar.",
           "linearTitle": "Linear",
           "linearDescription": "Linear'ın Orca'da nasıl çalıştığı, kurulum kontrol listesi, ajan becerisi ve örnek istemler.",
-          "tasksDescription": "Sağlayıcılara bağlanın, Linear becerisini yükleyin ve Görevler bölümünde nelerin görüneceğini seçin.",
           "remoteServersDescription": "Buradan başka bir bilgisayarda çalışın.",
           "noSettingsFoundForQuery": "\"{{value0}}\" için ayar bulunamadı",
           "045db77e21": "SSH Sunucuları",
@@ -12291,10 +12298,8 @@
           "linearDescription": "Linear bağlantısı kurun, ajan becerisini yükleyin ve Görevler'de gösterin.",
           "jiraDescription": "Jira Cloud veya kendi barındırdığınız Jira'ya bağlanın ve Görevler'de gösterin.",
           "setupTitle": "Görev yönetimi kurulumu",
-          "setupDescription": "Sağlayıcıları bağlayın ve Görevler'de en az birini görünür tutun. Ajanların biletleri okuyup güncellemesi için Linear becerisini yükleyin.",
           "incompleteBannerTitle": "Bazı görünür sağlayıcılar hâlâ kurulum bekliyor",
           "incompleteBannerBody": "Kullanmadığınız sağlayıcıları gizleyin veya bir kartı genişletip adımlarını tamamlayın.",
-          "providersDescription": "Sağlayıcıları bağlayın, Linear becerisini yükleyin ve Görevler'de görünecek kaynakları seçin.",
           "integrationsHint": "Tüm sağlayıcıların kimlik bilgileri de şurada bulunur:",
           "integrationsLink": "Entegrasyonlar",
           "skillHint": ". Linear bağlandıktan sonra kullanım örnekleri Ayarlar → Linear altında kalır.",
@@ -14129,7 +14134,6 @@
             "3d81c26d78": "kaynak",
             "cf0e3e0c2f": "sağlayıcı",
             "2ec54bee51": "görevler",
-            "providersDescription": "Görev sağlayıcılarını bağlayın, Linear ajan becerisini yükleyin ve Görevler'de nelerin görüneceğini seçin.",
             "setup": "kurulum",
             "apiKey": "api anahtarı",
             "skill": "beceri",
@@ -19535,8 +19539,7 @@
             "review_step_description": "Orca'nın PR veya MR durumunu, kontrolleri ve incelemeleri gösterebilmesi için bir inceleme sağlayıcısı bağlayın.",
             "task_step_title": "Orca'dan çıkmadan görevleriniz üzerinde ajan başlatın",
             "reviewConnectedSummary": "İnceleme durumu için <provider>{{provider}}</provider> bağlandı",
-            "tasksConnectedSummary": "<sources/> görevler için bağlandı",
-            "codeHostTasksSummary": "<provider>{{provider}}</provider> sorunları görev olarak kullanılabilir · ekibiniz çalışmalarını Linear veya Jira'da planlıyorsa ilgili hizmeti ekleyin"
+            "tasksConnectedSummary": "<sources/> görevler için bağlandı"
           },
           "connect": {
             "integration": {
@@ -30784,6 +30787,9 @@
       "tile12": {
         "title": "PDF'ler, görseller, CSV, Markdown"
       }
+    },
+    "integrations": {
+      "codeHostTasksSummary": "<provider>{{provider}}</provider> sorunları görev olarak kullanılabilir"
     }
   },
   "setupScriptPrompt": {
