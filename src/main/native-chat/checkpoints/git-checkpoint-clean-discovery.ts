@@ -1,7 +1,7 @@
 import { constants as bufferConstants } from 'node:buffer'
 import { lstat } from 'node:fs/promises'
 import { decodeGitCQuotedPath } from '../../../shared/git/paths/git-cquoted-path'
-import type { FindOlderFiles } from './git-checkpoint-clean-older-files'
+import { forEachFile, type FindOlderFiles } from './git-checkpoint-clean-older-files'
 import { selectCleanDirectoryTargets } from './git-checkpoint-clean-selection'
 import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
 import {
@@ -273,11 +273,11 @@ export async function discoverCleanTargetsPreservingLfs(input: {
       targets.push(file)
     }
   }
-  for (const file of dirFiles) {
+  await forEachFile(dirFiles, (file) => {
     if (olderFiles?.has(file)) {
       allProtectedInDirs.add(file)
     }
-  }
+  })
   if (allProtectedInDirs.size === 0) {
     for (const dir of dirCandidates) {
       targets.push(dir)

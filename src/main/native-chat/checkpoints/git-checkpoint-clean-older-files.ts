@@ -22,6 +22,19 @@ const HASH_MAX_BYTES = 512 * 1024 * 1024
  */
 export type FindOlderFiles = (files: readonly string[]) => Promise<Set<string>>
 
+const FILES_PER_TURN = 5_000
+
+/** Visits the files of a renamed dependency folder, easily 50,000, without blocking the main process. */
+export async function forEachFile<T>(files: Iterable<T>, visit: (file: T) => void): Promise<void> {
+  let visited = 0
+  for (const file of files) {
+    visit(file)
+    if (++visited % FILES_PER_TURN === 0) {
+      await yieldToEventLoop()
+    }
+  }
+}
+
 type StatedFile = { baseDir: string; relPath: string; hostPath: string; stats: Stats }
 
 function existedBefore(stats: Stats, capturedAtMs: number, wslDistro: string | undefined): boolean {
@@ -115,20 +128,26 @@ export function createOlderFilesFinder(input: {
     if (files.length === 0 || bytes > HASH_MAX_BYTES) {
       return new Map()
     }
-    const gitPaths = files.map(({ baseDir, relPath }) => `${baseDir}/${relPath}`)
+    await yieldToEventLoop()
+    const stdinLines: string[] = []
+    await forEachFile(files, ({ baseDir, relPath }) => {
+      stdinLines.push(`${quoteStdinPath(`${baseDir}/${relPath}`)}\n`)
+    })
     const hashed = await runCheckpointGit(
       topTarget,
       [...input.gitArgs, 'hash-object', '--no-filters', '--stdin-paths'],
       {
         env: scratchEnv,
-        stdin: `${gitPaths.map(quoteStdinPath).join('\n')}\n`,
+        stdin: stdinLines.join(''),
         maxBuffer: Math.max(files.length * 80, 65_536)
       }
     ).catch(() => undefined)
     const oids = hashed?.stdout.split(/\r?\n/).filter((line) => line.length > 0) ?? []
-    return oids.length === files.length
-      ? new Map(files.map((file, index) => [file, oids[index]!]))
-      : new Map()
+    const oidByFile = new Map<StatedFile, string>()
+    if (oids.length === files.length) {
+      await forEachFile(files.entries(), ([index, file]) => oidByFile.set(file, oids[index]!))
+    }
+    return oidByFile
   }
 
   /** The checkpoint's files in their working-tree form, as far as it is known. */
@@ -175,14 +194,14 @@ export function createOlderFilesFinder(input: {
       const restoredOids = new Set(
         [...(checkpoint.restoredPaths ?? [])].map((relPath) => blobs.oidByPath.get(relPath))
       )
-      for (const [file, oid] of oids) {
+      await forEachFile(oids, ([file, oid]) => {
         if (blobs.oids.has(oid)) {
           copies.add(file)
         }
         if (restoredOids.has(oid)) {
           moved.add(file)
         }
-      }
+      })
     }
     // A checkout can change the bytes, e.g. line endings, so also compare with the files on disk.
     const unmatched = regular.filter((file) => !copies.has(file))
@@ -210,7 +229,7 @@ export function createOlderFilesFinder(input: {
     const rawOids = await hashFiles([...sameSize, ...originals])
     const originalOids = new Set(originals.flatMap((file) => rawOids.get(file) ?? []))
     const restoredOids = new Set(restoredOriginals.flatMap((file) => rawOids.get(file) ?? []))
-    for (const file of sameSize) {
+    await forEachFile(sameSize, (file) => {
       const oid = rawOids.get(file) ?? ''
       if (originalOids.has(oid)) {
         copies.add(file)
@@ -218,11 +237,12 @@ export function createOlderFilesFinder(input: {
       if (restoredOids.has(oid)) {
         moved.add(file)
       }
-    }
+    })
     return { copies, moved }
   }
 
   return async (files) => {
+    await yieldToEventLoop()
     const unknown = files.filter((file) => !found.has(file))
     const older = (
       await statFiles(
@@ -233,14 +253,14 @@ export function createOlderFilesFinder(input: {
     ).filter(({ stats }) => existedBefore(stats, capturedAtMs, wslDistro))
     const { copies, moved } = await findCheckpointCopies(older)
     const copiesOfUnmoved: string[] = []
-    for (const entry of older) {
+    await forEachFile(older, (entry) => {
       const file = entry.relPath.slice(pathPrefix.length)
       if (!copies.has(entry)) {
         found.add(file)
       } else if (!moved.has(entry)) {
         copiesOfUnmoved.push(file)
       }
-    }
+    })
     if (copiesOfUnmoved.length > 0 && found.size > 0) {
       const { folders } = await ctx.readCheckpointBlobs()
       const userFolders = new Set(
@@ -253,6 +273,12 @@ export function createOlderFilesFinder(input: {
         }
       }
     }
-    return new Set(files.filter((file) => found.has(file)))
+    const olderFiles = new Set<string>()
+    await forEachFile(files, (file) => {
+      if (found.has(file)) {
+        olderFiles.add(file)
+      }
+    })
+    return olderFiles
   }
 }
