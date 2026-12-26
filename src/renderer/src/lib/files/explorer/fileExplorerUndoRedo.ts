@@ -13,6 +13,7 @@ type RecordedOp = ExplorerOp & { sequence: number; started?: StartedFileExplorer
 export type StartedFileExplorerOp = {
   startOrder: number
   historyMark: number
+  recorded: boolean
   ended: Promise<void>
   end: () => void
 }
@@ -47,6 +48,9 @@ function clearFuture(): void {
 export function commitFileExplorerOp(start: number | StartedFileExplorerOp, op: ExplorerOp): void {
   const started = typeof start === 'number' ? undefined : start
   const startMark = typeof start === 'number' ? start : start.historyMark
+  if (started) {
+    started.recorded = true
+  }
   // Why: an op still running when a worktree switch cleared history must not land in the new worktree's Undo.
   if (startMark < clearedFrom) {
     return
@@ -63,6 +67,7 @@ export function startFileExplorerOp(): StartedFileExplorerOp {
   const op: StartedFileExplorerOp = {
     startOrder: startedOpCount,
     historyMark: committedOpCount,
+    recorded: false,
     ended: promise,
     end: () => {
       runningOps = runningOps.filter((running) => running !== op)
@@ -73,9 +78,8 @@ export function startFileExplorerOp(): StartedFileExplorerOp {
   return op
 }
 
-/** Ops at or below this are older than the newest running op; 0 when none runs. */
-export function getRunningFileExplorerOpMark(): number {
-  return runningOps.at(-1)?.historyMark ?? 0
+export function getNewestRunningFileExplorerOp(): StartedFileExplorerOp | null {
+  return runningOps.at(-1) ?? null
 }
 
 export function getFileExplorerHistoryMark(): number {

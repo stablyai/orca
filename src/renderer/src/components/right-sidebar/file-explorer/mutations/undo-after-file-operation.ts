@@ -3,7 +3,10 @@ import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
 } from '@/lib/confirmation/confirmation-dialog-context'
-import { getRunningFileExplorerOpMark } from '@/lib/files/explorer/fileExplorerUndoRedo'
+import {
+  getNewestRunningFileExplorerOp,
+  type StartedFileExplorerOp
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
@@ -11,15 +14,14 @@ const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 const waitEndingPresses = new WeakSet<Event>()
 
 let awaitedPress: AbortController | null = null
-// If the awaited operation fails, Undo must not reach the ones before it.
-let awaitedMark = 0
+let awaitedOp: StartedFileExplorerOp | null = null
 
 /** Closing or rebuilding the changed file's tab moves focus, but the user's next Undo still means the file. */
 export function awaitUndoAfterFileOperation(): void {
   awaitedPress?.abort()
   const wait = new AbortController()
   awaitedPress = wait
-  awaitedMark = getRunningFileExplorerOpMark()
+  awaitedOp = getNewestRunningFileExplorerOp()
   const end = (event: Event): void => {
     // Undo itself starts with a modifier, and a held key is not a new press.
     if (event instanceof KeyboardEvent && (event.repeat || MODIFIER_KEYS.has(event.key))) {
@@ -45,7 +47,11 @@ export function awaitUndoAfterFileOperation(): void {
 
 /** The history mark Undo must stay above, or null once the user pressed something else since. */
 export function getAwaitedUndoMark(event: KeyboardEvent): number | null {
-  return waitEndingPresses.has(event) || awaitedPress?.signal.aborted === false ? awaitedMark : null
+  if (!waitEndingPresses.has(event) && awaitedPress?.signal.aborted !== false) {
+    return null
+  }
+  // Until the awaited operation is recorded, or if it fails, Undo must not reach the ones before it.
+  return awaitedOp && !awaitedOp.recorded ? awaitedOp.historyMark : 0
 }
 
 /** Undo must not reach older operations behind the dialog, so it is awaited only after a yes. */

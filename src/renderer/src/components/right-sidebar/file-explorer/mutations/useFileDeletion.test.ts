@@ -296,3 +296,42 @@ it('keeps Undo off older operations while a delete runs and after it fails', asy
   expect(pressUndo()).toBe(true)
   expect(undoOlder).not.toHaveBeenCalled()
 })
+
+it('reaches the older delete once the awaited one is undone', async () => {
+  const disk = new Map([
+    ['/repo/a.md', Buffer.from('a\n')],
+    ['/repo/b.md', Buffer.from('b\n')]
+  ])
+  const { startDelete } = renderDeletionOnDisk(disk)
+  const pressUndo = (): boolean =>
+    tryHandleUndoAfterFileOperation({
+      event: new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', metaKey: true }),
+      platform: 'darwin',
+      keybindings: undefined
+    })
+  const deletePath = vi.spyOn(window.api.fs, 'deletePath')
+  const writeFile = vi.spyOn(window.api.fs, 'writeFile')
+  await act(async () => {
+    startDelete('a.md')
+    await vi.waitFor(() => expect(disk.has('/repo/a.md')).toBe(false))
+  })
+  const held = Promise.withResolvers<void>()
+  deletePath.mockClear().mockImplementationOnce(async ({ targetPath }) => {
+    await held.promise
+    disk.delete(targetPath)
+  })
+  await act(async () => {
+    startDelete('b.md')
+    await vi.waitFor(() => expect(deletePath).toHaveBeenCalled())
+    expect(pressUndo()).toBe(true)
+    expect(pressUndo()).toBe(true)
+    held.resolve()
+    await vi.waitFor(() => expect(writeFile).toHaveBeenCalled())
+  })
+  expect([...disk.keys()]).toEqual(['/repo/b.md'])
+  await act(async () => {
+    expect(pressUndo()).toBe(true)
+    await vi.waitFor(() => expect(writeFile).toHaveBeenCalledTimes(2))
+  })
+  expect([...disk.keys()].sort()).toEqual(['/repo/a.md', '/repo/b.md'])
+})
