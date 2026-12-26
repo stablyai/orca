@@ -27952,6 +27952,14 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Texte non enregistré de {{workspace}} récupéré",
+      "openedIn": "Ouvert dans {{target}} : {{files}}",
+      "show": "Afficher",
+      "waitingTitle": "Du texte non enregistré de {{project}} attend {{host}}",
+      "opensWhenBack": "Il s’ouvrira automatiquement dès que {{host}} sera de nouveau disponible.",
+      "openHere": "Ouvrir ici"
+    },
     "richMarkdown": {
       "tooLarge": "Le fichier est plus volumineux que la limite de modification enrichie {{limit}}. Afficher le mode source à la place.",
       "openAnyway": "Ouvert quand même"

@@ -27244,6 +27244,14 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "{{workspace}} の未保存のテキストを復元しました",
+      "openedIn": "{{target}} で開きました: {{files}}",
+      "show": "表示",
+      "waitingTitle": "{{project}} の未保存のテキストが {{host}} を待っています",
+      "opensWhenBack": "{{host}} が復帰すると自動的に開きます。",
+      "openHere": "ここで開く"
+    },
     "richMarkdown": {
       "tooLarge": "ファイルがリッチ編集の上限（{{limit}}）を超えています。代わりにソースモードを表示します。",
       "openAnyway": "このまま開く"

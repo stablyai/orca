@@ -1077,6 +1077,14 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Nicht gespeicherter Text aus {{workspace}} wiederhergestellt",
+      "openedIn": "In {{target}} geöffnet: {{files}}",
+      "show": "Anzeigen",
+      "waitingTitle": "Nicht gespeicherter Text aus {{project}} wartet auf {{host}}",
+      "opensWhenBack": "Er wird automatisch geöffnet, sobald {{host}} wieder da ist.",
+      "openHere": "Hier öffnen"
+    },
     "richMarkdown": {
       "tooLarge": "Die Datei überschreitet die Grenze von {{limit}} für die visuelle Bearbeitung. Stattdessen wird der Quelltextmodus angezeigt.",
       "openAnyway": "Trotzdem öffnen"

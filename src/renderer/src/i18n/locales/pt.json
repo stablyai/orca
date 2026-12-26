@@ -459,6 +459,14 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "Texto não salvo de {{workspace}} recuperado",
+      "openedIn": "Aberto em {{target}}: {{files}}",
+      "show": "Mostrar",
+      "waitingTitle": "Há texto não salvo de {{project}} aguardando {{host}}",
+      "opensWhenBack": "Ele será aberto automaticamente quando {{host}} voltar.",
+      "openHere": "Abrir aqui"
+    },
     "richMarkdown": {
       "tooLarge": "O arquivo é maior que o limite de {{limit}} para edição avançada. Exibindo o modo de código-fonte.",
       "openAnyway": "Abrir assim mesmo"

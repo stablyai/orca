@@ -13,9 +13,8 @@ import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { holdsText, isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
+import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { reopenFromNotice } from './reopen-from-notice'
-import { holdTextsBeingReopened, isReopened, reportReopenedTexts } from './reopened-text-report'
 import {
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
@@ -174,22 +173,6 @@ export function withdrawClosedUnsavedFiles(
   }
 }
 
-/** The saved copies of texts that now have files of their own go. */
-function settleKeptTexts(reopened: readonly PersistedOpenFile[]): void {
-  const { strandedEditorDrafts, settleRecoveredStrandedEditorDrafts } = useAppStore.getState()
-  settleRecoveredStrandedEditorDrafts(
-    new Set(
-      Object.values(strandedEditorDrafts)
-        .flat()
-        .filter((kept) =>
-          kept.workspaceMissing
-            ? reopened.some((file) => isSameUnsavedText(file, kept))
-            : isReopened(kept) && holdsText(new Set(reopened), kept)
-        )
-    )
-  )
-}
-
 /** A workspace can go in several steps, each closing the file; one notice offers its text. */
 function isOfferedAlready({ draft }: ClosedUnsavedFile): boolean {
   return (
@@ -243,21 +226,8 @@ export function showClosedUnsavedFilesToast(
         }
         reopening = true
         const asked = holder.files
-        const release = holdTextsBeingReopened(asked.flatMap(({ draft }) => draft ?? []))
         void reopenFromNotice(asked, reopenClosedUnsavedFiles).then((failed) => {
           reopening = false
-          const reopened = asked.flatMap((file) =>
-            file.draft && !failed.includes(file) ? [file.draft] : []
-          )
-          settleKeptTexts(reopened)
-          void reportReopenedTexts(reopened)
-          release()
-          if (failed.length > 0) {
-            // Its workspace may be back by now: a new object makes the recovery look again.
-            useAppStore.setState(({ strandedEditorDrafts }) => ({
-              strandedEditorDrafts: { ...strandedEditorDrafts }
-            }))
-          }
           // Dismiss can release the holder while creation is still in flight.
           if (!holder.files) {
             return
