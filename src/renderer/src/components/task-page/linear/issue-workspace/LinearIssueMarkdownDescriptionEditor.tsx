@@ -4,6 +4,7 @@ import '@/assets/rich-markdown-editor.css'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
+import { closeHistory } from '@tiptap/pm/history'
 import Placeholder from '@tiptap/extension-placeholder'
 import { LoaderCircle } from 'lucide-react'
 
@@ -17,6 +18,7 @@ import {
 import { LinearIssueMarkdownToolbar } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownToolbar'
 import { RichMarkdownTableControls } from '@/components/editor/rich-markdown/tables/RichMarkdownTableControls'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,6 +31,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 
 type LinearIssueMarkdownDescriptionEditorProps = {
   value: string
+  savedValue: string
   imageUrls?: Record<string, string>
   onChange: (value: string) => void
   onSave: (value: string) => void
@@ -52,6 +55,7 @@ function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
 
 export function LinearIssueMarkdownDescriptionEditor({
   value,
+  savedValue,
   imageUrls,
   onChange,
   onSave,
@@ -192,6 +196,19 @@ export function LinearIssueMarkdownDescriptionEditor({
     loadedRef.current = { value, markdown: editor.getMarkdown() }
   }, [codec, editor, value])
 
+  const handleEscape = (event: React.KeyboardEvent): void => {
+    if (!editor || event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
+      return
+    }
+    if (lastEditorMarkdownRef.current.trimEnd() === savedValue.trimEnd()) {
+      editor.commands.blur()
+      return
+    }
+    // One undo step of its own, so Undo brings a long edit back whole.
+    editor.view.dispatch(closeHistory(editor.state.tr))
+    onChange(savedValue)
+  }
+
   return (
     <div
       className={cn(
@@ -204,7 +221,7 @@ export function LinearIssueMarkdownDescriptionEditor({
     >
       <LinearIssueMarkdownToolbar editor={editor} disabled={disabled} />
       <div ref={editorScrollRef} className="linear-issue-markdown-scroll relative scrollbar-sleek">
-        <EditorContent editor={editor} />
+        <EditorContent editor={editor} onKeyDown={handleEscape} />
         <RichMarkdownTableControls
           disabled={disabled}
           editor={editor}

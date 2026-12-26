@@ -3,6 +3,7 @@ import { writeLinearIssue } from '@/lib/work-items/linear/linear-issue-write'
 import { taskProviderErrorMessage } from '@/lib/work-items/task-provider-error-copy'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -173,9 +174,17 @@ export function LinearIssueTextEditor({
         event.currentTarget.blur()
         return
       }
+      if (event.key === 'Escape') {
+        const field = event.currentTarget
+        event.preventDefault()
+        // Blur saves the draft, so the saved title must be back before it.
+        flushSync(() => updateTitleDraft(issue.title))
+        field.blur()
+        return
+      }
       handleDescriptionKeyDown(event)
     },
-    [handleDescriptionKeyDown]
+    [handleDescriptionKeyDown, issue.title, updateTitleDraft]
   )
 
   const titleClass =
@@ -220,6 +229,7 @@ export function LinearIssueTextEditor({
           <LinearIssueMarkdownDescriptionEditor
             key={issue.id}
             value={descriptionDraft}
+            savedValue={issue.description ?? ''}
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}
             onSave={saveDescriptionValue}
