@@ -218,13 +218,7 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
     hashes: answer?.kind === 'hashes' ? answer.hashes : null,
     isEnabled: () => current.isEnabled(),
     convertOlderForms
-  }).catch((error: unknown) => {
-    convertRequested ||= convertOlderForms
-    throw error
   })
-  if (status?.state === 'error') {
-    convertRequested ||= convertOlderForms
-  }
   if (status && isAgentHookInstallFailure(status) && current.isEnabled()) {
     reportAgentHookFailure('setup', 'codex', status)
   }
