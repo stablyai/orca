@@ -13,6 +13,7 @@ import {
   normalizeRuntimePathForComparison
 } from '../../file-access/cross-platform-path'
 import type { Worktree } from '../../worktree/types'
+import { isFloatingWorkspaceId } from '../../workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
 import { aiVaultPriorWorktreePaths } from '../scanning/ai-vault-prior-worktree-paths'
 import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
@@ -22,7 +23,10 @@ export type AiVaultSessionOwnerWorkspace = Pick<
   Worktree,
   'id' | 'path' | 'repoId' | 'displayName'
 > &
-  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds' | 'taskFolderRoot'>>
+  Partial<Pick<Worktree, 'hostId' | 'isArchived' | 'priorWorktreeIds' | 'taskFolderRoot'>> & {
+    /** Set when the folder also holds unrelated work, such as home: its sub-folders are not owned. */
+    exactPathOnly?: boolean
+  }
 
 export type AiVaultSessionOwnerRepo = {
   id: string
@@ -74,17 +78,22 @@ function makeWorktreeCandidates(
   // A WSL UNC root also owns sessions recorded under its Linux-native cwd.
   const wslPath = parseWslUncPath(path)
   const cwdPaths = wslPath ? [path, wslPath.linuxPath] : [path]
-  return cwdPaths.map((cwdPath): AiVaultWorktreeCandidate => ({
-    worktree,
-    path,
-    hostId,
-    status: worktree.isArchived ? 'archived' : 'active',
-    source,
-    ownsNormalizedCwd: createNormalizedPathInsideOrEqualMatcher(cwdPath),
-    normalizedPath: normalizeRuntimePathForComparison(cwdPath),
-    isFolder: parseWorkspaceKey(worktree.id)?.type === 'folder',
-    normalizedPathLength: normalizeRuntimePathForComparison(path).length
-  }))
+  return cwdPaths.map((cwdPath): AiVaultWorktreeCandidate => {
+    const normalizedPath = normalizeRuntimePathForComparison(cwdPath)
+    return {
+      worktree,
+      path,
+      hostId,
+      status: worktree.isArchived ? 'archived' : 'active',
+      source,
+      ownsNormalizedCwd: worktree.exactPathOnly
+        ? (normalizedCwd) => normalizedCwd === normalizedPath
+        : createNormalizedPathInsideOrEqualMatcher(cwdPath),
+      normalizedPath,
+      isFolder: parseWorkspaceKey(worktree.id)?.type === 'folder',
+      normalizedPathLength: normalizeRuntimePathForComparison(path).length
+    }
+  })
 }
 
 function hasUsablePath(pathValue: string): boolean {
@@ -106,7 +115,7 @@ export function compareAiVaultWorktreeCandidates(
   return left.source === 'current-path' ? -1 : 1
 }
 
-// Git and folder workspaces on one path are not tied: list order already gives Git precedence.
+// Git, folder and floating workspaces on one path are not tied: list order already ranks them.
 export function liveTiedAiVaultWorktreeIds(
   best: AiVaultWorktreeCandidate,
   matched: readonly AiVaultWorktreeCandidate[]
@@ -114,6 +123,7 @@ export function liveTiedAiVaultWorktreeIds(
   const tied = matched.filter(
     (candidate) =>
       !candidate.worktree.isArchived &&
+      !isFloatingWorkspaceId(candidate.worktree.id) &&
       candidate.normalizedPath === best.normalizedPath &&
       compareAiVaultWorktreeCandidates(candidate, best) === 0 &&
       candidate.isFolder === best.isFolder
