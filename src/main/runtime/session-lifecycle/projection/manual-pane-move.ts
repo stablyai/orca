@@ -24,15 +24,15 @@ import { LaunchedAgentExitedError } from '../../terminal/wait/launched-agent-exi
 
 import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
 
-/** Whether the resumed agent quit before it was ready, as when it cannot resume its conversation. */
-async function endedAtStart(
+/** How the resumed idle agent started: it can quit, as when it cannot resume, or wait on a prompt. */
+async function idleStart(
   runtime: OrcaRuntimeService,
   agent: TuiAgent,
   created: RuntimeTerminalCreate | undefined,
   deadline: number
-): Promise<boolean> {
+): Promise<'ready' | 'exited' | 'unknown'> {
   if (!created) {
-    return false
+    return 'unknown'
   }
   const { waitForWorkerAgentReady } =
     await import('../../terminal/wait/launched-agent-composer-readiness')
@@ -42,9 +42,11 @@ async function endedAtStart(
     timeoutMs: Math.max(1, deadline - Date.now()),
     creation: created
   }).then(
-    (wait) => wait.status === 'exited',
+    (wait) => (wait.satisfied ? 'ready' : wait.status === 'exited' ? 'exited' : 'unknown'),
     (error: unknown) =>
-      error instanceof LaunchedAgentExitedError || !!readTerminalStartFailure(error)
+      error instanceof LaunchedAgentExitedError || readTerminalStartFailure(error)
+        ? 'exited'
+        : 'unknown'
   )
 }
 
@@ -311,18 +313,21 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           }
         }
         // An interrupted agent proves itself by taking its message; an idle one must be watched.
-        const ended = !busy && (await endedAtStart(runtime, agent, result.created, deadline))
-        const reason = ended
-          ? 'agent_exited'
-          : !sameAccount()
-            ? 'superseded'
-            : busy && Date.now() >= deadline
-              ? 'timeout'
-              : result.keptOldAccount
-                ? 'kept_old_account'
-                : prompt === 'refused' || prompt === 'unconfirmed'
-                  ? `followup_${prompt}`
-                  : null
+        const start = busy ? 'ready' : await idleStart(runtime, agent, result.created, deadline)
+        const reason =
+          start === 'exited'
+            ? 'agent_exited'
+            : start === 'unknown'
+              ? 'agent_not_ready'
+              : !sameAccount()
+                ? 'superseded'
+                : busy && Date.now() >= deadline
+                  ? 'timeout'
+                  : result.keptOldAccount
+                    ? 'kept_old_account'
+                    : prompt === 'refused' || prompt === 'unconfirmed'
+                      ? `followup_${prompt}`
+                      : null
         return { ...moved, prompt, reason }
       } finally {
         controller.abort()

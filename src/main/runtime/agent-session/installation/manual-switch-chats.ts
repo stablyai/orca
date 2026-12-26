@@ -18,8 +18,10 @@ import { selectedAccountRoom } from './switch-target-hold'
 import { chatMoveFailure } from './manual-switch-progress'
 import type { Batch, Pick } from './manual-switch-selection'
 
+const SEND_WAIT_MS = 30_000
+
 export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<string, string>) {
-  const { runtime, host, provider, current, accountId, signal, repeat } = pick
+  const { runtime, host, provider, current, accountId, signal } = pick
   if (!host || (provider === 'codex' && !runtime.getAutomaticSwitchRuntime().canNameCodex())) {
     return
   }
@@ -52,7 +54,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       !host.moveSession(id)?.child && pending && pick.hasAccount(pending.accountId)
         ? pending.accountId
         : source
-    if (from === accountId || (repeat && pick.hasAccount(from))) {
+    if (from === accountId) {
       return
     }
     const worker = owner(id)
@@ -61,6 +63,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const selected = host.usageLimitContinue.selected
   const preview = selected.preview(provider)
   let room: ReturnType<typeof quotaCheck> | undefined
+  let sendWait = SEND_WAIT_MS
   const assignment = (id: string) => [owner(id)]
   const movableSession = (id: string) => {
     const record = store.getRecord(id)
@@ -111,7 +114,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     const [cut] = await preview.list(provider, switchedAt, current, assignment, {
       ids: [id],
       reserved,
-      auto: pick.auto || repeat
+      auto: pick.auto
     })
     if (reserved.size) {
       const usable = cut?.eligible && (await (room ??= quotaCheck(pick)))
@@ -121,20 +124,12 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
           key,
           live: false,
           run: async () => {
-            let valid = true
-            const handoff = selected.enqueue({
-              provider,
-              switchedAt,
-              current: () => valid && current(),
-              assignment,
-              usable,
-              cutIds
-            })
-            if (!(await withTimeoutResult(handoff, 30_000)).ok) {
-              valid = false
-              return 'unconfirmed'
-            }
-            return undefined
+            const selection = { provider, switchedAt, current, assignment, usable, cutIds }
+            const accepted = selected.continueOne(id, selection)
+            const sent = await withTimeoutResult(accepted, sendWait)
+            // Once the restarts are full, the rest are queued without each waiting as long.
+            sendWait = sent.ok ? SEND_WAIT_MS : 1000
+            return !sent.ok ? 'unconfirmed' : sent.value ? undefined : 'changed'
           }
         }
       }

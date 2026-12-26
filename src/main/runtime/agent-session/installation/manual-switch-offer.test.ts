@@ -73,6 +73,28 @@ it('does not report a chat closed since the question as left behind', async () =
   }
 })
 
+it('offers what a move left behind when the same account is picked again, and then nothing', async () => {
+  const { select, list, answer, home, store, account } = await fixture()
+  try {
+    store.updateSettings({ codexManagedAccounts: [account, { ...account, id: 'a' }] })
+    await select('other')
+    const move = vi.spyOn(rig.host, 'moveAccount')
+    move.mockResolvedValueOnce({ outcome: 'refused', reason: 'worker-changed' })
+    const pick = async () => list((await select(null)).manualSwitchId!)
+    for (const settled of [1, 2]) {
+      const offer = await pick()
+      expect(offer).toMatchObject({ action: 'offer', count: 1 })
+      assert(offer.action === 'offer')
+      expect(await answer(offer.offerId)).toEqual({ action: 'admitted' })
+      await vi.waitFor(() => expect(move.mock.settledResults).toHaveLength(settled))
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(await pick()).toEqual({ action: 'none' })
+  } finally {
+    rmSync(home, { force: true, recursive: true })
+  }
+})
+
 vi.mock('../../../macos-keychain/generic-password', async (original) => ({
   ...(await original<object>()),
   readKeychainPassword: async () => null

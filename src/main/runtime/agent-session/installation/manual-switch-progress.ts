@@ -109,7 +109,9 @@ export function paneMoveFailure(
     const reason = paneFailure(move.reason)
     return reason === 'stopped' || reason === 'unconfirmed' ? 'not-moved' : reason
   }
-  return move.reason === 'worker_not_bound' ? 'unconfirmed' : undefined
+  return move.reason === 'worker_not_bound' || move.reason === 'agent_not_ready'
+    ? 'unconfirmed'
+    : undefined
 }
 
 export function chatMoveFailure(

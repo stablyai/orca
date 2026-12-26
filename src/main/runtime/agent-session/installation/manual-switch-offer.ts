@@ -58,7 +58,7 @@ export function watchSelectionReceipts(
       return
     }
     try {
-      const pick = capturePick(runtime, provider, accountId, repeat)
+      const pick = capturePick(runtime, provider, accountId)
       const timer = setTimeout(() => pick.controller.abort(), 300_000).unref()
       const slots = lanes[provider]
       const expires = Date.now() + 300_000
