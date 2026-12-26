@@ -13,6 +13,7 @@ import {
 import { parsePluginTerminalThemeArtifact } from '../artifacts/plugin-terminal-theme-artifact'
 import { parsePluginAppThemeArtifact } from '../artifacts/plugin-theme-artifact'
 import { PLUGIN_FILE_BYTE_ORDER_MARK_ERROR } from '../installation/plugin-file-validation'
+import { normalizePluginManifestEntryPath } from '../installation/plugin-path-safety'
 import type { PluginManifest } from '../manifest/plugin-manifest'
 import { formatPluginSchemaIssues } from '../manifest/plugin-schema-issues'
 import { withoutByteOrderMark } from '../../text/byte-order-mark'
@@ -22,45 +23,51 @@ import { errorMessage } from '../../errors/error-message'
 export type PluginArtifactTextReader = (manifestPath: string) => string | null
 
 const THEME_POINTS = ['themes', 'terminalThemes', 'iconThemes'] as const
-const THEME_PARSERS: Record<(typeof THEME_POINTS)[number], (raw: string) => unknown> = {
-  themes: (raw) => parsePluginAppThemeArtifact(raw, 'strict'),
-  terminalThemes: (raw) => parsePluginTerminalThemeArtifact(raw, 'strict'),
-  iconThemes: (raw) => parsePluginIconThemeArtifact(raw, 'strict')
-}
 
-// Why: Orca drops an icon theme whose SVG is missing or not an SVG only once a user picks it.
-function iconSvgErrors(read: PluginArtifactTextReader, themeText: string | null): string[] {
-  if (themeText === null) {
-    return []
-  }
-  let artifact: ReturnType<typeof parsePluginIconThemeArtifact>
+function themeAssetErrors(
+  read: PluginArtifactTextReader,
+  path: string,
+  kind: 'icon' | 'background'
+): string[] {
   try {
-    artifact = parsePluginIconThemeArtifact(themeText, 'strict')
-  } catch {
-    return []
-  }
-  const paths = new Set(pluginIconThemeIconRefs(artifact))
-  return [...paths].flatMap((path) => {
-    const svg = read(path)
-    if (svg === null) {
+    const contents = read(path)
+    if (contents === null) {
       return [`${path}: file not found`]
     }
-    return isPlausiblePluginIconSvg(svg) ? [] : [`${path}: not an SVG image`]
-  })
+    return kind === 'icon' && !isPlausiblePluginIconSvg(contents)
+      ? [`${path}: not an SVG image`]
+      : []
+  } catch {
+    return [`${path}: could not read file`]
+  }
 }
 
-// Why: Orca skips a missing background image silently at runtime, so authors hear about it here.
-function themeBackgroundErrors(read: PluginArtifactTextReader, themeText: string | null): string[] {
-  if (themeText === null) {
-    return []
-  }
+function themeFileErrors(
+  read: PluginArtifactTextReader,
+  point: (typeof THEME_POINTS)[number],
+  path: string
+): string[] {
+  let text: string | null = null
   try {
-    const background = parsePluginAppThemeArtifact(themeText, 'strict').background
-    return [background?.path, background?.videoPath].flatMap((path) =>
-      path !== undefined && read(path) === null ? [`${path}: file not found`] : []
+    text = read(path)
+    if (text === null) {
+      return ['file not found']
+    }
+    if (point === 'terminalThemes') {
+      parsePluginTerminalThemeArtifact(text, 'strict')
+      return []
+    }
+    if (point === 'iconThemes') {
+      const icons = parsePluginIconThemeArtifact(text, 'strict')
+      const paths = new Set(pluginIconThemeIconRefs(icons))
+      return [...paths].flatMap((icon) => themeAssetErrors(read, icon, 'icon'))
+    }
+    const { background } = parsePluginAppThemeArtifact(text, 'strict')
+    return [background?.path, background?.videoPath].flatMap((image) =>
+      image ? themeAssetErrors(read, image, 'background') : []
     )
-  } catch {
-    return []
+  } catch (error) {
+    return [text === null ? 'could not read file' : detail(error, text)]
   }
 }
 
@@ -102,13 +109,13 @@ export function strictPluginArtifactErrors(
   english?: EnglishSourceLookup
 ): string[] {
   const c = manifest.contributes
+  const readTheme = (path: string) => read(normalizePluginManifestEntryPath(path))
   const themeErrors = THEME_POINTS.flatMap((point) =>
-    c[point].flatMap((contribution) => {
-      const error = check(read, contribution.path, THEME_PARSERS[point])
-      return error
-        ? [`contributes.${point} "${contribution.id}" (${contribution.path}): ${error}`]
-        : []
-    })
+    c[point].flatMap((contribution) =>
+      themeFileErrors(readTheme, point, contribution.path).map(
+        (error) => `contributes.${point} "${contribution.id}" (${contribution.path}): ${error}`
+      )
+    )
   )
   const packErrors = c.languagePacks.flatMap((pack) => {
     const error = check(read, pack.path, (text) => {
@@ -142,24 +149,7 @@ export function strictPluginArtifactErrors(
       ? [`contributes.vmRecipes (${recipe.path}): ${PLUGIN_FILE_BYTE_ORDER_MARK_ERROR}`]
       : []
   })
-  const svgErrors = c.iconThemes.flatMap((theme) =>
-    iconSvgErrors(read, read(theme.path)).map(
-      (error) => `contributes.iconThemes "${theme.id}" (${theme.path}): ${error}`
-    )
-  )
-  const backgroundErrors = c.themes.flatMap((theme) =>
-    themeBackgroundErrors(read, read(theme.path)).map(
-      (error) => `contributes.themes "${theme.id}" (${theme.path}): ${error}`
-    )
-  )
-  return [
-    ...themeErrors,
-    ...svgErrors,
-    ...backgroundErrors,
-    ...packErrors,
-    ...syntaxErrors,
-    ...vmRecipeErrors
-  ]
+  return [...themeErrors, ...packErrors, ...syntaxErrors, ...vmRecipeErrors]
 }
 
 /** Problems Orca handles safely at load but authors should know about; never block a release. */

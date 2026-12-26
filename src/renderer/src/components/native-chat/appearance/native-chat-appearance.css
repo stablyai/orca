@@ -216,6 +216,100 @@
   );
 }
 
+.native-chat-composer-decoration,
+.native-chat-composer-corners {
+  display: none;
+}
+
+/* The card's paint containment clips to its inner border and keeps art behind its content. */
+@media (forced-colors: none) {
+  [data-theme-composer-corners] .native-chat-composer-corners {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: grid;
+    grid-template-rows: 1fr 1fr;
+    container-type: size;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .native-chat-composer-corners > span {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    min-height: 0;
+    overflow: clip;
+  }
+
+  .native-chat-composer-corners > span::before,
+  .native-chat-composer-corners > span::after {
+    content: '';
+    width: min(50%, clamp(2.5rem, 14cqi, 4.5rem));
+    aspect-ratio: 1;
+    background: var(--theme-composer-corner) left top / contain no-repeat;
+    /* Even an opaque file must fade away before it reaches the draft. */
+    --corner-fade: rgb(0 0 0 / 90%) 3px, rgb(0 0 0 / 20%) 8px, transparent 12px;
+    mask-image: linear-gradient(to right, var(--corner-fade)), linear-gradient(var(--corner-fade));
+    mask-composite: intersect;
+  }
+
+  .native-chat-composer-corners > span::after {
+    transform: scaleX(-1);
+  }
+
+  .native-chat-composer-corners > span:last-child {
+    transform: scaleY(-1);
+  }
+}
+
+/* Keep art in normal flow, outside the editable card and clear of its rounded corners. */
+@media (forced-colors: none) {
+  @container (height >= 24rem) {
+    [data-theme-composer-decoration] .native-chat-composer-decoration {
+      display: var(--chat-composer-strip-display, block);
+      height: clamp(1.5rem, 6cqi, 2.5rem);
+      margin-inline: var(--radius-xl);
+      overflow: clip;
+      pointer-events: none;
+      user-select: none;
+      container-type: inline-size;
+      background: var(--theme-composer-strip) center bottom / auto 100% repeat-x;
+    }
+  }
+}
+
+[data-theme-composer-decoration='sprite'] .native-chat-composer-decoration::after {
+  content: '';
+  display: block;
+  height: 100%;
+  aspect-ratio: 4;
+  max-width: 40%;
+  margin-inline: auto;
+  background: var(--theme-composer-sprite) center bottom / contain no-repeat;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme-composer-decoration='sprite'] .native-chat-composer-decoration::after {
+    animation: native-chat-composer-traverse 16s linear -8s infinite paused;
+  }
+
+  :root[data-theme-composer-playing]
+    body:not([data-modal-overlay-open], [data-onboarding-overlay-open])
+    .native-chat-composer-decoration::after {
+    animation-play-state: running;
+  }
+}
+
+@keyframes native-chat-composer-traverse {
+  from {
+    transform: translateX(calc(-50cqi - 50%));
+  }
+  to {
+    transform: translateX(calc(50cqi + 50%));
+  }
+}
+
 .native-chat-composer-card {
   padding-inline: clamp(
     0px,
@@ -291,6 +385,7 @@
   )
   [data-composer-field] {
   background-color: transparent;
+  --chat-composer-strip-display: none;
 }
 
 /* Opaque card base so the tray tucked behind it never shows through the dark scheme's translucent surface. */

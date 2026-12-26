@@ -1,4 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
+import { ComposerCorners, ComposerStrip } from './NativeChatComposerArt'
 import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
@@ -259,7 +260,7 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
-          {joinedCard}
+          {joinedCard ?? (docked && notices.length === 0 && <ComposerStrip />)}
           <div
             ref={card}
             data-native-chat-dock-pinned={launch ? undefined : ''}
@@ -278,6 +279,7 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
+            {docked && <ComposerCorners />}
             {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
               <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
             ) : null}

@@ -6,11 +6,13 @@ import { applyMarkdownCodeFontFamily } from '@/lib/editor/appearance/markdown-co
 import { useSplitDividerSetting } from '@/hooks/theme/use-split-divider-setting'
 import { rebuildAllTerminalWebglRenderers } from '@/lib/pane-manager/pane-manager-registry'
 import { applyThemeBackground } from './theme-background'
+import { applyComposerDecoration } from './theme-composer-decoration'
 import { syncRootCssNumber } from './root-css-number'
 import { syncThemeBackgroundVideo } from './theme-background-video'
 import { usePrefersReducedMotion } from '../../hooks/theme/usePrefersReducedMotion'
 import { useWindowActive } from '../../lib/window-activity/use-window-active'
 import { tolerantPluginThemeBackgroundRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-background'
+import { tolerantComposerDecorationRegistration } from '../../../../shared/plugins/artifacts/plugin-theme-composer-decoration'
 import {
   findCodeEditorTheme,
   paintCodeEditorColors,
@@ -134,10 +136,28 @@ export function useDocumentAppearance(): void {
   }, [pluginThemesLoaded, paintsBackground, surfaceOpacity, themeBackground])
 
   const reduceMotion = usePrefersReducedMotion()
+  const registeredArt =
+    pluginThemesLoaded && !reduceEffects ? pluginTheme?.composerDecoration : undefined
+  const art = useMemo(
+    () => registeredArt && tolerantComposerDecorationRegistration.parse(registeredArt),
+    [registeredArt]
+  )
+  useEffect(() => applyComposerDecoration(art), [art])
+
   const video =
     paintsBackground && !reduceMotion && themeBackground?.videoUrl ? themeBackground : null
   // Why only while active: each frame costs a decode and a window composite, even unfocused.
-  const windowActive = useWindowActive(video !== null)
+  const windowActive = useWindowActive(video !== null || Boolean(art?.spriteUrl && !reduceMotion))
+  useEffect(() => {
+    if (!art?.spriteUrl || reduceMotion || !windowActive) {
+      return
+    }
+    const root = document.documentElement
+    root.dataset.themeComposerPlaying = ''
+    return () => {
+      delete root.dataset.themeComposerPlaying
+    }
+  }, [art?.spriteUrl, reduceMotion, windowActive])
   useEffect(() => {
     if (pluginThemesLoaded) {
       syncThemeBackgroundVideo(video, windowActive)

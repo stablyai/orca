@@ -19,6 +19,7 @@ import {
   parsePluginManifest
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { validatePluginInstallTree } from '../artifacts/plugin-artifact-validation'
+import { pluginComposerImageErrors } from '../media/plugin-composer-image-validation'
 import {
   materializePluginGitTree,
   type PluginGitBytesRunner
@@ -145,6 +146,10 @@ async function committedReleaseEntry(
     const files = await validatePluginInstallTree(tree, parsed.manifest)
     if (!files.ok) {
       return notInstallable(withoutTree(files.error))
+    }
+    const artErrors = await pluginComposerImageErrors(tree, parsed.manifest, 'commit')
+    if (artErrors.length) {
+      return { note: `no catalog release entry: ${withoutTree(artErrors.join('; '))}` }
     }
     const release = pluginCatalogReleaseEntry(parsed.manifest, {
       commit,
