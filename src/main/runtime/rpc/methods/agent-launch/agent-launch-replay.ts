@@ -2,9 +2,9 @@
  * At-most-once admission refuses unknown outcomes; recovering stranded surfaces is a separate responsibility. */
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import { WorktreeSelector } from '../../../../../shared/rpc-contract/terminal/agent-session-params'
-import { hasUnsafeProviderSessionIdChars } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { WorktreeSelector } from '#shared/rpc-contract/terminal/agent-session-params'
+import { hasUnsafeProviderSessionIdChars } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   AgentLaunchSurfaceUnavailableError,
   createAgentLaunchSurfaceUnavailableError
