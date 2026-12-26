@@ -90,7 +90,7 @@ it('matches across line breaks and places each match on its own line', async () 
   expect(await matchesByFile('\\Q\\n$\\E', 'text.txt')).toEqual([['text.txt', [[2, 1, 3]]]])
   // A negated class names no line break, and \\\\n is a backslash and an n.
   expect(await matchesByFile('2[^\\n]*$', 'win.txt')).toEqual([['win.txt', [[2, 5, 2]]]])
-  expect(await matchesByFile('\\\\n')).toEqual([])
+  expect(await matchesByFile('\\\\n', 'win.txt')).toEqual([])
 })
 
 it('keeps an include filter for a folder whose name starts with #', async () => {
