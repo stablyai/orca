@@ -94,6 +94,43 @@ const labelOf = (store: RuntimeStore, id: string, hostId?: ExecutionHostId): str
   return metaFor(store, id, hostId)?.displayName || getWorktreePathBasenameFromId(id) || id
 }
 
+type RemovalTarget = { id: string; owner?: ExecutionHostId; fence: WorktreePtyHostFence }
+
+function targetRunningPty(
+  targets: readonly RemovalTarget[],
+  pty: RuntimePtyWorktreeRecord
+): RemovalTarget | undefined {
+  return targets.find(
+    ({ id, fence }) =>
+      ptyFiledIn(pty.worktreeId, id, 'every') &&
+      worktreePtyBelongsToHost(pty.ptyId, pty.connectionId, fence)
+  )
+}
+
+type LiveChat = { sessionId: string; target: RemovalTarget }
+
+function liveChatsIn(targets: readonly RemovalTarget[]): LiveChat[] {
+  return targets.flatMap((target) =>
+    listStructuredSessionsForWorktree(target.id, target.fence).live.map(({ sessionId }) => ({
+      sessionId,
+      target
+    }))
+  )
+}
+
+/** An ordinary chat has no worker handle, so it is left out. */
+function targetsByChatWorker(
+  chats: readonly LiveChat[],
+  db: OrchestrationDb | null
+): Map<string, RemovalTarget> {
+  return new Map(
+    chats.flatMap(({ sessionId, target }) => {
+      const handle = resolveStructuredWorkerIdentityForSession(sessionId, db)?.handle
+      return handle ? [[handle, target] as const] : []
+    })
+  )
+}
+
 function refuseOwnWorker(label: string, row: ActiveHandleWorkerRow): never {
   const title = sliceAtCodeUnitLimit(row.title?.trim().split('\n')[0] || row.task_id, 80)
   throw new LiveChildWorkerRemovalRefusalError(
@@ -184,7 +221,6 @@ export function assertNoLiveChildWorkerForRuntime(
     return undefined
   }
   // Collect minted handles of the targets' and direct children's connected PTYs in memory first (zero DB open/query for unrelated work).
-  type RemovalTarget = { id: string; owner?: ExecutionHostId }
   type MatchedPty = {
     pty: RuntimePtyWorktreeRecord
     target: RemovalTarget
@@ -204,11 +240,7 @@ export function assertNoLiveChildWorkerForRuntime(
     if (!pty.connected) {
       continue
     }
-    const own = [...byKey.values()].find(
-      ({ id, fence }) =>
-        ptyFiledIn(pty.worktreeId, id, 'every') &&
-        worktreePtyBelongsToHost(pty.ptyId, pty.connectionId, fence)
-    )
+    const own = targetRunningPty([...byKey.values()], pty)
     if (own) {
       track({ pty, target: own })
       continue
@@ -253,25 +285,15 @@ export function assertNoLiveChildWorkerForRuntime(
     }
   }
   // A chat worker has no PTY; its live session names it.
-  const chats = [...byKey.values()].flatMap((target) =>
-    listStructuredSessionsForWorktree(target.id, target.fence).live.map(({ sessionId }) => ({
-      sessionId,
-      target
-    }))
-  )
+  const chats = liveChatsIn([...byKey.values()])
   if (byHandle.size === 0 && chats.length === 0) {
     return
   }
   let rows: ActiveHandleWorkerRow[]
-  const chatTargetByHandle = new Map<string, RemovalTarget>()
+  let chatTargetByHandle: ReadonlyMap<string, RemovalTarget>
   try {
     const db = getDb()
-    for (const { sessionId, target } of chats) {
-      const handle = resolveStructuredWorkerIdentityForSession(sessionId, db)?.handle
-      if (handle) {
-        chatTargetByHandle.set(handle, target)
-      }
-    }
+    chatTargetByHandle = targetsByChatWorker(chats, db)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Static SQL column aliases match ActiveHandleWorkerRow.
     rows = (db?.db
       .prepare(ACTIVE_WORKERS_BY_HANDLES_SQL)
