@@ -657,7 +657,7 @@ it.each([
 )
 
 it.each(['codex', 'claude'] as const)(
-  'continues a %s terminal after selection evicts the reading that cleared a guess',
+  'continues a %s terminal after selection keeps the reading that cleared a guess',
   async (provider) => {
     const key = 'v1:m:b:all'
     const guessed = { [key]: NOW + 4 * HOUR }
@@ -719,7 +719,13 @@ it.each(['codex', 'claude'] as const)(
     t.refuse(false)
     const outcome = await stop()
     expect(t.active()).toBe('b')
-    expect(t.rateLimits.cachedAccountUsage(provider, true).size).toBe(0)
+    expect(
+      getObservedAccountUsage(t.rateLimits.cachedAccountUsage(provider, true), {
+        accountId: 'b',
+        runtime: 'host',
+        wslDistro: null
+      })?.weekly?.usedPercent
+    ).toBe(99)
     expect(outcome).toEqual({ outcome: 'moved', continued: true })
     expect(t.marks()?.[key]).toBeUndefined()
     expect(t.settings().accountFallbackCooldowns?.[provider]?.[key]).toBeUndefined()

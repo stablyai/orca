@@ -58,6 +58,7 @@ type Limit = {
   runtime: AutomaticAccountSwitchRuntime
   late?: boolean
   reported?: boolean
+  terminalResult?: string
   resetAt?: number
   external?: boolean
   last?: AutomaticAccountSwitchAttemptProps['previous']
@@ -91,6 +92,18 @@ export class AutomaticSwitchLimitReachedDeduper {
     }
     this.seen.set(key, args)
     this.reportLimit(args)
+  }
+
+  terminalAttempt(key: string, props: AutomaticAccountSwitchAttemptProps): void {
+    const limit = this.seen.get(key)
+    if (limit?.provider === 'claude') {
+      const result = JSON.stringify(props)
+      if (limit.terminalResult === result) {
+        return
+      }
+      limit.terminalResult = result
+    }
+    trackAutomaticAccountSwitchAttempt(props)
   }
 
   private reportLimit(limit: Limit): boolean {

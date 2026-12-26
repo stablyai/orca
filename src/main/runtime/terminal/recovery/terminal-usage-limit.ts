@@ -1,3 +1,5 @@
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { matchesClaudeOpening } from './claude-terminal-onward-gate'
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../host/host-shutdown-state'
@@ -9,9 +11,15 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import {
+  trackAutomaticAccountSwitchAttempt,
+  trackAutomaticAccountSwitchContinued
+} from '../../../telemetry/automatic-account-switch-telemetry'
+import {
   classifyTerminalAdapterLimit,
+  detectClaudeTerminalUsageLimit,
   noteDisabledOrRemoteTerminalLimit,
   noteLocalTerminalLimit,
+  terminalLimitKey,
   observeTerminalLimitGate,
   isTerminalPaneCurrent,
   type TerminalLimitSwitchOutcome,
@@ -37,11 +45,12 @@ import {
 export class TerminalUsageLimit {
   private readonly outcomeByPane = new Map<string, outcomes.TerminalOutcomeEntry>()
   private readonly settledOutcomeKeys = new Set<string>()
-  private readonly pendingOnwardByPane = new Map<string, outcomes.PendingTerminalOnward>()
+  private pendingOnwardByPane = new Map<string, outcomes.PendingTerminalOnward>()
   private readonly inFlightSwitchByProvider = new Map<
     AutomaticSwitchAdapter['provider'],
     InFlightTerminalSwitch
   >()
+  private readonly childStops = new BoundedMap<string, number>({ maxEntries: 512 })
   private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
   private readonly startedAt: number
   private sawEnabled = false
@@ -62,39 +71,66 @@ export class TerminalUsageLimit {
     })
   }
 
+  clearPendingOnward(): void {
+    // Deliveries already in flight can only write to the discarded map.
+    this.pendingOnwardByPane = new Map()
+  }
+
+  notePtyExited(ptyId: string): void {
+    for (const [key, pending] of this.pendingOnwardByPane) {
+      if (pending.provider === 'claude' && pending.ptyId === ptyId) {
+        this.pendingOnwardByPane.delete(key)
+      }
+    }
+  }
+
   observe(change: AgentPaneChange, retry?: outcomes.TerminalOutcomeEntry): void {
     const beganWorking =
       (change.kind === 'moved' && change.to === 'working') ||
       (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
-    const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
-    if (previousStop) {
-      const row = this.deps.readHookRow(change.paneKey)
-      if (
-        !row ||
-        (!previousStop.resolvedAccount &&
-          outcomes.terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt)
-      ) {
-        previousStop.superseded = true
-        previousStop.unhydrated = undefined
-      }
+    // OSC can move the pane to working before the prompt hook supplies the turn identity.
+    if (beganWorking || (change.kind === 'observed' && change.phase === 'working')) {
+      outcomes.trackTerminalWorkingTurn(
+        change,
+        this.outcomeByPane.get(change.paneKey),
+        this.pendingOnwardByPane,
+        this.deps
+      )
     }
-    const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
+
+    const gate = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
+    const { isRestored } = gate
+    // A foreign stop can put the pane at idle before the opened turn's own end arrives.
+    const isTurnEnd =
+      gate.isTurnEnd ||
+      (change.kind === 'observed' &&
+        change.phase === 'done' &&
+        this.pendingOnwardByPane.size > 0 &&
+        this.isPendingTurnEnd(change.paneKey))
     const switchingEnabled = this.deps.isSwitchingEnabled()
     const disabled = !switchingEnabled && this.sawEnabled
     this.sawEnabled = switchingEnabled
     if (disabled) {
-      this.pendingOnwardByPane.clear()
+      this.clearPendingOnward()
       this.deps.paneMover()?.clearHolderSnapshots()
     }
     if (isRestored) {
       this.pendingOnwardByPane.delete(paneIdentityKey(change.paneKey))
     }
-    if (!isTurnEnd && !isRestored) {
+    const held = change.kind === 'observed' && change.heldFailure
+    if (!isTurnEnd && !isRestored && !held) {
       return
     }
     const row = this.deps.readHookRow(change.paneKey)
+    if (row?.agentType === 'claude' && row.observation?.origin === 'launch') {
+      return
+    }
     const eligibleRow =
       row && !row.structuredHost && !row.providerSessionOnly && row.agentType ? row : null
+    if (held) {
+      this.noteChildWorkActive(change, eligibleRow, switchingEnabled)
+      return
+    }
     const entry = this.outcomeByPane.get(change.paneKey)
     if (entry?.onward && entry.unhydrated && entry.stateStartedAt === eligibleRow?.stateStartedAt) {
       retry ??= entry
@@ -110,7 +146,6 @@ export class TerminalUsageLimit {
     if (!switchingEnabled || isRemote) {
       noteDisabledOrRemoteTerminalLimit(
         this.limitReached,
-        change.paneKey,
         eligibleRow,
         now,
         this.startedAt,
@@ -134,10 +169,19 @@ export class TerminalUsageLimit {
       : isTurnEnd
         ? takeTerminalOnward(this.pendingOnwardByPane, change.paneKey, eligibleRow, adapter, limit)
         : null
+    if (onward && 'refused' in onward) {
+      trackAutomaticAccountSwitchContinued({
+        provider: 'claude',
+        surface: 'terminal',
+        hop: onward.hop,
+        result: 'failed_other',
+        reason: onward.refused
+      })
+      return
+    }
     if (!onward || outcomes.isManagedQuota(onward)) {
       noteLocalTerminalLimit(
         this.limitReached,
-        change.paneKey,
         eligibleRow,
         adapter,
         limit,
@@ -174,6 +218,52 @@ export class TerminalUsageLimit {
         true
       )
     }
+  }
+
+  private noteChildWorkActive(
+    change: AgentPaneChange,
+    row: AgentStatusIpcPayload | null,
+    switchingEnabled: boolean
+  ): void {
+    const session = row?.providerSession?.id ?? row?.launchToken ?? paneIdentityKey(change.paneKey)
+    if (
+      switchingEnabled &&
+      change.workspace &&
+      !change.workspace.sshHostId &&
+      row?.agentType === 'claude' &&
+      row.state === 'working' &&
+      row.mainAgent?.state === 'done' &&
+      !row.claudeTaskWakeupPending &&
+      row.mainAgent.stateStartedAt >= this.startedAt &&
+      this.childStops.get(session) !== row.mainAgent.stateStartedAt &&
+      detectClaudeTerminalUsageLimit(row, change.at)
+    ) {
+      this.childStops.set(session, row.mainAgent.stateStartedAt)
+      trackAutomaticAccountSwitchAttempt({
+        provider: 'claude',
+        surface: 'terminal',
+        runtime: 'local',
+        outcome: 'skipped',
+        skip_reason: 'child_work_active',
+        hop: 0,
+        onward: false
+      })
+    }
+  }
+
+  private isPendingTurnEnd(paneKey: string): boolean {
+    const pending = this.pendingOnwardByPane.get(paneIdentityKey(paneKey))
+    if (!pending?.opening || this.deps.phaseOf(paneKey) !== 'done') {
+      return false
+    }
+    const row = this.deps.readHookRow(paneKey)
+    return (
+      !!row &&
+      row.observation?.origin === 'hook' &&
+      row.observation.kind === 'transition' &&
+      row.turnEndedAt !== undefined &&
+      matchesClaudeOpening(pending, row)
+    )
   }
 
   reconcileHydratedPane(paneKey: string): void {
@@ -268,6 +358,7 @@ export class TerminalUsageLimit {
     }
     entry.resolvedAccount = true
     const isCurrent = () =>
+      this.outcomeByPane.get(paneKey) === entry &&
       !entry.superseded &&
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
@@ -275,6 +366,8 @@ export class TerminalUsageLimit {
     return continueLimitedTerminal({
       dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
       worker: captured,
+      reportAttempt: (props) =>
+        this.limitReached.terminalAttempt(terminalLimitKey(row, entry.turnEndedAt), props),
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       row,

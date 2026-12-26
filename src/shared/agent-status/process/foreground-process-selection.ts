@@ -10,6 +10,9 @@ export type ForegroundProcessCandidate = {
   command: string
   depth: number
   stat?: string
+  pgid?: number
+  tpgid?: number
+  tty?: string
 }
 
 export type SelectedForegroundProcess = {
@@ -17,7 +20,7 @@ export type SelectedForegroundProcess = {
   recognized: RecognizedAgentProcess
 }
 
-type ProcessLineageRow = Pick<ForegroundProcessCandidate, 'pid' | 'ppid' | 'command'>
+type ProcessLineageRow = Omit<ForegroundProcessCandidate, 'depth'>
 
 /** Recognized rows; one whose process title replaced its argv (OpenClaude) is headless when a launcher above it is. */
 export function recognizeForegroundCandidates<Row extends ProcessLineageRow>(
@@ -38,7 +41,33 @@ export function recognizeForegroundCandidates<Row extends ProcessLineageRow>(
     return test(pid)
   }
   return candidates.flatMap((candidate) => {
-    const recognized = recognizeAgentProcessFromCommandLine(candidate.command)
+    const recognized = recognizeAgentProcessFromCommandLine(candidate.command, {
+      ownsForegroundGroup: () => {
+        if (
+          candidate.pid !== candidate.pgid ||
+          candidate.pid !== candidate.tpgid ||
+          !candidate.stat ||
+          /^[TtZ]/.test(candidate.stat)
+        ) {
+          return false
+        }
+        const rows = new Map(ancestryCandidates.map((row) => [row.pid, row]))
+        // Any ancestor on another terminal means a nested terminal, not this one.
+        const seen = new Set<number>()
+        for (let up = rows.get(candidate.ppid); up && !seen.has(up.pid); up = rows.get(up.ppid)) {
+          if (
+            (up.tty && candidate.tty && up.tty !== candidate.tty) ||
+            (up.tpgid !== undefined && up.tpgid !== candidate.tpgid)
+          ) {
+            return false
+          }
+          seen.add(up.pid)
+        }
+        // A pipeline sibling can own the input even when the agent leads the group.
+        const belongs = makeAncestorReachabilityTest((pid) => pid === candidate.pid, rows)
+        return candidates.every((row) => belongs(row.pid))
+      }
+    })
     if (!recognized) {
       return []
     }

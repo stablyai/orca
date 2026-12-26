@@ -409,7 +409,7 @@ it.each(['claude', 'codex'] as const)(
       }
       cache.set('b', b)
       t.readLive(100, until)
-      t.readInactive('c', 100, until)
+      t.readInactive('c', 100, until, NOW)
       vi.spyOn(Date, 'now').mockReturnValue(NOW)
       await expect(
         t.select('b', () => {

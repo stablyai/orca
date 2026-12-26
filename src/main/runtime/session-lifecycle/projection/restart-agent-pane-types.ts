@@ -1,9 +1,11 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 
 export type PaneRestartSession = {
+  onHold?: (reason: TerminalHoldReason) => void
   manualMove?: {
     readonly busy: boolean
     stopBegan: boolean

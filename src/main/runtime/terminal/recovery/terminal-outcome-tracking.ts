@@ -11,7 +11,14 @@ import {
   warmTerminalPaneAccounts
 } from '../../../pty/pane/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
-import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
+import { claudeLimitTurnEnd, type Turn } from './claude-terminal-limit'
+import { liveClaudeOpening, matchesClaudeOpening } from './claude-terminal-onward-gate'
+import type {
+  TerminalLimitSwitchOutcome,
+  TerminalUsageLimitDeps
+} from './terminal-usage-limit-detect'
 
 export type PendingTerminalOnward = {
   provider: AutomaticSwitchProvider
@@ -24,6 +31,11 @@ export type PendingTerminalOnward = {
   sourceAccountId: string | null
   sessionId?: string
   accepted?: boolean
+  /** Other activity came first. The refusal history stands, a sign-out is not trusted. */
+  superseded?: boolean
+  hop: number
+  launchToken?: string
+  opening?: ReturnType<typeof liveClaudeOpening>
 }
 
 export type ActiveTerminalOnward = PendingTerminalOnward & {
@@ -49,16 +61,59 @@ export type TerminalOutcomeEntry = {
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
 
-export const terminalRowTurnEndedAt = (row: {
+type OutcomeRow = Turn & {
   stateStartedAt: number
   mainAgent?: { stateStartedAt?: number }
-}): number => row.mainAgent?.stateStartedAt ?? row.stateStartedAt
+}
+
+export const terminalRowTurnEndedAt = (row: OutcomeRow): number =>
+  claudeLimitTurnEnd(row) ?? row.mainAgent?.stateStartedAt ?? row.stateStartedAt
+
+export function trackTerminalWorkingTurn(
+  change: AgentPaneChange,
+  previousStop: TerminalOutcomeEntry | undefined,
+  pendingByPane: Map<string, PendingTerminalOnward>,
+  deps: Pick<TerminalUsageLimitDeps, 'readHookRow'>
+): void {
+  const pending =
+    change.kind !== 'seeded' && pendingByPane.size
+      ? pendingByPane.get(paneIdentityKey(change.paneKey))
+      : undefined
+  if (change.kind === 'observed' && pending?.provider !== 'claude') {
+    return
+  }
+  const row =
+    previousStop || pending?.provider === 'claude' ? deps.readHookRow(change.paneKey) : null
+  if (change.kind !== 'seeded' && row?.agentType === 'claude') {
+    const opening = liveClaudeOpening(row)
+    // Late work of the replaced process neither opens nor cancels the resumed launch's turn.
+    if (pending?.provider === 'claude' && opening?.launchToken === pending.launchToken && opening) {
+      pending.opening ??= opening
+      if (!matchesClaudeOpening(pending, row)) {
+        pendingByPane.delete(paneIdentityKey(change.paneKey))
+      }
+    }
+  }
+  if (
+    change.kind !== 'observed' &&
+    previousStop &&
+    (!row ||
+      (!previousStop.resolvedAccount && terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt))
+  ) {
+    previousStop.superseded = true
+    previousStop.unhydrated = undefined
+  }
+}
 
 export const isTerminalOutcomeHandled = (
   entry: TerminalOutcomeEntry | undefined,
-  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } } | null
+  row: OutcomeRow | null
 ): boolean => {
   if (!entry || !row) {
+    return false
+  }
+  const end = claudeLimitTurnEnd(row)
+  if (end !== undefined && end !== entry.turnEndedAt) {
     return false
   }
   const same =
@@ -135,7 +190,7 @@ export function trackTerminalOutcome(
   outcomeByPane: OutcomeByPane,
   settledOutcomeKeys: Set<string>,
   paneKey: string,
-  row: { stateStartedAt: number; mainAgent?: { stateStartedAt?: number } },
+  row: OutcomeRow,
   run: (entry: TerminalOutcomeEntry) => Promise<TerminalLimitSwitchOutcome>,
   register: boolean
 ): void {

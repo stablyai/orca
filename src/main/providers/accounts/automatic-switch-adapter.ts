@@ -1,5 +1,6 @@
 import type {
   AutomaticAccountSwitchAttemptProps,
+  TerminalHoldReason,
   AutomaticAccountSwitchCooldownRoom,
   AutomaticAccountSwitchReason
 } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
@@ -220,6 +221,7 @@ export type AutomaticAccountSwitchResult =
       deferred?: readonly AutomaticAccountSwitchCut[]
     }
 
+export type ForegroundRefusal = Extract<TerminalHoldReason, `foreground_${string}` | 'team_lead'>
 export type AutomaticSwitchTerminalPane = {
   agent: TuiAgent
   pty: RuntimePtyWorktreeRecord
@@ -265,7 +267,10 @@ export type AutomaticSwitchTerminalAdapter = {
     pane: AutomaticSwitchTerminalPane,
     ptyId: string
   ): Promise<string | undefined>
-  paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
+  paneStillMoves?(
+    pane: AutomaticSwitchTerminalPane,
+    move?: 'initial' | 'retry'
+  ): boolean | Promise<boolean | ForegroundRefusal>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,

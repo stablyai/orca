@@ -187,7 +187,7 @@ export class McpStaleTerminals {
     }
     const running = await this.panes.readForeground(pty.ptyId, agent)
     // An Agent Teams lead's restart would orphan its teammates: counted, never restarted.
-    return running === 'team' ? 'unchecked' : running
+    return typeof running === 'boolean' ? running : 'unchecked'
   }
 
   private async sessionOf(
