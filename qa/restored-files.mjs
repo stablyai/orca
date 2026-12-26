@@ -3,7 +3,8 @@ import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { hostProject, hostButton, ready, bridges, end } from './bridge-drop.mjs'
 import { byDialog } from './who-gets-stuck.mjs'
-import { readFileSync, readdirSync } from 'node:fs'
+import { cpSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 const { step, log, js, sleep } = q, OFF = { ORCA_WSL_MOVE_AUTO: '0' }, short = (x, n = 900) => JSON.stringify(x)?.slice(0, n), WORD = 'UNSAVED-TEXT '
 const V = `[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`
@@ -54,9 +55,31 @@ async function delayed(tag, id) {
   }
   log('RESULT delayed, all [what changed, file shows, after changing tabs]: ' + short(all.map((o) => [o.how, o.shows, o.afterChangingTabs])))
 }
+// both builds in one job, on one profile and one distro: the job's build (PR) and the same tree with main's files. Only out/main, out/preload and out/renderer change places
+const PARTS = ['main', 'preload', 'renderer'], kept = (b, d) => join(q.tmp, `out-${b}`, d)
+function buildBoth() {
+  const keep = (b) => { for (const d of PARTS) cpSync(join(q.root, 'out', d), kept(b, d), { recursive: true }) }; keep('PR')
+  log('main files ' + q.sh('git', ['-C', q.root, 'apply', '--whitespace=nowarn', join(import.meta.dirname, 'patches', 'start-timing-main-renderer.patch')]) + ' | ' + q.sh('git', ['-C', q.root, 'add', '-A', 'src']) + ' tree ' + q.sh('git', ['-C', q.root, 'write-tree']))
+  const t = Date.now(), r = spawnSync('pnpm exec electron-vite build --mode e2e', { cwd: q.root, shell: true, encoding: 'utf8', timeout: 900000, windowsHide: true, maxBuffer: 1 << 28 }); log(`main built in ${Math.round((Date.now() - t) / 1000)} s, exit ${r.status} ${r.status ? `${r.stdout}${r.stderr}`.slice(-1500) : ''}`); if (r.status) throw new Error('SETUP: main does not build'); keep('main')
+}
+const use = (b) => { for (const d of PARTS) { rmSync(join(q.root, 'out', d), { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); cpSync(kept(b, d), join(q.root, 'out', d), { recursive: true }) } log(`build in place: ${b}`) }
+async function timing(tag, id) {
+  const all = []
+  for (const [i, b] of ['PR', 'main', 'PR', 'main', 'PR', 'main'].entries()) {
+    await tab('dirty.txt'); await sleep(8000); await q.killApp(); await sleep(4000); use(b); let since = Date.now(); q.wsl('--terminate', 'qarun'); for (const t = Date.now(); Date.now() - t < 120000 && Date.now() - since < 20000; await sleep(500)) if (up()) { since = Date.now(); q.wsl('--terminate', 'qarun') } if (up()) { log(`SETUP: ${i + 1}, the distro does not stay stopped`); return }
+    await step(`start ${i + 1}, ${b}, distro stopped`, () => q.startApp(tag, OFF)); await sleep(40000); await js(`g().setActiveView('terminal');g().setActiveWorktree(A.id);await zz(1500);return 1`, { id }); log('tab ' + await tab('dirty.txt')); await sleep(12000); if (up()) log('SETUP: the distro runs before Start')
+    await js(`window.__qaT=[];addEventListener('click',e=>{const b=e.target.closest?.('button');if(b&&/^Start/.test(b.innerText.trim()))__qaT.push([Date.now(),'click on Start'])},true);let s='',v=null;setInterval(()=>{const h=g().wslHostStatuses?.['wsl:qarun']?.state??'none';if(h!==s)__qaT.push([Date.now(),'host '+(s=h)]);const e=[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent),n=!!e&&e.innerText.replace(/\\u00a0/g,' ').includes('UNSAVED-TEXT');if(n!==v){v=n;__qaT.push([Date.now(),n?'editor visible':'no editor'])}},50);return 1`); await sleep(1000)
+    const c = await q.click(q.rect(`[...document.querySelectorAll('button')].filter(b=>b.offsetParent&&/^Start( |$)/.test(b.innerText.trim())).sort((a,b)=>Math.abs(a.getBoundingClientRect().x-500)-Math.abs(b.getBoundingClientRect().x-500))[0]`)), a = await until(tag, 'dirty.txt', 120000); await sleep(3000); await q.shot(`timing-${i + 1}-${b}`)
+    const [ev, reads] = await js(`return [window.__qaT,window.__qaReads??[]]`), t0 = ev.find((x) => x[1] === 'click on Start')?.[0]; if (!t0) { log(`RESULT timing ${i + 1}, ${b}: SETUP, no click on Start seen (${c})`); continue }
+    const line = [...ev.map(([t, x]) => [t - t0, x]), ...reads.map(([t, f, x]) => [t - t0, `read ${f.split('/').pop()} ${x}`])].filter(([t]) => t >= 0).sort((x, y) => x[0] - y[0]), first = (re) => line.find(([, x]) => re.test(x))?.[0] ?? null
+    const r = { build: b, ready: first(/^host ready/), firstRead: first(/^read dirty.txt asked/), firstReadEnd: line.find(([, x]) => /^read dirty.txt (failed|answered)/.test(x)) ?? null, reads: line.filter(([, x]) => /^read dirty.txt asked/.test(x)).length, editor: first(/^editor visible/) }; all.push(r); log(`RESULT timing ${i + 1}, ${b}, ms after the click on Start: ${short(r)} | reads before Start ${reads.filter((x) => x[0] < t0).length} | ${short(line, 5000)}`)
+  }
+  log(`RESULT timing, all: ${short(all, 4000)}`)
+}
 export async function run(starts, then = false) {
   app(); const id = Date.now().toString(36).slice(-4), tag = 'rf' + id, w = 'rf' + id, p = `/home/u/${w}/cw`, all = []
   try {
+    if (then === 'timing') buildBoth()
     const made = await hostProject(tag, w); log(q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-c', `cd ${p} && echo content of clean > clean.txt && echo content of dirty > dirty.txt && ls`)); await sleep(3000)
     // The host was added by a direct call; one restart first, so that the window has read its host list the ordinary way
     await sleep(8000); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); q.hold('qarun'); await step('start before the files are opened', () => q.startApp(tag, OFF)); if (!await ready(60)) { log(short(await hostButton())); if (!await ready(90)) throw new Error('SETUP: host not connected'); await q.leaveSettings() } await sleep(10000); await js(`g().setActiveWorktree(A.id);await zz(4000);return 1`, { id: made.id })
@@ -72,7 +95,7 @@ export async function run(starts, then = false) {
       const c = await tab(second), b = await until(tag, second, 30000); await q.shot(`start-${i}-second`); const r = { start: i, onScreen: l0.tab, first: a, afterSwitching: help, second: [second, c, b], unsavedKept: kept === 1, pairingBefore: before, pairingAll: pairing(tag) }; all.push(r); log(`RESULT start ${i}: ${short(r, 1500)}`)
       if (pairing(tag)) log('LOG LINES ' + appLog(tag).split('\n').filter((l) => /pairing changed|Error occurred/.test(l)).slice(0, 12).join(' / ').slice(0, 1500))
     }
-    if (then) await (then === 'delay' ? delayed : then === 'newrun' ? newRun : stopped)(tag, made.id)
+    if (then) await (then === 'delay' ? delayed : then === 'timing' ? timing : then === 'newrun' ? newRun : stopped)(tag, made.id)
   } catch (e) { log('CASE THREW ' + e.stack); await q.shot('threw').catch(() => '') } finally { log(`RESULT all ${short(all.map((r) => [r.onScreen, r.first.ms, r.second[0], r.second[2].ms, r.unsavedKept, r.pairingAll]), 3000)}`); try { await q.killApp() } catch {} process.exit(0) }
 }
 
