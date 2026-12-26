@@ -17,14 +17,14 @@ import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import {
   collectWorktreeBotItemsCleanupQuery,
   readBotItemsCleanupHolds
-} from './workspace-cleanup-bot-item-holds'
+} from './scan/workspace-cleanup-bot-item-holds'
 import {
   hasBotOrchestrationHold,
   readBotOrchestrationSnapshot,
   type BotOrchestrationSnapshot
-} from './workspace-cleanup-bot-orchestration'
+} from './scan/workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
-import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
+import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
@@ -121,8 +121,9 @@ export async function deleteCheckedWorkspace(args: {
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
-    if (args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))) {
-      throw new WorkspaceCleanupHold('git-unknown')
+    const held = args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))
+    if (held) {
+      throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
     }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({

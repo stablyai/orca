@@ -206,6 +206,11 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
     setLook([])
 
+    // 5b. A job its tools left running -> stays open.
+    r.host.deps.readDetachedJobs = async () => 'running'
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    delete r.host.deps.readDetachedJobs
+
     // 6. Enabled chat-bound automation -> stays open (disabled one does not block).
     automations.push(makeAuto('auto-1', bot.id, TASK_CHAT, true))
     expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)

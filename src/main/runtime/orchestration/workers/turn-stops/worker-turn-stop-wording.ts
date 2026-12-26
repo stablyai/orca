@@ -270,9 +270,13 @@ function describeNextStep(
     ]
   }
   if (stop.reason === 'start-blocked') {
-    const by = stop.blockedStart ? ` by ${new Date(stop.blockedStart.readyBy).toISOString()}` : ''
+    const readyBy = stop.blockedStart?.readyBy
+    const limit =
+      readyBy === undefined
+        ? ''
+        : ` If it isn't ready by ${new Date(readyBy).toISOString()}, the start fails and you're told then.`
     return [
-      `Tell the user what it shows and ask them to answer it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports. If it isn't ready${by}, the start fails and you're told then. Meanwhile, carry on with other work or end your turn.`,
+      `Tell the user what it shows and ask them to answer it in that terminal; a new start would stop at the same screen. Orca types the brief once the agent is ready and you're told when it reports.${limit} Meanwhile, carry on with other work or end your turn.`,
       `If the user doesn't want to, stop it with your Orca CLI's \`orchestration worker-stop --dispatch ${dispatchId}\`.`
     ]
   }
