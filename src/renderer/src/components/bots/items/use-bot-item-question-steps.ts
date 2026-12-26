@@ -65,7 +65,9 @@ export function useBotItemQuestionSteps(
   sendComment: BotItemQuestionStepsSend,
   pending: readonly BotItemPendingComment[],
   /** The item's Activity is read: until then a question may be there unseen. */
-  eventsRead = false
+  eventsRead = false,
+  /** False where the view has no comment box of its own (the pinned question). */
+  hasBox = true
 ) {
   // An answer sent closes the item where it floats (the Activity popover).
   const send = useBotItemAnswerSend(sendComment)
@@ -123,7 +125,8 @@ export function useBotItemQuestionSteps(
     open,
     boxEmpty,
     botItemWaitsOnNoQuestion(item, asked, eventsRead),
-    waiting ? lines.map((index) => botItemAskLine(askId, shape, index)) : []
+    waiting ? lines.map((index) => botItemAskLine(askId, shape, index)) : [],
+    hasBox
   )
   // Stored picks: a line a comment answered by name loses its pick; one on its way keeps it, to
   // recover if the host refuses it.

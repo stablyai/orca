@@ -5,19 +5,15 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useLayoutEffect, useRef, useState } from 'react'
+import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/items/bot-item-comment-files'
-import {
-  createBotItemSendingCueHook,
-  type BotItemPendingCommentNotice
-} from '../../../../../shared/bots/items/bot-item-pending-comment-row'
+import type { BotItemPendingCommentNotice } from '../../../../../shared/bots/items/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
@@ -38,15 +34,21 @@ import {
 } from '../../../../../shared/bots/items/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/items/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
+import { BotItemPendingNotice } from './BotItemPendingNotice'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
-function NeedsYouTag(): React.JSX.Element {
+export function BotItemNeedsYouTag({ className }: { className?: string }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">
+    <span
+      className={cn(
+        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text',
+        className
+      )}
+    >
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-agent-question" />
       {t('bots.items.status.needsYou', 'Needs you')}
     </span>
@@ -165,7 +167,7 @@ export function BotItemCommentCard({
       name={name}
       at={event.at}
       grows={grows}
-      tag={waiting ? <NeedsYouTag /> : null}
+      tag={waiting ? <BotItemNeedsYouTag /> : null}
       quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
       tabIndex={-1}
@@ -289,78 +291,13 @@ export function BotItemCommentCard({
             actions={quickReplies}
           />
         ) : null}
-        {notice?.kind === 'uploading' ? (
-          <div
-            role="status"
-            className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground"
-          >
-            <span>
-              {t(
-                'components.native-chat.composer.waitingForUpload',
-                'Waiting for upload to finish…'
-              )}
-            </span>
-            <button
-              type="button"
-              disabled={offline}
-              className="hover:underline disabled:pointer-events-none disabled:opacity-50"
-              onClick={onDiscard}
-            >
-              {t('bots.items.activity.discard', 'Discard')}
-            </button>
-          </div>
-        ) : null}
-        {notice?.kind === 'sending' ? (
-          <SendingNote key={notice.showAt} showAt={notice.showAt} />
-        ) : null}
-        {notice?.kind === 'failure' ? (
-          // Desktop post never marks delivery ambiguous, so every failure here can be retried.
-          <div className="mt-2 space-y-1.5 text-xs">
-            <div role="alert" className="flex items-start gap-1.5 [overflow-wrap:anywhere]">
-              <CircleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-destructive" />
-              {notice.uploadFailureReason === 'stalled'
-                ? t(
-                    'components.native-chat.composer.uploadStalled',
-                    'Upload stalled — check your connection and retry'
-                  )
-                : notice.uploadFailed
-                  ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
-                  : t('bots.items.activity.notSent', 'Not sent.')}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={offline}
-                onClick={onRetry}
-              >
-                {t('bots.items.activity.retry', 'Retry')}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost-muted"
-                size="xs"
-                disabled={offline}
-                onClick={onDiscard}
-              >
-                {t('bots.items.activity.discard', 'Discard')}
-              </Button>
-            </div>
-          </div>
-        ) : null}
+        <BotItemPendingNotice
+          notice={notice}
+          onRetry={onRetry}
+          onDiscard={onDiscard}
+          offline={offline}
+        />
       </div>
     </BotItemActivityCard>
   )
-}
-
-const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState })
-
-function SendingNote({ showAt }: { showAt: number }): React.JSX.Element | null {
-  const t = useTranslate()
-  return useBotItemSendingCue(showAt) ? (
-    <p role="status" className="mt-1.5 text-xs text-muted-foreground">
-      {t('bots.items.ask.sending', 'Sending…')}
-    </p>
-  ) : null
 }

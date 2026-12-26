@@ -25728,6 +25728,10 @@
         "loadRemoteImage": "Load image",
         "openRemoteImageInBrowser": "Open in browser"
       },
+      "pinnedQuestions": {
+        "next": "Next question",
+        "previous": "Previous question"
+      },
       "steer": {
         "notAnswered": "Not answered",
         "notAnsweredStop": "Not answered before Stop",
@@ -26237,6 +26241,10 @@
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",
         "composerMarkdownSearchRichText": "rich text",
+        "pinBotQuestionsTitle": "Pin a bot's open questions",
+        "pinBotQuestionsCopy": "In a bot's chat, a question waiting on you stays above the message box, with its replies, until it is answered.",
+        "pinBotQuestionsSearchNeedsYou": "needs you",
+        "pinBotQuestionsSearchDock": "dock",
         "backgroundCompactionToggleLabel": "Toggle background compaction",
         "backgroundCompactionTitle": "Background compaction",
         "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",

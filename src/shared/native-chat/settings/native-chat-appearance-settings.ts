@@ -55,6 +55,8 @@ export type NativeChatGlobalSettings = {
   nativeChatPromptSuggestionPredictor?: PromptSuggestionPredictorConfig
   /** The computer, folder, branch and sign-in row under the composer; off for new profiles, on for older ones. */
   nativeChatComposerDetails?: boolean
+  /** A bot chat's open item questions stay above the composer until answered. Absent means off. */
+  nativeChatPinBotQuestions?: boolean
   /** The chat header's Open a copy in terminal button; off for new profiles, on for older ones. */
   nativeChatContinueInTerminalButton?: boolean
 }
@@ -88,6 +90,13 @@ export function nativeChatShowsCiResultLines(
   settings: { readonly nativeChatCiResultLines?: unknown } | null | undefined
 ): boolean {
   return settings?.nativeChatCiResultLines !== false
+}
+
+/** Only explicit ON docks a bot's open questions: the dock takes room from the transcript. */
+export function nativeChatPinsBotQuestions(
+  settings: { readonly nativeChatPinBotQuestions?: unknown } | null | undefined
+): boolean {
+  return settings?.nativeChatPinBotQuestions === true
 }
 
 /** Only explicit OFF leaves bare `#123` as text; `owner/repo#123` and URLs link either way. */

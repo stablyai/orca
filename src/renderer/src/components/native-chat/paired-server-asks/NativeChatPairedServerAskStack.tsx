@@ -49,7 +49,8 @@ export function NativeChatPairedServerAskStack({
   bot,
   sessionId,
   items = NO_ITEMS,
-  session
+  session,
+  uncapped
 }: {
   bot: Bot | null
   sessionId: string
@@ -60,6 +61,8 @@ export function NativeChatPairedServerAskStack({
     journalItems: readonly { body: AgentJournalItemBody }[]
     liveJournalItems: readonly { body: AgentJournalItemBody }[]
   }
+  /** The caller caps and scrolls the stack along with what it keeps below it. */
+  uncapped?: boolean
 }): React.JSX.Element | null {
   const home = bot !== null && bot.chatSessionId === sessionId
   const homeCards = usePairedServerAsks(home ? bot : null)
@@ -86,20 +89,25 @@ export function NativeChatPairedServerAskStack({
   if (entries.length === 0) {
     return null
   }
-  return <PairedServerAskCards botName={bot?.name} entries={entries} />
+  return <PairedServerAskCards botName={bot?.name} entries={entries} uncapped={uncapped} />
 }
 
 function PairedServerAskCards({
   botName,
-  entries
+  entries,
+  uncapped
 }: {
   botName?: string
   entries: readonly PairedServerAskEntry[]
+  /** The caller caps and scrolls the stack along with what it keeps below it. */
+  uncapped?: boolean
 }): React.JSX.Element {
   const { submitting, decide } = usePairedServerAskDecisions()
   return (
     <div
-      className="scrollbar-sleek max-h-[40%] min-h-0 shrink-[4] overflow-y-auto"
+      className={
+        uncapped ? undefined : 'scrollbar-sleek max-h-[40%] min-h-0 shrink-[4] overflow-y-auto'
+      }
       data-native-chat-paired-server-asks=""
     >
       {entries.map(({ hostId, card }) => {
