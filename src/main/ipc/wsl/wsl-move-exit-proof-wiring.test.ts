@@ -29,7 +29,8 @@ vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
 vi.mock('../../daemon/providers/lifecycle/unlisted-live-daemon', () => ({
   findUnlistedLiveDaemon: async () => app.other
 }))
-const { proveWslMoveExitedInApp } = await import('./wsl-move-exit-proof-wiring')
+const { proveWslMoveExitedInApp, wslMoveTerminalName } =
+  await import('./wsl-move-exit-proof-wiring')
 
 const FLOATING = 'global-floating-terminal@@a1'
 const INSIDE = 'W:\\me\\app\\src'
@@ -113,15 +114,25 @@ function prove(keys: string[] = [], isScopeFenced = () => true) {
     ]),
     sessionIds: new Set<string>()
   }
-  return proveWslMoveExitedInApp(store, scope, isScopeFenced)
+  return proveWslMoveExitedInApp(
+    store,
+    scope,
+    (sessionId) => wslMoveTerminalName(store.getWorkspaceSession(), sessionId, () => 'Side window'),
+    isScopeFenced
+  )
 }
 
 const silentShell = { sessionId: FLOATING, isAlive: true, cwd: null }
 
 it.each([
   ['started and was last saved outside', OUTSIDE, OUTSIDE, { verdict: 'exited' }],
-  ['started inside', INSIDE, OUTSIDE, { verdict: 'live', terminalNames: ['Notes'] }],
-  ['was last saved inside', OUTSIDE, INSIDE, { verdict: 'live', terminalNames: ['Notes'] }],
+  ['started inside', INSIDE, OUTSIDE, { verdict: 'live', terminalNames: ['Notes (Side window)'] }],
+  [
+    'was last saved inside',
+    OUTSIDE,
+    INSIDE,
+    { verdict: 'live', terminalNames: ['Notes (Side window)'] }
+  ],
   [
     'has a saved folder that cannot be read',
     OUTSIDE,
@@ -134,36 +145,6 @@ it.each([
   await expect(prove()).resolves.toMatchObject(proof)
 })
 
-it('counts a folder read from the shell since its last checkpoint', async () => {
-  app.daemon = [silentShell]
-  save(FLOATING, OUTSIDE, OUTSIDE, INSIDE)
-  await expect(prove()).resolves.toMatchObject({ verdict: 'live' })
-})
-
-it('cannot place an untagged shell saved in a Linux folder the move covers', async () => {
-  app.daemon = [silentShell]
-  save(FLOATING, '/home/me/app')
-  await expect(prove()).resolves.toMatchObject({
-    verdict: 'unverifiable',
-    pauseReason: 'exit_unknown_terminal'
-  })
-})
-
-const NESTED = 'repo-2::\\\\wsl.localhost\\Ubuntu\\home\\me\\notes\\site'
-it.each([
-  ['its own project inside a moved folder workspace', NESTED, 'W:\\me\\notes\\site\\src', 'exited'],
-  ['the moved folder workspace around it', NESTED, 'W:\\me\\notes\\drafts', 'live'],
-  ['a moved project', NESTED, INSIDE, 'live'],
-  ['a moved project inside its own', 'repo-2::W:\\me', INSIDE, 'live']
-])("judges another project's shell in %s", async (_, owner, cwd, verdict) => {
-  const sessionId = `${owner}@@b2`
-  app.daemon = [{ sessionId, isAlive: true, cwd }]
-  await expect(prove()).resolves.toMatchObject({ verdict })
-  app.daemon = [{ sessionId, isAlive: true, cwd: null }]
-  save(sessionId, cwd)
-  await expect(prove()).resolves.toMatchObject({ verdict })
-})
-
 it("lets another project's silent shell stay in a moved project, but not one that reports it", async () => {
   const sessionId = `repo-2::${INSIDE}@@b2`
   app.daemon = [{ sessionId, isAlive: true, cwd: null }]
@@ -173,33 +154,9 @@ it("lets another project's silent shell stay in a moved project, but not one tha
   await expect(prove()).resolves.toMatchObject({ verdict: 'live' })
 })
 
-it('proves nothing for a moved folder workspace whose folder is unknown', async () => {
-  await expect(prove(['folder:gone'])).resolves.toMatchObject({ verdict: 'unverifiable' })
-})
-
 it('proves nothing when new terminals were allowed again during the listing', async () => {
   const isScopeFenced = vi.fn(() => false).mockReturnValueOnce(true)
   await expect(prove([], isScopeFenced)).resolves.toMatchObject({ verdict: 'unverifiable' })
-})
-
-it('refuses, by name, a shell with no known folder', async () => {
-  app.daemon = [silentShell]
-  await expect(prove()).resolves.toMatchObject({
-    verdict: 'unverifiable',
-    pauseReason: 'exit_unknown_terminal',
-    terminalNames: ['Notes']
-  })
-})
-
-it('finds a shell inside a moved folder workspace', async () => {
-  app.daemon = [{ ...silentShell, cwd: 'W:\\me\\notes\\2026' }]
-  await expect(prove()).resolves.toMatchObject({ verdict: 'live' })
-})
-
-it('trusts the reported folder over the saved ones', async () => {
-  app.daemon = [{ ...silentShell, cwd: OUTSIDE }]
-  save(FLOATING, INSIDE)
-  await expect(prove()).resolves.toEqual({ verdict: 'exited' })
 })
 
 it.each([

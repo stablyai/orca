@@ -248,8 +248,7 @@ export function MobileNativeChatWorkflowRows({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const { run } = workflow
-  // A running run shows its agents without a tap, as on desktop.
-  const [open, setOpen] = useState(run.state === 'running')
+  const [open, setOpen] = useState(false)
   const stopId = workflow.task?.stopId ?? null
   const ending =
     run.state === 'failed'

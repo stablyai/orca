@@ -21,7 +21,7 @@ import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 import { editorFileWorkspaces } from './workspace-editor-files'
 import { rekeyVideoTabNotes } from '@/components/editor/document-media/video-tab-notes'
 import { rekeyEditorBytesDocuments } from '@/components/editor/save/bytes/editor-bytes-document-boxes'
-import { handOffRenamedEditorModels } from '@/components/editor/model-lifetime/identity/editor-model-rename-handoff'
+import { handOffRenamedEditorModels } from '@/lib/editor/monaco/editor-model-rename-handoff'
 import { editorNavigationHistory } from '@/lib/editor/navigation/navigation-history'
 
 /** Main's renames in `workspaceId`: an owned edit-mode file's record moves from its old path; a view takes the new one. */

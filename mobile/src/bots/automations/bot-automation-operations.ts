@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BotAutomationViewSchema } from '../../../../src/shared/bots/bot-activity-schema'
+import { BotAutomationViewSchema } from '../../../../src/shared/bots/work/bot-activity-schema'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
