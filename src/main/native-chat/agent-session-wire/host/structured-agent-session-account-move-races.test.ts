@@ -1,8 +1,15 @@
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { bindOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import { TerminalUpdateAdmission } from '../../../runtime/terminal/stop/terminal-update-admission'
 import { StructuredAgentSessionInputNotAdmitted } from '../delivery/structured-agent-session-input-admission'
-import { ask, busy, rig, setup } from './structured-agent-session-manual-account-move.test-fixture'
+import {
+  ask,
+  busy,
+  rig,
+  setup,
+  startCodexTurn
+} from './structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
   hostTestOperationId
@@ -275,6 +282,29 @@ it('hands Continue to a replacement once when its first child refused before wri
   const move = rig.host.moveAccount(input)
   await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(3))
   expect(rig.dispatch.mock.calls[2][0].clientMessageId).toBe(input.operationId)
+  await rig.settleAccepted(input.operationId, 'continued')
+  expect((await move).outcome).toBe('continued')
+  expect(rig.dispatch).toHaveBeenCalledTimes(3)
+})
+
+it('continues once on the new account after switching a working chat from Claude to Codex', async () => {
+  const snapshot = await setup({
+    agent: 'claude',
+    beforeAttach: (host, root) => {
+      host.deps.resolveSwitchAccountHome = async () => ({
+        variable: 'CODEX_HOME',
+        path: join(root, 'a')
+      })
+    }
+  })
+  await rig.settleAccepted(await rig.workingSend(), 'first')
+  await startCodexTurn(await rig.workingSend({ targetSelection: { agent: 'codex' } }))
+  const input = await snapshot()
+  expect(input.record.provider).toBe('codex')
+  const move = rig.host.moveAccount(input)
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(3))
+  expect(rig.dispatch.mock.calls[2][0].clientMessageId).toBe(input.operationId)
+  expect(rig.store.requireWritableRecord(id).launchedAccount?.accountId).toBe('b')
   await rig.settleAccepted(input.operationId, 'continued')
   expect((await move).outcome).toBe('continued')
   expect(rig.dispatch).toHaveBeenCalledTimes(3)
