@@ -46,10 +46,17 @@ type Snapshot = {
 
 // A signed-out enterprise remote can block a collision but must never become a link.
 function collisionKey(repo: Repo) {
+  // A signed-out origin can have a different name from the upstream in the catalog.
+  if (
+    repo.issueSourcePreference === 'origin' &&
+    repo.gitRemoteIdentity?.remoteName === 'upstream'
+  ) {
+    return undefined
+  }
   const identity = repo.gitRemoteIdentity?.canonicalKey
   const host = githubHostFromIdentityKey(identity)
   const forge = host && getPublicForgeProviderForHost(host)
-  return host && (!forge || forge === 'github') ? identity : undefined
+  return host && (!forge || forge === 'github') ? identity : null
 }
 
 export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
@@ -85,8 +92,8 @@ export function useProjectGitHubRepos(isVisible: boolean, worktreeId?: string) {
         return
       }
       remaining -= 1
-      complete = complete && key !== undefined
       const identity = target && key === null ? collisionKey(target) : key
+      complete = complete && identity !== undefined
       const host = githubHostFromIdentityKey(identity)
       const ref = identity && githubReferenceRepo(host ? identity.slice(host.length + 1) : identity)
       if (!target) {
