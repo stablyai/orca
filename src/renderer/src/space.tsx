@@ -48,11 +48,7 @@ function SpaceWindowRoot(): React.JSX.Element {
       }
       const value = fromSpaceWindowMessage(message)
       const currentState = useAppStore.getState()
-      const nextState = mergeSpaceWindowState(
-        currentState,
-        value,
-        hasInFlightWorkspaceSpaceScan()
-      )
+      const nextState = mergeSpaceWindowState(currentState, value, hasInFlightWorkspaceSpaceScan())
       const currentDeleteStates = useAppStore.getState().deleteStateByWorktreeId
       const incomingDeleteStates = value.deleteStateByWorktreeId
       const nextDeleteStates = mergeSpaceWindowDeleteStates(

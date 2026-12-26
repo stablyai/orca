@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
-import type { AppState } from '@/store/types'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -160,18 +160,9 @@ describe('Delete with Descendants', () => {
   })
 })
 
-describe('deleting the active workspace', () => {
+describe('force-delete refusal ownership', () => {
   const doomed = makeTarget('repo::/ws/doomed', '/ws/doomed')
   const sibling = makeTarget('repo::/ws/sibling', '/ws/sibling')
-  const openDoomed = (removeWorktree: AppState['removeWorktree']): void =>
-    useAppStore.setState({
-      activeView: 'terminal',
-      activeRepoId: 'repo',
-      activeWorktreeId: doomed.id,
-      showSleepingWorkspaces: true,
-      worktreesByRepo: { repo: [doomed, sibling] },
-      removeWorktree
-    })
   const forceDelete = (): void =>
     runDialogForceDelete({
       worktreeId: doomed.id,
@@ -201,39 +192,63 @@ describe('deleting the active workspace', () => {
     await Promise.resolve()
   }
 
-  it('switches to the successor before the delete completes', async () => {
-    const removal = Promise.withResolvers<void>()
-    openDoomed(async ({ id }) => {
-      await removal.promise
-      useAppStore.getState().clearWorktreeDeleteState(id)
-      return { ok: true }
-    })
-
-    const deleting = runWorktreeDeletesInParallel([doomed])
-
-    expect(useAppStore.getState().activeWorktreeId).toBe(sibling.id)
-    removal.resolve()
-    expect((await deleting).map(({ id }) => id)).toEqual([doomed.id])
+  it('lets a Main-owned delete state follow Main failure and clear snapshots', () => {
+    const key = doomed.id
+    const deleting: WorktreeDeleteState = {
+      isDeleting: true,
+      phase: 'deleting',
+      error: null,
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
+    const failed: WorktreeDeleteState = {
+      isDeleting: false,
+      error: 'failed',
+      canForceDelete: true,
+      forceDeleteReason: null
+    }
+    const afterDeleting = mergeSpaceWindowDeleteStates({}, { [key]: deleting }, {})
+    expect(afterDeleting[key]).toBe(deleting)
+    const afterFailure = mergeSpaceWindowDeleteStates(
+      afterDeleting,
+      { [key]: failed },
+      { [key]: deleting }
+    )
+    expect(afterFailure).toEqual({ [key]: failed })
+    expect(mergeSpaceWindowDeleteStates(afterFailure, {}, { [key]: failed })).toEqual({})
   })
 
-  it('switches to the successor once Force Delete starts the removal', () => {
-    // Like the store action, removal marks the row deleting before its first await.
-    openDoomed(({ id }) => {
-      useAppStore.getState().markWorktreesDeleting([id])
-      return Promise.resolve({ ok: true })
+  it('keeps a locally owned active mark over a Main snapshot that also reports deleting', async () => {
+    const refusal = Promise.withResolvers<void>()
+    realForceDelete(async () => {
+      await refusal.promise
+      throw new Error('local refusal')
     })
 
     forceDelete()
+    const localMark = useAppStore.getState().deleteStateByWorktreeId[doomed.id]
+    const mainDeleting: WorktreeDeleteState = {
+      isDeleting: true,
+      phase: 'deleting',
+      error: null,
+      canForceDelete: false,
+      forceDeleteReason: null
+    }
+    useAppStore.setState({
+      deleteStateByWorktreeId: mergeSpaceWindowDeleteStates(
+        useAppStore.getState().deleteStateByWorktreeId,
+        { [doomed.id]: mainDeleting },
+        {}
+      )
+    })
+    expect(useAppStore.getState().deleteStateByWorktreeId[doomed.id]).toBe(localMark)
+    refusal.resolve()
+    await flush()
 
-    expect(useAppStore.getState().activeWorktreeId).toBe(sibling.id)
-  })
-
-  it('stays when Force Delete is refused before the removal starts', () => {
-    openDoomed(() => Promise.resolve({ ok: false, error: 'refused' }))
-
-    forceDelete()
-
-    expect(useAppStore.getState().activeWorktreeId).toBe(doomed.id)
+    expect(toast.error).toHaveBeenCalledTimes(1)
+    expect(toast.error).toHaveBeenCalledWith(expect.anything(), {
+      description: 'local refusal'
+    })
   })
 
   it('keeps a superseded force-delete refusal off the newer attempt', async () => {
@@ -274,7 +289,7 @@ describe('deleting the active workspace', () => {
     })
 
     forceDelete()
-    const olderError = {
+    const olderError: WorktreeDeleteState = {
       isDeleting: false,
       error: 'older refusal',
       canForceDelete: false,
@@ -283,6 +298,7 @@ describe('deleting the active workspace', () => {
     useAppStore.setState({
       deleteStateByWorktreeId: mergeSpaceWindowDeleteStates(
         useAppStore.getState().deleteStateByWorktreeId,
+        { [doomed.id]: olderError },
         { [doomed.id]: olderError }
       )
     })

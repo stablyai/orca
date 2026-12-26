@@ -10,7 +10,6 @@ import type { WorktreeRemovalOutcome } from '@/store/slices/worktrees/teardown/r
 import { showWorkspaceListChangedToast } from '../../worktree-list/listing/stale-workspace-list-toast'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
-import { useAppStore } from '@/store'
 import { isSupersededRemovalSuppressed } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 
 export function runDialogForceDelete(args: {
