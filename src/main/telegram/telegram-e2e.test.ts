@@ -331,11 +331,14 @@ describe('Telegram connector offline E2E', () => {
   it('fills only empty profile text, and only on a newly created bot', async () => {
     const cloud = makeFakeCloud(fake.baseUrl)
     const pairingClient = createTelegramPairingClient({ cloud: () => cloud })
-    const pair = async (ownText: { description?: string; short_description?: string }) => {
+    const pair = async (
+      ownText: { description?: string; short_description?: string },
+      replaceTelegramBotId?: string
+    ) => {
       const started = await startTelegramPairing(
         pairingClient,
-        { id: 'bot-scout', name: 'Scout' },
-        undefined,
+        bots.find((b) => b.id === 'bot-scout')!,
+        replaceTelegramBotId,
         FIXED_NOW_MS
       )
       if (!started.ok) {
@@ -383,6 +386,12 @@ describe('Telegram connector offline E2E', () => {
     const again = await pair({})
     expect(again.some((url) => url.endsWith('/getMe'))).toBe(true)
     expect(again.filter((url) => url.includes('Description'))).toEqual([])
+
+    // Reconnect replaces an existing link, so it leaves the text alone too.
+    await host.detachBot('800101')
+    const replaced = await pair({}, '800101')
+    expect(replaced.some((url) => url.endsWith('/getMe'))).toBe(true)
+    expect(replaced.filter((url) => url.includes('Description'))).toEqual([])
 
     await host.detachBot('800101')
     await pair({ short_description: 'Maya’s helper' })

@@ -153,7 +153,7 @@ async function runPairingPoll(
       finished.bot.telegramBotId,
       session.existedBeforeConnect ?? false
     )
-    if (!session.existedBeforeConnect) {
+    if (!session.existedBeforeConnect && !session.replaceTelegramBotId) {
       const { apiBaseUrl, fetchFn } = p
       void applyInitialTelegramText(
         new TelegramBotApiClient({ token: input.token, apiBaseUrl, fetchFn })
