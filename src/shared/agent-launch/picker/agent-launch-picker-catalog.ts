@@ -25,7 +25,10 @@ import { classifyAgentModels } from '../../agent-session/options/model-catalog/l
 
 type ModelMenuEntry = Pick<AgentPickerEntry, 'agent' | 'catalog'> &
   Partial<
-    Pick<AgentPickerEntry, 'defaultSurface' | 'textGeneration' | 'catalogRead' | 'coherentCatalog'>
+    Pick<
+      AgentPickerEntry,
+      'defaultSurface' | 'textGeneration' | 'catalogRead' | 'coherentCatalog' | 'keptSetup'
+    >
   >
 
 export function agentPickerOptions(
@@ -154,6 +157,7 @@ export function agentPickerModelMenu(
     coherentCatalog: entry.coherentCatalog,
     newLaunch: true,
     seedsModel: true,
+    chatOnly: entry.keptSetup !== undefined && surface === 'chat',
     saved
   })
 }

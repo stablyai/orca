@@ -23,6 +23,7 @@ import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-ser
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
 import { codexStopTarget } from './codex-structured-turn-open-wait'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
+import { codexTurnModel } from './codex-structured-turn-model'
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
 
@@ -34,6 +35,8 @@ export async function startCodexTurn(
     onReply?: () => void
   }
 ): Promise<{ turnId: string | null; via: AgentJournalTurnJoin } | false> {
+  // Steering has no model override either; reject cross-provider input before it can be sent.
+  codexTurnModel(host, input.turnOptions ? input.turnOptions.model : host.options.get('model'))
   // Arm before writing: echoes and turn/started can arrive before the reply.
   if (!host.dispatchEchoes.arm(input.clientMessageId, input.requestedAt)) {
     return false
@@ -90,6 +93,8 @@ export async function startCodexTurn(
     previousInput = host.appliedTurnInputOptions
     inputChoices = input.executionOptions ?? input.turnOptions ?? Object.fromEntries(host.options)
     previousOptions = input.turnOptions ? new Map(host.options) : null
+    const choices = input.turnOptions ?? Object.fromEntries(host.options)
+    const requestedModel = codexTurnModel(host, choices.model)
     if (input.turnOptions) {
       host.options.clear()
       for (const [key, value] of Object.entries(
@@ -102,8 +107,9 @@ export async function startCodexTurn(
       interactionMode: 'default',
       ...compileCodexMessageOptions(
         captureCodexMessageCompilerInputs(host, kickoffModels),
-        input.turnOptions ?? Object.fromEntries(host.options)
-      )
+        choices
+      ),
+      ...(requestedModel !== undefined ? { model: requestedModel } : {})
     }
     const { interactionMode, ...nativeOptions } = requested
     const collaborationMode = {

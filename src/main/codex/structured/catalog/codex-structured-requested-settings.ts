@@ -3,6 +3,7 @@ import type { AgentSessionExecutionOptions } from '../../../../shared/agent-sess
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import type { CodexAppliedSettings } from './codex-structured-applied-settings'
+import { codexThreadModel } from '../launch/codex-thread-model-selection'
 import { codexTurnRequestOptions } from './codex-structured-service-tier'
 
 /** Work that starts without turn/start must install the picked model and effort itself. */
@@ -31,6 +32,9 @@ export async function installCodexRequestedSettings(
     session.fence === input.fence &&
     session.acquisitionGeneration === generation
   try {
+    if (model !== undefined) {
+      requested.model = codexThreadModel(model, session.selectedModelProvider)
+    }
     const installed = await session.appliedSettings?.install(
       session.connection,
       session.threadId,
