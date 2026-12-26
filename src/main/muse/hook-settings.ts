@@ -68,21 +68,17 @@ export function getMuseRemoteManagedHooksPath(remoteHome: string): string {
   return `${remoteHome.replace(/\/$/, '')}/.orca/agent-hooks/${MUSE_MANAGED_HOOKS_FILE_NAME}`
 }
 
-export function getMuseManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
+export function buildMuseManagedHooksFile(scriptPath: string, remote = false): string {
+  const windows = !remote && process.platform === 'win32'
+  const command = windows
     ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)
-}
-
-export function getMuseRemoteManagedCommand(scriptPath: string): string {
-  return wrapPosixHookCommand(scriptPath)
-}
-
-// This managed file contains no user content; unlike inline hooks, it can be replaced wholesale.
-export function buildMuseManagedHooksFile(command: string): string {
+  const modelCall = windows
+    ? command
+    : wrapPosixHookCommand(scriptPath, { ORCA_MUSE_MODEL_CALL: '1' })
   const hooks: Record<string, HookDefinition[]> = {}
   for (const event of MUSE_HOOK_EVENTS) {
-    const hook = buildManagedCommandHook(command)
+    const hook = buildManagedCommandHook(event === 'PreLLMCall' ? modelCall : command)
     // Muse refuses synchronous Interrupt hooks.
     hooks[event] = [{ hooks: [event === 'Interrupt' ? { ...hook, async: true } : hook] }]
   }
@@ -99,7 +95,7 @@ export async function refreshMuseManagedHooksFile(): Promise<void> {
   if (!existing || config?.managed_hooks_path !== managedHooksPath) {
     return
   }
-  const next = buildMuseManagedHooksFile(getMuseManagedCommand(getMuseManagedScriptPath()))
+  const next = buildMuseManagedHooksFile(getMuseManagedScriptPath())
   if (existing !== next) {
     await refreshManagedScriptIfPresent(managedHooksPath, next)
   }

@@ -26,15 +26,14 @@ import {
   buildWindowsHookCoordinateGuardLines
 } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { museModelCallCapture } from './model-call'
 import {
   buildMuseManagedHooksFile,
   getMuseConfigPath,
-  getMuseManagedCommand,
   getMuseManagedCommandMatcher,
   getMuseManagedHooksPath,
   getMuseManagedScriptPath,
   getMuseRemoteConfigPath,
-  getMuseRemoteManagedCommand,
   getMuseRemoteManagedHooksPath,
   MUSE_HOOK_EVENTS,
   readManagedMuseHookEvents,
@@ -64,12 +63,15 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
 
   return [
     '#!/bin/sh',
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('muse'),
+    'if [ "${ORCA_MUSE_MODEL_CALL:-}" != 1 ]; then',
+    ...buildPosixHookPayloadCapture().map((line) => `  ${line}`),
+    'fi',
     // Reload live coordinates for PTYs surviving restarts; silence source-file races to keep hooks fail-open.
     'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
     '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
     'fi',
+    ...museModelCallCapture,
+    ...buildPosixHookSpoolLines('muse'),
     'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
     '  spool_hook_event',
     '  exit 0',
@@ -163,7 +165,7 @@ export class MuseHookService {
       getMuseManagedScriptPath(),
       getManagedScript()
     )
-    if (present && process.platform === 'win32') {
+    if (present) {
       await refreshMuseManagedHooksFile()
     }
   }
@@ -211,14 +213,13 @@ export class MuseHookService {
       }
     }
     const scriptPath = getMuseManagedScriptPath()
-    const command = getMuseManagedCommand(scriptPath)
     // Publish script/hooks before settings can point at them.
     writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(
       managedHooksPath,
       { hooks: {} },
       {
-        serialized: buildMuseManagedHooksFile(command)
+        serialized: buildMuseManagedHooksFile(scriptPath)
       }
     )
     writeHooksJson(configPath, source.config, {
@@ -254,13 +255,12 @@ export class MuseHookService {
           detail: `managed_hooks_path points at ${existingPointer}; leaving the user's managed hooks untouched`
         }
       }
-      const command = getMuseRemoteManagedCommand(remoteScriptPath)
       // Publish script/hooks before settings can point at them.
       await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
       await writeTextFileRemoteAtomic(
         sftp,
         remoteManagedHooksPath,
-        buildMuseManagedHooksFile(command)
+        buildMuseManagedHooksFile(remoteScriptPath, true)
       )
       await writeTextFileRemoteAtomic(
         sftp,
