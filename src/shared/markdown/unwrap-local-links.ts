@@ -1,7 +1,7 @@
 // Keeps only web/mailto links in local-connector replies; unwraps local/non-web links without host paths.
 import { getMarkdownFenceRanges } from './markdown-fence-scanner'
 import { replaceInlineCodeSpans } from './markdown-inline-code-spans'
-import { replaceInlineLinks } from './markdown-inline-links'
+import { balancedOpenings, replaceInlineLinks } from './markdown-inline-links'
 import { fileLinkFragmentIndex } from '../file-links/file-link-location'
 import { decodeURIComponentOrOriginal } from '../text/lenient-uri-decoding'
 
@@ -10,6 +10,7 @@ const WEB_LINK_PROTOCOL_RE = /^(?:https?:\/\/|mailto:)/i
 const FILE_SCHEME_RE = /^(?:file:(?:\/\/(?:localhost)?)?|sandbox:(?:\/\/)?(?=\/(?!\/)))/i
 const WINDOWS_DRIVE_PREFIX_RE = /^\/([A-Za-z]:(?:\/|$))/
 const FILE_AUTOLINK_RE = /<((?:file:\/\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>]+)>/gi
+const LOCAL_URI_LABEL_RE = /^(\s*)((?:file:\/|sandbox:(?:\/\/)?\/(?!\/))[^\s<>\uE000]+)/i
 const PRESERVED_PLACEHOLDER_RE = /\uE000KEEP(\d+)\uE001/g
 
 function stripQueryAndHash(value: string): string {
@@ -109,6 +110,33 @@ function unwrapFileAutolinks(text: string): string {
   return text.replace(FILE_AUTOLINK_RE, (_match, url: string) => fileNameFromTarget(url))
 }
 
+function maskLocalLabel(label: string): string {
+  return label.replace(
+    LOCAL_URI_LABEL_RE,
+    (_, space: string, uri: string) => space + fileNameFromTarget(uri)
+  )
+}
+
+// The depth fallback only sees destinations. Mask paired URI prefixes before
+// dropping those destinations, without touching web links or stashed code.
+function maskOuterLabels(text: string): string {
+  const ends = new Map<number, number>()
+  for (const { index, destStart } of balancedOpenings(text)) {
+    const scheme = text.slice(destStart, destStart + 9).replace(/^</, '')
+    if (!WEB_LINK_PROTOCOL_RE.test(scheme)) {
+      ends.set(index, destStart - 2)
+    }
+  }
+  return text.replace(/\[\s*(?:file:|sandbox:)[^\s<>\uE000]*/gi, (raw, index: number) => {
+    const end = ends.get(index)
+    if (end === undefined) {
+      return raw
+    }
+    const length = end - index
+    return `[${maskLocalLabel(raw.slice(1, length))}${raw.slice(length)}`
+  })
+}
+
 function unwrapOutsideFences(segment: string, literal: boolean): string {
   const preserved: string[] = []
   const stash = (value: string): string => {
@@ -120,14 +148,20 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
     value.replace(PRESERVED_PLACEHOLDER_RE, (_m, i: string) => preserved[Number(i)] ?? '')
 
   let text = replaceInlineCodeSpans(segment, (_code, rawSpan) => stash(rawSpan))
-  for (let pass = 0; pass < MAX_NESTING_PASSES; pass += 1) {
+  // Allow ordinary nesting to settle, but bound total scanning on hostile input.
+  let budget = MAX_NESTING_PASSES * segment.length + (literal ? 64 * 1024 : 0)
+  for (let pass = 0; literal ? budget >= text.length : pass < MAX_NESTING_PASSES; pass += 1) {
+    budget -= text.length
     const next = replaceInlineLinks(
       text,
       (label, url, rawUrl, isImage, isAngle) => {
         if (literal ? keepLiteralDestination(url) : WEB_LINK_PROTOCOL_RE.test(url)) {
           const angle = literal ? isAngle : needsAngleBrackets(rawUrl)
           const destination = angle ? `<${rawUrl}>` : rawUrl
-          const raw = `${isImage ? '!' : ''}[${label}](${destination})`
+          // Only the label is a local URI here. Keep the copyable destination
+          // and leave code spans (still masked) and ordinary web labels intact.
+          const visible = literal && !WEB_LINK_PROTOCOL_RE.test(url) ? maskLocalLabel(label) : label
+          const raw = `${isImage ? '!' : ''}[${visible}](${destination})`
           if (literal) {
             return stash(restore(unwrapFileAutolinks(raw)))
           }
@@ -136,12 +170,22 @@ function unwrapOutsideFences(segment: string, literal: boolean): string {
         const restoredLabel = restore(label)
         return isPathLikeLabel(restoredLabel, url) ? fileNameFromTarget(url) : label
       },
-      { includeImages: true, allowEmptyLabel: true }
+      { includeImages: true, allowEmptyLabel: true, scan: literal ? 'balanced' : undefined }
     )
     if (next === text) {
-      break
+      return restore(unwrapFileAutolinks(text))
     }
     text = next
+  }
+  if (literal) {
+    // Preserve surrounding text, including inline code placeholders. Do not
+    // expose an outer path just because an inner link consumed the budget.
+    text = replaceInlineLinks(
+      maskOuterLabels(text),
+      (_, url, rawUrl, _image, angle) =>
+        keepLiteralDestination(url) ? `](${angle ? `<${rawUrl}>` : rawUrl})` : ']',
+      { scan: 'destinationsOnly' }
+    )
   }
   return restore(unwrapFileAutolinks(text))
 }

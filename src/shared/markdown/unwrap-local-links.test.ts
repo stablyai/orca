@@ -121,6 +121,61 @@ describe('unwrapLocalLinks', () => {
     ).toBe('[ref r.pdf p.pdf `<file:///example>`](001234)')
   })
 
+  it('masks bare local URI labels without dropping a copyable ID or web label', () => {
+    const web = '[https://example.com](https://example.com)'
+    expect(
+      unwrapLocalLinks(
+        `[file:///Users/alice/private/r.pdf](001234) [sandbox:/tmp/p.pdf](10.50) ${web}`,
+        'literal'
+      )
+    ).toBe(`[r.pdf](001234) [p.pdf](10.50) ${web}`)
+  })
+
+  it.each([5, 32])('does not reveal outer destinations after %i nested links', (depth) => {
+    const nested = `${'[a '.repeat(depth)}b${'](/Users/alice/private/r.pdf)'.repeat(depth)}`
+    const kept = '[code](0123) [docs](https://example.com)'
+    expect(unwrapLocalLinks(`${nested} ${kept}`, 'literal')).toBe(`${'a '.repeat(depth)}b ${kept}`)
+  })
+
+  it('still masks paths when nested input exhausts the scan budget', () => {
+    const outer = `${'[ref '.repeat(400)}order${'](</private/path (1).pdf>)'.repeat(400)}`
+    const copy = '[tracking](001234) `[literal](/tmp/example)`'
+    const result = unwrapLocalLinks(`${outer} ${copy}`, 'literal')
+    expect(result).not.toContain('/private/')
+    expect(result).toContain('order')
+    expect(result.endsWith(copy)).toBe(true)
+  })
+
+  it('preserves ordinary File labels for web links and literal numbers', () => {
+    const text = '[File: Report](https://example.com) [File: Invoice](001234)'
+    expect(unwrapLocalLinks(text, 'literal')).toBe(text)
+  })
+
+  it('keeps adjacent inline code and tracking IDs when shortening a local URI', () => {
+    expect(
+      unwrapLocalLinks(
+        '[file:///tmp/r.pdf#L2 `A042`](001234) [file:///tmp/r.pdf?raw=1 [tracking](001234)](999)',
+        'literal'
+      )
+    ).toBe('[r.pdf `A042`](001234) [r.pdf [tracking](001234)](999)')
+  })
+
+  it('handles balanced brackets in local link labels and filenames', () => {
+    expect(
+      unwrapLocalLinks('[ref [Q1]](/private/r.pdf) [file:///private/r[1].pdf](001234)', 'literal')
+    ).toBe('ref [Q1] [r[1].pdf](001234)')
+  })
+
+  it('masks an outer URI label as well as the nested destinations after the budget', () => {
+    const nest = `${'[ref '.repeat(400)}order${'](/tmp/x)'.repeat(400)}`
+    const label = `[file:///Users/alice/private/r.pdf ${nest}](001234)`
+    const result = unwrapLocalLinks(label, 'literal')
+    expect(result.startsWith('[r.pdf ')).toBe(true)
+    expect(result).not.toContain('/tmp/')
+    expect(result).toContain('order')
+    expect(result.endsWith('](001234)')).toBe(true)
+  })
+
   it('keeps links inside fenced code blocks and inline code spans untouched', () => {
     const md = [
       'Inline `[report.pdf](/Users/x/report.pdf)` and ``<file:///Users/x/a.txt>``.',
