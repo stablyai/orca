@@ -29122,6 +29122,9 @@
     "unavailable": "Diese Mediendatei kann nicht wiedergegeben werden. Die Datei ist möglicherweise nicht verfügbar oder verwendet einen nicht unterstützten Codec."
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "In {{value0}} konnte nicht gesucht werden."
+    },
     "branchChoice": {
       "title": "Branch für diesen Worktree",
       "existing": "Bestehender Branch",
