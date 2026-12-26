@@ -18,6 +18,10 @@ export async function isGlabConfiguredForRemoteHost(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<boolean> {
+  // Ported hosts rewrite `--hostname` to GITLAB_HOST, which would send env tokens to untrusted remotes.
+  if (/:\d+$/.test(normalizeGitLabHost(projectRef.host))) {
+    return false
+  }
   // Share negative auth results per host across all repository identity misses.
   if (isGlabHostKnownUnauthenticated(projectRef.host, connectionId, localGitOptions)) {
     return false
