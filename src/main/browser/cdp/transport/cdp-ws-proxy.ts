@@ -34,7 +34,7 @@ export class CdpWsProxy {
   private readonly responder = new CdpClientResponseWriter(() => this.client)
   private readonly sessions = new CdpSyntheticSessionRegistry()
   private readonly discovery: CdpTargetDiscovery
-  private readonly debuggerChannel: CdpDebuggerChannel
+  readonly debuggerChannel: CdpDebuggerChannel
   private readonly navigation: CdpPageNavigationCommands
   private readonly domFocusReplay: CdpDomFocusReplay
   private readonly pageCapture: CdpPageCaptureCommands

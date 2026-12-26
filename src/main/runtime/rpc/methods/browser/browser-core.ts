@@ -20,6 +20,7 @@ import {
   Is,
   Keypress,
   LimitParam,
+  NetworkLog,
   Scroll,
   Select,
   SelectorPath,
@@ -295,7 +296,7 @@ export const BROWSER_CORE_METHODS = [
     name: 'browser.network',
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
-    params: LimitParam,
+    params: NetworkLog,
     handler: async (params, { runtime }) => runtime.browserNetworkLog(params)
   }),
   defineMethod({

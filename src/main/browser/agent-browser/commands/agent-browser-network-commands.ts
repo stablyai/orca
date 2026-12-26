@@ -9,8 +9,7 @@ import type {
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,
-  type AgentBrowserConsoleOutput,
-  type AgentBrowserNetworkOutput
+  type AgentBrowserConsoleOutput
 } from '../observation/agent-browser-log-entries'
 import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
@@ -102,14 +101,17 @@ export class AgentBrowserNetworkCommands {
   async networkLog(
     limit?: number,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    requestHeaders = false
   ): Promise<BrowserNetworkLogResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const output = await this.executor.execAgentBrowser<AgentBrowserNetworkOutput>(sessionName, [
+      // unknown: the mapper checks the shape itself before reading header values.
+      const output = await this.executor.execAgentBrowser<unknown>(sessionName, [
         'network',
         'requests'
       ])
-      return toBrowserNetworkLogResult(output, limit)
+      const capture = this.executor.sessions.get(sessionName)?.proxy.debuggerChannel.requestHeaders
+      return toBrowserNetworkLogResult(output, limit, requestHeaders && { capture })
     })
   }
 }

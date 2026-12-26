@@ -12,6 +12,7 @@ import {
 } from '../input/cross-site-frame-html-drag'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
+import { CdpRequestHeaderCapture } from './cdp-request-header-capture'
 import { noteGuestNetworkCommand } from './guest-network-record-release'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
 import { holdBrowserPinchZoom } from '../../guest-lifecycle/input/browser-pinch-zoom'
@@ -34,6 +35,7 @@ export class CdpDebuggerChannel {
   private preset?: { client: WebSocket | null; metrics?: DeviceMetrics; identity?: number }
   private screencastPaintRelease: (() => void) | null = null
   private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
+  readonly requestHeaders = new CdpRequestHeaderCapture()
 
   constructor(
     private readonly webContents: WebContents,
@@ -68,6 +70,7 @@ export class CdpDebuggerChannel {
         Record<string, unknown>,
         string | undefined
       ]
+      this.requestHeaders.observe(method, params)
       // Hide Orca-owned frame sessions and drags that the client did not request.
       if (
         isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined) ||

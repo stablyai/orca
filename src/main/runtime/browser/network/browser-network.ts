@@ -22,12 +22,17 @@ export class RuntimeBrowserNetwork {
   ) {}
 
   async browserNetworkLog(
-    params: { limit?: number } & BrowserCommandTargetParams
+    params: { limit?: number; requestHeaders?: boolean } & BrowserCommandTargetParams
   ): Promise<BrowserNetworkLogResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .networkLog(params.limit, target.worktreeId, target.browserPageId)
+      .networkLog(
+        params.limit,
+        target.worktreeId,
+        target.browserPageId,
+        params.requestHeaders === true
+      )
   }
 
   async browserCookieGet(

@@ -299,6 +299,12 @@ export const LimitParam = lazyZodSchema(() =>
   })
 )
 
+export const NetworkLog = lazyZodSchema(() =>
+  LimitParam.extend({
+    requestHeaders: z.boolean().optional()
+  })
+)
+
 export const Find = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({
     locator: requiredString('Missing required --locator, --value, and --action'),
