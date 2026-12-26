@@ -103,10 +103,14 @@ export function useOsFileDropOwner<Destination = undefined>(
         if (!hasOsFileDragTypes(event.dataTransfer?.types) || !isNearestOwner(root, event)) {
           return
         }
+        // Chromium turns a canceled 'none' into the default 'copy' here; an uncanceled enter refuses.
+        if (!canAccept(event)) {
+          return
+        }
         // Not stopped: the sidebar, explorer and composer count enters for their highlight.
         event.preventDefault()
         if (event.dataTransfer) {
-          event.dataTransfer.dropEffect = canAccept(event) ? 'copy' : 'none'
+          event.dataTransfer.dropEffect = 'copy'
         }
       }
 
