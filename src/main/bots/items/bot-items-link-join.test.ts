@@ -283,29 +283,72 @@ describe('item worker links', () => {
     }
   }
 
-  // PR #84442: waking every lane for a single free slot made registrations quadratic.
-  it.each([
-    [10, 72],
-    [100, 792]
-  ])('queues each blocked checkout once across %i concurrent owner reads', async (count, limit) => {
+  function localJoin() {
     const join = newJoin()
     vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => ({
       states: new Map(ids.map((id) => [id, { worker: localWorker(id), report: null }])),
       keep: () => {},
       stale: async () => false
     }))
-    const waiting = join['detail']['waiting']
-    let registrations = 0
-    vi.spyOn(waiting, 'add').mockImplementation((waiter) => {
-      registrations++
-      return Set.prototype.add.call(waiting, waiter)
-    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    return join
+  }
+
+  it.each([10, 100])(
+    'shares one freed slot across %i queued reads of one checkout',
+    async (count) => {
+      const join = localJoin()
+      const budget = { cancel: new Set<() => void>(), isExpired: () => false }
+      const slots = Array.from({ length: 8 }, () => Promise.withResolvers<null>())
+      const held = slots.map((slot, i) =>
+        join['detail'].probe(String(i), () => slot.promise, budget)
+      )
+      const pr = { shown: false, reason: 'server' } as const
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settle the checkout on a separate turn.
+      const target = join as unknown as { workerPr: () => Promise<typeof pr> }
+      const probes = vi
+        .spyOn(target, 'workerPr')
+        .mockImplementation(() => new Promise((resolve) => setImmediate(resolve, pr)))
+      const read = (deadlineMs = 4000) =>
+        join.readLinkedWorkers(['shared'], { ownerDetail: true, deadlineMs })
+      const abandoned = Array.from({ length: 10 }, () => read(10))
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(join['detail']['queued'].size).toBe(1)
+      await vi.advanceTimersByTimeAsync(10)
+      expect((await Promise.all(abandoned)).every((result) => !result.size)).toBe(true)
+      expect(join['detail']['queued'].size).toBe(0)
+      expect(probes).not.toHaveBeenCalled()
+
+      const expiring = read(10)
+      const reads = Array.from({ length: count }, () => read())
+      await vi.advanceTimersByTimeAsync(10)
+      expect((await expiring).size).toBe(0)
+      expect(join['detail']['queued'].size).toBe(1)
+      await new Promise((resolve) => setImmediate(resolve))
+      slots[0].resolve(null)
+      const results = await Promise.all(reads)
+      expect(probes).toHaveBeenCalledTimes(1)
+      expect(results.every((result) => result.get('shared')?.pr === pr)).toBe(true)
+      for (const slot of slots.slice(1)) {
+        slot.resolve(null)
+      }
+      await Promise.all(held)
+    }
+  )
+
+  // PR #84442: waking every lane for a single free slot made registrations quadratic.
+  it.each([
+    [10, 72],
+    [100, 792]
+  ])('queues each blocked checkout once across %i concurrent owner reads', async (count, limit) => {
+    const join = localJoin()
+    const queued = join['detail']['queued']
+    const registrations = vi.spyOn(queued, 'set')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settle each checkout on a separate turn.
     const target = join as unknown as { workerPr: () => Promise<null> }
     vi.spyOn(target, 'workerPr').mockImplementation(
       () => new Promise((resolve) => setImmediate(resolve, null))
     )
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const reads = await Promise.all(
       Array.from({ length: count }, (_, item) => {
         const refs = Array.from({ length: 8 }, (_, i) => `${item}-${i}`)
@@ -313,8 +356,8 @@ describe('item worker links', () => {
       })
     )
     expect(reads.every((read) => read.size === 8)).toBe(true)
-    expect(waiting.size).toBe(0)
-    expect(registrations).toBeLessThanOrEqual(limit)
+    expect(queued.size).toBe(0)
+    expect(registrations.mock.calls.length).toBeLessThanOrEqual(limit)
   })
 
   it('passes freed slots through expired, throwing and duplicate checkout waiters', async () => {
@@ -345,7 +388,7 @@ describe('item worker links', () => {
     await expect(head).resolves.toBeUndefined()
     await expect(failed).rejects.toThrow('start failed')
     await new Promise((resolve) => setImmediate(resolve))
-    expect(detail['waiting'].size).toBe(2)
+    expect(detail['queued'].size).toBe(1)
     slots[1].resolve(null)
     await expect(tail).resolves.toBeNull()
     shared.resolve(null)
@@ -357,12 +400,7 @@ describe('item worker links', () => {
   })
 
   it('shares a stalled checkout across refreshes while other items keep returning workers', async () => {
-    const join = newJoin()
-    vi.spyOn(LinkedWorkerStates.prototype, 'readStates').mockImplementation(async (ids) => ({
-      states: new Map(ids.map((id) => [id, { worker: localWorker(id), report: null }])),
-      keep: () => {},
-      stale: async () => false
-    }))
+    const join = localJoin()
     const held = Promise.withResolvers<null>()
     let stalled = 0
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: defer only the stalled checkout.
@@ -374,7 +412,6 @@ describe('item worker links', () => {
       stalled++
       return held.promise
     })
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     const expired = vi.fn()
     const options = { ownerDetail: true, deadlineMs: 200 }
     for (let i = 0; i < 10; i++) {

@@ -31,16 +31,22 @@ type Dependencies = {
   ) => Promise<BotItemPullRequest | null>
 }
 type Snapshot = Awaited<ReturnType<LinkedWorkerStates['readStates']>>
-type Subscribers<T> = Set<PromiseWithResolvers<T | undefined>>
+type Subscribers<T> = Map<PromiseWithResolvers<T | undefined>, Budget>
 type Pr = BotItemPullRequest | null
 type Budget = { cancel: Set<() => void>; isExpired: () => boolean }
+type Probe = { start: () => Promise<Pr>; subscribers: Subscribers<Pr> }
 type Flight = { subscribers: Subscribers<Snapshot>; generation: number; source: unknown }
 
 // Detach expired callers even if the underlying read never settles.
-async function subscribe<T>(subscribers: Subscribers<T>, budget: Budget) {
+async function subscribe<T>(subscribers: Subscribers<T>, budget: Budget, onEmpty?: () => void) {
   const result = Promise.withResolvers<T | undefined>()
-  const cancel = () => result.resolve(undefined)
-  subscribers.add(result)
+  const cancel = () => {
+    if (subscribers.delete(result) && !subscribers.size) {
+      onEmpty?.()
+    }
+    result.resolve(undefined)
+  }
+  subscribers.set(result, budget)
   budget.cancel.add(cancel)
   try {
     return await result.promise
@@ -63,7 +69,7 @@ function scheduleKeep({ keep }: Snapshot): void {
 /** Only the underlying read owns a slot. Its caller may stop waiting much earlier. */
 export class OwnerDetailWork {
   private readonly probes = new Map<string, Subscribers<Pr>>()
-  private readonly waiting: Subscribers<void> = new Set()
+  private readonly queued = new Map<string, Probe>()
   private generation = 0
   private readonly pending = new Map<string, Flight>()
 
@@ -81,7 +87,7 @@ export class OwnerDetailWork {
     const source = deps.workRuntime.getOrchestrationDb()
     let flight = this.pending.get(key)
     if (!flight || flight.source !== source) {
-      flight = { subscribers: new Set(), generation: this.generation, source }
+      flight = { subscribers: new Map(), generation: this.generation, source }
       this.pending.set(key, flight)
       void this.load(deps.states, refs, reports, key, flight.subscribers)
     }
@@ -106,13 +112,9 @@ export class OwnerDetailWork {
       if (!subscribers.size) {
         scheduleKeep(snapshot)
       }
-      for (const subscriber of subscribers) {
-        subscriber.resolve(snapshot)
-      }
+      subscribers.forEach((_, subscriber) => subscriber.resolve(snapshot))
     } catch (error) {
-      for (const subscriber of subscribers) {
-        subscriber.reject(error)
-      }
+      subscribers.forEach((_, subscriber) => subscriber.reject(error))
     } finally {
       if (this.pending.get(key)?.subscribers === subscribers) {
         this.pending.delete(key)
@@ -121,49 +123,52 @@ export class OwnerDetailWork {
   }
 
   async probe(key: string, start: () => Promise<Pr>, budget: Budget) {
-    while (!budget.isExpired()) {
-      const existing = this.probes.get(key)
-      if (existing) {
-        this.wakeNext()
-        return subscribe(existing, budget)
-      }
+    if (budget.isExpired()) {
+      return undefined
+    }
+    const running = this.probes.get(key)
+    if (running) {
+      return subscribe(running, budget)
+    }
+    let entry = this.queued.get(key)
+    if (!entry) {
+      entry = { start: async () => start(), subscribers: new Map() }
       if (this.probes.size < OWNER_DETAIL_PR_CONCURRENCY) {
-        const subscribers: Subscribers<Pr> = new Set()
-        this.probes.set(key, subscribers)
-        const result = subscribe(subscribers, budget)
-        void this.track(key, start, subscribers)
+        const result = subscribe(entry.subscribers, budget)
+        void this.track(key, entry)
         return result
       }
-      await subscribe(this.waiting, budget)
+      this.queued.set(key, entry)
     }
-    this.wakeNext()
-    return undefined
+    return subscribe(entry.subscribers, budget, () => {
+      if (this.queued.get(key) === entry) {
+        this.queued.delete(key)
+      }
+    })
   }
 
-  private wakeNext(): void {
-    if (this.probes.size >= OWNER_DETAIL_PR_CONCURRENCY) {
-      return
-    }
-    const waiter = this.waiting.values().next().value
-    if (waiter) {
-      this.waiting.delete(waiter)
-      waiter.resolve()
-    }
-  }
-
-  private async track(key: string, start: () => Promise<Pr>, subscribers: Subscribers<Pr>) {
+  private async track(key: string, { start, subscribers }: Probe) {
+    this.probes.set(key, subscribers)
     try {
       const pr = await start()
-      for (const subscriber of subscribers) {
-        subscriber.resolve(pr)
-      }
+      subscribers.forEach((_, subscriber) => subscriber.resolve(pr))
     } catch (error) {
-      for (const subscriber of subscribers) {
-        subscriber.reject(error)
-      }
+      subscribers.forEach((_, subscriber) => subscriber.reject(error))
     } finally {
       this.probes.delete(key)
-      this.wakeNext()
+      for (const [nextKey, entry] of this.queued) {
+        this.queued.delete(nextKey)
+        for (const [caller, budget] of entry.subscribers) {
+          if (budget.isExpired()) {
+            entry.subscribers.delete(caller)
+            caller.resolve(undefined)
+          }
+        }
+        if (entry.subscribers.size) {
+          void this.track(nextKey, entry)
+          break
+        }
+      }
     }
   }
 }
