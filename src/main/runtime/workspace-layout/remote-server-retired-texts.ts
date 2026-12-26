@@ -2,7 +2,6 @@
 // neither of which says anything about them.
 
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import type { PureClientDesktopOverlay } from '../../../shared/workspace-session/pure-client-desktop-overlay'
 import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
 import type {
@@ -45,12 +44,13 @@ const addDraft = (
 
 /**
  * Leaves in `entry` the texts no tab of a saving window shows. The others are returned for the saved
- * session, where windows save theirs until they settle on the server again.
+ * session, where windows save theirs until they settle on the server again. Another window can close
+ * with its server tabs, and the main window's next save would drop its text there: it is no saving one.
  */
 export function splitRetiredTexts(
   entry: PersistedServerOverlay,
   liveWindowKeys: readonly string[],
-  savingWindowKeys = liveWindowKeys
+  savingWindowKeys: readonly string[]
 ): Drafts {
   const shown: Record<string, PersistedOpenFile> = {}
   const live = liveWindowKeys.flatMap((key) => entry.byWindow[key] ?? [])
@@ -117,20 +117,6 @@ export function addUnreadEntry(
     byWindow: merged,
     ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
   }
-}
-
-/** `savesToSession`: the windows' own saves already hold what they show. */
-export function retireTexts(
-  entry: PersistedServerOverlay,
-  liveWindowKeys: readonly string[],
-  savesToSession = false
-): Drafts | null {
-  if (savesToSession) {
-    splitRetiredTexts(entry, liveWindowKeys)
-    return null
-  }
-  // Another window can close with its server tabs, and the main window's next save would drop its text.
-  return splitRetiredTexts(entry, liveWindowKeys, [MAIN_WINDOW_KEY])
 }
 
 /** `saved` was frozen while the windows used the server, so any text in it is an old copy. */

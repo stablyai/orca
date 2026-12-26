@@ -1,3 +1,4 @@
+import type { AccountMove } from '../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
@@ -91,6 +92,11 @@ export class StructuredChatHostPart implements StructuredChatHost {
     getRuntimeId: () => this.deps.host.runtimeId,
     botRequestFailed: (failure) => this.deps.bots.botSessions.requestFailed(failure)
   })
+
+  readonly beginChatWorkerMove = (input: AccountMove) => {
+    this.deps.orchestration.getExistingOrchestrationDb()
+    return this.chatWorkerEvents.beginChatWorkerMove(input)
+  }
 
   constructor(private readonly deps: StructuredChatHostDeps) {}
 

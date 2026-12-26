@@ -7,6 +7,7 @@ export const DIAGNOSTICS_METHODS = [
     name: 'diagnostics.memory',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: DiagnosticsMemoryParams,
     handler: async (params, { runtime, caller }) => {
       const snapshot = await runtime.getMemorySnapshot()
