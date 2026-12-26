@@ -5567,6 +5567,7 @@
         "createWorkspace": "建立工作區"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "PR 已新增至合併佇列",
         "closeTitle": "關閉 PR #{{number}}？",
         "mergeLabel": "建立合併提交",
         "mergeTitle": "建立合併提交以合併 PR #{{number}}？",

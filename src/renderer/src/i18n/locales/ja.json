@@ -4455,6 +4455,7 @@
         "createWorkspace": "ワークスペースを作成"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "PR がマージキューに追加されました",
         "closeTitle": "PR #{{number}} を閉じますか？",
         "mergeLabel": "マージコミットを作成",
         "mergeTitle": "マージコミットを作成して PR #{{number}} をマージしますか？",
