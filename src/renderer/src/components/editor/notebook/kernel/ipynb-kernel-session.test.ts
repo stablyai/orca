@@ -337,6 +337,17 @@ it('keeps queued cells and live output with a renamed notebook when the old name
   expect(shutdownKernel).not.toHaveBeenCalledWith({ kernelId: kernelIdOf(from) })
 })
 
+it('keeps the kernel when a Windows rename spells the same folder with other separators', () => {
+  const from = 'C:/project/nb/a.ipynb'
+  const to = 'C:\\project\\nb\\b.ipynb'
+  trustNotebook(from)
+  const kernelId = kernelIdOf(from)
+
+  renameOpenNotebook(from, to)
+
+  expect(kernelIdOf(to)).toBe(kernelId)
+})
+
 it('starts a kernel at the new path when Run lands while the file is being renamed', async () => {
   const from = '/project/moving.ipynb'
   const to = '/project/moved.ipynb'
