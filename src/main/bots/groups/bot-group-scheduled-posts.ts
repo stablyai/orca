@@ -65,18 +65,21 @@ async function postDue(groups: BotGroupRuntime): Promise<void> {
       if (!groups.ownsDatabase() || !allowed()) {
         return
       }
-      if (!groups.db.botGroups.marks.readBotGroupScheduled(post.id)) {
+      const waits = () => groups.db.botGroups.marks.isBotGroupScheduled(post)
+      if (!waits()) {
         continue
       }
       try {
-        await postScheduled(groups, post)
-        groups.db.botGroups.marks.removeBotGroupScheduled(post.id)
+        await postScheduled(groups, post, waits)
+        if (waits()) {
+          groups.db.botGroups.marks.removeBotGroupScheduled(post.id)
+        }
       } catch (error) {
         if (isGroupStorageBusy(error)) {
           blocked = true
           break
         }
-        if (error instanceof GroupPostUnscheduledError) {
+        if (error instanceof GroupPostUnscheduledError || !waits()) {
           continue
         }
         groups.db.botGroups.marks.failBotGroupScheduled(post.id, errorMessage(error))
@@ -94,7 +97,11 @@ async function postDue(groups: BotGroupRuntime): Promise<void> {
   armGroupScheduledPosts(groups)
 }
 
-async function postScheduled(groups: BotGroupRuntime, post: BotGroupScheduledPost): Promise<void> {
+async function postScheduled(
+  groups: BotGroupRuntime,
+  post: BotGroupScheduledPost,
+  stillScheduled: () => boolean
+): Promise<void> {
   const { groupId, threadId, author, text, id } = post
   if (author.id !== null) {
     const request = groups.db.botGroups.marks.readBotGroupScheduledRequest(id)
@@ -108,7 +115,7 @@ async function postScheduled(groups: BotGroupRuntime, post: BotGroupScheduledPos
       id,
       text,
       request,
-      true
+      stillScheduled
     )
     return
   }
@@ -121,6 +128,6 @@ async function postScheduled(groups: BotGroupRuntime, post: BotGroupScheduledPos
       messageId: id,
       revision: groups.store.get(groupId).revision
     },
-    { stillScheduled: () => groups.db.botGroups.marks.readBotGroupScheduled(id) !== null }
+    { stillScheduled }
   )
 }

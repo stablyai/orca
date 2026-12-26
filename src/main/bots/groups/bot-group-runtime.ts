@@ -259,9 +259,14 @@ export class BotGroupRuntime {
     sendBotGroupMessage(this, input, options)
   newThread = async (
     groupId: string,
-    options?: BotGroupRoomTabOptions & { rootPostId?: string }
+    options?: BotGroupRoomTabOptions & { rootPostId?: string; threadId?: string }
   ) => {
-    const { existing, ...made } = await createBotGroupThread(this, groupId, options?.rootPostId)
+    const { existing, ...made } = await createBotGroupThread(
+      this,
+      groupId,
+      options?.rootPostId,
+      options?.threadId
+    )
     const group = this.named(made.group)
     if (options?.openTab && !existing) {
       await openGroupRoomTabs(this, group, made.threadId)

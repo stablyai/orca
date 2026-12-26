@@ -12,16 +12,18 @@ import { requireGroupThreadRoot } from './bot-group-thread-root'
 export function createBotGroupThread(
   groups: BotGroupRuntime,
   groupId: string,
-  rootPostId?: string
+  rootPostId?: string,
+  /** A retried call names the thread its first attempt made. */
+  threadId = `bot-group-thread-${randomUUID()}`
 ): Promise<{ group: BotGroup; threadId: string; existing?: true }> {
   return runKeyedSerializedOperation(groups.queues, groupId, async () => {
     const previous = groups.store.get(groupId)
     if (previous.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeThread')
     }
-    const opened = rootPostId
-      ? previous.threads?.find((thread) => thread.rootPostId === rootPostId)
-      : undefined
+    const opened = previous.threads?.find(
+      (thread) => thread.id === threadId || (rootPostId && thread.rootPostId === rootPostId)
+    )
     if (opened) {
       return { group: previous, threadId: opened.id, existing: true as const }
     }
@@ -32,7 +34,6 @@ export function createBotGroupThread(
     )
     const permissions = newBotGroupSeatPermissions(groups.runtime)
     const members = await startMembers(groups, bots, permissions)
-    const threadId = `bot-group-thread-${randomUUID()}`
     const group: BotGroup = {
       ...previous,
       threads: [

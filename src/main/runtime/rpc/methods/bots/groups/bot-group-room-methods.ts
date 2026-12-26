@@ -167,8 +167,13 @@ export const BOT_GROUP_ROOM_METHODS = [
         const { threadId: opened } = await groups.newThread(groupId, { openTab: true, rootPostId })
         place = { groupId, threadId: opened }
       } else if (!sent && params.newThread) {
-        const made = await groups.newThread(groupId, { openTab: true })
-        await groups.renameThread({ groupId, threadId: made.threadId, title: params.newThread })
+        const made = await groups.newThread(groupId, {
+          openTab: true,
+          threadId: `bot-group-thread-${params.postId}`
+        })
+        if (!made.group.threads?.find((thread) => thread.id === made.threadId)?.title) {
+          await groups.renameThread({ groupId, threadId: made.threadId, title: params.newThread })
+        }
         place = { groupId, threadId: made.threadId }
       }
       const message = await postAsGroupBot(groups, place, bot, params.postId, params.text, request)

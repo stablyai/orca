@@ -24,11 +24,11 @@ import {
   botItemSnoozeTimeFormat
 } from '#shared/bots/items/bot-item-snooze'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
-import { readNativeChatReplyTarget } from '../../../store/native-chat/replies/native-chat-reply-target'
+import { readNativeChatReplyTarget } from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   clearNativeChatComposerDraftIfUnchanged,
   readNativeChatComposerDraft
-} from '../../../store/native-chat/drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { botErrorText } from '../core/bot-presentation'
 
 const LazyTimeDialog = lazy(() =>

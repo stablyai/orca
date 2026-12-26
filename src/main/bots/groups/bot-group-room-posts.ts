@@ -31,8 +31,8 @@ export async function postAsGroupBot(
   postId: string,
   text: string,
   request: BotGroupPostRequest,
-  /** The post is a scheduled one going out, so its id is its own. */
-  scheduled = false
+  /** The post is a scheduled one going out, so its id is its own: false once it was removed. */
+  stillScheduled?: () => boolean
 ): Promise<BotGroupMessage> {
   const prose = await blankMarkdown(text)
   const { message, stored } = await runKeyedSerializedOperation(
@@ -50,12 +50,8 @@ export async function postAsGroupBot(
         }
         return { message: existing, stored: false }
       }
-      const waiting = groups.db.botGroups.marks.readBotGroupScheduled(postId) !== null
-      if (scheduled && !waiting) {
-        throw new GroupPostUnscheduledError()
-      }
       // Scheduled ids are listed to every member; taking one would keep that post from going out.
-      if (!scheduled && waiting) {
+      if (!stillScheduled && groups.db.botGroups.marks.readBotGroupScheduled(postId)) {
         throw new InvalidArgumentError('That post id is already used.')
       }
       assertGroupPostRequest(groups, request)
@@ -85,7 +81,7 @@ export async function postAsGroupBot(
               named.map(({ id }) => id)
             )
       // Opening the members' chats can wait, and the owner may have removed the post meanwhile.
-      if (scheduled && !groups.db.botGroups.marks.readBotGroupScheduled(postId)) {
+      if (stillScheduled?.() === false) {
         throw new GroupPostUnscheduledError()
       }
       let message!: BotGroupMessage

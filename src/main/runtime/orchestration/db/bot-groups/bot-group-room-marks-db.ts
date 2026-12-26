@@ -236,6 +236,12 @@ export class BotGroupMarkStore {
       : { sessions: String(row.request_session).split(' '), sequence: Number(row.request_sequence) }
   }
 
+  /** Whether this very post still waits: one removed and scheduled again under its id is another. */
+  isBotGroupScheduled({ id, text, dueAt }: BotGroupScheduledPost): boolean {
+    const row = this.readBotGroupScheduled(id)
+    return row !== null && row.text === text && row.dueAt === dueAt
+  }
+
   failBotGroupScheduled(id: string, error: string): void {
     this.db.prepare('UPDATE bot_group_scheduled SET error = ? WHERE id = ?').run(error, id)
   }

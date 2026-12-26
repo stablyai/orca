@@ -334,6 +334,43 @@ it('never sends a scheduled post its owner removed while it waited its turn', as
   }
 })
 
+it('makes one thread for a bot’s post, however often the call is retried', async () => {
+  const { groups, store, append } = setup()
+  append(room('release'))
+  const thread = { id: 'thread-1', createdAt: 1, members: room('release').members }
+  store.put({ ...room('release'), threads: [thread] })
+  const made = await createBotGroupThread(groups, 'release', undefined, 'thread-1')
+  expect(made).toMatchObject({ threadId: 'thread-1', existing: true })
+  expect(store.get('release').threads).toHaveLength(1)
+})
+
+it('leaves a post scheduled again under its id to its own time', async () => {
+  await loadMarkdownParser()
+  vi.useFakeTimers({ now: 1_000 })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const { db, groups, store, append } = setup()
+  append(room('release'), 'reply-1')
+  const { marks } = db.botGroups
+  let release = () => {}
+  const busy = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  void runKeyedSerializedOperation(groups.queues, 'release', () => busy)
+  const post = { groupId: 'release', id: 'later', author: OWNER }
+  marks.addBotGroupScheduled({ ...post, text: 'Go', dueAt: 1_100 })
+  armGroupScheduledPosts(groups)
+  await vi.advanceTimersByTimeAsync(200)
+  marks.removeBotGroupScheduled('later')
+  marks.addBotGroupScheduled({ ...post, text: 'Wait', dueAt: 900_000 })
+  release()
+  await vi.advanceTimersByTimeAsync(200)
+  expect(store.message('later')).toBeNull()
+  expect(marks.readBotGroupScheduled('later')).toMatchObject({ text: 'Wait' })
+  expect(marks.readBotGroupScheduled('later')?.error).toBeUndefined()
+})
+
 it('sends a scheduled post though the group changed while it waited its turn', async () => {
   await loadMarkdownParser()
   vi.useFakeTimers({ now: 1_000 })

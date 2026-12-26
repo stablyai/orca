@@ -1,6 +1,6 @@
 import type { BotGroup } from '#shared/bots/groups/bot-group'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { stubBots } from '../../../component-fixtures/fixture-bots'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { stubBots } from '@/component-fixtures/fixture-bots'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { BotGroupScheduleDialog } from './BotGroupScheduleDialog'
 import { BotGroupScheduledDialog } from './BotGroupScheduledDialog'
