@@ -9,7 +9,7 @@ import { RichMarkdownTrailingParagraph } from './rich-markdown-trailing-paragrap
 import { RichMarkdownLink } from '../links/rich-markdown-link-mark'
 import { Code } from '@tiptap/extension-code'
 import { RichMarkdownImage } from '../links/rich-markdown-linked-image'
-import Placeholder from '@tiptap/extension-placeholder'
+import { RichMarkdownPlaceholder } from './rich-markdown-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable, richMarkdownTableCells } from '../tables/rich-markdown-table'
 import { TableRow } from '@tiptap/extension-table'
@@ -178,19 +178,27 @@ export function createRichMarkdownExtensions({
             releaseImageLease = undefined
             const fp = this.storage.filePath as string
             const runtimeContext = readRichMarkdownImageRuntimeContext(this.storage)
-            const contextVersionAtLoad = getImageContextVersion(this.storage)
             if (src && fp) {
               const access = documentResourceAccess(fp)
-              releaseImageLease = acquireLocalImageSrcLease(
+              const lease = acquireLocalImageSrcLease(
                 src,
                 fp,
                 undefined,
                 runtimeContext,
-                access
+                access,
+                (cachedSrc) => {
+                  // The new load ignores the read that just ended, so show its picture here.
+                  if (cachedSrc && img.src !== cachedSrc) {
+                    img.src = cachedSrc
+                  }
+                  loadImage(currentSrc)
+                }
               )
+              releaseImageLease = lease
               void loadLocalImageSrc(src, fp, undefined, runtimeContext, access).then(
                 (resolved) => {
-                  if (currentSrc !== src || currentContextVersion !== contextVersionAtLoad) {
+                  // Every reload, including one for a new context, takes a new lease.
+                  if (releaseImageLease !== lease || currentSrc !== src) {
                     return
                   }
                   if (resolved) {
@@ -304,12 +312,7 @@ export function createRichMarkdownExtensions({
   ]
 
   if (includePlaceholder) {
-    extensions.push(
-      Placeholder.configure({
-        includeChildren: true,
-        placeholder: getRichMarkdownPlaceholder
-      })
-    )
+    extensions.push(RichMarkdownPlaceholder.configure({ placeholder: getRichMarkdownPlaceholder }))
   }
 
   return extensions

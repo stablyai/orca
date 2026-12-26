@@ -20,9 +20,17 @@ const ACCESS_PATTERNS = [
 // Lines Git and SSH print only when no connection was made.
 const CONNECTION_FAILURE_LINE =
   /^(?:fatal: unable to access '[^'\n]*': (?:could not resolve (?:host|proxy): |failed to connect to )|ssh: (?:could not resolve hostname |connect to host \S+ port \d+: ))/im
+const SSH_BANNER_FAILURE_LINE =
+  /^(?:(?:kex|ssh)_exchange_identification: |Connection timed out during banner exchange)/im
+// A refused jump host or ProxyCommand also breaks the outer banner exchange.
+const SSH_REFUSAL =
+  /Permission denied \(|Host key verification failed|Too many authentication failures/i
 
 export function isGitConnectionFailure(error: string): boolean {
-  return CONNECTION_FAILURE_LINE.test(error)
+  return (
+    CONNECTION_FAILURE_LINE.test(error) ||
+    (SSH_BANNER_FAILURE_LINE.test(error) && !SSH_REFUSAL.test(error))
+  )
 }
 
 /** A Git download that failed because the repository is missing or this host's Git couldn't sign in to it. */

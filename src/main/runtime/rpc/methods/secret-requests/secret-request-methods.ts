@@ -7,7 +7,7 @@ import {
 } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { namedOrCallerBot } from '../bots-caller-bot'
-import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {

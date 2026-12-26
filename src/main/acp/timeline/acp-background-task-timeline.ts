@@ -17,11 +17,7 @@ import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-hand
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { AcpLocalPidProbe } from './acp-local-pid-probe'
 
-export {
-  probeLocalPid,
-  type AcpLocalPidProbe,
-  type AcpLocalPidProbeResult
-} from './acp-local-pid-probe'
+export type { AcpLocalPidProbe, AcpLocalPidProbeResult } from './acp-local-pid-probe'
 
 type RetainedBackgroundTask = { block: NativeChatBackgroundTaskBlock; thread: string | undefined }
 
@@ -117,14 +113,15 @@ export class AcpBackgroundTaskTimeline {
     this.tools.backgrounded.touchRunningHolds(at)
   }
 
-  /** Settle wake-pinned tasks whose bounded hold elapsed without poll or reactive wake. */
+  /** Settle wake-pinned tasks whose local process exited or whose bounded hold elapsed without poll or reactive wake. */
   expireWakePinned(at: number, thread: string): ProviderTimelineEvent[] {
     if (this.wakePinned.size === 0) {
       return []
     }
+    const exited = this.wakePinnedExited()
     const expired: AcpBackgroundTaskUpdate[] = []
     for (const [taskId, entry] of this.wakePinned) {
-      if (this.running.has(taskId) && at >= entry.holdUntil) {
+      if (this.running.has(taskId) && (at >= entry.holdUntil || exited.includes(taskId))) {
         expired.push({ taskId, state: 'unverifiable', settledAt: at })
       }
     }
@@ -165,7 +162,8 @@ export class AcpBackgroundTaskTimeline {
     block: NativeChatBackgroundTaskBlock,
     thread: string,
     wakePinned = false,
-    at = Date.now()
+    at = Date.now(),
+    liveInTurn = wakePinned
   ): ProviderTimelineEvent | null {
     if (this.running.has(block.taskId)) {
       return null
@@ -189,7 +187,7 @@ export class AcpBackgroundTaskTimeline {
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
     }
-    this.tools.backgrounded.restate(block, wakePinned, at)
+    this.tools.backgrounded.restate(block, liveInTurn, at)
     return this.event(block, { thread })
   }
 

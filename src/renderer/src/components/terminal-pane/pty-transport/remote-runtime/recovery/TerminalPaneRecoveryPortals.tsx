@@ -5,12 +5,15 @@ import type { PtyTransport } from '../../pty-transport-types'
 import { useWslHostUnavailableReason } from '../../../../../runtime/hosts/wsl/wsl-host-availability'
 import { useManagedPairingRefusal } from './use-managed-pairing-refused'
 import { CalmRemoteRuntimeReconnectBanner } from './TerminalRemoteRuntimeReconnectBanner'
+// Not lazy: Orca Web would load it from the server that just went down.
+import { RemoteServerOutageNotice } from '../../recovery/server-outage/RemoteServerOutageNotice'
 import { useRetryingServerOutage } from '../../recovery/server-outage/remote-server-outage'
 import { useWorkspaceRuntimeEnvironmentId } from '../../../../../lib/workspace/ownership/workspace-runtime-environment'
 import {
   usePublishRemoteServerNoticeShowing,
   useRemoteServerNoticeClaim
 } from '../../recovery/server-outage/remote-server-notice-claims'
+import { useRelayedHostPairing } from '../../recovery/wsl/use-relayed-host-pairing'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
 import {
@@ -25,11 +28,6 @@ import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-r
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
 
-const RemoteServerOutageNotice = lazy(() =>
-  import('../../recovery/server-outage/RemoteServerOutageNotice').then((module) => ({
-    default: module.RemoteServerOutageNotice
-  }))
-)
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
     default: module.WslHostStoppedCard
@@ -53,8 +51,8 @@ export function createPaneRecoveryReconnect(
     const retry = (): void => {
       const transport = getTransport()
       // Why the wake first: Reconnect is the user's gesture, and only a wake fires a retry parked inside the automatic window.
-      transport?.wakeForUse?.()
-      transport?.retryRecovery?.()
+      transport?.wakeForUse?.(true)
+      transport?.retryRecovery?.(true)
     }
     // Why connect first: it pairs again, or makes the user's connect, which a pane retry alone does not.
     if (connectFirstEnvironmentId) {
@@ -132,11 +130,12 @@ export function TerminalPaneRecoveryPortals({
     setTerminalError((current) => (current === null ? null : strip(current)))
     setTerminalErrorsByPaneId((current) => mapPaneTerminalErrors(current, strip))
   }, [ownerWslDistro, setTerminalError, setTerminalErrorsByPaneId])
+  const relayedPairing = useRelayedHostPairing(ownerEnvironmentId)
   useRetryPanesWhenWslHostReturns(
     ownerEnvironmentId,
-    ownerWslHost?.state,
+    ownerWslHost?.state ?? relayedPairing.state,
     // A host held back by leftover files dead-ends its panes until it is ready too.
-    refusingUntilReady || distroToSetAside !== undefined,
+    refusingUntilReady || distroToSetAside !== undefined || relayedPairing.refused,
     paneTransportsRef,
     clearHostRefusalErrors
   )
@@ -181,13 +180,11 @@ export function TerminalPaneRecoveryPortals({
   return (
     <>
       {noticeEnvironmentId ? (
-        <Suspense fallback={null}>
-          <RemoteServerOutageNotice
-            key={noticeEnvironmentId}
-            environmentId={noticeEnvironmentId}
-            reveal={noticeReveal}
-          />
-        </Suspense>
+        <RemoteServerOutageNotice
+          key={noticeEnvironmentId}
+          environmentId={noticeEnvironmentId}
+          reveal={noticeReveal}
+        />
       ) : null}
       {managedPanes.map((pane) => {
         const recoveryState = ptyRecoveryStatesByPaneId[pane.id]

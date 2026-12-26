@@ -1,6 +1,6 @@
 import { isProjectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
-import { setPendingLaunchReadoptions } from '@/components/native-chat/drafts/native-chat-launch-draft-source'
-import { continueReadoptedLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-continuity'
+import { setPendingLaunchReadoptions } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { continueReadoptedLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { AppState } from '../types'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ProjectHostSetup } from '../../../../shared/project/project-types'

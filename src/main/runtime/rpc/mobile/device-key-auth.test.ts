@@ -10,7 +10,9 @@ import {
 } from '../../../../shared/remote-runtime/pairing/device-key-proof'
 import { DeviceRegistry } from '../server/pairing/device-registry'
 import { isSupersededMobileTokenRow } from '../server/pairing/device-entry'
-import { RuntimeRpcMobileDevices } from '../server/runtime-rpc-mobile-devices'
+import { AccountPhoneSessions } from '../server/pairing/account-phone-sessions'
+import { PairedDeviceAdmin } from '../server/pairing/paired-device-admin'
+import { PairedDeviceRemoval } from '../server/pairing/paired-device-removal'
 import { DEVICE_REGISTRY_FILENAME } from '../server/pairing/mobile-pairing-files'
 import { BotShareDeviceStore } from '../server/pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
@@ -459,48 +461,42 @@ describe('device-key authentication (host)', () => {
 
     const revokedRelayBindings: string[] = []
     const terminatedIds: string[] = []
-    class TestMobileDevices extends RuntimeRpcMobileDevices {
-      constructor(reg: DeviceRegistry, userDataPath: string) {
-        super({
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only exercises mobile device listing/revocation.
-          runtime: {
-            forgetClientNavigationState: vi.fn(),
-            configureNotificationDismissalStore: vi.fn()
-          } as never,
-          userDataPath,
-          methods: []
-        })
-        this.deviceRegistry = reg
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal socket wiring stub for terminateDeviceConnections.
-        this.mobileSocketWiring = {
-          terminateDeviceConnections: (id: string) => terminatedIds.push(id)
-        } as never
-      }
-      override queueRelayDeviceRevoke(binding: { relayDeviceId: string }): boolean {
-        revokedRelayBindings.push(binding.relayDeviceId)
-        return true
-      }
-      listPublic() {
-        return this.listPairingDevices()
-      }
-    }
-
-    const devices = new TestMobileDevices(
-      registry,
-      mkdtempSync(join(tmpdir(), 'orca-device-key-revoke-'))
-    )
-    const listed = devices.listPublic().devices.filter((d) => d.scope === 'mobile')
+    const identity = { deviceRegistry: registry, botShareDevices: null }
+    const removal = new PairedDeviceRemoval({
+      identity,
+      credentials: {
+        queueRelayRevoke: (binding) => revokedRelayBindings.push(binding.relayDeviceId) > 0,
+        queuePushUnregister: () => {}
+      },
+      relayPairing: { demandChanged: () => {} },
+      sockets: { terminateDevice: (id) => terminatedIds.push(id) },
+      forgetNavigationState: () => {},
+      forgetPairedComputer: () => {}
+    })
+    const devices = new PairedDeviceAdmin({
+      identity,
+      accountPhones: new AccountPhoneSessions({
+        phoneOf: () => undefined,
+        closeSockets: () => {},
+        access: () => null,
+        check: () => undefined,
+        devices: () => registry.listDevices(),
+        revoke: (device) => removal.remove([device])
+      }),
+      removeDevices: removal.remove
+    })
+    const listed = devices.list().devices.filter((d) => d.scope === 'mobile')
     expect(listed.map((d) => d.deviceId).sort()).toEqual([forkA.deviceId, forkB.deviceId].sort())
 
     // Revoking one of two forks keeps the anchor and second fork intact.
-    expect(await devices.revokeMobileDevice(forkA.deviceId)).toEqual({ revoked: true })
+    expect(await devices.revokePhone(forkA.deviceId)).toEqual({ revoked: true })
     expect(registry.getDevice(forkA.deviceId)).toBeNull()
     expect(registry.getDevice(forkB.deviceId)).not.toBeNull()
     expect(registry.getDevice(legacy.deviceId)).not.toBeNull()
     expect(revokedRelayBindings).toEqual([])
 
     // Revoking the final fork cleans up the hidden mobile anchor and its Relay binding.
-    expect(await devices.revokeMobileDevice(forkB.deviceId)).toEqual({ revoked: true })
+    expect(await devices.revokePhone(forkB.deviceId)).toEqual({ revoked: true })
     expect(registry.getDevice(forkB.deviceId)).toBeNull()
     expect(registry.getDevice(legacy.deviceId)).toBeNull()
     expect(revokedRelayBindings).toEqual([legacy.deviceId])

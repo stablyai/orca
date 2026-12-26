@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../agent-hooks/server/server-status-identity'
+import { toAgentStatusIpcPayload } from '../agent-hooks/server/rows/status-ipc-payload'
+import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
 import { agentHookRuntimeDeps } from '../agent-hooks/runtime/agent-hook-runtime-deps'
 import { getLocalPtyProvider } from '../providers/pty/registry'
 import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/client-hosted-browser-tab-records'
@@ -9,6 +10,7 @@ import type { RuntimeConstructionDependencies } from '../runtime/construction/ru
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { sweepSecretRequestFiles } from '../secret-requests/secret-request-files'
+import { installWindowlessWorktreeChangeCheck } from '../runtime/workspaces/catalog/windowless-worktree-change-check'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
   AgentStatusObservedPaneIdentities,
@@ -156,7 +158,15 @@ export function bindSharedRuntimeAgentHooks(
   observedStatusCapture?.attach(runtime, recordResume, (clear) =>
     runtime.forgetHookStatusResume(clear)
   )
+  const stopAgentTurnActivity = installAgentTurnWorktreeActivity(agentHookServer)
+  const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
+    getRepos: () => runtime.listRepos(),
+    repoScans: runtime.repoScans,
+    announce: (repoId) => runtime.workspaceChanges.notifyWorktreesChanged(repoId)
+  })
   return () => {
+    stopAgentTurnActivity()
+    stopWorktreeChangeCheck()
     unsubscribeEnriched()
     unsubscribeClear()
     unsubscribeDrop()
