@@ -225,7 +225,7 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
   }
 })
 
-it('asks beforePtyStop last, right before PTY teardown, and keeps the checkout when it refuses', async () => {
+it('asks beforePtyStop last, right before the first PTY stop, and keeps the checkout when it refuses', async () => {
   const { scratch, path, canonicalPath, repo, repoPath } = await initReplacementFixture()
   const recordsDir = join(scratch, 'records')
   await mkdir(recordsDir, { recursive: true })
@@ -248,12 +248,16 @@ it('asks beforePtyStop last, right before PTY teardown, and keeps the checkout w
     })
     const order: string[] = []
     let holding = false
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: teardown of a worktree with no sessions only lists the provider's processes.
+    let sessions = [{ id: `${repo.id}::${canonicalPath}@@pty`, cwd: canonicalPath, title: 'zsh' }]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worktree teardown only lists the provider's processes and shuts them down.
     const provider = {
       listProcesses: async () => {
         // The hold inspects through the same listing, so label it apart from the teardown's.
-        order.push(holding ? 'hold-list' : 'stop')
-        return []
+        order.push(holding ? 'hold-list' : 'teardown-list')
+        return sessions
+      },
+      shutdown: async () => {
+        order.push('stop')
       }
     } as unknown as IPtyProvider
     vi.spyOn(runtime, 'getLocalProvider').mockReturnValue(provider)
@@ -267,7 +271,7 @@ it('asks beforePtyStop last, right before PTY teardown, and keeps the checkout w
         }
       })
     ).rejects.toBe(resumed)
-    expect(order).toEqual(['refuse'])
+    expect(order).toEqual(['teardown-list', 'refuse'])
     expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
     const branch = await runProcess({
       program: 'git',
@@ -276,6 +280,7 @@ it('asks beforePtyStop last, right before PTY teardown, and keeps the checkout w
     })
     expect(branch.code).toBe(0)
 
+    sessions = []
     // Cleanup's real veto: the pending removal must not hide the worktree's row, or no workspace is ever idle.
     let evidence: WorkspaceCleanupRemovalEvidence | null | undefined
     await runtime.removeManagedWorktree(`path:${canonicalPath}`, {
@@ -293,7 +298,7 @@ it('asks beforePtyStop last, right before PTY teardown, and keeps the checkout w
       summary: { isActive: false, unverifiableTerminalCount: 0, agents: [] },
       terminalBlocker: null
     })
-    expect(order).toEqual(['refuse', 'hold-list', 'stop'])
+    expect(order).toEqual(['teardown-list', 'refuse', 'teardown-list', 'hold-list'])
     expect((await listWorktreesStrict(repoPath)).map((worktree) => worktree.path)).not.toContain(
       canonicalPath
     )

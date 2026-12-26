@@ -42,7 +42,7 @@ import {
   useFloatingWorkspacePanel,
   type FloatingWorkspacePanelState
 } from './components/floating-terminal/workspace/use-floating-workspace-panel'
-import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
+import { useGlobalKeybindings } from '@/app-shell/app-commands/use-global-keybindings'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'

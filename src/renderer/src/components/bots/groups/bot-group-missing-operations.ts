@@ -5,7 +5,7 @@ import {
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { StructuredAgentSessionLoadOlder } from '../../native-chat/session/structured/read/structured-agent-session-read-owner-contract'
+import type { StructuredAgentSessionLoadOlder } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 
 export type BotGroupHistoryPagingOptions = {
   target: RuntimeClientTarget

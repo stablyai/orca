@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { requestLazyChunkRecoveryReload } from '@/app-shell/startup/lazy-chunk-recovery-reload'
-import { __clearSelfWriteRegistryForTests } from '../external-changes/editor-self-write-registry'
+import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { attachEditorAutosaveController } from './editor-autosave-controller'
 import {
   createEditorStore,

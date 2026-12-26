@@ -3,7 +3,6 @@
  * running-distro gate, then the preview and, when it is clear, the move. Every wait re-reads the
  * record, so a choice the user made meanwhile (a release, Not now) wins over the step's stale view.
  */
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
 import type {
@@ -11,20 +10,15 @@ import type {
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
-  WslMoveNewHostFailure,
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import {
   withWslMoveAutoMoveNoticeConfirmed,
   withWslMoveUserAskLapsed,
   withWslMoveUserListEdits
 } from './wsl-move-orchestrator-retake'
 import {
-  applyWslMoveNewHostAccepted,
-  applyWslMoveNewHostRefused,
-  applyWslMoveNewHostReleased,
   applyWslMovedDistroVerdict,
   applyWslMoveHostRemovalPending,
   applyWslMoveHostRemovalSettled,
@@ -44,6 +38,7 @@ import {
 } from './wsl-move-orchestrator-transitions'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
+import { releaseOldMovesForNewHost } from './wsl-move-orchestrator-new-host'
 import { userPresent } from './wsl-move-orchestrator-away'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
@@ -196,28 +191,15 @@ export async function runWslMoveOrchestratorStep(
     }
   }
   if (finished && trigger === 'user' && context.newHost) {
-    const release = await ports
-      .releaseForNewHost(distro)
-      .catch((error: unknown): WslMoveNewHostRelease => ({
-        kind: 'failed',
-        detail: error instanceof Error ? error.message : 'release_failed'
-      }))
-    if (changedUnder(record)) {
-      // The user chose meanwhile: what the release turned off here must not stay off unseen.
-      if (release.kind === 'released') {
-        await ports.turnOnRetakeAutomations(release.automations).catch(() => {})
-      }
+    const released = await releaseOldMovesForNewHost(
+      { ports, record, changedUnder, commit },
+      distro,
+      finished
+    )
+    if (!released) {
       return
     }
-    if (release.kind !== 'released') {
-      commit(
-        release.kind === 'held'
-          ? applyWslMoveNewHostAccepted(record, finished, release.distroGuid, release.left, now())
-          : applyWslMoveNewHostRefused(record, newHostRefusal(release), now())
-      )
-      return
-    }
-    record = commit(applyWslMoveNewHostReleased(record, release, now()))
+    record = released
   }
   const lapsed = withWslMoveUserAskLapsed(record, now())
   if (lapsed !== record) {
@@ -281,7 +263,10 @@ export async function runWslMoveOrchestratorStep(
   }
   // A wake resuming the user's deferred Retry still starts their move.
   const initiator = trigger === 'user' || record.userAsked ? 'user' : 'auto'
-  const preview = await settle(() => ports.preview(distro, trigger === 'user', initiator))
+  const asked = record
+  const preview = await settle(() =>
+    ports.preview(distro, trigger === 'user', initiator, () => !changedUnder(asked))
+  )
   if (changedUnder(record)) {
     return
   }
@@ -347,24 +332,4 @@ export async function runWslMoveOrchestratorStep(
     commit(prepared ? settled : next, result, prepared)
   }
   return undefined
-}
-
-const FAILURES: Record<string, WslMoveNewHostFailure> = {
-  folders_unreadable: 'folders-unreadable',
-  registry_unreadable: 'registry-unreadable',
-  move_running: 'move-running',
-  window_not_saved: 'window-not-saved'
-}
-
-/** What the offer says after the user's Move could not use the new host; never nothing. */
-function newHostRefusal(
-  release: Exclude<WslMoveNewHostRelease, { kind: 'held' | 'released' }>
-): { unreachable: true } | { error: string } | { failed: WslMoveNewHostFailure } {
-  if (release.kind === 'unreachable') {
-    return { unreachable: true }
-  }
-  // Truncated: a connect error can carry a long remote detail, cut between code points.
-  const detail = release.kind === 'connect-failed' ? release.message : release.detail
-  const failed = release.kind === 'failed' ? FAILURES[release.detail] : undefined
-  return failed ? { failed } : { error: sliceAtCodeUnitLimit(detail, 2_000) }
 }
