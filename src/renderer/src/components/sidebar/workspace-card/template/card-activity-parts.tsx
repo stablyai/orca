@@ -3,6 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import WorktreeCardAgents from '../activity/WorktreeCardAgents'
+import { WorktreeCardPortRows } from '../activity/WorktreeCardPortRows'
 import { WorktreeCardAgentMarkStack } from '../activity/WorktreeCardAgentMarkStack'
 import {
   renderWorktreeCardIndicators,
@@ -80,6 +81,13 @@ export const CARD_ACTIVITY_PARTS = {
       newCardStyle={card.newCardStyleV2}
       // Why: counterbalance the card stack gap so agents right after the title read as one group.
       className={props.tight === true ? '-mt-1' : 'mt-0'}
+    />
+  )),
+  PortRows: part([], (_props, _children, card) => (
+    <WorktreeCardPortRows
+      worktreeId={card.worktree.id}
+      executionHostId={card.worktree.hostId}
+      ports={card.workspacePorts}
     />
   )),
   AgentMarkStack: part(['hasHoverDetails'], (props, _children, card) => (
