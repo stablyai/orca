@@ -1902,6 +1902,7 @@
       "ambiguousCharactersKeywordHighlight": "hervorheben",
       "settingsFile": {
         "edit": "Datei bearbeiten",
+        "footer": "Übertragbare Einstellungen werden in <path /> gespeichert.",
         "unreadable": "Orca kann diese Datei nicht lesen. Die bisherigen Einstellungen bleiben aktiv.",
         "unwritable": "Orca kann nicht in diese Datei schreiben.",
         "pending": "Hier vorgenommene Änderungen bleiben auf diesem Computer gespeichert.",

@@ -2227,6 +2227,7 @@
       "ambiguousCharactersKeywordHighlight": "surligner",
       "settingsFile": {
         "edit": "Modifier le fichier",
+        "footer": "Les préférences transférables sont enregistrées dans <path />.",
         "unreadable": "Orca ne peut pas lire ce fichier et conserve donc les paramètres précédents.",
         "unwritable": "Orca ne peut pas enregistrer les modifications dans ce fichier.",
         "pending": "Les modifications apportées ici sont conservées sur cet ordinateur.",

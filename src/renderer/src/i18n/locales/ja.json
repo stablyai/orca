@@ -837,6 +837,7 @@
       "ambiguousCharactersKeywordHighlight": "強調表示",
       "settingsFile": {
         "edit": "ファイルを編集",
+        "footer": "移行可能な設定は <path /> に保存されます。",
         "unreadable": "Orca がこのファイルを読み取れないため、これまでの設定を引き続き使用します。",
         "unwritable": "Orca がこのファイルに変更を保存できません。",
         "pending": "ここでの変更はこのコンピュータに保存されます。",
