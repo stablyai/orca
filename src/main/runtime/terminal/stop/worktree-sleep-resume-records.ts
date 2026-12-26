@@ -1,10 +1,11 @@
+import { resumeStatusFromHookRow, type PreviousHookStatus } from './hook-status-resume-records'
 import { paneAgentIdentity } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import {
   isResumableTuiAgent,
-  normalizeAgentProviderSession,
   type SleepingAgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentProcessVerdict } from '../../../../shared/agent-status/process/agent-process-presence'
 import {
@@ -13,18 +14,18 @@ import {
 } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { launchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
+import { conversationLaunchStatement, type PtyLaunchFacts } from '../launch/launch-evidence'
 import { agentPaneSleepStatus } from '../../../../shared/agent-status/lifecycle/agent-pane-sleep-status'
 import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+
+type CapturedRecord = SleepingAgentSessionRecord & { launchKnown?: boolean }
 
 /** Per slept PTY: the resume records captured, and the panes the hook store proves moved on. */
 export type WorktreeSleepResumeCapture = Map<
   string,
   {
     retiredPaneKeys: string[]
-    records: SleepingAgentSessionRecord[]
-    /** Main can't tell this PTY's launch, so a record keeps an earlier capture's same-session note. */
-    launchUnknown?: boolean
+    records: CapturedRecord[]
   }
 >
 
@@ -39,14 +40,20 @@ export type WorktreeSleepResumeRecorder = {
 }
 
 /** What resumes a pane's agent after its terminal stops; null when nothing would. */
-export function paneSleepResumeTarget(identity: ReturnType<typeof paneAgentIdentity>) {
+export function paneSleepResumeTarget(
+  identity: ReturnType<typeof paneAgentIdentity>,
+  previous?: PreviousHookStatus
+) {
   if (!identity || identity.ended || identity.executionHost === 'shared') {
     return null
   }
   const row = identity.status
   const agent = row.agentType
-  const providerSession = normalizeAgentProviderSession(row.providerSession)
-  return isResumableTuiAgent(agent) && providerSession ? { row, agent, providerSession } : null
+  const report = resumeStatusFromHookRow(row, previous)
+  const providerSession = report?.providerSession
+  return isResumableTuiAgent(agent) && providerSession && report.executionHost !== 'shared'
+    ? { row, agent, report, providerSession }
+    : null
 }
 
 /** Capture resume records on the host: paired-renderer saves never reach the host that later reopens the tab, leaving a plain shell without them. */
@@ -57,6 +64,7 @@ export async function captureWorktreeSleepResumeRecords(args: {
   launchByPtyId: ReadonlyMap<string, PtyLaunchFacts | undefined>
   /** Read after each presence probe, so a conversation started during it is the one captured. */
   readRowsForPane: (paneKey: string) => readonly AgentStatusIpcPayload[]
+  previousStatusOf?: (paneKey: string) => PreviousHookStatus | undefined
   readSavedRecord?: (paneKey: string) => Promise<SleepingAgentSessionRecord | undefined>
   /** `savedRecord` null: read and absent. */
   readIdentity?: (
@@ -74,10 +82,9 @@ export async function captureWorktreeSleepResumeRecords(args: {
       const pane = parsePaneKey(paneKey)
       return pane ? [{ paneKey, tabId: pane.tabId }] : []
     })
-    const records: SleepingAgentSessionRecord[] = []
+    const records: CapturedRecord[] = []
     const retiredPaneKeys: string[] = []
     const launch = args.launchByPtyId.get(ptyId)
-    let launchUnknown = false
     for (const { paneKey, tabId } of panes) {
       const savedBeforeProbe = await args.readSavedRecord?.(paneKey)
       const presence = await args
@@ -94,17 +101,21 @@ export async function captureWorktreeSleepResumeRecords(args: {
             ended: presence === 'exited'
           })
       const exited = presence === 'exited' && !identity?.status.paneSleep
-      const target = exited ? null : paneSleepResumeTarget(identity)
+      const target = exited
+        ? null
+        : paneSleepResumeTarget(identity, args.previousStatusOf?.(paneKey))
       if (!target) {
         if (identity || exited) {
           retiredPaneKeys.push(paneKey)
         }
         continue
       }
-      const { row, agent, providerSession } = target
-      const statement = launchStatement(launch, agent)
-      launchUnknown ||= statement === undefined
-      const launchConfig = statement ?? undefined
+      const { row, agent, report, providerSession } = target
+      const statement = conversationLaunchStatement(launch, report)
+      const launchConfig =
+        statement === undefined
+          ? recordLaunchConfigForStatus(savedRecord, report)
+          : (statement ?? undefined)
       records.push({
         paneKey,
         tabId,
@@ -121,13 +132,13 @@ export async function captureWorktreeSleepResumeRecords(args: {
         restoreOnTabOpenOnly: true,
         // Why: the SSH host boundary keeps the id off another machine; a WSL relay tag is local transport.
         connectionId: isLocalHookConnectionId(row.connectionId) ? null : row.connectionId,
+        launchKnown: statement !== undefined,
         ...(launchConfig ? { launchConfig } : {})
       })
     }
     capture.set(ptyId, {
       retiredPaneKeys,
-      records,
-      ...(launchUnknown ? { launchUnknown } : {})
+      records
     })
   }
   return capture
@@ -172,17 +183,16 @@ export function applyWorktreeSleepResumeRecords(
       if (!paneStillHeldBy(session, record, ptyId)) {
         continue
       }
-      // Only a terminal main can't tell about keeps an earlier capture's recipe for the same session.
       const previous = next[record.paneKey]
-      const keptLaunchConfig =
-        entry?.launchUnknown &&
-        !record.launchConfig &&
-        previous?.launchConfig &&
-        previous.agent === record.agent &&
+      // A finished report can update settings while retaining the earlier sleep record's clocks.
+      const { launchKnown, launchConfig: captured, ...base } = record
+      const launchConfig =
+        !launchKnown &&
+        previous?.agent === record.agent &&
         agentProviderSessionsEqual(record.agent, previous.providerSession, record.providerSession)
-          ? { launchConfig: previous.launchConfig }
-          : {}
-      next[record.paneKey] = { ...record, ...keptLaunchConfig }
+          ? previous.launchConfig
+          : captured
+      next[record.paneKey] = launchConfig ? { ...base, launchConfig } : base
       changed = true
     }
   }

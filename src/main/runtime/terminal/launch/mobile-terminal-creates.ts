@@ -166,6 +166,7 @@ export class MobileTerminalCreates {
       paneKey,
       launchAgent: opts.launchAgent,
       resumeProviderSession: opts.resumeProviderSession,
+      ...(pty.launchToken ? { launchToken: pty.launchToken } : {}),
       worktreeId: pty.worktreeId,
       // This resume owns the new pane from time zero; reconciled live retries must retain the agent's own report.
       launchedAt: 0

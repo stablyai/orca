@@ -1,7 +1,7 @@
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { refusesPaneResume } from '../../agent-hooks/server/panes/pane-agent-identity'
 import { canMoveReplacementCodexAccount } from '../../pty/host-env/codex-restart-runtime'
-import { launchStatement } from '../terminal/launch/launch-evidence'
+import { conversationLaunchStatement } from '../terminal/launch/launch-evidence'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 import type { PaneRestarts, PaneRestartsDeps } from './pane-restarts-contract'
@@ -100,7 +100,7 @@ export class ReplacedPaneStops {
       return undefined
     }
     const { agentType: agent, providerSession } = latest
-    const config = providerSession && launchStatement(pty, agent)
+    const config = providerSession && conversationLaunchStatement(pty, latest)
     return config ? { rows, launchConfig: { agent, providerSession, config } } : { rows }
   }
 }

@@ -11,7 +11,7 @@ import {
 export type AgentStatusWindowPushRuntime = Partial<
   Pick<
     OrcaRuntimeService,
-    | 'getLaunchStatementForPaneKey'
+    | 'getConversationLaunchStatement'
     | 'getAgentStatusOrchestrationContextForPaneKey'
     | 'getAgentStatusTerminalHandleForPaneKey'
   > &
@@ -58,7 +58,12 @@ export function buildAgentStatusWindowPush(
           }
         }
   }
-  const launchConfig = runtime?.getLaunchStatementForPaneKey?.(paneKey, payload.agentType)
+  const launchConfig = runtime?.getConversationLaunchStatement?.({
+    paneKey,
+    agentType: payload.agentType,
+    launchToken: row.launchToken,
+    paneSleep: row.paneSleep
+  })
   const base = toAgentStatusIpcPayload(row)
   if (row.providerSessionOnly) {
     return row.agentPresence?.ended

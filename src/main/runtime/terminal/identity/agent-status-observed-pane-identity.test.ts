@@ -1,3 +1,8 @@
+import {
+  canCoalesceStatus,
+  shiftOldestEvent,
+  type PendingPaneBuffer
+} from './agent-status-startup-buffer'
 import { describe, expect, it } from 'vitest'
 import {
   AgentStatusObservedPaneIdentities,
@@ -287,4 +292,37 @@ describe('AgentStatusObservedPaneIdentityCapture', () => {
     )
     expect(replayedAgents).toContain('claude')
   })
+})
+
+it('startup compaction keeps the launch that named the conversation', () => {
+  const first = makeEnrichedStatus({
+    providerSession: { key: 'session_id', id: 'old' },
+    launchToken: 'A'
+  })
+  const next = makeEnrichedStatus({ launchToken: 'B' })
+  const buffer: PendingPaneBuffer = {
+    events: [
+      { kind: 'status', enriched: first },
+      { kind: 'status', enriched: next }
+    ],
+    evictedDurableEvents: []
+  }
+  shiftOldestEvent(buffer)
+  shiftOldestEvent(buffer)
+  expect(buffer.evictedDurableEvents.at(-1)).toMatchObject({
+    providerSession: first.providerSession,
+    launchToken: 'A'
+  })
+  expect(canCoalesceStatus(first, { ...first, launchToken: undefined })).toBe(false)
+  const slept = makeEnrichedStatus({
+    providerSession: { key: 'session_id', id: 'old' },
+    payload: { agentType: 'claude', state: 'done', prompt: 'p' },
+    paneSleep: { ptyId: 'p' }
+  })
+  const liveAfterWake = makeEnrichedStatus({
+    providerSession: { key: 'session_id', id: 'old' },
+    payload: { agentType: 'claude', state: 'done', prompt: 'p' }
+  })
+  expect(canCoalesceStatus(slept, liveAfterWake)).toBe(false)
+  expect(canCoalesceStatus(liveAfterWake, slept)).toBe(false)
 })

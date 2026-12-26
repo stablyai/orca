@@ -75,14 +75,14 @@ export class DaemonLaunchNotes {
   }
 
   /** A finished command or confirmed exit; the daemon outlives main, so a reattach must not re-arm it. */
-  retireHeld(ptyId: string): RuntimePtyWorktreeRecord | undefined {
+  retireHeld(ptyId: string, ptyExited: boolean): RuntimePtyWorktreeRecord | undefined {
     const pty = this.host.getPty(ptyId)
     const evidence = pty?.launchEvidence
     if (evidence && evidence.kind !== 'gone' && evidence.token) {
       this.host.getPtyController()?.setLaunchNote?.(ptyId, { retire: evidence.token })
     }
     if (pty) {
-      retireLaunch(pty)
+      retireLaunch(pty, pty.incarnationId, ptyExited)
     }
     return pty
   }
@@ -125,7 +125,7 @@ export class DaemonLaunchNotes {
     // A surviving terminal alone doesn't prove the command survived the update.
     const unproven = job && !(agentInFront && job.named && job.foregroundPgid === note.handoverPgid)
     if (foreground === 'shell' || unproven) {
-      this.retireHeld(pty.ptyId)
+      this.retireHeld(pty.ptyId, false)
     } else if (agentInFront) {
       holdLaunch(pty, incarnationId, { agent, token: note.launchToken, config: note.launchConfig })
     }

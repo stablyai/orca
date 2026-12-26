@@ -5,11 +5,14 @@ import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-c
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
+import { movedConversationLaunchConfig } from './manual-pane-recovery'
+import type { RunningAgentPanes } from './running-agent-panes'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 
 type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
 
 export type PaneRestartCommandsHost = {
+  getPanes(): Pick<RunningAgentPanes, 'paneKeyOf' | 'statusRowsOf' | 'savedSessionOf'>
   getStore(): RuntimeStore | null
   resolveLaunchScope(
     ...scope: Parameters<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>
@@ -51,11 +54,18 @@ export class PaneRestartCommands {
         if (exact && workspace.connectionId) {
           return null
         }
+        const panes = this.host.getPanes()
+        const paneKey = panes.paneKeyOf(pty) ?? ''
         return providerSession
           ? this.host.resolveResumeCommand(workspace, {
               ...session,
               providerSession,
-              launchConfig: pty.launchConfig ?? undefined
+              launchConfig: movedConversationLaunchConfig(
+                pty,
+                { agent: session.agent, providerSession },
+                panes.statusRowsOf(paneKey),
+                panes.savedSessionOf(pty, paneKey)
+              )
             })
           : ((store &&
               resolveRecordedFreshAntigravityRestartCommand(

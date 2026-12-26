@@ -61,14 +61,16 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     target: state.codexSelectionTarget,
     settings
   })
+  const launchToken =
+    input.registration.rendererLaunchAuthority?.launchToken ??
+    result.launchNote?.launchToken ??
+    input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
   publishSpawnAccount(
     state,
     input.paneKey,
     input.resumeArgvDropped,
     state.isDaemonHostSpawn ? peekCodexPaneAccount(result.id) : null,
-    input.registration.rendererLaunchAuthority?.launchToken ??
-      result.launchNote?.launchToken ??
-      input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
+    launchToken
   )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,
@@ -164,6 +166,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     paneKey: input.paneKey,
     launchAgent: args.launchAgent,
     resumeProviderSession: args.resumeProviderSession,
+    launchToken,
     connectionId: args.connectionId,
     worktreeId: args.worktreeId,
     launchedAt: state.codexHomeLaunchStartedAt,

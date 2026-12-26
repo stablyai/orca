@@ -1,3 +1,4 @@
+import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type { AppState } from '../../../types'
 import type {
   AgentStatusEntry,
@@ -60,7 +61,6 @@ export function registryEntryMatchesStatus(args: {
   terminalHandle: string | undefined
   launchToken: string | undefined
   providerSession: AgentProviderSessionMetadata | undefined
-  existingProviderSession: AgentProviderSessionMetadata | undefined
   providerSessionChanged: boolean
 }): boolean {
   const entry = args.entry
@@ -97,20 +97,7 @@ export function registryEntryMatchesStatus(args: {
       args.providerSession
     )
   }
-  if (identity.launchToken !== undefined) {
-    return true
-  }
-  if (identity.terminalHandle !== undefined) {
-    return true
-  }
-  if (args.existingProviderSession && args.providerSession) {
-    return agentProviderSessionsEqual(
-      args.agentType,
-      args.existingProviderSession,
-      args.providerSession
-    )
-  }
-  return false
+  return identity.launchToken !== undefined
 }
 
 export function getLaunchConfigForEntry(
@@ -128,7 +115,6 @@ export function getLaunchConfigForEntry(
       terminalHandle: entry.terminalHandle,
       launchToken: undefined,
       providerSession: entry.providerSession,
-      existingProviderSession: entry.providerSession,
       providerSessionChanged: false
     })
       ? registryEntry?.launchConfig
@@ -152,26 +138,26 @@ export function invocationLaunchConfig(args: {
   if (args.statement !== undefined || args.launchAttested === false) {
     return args.statement ?? undefined
   }
-  if (args.registry || !record?.launchConfig || record.agent !== agentType) {
-    return args.registry
-  }
-  return args.launchAttested ||
-    (!!providerSession &&
-      agentProviderSessionsEqual(agentType, record.providerSession, providerSession))
-    ? record.launchConfig
-    : undefined
+  return args.registry ?? recordLaunchConfigForStatus(record, { agentType, providerSession })
 }
 
-/** A statement (note or null) replaces the owner's word; anything else keeps the same agent's. */
+/** A statement (note or null) replaces the owner's word; anything else keeps the same conversation's. */
 export function ownerLaunchAttested(
   statement: SleepingAgentLaunchConfig | null | undefined,
   existing: AgentStatusEntry | undefined,
-  agentType: AgentStatusEntry['agentType']
+  agentType: AgentStatusEntry['agentType'],
+  providerSession: AgentProviderSessionMetadata | undefined
 ): boolean | undefined {
   if (statement !== undefined) {
     return statement !== null
   }
-  return existing && existing.agentType === agentType ? existing.launchAttested : undefined
+  return existing &&
+    existing.agentType === agentType &&
+    (!providerSession ||
+      !existing.providerSession ||
+      agentProviderSessionsEqual(agentType, existing.providerSession, providerSession))
+    ? existing.launchAttested
+    : undefined
 }
 
 /** The owner's word turned to none: a later none (an inherited fact) must not erase a newer launch. */

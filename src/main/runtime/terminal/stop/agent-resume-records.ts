@@ -4,6 +4,7 @@ import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/team
 import {
   type PaneLaunchConfigOf,
   type TrackedHookStatus,
+  type HookResumeStatus,
   resumeStatusFromHookRow,
   matchesHookStatusClear,
   hookStatusResumeCommand
@@ -16,7 +17,6 @@ import type {
 } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { sleepingRecordsEquivalentIgnoringCaptureTime } from '#shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { ResumeRecordStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
@@ -27,7 +27,7 @@ export type AgentResumeRecordsHost = {
   getWorkspaceSessionHostIdForWorktree(worktreeId: string): WorkspaceSessionPartitionId
   getWorkspaceSessionHostIdsForTab(worktreeId: string, tabId: string): WorkspaceSessionPartitionId[]
   /** Main's word on the Orca launch running in this pane now; the one check every saved note passes. */
-  getLaunchStatementForPaneKey: PaneLaunchConfigOf
+  getConversationLaunchStatement: PaneLaunchConfigOf
 }
 /** The saved record that resumes each pane's agent, kept in step with its hook status. */
 export class AgentResumeRecords {
@@ -139,7 +139,8 @@ export class AgentResumeRecords {
       ...status,
       stateStartedAt: row.stateStartedAt
     })
-    this.inOrder(() => this.writeStatus(status)).catch((error) =>
+    const statement = this.host.getConversationLaunchStatement(status)
+    this.inOrder(() => this.writeStatus(status, statement)).catch((error) =>
       console.warn('[runtime] could not record an agent resume record', error)
     )
   }
@@ -170,7 +171,10 @@ export class AgentResumeRecords {
     }
   }
 
-  private async writeStatus(status: ResumeRecordStatus): Promise<void> {
+  private async writeStatus(
+    status: HookResumeStatus,
+    statement: ReturnType<PaneLaunchConfigOf>
+  ): Promise<void> {
     const tabId = parsePaneKey(status.paneKey)?.tabId
     const worktreeId =
       status.worktreeId ?? this.host.getTerminalWorktreeIdForPaneKey(status.paneKey)
@@ -188,7 +192,7 @@ export class AgentResumeRecords {
       status,
       session: this.store.getWorkspaceSession(hostId),
       worktreeId,
-      launchConfigOf: this.host.getLaunchStatementForPaneKey
+      launchConfigOf: () => statement
     })
     if (command) {
       // Not this.applyLayoutCommand: this runs inside the resume-record queue, which that would await.

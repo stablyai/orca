@@ -194,10 +194,12 @@ export function installMainWindowAgentStatusListeners(
       }
       return
     }
-    const launchConfig = state.core.runtime?.getLaunchStatementForPaneKey(
+    const launchConfig = state.core.runtime?.getConversationLaunchStatement({
       paneKey,
-      payload.agentType
-    )
+      agentType: payload.agentType,
+      launchToken,
+      paneSleep
+    })
     // A tmux host's conversation reaches the window as shared so it leaves no resume checkpoint.
     const shared = cliWriterTopology(row) === 'shared' ? { executionHost: 'shared' as const } : {}
     if (providerSessionOnly) {

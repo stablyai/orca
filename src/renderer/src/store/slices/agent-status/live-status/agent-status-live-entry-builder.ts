@@ -101,7 +101,8 @@ export function buildAgentStatusLiveEntry(
     )
   const statusTabId = routing?.tabId ?? existing?.tabId ?? getTabIdFromPaneKey(paneKey) ?? undefined
   const statusTerminalHandle = routing?.terminalHandle ?? existing?.terminalHandle
-  const registryEntry = state.agentLaunchConfigByPaneKey[paneKey]
+  const borrowed = !metadata?.providerSession && !!providerSession
+  const registryEntry = borrowed ? undefined : state.agentLaunchConfigByPaneKey[paneKey]
   const registryMatched = registryEntryMatchesStatus({
     entry: registryEntry,
     paneKey,
@@ -110,7 +111,6 @@ export function buildAgentStatusLiveEntry(
     terminalHandle: statusTerminalHandle,
     launchToken: metadata?.launchToken,
     providerSession,
-    existingProviderSession,
     providerSessionChanged
   })
   const matchedRegistryLaunchConfig = registryMatched ? registryEntry?.launchConfig : undefined
@@ -119,9 +119,16 @@ export function buildAgentStatusLiveEntry(
     providerSession
   )
   // Local main's note-or-null or a paired host's frame fact; an OSC update says nothing.
-  const launchAttested = ownerLaunchAttested(metadata?.launchConfig, existing, identity.agentType)
+  // A note speaks for the conversation its report names, not one borrowed from the previous status.
+  const statement = borrowed ? undefined : metadata?.launchConfig
+  const launchAttested = ownerLaunchAttested(
+    statement,
+    existing,
+    identity.agentType,
+    providerSession
+  )
   const launchConfigSource = invocationLaunchConfig({
-    statement: metadata?.launchConfig,
+    statement,
     launchAttested,
     registry: matchedRegistryLaunchConfig,
     record: state.sleepingAgentSessionsByPaneKey[paneKey],

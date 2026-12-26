@@ -71,6 +71,7 @@ export class WorktreeSleepResumeCapturer implements WorktreeSleepResumeRecorder 
       worktreeId,
       paneKeysByPtyId,
       launchByPtyId: new Map([...ptyIds].map((ptyId) => [ptyId, this.host.getLaunchFacts(ptyId)])),
+      previousStatusOf: (paneKey) => this.records.previousStatusOf(paneKey),
       readRowsForPane: (paneKey) => this.host.readProviderSessionRows(paneKey),
       readSavedRecord: (paneKey) => this.records.readSaved(worktreeId, paneKey, hostId),
       readIdentity: (paneKey, savedRecord) => this.host.readPaneAgentIdentity(paneKey, savedRecord),

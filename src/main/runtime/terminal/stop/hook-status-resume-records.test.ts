@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { SessionLaunchNote } from '../../../daemon/sessions/session-launch-note'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
@@ -74,7 +75,7 @@ function commandFor(
 }
 
 /** The options a status of the saved session keeps while the reattached launch is being checked. */
-function reattachedDuringCheck(handoverPgid?: number) {
+function reattachedDuringCheck(handoverPgid?: number, shell = false) {
   const { runtime } = setupLayoutOwnerRuntime()
   const retired = new Promise<unknown>((resolve) => {
     runtime.setPtyController({
@@ -82,6 +83,7 @@ function reattachedDuringCheck(handoverPgid?: number) {
       kill: () => true,
       getForegroundProcess: async () => null,
       setLaunchNote: (_ptyId, change) => resolve(change),
+      confirmShellForeground: async () => shell,
       supportsForegroundObservation: () => true,
       inspectProcess: async (ptyId) => ({
         foregroundProcess: 'claude',
@@ -94,8 +96,8 @@ function reattachedDuringCheck(handoverPgid?: number) {
           capturedAgeMs: 0,
           verdict: 'observed',
           source: 'pty-master',
-          foregroundKind: 'non-shell',
-          processName: 'claude',
+          foregroundKind: shell ? 'shell' : 'non-shell',
+          processName: shell ? 'bash' : 'claude',
           foregroundPgid: 33
         }
       })
@@ -109,18 +111,46 @@ function reattachedDuringCheck(handoverPgid?: number) {
     providerReattachLaunchIdentity: { incarnationId, launchAgent: 'claude' },
     reattach: { launchNote: { launchToken: 'token', launchConfig: fullAccess, handoverPgid } }
   })
-  const command = commandFor(
-    { state: 'working', providerSession: { key: 'session_id', id: 'session-a' } },
-    runtime.getLaunchStatementForPaneKey
-  )
-  return { command, retired }
+  const report = () =>
+    commandFor(
+      {
+        launchToken: 'token',
+        state: 'working',
+        providerSession: { key: 'session_id', id: 'session-a' }
+      },
+      runtime.parts.launches.getConversationLaunchStatement
+    )
+  return { command: report(), retired, report }
 }
 
-it('drops full access from a status that beats a failed check after an update', async () => {
-  const { command, retired } = reattachedDuringCheck(22)
+it('drops saved options before a replaced job is detected after two transfers', async () => {
+  const first = new SessionLaunchNote()
+  first.change({ arm: { launchToken: 'token', launchConfig: fullAccess } })
+  first.observeStartupOutput(22, 2)
+  first.beforeInput()
+  const second = new SessionLaunchNote()
+  second.current = first.forHandover
+  second.observeStartupOutput(33, 2)
+  second.beforeInput()
+  const { command, retired } = reattachedDuringCheck(second.forHandover?.handoverPgid)
   expect(command).toMatchObject({ type: 'sleep', records: [{ paneKey }] })
   expect(command).not.toHaveProperty('records.0.launchConfig')
   expect(await retired).toEqual({ retire: 'token' })
+})
+
+it('drops saved options when the transferred job ID is invalid', async () => {
+  const { command, retired } = reattachedDuringCheck(0)
+  expect(command).toMatchObject({ records: [{ paneKey }] })
+  expect(command).not.toHaveProperty('records.0.launchConfig')
+  expect(await retired).toEqual({ retire: 'token' })
+})
+
+it('drops saved options on an inherited token after the shell returns', async () => {
+  const { report, retired } = reattachedDuringCheck(undefined, true)
+  expect(await retired).toEqual({ retire: 'token' })
+  const resumed = report()
+  expect(resumed).toMatchObject({ records: [{ paneKey }] })
+  expect(resumed).not.toHaveProperty('records.0.launchConfig')
 })
 
 it('keeps the saved options while an ordinary reattach is checked', () => {
