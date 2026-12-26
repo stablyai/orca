@@ -6,7 +6,12 @@ import { KIRO_LAUNCH_SPEC } from '../../kiro/kiro-acp-launch-spec'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
+import {
+  acpTurnModelGuard,
+  applyAcpMessageOptions,
+  assertAcpConfirmedModel,
+  prepareAcpMessageOptions
+} from '../turns/acp-message-execution-options'
 import { signedOutAsUnavailable } from '../discovery/acp-listing-signed-out'
 import {
   ACP_PROTOCOL_VERSION,
@@ -154,7 +159,7 @@ it('requires Kiro V3 to confirm the model and its effort before the first prompt
   const select = (id: string, category: string, currentValue: string, values: string[]) => ({
     id,
     name: id,
-    type: 'select',
+    type: 'select' as const,
     category,
     currentValue,
     options: values.map((value) => ({ value, name: value }))
@@ -186,24 +191,61 @@ it('requires Kiro V3 to confirm the model and its effort before the first prompt
       options,
       connection: child
     } as unknown as AcpStructuredSession
-    const prepare = (model: string, effort: string) =>
-      applyAcpMessageOptions(
+    const prepare = (model: string, effort: string, leavesOutRefusedEffort = false) =>
+      prepareAcpMessageOptions(
         session,
         { model, effort },
         (key, value) =>
           applyAcpSessionOption(session, { key, value }, { agent: 'kiro', timeoutMs: 5000 }),
+        () => true,
+        undefined,
+        undefined,
+        undefined,
+        leavesOutRefusedEffort
+      )
+    await expect(
+      applyAcpMessageOptions(
+        session,
+        { model: 'auto', effort: 'high' },
+        (key, value) =>
+          applyAcpSessionOption(session, { key, value }, { agent: 'kiro', timeoutMs: 5000 }),
         () => true
       )
-    await expect(prepare('auto', 'high')).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
-    await prepare('sonnet', 'high')
+    ).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+    // Connector messages omit an unoffered effort instead of blocking.
+    await expect(prepare('auto', 'high', true)).resolves.toEqual({
+      applied: true,
+      confirmedModel: 'auto'
+    })
+    const confirmed = await prepare('sonnet', 'high')
+    expect(confirmed).toEqual({
+      applied: true,
+      confirmedModel: 'sonnet',
+      confirmedEffort: 'high'
+    })
     expect(options.reported()).toEqual({ model: 'sonnet', effort: 'high' })
     await expect(prepare('sonnet', 'max')).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+    await expect(prepare('sonnet', 'max', true)).resolves.toEqual({
+      applied: true,
+      confirmedModel: 'sonnet'
+    })
 
-    // A successful reply that kept the previous selection cannot authorize a different task.
+    // Drift between preparation and delivery/release blocks dispatch even without requiresModelWrite.
+    const guard = acpTurnModelGuard(session, confirmed.confirmedModel, confirmed.confirmedEffort)
+    expect(guard.rejectBeforeStart?.()).toBeNull()
+    options.adoptConfigOptions([model('sonnet'), effort('medium')])
+    expect(() =>
+      assertAcpConfirmedModel(session, confirmed.confirmedModel, confirmed.confirmedEffort)
+    ).toThrow(AgentSessionOptionRejectedError)
+    expect(guard.rejectBeforeStart?.()).not.toBeNull()
+
+    // A successful reply that kept the previous selection cannot authorize a different task,
+    // including connector messages whose requested effort was offered.
     agent.on('session/set_config_option', (frame) =>
-      agent.reply(frame, { configOptions: [model('sonnet'), effort('high')] })
+      agent.reply(frame, { configOptions: [model('sonnet'), effort('medium')] })
     )
-    await expect(prepare('sonnet', 'medium')).rejects.toBeInstanceOf(
+    await expect(prepare('sonnet', 'high')).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
+    await expect(prepare('sonnet', 'high', true)).rejects.toBeInstanceOf(
       AgentSessionOptionRejectedError
     )
     await expect(prepare('auto', 'high')).rejects.toBeInstanceOf(AgentSessionOptionRejectedError)
