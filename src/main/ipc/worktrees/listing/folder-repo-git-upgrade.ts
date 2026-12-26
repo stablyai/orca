@@ -129,12 +129,17 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
   // Closed macOS windows leave the app running; keep polling while headless or any full window stays open.
   const repos = isParkedOnClosedWindow(watch) ? [] : watch.store.getRepos()
   const candidates = repos.filter(isUpgradeCandidate)
-  const watchingRemotes = pollMissingRemoteConfigs(repos, watch.stop.signal, (recheckRepoId) => {
-    scheduleMissingRepoGitRemoteIdentityEnrichment(watch.store, {
-      recheckRepoId,
-      onChanged: watch.onRemoteChanged
-    })
-  })
+  const watchingRemotes = pollMissingRemoteConfigs(
+    repos,
+    watch.stop.signal,
+    watch.store,
+    (request) => {
+      scheduleMissingRepoGitRemoteIdentityEnrichment(watch.store, {
+        ...request,
+        onChanged: watch.onRemoteChanged
+      })
+    }
+  )
   watch.hasCandidates = candidates.length > 0 || watchingRemotes
   const liveKeys = new Set(candidates.map((repo) => normalizeRuntimePathForComparison(repo.path)))
   const markers = candidates.length

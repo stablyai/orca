@@ -4,7 +4,13 @@ import { wakeFolderRepoGitUpgradeWatch } from './folder-repo-git-upgrade-wake'
 
 export type RemoteConfigStamp = { path: string; signature: string }
 
-type WatchedConfig = RemoteConfigStamp & { retryAfter?: number }
+export const NO_IDENTITY_RETRY_TTL_MS = 5 * 60 * 1000
+
+export type WatchedConfig = {
+  stamp: RemoteConfigStamp | 'busy'
+  retryAfter?: number
+  fallbackAt: number
+}
 
 export const missingRemoteConfigs = new Map<string, WatchedConfig>()
 
@@ -31,9 +37,12 @@ export function getRepoLocationKey(
   return `${getRepoExecutionHostId(repo)}\0${repo.path}`
 }
 
-export function rememberMissingRemoteConfig(key: string, stamp: RemoteConfigStamp): void {
+export function rememberMissingRemoteConfig(key: string, stamp: RemoteConfigStamp | 'busy'): void {
   const first = !missingRemoteConfigs.size
-  missingRemoteConfigs.set(key, stamp)
+  if (stamp === 'busy' && missingRemoteConfigs.has(key)) {
+    return
+  }
+  missingRemoteConfigs.set(key, { stamp, fallbackAt: Date.now() + NO_IDENTITY_RETRY_TTL_MS })
   // A persisted null produces no repo change notification to wake the idle poller.
   if (first) {
     wakeFolderRepoGitUpgradeWatch()
