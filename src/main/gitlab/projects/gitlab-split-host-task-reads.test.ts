@@ -505,6 +505,36 @@ it.each([
   expect(await getProjectRef(repoPath, await getGlabKnownHosts())).toEqual(project)
 })
 
+it.each([
+  ['a mirror', [`git@${apiHost}:me/app.git`, 'git@mirror.home:backups/app.git'], 5],
+  ['the only source', ['git@mirror.home:me/app.git'], 'Review source is unavailable'],
+  ['a dotless source', ['git@mirror-home:me/app.git'], 'Review source alias is unresolved'],
+  ['the same path', ['git@mirror.home:me/app.git', `git@${apiHost}:me/app.git`], 5],
+  ["GitLab's own port", ['git@gitlab-own-port:me/app.git'], 5]
+])('checks the SSH port of a review source alias: %s', async (_, urls, expected) => {
+  mockSshConfig({
+    'mirror.home': `${apiHost}:3022`,
+    'mirror-home': `${apiHost}:3022`,
+    'gitlab-own-port': `${apiHost}:2222`
+  })
+  mockGlab({
+    sshHosts: { [apiHost]: '' },
+    projects: { [apiHost]: ['me/app'] },
+    sshPort: 2222
+  })
+  const project = { host: apiHost, path: 'me/app' }
+  const source = resolveReviewSourceProject({
+    repoPath,
+    target: project,
+    urls,
+    localGitOptions: {}
+  })
+
+  await (typeof expected === 'number'
+    ? expect(source).resolves.toEqual({ project, id: expected })
+    : expect(source).rejects.toThrow(expected))
+})
+
 it('retries an alias whose SSH config could not be read', async () => {
   vi.useFakeTimers({ toFake: ['Date'] })
   addRemote('origin', 'git@gitlab-retry:demo/sample.git')

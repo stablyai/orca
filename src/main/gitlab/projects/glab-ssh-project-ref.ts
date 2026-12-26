@@ -69,6 +69,20 @@ async function confirmSshProject(
   return { project: confirmed.length === 1 ? confirmed[0] : null, settled }
 }
 
+/** The project in GitLab's own SSH URL, if that URL is on `host` and names no port other than `port`. */
+export function matchProjectSshUrl(
+  sshUrl: string,
+  host: string,
+  port: number | undefined
+): ProjectRef | null {
+  const sshRef = parseGitLabProjectRefCandidate(sshUrl)
+  const namedPort = sshUrlPort(sshUrl)
+  return sshRef?.host === host &&
+    (port === undefined || namedPort === undefined || namedPort === port)
+    ? sshRef
+    : null
+}
+
 async function probeSshProject(
   host: string,
   candidate: ProjectRef,
@@ -101,12 +115,9 @@ async function probeSshProject(
   ) {
     return null
   }
-  const sshRef = parseGitLabProjectRefCandidate(project.ssh_url_to_repo)
-  const namedPort = sshUrlPort(project.ssh_url_to_repo)
+  const sshRef = matchProjectSshUrl(project.ssh_url_to_repo, candidate.host, sshPort)
   const expectedPath = candidate.path.toLowerCase()
-  return sshRef?.host === candidate.host &&
-    (sshPort === undefined || namedPort === undefined || namedPort === sshPort) &&
-    sshRef.path.toLowerCase() === expectedPath &&
+  return sshRef?.path.toLowerCase() === expectedPath &&
     project.path_with_namespace.toLowerCase() === expectedPath
     ? { host, path: project.path_with_namespace }
     : null
