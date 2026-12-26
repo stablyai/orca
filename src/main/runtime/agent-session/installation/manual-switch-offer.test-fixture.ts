@@ -43,7 +43,7 @@ export async function fixture(active = false, accountId: string | null = null) {
   const store = new Store({ serializedState: JSON.stringify(state) })
   const runtime = new OrcaRuntimeService(store)
   const queue = new HostAccountMutationQueue('codex', store)
-  const rt = runtime.getAutomaticSwitchRuntime()
+  const rt = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   rt.adapters.get('codex')!.idle = queue.idle
   vi.spyOn(rt, 'canNameCodex').mockReturnValue(true)
   vi.spyOn(registry, 'getStructuredAgentSessionHost').mockReturnValue(rig.host)

@@ -1,24 +1,33 @@
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
-/** A selected workspace's stream that its host refused or ended, as the active subscription saw it. */
-export type SessionTabsStreamEnd = { environmentId: string; worktreeId: string }
+/** The selected workspace a stream shows, as the active subscription opened it. */
+export type SessionTabsStreamWorkspace = { environmentId: string; worktreeId: string }
 
 /** A frame the active subscription received for its selected workspace: the host's tab ids in it. */
-export type SessionTabsStreamFrame = SessionTabsStreamEnd & { tabIds: string[] }
+export type SessionTabsStreamFrame = SessionTabsStreamWorkspace & { tabIds: string[] }
 
-const endListeners = new Set<(end: SessionTabsStreamEnd) => void>()
+const refusalListeners = new Set<(refused: SessionTabsStreamWorkspace) => void>()
 const frameListeners = new Set<(frame: SessionTabsStreamFrame) => void>()
 
-export function onSessionTabsStreamEnded(
-  listener: (end: SessionTabsStreamEnd) => void
-): () => void {
-  endListeners.add(listener)
-  return () => endListeners.delete(listener)
+// What an admission refusal is coded as over a socket; any other error may be gone on the next try.
+const ACCESS_REFUSAL_CODES = new Set(['forbidden', 'unauthorized', 'not_found'])
+
+/** Whether a host answered that this window may not read the list. */
+export function isSessionTabsAccessRefusal(error: { code: string; message: string }): boolean {
+  // In-process, the same refusal is a plain runtime_error.
+  return ACCESS_REFUSAL_CODES.has(error.code) || error.message === 'unknown_tab_list_person'
 }
 
-export function noteSessionTabsStreamEnded(end: SessionTabsStreamEnd): void {
-  for (const listener of endListeners) {
-    listener(end)
+export function onSessionTabsStreamRefused(
+  listener: (refused: SessionTabsStreamWorkspace) => void
+): () => void {
+  refusalListeners.add(listener)
+  return () => refusalListeners.delete(listener)
+}
+
+export function noteSessionTabsStreamRefused(refused: SessionTabsStreamWorkspace): void {
+  for (const listener of refusalListeners) {
+    listener(refused)
   }
 }
 

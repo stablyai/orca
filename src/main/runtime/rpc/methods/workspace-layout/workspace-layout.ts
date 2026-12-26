@@ -277,7 +277,8 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
-    handler: async (params, { runtime }) => runtime.reopenHeldTerminalPanes(params.panes)
+    handler: async (params, { runtime }) =>
+      runtime.parts.restoredPanes.reopenHeldTerminalPanes(params.panes)
   }),
   // The user's Start on panes held for a stopped WSL distro; main's frames show their start.
   defineMethod({
@@ -286,7 +287,8 @@ export const LAYOUT_APPLY_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: LayoutReopenHeldPanesParams,
-    handler: async (params, { runtime }) => runtime.startWslHeldTerminalPanes(params.panes)
+    handler: async (params, { runtime }) =>
+      runtime.parts.restarts.startWslHeldTerminalPanes(params.panes)
   })
 ]
 
@@ -303,7 +305,7 @@ export const LAYOUT_VIEW_REPORT_METHODS = [
       if (connectionId === undefined || signal?.aborted) {
         throw new Error('client_disconnected')
       }
-      runtime.reportClientView(
+      runtime.parts.tabEdits.reportClientView(
         connectionId,
         params.activeGroupByWorkspace,
         params.viewByWorkspace,

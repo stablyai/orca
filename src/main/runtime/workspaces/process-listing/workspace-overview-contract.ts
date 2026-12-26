@@ -28,6 +28,3 @@ export type WorkspaceOverviewDeps = {
 
   registry: Late<PtyRegistry, 'refreshPtyWorktreeRecordsFromController'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_OVERVIEW_API = ['getWorktreePs'] as const
