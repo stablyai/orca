@@ -14,6 +14,15 @@ export type AgentModelProbeSpec = Omit<
 
 /** Agents that support model discovery but are not commit-message agents. */
 const MODEL_DISCOVERY_ONLY_SPECS: Partial<Record<TuiAgent, AgentModelProbeSpec>> = {
+  trae: {
+    id: 'trae',
+    label: 'Trae',
+    binary: 'traecli',
+    modelSource: 'dynamic',
+    modelDiscovery: { binary: 'traecli', listing: 'trae-app-server' },
+    models: [],
+    defaultModelId: ''
+  },
   grok: {
     id: 'grok',
     label: 'Grok',
