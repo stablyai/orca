@@ -1,11 +1,11 @@
 // Build current E2E output and create an isolated fixture repo whose path is shared with workers.
 
-import { assertMacGuiLaunchAllowed } from '../../config/scripts/gui-launch/macos-gui-launch-preflight.mjs'
 import { execSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { assertMacGuiLaunchAllowed } from '../../config/scripts/gui-launch/macos-gui-launch-preflight.mjs'
 import { prepareDockerSshHostImage } from './remote/managed-ssh/host-lifecycle/docker-ssh-host-image'
 
 export const E2E_TEST_REPO_PATH_FILE_ENV = 'ORCA_E2E_TEST_REPO_PATH_FILE'

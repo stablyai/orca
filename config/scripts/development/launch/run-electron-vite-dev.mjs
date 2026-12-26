@@ -40,7 +40,11 @@ import {
   profileHasState,
   seedDevProfile
 } from '../profile-seeding/dev-profile-seed.mjs'
-import * as devWebClient from '../web-client/dev-web-client-freshness.mjs'
+import {
+  captureDevWebClientInputs,
+  isDevWebClientFresh,
+  recordDevWebClientInputs
+} from '../web-client/dev-web-client-freshness.mjs'
 import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-limit.mjs'
 import { withDevRolldownRuntimeEnv } from './dev-rolldown-runtime-env.mjs'
 import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-sharing-copy.mjs'
@@ -512,10 +516,10 @@ function prepareDevWebClient() {
     )
     return
   }
-  if (devWebClient.isDevWebClientFresh(repoRoot)) {
+  if (isDevWebClientFresh(repoRoot)) {
     return
   }
-  const inputs = devWebClient.captureDevWebClientInputs(repoRoot)
+  const inputs = captureDevWebClientInputs(repoRoot)
   console.error('[orca-dev] Building web client for pairing in the background...')
   // Pairing reads out/web per request, so a stale bundle must not delay Electron startup.
   // Stage then swap, so an interrupted build never leaves out/web empty.
@@ -561,7 +565,7 @@ function prepareDevWebClient() {
       const outDir = path.dirname(getDevWebClientIndexPath())
       rmSync(outDir, { recursive: true, force: true })
       renameSync(stagingDir, outDir)
-      devWebClient.recordDevWebClientInputs(repoRoot, inputs)
+      recordDevWebClientInputs(repoRoot, inputs)
       console.error('[orca-dev] Web client for pairing is ready')
     } catch (error) {
       console.error(`[orca-dev] Could not install the web client build: ${error.message}`)
