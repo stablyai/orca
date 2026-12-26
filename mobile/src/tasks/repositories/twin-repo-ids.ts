@@ -1,4 +1,7 @@
-import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 
 // Two hosts can list one repo.id. The phone keys caches, selections and routes by id, so a later
@@ -11,6 +14,12 @@ type ListedRepo = { id: string; executionHostId?: ExecutionHostId | null }
 export function hostRepoId(repoId: string): string {
   const end = repoId.indexOf(SEPARATOR)
   return end === -1 ? repoId : repoId.slice(0, end)
+}
+
+/** The server an aliased id names, known even while that server's repos are not listed. */
+export function twinRepoServer(repoId: string): ExecutionHostId | undefined {
+  const host = parseExecutionHostId(repoId.split(SEPARATOR)[1])
+  return host?.kind === 'runtime' ? host.id : undefined
 }
 
 export function aliasTwinRepos<T extends ListedRepo>(
@@ -42,7 +51,9 @@ function withHostRepoId(key: string, value: unknown): unknown {
     case 'repoId':
       return typeof value === 'string' ? hostRepoId(value) : value
     case 'defaultRepoSelection':
-      return Array.isArray(value) ? value.map((id) => withHostRepoId('repoId', id)) : value
+      return Array.isArray(value)
+        ? [...new Set(value.map((id) => withHostRepoId('repoId', id)))]
+        : value
     // agent.launch carries worktree.create's params as target.create.
     case 'target':
     case 'create':

@@ -7,7 +7,7 @@ import {
   scopeRpcClientToExecutionHost
 } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { withHostRepoIds } from './twin-repo-ids'
+import { hostRepoId, twinRepoServer, withHostRepoIds } from './twin-repo-ids'
 
 type RoutedRepo = { id: string; executionHostId?: ExecutionHostId | null }
 
@@ -25,18 +25,34 @@ function selectedRepoId(params: unknown): string | undefined {
     : undefined
 }
 
-// Route id-selected repos to their owning server; unlisted ids remain desktop-owned until listing resolves.
+// Route id-selected repos to their owning server: a twin's id names it, other unlisted ids remain desktop-owned.
 export function routeTaskRepoCalls(
   client: RpcClient,
   repos: () => readonly RoutedRepo[]
 ): RpcClient {
-  // Routed by the phone's ids, sent with the host's.
-  return routeRpcClientCalls(sendHostRepoIds(client), (params) => {
+  const serverOf = (params: unknown) => {
     const repoId = selectedRepoId(params)
     return repoId === undefined
       ? undefined
-      : taskRepoServer(repos().find((repo) => repo.id === repoId))
-  })
+      : (twinRepoServer(repoId) ?? taskRepoServer(repos().find((repo) => repo.id === repoId)))
+  }
+  const hostIds = sendHostRepoIds(client)
+  return {
+    ...routeRpcClientCalls(hostIds, serverOf),
+    // Callers key connection state on the routed client, so only a twin's route gets the id-rewriting one.
+    requestRoute: (params) => {
+      const server = serverOf(params)
+      if (!server) {
+        return { client }
+      }
+      const repoId = selectedRepoId(params)
+      const isTwin = repoId !== undefined && hostRepoId(repoId) !== repoId
+      return {
+        client: scopeRpcClientToExecutionHost(isTwin ? hostIds : client, server),
+        intermediary: client
+      }
+    }
+  }
 }
 
 function sendHostRepoIds(client: RpcClient): RpcClient {

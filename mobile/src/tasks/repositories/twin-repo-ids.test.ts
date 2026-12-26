@@ -20,8 +20,9 @@ it('routes a twin repo to its own host, under the id that host knows', async () 
     }
   }
   const listed = [...desktop, ...aliasTwinRepos(desktop, server)]
+  let reachable = listed
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: routing only calls sendRequest here.
-  const client = routeTaskRepoCalls(base as unknown as RpcClient, () => listed)
+  const client = routeTaskRepoCalls(base as unknown as RpcClient, () => reachable)
 
   const repo = `id:${listed[1].id}`
   const body = 'before\u0001after'
@@ -29,16 +30,27 @@ it('routes a twin repo to its own host, under the id that host knows', async () 
   const target = { kind: 'create-worktree', create: { repo, comment: body } }
   await client.sendRequest('agent.launch', { target })
 
+  expect(client.requestRoute?.({ repo: 'id:repo' }).client).toBe(base)
+  const twinRoute = client.requestRoute?.({ repo })
+  expect(twinRoute?.intermediary).toBe(base)
+
+  reachable = desktop
+  await client.sendRequest('github.addIssueComment', { repo, body })
+  await twinRoute?.client.sendRequest('github.addIssueComment', { repo, body })
+
   expect(listed[1].id).not.toBe('repo')
+  const comment = {
+    params: { repo: 'id:repo', body },
+    options: { envelope: { executionHost: 'runtime:box' } }
+  }
   expect(sent).toEqual([
-    {
-      params: { repo: 'id:repo', body },
-      options: { envelope: { executionHost: 'runtime:box' } }
-    },
+    comment,
     {
       params: { target: { kind: 'create-worktree', create: { repo: 'id:repo', comment: body } } },
       options: undefined
-    }
+    },
+    comment,
+    comment
   ])
 })
 
