@@ -61,8 +61,8 @@ it.each([
   [
     glabStderr(
       'acme/app',
-      'Creating merge request for authentication into main failed because the source branch is missing.'
-    ),
+      'Post https://gitlab.com/api/v4/projects/acme%2Fapp/merge_requests: 400 {message: {source_branch: [does not exist]}}.'
+    ).replace('fix/login', 'authentication'),
     'unknown'
   ],
   [
