@@ -72,7 +72,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
   },
   'agent.list': { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
-  'agent.prepareContinuation': { phone: 'execution-host', teammate: 'refused' },
+  'agent.prepareContinuation': { phone: 'refused', teammate: 'refused' },
   'agent.read': { phone: 'execution-host', teammate: 'refused' },
   'agent.send': { phone: 'execution-host', teammate: 'refused' },
   'agent.show': { phone: 'execution-host', teammate: 'refused' },

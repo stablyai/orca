@@ -78,10 +78,12 @@ export const AGENT_CONVERSATION_METHODS = [
   }),
   defineMethod({
     // Starts and wakes nothing: the caller launches with the prompt through agent.launch.
+    // A handle resolves through the lookups terminal.show and terminal.agentId refuse to a phone,
+    // which has its own History hand-off.
     name: 'agent.prepareContinuation',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AgentPrepareContinuationParams,
     handler: async (params, ctx): Promise<AgentContinuationResult> =>
       prepareAgentContinuation(ctx, params.source, params.worktree)
