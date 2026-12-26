@@ -34,8 +34,12 @@ export function agentCliAutoUpdate(this: OrcaRuntimeService): Service {
     recovered =
       !outcome.cutUnknown || (outcome.noHost === true && !structuredAgentSessionHostRefusal())
   })
-  const busy = () =>
-    !activated || !structuredAgentIdle('claude', recovered) || this.hasLocalAgentPty('claude')
+  const busy = (agent: AgentCliAutoUpdateState['agent'] = 'claude') =>
+    !activated ||
+    !structuredAgentIdle(agent, recovered) ||
+    this.hasLocalAgentPty(agent) ||
+    (agent === 'opencode2' &&
+      (!structuredAgentIdle('opencode', recovered) || this.hasLocalAgentPty('opencode')))
   const load = async () => {
     const { createAgentCliAutoUpdate } =
       await import('../../agent-cli-update/agent-cli-auto-update')

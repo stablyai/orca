@@ -1,10 +1,16 @@
 // Bot items as the wire shows them: a store's view rows joined with their links' workers and owners.
 import type { Bot } from '../../../shared/bot-types'
 import { botItemDescriptionSnippet } from '../../../shared/bots/items/bot-item-description-snippet'
-import { botItemEventId, type BotItem } from '../../../shared/bots/items/bot-items'
+import {
+  botItemEventId,
+  type BotItem,
+  type BotItemEvent
+} from '../../../shared/bots/items/bot-items'
 import { botItemQuestionView } from '../../../shared/bots/items/bot-item-question-view'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
+import type { BotItemOwnerShowQuery } from './bot-items-reads'
+import { eventViewOf } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
 
 export type BotItemViewDeps = {
@@ -18,11 +24,13 @@ export async function botItemViewsFromRows(
   items: readonly BotItemRecord[],
   rows: Awaited<ReturnType<BotItemsRemote['viewRows']>>,
   summary: boolean,
-  includeDescriptionSnippet = false
+  includeDescriptionSnippet = false,
+  workerOptions?: { ownerDetail: true }
 ): Promise<BotItem[]> {
   const links = Object.values(rows.links).flat()
   const refs = links.flatMap((link) => (link.kind === 'dispatch' ? [link.ref] : []))
-  const workers = refs.length > 0 ? await deps.join.readLinkedWorkers(refs) : new Map()
+  const workers =
+    refs.length > 0 ? await deps.join.readLinkedWorkers(refs, workerOptions) : new Map()
   const automationsById = deps.join.automationsById(links)
   const byUid = new Map(rows.items.map((item) => [item.uid, item]))
   const bots = deps.bots()
@@ -82,4 +90,24 @@ export async function botItemViewsFromRows(
       closedAt: item.closedAt
     }
   })
+}
+
+export async function ownerShowBotItem(
+  deps: BotItemViewDeps,
+  store: BotItemsRemote,
+  query: BotItemOwnerShowQuery
+): Promise<{
+  record: BotItemRecord
+  item: BotItem | null
+  events: BotItemEvent[]
+  recent: BotItemEvent[]
+}> {
+  const { record, rows, events, recent } = await store.ownerShowRows(query)
+  if (!rows) {
+    return { record, item: null, events: events.map(eventViewOf), recent: [] }
+  }
+  const [view] = await botItemViewsFromRows(deps, [record], rows, false, false, {
+    ownerDetail: true
+  })
+  return { record, item: view!, events: events.map(eventViewOf), recent: recent.map(eventViewOf) }
 }

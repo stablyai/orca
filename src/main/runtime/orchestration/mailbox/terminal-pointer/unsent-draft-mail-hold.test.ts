@@ -72,7 +72,7 @@ async function claudeWithMail() {
     sendMail: () => {
       const message = insertDirectRunMessage(db, run.id, 'Worker finished')
       runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-      return () => db.getMessageById(message.id)?.delivered_at ?? null
+      return () => db.inbox.getMessageById(message.id)?.delivered_at ?? null
     }
   }
 }
