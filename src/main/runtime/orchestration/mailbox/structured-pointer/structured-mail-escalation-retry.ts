@@ -40,7 +40,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
       return true
     }
     if (
-      db.getStructuredMailSend(mailbox, message.id) ||
+      db.structuredMailSends.getStructuredMailSend(mailbox, message.id) ||
       shouldReleaseOrchestrationPointer(db, mailbox, [message], deps.getMessageWaiters(mailbox))
     ) {
       return false
@@ -63,7 +63,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
           deps.senderSnapshotReader?.() ?? deps.senderSnapshot
         )
         // A send rejected at once is in custody: its mailbox's watch, not this retry, follows it.
-        const sent = db.getStructuredMailSend(mailbox, message.id)
+        const sent = db.structuredMailSends.getStructuredMailSend(mailbox, message.id)
         retry = step === 'park' && !sent
         if (sent) {
           parking.park(mailbox, target.sessionId)

@@ -1,5 +1,5 @@
 import type { AutomationUpdateInput } from '../../../../shared/automations/automation-definition'
-import { botAutomationSetup } from '../../../../shared/bots/bot-agent-setup'
+import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
 import { assertHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import type {
   AutomationBatchUpdate,

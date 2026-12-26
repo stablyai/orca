@@ -116,8 +116,8 @@ export function bindHiddenGraphicsDelivery(session: HiddenGraphicsDeliverySessio
     sync(ptyId, hidden, usesTransportGate, usesMainGate) {
       const settings = useAppStore.getState().settings
       const restoring =
-        session.hiddenOutputRestorePtyId === ptyId &&
-        (session.hiddenOutputRestoreNeeded || session.hiddenOutputRestoreInFlight !== null)
+        session.hiddenRestore.ptyId === ptyId &&
+        (session.hiddenRestore.needed || session.hiddenRestore.inFlight !== null)
       const canRetain =
         resolveTerminalInlineImagesEnabled(settings?.terminalInlineImages) &&
         (usesTransportGate ||

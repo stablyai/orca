@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { BOT_MCP_APPS } from '../../../../../shared/bots/bot-mcp-apps'
+import { BOT_MCP_APPS } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { COMPOSIO_CURATED_APPS } from '../../../../../shared/composio/composio-curated-apps'
 import { ComposioAppLogo } from '../composio/ComposioAppLogo'
 import { BotAppBrandLogo } from './BotAppBrandLogo'

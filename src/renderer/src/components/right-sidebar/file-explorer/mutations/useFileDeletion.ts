@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { appStoreActions } from '@/store/actions'
 import { dirname } from '@/lib/path'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { isPathEqualOrDescendant } from '../navigation/file-explorer-paths'
 import { runBatchDeletion, selectDeletionRoots } from './file-explorer-batch-deletion'
-import type { TreeNode } from '../tree/file-explorer-types'
-import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import { captureFileExplorerOperationGuard } from '@/lib/files/explorer/file-explorer-operation-owner'
 import {
   getFileExplorerDeletionEditors,
   settleDeletionEditors,
@@ -25,7 +25,7 @@ import {
   commitFileExplorerOp,
   dropFileExplorerHistoryThrough,
   getFileExplorerHistoryMark
-} from './fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   deleteRuntimePath,
   writeRuntimeFile
@@ -34,6 +34,10 @@ import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
 } from '../../../../../../shared/file-write/file-write-disk-precondition'
+import {
+  awaitUndoAfterFileOperation,
+  useFileOperationConfirmation
+} from './undo-after-file-operation'
 import { deleteWithPermanentFallback } from './file-explorer-trash-fallback'
 import {
   assertRestoredFileUnchanged,
@@ -72,7 +76,7 @@ export function useFileDeletion({
   setSelectedPaths,
   isWindows
 }: UseFileDeletionParams): UseFileDeletionResult {
-  const confirm = useConfirmationDialog()
+  const confirm = useFileOperationConfirmation()
   const deleteShortcutLabel = useShortcutLabel('fileExplorer.delete')
   // Deduplicate in-flight deletes per path without rerendering.
   const inFlightRef = useRef<Set<string>>(new Set())
@@ -200,21 +204,7 @@ export function useFileDeletion({
             }
 
             if (activeWorktreeId) {
-              useAppStore.setState((state) => {
-                const currentExpanded = state.expandedDirs[activeWorktreeId] ?? new Set<string>()
-                const nextExpanded = new Set(
-                  Array.from(currentExpanded).filter(
-                    (dirPath) => !isPathEqualOrDescendant(dirPath, node.path)
-                  )
-                )
-
-                if (nextExpanded.size === currentExpanded.size) {
-                  return state
-                }
-
-                const expandedDirs = { ...state.expandedDirs, [activeWorktreeId]: nextExpanded }
-                return { expandedDirs }
-              })
+              appStoreActions.collapseDirSubtree(activeWorktreeId, node.path)
             }
 
             // Refresh only the parent to preserve scroll position and avoid redundant full-tree reloads.
@@ -241,6 +231,7 @@ export function useFileDeletion({
     (node: TreeNode) => {
       const historyMark = getFileExplorerHistoryMark()
       const editors = openFiles ?? useAppStore.getState().openFiles
+      awaitUndoAfterFileOperation()
       setSelectedPaths(new Set([node.path]))
       void runDelete(node, { historyMark, editors }).then((deleted) => {
         if (deleted) {
@@ -265,6 +256,7 @@ export function useFileDeletion({
       // Mixed batches must distinguish permanent remote deletion from local Trash.
       const hasLocalDelete = roots.some(isLocalDeleteNode)
       const historyMark = getFileExplorerHistoryMark()
+      awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
       void (async () => {
         const deletedRoots = await runBatchDeletion({

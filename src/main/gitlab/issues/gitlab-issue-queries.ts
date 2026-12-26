@@ -37,10 +37,13 @@ export async function getIssue(
   repoPath: string,
   issueNumber: number,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  explicitProject?: ProjectRef
 ): Promise<GitLabIssueInfo | null> {
   const knownHosts = await getGlabKnownHosts(connectionId, localGitOptions)
-  const projectRef = await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions)
+  const projectRef =
+    explicitProject ??
+    (await getIssueProjectRef(repoPath, knownHosts, connectionId, localGitOptions))
   // Unresolved SSH projects have no usable local cwd; do not attempt glab repository inference.
   if (!projectRef) {
     return null
@@ -50,7 +53,9 @@ export async function getIssue(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...(explicitProject
+          ? ['--hostname', explicitProject.host]
+          : glabHostnameArgs(projectRef, connectionId)),
         `projects/${encodedProject(projectRef.path)}/issues/${issueNumber}`
       ],
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)

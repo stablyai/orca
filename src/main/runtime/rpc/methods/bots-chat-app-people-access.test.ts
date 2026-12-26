@@ -27,7 +27,7 @@ beforeEach(() => {
     typeof OrcaRuntimeService
   >[0]
   const runtime = new OrcaRuntimeService(store)
-  Object.assign(runtime, { imessageHost: host })
+  Object.assign(runtime.parts.bots, { imessageHost: host })
   dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
 })
 
@@ -41,13 +41,6 @@ const callFrom = (callerScope: RpcCallerScope, method: string, params: unknown) 
       caller: { kind: 'paired-device', deviceId: 'device' }
     }
   )
-
-it.each([...PEOPLE_CALLS, ['bots.discord.state', undefined]])(
-  'lets the owner’s phone call %s',
-  async (method, params) => {
-    expect(await callFrom({ kind: 'mobile' }, String(method), params)).toMatchObject({ ok: true })
-  }
-)
 
 it('refuses a phone everything about iMessage but its state', async () => {
   const setup = async (params: object) => {

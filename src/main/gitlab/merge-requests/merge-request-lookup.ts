@@ -60,7 +60,8 @@ export async function getMergeRequest(
           ...glabHostnameArgs(projectRef, connectionId),
           `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
         ]
-      : ['mr', 'view', String(iid), '--output', 'json']
+      : // `mr view --output json` needs glab 1.37; :fullpath reads the same cwd project.
+        ['api', `projects/:fullpath/merge_requests/${iid}`]
     const { stdout } = await glabExecFileAsync(
       args,
       glabRepoExecOptions(repoPath, connectionId, localGitOptions)

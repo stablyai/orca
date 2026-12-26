@@ -65,10 +65,7 @@ export class AgentBrowserNetworkCommands {
         'har',
         'start'
       ])
-      const session = this.executor.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = true
-      }
+      this.executor.sessions.get(sessionName)?.noteCapture(true)
       return result
     })
   }
@@ -83,10 +80,7 @@ export class AgentBrowserNetworkCommands {
         'har',
         'stop'
       ])
-      const session = this.executor.sessions.get(sessionName)
-      if (session) {
-        session.activeCapture = false
-      }
+      this.executor.sessions.get(sessionName)?.noteCapture(false)
       return result
     })
   }
