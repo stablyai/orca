@@ -173,7 +173,7 @@ export async function resolveTelegramCallback(params: {
   if (result?.outcome !== 'accepted') {
     return
   }
-  prompts.drop(pending)
+  prompts.drop(pending, { kind: 'answered_here' })
   const verb = pending.isApproval ? opt.label : `Selected: ${opt.label}`
   const text = promptWithStatus(pending.promptText, `✓ ${verb} by ${cb.senderName}`)
   const { chatId, messageId } = pending

@@ -42,8 +42,11 @@ export async function answerCardReply<C extends { externalId: string; promptId: 
     result.outcome === 'accepted' ||
     (result.outcome === 'refused' && result.reason === 'prompt_not_pending')
   ) {
-    if (cards.drop(card)) {
-      await retire([card], { kind: result.outcome === 'accepted' ? 'answered_here' : 'closed' })
+    const why: PromptCardRetirement = {
+      kind: result.outcome === 'accepted' ? 'answered_here' : 'closed'
+    }
+    if (cards.drop(card, why)) {
+      await retire([card], why)
     }
   } else {
     await notify(

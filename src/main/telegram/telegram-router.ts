@@ -97,6 +97,9 @@ export class TelegramRouter {
     now: number
   ): Promise<TelegramRouteDecision> {
     const botId = botRef.telegramBotId
+    const parent = msg.reply_to_message
+    const questionReply =
+      parent && this.deps.stateStore.wasQuestionCard(botId, msg.chat.id, parent.message_id)
     if (msg.migrate_to_chat_id !== undefined) {
       const moved = await this.deps.stateStore.migrateChat(
         botId,
@@ -163,7 +166,7 @@ export class TelegramRouter {
         return telegramGreetingNotice(botRef, msg.chat.id, author.name, bot.name, threadId)
       }
       // An album can hold more files than one request takes; the rest are fetched from here.
-      if (msg.album) {
+      if (msg.album && !questionReply) {
         this.deps.recentContext.pushMessage(botId, threadId, msg, author)
       }
       const target: TelegramConversationTarget = threadId
@@ -206,7 +209,7 @@ export class TelegramRouter {
           ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
           : null
     // A paused bot keeps nothing, so no paused message reaches a later request's context.
-    if (!bot.paused) {
+    if (!bot.paused && !questionReply) {
       this.deps.recentContext.pushMessage(botId, topicId, msg, author, bound?.rootMessageId)
     }
     const hasMedia = hasTelegramAttachments(msg)

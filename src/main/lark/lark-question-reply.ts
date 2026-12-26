@@ -1,6 +1,6 @@
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { answerCardReply } from '../external-conversations/answer-card-reply'
-import { canActOnLocalConversation } from '../local-connectors/sender-role'
+import { hasLarkMessageAttachments } from './lark-attachments'
 import { replyLarkText } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { retireLarkPrompts } from './lark-prompt-delivery'
@@ -13,7 +13,7 @@ export async function answerLarkReply(
   seam: ExternalConversationSeam,
   deps: LarkBridgeDeps
 ): Promise<boolean> {
-  const { app, event, bot, text } = routed
+  const { app, event, text } = routed
   if (!event.parentId) {
     return false
   }
@@ -28,18 +28,21 @@ export async function answerLarkReply(
   if (!card && !deps.stateStore.wasQuestionCard(app.appId, event.parentId)) {
     return false
   }
-  return answerCardReply({
+  const canAnswer = () => deps.getRouter().canAnswerNow(routed)
+  const textOnly =
+    event.msgType === 'text' ||
+    (event.msgType === 'post' && !hasLarkMessageAttachments(event.msgType, event.content))
+  await answerCardReply({
     source: 'lark',
     seam,
     host: deps.host,
     cards,
     card,
-    text: event.msgType === 'text' || event.msgType === 'post' ? text : '',
-    allowed:
-      !routed.via &&
-      event.senderType === 'user' &&
-      canActOnLocalConversation(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId),
+    text: textOnly ? text : '',
+    allowed: canAnswer(),
+    isStale: () => !canAnswer(),
     retire: (items, why) => retireLarkPrompts(client, items, why),
     notify: (notice) => replyLarkText(client, event.messageId, notice)
   })
+  return true
 }

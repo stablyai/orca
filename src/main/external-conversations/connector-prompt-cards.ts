@@ -172,13 +172,13 @@ export class ConnectorPromptCards<C> {
   }
 
   /** Forgets a card that was answered from it or refused as stale; false when it was already gone. */
-  drop(card: C, markSettled = true): boolean {
+  drop(card: C, why: PromptCardRetirement | false = { kind: 'closed' }): boolean {
     const key = this.cardKey(card)
     for (const [slotKey, slot] of this.slots) {
       if (slot.card && this.cardKey(slot.card) === key) {
         this.slots.delete(slotKey)
-        slot.retired = { kind: 'closed' }
-        if (markSettled) {
+        slot.retired = why || { kind: 'closed' }
+        if (why) {
           this.markSettled(key)
         }
         return true
