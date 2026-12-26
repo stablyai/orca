@@ -1,19 +1,42 @@
+import { getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalWorktreeSelector } from '../workspace-selection/workspace-selector'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentLaunchSettings } from '#shared/agent-launch/choices/agent-launch-settings'
+import { isNativeChatAgent } from '#shared/agent-launch/permissions/agent-chat-permission-support'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { BOT_AGENTS } from '#shared/bots/core/bot-agents'
 import type { RuntimeWorktreeRecord } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-type InstalledAgent = { id: TuiAgent; name: string; default: boolean }
+export function agentCapabilities(id: TuiAgent) {
+  const chat = isNativeChatAgent(id)
+  const modelSelection = Boolean(
+    getAgentSessionOptionLaunchCatalog(id)?.supportsWorkerLaunchPreferences
+  )
+  const bot = BOT_AGENTS.some((agent) => agent === id)
+  return { chat, bot, modelSelection, modelListing: chat && modelSelection }
+}
+
+type InstalledAgent = {
+  id: TuiAgent
+  name: string
+  default: boolean
+  capabilities?: ReturnType<typeof agentCapabilities>
+}
 type InstalledAgentsResult = { agents: InstalledAgent[] }
 
 export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
   'agent installed': async ({ flags, client, cwd, json }) => {
+    const supports = getOptionalStringFlagAllowingEmpty(flags, 'supports')
+    if (supports !== undefined && supports !== 'chat' && supports !== 'bot') {
+      throw new RuntimeClientError('invalid_argument', '--supports must be chat or bot')
+    }
     const selector = await getOptionalWorktreeSelector(flags, 'worktree', cwd, client)
     const worktree = selector
       ? (
@@ -32,9 +55,14 @@ export const INSTALLED_AGENT_HANDLERS: Record<string, CommandHandler> = {
       .map((id) => ({
         id,
         name: TUI_AGENT_DISPLAY_NAMES[id] ?? id,
-        default: settings?.defaultTuiAgent === id
+        default: settings?.defaultTuiAgent === id,
+        // A newer host may report an agent this CLI cannot classify.
+        capabilities: isTuiAgent(id) ? agentCapabilities(id) : undefined
       }))
-    printResult<InstalledAgentsResult>({ ...response, result: { agents } }, json, formatInstalled)
+      .filter((agent) => !supports || agent.capabilities?.[supports])
+    printResult<InstalledAgentsResult>({ ...response, result: { agents } }, json, (result) =>
+      formatInstalled(result, supports)
+    )
   }
 }
 
@@ -82,11 +110,16 @@ async function readAgentLaunchSettings(client: RuntimeClient): Promise<AgentLaun
   }
 }
 
-function formatInstalled({ agents }: InstalledAgentsResult): string {
+function formatInstalled({ agents }: InstalledAgentsResult, supports?: 'bot' | 'chat'): string {
   if (agents.length === 0) {
-    return 'No enabled agent CLIs found on this host.'
+    return supports
+      ? `No enabled agents on this host support ${supports === 'bot' ? 'bots' : 'native chat'}.`
+      : 'No enabled agent CLIs found on this host.'
   }
   return agents
-    .map((agent) => `${agent.id.padEnd(20)} ${agent.name}${agent.default ? ' (default)' : ''}`)
+    .map((agent) => {
+      const surface = agent.capabilities?.chat === false ? ' (terminal only)' : ''
+      return `${agent.id.padEnd(20)} ${agent.name}${agent.default ? ' (default)' : ''}${surface}`
+    })
     .join('\n')
 }

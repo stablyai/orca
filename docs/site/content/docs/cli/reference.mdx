@@ -276,9 +276,16 @@ For long output, use cursor reads. Save `nextCursor` from one stream read, then 
 ```bash
 orca agent installed --json
 orca agent installed --worktree active
+orca agent installed --supports bot --json
 ```
 
 Lists the agent CLIs Orca detects on the host that can start: agents turned off in Settings → Agents are left out, and ones set up there with a custom command are included. Each `id` is what `--agent` takes in `orca agent launch` and `orca worktree create`, and `default` marks the default agent. For running agents, use `agent list`. `--worktree` checks where that workspace runs agents, such as its SSH host or WSL distro; a stopped WSL distro is not started to check.
+
+Use `--supports chat` to find native chat agents or `--supports bot` to find agents that can run a bot. Both filters leave out terminal-only agents such as Trae.
+
+Each known agent in `result.agents` has a `capabilities` object. `chat` and `bot` match the filters. Check `modelSelection` before passing `--model` at launch and `modelListing` before querying `orca agent models --agent <id>`. For example, Claude Agent Teams accepts a model at launch but has no model listing of its own.
+
+These flags describe what this CLI supports. The host version, launch surface and provider sign-in can still affect availability. If a newer host reports an unknown agent, the unfiltered list includes it without `capabilities`.
 
 ## Launch an agent in an existing workspace
 
