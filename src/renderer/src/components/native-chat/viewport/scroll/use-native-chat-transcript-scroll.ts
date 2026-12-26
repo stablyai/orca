@@ -39,6 +39,7 @@ export function useNativeChatTranscriptScroll({
   reconcileReaderScroll,
   onLeaveEnd,
   onReturnToEnd,
+  onToggleResumesFollowing,
   transcriptKey
 }: NativeChatTranscriptScrollOptions): NativeChatTranscriptScroll {
   const [showJumpState, setShowJumpState] = useState({ key: transcriptKey, value: false })
@@ -270,7 +271,7 @@ export function useNativeChatTranscriptScroll({
   ])
 
   // Toggling a turn can leave the reader at the end without a scroll event to resume following.
-  const notifyReturnToEnd = useEffectEvent(() => onReturnToEnd?.())
+  const notifyToggleResumesFollowing = useEffectEvent(() => onToggleResumesFollowing?.())
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (
@@ -279,7 +280,7 @@ export function useNativeChatTranscriptScroll({
       isNearBottom(geometryOf(element), NATIVE_CHAT_FOLLOW_REARM_PX)
     ) {
       followingRef.current = true
-      notifyReturnToEnd()
+      notifyToggleResumesFollowing()
     }
   }, [turnToggleRevision, scrollRef])
 
