@@ -18,12 +18,42 @@ vi.mock('./deleted-workspace-folders', async (importOriginal) => {
 
 // The one repo whose Orca workspace folder holds the gone worktree.
 let repoPath = ''
+let repoNestsWorkspaces: boolean | undefined
 vi.mock('../workspace-cleanup-run-evidence', () => ({
-  listWorkspaceCleanupOwnedRepos: () => new Map([['repo', { id: 'repo', path: repoPath }]])
+  listWorkspaceCleanupOwnedRepos: () =>
+    new Map([['repo', { id: 'repo', path: repoPath, nestWorkspaces: repoNestsWorkspaces }]])
 }))
 
 let root = ''
-afterEach(() => rmSync(root, { recursive: true, force: true }))
+afterEach(() => {
+  repoNestsWorkspaces = undefined
+  rmSync(root, { recursive: true, force: true })
+})
+
+it('never sweeps a folder that only a project’s own "Folder per project" choice points at', async () => {
+  root = mkdtempSync(join(tmpdir(), 'orca-gone-groups-'))
+  repoPath = join(root, 'src', 'repo')
+  // Not Orca's: on a flat host, any folder in the shared root can have the repo's name.
+  mkdirSync(join(root, 'workspaces', 'repo'), { recursive: true })
+  const scopePaths = async (nestWorkspaces: boolean) => {
+    const raw = {
+      getSettings: () => ({ workspaceDir: join(root, 'workspaces'), nestWorkspaces }),
+      getRepos: () => [],
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({}),
+      getAllWorktreeMetaForHost: () => ({})
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test double with only the catalog reads the parent lookup uses.
+    const store = raw as unknown as RuntimeStore
+    const listed = await folders.readListedFolders(store)
+    return (await folders.readWorkspaceParents(store, listed)).scopePaths
+  }
+
+  repoNestsWorkspaces = true
+  expect(await scopePaths(false)).toEqual([])
+  repoNestsWorkspaces = false
+  expect(await scopePaths(true)).toContain(join(root, 'workspaces', 'repo'))
+})
 
 it('re-checks every deletion fresh, rebuilding only what changed', async () => {
   root = mkdtempSync(join(tmpdir(), 'orca-gone-groups-'))

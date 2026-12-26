@@ -16,6 +16,7 @@ import { normalizeWorktreeVisibilitySourcePreferences } from '../../../shared/wo
 import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
 import { invalidateGhAccountTokenCache } from '../../github/accounts/gh-account-token'
 import { sanitizeRepoUpdatesForPersistence } from './repo-sanitization'
+import { clearInheritedWorktreePlacement } from './repo-worktree-placement-clear'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
 
@@ -128,6 +129,7 @@ export class RepoUpdatePersistenceOperations {
       projectGroupOrder?: number | null
       externalWorktreeVisibility?: Repo['externalWorktreeVisibility'] | null
       agentWorktreeVisibility?: Repo['agentWorktreeVisibility'] | null
+      nestWorkspaces?: Repo['nestWorkspaces'] | null
       sourceControlAi?: Repo['sourceControlAi'] | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       externalWorktreeDiscoverySuppressedAt?: Repo['externalWorktreeDiscoverySuppressedAt'] | null
@@ -223,10 +225,7 @@ export class RepoUpdatePersistenceOperations {
       delete repo.ghAccount
       delete sanitizedUpdates.ghAccount
     }
-    if ('worktreeBasePath' in sanitizedUpdates && sanitizedUpdates.worktreeBasePath === undefined) {
-      delete repo.worktreeBasePath
-      delete sanitizedUpdates.worktreeBasePath
-    }
+    clearInheritedWorktreePlacement(repo, sanitizedUpdates)
     if (
       'externalWorktreeVisibility' in sanitizedUpdates &&
       (sanitizedUpdates.externalWorktreeVisibility === undefined ||

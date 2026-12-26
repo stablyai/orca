@@ -230,7 +230,7 @@ export function getRepositoryPaneSearchMetadata(
     identity.push(parts.projectRuntime)
   }
   if (worktrees) {
-    identity.push(...worktrees.identity)
+    identity.push(...worktrees.identity, ...worktrees.nestWorkspaces)
   }
   return {
     identity,

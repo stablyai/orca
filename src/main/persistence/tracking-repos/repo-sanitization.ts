@@ -94,6 +94,7 @@ export function sanitizeRepoUpdatesForPersistence<
   > & {
     ghAccount?: GhAccountBinding | null
     browserProfileId?: string | null
+    nestWorkspaces?: boolean | null
   }
 >(updates: T): T {
   const sanitized = { ...updates }
@@ -147,6 +148,9 @@ export function sanitizeRepoUpdatesForPersistence<
     } else {
       delete sanitized.worktreeBasePath
     }
+  }
+  if (sanitized.nestWorkspaces != null && typeof sanitized.nestWorkspaces !== 'boolean') {
+    delete sanitized.nestWorkspaces
   }
   if ('projectHostSetupMethod' in sanitized) {
     const setupMethod = sanitizeRepoProjectHostSetupMethod(sanitized.projectHostSetupMethod)
