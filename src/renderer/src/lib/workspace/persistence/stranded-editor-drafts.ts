@@ -104,7 +104,8 @@ export function isSameUnsavedText(a: PersistedOpenFile, b: PersistedOpenFile): b
   )
 }
 
-function holdsText(texts: ReadonlySet<PersistedOpenFile>, file: PersistedOpenFile): boolean {
+/** `isSameUnsavedText` for a draft of the same host. */
+export function holdsText(texts: ReadonlySet<PersistedOpenFile>, file: PersistedOpenFile): boolean {
   return (
     texts.has(file) ||
     [...texts].some(
