@@ -3,7 +3,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/id
 
 export const KEEPALIVE_INTERVAL_MS = 10_000
 
-// A paired client multiplexes its calls over one socket, so socket limits cannot bound what it holds.
+// One local or paired connection can carry many calls, so socket limits cannot bound what it holds.
 export const LONG_POLLS_PER_CONNECTION_CAP = 512
 // Agent waits reread their chat's journal on every change, so they keep a bounded pool.
 export const AGENT_WAIT_LONG_POLL_CAP = 16

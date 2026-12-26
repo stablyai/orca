@@ -71,7 +71,7 @@ export class LocalRpcRequests {
     const { request, callerScope } = parsed
 
     const longPoll = classifyRuntimeLongPoll(request)
-    const rejection = this.host.longPolls.admit(longPoll)
+    const rejection = this.host.longPolls.admit(longPoll, context?.connectionId)
     if (rejection) {
       return this.host.buildError(request.id, 'runtime_busy', rejection)
     }
@@ -92,7 +92,7 @@ export class LocalRpcRequests {
             : undefined
       })
     } finally {
-      this.host.longPolls.release(longPoll)
+      this.host.longPolls.release(longPoll, context?.connectionId)
     }
   }
 
