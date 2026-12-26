@@ -84,7 +84,12 @@ function mapExternalRuns({
       return { run: mapped, time: runAt ? Date.parse(runAt) : Number.NaN }
     })
     .sort((a, b) => {
-      if (Number.isFinite(a.time) && Number.isFinite(b.time)) {
+      const aHasTime = Number.isFinite(a.time)
+      const bHasTime = Number.isFinite(b.time)
+      if (aHasTime !== bHasTime) {
+        return aHasTime ? -1 : 1
+      }
+      if (aHasTime && b.time !== a.time) {
         return b.time - a.time
       }
       return b.run.id.localeCompare(a.run.id)
