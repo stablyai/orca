@@ -12,7 +12,6 @@ export type WorkerTerminalReleaseRuntime = StructuredSessionSurfaceRuntime &
     | 'getExistingOrchestrationDb'
     | 'showTerminal'
     | 'resolveTerminalHandleByProcessIncarnation'
-    | 'getRuntimeId'
     | 'getTerminalPaneKey'
     | 'getTerminalHandleForPaneKey'
     | 'getTerminalProcessIncarnation'

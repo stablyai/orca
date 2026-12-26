@@ -108,7 +108,6 @@ function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
     onSetupFailed,
     handOver,
     bindTerminal: () => {},
-    unbindTerminal: () => {},
     onHandedOver,
     fail
   })

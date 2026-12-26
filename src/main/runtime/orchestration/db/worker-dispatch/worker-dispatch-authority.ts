@@ -2,12 +2,9 @@ import { OrchestrationStore } from '../orchestration-store'
 import { OrchestrationError } from '../../orchestration-error'
 import { dispatchAssigneeOrcaSessionId } from '../../addressing/session-lineage/dispatch-assignee-orca-session-id'
 import type { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
-import { returnStartingWorkerAuthority } from './starting-worker-authority-return'
 import { isObservedWorkerProcessCurrent } from './worker-observed-process'
-import type { WorkerTerminalResourceRow } from '../../terminal-authority/release/worker-terminal-ownership'
 
 export class WorkerAuthorityStore extends OrchestrationStore {
-  /** Returns the row it took over from a finished Dispatch, as it was, for `returnStartingWorkerAuthority`. */
   prepareStartingWorkerAuthority(params: {
     dispatchId: string
     handle: string
@@ -24,9 +21,8 @@ export class WorkerAuthorityStore extends OrchestrationStore {
     terminalOwnership?: 'created' | 'external'
     /** The process Agent Sleep stopped in this same pane before resuming it as this one. */
     sleptProcessIncarnation?: string | null
-  }): WorkerTerminalResourceRow | undefined {
+  }): void {
     return this.notifyCrewAfter('prepareStartingWorkerAuthority', params, () => {
-      let takenOver: WorkerTerminalResourceRow | undefined
       // A retained follow-up already holds the write transaction that accepts its Dispatch.
       const ownsTransaction = !this.db.isTransaction
       if (ownsTransaction) {
@@ -172,7 +168,6 @@ export class WorkerAuthorityStore extends OrchestrationStore {
                 })
               : undefined
             if (exact && transferable) {
-              takenOver = transferable
               this.orchestration.workerTerminals.transferWorkerTerminalResourceStatement({
                 resourceId: transferable.id,
                 toDispatchId: params.dispatchId,
@@ -200,7 +195,6 @@ export class WorkerAuthorityStore extends OrchestrationStore {
         if (ownsTransaction) {
           this.db.exec('COMMIT')
         }
-        return takenOver
       } catch (error) {
         if (ownsTransaction) {
           this.db.exec('ROLLBACK')
@@ -208,15 +202,6 @@ export class WorkerAuthorityStore extends OrchestrationStore {
         throw error
       }
     })
-  }
-
-  returnStartingWorkerAuthority(
-    dispatchId: string,
-    takenOver: WorkerTerminalResourceRow | undefined
-  ): void {
-    this.notifyCrewAfter('returnStartingWorkerAuthority', dispatchId, () =>
-      returnStartingWorkerAuthority(this.orchestration, dispatchId, takenOver)
-    )
   }
 
   /** Record pane custody at creation so boot-time user input can relinquish it; lifecycle authority still waits for successful boot. */

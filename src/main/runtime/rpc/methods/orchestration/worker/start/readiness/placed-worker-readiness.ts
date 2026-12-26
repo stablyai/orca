@@ -46,7 +46,6 @@ export async function handOverWhenReady(
     >
     handOver: (deliveryDeadline?: number) => Promise<unknown>
     bindTerminal: () => void
-    unbindTerminal: () => void
     onHandedOver: (outcome: unknown) => void
     fail: (error: unknown, failedStage?: string) => Promise<unknown>
   }
@@ -107,7 +106,6 @@ export async function handOverWhenReady(
       )
     },
     bindTerminal: args.bindTerminal,
-    unbindTerminal: args.unbindTerminal,
     fail: async (error, failedStage) => {
       await args.fail(error, failedStage)
     }

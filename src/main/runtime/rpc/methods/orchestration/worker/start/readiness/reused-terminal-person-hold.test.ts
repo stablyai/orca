@@ -18,6 +18,7 @@ import { awaitWorkerAgentInBackground } from './worker-start-background-readines
 import { cancelWorkerStartWait } from './worker-start-waits'
 import { createWorkerTerminalBinder } from '../placement/worker-placement-topology'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../../../../shared/orchestration/workers/worker-auto-close'
+import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { stopSingleWorker } from '../../stop/single-worker-stop'
 
 const DEADLINE_MS = 10 * 60_000
@@ -112,7 +113,7 @@ async function followUp(
       terminalHandle: TERMINAL_HANDLE
     }
     db.workerStages.recordWorkerStage({ ...stage, stage: 'terminal_readying' })
-    const binder = createWorkerTerminalBinder({
+    const bindTerminal = createWorkerTerminalBinder({
       runtime,
       setupStage: { ...stage, db, setup: SETUP, effects: [] },
       authority: undefined,
@@ -121,7 +122,7 @@ async function followUp(
       retained: undefined,
       reusedProcess: external ? reusedProcess : undefined
     })
-    return { taskId, dispatch, ...binder }
+    return { taskId, dispatch, bindTerminal }
   }
   const finishWorker = () => {
     const { taskId, dispatch, bindTerminal } = startOn('earlier work', false)
@@ -136,13 +137,16 @@ async function followUp(
     return dispatch.id
   }
   const earlierId = ownedByFinishedWorker ? finishWorker() : ''
-  const { taskId, dispatch, bindTerminal, unbindTerminal } = startOn('next work', true)
+  const { taskId, dispatch, bindTerminal } = startOn('next work', true)
+  getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(dispatch.id, PANE_KEY)
   cleanups.push(() => {
     cancelWorkerStartWait(dispatch.id)
     db.close()
   })
   const handOver = vi.fn(async () => {
-    bindTerminal()
+    if (!reusedProcess) {
+      bindTerminal()
+    }
     await deliverWorkerDispatchPreamble({
       runtime,
       db,
@@ -156,7 +160,8 @@ async function followUp(
       coordinatorHandle: 'term_coordinator',
       devMode: false,
       requestId: dispatch.id,
-      reusedProcess
+      reusedProcess,
+      bindReusedTerminal: reusedProcess && bindTerminal
     })
   })
   const fail = vi.fn(async (_error: unknown, _stage: string) => {})
@@ -171,7 +176,6 @@ async function followUp(
     launchedAt: Date.now(),
     handOver,
     bindTerminal,
-    unbindTerminal,
     fail
   })
   return {
@@ -329,7 +333,7 @@ it('waits out a draft left longer than the mail hold, then types the brief once'
   ).toHaveLength(1)
 })
 
-/** A follow-up whose first hand-over was refused over a draft that appeared as it bound the terminal. */
+/** A follow-up whose first hand-over was refused over a draft that appeared as it began. */
 async function refusedFollowUp() {
   const worker = await followUp(QUESTION, true, 'omp', undefined, true)
   await vi.advanceTimersByTimeAsync(5_000)
@@ -346,7 +350,7 @@ async function refusedFollowUp() {
   return worker
 }
 
-it('gives a refused terminal back, so a stop leaves it open with its earlier worker', async () => {
+it('never takes a terminal that refused the brief, so a stop leaves it open with its earlier worker', async () => {
   const worker = await refusedFollowUp()
   const closeTerminal = vi.spyOn(worker.runtime, 'closeTerminal')
   expect(await stopSingleWorker(worker.runtime, worker.dispatchId, undefined)).toMatchObject({

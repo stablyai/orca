@@ -123,7 +123,6 @@ describe('a worker start waiting on a startup prompt', () => {
       blockedReason: 'codex-trust-workspace',
       handOver: vi.fn(async () => {}),
       bindTerminal,
-      unbindTerminal: () => {},
       fail: vi.fn(async () => {})
     })
     await vi.advanceTimersByTimeAsync(11 * 60_000)

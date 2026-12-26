@@ -59,6 +59,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   launchedAgent?: string | null
   /** The process a caller's terminal must still run to be sent the brief. */
   reusedProcess?: AgentPromptExpectedBinding
+  /** Takes that terminal for this worker once nothing refuses the brief: a refused start leaves it alone. */
+  bindReusedTerminal?: () => void
   /** The caller's readiness budget; a structured worker's start counts against it. */
   readinessTimeoutMs?: number
 }): Promise<{
@@ -181,6 +183,7 @@ export async function deliverWorkerDispatchPreamble(args: {
         withholdSubmitOnDialog: true,
         refuseComposerDraft: !args.launchedAgent,
         expectedBinding: args.reusedProcess,
+        assertContinuation: args.bindReusedTerminal,
         turn
       })
   )

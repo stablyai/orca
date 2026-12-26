@@ -26,6 +26,7 @@ import {
   closeFailedSetupOnceRetryReady,
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
+import { getWorkerTerminalAutoReleaseScheduler } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
 import {
   joinWorkerStartWarnings,
@@ -123,6 +124,12 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     launchReceipt: launch.receipt
   })
   releaseRetriedWorkerTerminal(runtime, db, params)
+  if (params.terminal) {
+    getWorkerTerminalAutoReleaseScheduler(runtime).holdForStart(
+      started.dispatch.id,
+      runtime.getTerminalPaneKey(params.terminal)
+    )
+  }
   const task = started.task
   let terminalHandle = params.terminal
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
@@ -221,7 +228,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         : undefined
     const warning = joinWorkerStartWarnings(retryLaunchWarning, placement.warning)
     const awaitingReceipt = { runId: run.id, taskId: task.id, launch: placed.launch, mode, warning }
-    const { bindTerminal, unbindTerminal } = createWorkerTerminalBinder({
+    const bindTerminal = createWorkerTerminalBinder({
       runtime,
       setupStage,
       authority,
@@ -234,7 +241,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       bindTerminal()
     }
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
-      bindTerminal()
+      if (!reusedProcess) {
+        bindTerminal()
+      }
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }
@@ -255,6 +264,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
         agent: agent ?? null,
         launchedAgent: external || workerChat ? null : (agent ?? null),
         reusedProcess,
+        bindReusedTerminal: reusedProcess && bindTerminal,
         ...carriedDelivery(),
         setupReceipt,
         launchReceipt: placement.launch,
@@ -281,7 +291,6 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       onSetupFailed: () => onStage('setup_wait'),
       handOver,
       bindTerminal,
-      unbindTerminal,
       onHandedOver: recordOutcome,
       fail: failStart
     })

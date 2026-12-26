@@ -93,10 +93,8 @@ export type AwaitingWorkerStart = {
    *  fails on a Setup that did not succeed or could not be watched. Throws, with nothing typed, when
    *  a reused terminal's composer turns out to hold a draft. */
   handOver: (ready: RuntimeTerminalWait | Awaited<ReturnType<StructuredSetupWait>>) => Promise<void>
-  /** Records the terminal as this worker's own, as a hand-over does first. */
+  /** Records the terminal as this worker's own, as a hand-over does before it types. */
   bindTerminal: () => void
-  /** Undoes that when the hand-over was refused with nothing typed, so a stop leaves the terminal open. */
-  unbindTerminal: () => void
   /** Fails the start as the caller's own failure would. */
   fail: (error: unknown, failedStage: string) => Promise<void>
 }

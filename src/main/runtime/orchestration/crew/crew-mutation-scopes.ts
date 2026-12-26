@@ -52,7 +52,6 @@ const NOTICED_MUTATIONS = [
   'createDispatchContext',
   'createStartingWorkerDispatch',
   'prepareStartingWorkerAuthority',
-  'returnStartingWorkerAuthority',
   'completeActiveDispatchesForTask',
   'failActiveDispatchForTask',
   'settleWorkerReport',

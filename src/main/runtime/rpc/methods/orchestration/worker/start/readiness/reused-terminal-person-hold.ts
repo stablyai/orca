@@ -86,7 +86,6 @@ export async function handOverUnlessHeld(
       throw error
     }
     if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'starting') {
-      start.unbindTerminal()
       db.workerStages.recordWorkerStage({ dispatchId, stage: WORKER_AWAITING_AGENT_STAGE })
     }
     return 'agent-unexpected-composer-text'

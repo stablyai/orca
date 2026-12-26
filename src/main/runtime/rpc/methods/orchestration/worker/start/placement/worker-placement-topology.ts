@@ -19,7 +19,6 @@ import {
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
-import type { WorkerTerminalResourceRow } from '../../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
@@ -278,11 +277,10 @@ export function createWorkerTerminalBinder(args: {
   retained: { assertStarting: (dispatchId: string) => void } | undefined
   /** The process a reused terminal ran when this start took it; only that one may be bound. */
   reusedProcess?: AgentPromptExpectedBinding
-}): { bindTerminal: () => void; unbindTerminal: () => void } {
+}): () => void {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
-  let takenOver: WorkerTerminalResourceRow | undefined
-  const bindTerminal = () => {
+  return () => {
     if (bound) {
       return
     }
@@ -292,7 +290,7 @@ export function createWorkerTerminalBinder(args: {
     if (args.retained) {
       args.retained.assertStarting(dispatchId)
     } else {
-      takenOver = db.workerAuthority.prepareStartingWorkerAuthority({
+      db.workerAuthority.prepareStartingWorkerAuthority({
         dispatchId,
         handle: terminalHandle,
         ...(args.authority ?? requireWorkerAuthority(args.runtime, terminalHandle)),
@@ -305,13 +303,6 @@ export function createWorkerTerminalBinder(args: {
     }
     bound = true
   }
-  const unbindTerminal = () => {
-    if (bound && !args.retained) {
-      db.workerAuthority.returnStartingWorkerAuthority(dispatchId, takenOver)
-      bound = false
-    }
-  }
-  return { bindTerminal, unbindTerminal }
 }
 
 /** Only an explicit unknown is one: a local start runs in this process, so its errors are known failures. */
