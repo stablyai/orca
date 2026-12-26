@@ -86,6 +86,14 @@ export class RemoteRuntimeSharedControlConnection {
     })
   }
   request<TResult>(...args: Parameters<SharedControlRequests['request']>) {
+    if (this.options.handleRequest) {
+      return this.options.handleRequest<TResult>(
+        <T>(...rawArgs: Parameters<SharedControlRequests['request']>) =>
+          this.requests.request<T>(...rawArgs),
+        () => this.socketGeneration.captureReady(() => this.isReady()),
+        ...args
+      )
+    }
     return this.requests.request<TResult>(...args)
   }
   subscribe<TResult>(

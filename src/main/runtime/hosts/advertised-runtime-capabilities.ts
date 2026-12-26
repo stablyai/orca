@@ -1,4 +1,5 @@
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
+import type { RuntimeKey } from '../construction/runtime-key'
 import * as host from '../host-runtime-capabilities'
 import {
   BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
@@ -255,7 +256,7 @@ export class AdvertisedRuntimeCapabilities {
 
 /** Why this host has no browser; null while it has one, or while a paired desktop hosts its pages. */
 export function hostBrowserUnavailableCause(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey & { getRuntimeId(): string },
   canBrowse: boolean
 ): ReturnType<typeof runtimeBrowserUnavailableCause> | null {
   // Report the actual failure so operators are not told to fix already-correct configuration.

@@ -1,7 +1,7 @@
 // A tool's words on the phone: its name, and its sign-in face as the desktop's botToolSignInWords
 // line, Needs you line and button.
 import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
-import { BOT_MCP_APPS } from '../../../../src/shared/bots/bot-mcp-apps'
+import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { botToolTitle } from '../../../../src/shared/bots/tools/bot-tool-labels'
 import type { BotToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
 import type { Translate } from '../../i18n/mobile-i18n'

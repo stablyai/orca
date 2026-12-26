@@ -23,11 +23,11 @@ import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/nav
 import { botGroupMemberBots } from '../../../../../shared/bots/groups/bot-group-roster'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { BotSidebarDragFrame, BotSidebarDragContext } from './ordering/BotSidebarDragFrame'
-import { BotGroupRow } from '../BotGroupRow'
+import { BotGroupRow } from './rows/BotGroupRow'
 import { SharedBotRequestRows } from '../sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotGroupDelete } from '../groups/use-bot-group-delete'
-import { findBotGroupRoom, type BotGroup } from '../../../../../shared/bots/bot-group'
+import { findBotGroupRoom, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { BotSidebarSectionHeader } from './BotSidebarSectionHeader'
 
 import { LazyBotGroupMembersDialog, LazyBotCreationDialog } from '../create/lazy-bot-dialogs'
@@ -167,7 +167,7 @@ export function SidebarBotsSectionContent({
   cycle.useBotsKeyboardCyclePublication({ entries, listRef, listShown, onOpenBot })
   const { keyboardPreview, isActiveHome } = cycle.useBotsActiveHome(botWorkspaceId, entries)
   // The focus watcher catches a newly opened search. An existing empty field leaves the row visible.
-  const busy = Boolean(search.showingResults || newMenuOpen || creation.mode || editingGroup)
+  const busy = Boolean(search.showingResults || newMenuOpen || creation.dialog || editingGroup)
   const cancelRename = !sidebarOpen || collapsed || busy || !!focusRequest || !!keyboardPreview
   const { reveal, revealId, handleRenameEntry, renameProps } = useBotSidebarRename(
     listRef,
@@ -396,14 +396,8 @@ export function SidebarBotsSectionContent({
             </div>
           </BotsRevealProvider>
         </BotSidebarSearchHost>
-        {creation.mode ? (
-          <LazyBotCreationDialog
-            mode={creation.mode}
-            onClose={creation.close}
-            onOpened={onOpenBot}
-            onCreated={creation.onCreated}
-            onImport={creation.openImport}
-          />
+        {creation.dialog ? (
+          <LazyBotCreationDialog {...creation.dialog} onOpened={onOpenBot} />
         ) : null}
         {editingGroup ? (
           <LazyBotGroupMembersDialog

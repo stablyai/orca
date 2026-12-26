@@ -88,17 +88,19 @@ describe('flushPairedServerReturns', () => {
     await flushPairedServerReturns(runtime, asks)
 
     expect(callOrchestrationWorkerServer).toHaveBeenCalledTimes(1)
-    expect(db.listPendingFederationRelay('conv_sent', 'to_home').map((r) => r.message_id)).toEqual([
-      'msg_reply_sent_2'
-    ])
-    expect(db.listPendingFederationRelay('conv_gone', 'to_home').map((r) => r.message_id)).toEqual([
-      'msg_reply_gone_2'
-    ])
     expect(
-      db.listPendingFederationRelay('conv_unsent_same_peer', 'to_home').map((r) => r.message_id)
+      db.relayAcks.listPendingFederationRelay('conv_sent', 'to_home').map((r) => r.message_id)
+    ).toEqual(['msg_reply_sent_2'])
+    expect(
+      db.relayAcks.listPendingFederationRelay('conv_gone', 'to_home').map((r) => r.message_id)
+    ).toEqual(['msg_reply_gone_2'])
+    expect(
+      db.relayAcks
+        .listPendingFederationRelay('conv_unsent_same_peer', 'to_home')
+        .map((r) => r.message_id)
     ).toEqual(['msg_reply_unsent_1'])
     expect(
-      db.listPendingFederationRelay('conv_other_peer', 'to_home').map((r) => r.message_id)
+      db.relayAcks.listPendingFederationRelay('conv_other_peer', 'to_home').map((r) => r.message_id)
     ).toEqual(['msg_reply_other_1'])
   })
 })

@@ -25,6 +25,8 @@ export const STATUS_METHODS = [
     name: 'status.get',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    // A targeted status is the server's own, so a server workspace gates on what that server supports.
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: StatusGetParams,
     handler: async (params, context) => {
       const { runtime, pairedDeviceId, clientKind, clientCapabilities } = context

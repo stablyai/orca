@@ -1,5 +1,5 @@
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type NavigationKey =
   | 'ArrowDown'

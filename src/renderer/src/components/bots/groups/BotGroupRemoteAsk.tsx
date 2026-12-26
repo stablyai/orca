@@ -1,7 +1,7 @@
 import { LoaderCircle } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../../shared/bots/bot-group'
+import type { BotGroupRemoteAsk as RemoteAsk } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupRemoteAskLines } from '../../../../../shared/bots/groups/bot-group-remote-ask-lines'
 import { quietBotAnswer } from '../../../../../shared/bot-quiet-result'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'

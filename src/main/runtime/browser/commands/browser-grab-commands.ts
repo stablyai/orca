@@ -166,11 +166,11 @@ export class RuntimeBrowserGrab {
     // With no request ID a page-wide cancel could end a newer request's picker, so cancel only this op.
     const abandonInFlight =
       params.requestId === undefined
-        ? (): void => browserManager.cancelGrabOp(browserPageId, 'user', params.opId)
+        ? (): void => browserManager.grab.cancelGrabOp(browserPageId, 'user', params.opId)
         : abandon
     signal?.addEventListener('abort', abandonInFlight, { once: true })
     try {
-      return await browserManager.awaitGrabSelection(browserPageId, params.opId, guest)
+      return await browserManager.grab.awaitGrabSelection(browserPageId, params.opId, guest)
     } finally {
       signal?.removeEventListener('abort', abandonInFlight)
     }
@@ -212,7 +212,7 @@ export class RuntimeBrowserGrab {
     const { resolveGuest } = resolved
     const guest = resolveGuest()
     return guest
-      ? browserManager.isGrabPickedElementPresent(
+      ? browserManager.grab.isGrabPickedElementPresent(
           params.selectionId,
           guest,
           params.interactive === true
@@ -228,7 +228,7 @@ export class RuntimeBrowserGrab {
     if (!guest) {
       return { ok: false, reason: 'Guest not ready' }
     }
-    const screenshot = await browserManager.captureSelectionScreenshot(
+    const screenshot = await browserManager.grab.captureSelectionScreenshot(
       browserPageId,
       params.rect,
       params.selectionId,
@@ -247,7 +247,7 @@ export class RuntimeBrowserGrab {
     if (!guest) {
       return { ok: false, reason: 'Guest not ready' }
     }
-    const payload = await browserManager.extractHoverPayload(browserPageId, guest)
+    const payload = await browserManager.grab.extractHoverPayload(browserPageId, guest)
     return payload ? { ok: true, payload } : { ok: false, reason: 'No element hovered' }
   }
 
@@ -259,7 +259,7 @@ export class RuntimeBrowserGrab {
     if (!guest) {
       return { ok: false, reason: 'Guest not ready' }
     }
-    const payload = await browserManager.navigateGrabSelection(
+    const payload = await browserManager.grab.navigateGrabSelection(
       browserPageId,
       params.direction,
       guest

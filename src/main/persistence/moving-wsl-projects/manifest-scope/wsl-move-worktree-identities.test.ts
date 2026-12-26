@@ -79,8 +79,12 @@ function seededSession(store: ReturnType<typeof createStore>, manifest: OrcadMig
   applyWslMoveHostSessionSeed(
     {
       getWorkspaceSession: (hostId) => (hostId === 'local' ? store.getWorkspaceSession() : seeded),
-      setWorkspaceSession: (next) => {
-        seeded = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next) => {
+            seeded = next
+          }
+        }
       }
     },
     cutover,
@@ -271,7 +275,7 @@ describe('unsaved texts of one file under two spellings of its folder', () => {
     ['listed spelling saved first', [listed, saved]],
     ['listed spelling saved last', [saved, listed]]
   ])('shows the listed one on the host and keeps the other, %s', (_order, owners) => {
-    const files = {
+    const files: Record<string, ReturnType<typeof file>[]> = {
       [listed]: [file(listed, 'on screen')],
       [saved]: [file(saved, 'older')]
     }

@@ -55,6 +55,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     name: 'desktopBrowserBridge.attach',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopBrowserBridgeAttachParams,
     handler: async (params, context, emit) => {
       const caller = requireBridgeCaller(context)
@@ -119,6 +120,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     name: DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopBrowserBridgeSetUnroutedStatusParams,
     handler: (params, context) => {
       const caller = requireAuthenticatedBridgePeer(context)
@@ -145,6 +147,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     name: 'desktopBrowserBridge.resultChunk',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopBrowserBridgeResultChunkParams,
     handler: (params, context) => {
       const caller = requireBridgeCaller(context)
@@ -157,6 +160,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     name: 'desktopBrowserBridge.result',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopBrowserBridgeResultParams,
     handler: (params, context) => {
       const caller = requireBridgeCaller(context)
@@ -167,6 +171,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     name: DESKTOP_BROWSER_BRIDGE_FILE_READ_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopBrowserBridgeFileReadParams,
     handler: (params, context) =>
       getDesktopBrowserBridgeRegistry(context.runtime).readHostFile(
@@ -178,6 +183,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     name: DESKTOP_BROWSER_BRIDGE_DOWNLOAD_WRITE_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopBrowserBridgeDownloadWriteParams,
     handler: async (params, context) => ({
       accepted: true as const,
@@ -191,6 +197,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     name: DESKTOP_BROWSER_BRIDGE_DOWNLOAD_ABORT_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopBrowserBridgeDownloadAbortParams,
     handler: (params, context) => ({
       released: getDesktopBrowserBridgeRegistry(context.runtime).abortDownload(

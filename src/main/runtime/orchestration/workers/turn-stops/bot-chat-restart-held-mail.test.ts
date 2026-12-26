@@ -107,7 +107,7 @@ async function botChatHoldingMail(quit: Quit = 'idle') {
     new Promise((resolve) => delivery().deliverForHandle(MAILBOX, undefined, resolve))
 
   current.adapter.steeringMode = () => 'queue'
-  const message = database.insertMessage({
+  const message = database.messages.insertMessage({
     from: 'term_other_bot',
     to: MAILBOX,
     subject: 'Handoff',
@@ -138,7 +138,7 @@ async function botChatHoldingMail(quit: Quit = 'idle') {
     )
     current.host.deps.queuedAgentMessageOwed = owed
     options.starting = true
-    current.host.wakeQueuedMessages(SESSION)
+    current.host.queued.refresh(SESSION)
     await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('starting'))
     await current.host.flushAllStreamedEvents({ trigger: 'quit' })
     delete options.starting
@@ -194,12 +194,12 @@ async function botChatHoldingMail(quit: Quit = 'idle') {
 
   const expectStillHeld = async () => {
     // A delivery pass of its own: it would start the agent if anything no longer held the card.
-    await current.host.wakeQueuedMessages.andDeliver(SESSION)
+    await current.host.queued.refresh.andDeliver(SESSION)
     expect(current.starts.mock.calls.length).toBe(starts)
     expect(current.dispatch.mock.calls.length).toBe(dispatches)
     expect((await current.drafts()).map((card) => card.state)).toEqual(['waiting'])
     expect(await restartHeld()).toBe(true)
-    expect(database.getMessageById(message.id)?.read).toBeFalsy()
+    expect(database.inbox.getMessageById(message.id)?.read).toBeFalsy()
   }
 
   return { current, launchRedrive, deliverOnce, expectHandedOverOnce, expectStillHeld }
@@ -224,7 +224,7 @@ it('hands the handoff over once when an ordinary pass overlaps the launch redriv
   const { passes } = chat.launchRedrive()
   await chat.expectHandedOverOnce()
   await Promise.all([ordinary, ...passes])
-  await chat.current.host.wakeQueuedMessages.andDeliver(SESSION)
+  await chat.current.host.queued.refresh.andDeliver(SESSION)
   expect(
     chat.current.dispatch.mock.calls.filter(([call]) =>
       JSON.stringify(call.body).includes('Handoff sent just before restart')

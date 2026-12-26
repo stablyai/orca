@@ -20,6 +20,7 @@ import {
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../workspaces/bot-made-for-workspaces'
 import { RuntimeHostDescriptorSchema } from '../../remote-runtime/host-status/runtime-host-descriptor'
 import { escapeRegex } from '../../text/regex-escaping'
+import { sentenceStop } from '../../text/sentence-joining'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 
@@ -263,7 +264,7 @@ export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string)
   const action = destination
     ? ` Proposed computer: ${destination.label}. Accepting this offer requires remote bot creation support.`
     : ' Create it from New bot in Orca.'
-  return `${botName} suggests a new bot, ${name}: ${purpose}${takes}${runs}${action}`
+  return `${botName} suggests a new bot, ${name}: ${purpose}${sentenceStop(purpose)}${takes}${runs}${action}`
 }
 
 /** A card that names its agent goes under its own key: older clients show the line instead. */

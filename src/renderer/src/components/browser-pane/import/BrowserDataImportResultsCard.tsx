@@ -5,7 +5,7 @@ import type {
   BrowserImportCategoryStatus
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { BROWSER_IMPORT_CATEGORY_ORDER } from './browser-data-import-model'
+import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
 
 type BrowserDataImportResultsCardProps = {
   results: BrowserDataImportCategoryResults

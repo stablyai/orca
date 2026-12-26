@@ -1,5 +1,5 @@
 import type { UISlice } from './ui-slice-contract'
-import { revokeCustomPetBlobUrl } from '../../../components/pet/pet-blob-cache'
+import { revokeCustomPetBlobUrl } from './pet-blob-cache'
 import { DEFAULT_PET_ID } from './pet-model-ids'
 import {
   PET_SIZE_DEFAULT,

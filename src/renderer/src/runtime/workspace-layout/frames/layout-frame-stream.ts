@@ -10,7 +10,8 @@ import {
   endLayoutFramePositions,
   layoutFramePositionKey,
   noteLayoutFrameEpoch,
-  noteLayoutFramePosition
+  noteLayoutFramePosition,
+  setLayoutFrameRedraw
 } from './layout-frame-position'
 import { subscribeRuntimeLayout, type RuntimeLayoutStreamStatus } from './runtime-layout-client'
 import { framesDrawWorkspace } from './workspace-layout-frame-drawn-workspaces'
@@ -92,6 +93,7 @@ export function openLayoutFrameStream(
   if (!resyncStream) {
     clearLayoutFrameResync(key, onStall)
   }
+  setLayoutFrameRedraw(key, stream.redraw)
   return {
     close: () => {
       clearLayoutFrameResync(key, onStall)

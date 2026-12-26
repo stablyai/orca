@@ -1,6 +1,6 @@
 // Look around in the Automations section: looking spins, a failed or usage-limit-stopped look shows as
 // trouble, Look now on hover or focus, and its settings in the ⋯ menu.
-import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
+import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
 import { useMemo } from 'react'
 import { LoaderCircle, RefreshCw, Settings, Eye } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -11,7 +11,7 @@ import {
 } from '../../../../../shared/bots/look-around/bot-look-around'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { BotAutomationCardRow } from '../automations/bot-automation-card'
-import { openBotSettings } from '../bot-settings-open'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { everyText, ranText, upcomingAt } from '../automations/bot-upcoming-copy'
 import {
   BotPanelRow,
@@ -23,8 +23,8 @@ import {
   type BotRowState
 } from '../panel/BotPanelRow'
 import { useLooking } from '../automations/BotUpNextSection'
-import { usageLimitStopTip } from '../BotUsageLimitMark'
-import { useBotUsageLimitStops, type BotUsageLimitStop } from '../use-bot-usage-limit-stops'
+import { usageLimitStopTip } from '../core/BotUsageLimitMark'
+import { useBotUsageLimitStops, type BotUsageLimitStop } from '../core/use-bot-usage-limit-stops'
 import {
   ICON,
   paused,

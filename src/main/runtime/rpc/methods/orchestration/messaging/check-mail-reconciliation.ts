@@ -25,6 +25,8 @@ const UNKNOWN_MAIL: JournalMailObservation = {
   withdrawal: 'unknown'
 }
 class ChangedMailReservation extends Error {}
+/** Running checks by the unfinished Delivery they share; one left by an earlier check is not here. */
+const checksByClaim = new Map<string, number>()
 
 function reservationSet(rows: readonly StructuredMailSendRow[]): string {
   const keys = rows.map((row) =>
@@ -121,7 +123,7 @@ export class CheckMailReconciliation {
             this.deadline.signal,
             ...(this.signal ? [this.signal] : [])
           ])
-          hold = await this.within(() => source.holdMailSources(cards, signal))
+          hold = await this.within(() => source.reads.holdMailSources(cards, signal))
           this.assertCurrent(args.revalidate)
           // The deadline may win just as acquisition returns; the aborted signal releases that hold.
           if (hold && !hold.current()) {
@@ -157,7 +159,7 @@ export class CheckMailReconciliation {
               (!args.direct || source === getStructuredAgentSessionHost()) &&
               (!args.direct || (hold?.current() ?? attempts.length === 0))
             for (const original of args.selected) {
-              const message = this.db.getMessageById(original.id)
+              const message = this.db.inbox.getMessageById(original.id)
               if (
                 message &&
                 !message.read &&
@@ -170,7 +172,7 @@ export class CheckMailReconciliation {
             if (evidenceCurrent) {
               attempts.forEach((attempt, index) => {
                 const selected = selectedById.get(attempt.message_id)
-                const currentMessage = this.db.getMessageById(attempt.message_id)
+                const currentMessage = this.db.inbox.getMessageById(attempt.message_id)
                 if (
                   !selected ||
                   !currentMessage ||
@@ -203,7 +205,7 @@ export class CheckMailReconciliation {
               })
             }
             const messages = args.selected.flatMap((original) => {
-              const current = this.db.getMessageById(original.id)
+              const current = this.db.inbox.getMessageById(original.id)
               return current &&
                 !current.read &&
                 current.to_handle === original.to_handle &&
@@ -239,7 +241,7 @@ export class CheckMailReconciliation {
       ...args,
       direct: true,
       finalize: (messages) => {
-        this.db.markAsRead(
+        this.db.inbox.markAsRead(
           messages.map((message) => message.id),
           this.taker
         )
@@ -261,7 +263,7 @@ export class CheckMailReconciliation {
   }): Promise<MailboxDeliveryBatch | undefined> {
     this.assertCurrent(args.revalidate)
     const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}${args.mailbox.audienceScope ? `:${args.mailbox.audienceScope}` : ''}`
-    const select = () => this.db.getOrCreateMailboxDelivery(args.mailbox)
+    const select = () => this.db.mailboxDeliveries.getOrCreateMailboxDelivery(args.mailbox)
     const claim = args.wake ? args.wake.claim(key, select) : select()
     if (!claim) {
       return undefined
@@ -271,7 +273,7 @@ export class CheckMailReconciliation {
       args.record?.(args.respond(shared))
       return shared
     }
-    return this.reconcile({
+    const reconciled = this.reconcile<MailboxDeliveryBatch | undefined>({
       selected: claim.messages,
       direct: false,
       claimId: claim.delivery.id,
@@ -297,7 +299,7 @@ export class CheckMailReconciliation {
         return args.wake ? args.wake.share(key, takeOrResetCache) : takeOrResetCache()
       },
       finalize: (messages) => {
-        const batch = this.db.finalizeMailboxDelivery({
+        const batch = this.db.mailboxDeliveries.finalizeMailboxDelivery({
           ...args.mailbox,
           claim,
           messages,
@@ -312,5 +314,47 @@ export class CheckMailReconciliation {
         return batch
       }
     })
+    return claim.replayed && !checksByClaim.has(claim.delivery.id)
+      ? reconciled
+      : this.releaseUntaken(claim.delivery.id, args, reconciled)
+  }
+
+  /** A check that ends before taking its claim has already withdrawn the chat's card: offer the mail again. */
+  private async releaseUntaken<T>(
+    id: string,
+    args: { mailbox: MailboxDeliveryParams; revalidate: () => void },
+    reconciled: Promise<T>
+  ): Promise<T> {
+    checksByClaim.set(id, (checksByClaim.get(id) ?? 0) + 1)
+    let ended = false
+    try {
+      return await reconciled
+    } catch (error) {
+      try {
+        this.assertCurrent(args.revalidate)
+      } catch {
+        ended = true
+      }
+      throw error
+    } finally {
+      const others = (checksByClaim.get(id) ?? 1) - 1
+      if (others > 0) {
+        checksByClaim.set(id, others)
+      } else {
+        checksByClaim.delete(id)
+      }
+      const { mailboxHandle } = args.mailbox
+      const { mailboxDeliveries } = this.db
+      // A mailbox has one outstanding Delivery at most, so this fences only the claim.
+      if (
+        ended &&
+        others === 0 &&
+        mailboxDeliveries.getOutstandingMailboxDelivery(mailboxHandle)?.id === id
+      ) {
+        mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(mailboxHandle)
+        this.runtime.withdrawStaleChatMail([mailboxHandle])
+        this.runtime.deliverPendingMessagesForHandle(mailboxHandle)
+      }
+    }
   }
 }

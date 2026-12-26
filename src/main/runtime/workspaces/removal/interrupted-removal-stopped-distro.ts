@@ -1,6 +1,7 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { distroWorktreeWorkMayStart } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { localRemovalRepo } from './runtime-interrupted-local-worktree-removal'
 
@@ -18,5 +19,11 @@ export async function interruptedRemovalStoppedDistro(
   const blocked =
     (await blockedWslDistroForPath(repo.path, wslDistro)) ??
     (await blockedWslDistroForPath(record.worktreePath, wslDistro))
-  return blocked?.distro ?? null
+  if (blocked) {
+    return blocked.distro
+  }
+  // Its Git also looks into the project's other worktrees.
+  const other = await distroWorktreeWorkMayStart(repo.path, wslDistro)
+  // There is nothing to wait for when no distro can be named.
+  return other === true ? null : other
 }

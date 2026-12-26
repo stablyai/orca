@@ -11,7 +11,7 @@ import * as limited from '../../../../shared/agent-accounts/usage-limited-switch
 import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import * as host from '../../../providers/accounts/host-account-mutation-queue'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import * as movePane from '../../session-lifecycle/projection/automatic-pane-move'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import * as limits from '../../terminal/recovery/terminal-usage-limit-detect'
@@ -55,12 +55,12 @@ async function stoppedTerminals(
     if (!limit || limit.cause === 'prediction-denied' || at > switchedAt) {
       return []
     }
-    const worker = runtime.capturePaneRestartWorker(pane)
+    const worker = runtime.parts.recovery.capturePaneRestartWorker(pane)
     if (!worker.eligible()) {
       return []
     }
-    const db = runtime.openedOrchestrationDb()
-    const dispatch = worker.dispatchId && db?.getDispatchContextById(worker.dispatchId)
+    const db = runtime.parts.orchestration.openedDb
+    const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
       isLocalLivePty(pty) &&
@@ -121,12 +121,18 @@ async function stoppedTerminals(
               return
             }
           }
-          if (dispatch && rebound && db && !db.isClosed && db === runtime.openedOrchestrationDb()) {
+          if (
+            dispatch &&
+            rebound &&
+            db &&
+            !db.isClosed &&
+            db === runtime.parts.orchestration.openedDb
+          ) {
             // Rebinding can release this limit's pending report before the prompt settles.
             if (
               prior?.report &&
               prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
-              db.getMessageById(presenceReportId(dispatch.id, prior.generation))
+              db.inbox.getMessageById(presenceReportId(dispatch.id, prior.generation))
             ) {
               return
             }
@@ -197,12 +203,12 @@ export async function usageLimitedAgents(
   if (!current()) {
     return result
   }
-  if (!runtime.openedOrchestrationDb()) {
+  if (!runtime.parts.orchestration.openedDb) {
     await loadOrchestrationDbClassIfPresent({})
     runtime.getExistingOrchestrationDbForReceipts()
   }
   const assignment = (id: string) => {
-    const db = runtime.openedOrchestrationDb()
+    const db = runtime.parts.orchestration.openedDb
     return db
       ? chatWorkerDispatches(id, db).map(({ dispatch }) => [
           dispatch.id,

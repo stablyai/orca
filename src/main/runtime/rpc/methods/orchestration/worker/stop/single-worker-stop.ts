@@ -15,12 +15,16 @@ import {
   withHermesWorkerTurn,
   type HermesWorkerTurn
 } from '../../../../../orchestration/workers/lifecycle/hermes-worker-turn'
-import { setWorkerStopTurnProven } from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
+import {
+  isFencedByStop,
+  setWorkerStopTurnProven
+} from '../../../../../orchestration/db/worker-dispatch/worker-stop-turn-proof'
 import {
   ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import { refuseFederatedStopWhileKeptOpen } from '../worker-keep-open'
@@ -39,7 +43,7 @@ export async function stopSingleWorker(
   orchestrationMutation: StopMutation
 ): Promise<WorkerStopReceipt> {
   const db = runtime.getOrchestrationDb()
-  const federated = db.getFederatedDispatch(dispatchId)
+  const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
   if (federated) {
     if (!orchestrationMutation) {
       throw new OrchestrationError(
@@ -58,7 +62,7 @@ export async function stopSingleWorker(
         requestId ? { orchestrationRequestId: requestId } : undefined,
         { expectedEnvironmentPairingRevision: server.pairingRevision }
       )
-    const begun = db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
     if (begun.disposition === 'already_settled') {
       // Its host may still run helpers an earlier, partial stop left; a capable host stops them.
       const settled = settledReceipt(dispatchId, begun.worker.state)
@@ -89,7 +93,7 @@ export async function stopSingleWorker(
       if (!status.capabilities?.includes(ORCHESTRATION_WORKER_STOP_VERDICT_RUNTIME_CAPABILITY)) {
         return unknownReceipt(
           dispatchId,
-          db.markWorkerStopUnknown(
+          db.workerStops.markWorkerStopUnknown(
             dispatchId,
             `Connected server ${server.name} cannot prove the worker stop outcome.`
           ),
@@ -100,7 +104,7 @@ export async function stopSingleWorker(
         await call('orchestration.federationStop', { dispatchId }, orchestrationMutation.requestId)
       )
       if (remote.state === 'stopped') {
-        const worker = db.reconcileFederatedWorkerStop(dispatchId)
+        const worker = db.workerStops.reconcileFederatedWorkerStop(dispatchId)
         return {
           dispatchId,
           state: worker.state,
@@ -112,13 +116,13 @@ export async function stopSingleWorker(
         }
       }
       if (remote.state === 'succeeded' || remote.state === 'failed') {
-        db.resumeFederatedWorkerForTerminalRelay(dispatchId)
+        db.workerStops.resumeFederatedWorkerForTerminalRelay(dispatchId)
         await runtime
           .syncOrchestrationFederatedDispatchAfterCurrent(dispatchId)
           .catch(() => undefined)
         return {
           dispatchId,
-          state: db.getWorkerDispatch(dispatchId)?.state ?? remote.state,
+          state: db.workerDispatches.getWorkerDispatch(dispatchId)?.state ?? remote.state,
           alreadySettled: true,
           processAction: 'none',
           ...remoteHelpers(remote, status, server.name)
@@ -130,12 +134,30 @@ export async function stopSingleWorker(
       }
     } catch (error) {
       const reason = errorMessage(error)
-      return unknownReceipt(dispatchId, db.markWorkerStopUnknown(dispatchId, reason), 'unknown')
+      return unknownReceipt(
+        dispatchId,
+        db.workerStops.markWorkerStopUnknown(dispatchId, reason),
+        'unknown'
+      )
     }
   }
 
-  const awaitingAgent = isWorkerAwaitingAgent(db.getWorkerDispatch(dispatchId))
-  const begun = db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+  const receipt = await stopLocalWorker(runtime, db, dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+  // A stop of a chat that is still starting reports once that start ends.
+  if (!receipt.alreadySettled && worker?.state !== 'stopping' && isFencedByStop(worker)) {
+    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
+  }
+  return receipt
+}
+
+async function stopLocalWorker(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  dispatchId: string
+): Promise<WorkerStopReceipt> {
+  const awaitingAgent = isWorkerAwaitingAgent(db.workerDispatches.getWorkerDispatch(dispatchId))
+  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
   cancelWorkerStartWait(dispatchId)
   if (begun.disposition === 'already_settled') {
     return settledReceipt(dispatchId, begun.worker.state)
@@ -156,7 +178,10 @@ export async function stopSingleWorker(
   if (!handle) {
     return unknownReceipt(
       dispatchId,
-      db.markWorkerStopUnknown(dispatchId, 'The Dispatch has no recorded agent terminal.'),
+      db.workerStops.markWorkerStopUnknown(
+        dispatchId,
+        'The Dispatch has no recorded agent terminal.'
+      ),
       'unknown'
     )
   }
@@ -172,8 +197,7 @@ export async function stopSingleWorker(
   const observation = await inspectWorkerTerminal(runtime, db, dispatchId)
   const liveHandle = observation.terminalHandle ?? handle
   // The host exit can settle this stop while terminal inspection is awaiting inventory.
-  if (db.getWorkerDispatch(dispatchId)?.state === 'stopped') {
-    bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
+  if (db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'stopped') {
     runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
     return {
       dispatchId,
@@ -191,7 +215,7 @@ export async function stopSingleWorker(
   ) {
     return unknownReceipt(
       dispatchId,
-      db.markWorkerStopUnknown(
+      db.workerStops.markWorkerStopUnknown(
         dispatchId,
         `The recorded worker process is ${observation.status}; no terminal was closed.`
       ),
@@ -242,17 +266,16 @@ async function closeWorkerTerminal(
     .then((close) => ({ close }) as const)
     .catch((error: unknown) => ({ error: errorMessage(error) }) as const)
   const unproven = settleStopAfterClose(db, dispatchId, closed)
-  if (unproven && db.getWorkerDispatch(dispatchId)?.state !== 'abandoned') {
+  if (unproven && db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'abandoned') {
     return unproven
   }
-  bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   if (unproven) {
     return unproven
   }
   return {
     dispatchId,
-    state: db.getWorkerDispatch(dispatchId)?.state ?? 'stopped',
+    state: db.workerDispatches.getWorkerDispatch(dispatchId)?.state ?? 'stopped',
     alreadySettled: false,
     processAction: 'closed_agent_terminal',
     ...('close' in closed ? { close: closed.close } : {})

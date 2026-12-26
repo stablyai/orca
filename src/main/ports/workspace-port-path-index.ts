@@ -1,3 +1,4 @@
+import { windowsDriveSeparatorKey } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { NormalizedWorkspacePortProbe } from './local-workspace-port-scan-state'
 
 type IndexedProbe = { probe: NormalizedWorkspacePortProbe; order: number }
@@ -94,9 +95,10 @@ function preferredProbe(
 
 export class WorkspacePortPathIndex {
   private readonly root: PathNode = {}
+  private byWorktreeId: Map<string, NormalizedWorkspacePortProbe> | undefined
   private commandPrepared = false
 
-  constructor(probes: readonly NormalizedWorkspacePortProbe[]) {
+  constructor(private readonly probes: readonly NormalizedWorkspacePortProbe[]) {
     for (let order = 0; order < probes.length; order++) {
       const probe = probes[order]
       let node = this.root
@@ -105,6 +107,13 @@ export class WorkspacePortPathIndex {
       }
       node.value ??= { probe, order }
     }
+  }
+
+  findWorktreeId(worktreeId: string): NormalizedWorkspacePortProbe | undefined {
+    this.byWorktreeId ??= new Map(
+      this.probes.map((probe) => [windowsDriveSeparatorKey(probe.worktree.id), probe])
+    )
+    return this.byWorktreeId.get(windowsDriveSeparatorKey(worktreeId))
   }
 
   findCwd(cwd: string): NormalizedWorkspacePortProbe | undefined {

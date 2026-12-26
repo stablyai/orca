@@ -1,328 +1,376 @@
 import type { BrowserWindow } from 'electron'
-import { RateLimitServiceTargetUsageRead } from './service-target-usage-read'
-import {
-  bindRateLimitWindowListeners,
-  readPersistedCredentialFlags
-} from './service-window-lifecycle'
-import {
-  type CodexAccountSelectionTarget,
-  normalizeCodexAccountSelectionTarget
-} from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import {
-  MIN_REFETCH_MS,
-  type CodexHomePathResolver,
-  type KimiHomeResolver,
-  type ClaudeAuthPreparationResolver,
-  type OpenCodeGoRateLimitConfig,
-  type MiniMaxRateLimitConfig,
-  type ClaudeOAuthUsageEnabledResolver,
-  type MuseUsageEnabledResolver,
-  type ProviderUsagePolicyResolver,
-  type ZcodePlanRateLimitConfig,
-  type DeepSeekRateLimitConfig,
-  type GeminiCliOAuthEnabledResolver,
-  type InactiveCodexAccountInfo
-} from './service-types'
-import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import { withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
-import {
-  localAccountRuntimeTargetKey,
-  type LocalAccountRuntimeTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
-import {
-  type ClaudeAccountSelectionTarget,
-  normalizeClaudeAccountSelectionTarget
-} from '../../claude-accounts/selection/runtime-selection'
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type {
+  AntigravityAccountUsage,
+  CursorAccountStatus,
+  ProviderRateLimits,
+  RateLimitState,
+  RuntimeTargetUsageProvider
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
+import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
+import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
+import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageReadingSource } from './usage-reading-source'
+import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { LiveUsageAccountResolver } from '../../providers/accounts/provider-live-usage-accounts'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
-import type { AccountStreamUsage } from './service-publication'
 import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
+import type { UsageReadingsStore } from '../readings/usage-readings-store'
+import { createRateLimitServiceParts } from './rate-limit-service-parts'
+import type * as config from './service-types'
+import type { AccountStreamUsage } from './usage-state-publisher'
 
-export class RateLimitService extends RateLimitServiceTargetUsageRead {
-  /** A person's Codex refresh: a held Codex login it checks may send once more. */
-  refreshCodexForUser = (target?: CodexAccountSelectionTarget): Promise<RateLimitState> =>
-    withCodexUsageRetry(() => this.refreshCodexForTarget(target, true))
+type Parts = ReturnType<typeof createRateLimitServiceParts>
+type Antigravity = Parts['antigravity']
+type Args<T, Method extends keyof T> = T[Method] extends (...args: infer A) => unknown ? A : never
 
-  private lastOwnerReturnAt = Number.NEGATIVE_INFINITY
+/** Reads each provider's usage limits and publishes them to the desktop and paired clients. */
+export class RateLimitService {
+  private networkProxySettingsResolver: (() => ClaudeUsageProxySettings) | null = null
+  private readonly parts = createRateLimitServiceParts({
+    networkProxySettings: () => this.networkProxySettingsResolver?.()
+  })
 
-  refreshOnOwnerReturn(): Promise<void> {
-    const now = Date.now()
-    const elapsed = now - this.lastOwnerReturnAt
-    // Admit and restamp after a backward clock change.
-    if (elapsed >= 0 && elapsed < MIN_REFETCH_MS) {
-      return Promise.resolve()
-    }
-    this.lastOwnerReturnAt = now
-    return this.refreshIfWatched()
-  }
-
-  setCodexHomePathResolver(resolver: CodexHomePathResolver): void {
-    this.codexHomePathResolver = resolver
-  }
-
-  setCodexFetchTarget(target?: CodexAccountSelectionTarget): void {
-    const next = normalizeCodexAccountSelectionTarget(target)
-    if (!this.isSameCodexTarget(this.codexFetchTarget, next)) {
-      this.credentialChangeWatcher.clear('codex')
-    }
-    this.codexFetchTarget = next
-  }
-
-  setKimiHomeResolver(resolver: KimiHomeResolver): void {
-    this.kimiUsage.homeResolver = resolver
-    this.credentialChangeWatcher.clear('kimi')
-  }
-
-  setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
-    this.claudeAuthPreparationResolver = resolver
-  }
-
-  setClaudeFetchTarget(target?: ClaudeAccountSelectionTarget): void {
-    const next = normalizeClaudeAccountSelectionTarget(target)
-    if (!this.isSameClaudeTarget(this.claudeFetchTarget, next)) {
-      this.credentialChangeWatcher.clear('claude')
-    }
-    this.claudeFetchTarget = next
-  }
-
-  setOpenCodeGoConfigResolver(
-    resolver: () => OpenCodeGoRateLimitConfig,
-    apiKeyResolver?: () => string | null | Promise<string | null>
-  ): void {
-    this.openCodeGoUsage.configResolver = resolver
-    this.openCodeGoUsage.apiKeyResolver = apiKeyResolver ?? null
-  }
-  setMiniMaxConfigResolver(
-    resolver: () => MiniMaxRateLimitConfig | Promise<MiniMaxRateLimitConfig>
-  ): void {
-    this.miniMaxUsage.configResolver = resolver
-  }
-  setZcodePlanConfigResolver(
-    resolver: () => ZcodePlanRateLimitConfig | Promise<ZcodePlanRateLimitConfig>
-  ): void {
-    this.zcodeUsage.configResolver = resolver
-  }
-  setGeminiCliOAuthEnabledResolver(resolver: GeminiCliOAuthEnabledResolver): void {
-    this.geminiCliOAuthEnabledResolver = resolver
-  }
-  setDeepSeekConfigResolver(
-    resolver: () => DeepSeekRateLimitConfig | Promise<DeepSeekRateLimitConfig>
-  ): void {
-    this.deepSeekUsage.configResolver = resolver
-  }
-
-  async refreshDeepSeek(): Promise<RateLimitState> {
-    await this.fetchDeepSeekOnly({ force: true })
-    return this.getState()
-  }
-
-  setClaudeOAuthUsageEnabledResolver(resolver: ClaudeOAuthUsageEnabledResolver): void {
-    this.claudeOAuthUsageEnabledResolver = resolver
-  }
-
-  // Retain only readings actually received from the terminal feed.
-  discardClaudeOAuthUsage(): void {
-    this.claudeUsageAbortController.abort()
-    this.claudeUsageAbortController = new AbortController()
-    this.claudeFetchGeneration += 1
-    this.inactiveClaudeAccountsGeneration += 1
-    this.inactiveClaudeCache.clear()
-    this.inactiveClaudeFetching.clear()
-    this.lastInactiveClaudeFetchAt = 0
-    this.recordClaudeCheck(null)
-    this.activeFailureStreakByProvider.claude = 0
-    this.providerUsageGate.clearSuspendedReading('claude')
-    if (!this.isProviderUsageEnabled('claude')) {
-      this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
-      return
-    }
-    this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
-    if (!this.lastClaudeAuthSnapshot) {
-      void this.fetchClaudeOnly({ force: true })
-    }
-  }
-
-  setMuseUsageEnabledResolver(resolver: MuseUsageEnabledResolver): void {
-    this.providerUsageGate.setMuseUsageEnabledResolver(resolver)
-  }
-
-  setProviderUsagePolicyResolver(resolver: ProviderUsagePolicyResolver): void {
-    this.providerUsageGate.setProviderUsagePolicyResolver(resolver)
-    this.reconcileProviderUsage()
-  }
-
-  setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
-    const changed =
-      localAccountRuntimeTargetKey(this.antigravityFetchTarget) !==
-      localAccountRuntimeTargetKey(target)
-    this.antigravityFetchTarget = target
-    if (!changed) {
-      return
-    }
-    this.abortAntigravityUsageFetch()
-    this.antigravityFetchGeneration += 1
-    this.antigravitySnapshotGeneration += 1
-    this.antigravityAccounts = []
-    this.activeFailureStreakByProvider.antigravity = 0
-    this.providerUsageGate.clearSuspendedReading('antigravity')
-    const nextAntigravity = this.isProviderUsageEnabled('antigravity')
-      ? null
-      : providerDisabledUsageSnapshot('antigravity')
-    if (this.state.antigravity !== nextAntigravity) {
-      this.updateState({ ...this.state, antigravity: nextAntigravity })
-    }
-    void this.syncAntigravityAccountsSnapshot().catch(() => {})
-  }
-
-  setNetworkProxySettingsResolver(resolver: () => ClaudeUsageProxySettings): void {
-    this.networkProxySettingsResolver = resolver
-  }
-
-  setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
-    this.inactiveClaudeAccountsResolver = resolver
-    this.inactiveClaudeAccountsGeneration += 1
-  }
-
-  setInactiveCodexAccountsResolver(resolver: () => InactiveCodexAccountInfo[]): void {
-    this.inactiveCodexAccountsResolver = resolver
-    this.inactiveCodexAccountsGeneration += 1
-    this.pruneInactiveCodexState()
-  }
-  attach(mainWindow: BrowserWindow, publishToWindows?: (state: RateLimitState) => void): void {
-    this.detachWindowListeners?.()
-    this.mainWindow = mainWindow
-    this.publishStateToWindows = publishToWindows ?? null
-    const onResume = (allowVisibleBootstrap = false): void => {
-      this.flushDesktopUsage()
-      this.syncPollTimer()
-      void this.refreshIfWatched({ allowVisibleBootstrap })
-    }
-    const detach = bindRateLimitWindowListeners(mainWindow, {
-      onFocus: () => onResume(false),
-      onVisible: () => onResume(true),
-      onPause: () => this.syncPollTimer(),
-      onClosed: () => {
-        if (this.detachWindowListeners === detach) {
-          this.detachWindowListeners = null
-        }
-        if (this.mainWindow === mainWindow) {
-          this.mainWindow = null
-          this.usagePublication.clearDesktop()
-          this.syncPollTimer()
-        }
-      }
-    })
-    this.detachWindowListeners = detach
-    this.syncPollTimer()
-    this.scheduleDeferredStartupRefresh()
-  }
-
-  /** Counts a paired client's usage stream so polls run without a focused window; returns its release. */
-  addUsageViewer(): () => void {
-    const hadViewer = this.usageViewers > 0
-    this.usageViewers += 1
-    if (!hadViewer) {
-      // Queue a follow-up cycle only if connecting this viewer actually re-enabled a provider.
-      const { sharedReEnabled } = this.reconcileProviderUsageInternal({ triggerRefresh: false })
-      const now = Date.now()
-      const unwinding = this.isAntigravityFetching && this.antigravityInFlightAborted
-      if (this.isFetching) {
-        this.triggerAntigravityLaneRefresh(now)
-      } else if (unwinding && this.shouldRefreshAntigravityNow(now)) {
-        this.antigravityFetchQueued ??= { force: false }
-      }
-      if (
-        sharedReEnabled &&
-        this.isFetching &&
-        this.getActiveWindowRefreshPlan(now).kind !== 'none'
-      ) {
-        this.fullFetchQueued ??= { force: false }
-      }
-      this.syncPollTimer()
-    }
-    let released = false
-    return () => {
-      if (!released) {
-        released = true
-        if (--this.usageViewers === 0) {
-          this.reconcileProviderUsage()
-        }
-      }
-    }
-  }
-
-  start(options: { fetchImmediately?: boolean } = {}): void {
-    this.publicationStopped = false
-    this.watchMuseWeeklyExpiry()
-    this.pollScheduler.start()
-    if (options.fetchImmediately !== false) {
-      this.clearDeferredStartupRefresh()
-      void this.fetchAll()
-    } else {
-      if (this.mainWindow || this.usageViewers > 0) {
-        this.scheduleDeferredStartupRefresh()
-      }
-      // Passive terminal usage needs account attribution even without a usage viewer.
-      if (this.isProviderUsageEnabled('claude') && !this.isClaudeOAuthUsageEnabled()) {
-        void this.fetchClaudeOnly({ force: true })
-      }
-    }
-    this.syncPollTimer()
+  start(options?: { fetchImmediately?: boolean }): void {
+    this.parts.lifecycle.start(options)
   }
 
   stop(): void {
-    this.publicationStopped = true
-    this.cursorSignInRefresh.forget()
-    this.usagePublication.clear()
-    this.abortActiveFetchCycle()
-    this.clearQueuedFetches()
-    this.inactiveClaudeFetching.clear()
-    this.inactiveCodexFetching.clear()
-    this.resolveAndClearFetchIdleWaiters()
-    this.stopTimer()
-    this.clearDeferredStartupRefresh()
-    this.museWeeklyExpiry.stop()
-    this.detachWindowListeners?.()
-    this.detachWindowListeners = null
-    this.mainWindow = null
-    this.readingsStore?.stop()
+    this.parts.lifecycle.stop()
+  }
+
+  attach(mainWindow: BrowserWindow, publishToWindows?: (state: RateLimitState) => void): void {
+    this.parts.lifecycle.attach(mainWindow, publishToWindows)
+  }
+
+  refreshOnOwnerReturn(): Promise<void> {
+    return this.parts.lifecycle.refreshOnOwnerReturn()
+  }
+
+  addUsageViewer(): () => void {
+    return this.parts.enablement.addViewer()
   }
 
   async getState(): Promise<RateLimitState> {
     return (await this.getStateForAccountStream()).rateLimits
   }
 
-  async getStateForAccountStream(): Promise<AccountStreamUsage> {
-    const persisted = await readPersistedCredentialFlags()
-    this.pruneInactiveClaudeState()
-    this.pruneInactiveCodexState()
-    return {
-      usageRevision: this.usagePublication.revision,
-      rateLimits: {
-        ...this.state,
-        muse: withoutExpiredMuseWeekly(this.state.muse),
-        antigravity: this.publishedAntigravity(),
-        ...persisted,
-        opencodeGoApiKeyConfigured: this.openCodeGoUsage.apiKeyConfigured,
-        grokAuthConfigured: this.grokUsage.authConfigured,
-        cursorAuthConfigured: this.cursorUsage.authConfigured,
-        cursorStatusRevision: this.cursorUsage.statusRevision,
-        copilotAuthConfigured: this.copilotAuthConfigured,
-        claudeTarget: this.claudeFetchTarget,
-        codexTarget: this.codexFetchTarget,
-        antigravityTarget: this.antigravityFetchTarget,
-        inactiveClaudeAccounts: this.buildInactiveArray(
-          this.inactiveClaudeCache,
-          this.inactiveClaudeFetching
-        ),
-        inactiveCodexAccounts: this.buildInactiveArray(
-          this.inactiveCodexCache,
-          this.inactiveCodexFetching
-        ),
-        antigravityAccounts: this.antigravityAccounts,
-        inactiveAntigravityReads: this.publishedInactiveAntigravityReads()
-      }
+  getStateForAccountStream(): Promise<AccountStreamUsage> {
+    return this.parts.readState()
+  }
+
+  onStateChange(listener: (state: AccountStreamUsage) => void): () => void {
+    return this.parts.publisher.onStateChange(listener)
+  }
+
+  onUsageChange(...args: Args<Parts['publisher']['deltas'], 'subscribe'>) {
+    return this.parts.publisher.deltas.subscribe(...args)
+  }
+
+  onUsageRevision(listener: () => void): () => void {
+    return this.parts.publisher.onUsageRevision(listener)
+  }
+
+  setAccountUsageDeltasEnabled(read: () => boolean): void {
+    this.parts.publisher.deltasEnabled = read
+  }
+
+  accountUsageDeltasEnabled(): boolean {
+    return this.parts.publisher.deltasEnabled()
+  }
+
+  cachedUsageRevision(): number {
+    return this.parts.publisher.revision
+  }
+
+  getAccountRefreshGenerations(): readonly [claude: number, codex: number] {
+    return [this.parts.claude.generation, this.parts.codex.generation]
+  }
+
+  async refresh(
+    displayedAccounts?: readonly RuntimeTargetUsageProvider[],
+    options?: { explicit?: boolean }
+  ): Promise<RateLimitState> {
+    const { gate, polling, queue } = this.parts
+    const explicit = options?.explicit ?? displayedAccounts !== undefined
+    const claude = displayedAccounts?.includes('claude') && !gate.isEnabled('claude')
+    const codex = displayedAccounts?.includes('codex') && !gate.isEnabled('codex')
+    await Promise.all([
+      polling.fetchAll({ force: true, explicit }),
+      claude && queue.fetchClaude({ force: true, explicit, allowDisabled: true }),
+      codex && queue.fetchCodex({ force: true, allowDisabled: true })
+    ])
+    return this.getState()
+  }
+
+  /** Reconnecting mobile needs fresh data, but subscription replay must not force redundant fetches. */
+  refreshIfStale(): Promise<RateLimitState> {
+    return this.parts.polling.refreshDue()
+  }
+
+  private async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {
+    await fetch
+    return this.getState()
+  }
+
+  refreshGrok = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.queue.fetchGrok({ force: true, allowDisabled: true }))
+  refreshKimi = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.queue.fetchKimi({ force: true, allowDisabled: true }))
+  refreshCopilot = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.queue.fetchForced('copilot'))
+  refreshOpenCodeGo = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.queue.fetchForced('openCodeGo'))
+  refreshZcode = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.queue.fetchForced('zcode'))
+  refreshDeepSeek = (): Promise<RateLimitState> =>
+    this.refreshAndRead(this.parts.queue.fetchForced('deepSeek'))
+  refreshCursor = (options?: { desktopPrompt: boolean }): Promise<RateLimitState> =>
+    this.parts.cursorSignIn.refresh(options)
+  refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
+    this.refreshAndRead(
+      this.parts.antigravity.lane.fetch({
+        force: true,
+        allowDisabled: options?.allowDisabled ?? true
+      })
+    )
+
+  setPollingInterval(ms: number): void {
+    this.parts.polling.setInterval(ms)
+  }
+
+  setProviderUsagePolicyResolver(resolver: config.ProviderUsagePolicyResolver): void {
+    this.parts.gate.setProviderUsagePolicyResolver(resolver)
+    this.reconcileProviderUsage()
+  }
+
+  setMuseUsageEnabledResolver(resolver: config.MuseUsageEnabledResolver): void {
+    this.parts.gate.setMuseUsageEnabledResolver(resolver)
+  }
+
+  reconcileProviderUsage(options: { triggerRefresh?: boolean } = {}): boolean {
+    return this.parts.enablement.reconcile({ ...options, queueKimiWhileFetching: false }).reEnabled
+  }
+
+  setClaudeOAuthUsageEnabledResolver(resolver: config.ClaudeOAuthUsageEnabledResolver): void {
+    this.parts.claude.oauthEnabledResolver = resolver
+  }
+
+  discardClaudeOAuthUsage(): void {
+    this.parts.selectedAccounts.discardClaudeOAuthUsage()
+  }
+
+  setClaudeAuthPreparationResolver(resolver: config.ClaudeAuthPreparationResolver): void {
+    this.parts.claude.authResolver = resolver
+  }
+
+  setClaudeFetchTarget(target?: ClaudeAccountSelectionTarget): void {
+    this.parts.selectedAccounts.setClaudeTarget(target)
+  }
+
+  refreshForClaudeAccountChange(...args: Args<Parts['selectedAccounts'], 'changeClaudeAccount'>) {
+    return this.parts.selectedAccounts.changeClaudeAccount(...args)
+  }
+
+  refreshClaudeForTarget(...args: Args<Parts['selectedAccounts'], 'refreshClaudeForTarget'>) {
+    return this.parts.selectedAccounts.refreshClaudeForTarget(...args)
+  }
+
+  setCodexHomePathResolver(resolver: config.CodexHomePathResolver): void {
+    this.parts.codex.homePathResolver = resolver
+  }
+
+  setCodexFetchTarget(target?: CodexAccountSelectionTarget): void {
+    this.parts.selectedAccounts.setCodexTarget(target)
+  }
+
+  refreshForCodexAccountChange(...args: Args<Parts['selectedAccounts'], 'changeCodexAccount'>) {
+    return this.parts.selectedAccounts.changeCodexAccount(...args)
+  }
+
+  refreshCodexForTarget(...args: Args<Parts['selectedAccounts'], 'refreshCodexForTarget'>) {
+    return this.parts.selectedAccounts.refreshCodexForTarget(...args)
+  }
+
+  /** A person's Codex refresh: a held Codex login it checks may send once more. */
+  refreshCodexForUser = (target?: CodexAccountSelectionTarget): Promise<RateLimitState> =>
+    withCodexUsageRetry(() => this.refreshCodexForTarget(target, true))
+
+  consumeCodexRateLimitResetCredit(...args: Args<Parts['codexReset'], 'consume'>) {
+    return this.parts.codexReset.consume(...args)
+  }
+
+  setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {
+    this.parts.claudeReset.selectedAccountId = resolver
+  }
+
+  useClaudeResetGrant(...args: Args<Parts['claudeReset'], 'use'>) {
+    return this.parts.claudeReset.use(...args)
+  }
+
+  usageReading(provider: 'claude' | 'codex'): ProviderRateLimits | null {
+    return this.parts.accountRequests.reading(provider)
+  }
+
+  usageReadingAccount(provider: 'claude' | 'codex'): UsageReadingSource | null {
+    return this.parts.accountRequests.readingSource(provider)
+  }
+
+  cachedAccountUsage(provider: 'claude' | 'codex', forSwitch = false) {
+    return this.parts.accountRequests.cached(provider, forSwitch)
+  }
+
+  requestUsageReading(...args: Args<Parts['accountRequests'], 'request'>) {
+    return this.parts.accountRequests.request(...args)
+  }
+
+  setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
+    this.parts.liveClaude.resolveAccount = resolver
+  }
+
+  ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
+    this.parts.liveClaude.ingest(event)
+  }
+
+  bindClaudeRateLimits(...args: Args<Parts['liveClaude'], 'bind'>) {
+    return this.parts.liveClaude.bind(...args)
+  }
+
+  setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
+    this.parts.inactiveClaude.setAccountsResolver(resolver)
+  }
+
+  fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {
+    return this.parts.inactiveClaude.fetch(nativeChatPreview, force)
+  }
+
+  evictInactiveClaudeCache(accountId: string): void {
+    this.parts.inactiveClaude.evict(accountId)
+  }
+
+  setInactiveCodexAccountsResolver(resolver: () => config.InactiveCodexAccountInfo[]): void {
+    this.parts.inactiveCodex.setAccountsResolver(resolver)
+  }
+
+  fetchInactiveCodexAccountsOnOpen(force = false): Promise<void> {
+    return this.parts.inactiveCodex.fetch(force)
+  }
+
+  evictInactiveCodexCache(accountId: string): void {
+    this.parts.inactiveCodex.evict(accountId)
+  }
+
+  setAntigravityAccountUsageRecorder(recorder: AntigravityAccountUsageRecorder | null): void {
+    this.parts.antigravity.accounts.setRecorder(recorder)
+  }
+
+  setAntigravityFetchTarget(target: LocalAccountRuntimeTarget): void {
+    this.parts.antigravity.accounts.setTarget(target)
+  }
+
+  cachedAntigravityAccounts(): AntigravityAccountUsage[] {
+    return this.parts.antigravity.accounts.list
+  }
+
+  syncAntigravityAccountsSnapshot(...args: Args<Antigravity['accounts'], 'sync'>) {
+    return this.parts.antigravity.accounts.sync(...args)
+  }
+
+  updateAntigravityAccountDisplayName(...args: Args<Antigravity['accounts'], 'updateDisplayName'>) {
+    this.parts.antigravity.accounts.updateDisplayName(...args)
+  }
+
+  refreshForAntigravityAccountChange(...args: Args<Antigravity['accounts'], 'refreshForChange'>) {
+    return this.parts.antigravity.accounts.refreshForChange(...args)
+  }
+
+  fetchInactiveAntigravityAccountsOnOpen(force = false): Promise<void> {
+    return this.parts.antigravity.inactive.fetch(force)
+  }
+
+  followAntigravityChatBilling(...args: Args<Antigravity['billing'], 'follow'>) {
+    this.parts.antigravity.billing.follow(...args)
+  }
+
+  readAntigravityUsageForTarget(...args: Args<Antigravity['targetUsage'], 'read'>) {
+    return this.parts.antigravity.targetUsage.read(...args)
+  }
+
+  readUsageForRuntimeTarget(...args: Args<Parts['runtimeTargetUsage'], 'read'>) {
+    return this.parts.runtimeTargetUsage.read(...args)
+  }
+
+  setKimiHomeResolver(resolver: config.KimiHomeResolver): void {
+    this.parts.siblings.kimi.homeResolver = resolver
+    this.parts.credentialWatcher.clear('kimi')
+  }
+
+  setOpenCodeGoConfigResolver(
+    resolver: config.OpenCodeGoConfigResolver,
+    apiKeyResolver?: config.OpenCodeGoApiKeyResolver
+  ): void {
+    this.parts.siblings.openCodeGo.configResolver = resolver
+    this.parts.siblings.openCodeGo.apiKeyResolver = apiKeyResolver ?? null
+  }
+
+  invalidateOpenCodeGoCredentialState(options?: { apiKeyCleared?: boolean }): void {
+    this.parts.siblings.openCodeGo.invalidateCredentialState(options)
+  }
+
+  setMiniMaxConfigResolver(resolver: config.MiniMaxConfigResolver): void {
+    this.parts.siblings.miniMax.configResolver = resolver
+  }
+
+  invalidateMiniMaxCredentialState(): void {
+    this.parts.siblings.miniMax.invalidateCredentialState()
+  }
+
+  setZcodePlanConfigResolver(resolver: config.ZcodePlanConfigResolver): void {
+    this.parts.siblings.zcode.configResolver = resolver
+  }
+
+  invalidateZcodeCredentialState(): void {
+    this.parts.siblings.zcode.invalidateCredentialState()
+  }
+
+  setDeepSeekConfigResolver(resolver: config.DeepSeekConfigResolver): void {
+    this.parts.siblings.deepSeek.configResolver = resolver
+  }
+
+  invalidateDeepSeekCredentialState(): void {
+    this.parts.siblings.deepSeek.invalidateCredentialState()
+  }
+
+  setGeminiCliOAuthEnabledResolver(resolver: config.GeminiCliOAuthEnabledResolver): void {
+    this.parts.preparation.geminiCliOAuthEnabledResolver = resolver
+  }
+
+  getCursorAccountStatus(): Promise<CursorAccountStatus | null> {
+    return this.parts.siblings.cursor.getAccountStatus()
+  }
+
+  setNetworkProxySettingsResolver(resolver: () => ClaudeUsageProxySettings): void {
+    this.networkProxySettingsResolver = resolver
+  }
+
+  setReadingsStore(store: UsageReadingsStore | null): void {
+    this.parts.history.store = store
+  }
+
+  getUsageReadings(hostId?: string): Promise<UsageReadingsSnapshot> {
+    return this.parts.history.getSnapshot(hostId)
+  }
+
+  deleteAccountReadings(
+    provider: ProviderRateLimits['provider'],
+    accountId: string,
+    hostId?: string
+  ): void {
+    if (provider === 'antigravity') {
+      this.parts.antigravity.accounts.snapshotGeneration += 1
     }
+    this.parts.history.deleteAccount(provider, accountId, hostId)
   }
 }

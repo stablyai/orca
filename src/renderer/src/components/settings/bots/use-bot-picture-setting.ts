@@ -29,8 +29,6 @@ import {
   type SaveLoop
 } from './bot-picture-setting-choices'
 
-export { BOT_PICTURE_SAVE_DELAY_MS }
-
 export function useBotPictureSetting(
   bot: Bot,
   save: (updates: BotUpdateParams['updates']) => Promise<Bot | null>

@@ -101,30 +101,6 @@ export function filterUnknownServerTabKinds(
 /** Whether a bound pane without a handle still waits for one; false once that wait ran out. */
 export type AwaitsServerPaneHandle = (hostTabId: string, leafId: string) => boolean
 
-/** A server editor tab names its file by path or by owned id; the desktop always uses the owned id. */
-export function desktopEditorEntityId(
-  entityId: string,
-  layout: PublishedWorkspaceLayout,
-  environmentId: string
-): string {
-  const filePath =
-    (entityId.startsWith('editor:')
-      ? layout.editorFiles.find(
-          (candidate) =>
-            ownedEditorFileId(
-              candidate.filePath,
-              layout.worktreeId,
-              candidate.runtimeEnvironmentId
-            ) === entityId
-        )?.filePath
-      : undefined) ??
-    // Why only the path: every desktop record of a server file is owned by that server, whichever server record a bare path names.
-    (layout.editorFiles.some((candidate) => candidate.filePath === entityId) ? entityId : null)
-  return filePath === null
-    ? entityId
-    : ownedEditorFileId(filePath, layout.worktreeId, environmentId)
-}
-
 /** Pre-index a server layout's editor files once so translating all tabs stays O(tabs + files). */
 export function createDesktopEditorEntityIdResolver(
   layout: PublishedWorkspaceLayout,
@@ -163,16 +139,13 @@ export function serverEditorViewFile(file: LayoutEditorView['file']): LayoutEdit
   return serverFile
 }
 
-export function desktopEditorFile(
-  file: PublishedEditorFile,
-  environmentId: string
-): PublishedEditorFile {
+function desktopEditorFile(file: PublishedEditorFile, environmentId: string): PublishedEditorFile {
   // The server's SSH target names a host of the server's, never one of this desktop's.
   const { externalSshTargetId: _serverTarget, ...rest } = file
   return { ...rest, runtimeEnvironmentId: environmentId }
 }
 
-export function desktopEditorViewFile(
+function desktopEditorViewFile(
   file: LayoutEditorView['file'],
   environmentId: string
 ): LayoutEditorView['file'] {
@@ -181,7 +154,7 @@ export function desktopEditorViewFile(
 }
 
 /** A desktop editor file id as the server knows it: its own file, owned by no environment; unchanged
- *  when no record names it (`desktopEditorEntityId` then hands it back unchanged too). */
+ *  when no record names it. */
 export function serverEditorFileId(
   fileId: string,
   worktreeId: string,
@@ -195,10 +168,6 @@ export function serverEditorFileId(
       ownedEditorFileId(candidate.filePath, worktreeId, candidate.runtimeEnvironmentId) === fileId
   )
   return file ? ownedEditorFileId(file.filePath, worktreeId, undefined) : fileId
-}
-
-export function serverEditorEntityId(entityId: string, layout: PublishedWorkspaceLayout): string {
-  return serverEditorFileId(entityId, layout.worktreeId, layout.editorFiles)
 }
 
 function desktopPane(

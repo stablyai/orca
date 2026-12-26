@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
 import type { PetAnimationName } from './pet-animation'
-import type { DetectedSpriteCacheEntry } from './pet-blob-cache'
+import type { DetectedSpriteCacheEntry } from '@/store/slices/ui/pet-blob-cache'
 import { buildSpriteAnimationCss } from './sprite-animation-css'
 
 type Sprite = NonNullable<CustomPet['sprite']>

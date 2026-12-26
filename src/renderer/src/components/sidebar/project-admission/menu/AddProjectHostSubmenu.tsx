@@ -30,9 +30,6 @@ import {
 } from '../host-selection/add-repo-host-availability'
 import { getAddRepoHostStatusDetail } from '../host-selection/add-repo-host-status-detail'
 import type { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
-import { ADD_PROJECT_MENU_ATTRIBUTE, isWithinAddProjectMenu } from './add-project-menu-dom'
-
-export { ADD_PROJECT_MENU_ATTRIBUTE, isWithinAddProjectMenu }
 
 type AddProjectHostSubmenuProps = {
   hostSelection: ReturnType<typeof useAddRepoHostSelection>

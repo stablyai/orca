@@ -7,7 +7,6 @@ import { parseWindowChromeUIState } from './window-chrome-ui-state-parse'
 export {
   MAX_LEFT_SIDEBAR_WIDTH,
   MAX_RIGHT_SIDEBAR_WIDTH,
-  MIN_SIDEBAR_WIDTH,
   clampSidebarWidth,
   parseRightSidebarExplorerView,
   parseRightSidebarTab,

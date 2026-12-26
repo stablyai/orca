@@ -15,7 +15,7 @@ import type {
   AutomationRunMessage,
   AutomationRunMessageEvent
 } from '../../shared/automations/automation-run-message'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
 import type { AutomationEventAsker } from './automation-event-prompt'
 
 function runEvent(

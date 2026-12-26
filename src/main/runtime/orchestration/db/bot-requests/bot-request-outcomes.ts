@@ -67,7 +67,7 @@ export class BotRequestOutcomeStore {
       .run(messageId)
     this.settleAwaitedQuestion(messageId)
     if (mailbox && (before === 'unanswered' || before === 'dropped')) {
-      const request = this.orchestration.getMessageById(messageId)
+      const request = this.orchestration.inbox.getMessageById(messageId)
       if (
         request &&
         retireBotRequestNotice(this.orchestration, messageId, request.thread_id ?? messageId, {
@@ -123,7 +123,7 @@ export class BotRequestOutcomeStore {
       )
       .all(toBotId) as BotRequestRow[]
     return rows.flatMap((request) => {
-      const message = this.orchestration.getMessageById(request.message_id)
+      const message = this.orchestration.inbox.getMessageById(request.message_id)
       return message ? [{ request, message }] : []
     })
   }
@@ -141,7 +141,7 @@ export class BotRequestOutcomeStore {
       )
       .all(toBotId) as BotRequestRow[]
     return rows.flatMap((request) => {
-      const message = this.orchestration.getMessageById(request.message_id)
+      const message = this.orchestration.inbox.getMessageById(request.message_id)
       return message ? [{ request, message }] : []
     })
   }
@@ -212,6 +212,6 @@ export function retireBotRequestNotice(
     return false
   }
   db.db.prepare('UPDATE messages SET payload=NULL WHERE id=?').run(notice.id)
-  db.markAsReadAndDelivered([notice.id], { kind: 'reply' })
+  db.inbox.markAsReadAndDelivered([notice.id], { kind: 'reply' })
   return notice.read === 1
 }

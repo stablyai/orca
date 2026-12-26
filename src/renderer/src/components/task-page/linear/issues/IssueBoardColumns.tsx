@@ -1,7 +1,7 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { memo, useState } from 'react'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { cn } from '@/lib/class-names'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
@@ -15,31 +15,44 @@ import { LinearIssueDueDate } from './linear-issue-due-date'
 import { formatRelativeTime } from '../../task-page-source-context'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
+export type TaskPageLinearIssueBoardColumnsGroups = Pick<
+  TaskPageGroups,
+  | 'accountScope'
+  | 'sourceHosts'
+  | 'linearDetail'
+  | 'linearAttachments'
+  | 'linearBoardDrag'
+  | 'linearPresentation'
+  | 'linearBoard'
+  | 'composerActions'
+>
+
 export function TaskPageLinearIssueBoardColumns({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: TaskPageLinearIssueBoardColumnsGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { linearTaskSourceContext } = groups.sourceHosts
+  const { selectedLinearIssueId, openLinearDetailPage } = groups.linearDetail
+  const { linearIssueAttachmentIndex } = groups.linearAttachments
   const {
-    selectedLinearWorkspaceId,
-    linearTaskSourceContext,
-    selectedLinearIssueId,
-    openLinearDetailPage,
     linearBoardDraggingIssueId,
     setLinearBoardDraggingIssueId,
     linearBoardDragOverKey,
     setLinearBoardDragOverKey,
-    linearBoardUpdatingIssueIds,
-    linearIssueAttachmentIndex,
-    effectiveLinearDisplayProperties,
+    linearBoardUpdatingIssueIds
+  } = groups.linearBoardDrag
+  const { effectiveLinearDisplayProperties } = groups.linearPresentation
+  const {
     linearBoardSections,
     linearStatusBoardEnabled,
     handleLinearBoardCardDragStart,
     handleLinearBoardDragOver,
-    handleLinearBoardDrop,
-    handleOpenOrUseLinearItem
-  } = model
+    handleLinearBoardDrop
+  } = groups.linearBoard
+  const { handleOpenOrUseLinearItem } = groups.composerActions
   return (
     <div className="grid min-w-0 gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">
       {linearBoardSections.map((section) => (
@@ -128,16 +141,15 @@ export function TaskPageLinearIssueBoardColumns({
   )
 }
 
-type LinearIssueCardContentProps = Pick<
-  TaskPageComposerActionsModel,
-  'linearTaskSourceContext' | 'effectiveLinearDisplayProperties' | 'handleOpenOrUseLinearItem'
-> & {
-  issue: LinearIssue
-  teamLabel: string
-  attachedWorkspaceLabel: string | null
-  updatedLabel: string | null
-  t: Translate
-}
+type LinearIssueCardContentProps = Pick<TaskPageGroups['sourceHosts'], 'linearTaskSourceContext'> &
+  Pick<TaskPageGroups['linearPresentation'], 'effectiveLinearDisplayProperties'> &
+  Pick<TaskPageGroups['composerActions'], 'handleOpenOrUseLinearItem'> & {
+    issue: LinearIssue
+    teamLabel: string
+    attachedWorkspaceLabel: string | null
+    updatedLabel: string | null
+    t: Translate
+  }
 
 const LinearIssueCardContent = memo(function LinearIssueCardContent({
   issue,

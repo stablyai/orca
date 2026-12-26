@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ConnectSignInPage } from '../bots/connectors/connect-host-trip'
 import { usePhoneConnectTrips } from '../bots/connectors/use-phone-connect-trip'
@@ -8,7 +9,7 @@ import {
 import { sessionTabsListRead } from './tabs/mobile-session-tab-read-operations'
 import type { MobileBrowserTab, MobileSessionTab } from './tabs/mobile-session-tabs'
 import type { AuthoritativeBrowserSnapshot } from './tabs/authoritative-browser-snapshot-store'
-import type { MobileSessionController } from './use-mobile-session-controller'
+import { subscribeToNothing } from '../../../src/shared/collections/subscribe-to-nothing'
 
 function isMobileBrowserTab(candidate: unknown): candidate is MobileBrowserTab {
   if (!candidate || typeof candidate !== 'object') {
@@ -65,8 +66,6 @@ type SignInFallbackState = {
   baselineRevision: number
   baselineEpoch: string | null
 }
-
-const noopSubscribe = () => () => {}
 
 function readDirectSignInSnapshot(
   snapshot: unknown,
@@ -137,16 +136,8 @@ function isFallbackSupersededBySnapshot(
 }
 
 export type MobileConnectSignInController = Pick<
-  MobileSessionController,
-  | 'client'
-  | 'hostId'
-  | 'worktreeId'
-  | 'sessionTabs'
-  | 'sessionTabsRef'
-  | 'fetchSessionTabs'
-  | 'openBotPanel'
-  | 'getAuthoritativeBrowserSnapshot'
-  | 'subscribeAuthoritativeBrowserSnapshot'
+  MobileSessionGroups,
+  'route' | 'connection' | 'tabState' | 'tabApplication' | 'tabReconciliation' | 'bot'
 > &
   OpenUrlInOrcaController
 
@@ -155,17 +146,13 @@ export function useMobileConnectSignIn(
   controller: MobileConnectSignInController,
   closePanel: () => void
 ) {
-  const {
-    client,
-    hostId,
-    worktreeId,
-    sessionTabs,
-    sessionTabsRef,
-    fetchSessionTabs,
-    openBotPanel,
-    getAuthoritativeBrowserSnapshot,
-    subscribeAuthoritativeBrowserSnapshot
-  } = controller
+  const { client } = controller.connection
+  const { hostId, worktreeId } = controller.route
+  const { sessionTabs, sessionTabsRef } = controller.tabState
+  const { fetchSessionTabs } = controller.tabReconciliation
+  const { openBotPanel } = controller.bot
+  const { getAuthoritativeBrowserSnapshot, subscribeAuthoritativeBrowserSnapshot } =
+    controller.tabApplication
   const openInOrca = useOpenUrlInOrca(controller)
   // A Connect's sign-in shows in a sheet of its own, or as a new tab when the computer closed the trip's.
   const [signInPageId, setSignInPageId] = useState<string | null>(null)
@@ -281,7 +268,7 @@ export function useMobileConnectSignIn(
       ? signInFallback
       : null
   const fallbackSuperseded = useSyncExternalStore(
-    pendingFallback ? subscribeAuthoritativeBrowserSnapshot : noopSubscribe,
+    pendingFallback ? subscribeAuthoritativeBrowserSnapshot : subscribeToNothing,
     () =>
       pendingFallback
         ? isFallbackSupersededBySnapshot(getAuthoritativeBrowserSnapshot(), pendingFallback)

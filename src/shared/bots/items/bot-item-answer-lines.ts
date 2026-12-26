@@ -2,7 +2,7 @@
 // written as a quick reply of several questions writes it ("Question → answer"). Older clients post
 // each line as its own comment; both read the same way.
 // Hosts keep the waiting ask that pairing works out from what this file reads, writes or limits: any change
-// to it bumps WAITING_ASK_RULES (src/main/bots/bot-item-waiting-ask-keep.ts).
+// to it bumps WAITING_ASK_RULES (src/main/bots/items/bot-item-waiting-ask-keep.ts).
 import {
   botItemPickedReplies,
   botItemLineHeads,

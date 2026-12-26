@@ -1,11 +1,11 @@
 import type { AutomaticSwitchProvider as Provider } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import {
   antigravitySignInReleased,
   subscribeAntigravityChatSignIn
-} from '../../../antigravity/antigravity-chat-sign-in'
+} from '../../../antigravity/chat/antigravity-chat-sign-in'
 import type { LimitUsage } from './terminal-limit-eligibility'
 
 type Settings = Partial<AccountSwitchSettings>

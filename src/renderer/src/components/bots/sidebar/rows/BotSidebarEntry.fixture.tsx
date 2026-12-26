@@ -3,7 +3,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type {
   BotChatTreeChat,
   BotChatTreeWorker
-} from '../../../../../../shared/bots/bot-chat-tree'
+} from '../../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { chat, clickText, fixtureFor, HOUR, NOW, worker } from './bot-sidebar-entry-fixture'
 

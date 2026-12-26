@@ -38,8 +38,8 @@ import {
 } from './bot-automation-row-membership'
 import { openBotAutomation } from './bot-automation-open'
 import { botAutomationWhen } from './bot-automation-when'
-import { botErrorMessage } from '../bot-presentation'
-import { openBotSettings } from '../bot-settings-open'
+import { botErrorMessage } from '../core/bot-presentation'
+import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { ranText, upcomingAt } from './bot-upcoming-copy'
 import { waitRowDetail } from './bot-wait-copy'
 import {

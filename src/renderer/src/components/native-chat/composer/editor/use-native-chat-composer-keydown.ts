@@ -1,4 +1,4 @@
-import { cancelNativeChatReplyFrom } from '../reply/native-chat-reply-target'
+import { cancelNativeChatReplyFrom } from '@/store/native-chat/replies/native-chat-reply-target'
 import {
   useCallback,
   useRef,
@@ -12,7 +12,7 @@ import { markdownKeyEdit } from '../../../../../../shared/native-chat/input/comp
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
-import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {

@@ -5,7 +5,7 @@
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { botRequestRecord } from './bot-request-record'
 import { readBotTurnRequests } from './bot-turn-requests'
 import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
@@ -18,13 +18,13 @@ import {
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
 import { readChatRequestFailure } from '../../../../orchestration/workers/turn-stops/chat-request-error-read'
 import { agentSubmissionNeverHandedOver } from '../../../../../../shared/agent-session/requests/agent-did-not-start'
 import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { redactFailure } from '../../../../orchestration/workers/turn-stops/worker-turn-stop-wording'
-import { alertBotSideChatFailure } from '../../../../../bots/bot-side-chat-failure-alert'
+import { alertBotSideChatFailure } from '../../../../../bots/runs/bot-side-chat-failure-alert'
 import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
@@ -119,7 +119,7 @@ async function tellPendingNotStarted(
   if (requestIds.length === 0) {
     return
   }
-  const messages = requestIds.map((id) => db.getMessageById(id))
+  const messages = requestIds.map((id) => db.inbox.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   await journal.readInOrder(async (reads) => {
     // The mailbox reserves the card id across retries. Hold journal writes through the notice.
@@ -223,7 +223,7 @@ async function settleBotRequests(
   if (toSettle.length === 0) {
     return
   }
-  const messages = toSettle.map(({ id }) => db.getMessageById(id))
+  const messages = toSettle.map(({ id }) => db.inbox.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
   // Follow-up mail defers acting-turn parents only; a parent recovered via a child's wake has no
   // child link on a later unrelated turn, so settle it now instead of deferring again.
@@ -282,7 +282,7 @@ export async function dropUnreadBotRequests(
         runLifecycleWriteTransaction(db.db, 'drop_bot_question', () => {
           const dropped: MailTaker = { kind: 'dropped', why }
           if (db.structuredMailSends.getStructuredMailSendsForMessages([message.id]).length === 0) {
-            db.markAsRead([message.id], dropped)
+            db.inbox.markAsRead([message.id], dropped)
           } else {
             stampQuestionTakes(db, [message.id], dropped)
           }
@@ -318,7 +318,7 @@ export async function dropUnreadBotRequests(
         'dropped',
         why,
         undefined,
-        wasRead ? () => {} : () => db.markAsRead([message.id], { kind: 'dropped', why }),
+        wasRead ? () => {} : () => db.inbox.markAsRead([message.id], { kind: 'dropped', why }),
         wasRead
       )
     }

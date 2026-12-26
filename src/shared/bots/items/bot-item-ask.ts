@@ -2,7 +2,7 @@
 // (`--ask`, once per decision) and each one's quick replies (`--option`, `--recommended`). The owner
 // answers with a quick reply or in their own words, as a plain comment.
 // Hosts keep the waiting ask that pairing works out from what this file reads, writes or limits: any change
-// to it bumps WAITING_ASK_RULES (src/main/bots/bot-item-waiting-ask-keep.ts).
+// to it bumps WAITING_ASK_RULES (src/main/bots/items/bot-item-waiting-ask-keep.ts).
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'

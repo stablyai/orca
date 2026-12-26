@@ -17,11 +17,7 @@ import { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS } from './acp-tool-background-hand
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { AcpLocalPidProbe } from './acp-local-pid-probe'
 
-export {
-  probeLocalPid,
-  type AcpLocalPidProbe,
-  type AcpLocalPidProbeResult
-} from './acp-local-pid-probe'
+export type { AcpLocalPidProbe, AcpLocalPidProbeResult } from './acp-local-pid-probe'
 
 type RetainedBackgroundTask = { block: NativeChatBackgroundTaskBlock; thread: string | undefined }
 
@@ -166,7 +162,8 @@ export class AcpBackgroundTaskTimeline {
     block: NativeChatBackgroundTaskBlock,
     thread: string,
     wakePinned = false,
-    at = Date.now()
+    at = Date.now(),
+    liveInTurn = wakePinned
   ): ProviderTimelineEvent | null {
     if (this.running.has(block.taskId)) {
       return null
@@ -190,7 +187,7 @@ export class AcpBackgroundTaskTimeline {
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })
     }
-    this.tools.backgrounded.restate(block, wakePinned, at)
+    this.tools.backgrounded.restate(block, liveInTurn, at)
     return this.event(block, { thread })
   }
 

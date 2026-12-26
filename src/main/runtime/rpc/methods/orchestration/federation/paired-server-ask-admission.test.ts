@@ -16,19 +16,19 @@ vi.mock('../../../../hosts/platform-probe/host-descriptor', async (original) => 
   getPublishedHostDescriptor: () => ({ installationId: 'install_a' })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('../messaging/recipient-routing', async (importOriginal) =>
@@ -43,7 +43,9 @@ describe('paired-server ask admission and Off races', () => {
 
   function pauseNextServerNameLookup() {
     const runtime = rig.computer.runtime
-    const resolveServer = runtime.resolveOrchestrationWorkerServer.bind(runtime)
+    const resolveServer = runtime.parts.orchestration.resolveOrchestrationWorkerServer.bind(
+      runtime.parts.orchestration
+    )
     let entered = () => {}
     const atLookup = new Promise<void>((resolve) => {
       entered = resolve
@@ -52,13 +54,14 @@ describe('paired-server ask admission and Off races', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockImplementationOnce(
-      async (selector) => {
-        entered()
-        await gate
-        return resolveServer(selector)
-      }
-    )
+    vi.spyOn(
+      runtime.parts.orchestration,
+      'resolveOrchestrationWorkerServer'
+    ).mockImplementationOnce(async (selector) => {
+      entered()
+      await gate
+      return resolveServer(selector)
+    })
     return { atLookup, release }
   }
 
@@ -84,9 +87,9 @@ describe('paired-server ask admission and Off races', () => {
       expect((await cards()).map((card) => card.messageId)).toEqual([sent.message.id])
     )
 
-    expect(db.getUnreadMessages(DOCS_HOME)).toEqual([])
+    expect(db.inbox.getUnreadMessages(DOCS_HOME)).toEqual([])
     expect(db.botRequests.getBotRequest(sent.message.id)).toBeUndefined()
-    expect(db.getMessageById(sent.message.id)).toBeUndefined()
+    expect(db.inbox.getMessageById(sent.message.id)).toBeUndefined()
     expect(getPairedServerAsk(db, sent.message.id)?.state).toBe('card')
   })
 
@@ -109,9 +112,11 @@ describe('paired-server ask admission and Off races', () => {
     release()
     await pass
 
-    await vi.waitFor(() => expect(rig.computer.db.getUnreadMessages(DOCS_HOME)).toHaveLength(2))
+    await vi.waitFor(() =>
+      expect(rig.computer.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(2)
+    )
     expect(
-      rig.computer.db
+      rig.computer.db.inbox
         .getUnreadMessages(DOCS_HOME)
         .map((mail) => mail.id)
         .sort()

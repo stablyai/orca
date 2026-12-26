@@ -6,7 +6,8 @@ import type { Bot } from '../../../../../shared/bot-types'
 
 /**
  * The last opened row stays until another opens, even once it stops being listed (its agent went back to work,
- * its item was answered). Agent rows follow their pane and bot ownership; missing panes/items are marked gone.
+ * its bot went offline); the caller drops an item known to have left Needs you once its reply closes.
+ * Agent rows follow their pane and bot ownership; missing panes/items are marked gone.
  * Closed chats and decided access requests leave the list.
  */
 export function withOpenedEntry(
@@ -50,6 +51,6 @@ export function withOpenedEntry(
   ]
 }
 
-/** Whether a kept item is known to have left Needs you. */
-export const keptItemLeft = (entry: ActivityInboxEntry): boolean =>
-  'left' in entry && entry.left === true
+/** Whether a kept item is known to have left Needs you; undefined for any other row. */
+export const keptItemLeft = (entry: ActivityInboxEntry): boolean | undefined =>
+  'left' in entry ? entry.left === true : undefined

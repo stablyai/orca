@@ -13,7 +13,7 @@ import {
   type BrowserAddressBarEditSession,
   type BrowserAddressBarPreview,
   type BrowserAddressBarSelection
-} from './browser-address-bar-edit-session'
+} from '@/lib/browser/navigation/browser-address-bar-edit-session'
 
 /** The suggestion-list state a resumed edit reopens in. */
 export type BrowserAddressBarResumedChrome = {

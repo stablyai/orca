@@ -1,4 +1,5 @@
 /** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveJournalKey
@@ -99,11 +100,12 @@ type NewHostStore = Pick<
   | 'getFolderWorkspaces'
   | 'listAutomations'
   | 'updateAutomations'
-  | 'advanceAutomationNextRuns'
   | 'flushPendingOrThrowAsync'
-  | 'getHostRepoCatalogSnapshots'
-  | 'setHostRepoCatalogSnapshot'
->
+> &
+  StorePartsPick<{
+    automations: 'advanceAutomationNextRuns'
+    hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' | 'setHostRepoCatalogSnapshot'
+  }>
 
 /**
  * A re-take is starting: the automations its dropped moves turned off here turn back on, so the
@@ -142,7 +144,7 @@ export function wslMoveAutomationsHere(store: NewHostStore): WslMoveHostAutomati
     },
     advanceHere: (ids) => {
       if (ids.length > 0) {
-        store.advanceAutomationNextRuns(new Set(ids))
+        store.parts.automations.advanceAutomationNextRuns(new Set(ids))
       }
     },
     flushHere: () => store.flushPendingOrThrowAsync()
@@ -186,7 +188,11 @@ export function releaseWslMovesForNewHostNow(
     adoptDistroGuid: async (environmentId, distroGuid) => {
       await setWslHostDistroId(userDataPath, environmentId, distroGuid)
       // An earlier Connect may already have saved the new distro's own lists; those stay.
-      forgetOtherDistrosHostRepoCatalog(store, environmentId, distroGuid)
+      forgetOtherDistrosHostRepoCatalog(
+        store.parts.hostRepoCatalogSnapshots,
+        environmentId,
+        distroGuid
+      )
     },
     localRowKeys: () =>
       new Set([

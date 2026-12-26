@@ -1,7 +1,5 @@
 export type ShutdownBufferCaptureOptions = {
   includeLocalBuffers?: boolean
-  /** Ordinary cold parks keep bytes in localOnlyScrollbackByTabId; rarer force-park/sleep/shutdown captures stay shared for another desktop’s cold restore. */
-  localOnly?: boolean
 }
 
 /** Mounted-tab captures for shutdown and worktree-scoped sleep; a leaf module avoids the TerminalPane → store → TerminalPane initialization cycle. */

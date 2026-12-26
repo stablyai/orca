@@ -25,6 +25,7 @@ export type FileRpcResults = {
   'files.formatText': EditorFormatResult
   'files.listAll': string[]
   'files.listMarkdownDocuments': MarkdownDocument[]
+  'files.read': RuntimeFileReadResult
   'files.readChunk': RuntimeFileReadChunkResult
   'files.readDir': DirEntry[] | DirEntryPage
   'files.readPreview': RuntimeFilePreviewResult

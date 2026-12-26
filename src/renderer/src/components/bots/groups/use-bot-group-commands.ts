@@ -4,9 +4,9 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupCompactCommand } from '../../../../../shared/bots/groups/bot-group-compact-command'
-import { roomMentions } from '../../../../../shared/bots/bot-group-mentions'
+import { roomMentions } from '../../../../../shared/bots/groups/bot-group-mentions'
 import type { NativeChatStructuredComposerTransport } from '../../native-chat/composer/submit/native-chat-structured-composer-transport'
 
 /** The room composer's commands: `/compact` goes out as a post its host runs, any other is refused. */

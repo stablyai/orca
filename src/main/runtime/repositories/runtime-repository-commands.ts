@@ -57,6 +57,8 @@ export class RuntimeRepositoryCommands {
       cloneRepo: ({ url, destination, hostId, folderName, displayName }) =>
         this.clones.clone(url, destination, hostId, folderName, displayName),
       resolveRepositoryMetadata: (repo) => this.forkBackfill.resolve(repo),
+      proveOriginIsNotFork: (repo, projectId) =>
+        this.forkBackfill.proveOriginIsNotFork(repo, projectId),
       enqueueRepositoryMetadata: (repos) => void this.forkBackfill.enqueue(repos),
       countLiveTerminalsForRepo: host.countLiveTerminalsForRepo
     })

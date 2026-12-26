@@ -1,7 +1,7 @@
 // How Settings › Memory › History words one change, on the desktop and the phone.
 import { botMemoryLineFact } from '../../bot-memory-line-fact'
 import type { BotMemoryLine } from '../../bot-memory-lines'
-import type { BotChatTranslate } from '../bot-chat-tree'
+import type { BotChatTranslate } from '../chat-tree/bot-chat-tree'
 import type { BotMemoryHistoryView } from './bot-memory-history'
 
 /** The row's mark: what kind of change it was. */

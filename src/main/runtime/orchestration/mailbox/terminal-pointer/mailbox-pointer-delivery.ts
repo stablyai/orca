@@ -114,7 +114,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
     if (hasUnfilteredOrchestrationWaiter(waiters)) {
       return
     }
-    const pending = db.getPendingMailboxPointerMessages(mailboxHandle)
+    const pending = db.mailboxPointers.getPendingMailboxPointerMessages(mailboxHandle)
     if (
       pending.length > 0 &&
       resumePendingOrchestrationMailboxPointer({ deps: this.deps, terminal, messages: pending })
@@ -130,11 +130,11 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
       reservedTypes: options.reservedTypes,
       excludeRunOwnedDirect: isOwnDirectMailbox
     })
-    const newestSequence = unread.at(-1)?.sequence
-    if (newestSequence === undefined) {
+    if (unread.length === 0) {
       return
     }
-    if (!this.state.releaseSupersededWatermark(mailboxHandle, newestSequence, ptyId)) {
+    const newestSequence = Math.max(...unread.map((message) => message.sequence))
+    if (!this.state.releaseSupersededWatermark(mailboxHandle, unread, newestSequence, ptyId)) {
       return
     }
     if (
@@ -188,7 +188,7 @@ export class OrchestrationMailboxPointerDelivery<TWaiter extends OrchestrationMe
         return
       }
       this.retirePty(ptyId)
-      this.deps.getDb()?.releasePendingMailboxPointerForPty(ptyId)
+      this.deps.getDb()?.mailboxPointers.releasePendingMailboxPointerForPty(ptyId)
     } catch {
       // Runtime teardown can close the DB before the final PTY frame is drained.
     }

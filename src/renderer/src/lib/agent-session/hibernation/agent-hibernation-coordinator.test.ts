@@ -13,14 +13,21 @@ import {
 } from './agent-hibernation-coordinator'
 import type * as RuntimeRpcCall from '@/runtime/rpc/calls/runtime-rpc-call'
 import type * as TerminalWorktreeRoute from '../../workspace/ownership/terminal-worktree-route'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 
 const host = vi.hoisted(() => ({ listings: 0 }))
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
   const actual = await importOriginal<typeof RuntimeRpcCall>()
-  const callRuntimeRpc: typeof actual.callRuntimeRpc = async (target, method, ...rest) => {
+  const callRuntimeRpc = async (
+    target: RuntimeClientTarget,
+    method: RpcMethodName,
+    params?: unknown,
+    options?: RuntimeRpcCall.RuntimeRpcCallOptions
+  ) => {
     if (method !== 'terminal.list') {
-      return actual.callRuntimeRpc(target, method, ...rest)
+      return actual.callRuntimeRpc<unknown>(target, method, params, options)
     }
     host.listings += 1
     throw new Error('runtime_unavailable')

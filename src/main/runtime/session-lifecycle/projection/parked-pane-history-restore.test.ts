@@ -152,7 +152,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     for (const repo of repos) {
       store.addRepo(repo)
     }
-    store.setWorkspaceSession(workspaceSession)
+    store.parts.sessionSnapshots.setWorkspaceSession(workspaceSession)
     store.flushOrThrow()
     return store
   }
@@ -177,7 +177,7 @@ describe('parked terminal history restoration through the terminal host', () => 
       return { id, repoId: ws.repoId, path: ws.path, connectionId: ws.connectionId ?? null }
     }
 
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.catalog, {
       resolveWorkspaceSelector: async (selector: string) => lookup(selector),
       resolveTerminalWorkspaceLaunchScope: async (selector: string) => {
         const ws = lookup(selector)
@@ -188,9 +188,10 @@ describe('parked terminal history restoration through the terminal host', () => 
         }
       },
       getResolvedWorktreeMap: async () =>
-        new Map(Object.keys(workspaces).map((id) => [id, lookup(id)])),
-      refreshPtyWorktreeRecordsFromController: async () => new Set(daemonSeededBySessionId.keys())
+        new Map(Object.keys(workspaces).map((id) => [id, lookup(id)]))
     })
+    runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () =>
+      new Set(daemonSeededBySessionId.keys())
 
     runtime.setPtyController({
       spawn: async (args) => {
@@ -216,7 +217,7 @@ describe('parked terminal history restoration through the terminal host', () => 
           daemonSeededBySessionId.set(id, `${coldRestore?.scrollback ?? ''}$ prompt\r\n`)
         }
         if (args.worktreeId && args.tabId && args.leafId) {
-          const persisted = await store.persistPtyBinding({
+          const persisted = await store.parts.ptyBindings.persistPtyBinding({
             worktreeId: args.worktreeId,
             tabId: args.tabId,
             leafId: args.leafId,
@@ -303,7 +304,11 @@ describe('parked terminal history restoration through the terminal host', () => 
       [tabInline, LEAF_2, 'inline-buf'],
       [tabRef, LEAF_3, 'ref-file']
     ] as const) {
-      const started = await runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
+      const started = await runtime.parts.restoredPanes.ensureRestoredPaneStarted({
+        worktreeId: wt,
+        tabId,
+        leafId
+      })
       const expectedId = movedPaneHistorySessionId(wt, makePaneKey(tabId, leafId))
       expect(started?.id).toBe(expectedId)
 
@@ -322,7 +327,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     }
 
     // Simulate the next session save (e.g., renderer checkpoint): pruneLocalTerminalScrollbackBuffers runs.
-    store.setWorkspaceSession(store.getWorkspaceSession())
+    store.parts.sessionSnapshots.setWorkspaceSession(store.getWorkspaceSession())
     store.flushOrThrow()
     const saved = store.getWorkspaceSession()
     // Bound tabs are pruned; untouched parked tab keeps its buffer byte-for-byte.
@@ -355,14 +360,18 @@ describe('parked terminal history restoration through the terminal host', () => 
     )
 
     await expect(
-      rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
+      rt1.parts.restoredPanes.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
     ).rejects.toThrow('simulated_crash_before_bind')
     store1.flushOrThrow()
     expect(store1.getWorkspaceSession().localOnlyScrollbackByTabId?.[tabId]?.[LEAF_1]).toBe(
       make260Lines('restart-once')
     )
 
-    const started = await rt1.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId: LEAF_1 })
+    const started = await rt1.parts.restoredPanes.ensureRestoredPaneStarted({
+      worktreeId: wt,
+      tabId,
+      leafId: LEAF_1
+    })
     const expectedId = movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_1))
     expect(started?.id).toBe(expectedId)
     const liveDaemonSnapshot = daemonSeededBySessionId.get(expectedId)!
@@ -490,11 +499,15 @@ describe('parked terminal history restoration through the terminal host', () => 
       [splitTab, LEAF_7, 'parked_pane_history_not_restorable']
     ] as const) {
       await expect(
-        runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
+        runtime.parts.restoredPanes.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
       ).rejects.toThrow(expectedErr)
     }
 
-    await runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: splitTab, leafId: LEAF_6 })
+    await runtime.parts.restoredPanes.ensureRestoredPaneStarted({
+      worktreeId: wt,
+      tabId: splitTab,
+      leafId: LEAF_6
+    })
 
     // Injected EIO on copied file sync must fail before publishing meta.json.
     const probePath = join(tempDir, 'sync-proto-probe')
@@ -506,12 +519,16 @@ describe('parked terminal history restoration through the terminal host', () => 
       Object.assign(new Error('disk_eio'), { code: 'EIO' })
     )
     await expect(
-      runtime.ensureRestoredPaneStarted({ worktreeId: wt, tabId: tabs[3], leafId: leaves[3] })
+      runtime.parts.restoredPanes.ensureRestoredPaneStarted({
+        worktreeId: wt,
+        tabId: tabs[3],
+        leafId: leaves[3]
+      })
     ).rejects.toThrow()
     expect(existsSync(join(dirFor(tabs[3], leaves[3]), 'meta.json'))).toBe(false)
 
     // Save must keep every failed pane unbound and preserve every 260-line ref file and existing folder copy intact.
-    store.setWorkspaceSession(store.getWorkspaceSession())
+    store.parts.sessionSnapshots.setWorkspaceSession(store.getWorkspaceSession())
     store.flushOrThrow()
     for (let i = 0; i < tabs.length; i++) {
       const savedLayout = store.getWorkspaceSession().terminalLayoutsByTabId[tabs[i]]

@@ -34,7 +34,7 @@ import {
   installProcessWindowOwnershipAdapter,
   installWindowOwnershipOnFirstServeWindow
 } from './serve-window-ownership'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
 
@@ -218,8 +218,8 @@ async function launchDesktopMode(
       // Wizard finishers already set notificationPermissionRequested; skippers register once onboarding settles.
       if (
         store &&
-        store.getOnboarding().closedAt !== null &&
-        store.getOnboardingProgress().onboardingSettled !== false
+        store.parts.preferences.getOnboarding().closedAt !== null &&
+        store.parts.preferences.getOnboardingProgress().onboardingSettled !== false
       ) {
         triggerStartupNotificationRegistration(store)
       }
@@ -280,7 +280,7 @@ export async function initializeMainProcessRuntimeLaunch(
   let desktopWindow: BrowserWindow | null = null
   if (process.platform === 'win32' && app.isPackaged && !serveOptions) {
     const { startWindowsDesktopBeforeShellPathReady } =
-      await import('../shell-environment/windows-desktop-shell-path-startup')
+      await import('../../shell-environment/windows-desktop-shell-path-startup')
     const desktopStartup = startWindowsDesktopBeforeShellPathReady({
       bindServices: bindTerminalRuntimeStartupServices,
       openWindow: (onLoadSettled) =>

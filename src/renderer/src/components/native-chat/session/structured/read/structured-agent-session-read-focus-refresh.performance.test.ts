@@ -3,9 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionSubscribeEvent } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AppState } from '@/store/types'
-import { documentLiveTextViewer } from './document-viewer-visibility'
-import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
-import { resetStructuredAgentSessionReadOwnersForTests } from './structured-agent-session-read-owner-registry'
+import { documentLiveTextViewer } from '@/runtime/native-chat/session-read/document-viewer-visibility'
+import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
+import { resetStructuredAgentSessionReadOwnersForTests } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 
 const mocks = vi.hoisted(() => ({
   call: vi.fn(async (_target: unknown, _method: string, _params?: { shown?: boolean }) => ({

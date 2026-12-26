@@ -29,11 +29,9 @@ import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db
 import { resolveRunMailboxAudienceReader } from './check-mail-audience'
 import { ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../../../shared/orchestration/mailbox/orchestration-message-wait-timeout'
 
-type CheckParamsInput = z.infer<typeof CheckParams>
-
 export async function checkRunMailbox(
   args: {
-    params: CheckParamsInput
+    params: z.infer<typeof CheckParams>
     runtime: OrcaRuntimeService
     db: OrchestrationDb
     handle: string
@@ -68,7 +66,10 @@ export async function checkRunMailbox(
     directHandle: string,
     routePage: (throughSequence: number) => { routedCount: number; hasMore: boolean }
   ): Promise<void> => {
-    const throughSequence = db.getLatestUnreadDirectMessageSequenceForRun(runId, directHandle)
+    const throughSequence = db.directMail.getLatestUnreadDirectMessageSequenceForRun(
+      runId,
+      directHandle
+    )
     if (throughSequence !== undefined) {
       await routeAllMailboxPages(() => routePage(throughSequence), signal)
     }
@@ -86,12 +87,16 @@ export async function checkRunMailbox(
   const address = `run:${run.id}`
   runtime.ensureOrchestrationFederationRelay(run.id)
   await routeDirectSnapshot(run.id, handle, (throughSequence) =>
-    db.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
+    db.directMail.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
   )
   const coordinatorHandle = run.coordinator_handle
   if (coordinatorHandle && coordinatorHandle !== handle) {
     await routeDirectSnapshot(run.id, coordinatorHandle, (throughSequence) =>
-      db.routeUnreadDirectMessagesToRunMailbox(run.id, coordinatorHandle, throughSequence)
+      db.directMail.routeUnreadDirectMessagesToRunMailbox(
+        run.id,
+        coordinatorHandle,
+        throughSequence
+      )
     )
   }
   const revalidateConsumer = (): void => {
@@ -132,7 +137,7 @@ export async function checkRunMailbox(
   }
   const acknowledged = pending.acknowledged
   if (params.all || (params.unread === false && !params.peek)) {
-    const messages = db.getRunMailboxHistory(run.id, 100, typeFilter)
+    const messages = db.runDeliveries.getRunMailboxHistory(run.id, 100, typeFilter)
     const result = {
       messages: exposeMessages(messages),
       count: messages.length,
@@ -173,7 +178,7 @@ export async function checkRunMailbox(
   const readPeek = () =>
     audienceReader
       ? audienceReader.readPeek(100, typeFilter)
-      : db.getUnreadRunMailbox(run.id, 100, typeFilter)
+      : db.runDeliveries.getUnreadRunMailbox(run.id, 100, typeFilter)
   const result = (batch: MailboxDeliveryBatch | undefined) => {
     const receipt = deliveryReceipt({
       db,
@@ -231,6 +236,7 @@ export async function checkRunMailbox(
   }
 
   const deadline = Date.now() + (params.timeoutMs ?? ORCHESTRATION_MESSAGE_WAIT_DEFAULT_TIMEOUT_MS)
+  const runCheck = Promise.withResolvers<void>()
   const rearmRelays = setInterval(() => {
     try {
       runtime.ensureOrchestrationFederationRelay(run.id, { keepAwake: true })
@@ -248,6 +254,7 @@ export async function checkRunMailbox(
           : await runtime.waitForMessage(address, {
               typeFilter: typeFilter as string[] | undefined,
               timeoutMs: remainingMs,
+              runCheck: runCheck.promise,
               signal
             })
       try {
@@ -258,7 +265,7 @@ export async function checkRunMailbox(
         }
         return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
       }
-      const latestRun = db.getRun(run.id)
+      const latestRun = db.runs.getRun(run.id)
       if (!latestRun || latestRun.consumer_generation !== generation) {
         if (acknowledged) {
           return interruptedAcknowledgedCheck(run.id, acknowledged, 'consumer_fenced')
@@ -289,6 +296,7 @@ export async function checkRunMailbox(
       }
     }
   } finally {
+    runCheck.resolve()
     clearInterval(rearmRelays)
   }
 }

@@ -8,6 +8,8 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import { workspaceOwnerHostId } from '../../../lib/workspace/ownership/workspace-row-owner-host'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 /**
@@ -93,12 +95,29 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
   let reported = ''
   let inputs: readonly unknown[] = []
   let focusEntry = ''
+  let focusedHost: string | undefined
+  let openWorkspace = useAppStore.getState().activeWorktreeId
+  // Whatever is open before the bridge starts was restored.
+  let openedByOrca = true
   const focusedThisSession = new Set<string>()
+  const reportFocus = (): void => {
+    if (typeof api.focusHost === 'function') {
+      const environmentId = focusedHost ?? null
+      void api.focusHost({ environmentId, automatic: openedByOrca }).catch((error) => {
+        console.error('Failed to report the focused WSL host:', error)
+      })
+    }
+  }
   const report = (state: AppState): void => {
+    if (state.activeWorktreeId !== openWorkspace) {
+      openWorkspace = state.activeWorktreeId
+      openedByOrca = isAutomaticWorkspaceOpen()
+    }
     if (!selectWslHostsConnect(state)) {
       // With no host to serve, focus is not an act on one; turning WSL hosts on re-reports.
       inputs = []
       focusEntry = ''
+      focusedHost = undefined
       return
     }
     // Why: this runs on every store write; only these inputs can change the answer.
@@ -117,16 +136,12 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
     if (state.activeWorktreeId) {
       focusedThisSession.add(state.activeWorktreeId)
     }
-    const [focusedHost] = selectWslHostsWithVisibleWork(state)
+    focusedHost = selectWslHostsWithVisibleWork(state)[0]
     const entry = focusedHost ? `${state.activeWorktreeId}\0${focusedHost}` : ''
     // A switch or launch restore onto a WSL host: main connects a running distro, never boots one.
     if (entry !== focusEntry) {
       focusEntry = entry
-      if (typeof api.focusHost === 'function') {
-        void api.focusHost({ environmentId: focusedHost ?? null }).catch((error) => {
-          console.error('Failed to report the focused WSL host:', error)
-        })
-      }
+      reportFocus()
     }
     const environmentIds = selectWslHostsWithVisibleWork(state, focusedThisSession)
     const key = environmentIds.join('\n')
@@ -139,5 +154,16 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
     })
   }
   report(useAppStore.getState())
-  unsubs.push(useAppStore.subscribe(report))
+  unsubs.push(
+    useAppStore.subscribe(report),
+    // Picking the workspace Orca restored changes no store field, so the store never tells of it.
+    onWorkspaceActivation((workspaceKey) => {
+      if (openedByOrca && workspaceKey === openWorkspace && !isAutomaticWorkspaceOpen()) {
+        openedByOrca = false
+        if (focusedHost) {
+          reportFocus()
+        }
+      }
+    })
+  )
 }

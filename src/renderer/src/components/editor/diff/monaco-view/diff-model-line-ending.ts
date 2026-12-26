@@ -7,7 +7,7 @@ import {
 } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
 import { adoptDiskLineEnding } from '../../model-lifetime/buffer-text/disk-line-ending'
 import { isTabShowingDiskText } from '../../model-lifetime/buffer-text/editor-stale-mount-guard'
-import { markExistingFileModel } from '../../model-lifetime/buffer-text/existing-file-line-ending'
+import { markExistingFileModel } from '@/lib/editor/monaco/existing-file-line-ending'
 import {
   beginProgrammaticContentSync,
   endProgrammaticContentSync,

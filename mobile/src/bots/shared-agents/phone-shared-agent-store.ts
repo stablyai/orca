@@ -4,7 +4,7 @@
 // bots, in app storage.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { z } from 'zod'
-import { BotTeamShareOffer } from '../../../../src/shared/bots/bot-team-share-seal'
+import { BotTeamShareOffer } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import {
   deletePairingKeychainItem,
   readPairingKeychainItem,

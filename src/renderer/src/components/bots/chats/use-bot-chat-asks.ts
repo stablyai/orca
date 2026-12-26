@@ -1,7 +1,7 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Bot } from '#shared/bot-types'
-import { chatFoldSummary, type BotChatTreeWorker } from '#shared/bots/bot-chat-tree'
+import { chatFoldSummary, type BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
 import { useBotChatLabel } from './BotChatOriginIcon'

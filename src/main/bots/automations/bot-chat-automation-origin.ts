@@ -1,6 +1,6 @@
 // Names a bot's chat by the automation recorded when its run started it, for chats no saved run names.
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type { BotChatOrigin } from '../../../shared/bots/bot-chat-tree'
+import type { BotChatOrigin } from '../../../shared/bots/chat-tree/bot-chat-tree'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type {
   BotChatBaseBuild,

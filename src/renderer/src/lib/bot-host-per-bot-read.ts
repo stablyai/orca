@@ -5,7 +5,7 @@ import {
   botChangeBotIds,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../shared/bots/bot-change-scope'
+} from '../../../shared/bots/core/bot-change-scope'
 import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -84,6 +84,14 @@ export function createBotHostPerBotRead<T, Answer>(args: {
     )
   }
 
+  const keepUnchanged = (last: ByBot<T> | undefined, answer: ByBot<T>): ByBot<T> =>
+    Object.fromEntries(
+      Object.entries(answer).map(([id, value]) => {
+        const before = last?.[id]
+        return [id, before !== undefined && same(before, value) ? before : value]
+      })
+    )
+
   const readOnce = async (hostId: ExecutionHostId, wanted: Wanted): Promise<void> => {
     if (wanted === 'all' && shouldReadHost && !shouldReadHost(hostId)) {
       return
@@ -91,8 +99,9 @@ export function createBotHostPerBotRead<T, Answer>(args: {
     const askedIn = stopListening === null ? null : listenGeneration
     try {
       const params = wanted === 'all' ? undefined : { botIds: [...wanted] }
-      const answer = pick(await callRuntimeRpc<Answer>(botHostTarget(hostId), method, params))
+      const picked = pick(await callRuntimeRpc<Answer>(botHostTarget(hostId), method, params))
       const kept = byHost.get(hostId)
+      const answer = keepUnchanged(kept, picked)
       let values = answer
       if (wanted !== 'all') {
         const merged: Record<string, T> = { ...kept }

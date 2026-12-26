@@ -9,7 +9,7 @@ import {
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
-import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
+import type { BotChatRow } from '../../../../../../src/shared/bots/chats/bot-chat-row'
 import { botHostKey } from '../../../../../../src/shared/bots/hosts/bot-host-key'
 import { botMentionOffersChat } from '../../../../../../src/shared/bots/turns/bot-mention-context'
 import {

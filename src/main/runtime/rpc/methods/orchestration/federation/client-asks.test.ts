@@ -34,12 +34,12 @@ describe('agents here messaging agents on a paired computer', () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-client-asks-'))
     db = new OrchestrationDb(join(dir, 'server.db'))
     runtime = new OrcaRuntimeService(null)
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue('Build Box')
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue('Build Box')
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_s' ? ASKER_PANE : null
     )
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_s' ? ASKER_PANE : null
     )
     runtime.setOrchestrationDb(db)
@@ -126,7 +126,7 @@ describe('agents here messaging agents on a paired computer', () => {
     )
   }
 
-  const told = () => db.getAllMessagesForHandle('term_s').map((message) => message.body)
+  const told = () => db.inbox.getAllMessagesForHandle('term_s').map((message) => message.body)
 
   it('stays listening between answered pulls and hands the ask over once', async () => {
     await pull()
@@ -216,7 +216,7 @@ describe('agents here messaging agents on a paired computer', () => {
         }
       ]
     })
-    return db.getUnreadMessages('term_s')[0]!.id
+    return db.inbox.getUnreadMessages('term_s')[0]!.id
   }
 
   const reply = (id: string) =>
@@ -232,8 +232,8 @@ describe('agents here messaging agents on a paired computer', () => {
 
   function restart() {
     runtime = new OrcaRuntimeService(null)
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockReturnValue(ASKER_PANE)
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockReturnValue(ASKER_PANE)
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(ASKER_PANE)
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockReturnValue(ASKER_PANE)
     runtime.setOrchestrationDb(db)
     dispatcher = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
   }
@@ -259,7 +259,7 @@ describe('agents here messaging agents on a paired computer', () => {
     await pullCurrent()
     expect(await reply(answer)).toMatchObject(REFUSED)
     expect(repliesQueued()).toBe(0)
-    expect(db.getUnreadMessages('term_s').map((message) => message.id)).toEqual([answer])
+    expect(db.inbox.getUnreadMessages('term_s').map((message) => message.id)).toEqual([answer])
 
     await ask({ type: 'question', subject: 'New question' })
     restart()
@@ -269,7 +269,7 @@ describe('agents here messaging agents on a paired computer', () => {
       Pulled.parse(pulled.ok ? pulled.result : null).items.map((queued) => queued.kind)
     ).toEqual(['client_ask', 'client_reply'])
 
-    db.resetTasks()
+    db.resets.resetTasks()
     expect(await reply(answer)).toMatchObject({ ok: true })
   })
 
@@ -277,7 +277,9 @@ describe('agents here messaging agents on a paired computer', () => {
     const answer = await askedAndAnswered()
     const gone = vi.fn((deviceId: string) => deviceId === 'device_a')
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
-    runtime.botShareDevices = { isPairingGone: gone } as unknown as typeof runtime.botShareDevices
+    runtime.parts.host.botShareDevices = {
+      isPairingGone: gone
+    } as unknown as typeof runtime.botShareDevices
     await settleOffline()
     expect(await reply(answer)).toMatchObject(REFUSED)
     expect(repliesQueued()).toBe(0)
@@ -317,7 +319,7 @@ describe('agents here messaging agents on a paired computer', () => {
         }
       ]
     })
-    const [answer] = db.getUnreadMessages('term_s')
+    const [answer] = db.inbox.getUnreadMessages('term_s')
     await settleOffline()
     const copy = { deviceId: 'device_copy', fingerprint: 'fp_copy' }
     const copyPull = () =>

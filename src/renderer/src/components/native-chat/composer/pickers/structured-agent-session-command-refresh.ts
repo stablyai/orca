@@ -3,7 +3,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionCommandsResult } from '../../../../../../shared/agent-session/agent-session-wire'
 import { startAgentSessionCommandMenuQuery } from '../../../../../../shared/agent-session/requests/agent-session-command-menu-query'
-import { getStructuredAgentSessionReadOwner } from '../../session/structured/read/structured-agent-session-read-owner'
+import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 
 const CHECKING_SHOWN_AFTER_MS = 150
 const CHECKING_HELD_AFTER_MS = 250

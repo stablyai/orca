@@ -1,7 +1,9 @@
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { isPtyActivelyTyping } from './terminal-delivery-hold'
 import type { PtyInputHold } from './terminal-delivery-hold'
 import { isClaudeDialogHoldingPane } from './claude-open-dialog-hold'
+import { isCodexAsyncQuestionOpen } from '../../session-lifecycle/projection/codex-async-question-title-hold'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import type { TerminalScreens } from '../output/terminal-screens'
@@ -16,6 +18,7 @@ export type TerminalInputHoldsHost = {
   /** An approval someone still has to answer, for this pane or, with no key, for any. */
   hasOpenApproval(paneKey?: string): boolean
   getRespawnedAt(ptyId: string): number | undefined
+  getLastAgentStatus(ptyId: string): AgentStatus | null
 }
 
 /** What a terminal shows that typed input would answer: an approval, a dialog or an open subagent. */
@@ -51,19 +54,30 @@ export class TerminalInputHolds {
     return this.workerStopPtyIds.delete(ptyId)
   }
 
-  /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Claude subagent view,
-   *  or fail-closed agy signal/screen. */
+  /** Single-pass delivery input hold: O(1) worker-stop and approval holds, Claude dialog, Codex question,
+   *  Claude subagent view, or fail-closed agy signal/screen. */
   readForDelivery(ptyId: string, agent: TerminalAgent | null): PtyInputHold {
     if (this.workerStopPtyIds.has(ptyId)) {
       return 'stopping'
     }
-    if (this.hasOpenApproval(ptyId) || this.isClaudeDialogOpen(ptyId, agent)) {
+    if (
+      this.hasOpenApproval(ptyId) ||
+      this.isClaudeDialogOpen(ptyId, agent) ||
+      this.isCodexQuestionOpen(ptyId, agent)
+    ) {
       return 'prompt'
     }
     if (this.isClaudeSubagentOpen(ptyId, agent)) {
       return 'open-subagent'
     }
     return this.mailGuard.readDeliveryScreenHold(ptyId, agent)
+  }
+
+  /** What Pi's own extension said of its input box. It reports each change, so a live row's age does not matter. */
+  readReportedDraft(ptyId: string, agent: TerminalAgent | null): boolean | undefined {
+    const join = agent === 'pi' ? this.hookRows.read(ptyId) : null
+    const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
+    return row?.agentType === 'pi' ? row.composerDraft : undefined
   }
 
   blocksMail(ptyId: string): boolean {
@@ -101,6 +115,21 @@ export class TerminalInputHolds {
       readTrustedScreenLines: () =>
         agent === 'claude' ? (this.trustedScreens.read(ptyId)?.lines ?? null) : null
     })
+  }
+
+  /** Any prompt dismisses Codex's async question, or answers it in its chooser. It waits until answered
+   *  or the turn ends, which rests the title, so a row of any age holds under a working one. */
+  private isCodexQuestionOpen(ptyId: string, agent: TerminalAgent | null): boolean {
+    if (agent !== 'codex' || this.host.getLastAgentStatus(ptyId) !== 'working') {
+      return false
+    }
+    const join = this.hookRows.read(ptyId)
+    const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
+    return (
+      !!row &&
+      isCodexAsyncQuestionOpen(row) &&
+      row.receivedAt >= (this.host.getRespawnedAt(ptyId) ?? -1)
+    )
   }
 
   /** Typed wake lines would land in the Claude subagent transcript its agent-view plugin shows. */

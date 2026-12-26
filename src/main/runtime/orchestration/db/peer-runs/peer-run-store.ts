@@ -80,9 +80,9 @@ export class PeerRunStore {
           )
           .run(runId, peerRun.conversationId, peerFingerprint, peerRun.runId, peerRun.label)
       }
-      if (!this.orchestration.getRunRaw(runId)) {
+      if (!this.orchestration.runs.getRunRaw(runId)) {
         const coordinator = peerCoordinatorAddress(peerRun.conversationId)
-        this.orchestration.insertRunRow(runId, {
+        this.orchestration.runs.insertRunRow(runId, {
           objective: `Coordinated from ${peerRun.label}`,
           coordinatorHandle: coordinator,
           coordinatorPaneKey: coordinator

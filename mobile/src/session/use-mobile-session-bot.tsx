@@ -1,3 +1,4 @@
+import type { MobileSessionBotScope } from './mobile-session-bot-scope'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
@@ -53,7 +54,6 @@ import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
-import type { MobileSessionBotScope } from './mobile-session-bot-scope'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
 
@@ -63,25 +63,16 @@ export function useMobileSessionBot(
   scope: MobileSessionBotScope,
   access: MobileSessionItemLink['access'] = null
 ) {
-  const {
-    hostId,
-    client,
-    connState,
-    worktreeId,
-    isFolderWorkspaceRoute,
-    visibleTabs,
-    pendingSelectionRef,
-    fetchSessionTabs,
-    showToast,
-    getSendCompletionGeneration,
-    showCreateTabDrawer,
-    canDockPanel,
-    activePanel,
-    setActivePanel,
-    handlePanelTap,
-    botItemsPageSlot,
-    itemOnly
-  } = scope
+  const { hostId, worktreeId, isFolderWorkspaceRoute, itemOnly } = scope.route
+  const { client, connState } = scope.connection
+  const { visibleTabs } = scope.bulkClose
+  const { pendingSelectionRef } = scope.selection
+  const { fetchSessionTabs } = scope.tabReconciliation
+  const { showToast } = scope.feedback
+  const { getSendCompletionGeneration } = scope.nativeChat
+  const { showCreateTabDrawer, botItemsPageSlot } = scope.sheets
+  const { canDockPanel, activePanel, setActivePanel } = scope.screenLayout
+  const { handlePanelTap } = scope.panelRoutes
   const executionHost = useWorkspaceExecutionHost()
   const botsOnPhone = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
   // Only a folder can be a bot's home, and only on a host that serves bots to phones.

@@ -144,6 +144,8 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
   checkoutWorkersArgs: Promise<string[]> | string[]
   noCheckout: boolean
   options: AddWorktreeOptions
+  /** Let the add run as long as its checkout hooks need. */
+  noTimeout?: boolean
   onStderr?: (stderrChunk: string) => void
 }): Promise<void> {
   const {
@@ -248,7 +250,7 @@ export async function runWorktreeAddWithMissingRegistrationRecovery(args: {
       ...gitExecOptions(repoPath, options),
       ...(!noCheckout ? { admissionClass: 'checkout' as const } : {}),
       // Resolve per call so later environment overrides take effect.
-      timeout: resolveWorktreeAddTimeoutMs(),
+      ...(args.noTimeout ? {} : { timeout: resolveWorktreeAddTimeoutMs() }),
       ...(args.onStderr ? { onStderr: args.onStderr } : {})
     })
   }

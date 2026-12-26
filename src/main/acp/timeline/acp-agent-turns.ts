@@ -7,11 +7,13 @@ import type { AcpDialect, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import type { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import type { AcpToolTimeline } from './acp-tool-timeline'
+import type { AcpTurnMessages } from './acp-turn-messages'
 
 // Frames that trail a Stop are the stopped work's, not new work.
 const STOP_GRACE_MS = 5_000
 
-/** Work the agent resumes unprompted gets its own turn; nothing from the agent ends it. */
+/** Work the agent resumes unprompted gets its own turn; the agent ends it only where its dialect
+ *  has `usageEndsAgentTurn`. */
 export class AcpAgentTurns {
   private open?: string
   private candidate?: string
@@ -21,7 +23,8 @@ export class AcpAgentTurns {
   constructor(
     private readonly dialect: AcpDialect,
     private readonly tools: AcpToolTimeline,
-    private readonly backgroundTasks: AcpBackgroundTaskTimeline
+    private readonly backgroundTasks: AcpBackgroundTaskTimeline,
+    private readonly messages: AcpTurnMessages
   ) {}
 
   /** Candidate id for substantive frames arriving while no turn is open; commits only on `commitWake`. */
@@ -63,6 +66,9 @@ export class AcpAgentTurns {
     }
     const open = this.open
     this.open = undefined
+    if (stopReason !== 'cancelled') {
+      this.messages.interrupt(open)
+    }
     return open
   }
 
@@ -88,6 +94,10 @@ export class AcpAgentTurns {
     const wakeTurn = this.settlingWakeTurn === turn
     if (wakeTurn) {
       this.settlingWakeTurn = undefined
+    }
+    // Only a Stop or close cuts off what the agent still streams of a message of its own.
+    if (ending.cancel === 'steer' || (!ending.cancel && ending.stopReason !== 'cancelled')) {
+      this.messages.interrupt(turn, true)
     }
     if (ending.cancel !== undefined || ending.stopReason === 'cancelled') {
       return [
@@ -142,7 +152,10 @@ export class AcpAgentTurns {
         ? { liveInTurn: true, liveExecuteOnly: true, ownerTurn: nextTurn, at: ending.at }
         : { at: ending.at }
     )
-    return [...wakeSettled, ...events, ...this.backgroundTasks.translate(tasks, join, ending.at)]
+    const tracked = this.dialect.detachedCallsReportNoEnd
+      ? tasks.map((task) => ({ ...task, wakePinned: true as const }))
+      : tasks
+    return [...wakeSettled, ...events, ...this.backgroundTasks.translate(tracked, join, ending.at)]
   }
 
   private settleWakePinned(

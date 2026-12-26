@@ -3,7 +3,7 @@
 // read of that share's held messages; a refused one can be sent again.
 import nacl from 'tweetnacl'
 import { z } from 'zod'
-import { sealBotTeamShareHeldMessage } from '../../../../src/shared/bots/bot-team-share-seal'
+import { sealBotTeamShareHeldMessage } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import {
   sendsHeldTo,
   sharedBotHoldsSends,

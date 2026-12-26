@@ -83,7 +83,7 @@ function windowsDesktop(hostMintsRuntimeChildren: boolean, userData = tempDir())
     },
     watchChanges: () => ({ close: () => {}, current: () => false })
   }
-  // As RuntimeRpcPairing lists them: phones first, then clients relayed to that host.
+  // As PairedServerRelay lists them: phones first, then clients relayed to that host.
   const listPhones = (environmentId: string): DelegatedPhone[] => [
     { phoneKey: phone.deviceId, name: 'Pixel via Windows' },
     ...clients.listFor(environmentId, registry.listDevices(), 'Windows')

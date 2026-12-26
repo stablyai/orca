@@ -13,7 +13,7 @@ import {
   queuePanePtyResizeIfHeld,
   type PanePtyResizeHoldFlushDetail
 } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
-import { installForegroundGridDriftProbe } from './foreground-grid-drift-probe'
+import { ForegroundGridDriftProbe } from './foreground-grid-drift-probe'
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PtySizing, PaneSessionBase } from '../pane-session-field-groups'
@@ -88,8 +88,9 @@ export function installPtyResizeForward(session: PtyResizeForwardSession): void 
     session.onHeldPtyResizeFlush
   )
 
+  session.gridDriftProbe = new ForegroundGridDriftProbe(session)
   const gridResize = session.pane.terminal.onResize(({ cols, rows }) => {
-    session.foregroundGridDriftProbeSettled = false
+    session.gridDriftProbe.noteGeometryChange()
     session.predictiveEcho?.onResize()
     if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
       return
@@ -175,7 +176,6 @@ export function installPtyResizeForward(session: PtyResizeForwardSession): void 
       }
     }
   }
-  installForegroundGridDriftProbe(session)
   session.readPaneSize = () => readPaneSize(session)
   initializePaneGeometry(session)
 }

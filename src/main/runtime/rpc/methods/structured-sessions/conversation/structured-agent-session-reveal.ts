@@ -32,6 +32,10 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
     name: 'agentSession.reveal',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'execution-host',
+      teammate: { class: 'scoped', hostWindow: 'callerNavigation' }
+    },
     params: RevealParams,
     handler: async (params, ctx) => {
       const caller = params.navigation === 'caller' ? ctx.caller : undefined
@@ -54,8 +58,8 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
       let revealed: StructuredAgentSessionReveal
       try {
         const host = requireStructuredHost(ctx)
-        requireStructuredAgentAudience(ctx, host.sessionAgent(params.sessionId) ?? '')
-        revealed = await host.revealSession(params.sessionId)
+        requireStructuredAgentAudience(ctx, host.reads.sessionAgent(params.sessionId) ?? '')
+        revealed = await host.reads.revealSession(params.sessionId)
       } catch (error) {
         // Translate only typed host refusal codes; genuine faults must not masquerade as missing chats.
         const code = error instanceof Error ? error.message : ''

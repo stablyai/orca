@@ -11,7 +11,7 @@ import {
   worktreeIdForPaneKey
 } from './workspace-session-host-records'
 import { keepUnsavedDrafts } from './workspace-session-draft-retention'
-import { isPlainRecord } from '../validation/plain-record'
+import { isPlainRecord, asPlainRecord } from '../validation/plain-record'
 
 /** Repair sessions split between local and SSH partitions by older writers (#12723). Walk the ownership table exhaustively so terminal-less editor/browser state and future field kinds cannot be stranded; host terminal snapshots cannot recover them.
  * Caller-supplied contested keys permit gap-filling only; foreign keys are never adopted. Report uncontested adopted IDs so writes return rows to their source even before catalog hydration.
@@ -24,12 +24,8 @@ const SESSION_FIELDS = Object.keys(
   WORKSPACE_SESSION_FIELD_OWNERSHIP
 ) as (keyof WorkspaceSessionState)[]
 
-function asRecord(value: unknown): KeyedRecord | null {
-  return isPlainRecord(value) ? value : null
-}
-
 function recordWorkspaceId(entry: unknown): string | null {
-  const worktreeId = asRecord(entry)?.worktreeId
+  const worktreeId = asPlainRecord(entry)?.worktreeId
   return typeof worktreeId === 'string' ? worktreeId : null
 }
 
@@ -68,8 +64,8 @@ function collectWorkspaceIds(
   skip: (workspaceId: string) => boolean
 ): Set<string> {
   const collected = new Set<string>()
-  const consider = (value: string | null | undefined): void => {
-    if (!value) {
+  const consider = (value: unknown): void => {
+    if (typeof value !== 'string' || !value) {
       return
     }
     const workspaceId = normalizeWorkspaceSessionKeyToWorkspaceId(value)
@@ -77,16 +73,22 @@ function collectWorkspaceIds(
       collected.add(workspaceId)
     }
   }
-  // Tab/pane/file rows route through worktree-keyed owners already counted here.
-  const none = new Map<string, string>()
+  // Tab, pane and file IDs depend on workspace tables already covered here.
   for (const field of SESSION_FIELDS) {
-    const workspaceOf = entryWorkspaceResolver(field, none, none)
     const value: unknown = host[field]
-    const entries = Array.isArray(value)
-      ? value.map((id: unknown) => [id, id] as const)
-      : Object.entries(asRecord(value) ?? {})
-    for (const [key, entry] of entries) {
-      consider(typeof key === 'string' ? workspaceOf?.(key, entry) : null)
+    if (!value) {
+      continue
+    }
+    const ownership = WORKSPACE_SESSION_FIELD_OWNERSHIP[field]
+    if (ownership === 'worktreeKeyed' || ownership === 'worktreeArray') {
+      const keys = Array.isArray(value) ? value : Object.keys(asPlainRecord(value) ?? {})
+      keys.forEach(consider)
+    } else if (ownership === 'browserWorkspaceKeyed') {
+      Object.values(asPlainRecord(value) ?? {}).forEach((pages) =>
+        consider(browserPagesWorkspaceId(pages))
+      )
+    } else if (ownership === 'sleepingAgentKeyed' || ownership === 'surfaceTombstoneKeyed') {
+      Object.values(asPlainRecord(value) ?? {}).forEach((row) => consider(recordWorkspaceId(row)))
     }
   }
   return collected
@@ -111,11 +113,11 @@ function adoptRecord(
   /** Permit replacement only for owned, uncontested workspaces with populated host rows; otherwise fill gaps. */
   mayReplace: boolean | ((key: string) => boolean) = false
 ): void {
-  const hostRecord = asRecord(host[field])
+  const hostRecord = asPlainRecord(host[field])
   if (!hostRecord) {
     return
   }
-  const merged = { ...asRecord(next[field]) }
+  const merged = { ...asPlainRecord(next[field]) }
   for (const [key, entry] of Object.entries(hostRecord)) {
     const replaces =
       (typeof mayReplace === 'function' ? mayReplace(key) : mayReplace) && !hostHasNothingFor(entry)
@@ -137,7 +139,7 @@ export function partitionRowsTheWriteWontReturn(
     if (WORKSPACE_SESSION_FIELD_OWNERSHIP[field] !== 'worktreeKeyed') {
       continue
     }
-    const record = asRecord(host[field])
+    const record = asPlainRecord(host[field])
     if (!record) {
       continue
     }

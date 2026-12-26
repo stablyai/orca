@@ -6,7 +6,7 @@ import {
   botGoogleAccess,
   botMayUseGoogleAccount
 } from '../../../../../shared/google/google-bot-accounts'
-import { botErrorMessage, botFailureOf } from '../bot-presentation'
+import { botErrorMessage, botFailureOf } from '../core/bot-presentation'
 import { withGoogleAccount } from './google-account-choice'
 import { googleBotRead, setBotGoogle, type GoogleBotRead } from './set-bot-google'
 
