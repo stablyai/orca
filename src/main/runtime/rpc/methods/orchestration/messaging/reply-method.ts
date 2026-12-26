@@ -114,7 +114,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         ),
         body: params.body
       })
-      const receipt = { ...answered, message: exposeMessage(answered.message) }
+      const receipt = {
+        message: exposeMessage(answered.message),
+        question: answered.question,
+        duplicate: answered.duplicate
+      }
       return answerWithHold(receipt, question, answered.duplicate)
     }
     if (access.kind === 'run') {
