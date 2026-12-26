@@ -46,4 +46,8 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
   expect(drawn('Keep *.log in C:\\logs\\* now')).toEqual(['Keep *.log in C:\\logs\\* now'])
   expect(drawn('Run del C:\\temp\\*.* now')).toEqual(['Run del C:\\temp\\*.* now'])
   expect(drawn('**C:\\Users\\dana\\**')).toEqual(['C:\\Users\\dana\\'])
+  expect(drawn('Open %ProgramFiles(x86)%\\_Tools\\bin now')).toEqual([
+    'Open %ProgramFiles(x86)%\\_Tools\\bin now'
+  ])
+  expect(drawn('%COMMONPROGRAMFILES(X86)%\\.cache')).toEqual(['%COMMONPROGRAMFILES(X86)%\\.cache'])
 })
