@@ -134,7 +134,9 @@ export async function launchWorkItemDirect(
       return reportFailure(unavailableAgentErrorMessage())
     }
     const requestId = createNonSecureContextUuid()
-    const draftContent = await Promise.resolve(getLaunchableWorkItemDraftContent(item))
+    const draftContent = await Promise.resolve(
+      getLaunchableWorkItemDraftContent(item, promptDelivery)
+    )
     if (args.signal?.aborted) {
       return 'cancelled'
     }

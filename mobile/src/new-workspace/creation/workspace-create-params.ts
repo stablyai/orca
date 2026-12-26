@@ -5,6 +5,7 @@ import type {
 } from '../../../../src/shared/worktree/create-types'
 import type { GitPushTarget as WorkspaceCreateGitPushTarget } from '../../../../src/shared/worktree/types'
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
+import { getDefaultWorkItemDraft } from '../../../../src/shared/new-workspace/work-item-draft'
 import {
   buildJiraWorkspaceSource,
   getWorkspaceSourceName
@@ -124,10 +125,14 @@ export function buildTaskWorkspaceCreateParams(args: {
     : workspaceName?.trim()
       ? { displayName: workspaceName, displayNameKind: 'user' as const }
       : {}
+  const startupDraft =
+    shouldLaunchAgent && !comment && item.provider === 'github'
+      ? getDefaultWorkItemDraft({ provider: item.provider, ...item.source })
+      : item.source.url
   const common = {
     setupDecision,
     activate: true,
-    ...(shouldLaunchAgent ? { startupDraft: item.source.url } : {}),
+    ...(shouldLaunchAgent ? { startupDraft } : {}),
     ...(createdWithAgent ? { createdWithAgent } : {}),
     ...(baseBranch ? { baseBranch } : {}),
     ...(compareBaseRef ? { compareBaseRef } : {}),
