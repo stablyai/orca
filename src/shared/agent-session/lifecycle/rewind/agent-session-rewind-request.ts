@@ -4,11 +4,13 @@ import {
   agentSessionRewindTargetIds
 } from './agent-session-rewind-targets'
 import { rowsBesideStreamedText } from '../../view/structured-agent-session-streamed-text-rows'
+import { isBotGroupMemberSession } from '../../../bots/groups/bot-group'
 import { nativeChatRewindOffered } from '../../../native-chat/transcript/turns/native-chat-rewind-eligibility'
 import { withinAgentSessionRewindReplyDeadline } from './agent-session-rewind-reply-deadline'
 import { perChatAgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindGuards } from './agent-session-rewind-guards'
 import type { AgentSessionRewindPartlyRestored } from './agent-session-rewind'
+import { agentSessionRewindBlockedNotice } from './agent-session-rewind-blocked-notice'
 import {
   agentSessionRewindFailureReason,
   agentSessionRewindReasonNotice,
@@ -34,20 +36,6 @@ export const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
 /** What guards, waits and every "does this chat still show" check go by. */
 function conversationOf(input: AgentSessionRewindInput): string {
   return input.conversationKey ?? input.sessionId
-}
-
-function blockedNotice(input: AgentSessionRewindInput): AgentSessionRewindNotice | null {
-  if (input.hostBlockedReason) {
-    return agentSessionRewindReasonNotice(input.hostBlockedReason)
-  }
-  if (input.support?.supported === false && !nativeChatRewindOffered(input.support)) {
-    return agentSessionRewindReasonNotice(input.support.reason)
-  }
-  const { state } = input
-  if (!input.support || !state.epoch || state.fence === null || state.status !== 'ready') {
-    return 'unavailable'
-  }
-  return input.blocked ? 'busy' : null
 }
 
 /** Whether the message went back; read from the state the user confirmed against. */
@@ -80,7 +68,7 @@ export function createAgentSessionRewindHook(
   const { useGuardRef, useGuardState }: AgentSessionRewindGuards =
     guards ?? perChatAgentSessionRewindGuards({ useCallback, useMemo, useState })
   const blockedReason = (input: AgentSessionRewindInput): string | null => {
-    const notice = blockedNotice(input)
+    const notice = agentSessionRewindBlockedNotice(input)
     return notice ? say(notice) : null
   }
   return function useAgentSessionRewind(input: AgentSessionRewindInput) {
@@ -287,7 +275,8 @@ export function createAgentSessionRewindHook(
       }
       return !shown.current.blockedRef.current
     }, [])
-    const offered = nativeChatRewindOffered(input.support)
+    const offered =
+      !isBotGroupMemberSession(input.sessionId) && nativeChatRewindOffered(input.support)
     // Targets and the floor read no reply text, so they hold while a reply streams.
     const items = rowsBesideStreamedText(input.state.items)
     const { submissions, epoch } = input.state
