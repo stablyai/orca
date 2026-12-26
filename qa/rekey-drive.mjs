@@ -43,7 +43,7 @@ const known = (name) => js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/'
 const open = (name, end = '') => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path.replace(/\\\\/g,'/').endsWith('/'+A.p));if(!w)return null;g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(5000);return w.id`, { p: name + end })
 const screen = () => js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`)
 /** every line the terminal on screen holds, also those scrolled out of view */
-const allLines = () => js(`const m=window.__paneManagers?.get((g().tabsByWorktree[g().activeWorktreeId]||[])[0]?.id);const b=(m?.getActivePane?.()??m?.getPanes?.()[0])?.terminal?.buffer.active;if(!b)return 'NO BUFFER';const o=[];for(let i=0;i<b.length;i++){const l=b.getLine(i);if(l.isWrapped&&o.length)o[o.length-1]+=l.translateToString(true);else o.push(l.translateToString(true))}return o.join('\\n').trim()`)
+const allLines = () => js(`const b=[...(window.__paneManagers?.values()??[])].flatMap(x=>[x.getActivePane?.()??x.getPanes?.()[0]]).find(x=>x?.terminal?.element?.offsetParent)?.terminal.buffer.active;if(!b)return 'NO BUFFER';const o=[];for(let i=0;i<b.length;i++){const l=b.getLine(i);if(l.isWrapped&&o.length)o[o.length-1]+=l.translateToString(true);else o.push(l.translateToString(true))}return o.join('\\n').trim()`)
 async function enter(text) {
   await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`)
   const flat = (value) => String(value).replace(/\s+/g, ''), count = async () => flat(await allLines()).split(flat(text)).length, had = await count()

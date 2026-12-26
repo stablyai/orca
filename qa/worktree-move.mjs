@@ -10,7 +10,7 @@ import { bash, ENDS, git, holdAt, installHook, KEPT, killHeldGit, main, mainFile
 const { log, js, sleep, step } = q
 let TAG = 'mv', OFF = { ORCA_WSL_MOVE_AUTO: '0' }
 // `full`: unsaved edits in both worktrees and a terminal; the rest only have names and notes
-let FULL = ['m-go', 'm-twice', 'm-fwd', 'm-back', 'm-own', 'm-fail', 'm-ctl'], NAMES = [...FULL, 'm-cut', 'm-gone', 'm-nogit', 'm-commit', 'm-stop', 'm-chat']
+let FULL = ['m-go', 'm-twice', 'm-fwd', 'm-back', 'm-own', 'm-fail', 'm-ctl'], NAMES = [...FULL, 'm-cut', 'm-gone', 'm-nogit', 'm-commit', 'm-stop', 'm-chat', 'm-sub']
 const J = (value, n = 1500) => JSON.stringify(value)?.slice(0, n)
 const setup = (why) => { throw new Error('SETUP: ' + why) }
 const verdicts = []
@@ -32,7 +32,7 @@ const known = (name) => js(`const r=g().repos.find(r=>r.path.replace(/\\\\/g,'/'
 const open = (path) => js(`const n=p=>p.replace(/\\\\/g,'/').toLowerCase();const w=Object.values(g().worktreesByRepo).flat().find(w=>n(w.path)===n(A.path));if(!w)return null;g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(5000);return w.id`, { path })
 const screen = () => js(`return [...document.querySelectorAll('.xterm')].filter(e=>e.offsetParent).map(e=>e.innerText).join('\\n')`)
 /** every line the terminal on screen holds, also those scrolled out of view, which screen() misses */
-const allLines = () => js(`const m=window.__paneManagers?.get((g().tabsByWorktree[g().activeWorktreeId]||[])[0]?.id);const b=(m?.getActivePane?.()??m?.getPanes?.()[0])?.terminal?.buffer.active;if(!b)return 'NO BUFFER';const o=[];for(let i=0;i<b.length;i++){const l=b.getLine(i);if(l.isWrapped&&o.length)o[o.length-1]+=l.translateToString(true);else o.push(l.translateToString(true))}return o.join('\\n').trim()`)
+const allLines = () => js(`const b=[...(window.__paneManagers?.values()??[])].flatMap(x=>[x.getActivePane?.()??x.getPanes?.()[0]]).find(x=>x?.terminal?.element?.offsetParent)?.terminal.buffer.active;if(!b)return 'NO BUFFER';const o=[];for(let i=0;i<b.length;i++){const l=b.getLine(i);if(l.isWrapped&&o.length)o[o.length-1]+=l.translateToString(true);else o.push(l.translateToString(true))}return o.join('\\n').trim()`)
 async function enter(text) {
   await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`)
   const flat = (value) => String(value).replace(/\s+/g, ''), count = async () => flat(await allLines()).split(flat(text)).length, had = await count()
@@ -42,11 +42,12 @@ async function enter(text) {
   await window.press('Enter', 13); await sleep(500)
   await window.send('Input.dispatchKeyEvent', { type: 'char', text: '\r' }); window.close(); await sleep(2500)
 }
+const PROMPT = /u@[^$]*\$/
 async function terminal(path) {
   const id = await open(path); if (!id) setup('no workspace ' + path)
   await js(`if(!(g().tabsByWorktree[A.id]||[]).length)g().createTab(A.id);return 1`, { id })
   for (let i = 0; i < 40; i++) {
-    if (/u@[^\n]*\$/.test(String(await screen()))) return id
+    if (PROMPT.test(String(await screen()))) return id
     if (i % 5 === 1 && !await screen()) log(`terminal tab in front ${await q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&!/a\\.txt/.test(e.innerText)&&/@|Terminal|bash/i.test(e.innerText))`))}`)
     await sleep(1000)
   }
@@ -223,6 +224,28 @@ async function chat() {
   await finished(name); log(killAll()); await sleep(4000); await start('start after the move of m-chat'); await finished(name); await moved('m-chat moved', name, before, closed.targets)
 }
 
+/** a folder project in one worktree's `sub` and a folder workspace in the other's: both follow into the new folders */
+async function folders(before) {
+  const name = 'm-sub', sub = (folder) => folder + (folder.includes('\\') ? '\\' : '/') + 'sub', A = sub(oldFolder(name, 'a')), B = sub(oldFolder(name, 'b'))
+  const made = await js(`const r=await g().addRepoPath(A.a,'folder');await zz(2500);if(!r)return 'NO FOLDER PROJECT';await g().fetchWorktrees(r.id).catch(()=>{});await zz(1000);const x=(g().worktreesByRepo[r.id]||[])[0]?.id;await g().createProjectGroup('gsub','local');await zz(1500);const grp=g().projectGroups.find(x=>x.name==='gsub');const f=await window.api.folderWorkspaces.create({projectGroupId:grp.id,name:'wsub',folderPath:A.b});await zz(2500);return {repo:r.id,project:x,workspace:f.folderWorkspace?.id}`, { a: A, b: B }).catch(String)
+  log('m-sub: folder project and folder workspace ' + J(made)); if (!made?.project || !made.workspace) setup('no folder project or folder workspace')
+  const go = (kind) => js(kind === 'project' ? `g().setActiveView('terminal');g().setActiveWorktree((g().worktreesByRepo[A.r]||[])[0]?.id??A.p);await zz(5000);return g().activeWorktreeId` : `g().setActiveView('terminal');g().setActiveFolderWorkspace(A.w);await zz(5000);return g().activeWorktreeId`, { r: made.repo, p: made.project, w: made.workspace })
+  const state = () => js(`const own=[...(g().worktreesByRepo[A.r]||[]).map(w=>w.id),'folder:'+A.w];return {project:g().repos.find(r=>r.id===A.r)?.path??null,workspace:g().folderWorkspaces.find(f=>f.id===A.w)?.folderPath??null,files:(g().openFiles||[]).filter(f=>own.includes(f.worktreeId)).map(f=>[f.filePath,f.isDirty,g().editorDrafts?.[f.id]??null]).sort(),terminals:own.map(id=>(g().tabsByWorktree[id]||[]).length)}`, { r: made.repo, w: made.workspace })
+  const shell = async () => { await js(`const id=g().activeWorktreeId;if(!(g().tabsByWorktree[id]||[]).length)g().createTab(id);return 1`); for (let i = 0; i < 40; i++) { const x = String(await screen()); if (PROMPT.test(x) || /PS [^>]*>/.test(x)) break; if (i % 5 === 1 && !x) log('terminal tab in front ' + await q.click(q.rect(`[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&!/s\\.txt/.test(e.innerText)&&/@|Terminal|bash|pwsh|PowerShell/i.test(e.innerText))`))); await sleep(1000) } return String(await allLines()) }
+  for (const [kind, path] of [['project', A], ['workspace', B]]) {
+    const id = await go(kind); await shell(); await enter('echo MARK-sub-' + kind); const left = await js(`const p=A.p+'\\\\s.txt';await g().openFile({filePath:p,relativePath:'s.txt',worktreeId:A.id,language:'plaintext',mode:'edit'});await zz(2500);const f=(g().openFiles||[]).find(f=>f.worktreeId===A.id&&f.filePath===p);if(!f)return 'NO TAB';g().setEditorDraft(f.id,'DRAFT-sub-'+A.k);g().markFileDirty(f.id,true);await zz(800);return [f.filePath,g().editorDrafts[f.id]]`, { p: path, id, k: kind }); log(`m-sub ${kind}: file ${J(left)}`); if (!Array.isArray(left)) setup('no file tab in the folder ' + kind)
+  }
+  await sleep(12000); const was = await state(); log('m-sub before ' + J(was)); const { request, targets } = await ask(name), answer = await move(name, request); if (answer.outcome !== 'restarting') setup('m-sub not accepted ' + J(answer))
+  await finished(name); log(killAll()); await sleep(4000); await start('start after the move of m-sub'); await finished(name); const now = await state(), wanted = { project: sub(targets.a), workspace: sub(targets.b) }; log('m-sub after ' + J(now))
+  const checks = { 'folder project in the new folder': same(now.project ?? '', wanted.project), 'folder workspace in the new folder': same(now.workspace ?? '', wanted.workspace), 'terminal tabs kept': J(now.terminals) === J(was.terminals) }
+  for (const kind of ['project', 'workspace']) {
+    const file = now.files.find(([, , text]) => text === 'DRAFT-sub-' + kind); checks[`${kind}: open file with its unsaved text in the new folder`] = !!file && file[1] === true && same(file[0], wanted[kind] + '/s.txt')
+    await go(kind); const lines = await shell(); await q.shot('m-sub-' + kind); log(`m-sub ${kind}: terminal ${J(lines.slice(-900))}`); const last = lines.split('\n').filter(Boolean).at(-1) ?? '', flat = last.replace(/\s+/g, '').replaceAll('\\', '/').toLowerCase(), w = wanted[kind].replaceAll('\\', '/')
+    checks[`${kind}: terminal text kept`] = lines.includes('MARK-sub-' + kind); checks[`${kind}: terminal stands in the new folder`] = flat.includes(w.toLowerCase()) || flat.includes(q.wp(wanted[kind].replaceAll('/', '\\')).toLowerCase())
+  }
+  verdict('m-sub, folder project and folder workspace follow', checks); await moved('m-sub moved', name, before, targets)
+}
+
 let wantedParts = null
 const part = async (title, work) => { if (wantedParts && !wantedParts.test(title)) return; log(`\n##### ${title}`); try { await work() } catch (error) { const line = `RESULT ${title}: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw-' + title.replace(/\W+/g, '-')).catch(() => '') } }
 
@@ -235,7 +258,7 @@ async function comesBack(name) {
 }
 /** a terminal the user opens now, not a restored one */
 async function newTerminal(title, folder) {
-  await open(folder); const made = await js(`const id=g().activeWorktreeId,t=g().createTab(id);await zz(3000);if(t)g().setActiveTab?.(t.id);await zz(9000);return [id.replace(/^.*?::/,''),t?.id??null,(g().tabsByWorktree[id]||[]).map(x=>[x.id,x.title])]`); for (let i = 0; i < 40 && !/u@[^\n]*\$/.test(String(await screen())); i++) await sleep(1000); await enter('pwd'); const now = String(await screen()); await q.shot(title.replace(/\W+/g, '-')); log(`${title}: ${J(made)} ${J(now.slice(-500))}`)
+  await open(folder); const made = await js(`const id=g().activeWorktreeId,t=g().createTab(id);await zz(3000);if(t)g().setActiveTab?.(t.id);await zz(9000);return [id.replace(/^.*?::/,''),t?.id??null,(g().tabsByWorktree[id]||[]).map(x=>[x.id,x.title])]`); for (let i = 0; i < 40 && !PROMPT.test(String(await screen())); i++) await sleep(1000); await enter('pwd'); const now = String(await screen()); await q.shot(title.replace(/\W+/g, '-')); log(`${title}: ${J(made)} ${J(now.slice(-500))}`)
   verdict(title, { 'starts in the new folder': now.replace(/\s+/g, '').includes('$pwd' + q.wp(folder) + 'u@') && !/home\/u\/qamove/.test(now) })
 }
 const onlyNew = async (title, name, targets) => { const state = await known(name), rows = state?.worktrees.map(([path]) => path), wanted = [main(name), targets.a, targets.b]; await q.shot(title.replace(/\W+/g, '-')); log(`${title}: listed ${J(rows)}`); verdict(title, { 'only the main checkout and the two new folders are listed': rows?.length === 3 && wanted.every((folder) => rows.some((path) => same(path, folder))) }) }
@@ -266,6 +289,7 @@ export async function run(only = null) {
     for (const k of [1, 2]) { await kill(); await start(`restart ${k} after the move`); await onlyNew(`m-go listed after restart ${k}`, name, targets) }
     await newTerminal('m-go new terminal after two restarts', targets.b)
   })
+  await part('folder project and folder workspace inside a worktree', async () => { await alive(); await folders(before['m-sub']) })
   await part('chat', async () => { await alive(); await chat() })
   await part('Orca dies after the last checkout', async () => {
     await alive(); const name = 'm-fwd', targets = await dieAt(name, 'b')
