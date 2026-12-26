@@ -45,8 +45,10 @@ export type NativeChatTurnFoldRow = {
   rendersProse: boolean
   /** Invisible rows cannot justify a disclosure: they hide nothing. */
   draws: boolean
-  /** Spawn/task rows outlive their turn and may be the only outcome report; never fold them. */
+  /** Durable reports can arrive between parts of a reply without interrupting it. */
   outlivesTurn: boolean
+  /** Successful commands can fold once the turn settles, even though their reports outlive it. */
+  completedCommandsOnly: boolean
   /** System failures compete as final answers so failed turns end on visible errors. */
   reportsFailure: boolean
   /** Plans and turn notices remain visible independently of the agent's answer. */
@@ -94,7 +96,7 @@ export function nativeChatTurnFoldRow(
 ): NativeChatTurnFoldRow {
   let facts = rowFacts.get(message)
   if (!facts) {
-    facts = deriveTurnFoldRow(message, undefined, false)
+    facts = deriveTurnFoldRow(message)
     rowFacts.set(message, facts)
   }
   const botReply = botAnswer && facts.replyEnd !== undefined ? message : undefined
@@ -117,29 +119,34 @@ export function nativeChatTurnFoldRow(
   }
 }
 
-function deriveTurnFoldRow(
-  message: NativeChatMessage,
-  turnKey: string | undefined,
-  hasReceipt: boolean
-): NativeChatTurnFoldRow {
+function deriveTurnFoldRow(message: NativeChatMessage): NativeChatTurnFoldRow {
   const content = deriveNativeChatRowContent(message.blocks)
+  const orcaCard = isNativeChatOrcaCard(message)
   const facts = {
     goalCheckAnswer: message.goalCheckAnswer === true,
-    turnKey,
+    turnKey: undefined,
     role: message.role,
     rendersProse: nativeChatRowRendersProse(message) && !message.blocks.some(isImageOperation),
-    draws:
-      hasReceipt || isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
+    draws: orcaCard || nativeChatRowRendersContent(message.blocks),
     // Use raw roster blocks: empty rosters render no block, making their plain-text twin the sole spawn record.
     // An MCP App is the call's result the person works in, so it stays out too.
     outlivesTurn:
-      isNativeChatOrcaCard(message) ||
+      orcaCard ||
       message.blocks.some(
         (block) =>
           isSubagentGroupBlock(block) ||
           isBackgroundTaskBlock(block) ||
           isStoppedBeforeStartBlock(block) ||
           (isToolCallBlock(block) && block.mcpApp !== undefined)
+      ),
+    completedCommandsOnly:
+      content.backgroundTasks.length > 0 &&
+      !orcaCard &&
+      content.prose.length === 0 &&
+      message.blocks.every((block) =>
+        isBackgroundTaskBlock(block)
+          ? block.kind === 'command' && block.state === 'done' && !block.error
+          : block.type === 'text' && !block.tone && !block.failure && !block.presentation
       ),
     // A row about Orca's own stop is stored red for clients that predate it; it reports no failure.
     reportsFailure: message.blocks.some(
@@ -318,12 +325,11 @@ export function nativeChatTurnFold({
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
     const { turnKey } = row
-    // User anchors, durable task/roster reports and turn explanations remain outside the fold.
     if (
       turnKey === undefined ||
       row.role === 'user' ||
       !row.draws ||
-      row.outlivesTurn ||
+      (row.outlivesTurn && !row.completedCommandsOnly) ||
       row.explainsTurn ||
       !settledTurnKeys.has(turnKey)
     ) {
