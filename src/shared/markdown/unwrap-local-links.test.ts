@@ -148,6 +148,11 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks('Autolink <sandbox:/Users/alice/secret/report.pdf>.')).toBe(
       'Autolink report.pdf.'
     )
+    expect(
+      unwrapLocalLinks(
+        'See [/Users/alice/secret/a.pdf](sandbox:///Users/alice/secret/a.pdf) and <sandbox:///C:/secret/b.ts>.'
+      )
+    ).toBe('See a.pdf and b.ts.')
     expect(unwrapLocalLinks('Keep <sandbox://remote/file.pdf> untouched.')).toBe(
       'Keep <sandbox://remote/file.pdf> untouched.'
     )
