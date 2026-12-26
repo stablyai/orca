@@ -24,7 +24,8 @@ type StatusBarVisibilityItem = {
 export function statusBarVisibilityItems(
   t: Translate,
   detectedAgentIds: TuiAgent[] | null,
-  rateLimits: RateLimitState
+  rateLimits: RateLimitState,
+  canReadGeminiApp: boolean
 ): StatusBarVisibilityItem[] {
   const items: StatusBarVisibilityItem[] = [
     {
@@ -37,6 +38,12 @@ export function statusBarVisibilityItems(
       id: 'codex',
       icon: <OpenAIIcon size={14} />,
       label: t('auto.components.status.bar.StatusBar.c0909c686e', 'Codex Usage'),
+      feature: 'usage-tracking'
+    },
+    {
+      id: 'gemini-app',
+      icon: <AgentIcon agent="gemini" size={14} />,
+      label: t('geminiAppUsage.title', 'Gemini App usage'),
       feature: 'usage-tracking'
     },
     {
@@ -136,6 +143,9 @@ export function statusBarVisibilityItems(
     }
   ]
   return items.filter(({ id }) => {
+    if (id === 'gemini-app') {
+      return canReadGeminiApp
+    }
     if (id === 'antigravity') {
       return isAntigravityStatusBarItemAvailable(
         detectedAgentIds,

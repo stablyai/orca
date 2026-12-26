@@ -3,7 +3,23 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import type { StatusBarToggleEntry } from './status-bar-toggle-entry'
 
 export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
+  const geminiAppDescription = translate(
+    'geminiAppUsage.description',
+    'Read current and weekly limits from the default Orca browser profile every 15 minutes.'
+  )
   return [
+    {
+      id: 'gemini-app',
+      title: translate('geminiAppUsage.title', 'Gemini App usage'),
+      description: geminiAppDescription,
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.2804a920ad', 'gemini'],
+        ['auto.components.settings.appearance.search.51b0ccd6a2', 'google'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage']
+      ]),
+      toggleDescription: geminiAppDescription
+    },
     {
       id: 'kimi',
       title: translate('auto.components.settings.appearance.search.c29089716e', 'Kimi usage'),

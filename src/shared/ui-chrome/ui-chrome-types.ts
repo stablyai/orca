@@ -60,6 +60,7 @@ export type StatusBarItem =
   | 'claude'
   | 'codex'
   | 'gemini'
+  | 'gemini-app'
   | 'antigravity'
   | 'opencode-go'
   | 'kimi'

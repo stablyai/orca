@@ -223,6 +223,7 @@ export function UsageRow({
 /** Render one usage row per provider; hosts can wrap rows with account controls or detail menus. */
 export function UsageRosterPanel({
   providers,
+  extraRow,
   display,
   statusBarUsageMode,
   isRefreshing,
@@ -238,6 +239,7 @@ export function UsageRosterPanel({
   machine,
   renderRow
 }: {
+  extraRow?: React.ReactNode
   providers: ProviderRateLimits[]
   display: UsagePercentageDisplay
   machine?: UsageMachineView
@@ -317,6 +319,7 @@ export function UsageRosterPanel({
         </div>
       </div>
       <div className="border-t border-border/70" />
+      {extraRow}
       {sorted.map((p) => {
         // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.
         const reading = providers.find(({ provider }) => provider === p.provider) ?? p

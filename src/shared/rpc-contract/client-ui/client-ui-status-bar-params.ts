@@ -6,6 +6,7 @@ const STATUS_BAR_ITEM_VALUES = [
   'claude',
   'codex',
   'gemini',
+  'gemini-app',
   'antigravity',
   'opencode-go',
   'kimi',
