@@ -25,6 +25,8 @@ const PHYSICAL_CHILD_CAP = 8
 const WAIT_TIMEOUT_MS = 15_000
 const execFileAsync = promisify(execFile)
 const require = createRequire(import.meta.url)
+// The budgets above are for the forked Node child, not a locally built Rust sidecar.
+process.env.ORCA_USE_RUST_WATCHER = '0'
 
 async function main() {
   if (!existsSync(ENTRY_PATH)) {
