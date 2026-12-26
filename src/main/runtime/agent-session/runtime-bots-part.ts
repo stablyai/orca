@@ -45,7 +45,6 @@ import type { QuestionReconciler } from '../orchestration/mailbox/questions/ques
 import type { QuestionReconcilerInstall } from '../orchestration/mailbox/questions/question-reconciler-install'
 import { restoredMailNeedsRunningAgent } from '../orchestration/mailbox/structured-pointer/restored-mail-admission'
 import type { RuntimeWorktreeLineageController } from '../workspaces/lineage/runtime-worktree-lineage-controller'
-import type { ManagedWorktreeMetadataUpdates } from '../workspaces/metadata/managed-worktree-metadata-updates'
 import { AgentQuestionChecks } from './bots/agent-question-checks'
 import { BotAnnouncements } from './bots/bot-announcements'
 import { botAttentionRules } from './bots/bot-attention-rules'
@@ -239,10 +238,6 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
     return this.deps
       .projects()
       .worktreeLineage.resolveActorBotOwner(workspaceId, callerAgentSessionId)
-  }
-
-  releaseBotHome(...args: Parameters<ManagedWorktreeMetadataUpdates['releaseBotHome']>) {
-    return this.deps.workspaces().metadataUpdates.releaseBotHome(...args)
   }
 
   // Bot chats
