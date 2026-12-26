@@ -26,7 +26,7 @@ import { PushHostSessionStore } from './host-session-store.js'
 import type { PushDatabase } from './push-database.js'
 import { PushDispatcher } from './push-dispatcher.js'
 import { PushObservability } from './push-observability.js'
-import { reserveRequestConnection } from './push-background-database.js'
+import { reserveRequestConnection, reserveSessionConnection } from './push-background-database.js'
 import { createPushReadiness } from './push-readiness.js'
 import { PushRequestDrain } from './push-request-drain.js'
 
@@ -59,13 +59,14 @@ export function createPushServer(
 ) {
   const now = options.now ?? Date.now
   const observability = new PushObservability()
-  const challenges = new PushHostChallengeStore(database, config.publicUrl, now)
+  const shared = reserveSessionConnection(database, config.databasePoolMax)
+  const challenges = new PushHostChallengeStore(shared, config.publicUrl, now)
   const sessions = new PushHostSessionStore(database, now)
-  const devices = new PushDeviceRegistryStore(database, now)
+  const devices = new PushDeviceRegistryStore(shared, now)
   const deliveryStore = new DurablePushStore(
-    database,
+    shared,
     now,
-    reserveRequestConnection(database, config.databasePoolMax)
+    reserveRequestConnection(shared, config.databasePoolMax)
   )
   const apnsTransport = options.apnsTransport ?? (config.apns ? createApnsHttp2Transport() : null)
   const dispatcher = new PushDispatcher({
