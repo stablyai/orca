@@ -743,6 +743,7 @@
     "src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts",
     "src/cli/skills/bundled-skill-guides.ts",
     "resources/plugins/declarative/*.mjs",
+    "resources/plugins/launch/stablyai.fleet-console/**",
     "**/node_modules",
     "**/dist",
     "**/out",
