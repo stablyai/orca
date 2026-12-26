@@ -47,6 +47,19 @@ function isOpenCodeConsoleServer(server: unknown): boolean {
 }
 
 function consoleCredential(value: Record<string, unknown>): OpenCodeGoStoredCredential | null {
+  // Keys carry metadata in OpenCode 2.6 too (Credential.Key); never send a token another console minted.
+  const metadata = isPlainRecord(value.metadata) ? value.metadata : {}
+  if (!isOpenCodeConsoleServer(metadata.server)) {
+    return null
+  }
+  // OpenCode 2.6.x stores the Go key under 'opencode' as a plain key; Go usage needs no org header.
+  if (value.type === 'key') {
+    return parseOpenCodeGoStoredCredential({
+      status: 'found',
+      integration: GO_INTEGRATION_ID,
+      key: trimmed(value.key)
+    })
+  }
   // Refreshing would write OpenCode's database and rotate its login; OpenCode renews the token itself.
   // expires 0 means the issuer gave no lifetime (Credential.expiring in packages/core/src/credential.ts).
   if (
@@ -57,11 +70,7 @@ function consoleCredential(value: Record<string, unknown>): OpenCodeGoStoredCred
   ) {
     return null
   }
-  const token = value.type === 'oauth' ? value.access : value.type === 'key' ? value.key : null
-  const metadata = isPlainRecord(value.metadata) ? value.metadata : {}
-  if (!isOpenCodeConsoleServer(metadata.server)) {
-    return null
-  }
+  const token = value.type === 'oauth' ? value.access : null
   // Without an org the key is likely Zen-only; OpenCode shows Go usage only for org-scoped sign-ins.
   return parseOpenCodeGoStoredCredential({
     status: 'found',

@@ -83,6 +83,52 @@ describe('readOpenCodeGoStoredCredential', () => {
     })
   })
 
+  it('treats an OpenCode 2.6.x key-only row under opencode as the Go key', () => {
+    writeCredentials([
+      { integration: 'opencode', active: 1, value: { type: 'key', key: 'fixture-26-go-key' } }
+    ])
+    expect(readOpenCodeGoStoredCredential(dbPath)).toEqual({
+      status: 'found',
+      integration: 'opencode-go',
+      key: 'fixture-26-go-key'
+    })
+  })
+
+  it('reports missing for a 2.6.x key minted by another console server', () => {
+    writeCredentials([
+      {
+        integration: 'opencode',
+        active: 1,
+        value: {
+          type: 'key',
+          key: 'fixture-foreign-key',
+          metadata: { server: 'https://console.example.com' }
+        }
+      }
+    ])
+    expect(readOpenCodeGoStoredCredential(dbPath)).toEqual({ status: 'missing' })
+  })
+
+  it('ignores a 2.6.x key from another console server and still reads an explicit Go key', () => {
+    writeCredentials([
+      { integration: 'opencode-go', active: null, value: { type: 'key', key: 'fixture-go-key' } },
+      {
+        integration: 'opencode',
+        active: 1,
+        value: {
+          type: 'key',
+          key: 'fixture-foreign-key',
+          metadata: { server: 'console.opencode.ai:8443' }
+        }
+      }
+    ])
+    expect(readOpenCodeGoStoredCredential(dbPath)).toEqual({
+      status: 'found',
+      integration: 'opencode-go',
+      key: 'fixture-go-key'
+    })
+  })
+
   it.each<[string, Row[]]>([
     [
       'a sign-in without an org (likely a Zen key)',
