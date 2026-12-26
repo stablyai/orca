@@ -76,7 +76,7 @@ export function scanUpwardImportGrowth(changes) {
     const targetsNow = new Set(now.map(({ target }) => target))
     const targetsBefore = new Set(before.map(({ target }) => target))
     const grew = targetsNow.size > targetsBefore.size
-    const isFinished = (file) => layer.unfinished?.test(file) === false
+    const isFinished = (file) => !layer.unfinished?.test(file)
     return now
       .filter(({ file, target }) => isFinished(file) || (grew && !targetsBefore.has(target)))
       .map(({ file, specifier, line }) => ({
