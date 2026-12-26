@@ -1,7 +1,7 @@
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
-} from '../../shared/linear/mcp-issue-list'
+} from '#shared/linear/mcp-issue-list'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalNonNegativeIntegerFlag,
