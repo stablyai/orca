@@ -38,7 +38,7 @@ export class BotItemsEdits {
     private readonly db: SyncDatabase,
     private readonly tables: Pick<
       BotItemsTables,
-      'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
+      'events' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
     private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
@@ -128,7 +128,7 @@ export class BotItemsEdits {
     if (waitNote !== undefined && item.status === 'needs_you') {
       throw new BotItemError(
         'invalid_argument',
-        botItemStillAsks(this.db, item, this.transactions.waitingAsk(item), {
+        botItemStillAsks(this.tables, item, this.transactions.waitingAsk(item), {
           answered: ', then set Waiting again',
           open: 'it stays Needs you; put the wait in a comment'
         })

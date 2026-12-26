@@ -30,7 +30,10 @@ import type { BotItemTransactions } from './bot-item-transactions'
 export class BotItemsWrites {
   constructor(
     private readonly db: SyncDatabase,
-    private readonly tables: Pick<BotItemsTables, 'links' | 'requireItem' | 'requireOwnerWrite'>,
+    private readonly tables: Pick<
+      BotItemsTables,
+      'events' | 'links' | 'requireItem' | 'requireOwnerWrite'
+    >,
     private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run' | 'waitingAsk'>,
     private readonly steps: Pick<
       BotItemSteps,
@@ -68,7 +71,7 @@ export class BotItemsWrites {
         return { uid, eventId }
       }
       const written = this.tables.requireItem(uid)
-      const tip = botItemStillAsks(this.db, written, this.transactions.waitingAsk(item), {
+      const tip = botItemStillAsks(this.tables, written, this.transactions.waitingAsk(item), {
         answered: ' (`--status done` if nothing is left)',
         open: 'leave it'
       })

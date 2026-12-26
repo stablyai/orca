@@ -1,21 +1,19 @@
-import type SyncDatabase from '../../sqlite/sync-database'
 import { botItemQuestionLine, botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
-import { eventRecordOf } from './bot-items-rows'
 import type { BotItemRecord } from './bot-items-schema'
+import type { BotItemsTables } from './bot-items-tables'
 
 /** Tells a bot whose item stays in Needs you what still waits, and how to record an answer given elsewhere.
  *  The version goes only with the words it was read with, so a question asked since refuses the command. */
 export function botItemStillAsks(
-  db: SyncDatabase,
+  tables: Pick<BotItemsTables, 'events'>,
   item: BotItemRecord,
   waitingAsk: number | null,
   next: { answered: string; open: string }
 ): string {
-  const asked = db
-    .prepare('SELECT * FROM item_events WHERE id IN (?, ?) ORDER BY id')
-    .all(waitingAsk, item.questionEvent)
-    .flatMap((row) => {
-      const { body, decisions } = botItemQuestionShape(eventRecordOf(row).data)
+  const asked = [...new Set([waitingAsk, item.questionEvent])]
+    .flatMap((id) => (id === null ? [] : tables.events(item.uid, id - 1, 1)))
+    .flatMap(({ data }) => {
+      const { body, decisions } = botItemQuestionShape(data)
       return decisions.length > 0 ? decisions.map(({ question }) => question) : [body]
     })
   const quoted = asked.map((words) => `"${botItemQuestionLine(words)}"`).join(', ')
