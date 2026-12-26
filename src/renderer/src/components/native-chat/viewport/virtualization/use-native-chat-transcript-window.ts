@@ -299,6 +299,7 @@ export function useNativeChatTranscriptWindow({
   return {
     newKeys,
     virtualItems,
+    visibleRange: virtualizer.range,
     totalSize: virtualizer.getTotalSize(),
     scrollMargin,
     sizerRef,

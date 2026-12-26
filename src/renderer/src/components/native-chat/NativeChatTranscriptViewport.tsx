@@ -26,6 +26,7 @@ export function NativeChatTranscriptViewport({
   forwardedGesture,
   showJump,
   onJump,
+  besideJump,
   overlays,
   label,
   memoryKey,
@@ -39,6 +40,7 @@ export function NativeChatTranscriptViewport({
   forwardedGesture: (gesture: ReaderGesture) => void
   showJump: boolean
   onJump: () => void
+  besideJump?: ReactNode
   /** Drawn over the scroller, beside Jump to latest. */
   overlays?: ReactNode
   /** The scroller's accessible name; the conversation by default. */
@@ -58,7 +60,7 @@ export function NativeChatTranscriptViewport({
             container, so the scroller's 100cqi is its own outer width in every host. */}
         <div
           onCopy={copyNativeChatTranscriptSelection}
-          className="relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 [container-type:inline-size]"
+          className="group/transcript relative min-h-[var(--native-chat-worker-chip-room,0px)] flex-1 [container-type:inline-size]"
         >
           <div
             ref={scrollRef}
@@ -74,7 +76,7 @@ export function NativeChatTranscriptViewport({
             </NativeChatTranscriptScrollContext.Provider>
           </div>
           {overlays}
-          <NativeChatJumpToLatest visible={showJump} onJump={onJump} />
+          <NativeChatJumpToLatest visible={showJump} onJump={onJump} beside={besideJump} />
         </div>
       </NativeChatForwardedGestureContext.Provider>
     </NativeChatDisclosureContext.Provider>
