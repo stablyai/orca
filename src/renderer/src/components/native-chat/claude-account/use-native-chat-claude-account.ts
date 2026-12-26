@@ -37,7 +37,7 @@ function settlesPin(
 }
 
 /** The Claude account a chat runs on and holds its history in, read as soon as the chat opens.
- *  Re-read after each turn, when the owning host's accounts change (this desktop's settings, or a
+ *  A turn running then doesn't hold that first read. Re-read after each turn, when the owning host's accounts change (this desktop's settings, or a
  *  paired host's accounts stream) and when that host's bots change. */
 export function useNativeChatClaudeAccount(args: {
   sessionId: string
@@ -98,8 +98,21 @@ export function useNativeChatClaudeAccount(args: {
       }
     )
   }, [readable, mayBeBotChat, target])
+  // A chat opened mid-turn still asks once; after that a turn holds reads until it ends.
+  const paused = isWorking && shown?.key === key
   useEffect(() => {
-    if (!readable || isWorking) {
+    if (!isWorking) {
+      return
+    }
+    return () => {
+      // The turn may have changed what a read still running answers; ask again.
+      if (reading.current) {
+        setRetry((count) => count + 1)
+      }
+    }
+  }, [isWorking])
+  useEffect(() => {
+    if (!readable || paused) {
       return
     }
     let live = true
@@ -127,10 +140,11 @@ export function useNativeChatClaudeAccount(args: {
       })
     return () => {
       live = false
+      reading.current = false
     }
   }, [
     readable,
-    isWorking,
+    paused,
     sessionId,
     target,
     key,
