@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { CODEX_GLOBAL_INSTRUCTIONS_ENTRY } from './codex-home-path-resolution'
 
-export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown }
+/** `isLink`: a link whose source can change, recorded so sync can tell it from the user's own. */
+export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown; isLink?: boolean }
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
@@ -16,14 +18,15 @@ export function markCopiedResource(
   managedHomePath: string,
   entryName: string,
   sourcePath: string,
-  contents?: Buffer
+  { contents, isLink }: { contents?: Buffer; isLink?: boolean } = {}
 ): void {
   const markerPath = getResourceCopyMarkerPath(managedHomePath, entryName)
   mkdirSync(dirname(markerPath), { recursive: true })
   // Atomic: a truncated marker would pass the copy off as the user's own and freeze it.
   const marker: CopiedResourceMarker = {
     sourcePath,
-    contentHash: contents && hashContents(contents)
+    contentHash: contents && hashContents(contents),
+    isLink
   }
   writeFileAtomically(markerPath, `${JSON.stringify(marker, null, 2)}\n`, { mode: 0o600 })
 }
@@ -45,14 +48,18 @@ function parseCopiedResourceMarker(text: string): CopiedResourceMarker | null {
     }
     const sourcePath = 'sourcePath' in parsed ? parsed.sourcePath : null
     return typeof sourcePath === 'string'
-      ? { sourcePath, contentHash: 'contentHash' in parsed ? parsed.contentHash : undefined }
+      ? {
+          sourcePath,
+          contentHash: 'contentHash' in parsed ? parsed.contentHash : undefined,
+          isLink: 'isLink' in parsed && parsed.isLink === true
+        }
       : null
   } catch {
     return null
   }
 }
 
-function readCopiedResourceMarker(
+export function readCopiedResourceMarker(
   managedHomePath: string,
   entryName: string
 ): CopiedResourceMarker | null {
@@ -92,18 +99,23 @@ export function readFallbackCopyMarker(
   sourcePath: string
 ): CopiedResourceMarker | null {
   const marker = readCopiedResourceMarker(managedHomePath, entryName)
-  if (marker === null || !isSameCopySource(marker.sourcePath, sourcePath)) {
+  // A file where Orca left a link is the user's: an editor or the user replaced the link.
+  if (marker === null || marker.isLink || !isSameCopySource(marker.sourcePath, sourcePath)) {
     return null
   }
   try {
-    return existsSync(targetPath) && !lstatSync(targetPath).isSymbolicLink() ? marker : null
+    const target = lstatSync(targetPath)
+    // Orca only copies a file here. Another kind is the user's, and reading a FIFO can block launch.
+    const isCopy =
+      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? target.isFile() : !target.isSymbolicLink()
+    return isCopy ? marker : null
   } catch {
     return null
   }
 }
 
 // Copies a Windows-side pass made in a WSL home recorded the distro file by its \\wsl$ or drive spelling.
-function isSameCopySource(recorded: string, sourcePath: string): boolean {
+export function isSameCopySource(recorded: string, sourcePath: string): boolean {
   if (recorded === sourcePath) {
     return true
   }
