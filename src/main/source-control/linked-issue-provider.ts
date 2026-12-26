@@ -19,15 +19,18 @@ export function inferIssueProvider(
   if (provider) {
     return null
   }
-  if (
-    meta.linkedWorkItem?.type === 'issue' &&
-    (meta.linkedWorkItem.provider === 'github' || meta.linkedWorkItem.provider === 'gitlab')
-  ) {
-    return meta.linkedWorkItem.provider
-  }
   const hasGitHub = isLinkedIssueNumber(meta.linkedIssue)
   const hasGitLab = isLinkedIssueNumber(meta.linkedGitLabIssue)
-  return hasGitHub === hasGitLab ? null : hasGitHub ? 'github' : 'gitlab'
+  if (hasGitHub !== hasGitLab) {
+    return hasGitHub ? 'github' : 'gitlab'
+  }
+  // The creation-time item can be stale after a relink, so it only breaks a tie.
+  const item = meta.linkedWorkItem
+  return hasGitHub &&
+    item?.type === 'issue' &&
+    (item.provider === 'github' || item.provider === 'gitlab')
+    ? item.provider
+    : null
 }
 
 /** The forge issue number {linkedIssue} expands to; null when none is linked or both forge slots tie. */
