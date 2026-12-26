@@ -1,7 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
-import type { LegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { LegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { NativeChatUsageLimitCut } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { installClaudeAccountPins } from '../../../claude-accounts/profiles/routing/claude-account-pins'
+import { switchTargetHold } from '../../../runtime/agent-session/installation/switch-target-hold'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 
 const HOST: LegacyAgentSessionAccountHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/host' }
@@ -178,4 +179,45 @@ it("keeps the current pin's quota hold when an attribution under another pin is 
   await abandoned
   // B's spent account still holds the chat: the pass under C never applied.
   expect(chat.holds.verdict('bot', moved, SWITCHED + 40_000).resetsAt).toBe(SPENT_UNTIL)
+})
+
+/** When a chat pinned to `bot-b`, on a host that selects `host-acct`, may continue its cut. */
+async function continuesAtWhileSpent(spentAccount: string): Promise<number> {
+  installClaudeAccountPins((ws) => (ws === 'bot-home' ? 'bot-b' : null))
+  const record = {
+    provider: 'claude',
+    location: { workspaceId: 'bot-home', wslDistro: null },
+    accountHome: BOT,
+    launchedAccount: { fence: 3, accountHome: BOT },
+    lease: { runtimeFence: 3 }
+  }
+  const settings = {
+    claudeManagedAccounts: [],
+    accountCooldowns: { claude: { [`v1:m:${spentAccount}:all`]: SPENT_UNTIL } }
+  }
+  const targetHold = switchTargetHold(
+    'claude',
+    () => settings,
+    () => null,
+    () => 'host-acct'
+  )
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution and its verdict read only these fields
+  const host = {
+    store: { getRecord: () => record },
+    launchAccountHome: async () => HOST,
+    usageLimitAutoContinue: {
+      accountWitness: () => 'same-selection',
+      launchAccountId: () => 'host-acct',
+      automaticSwitchAdapters: new Map([['claude', { targetHold, after: () => 0 }]])
+    }
+  } as unknown as Parameters<UsageLimitAccountHolds['attribute']>[1]
+  const holds = new UsageLimitAccountHolds()
+  await holds.attribute('bot', host, CUT, SWITCHED)
+  const moved = { ...holds.withSwitchReset('bot', CUT), resetsAt: SWITCHED }
+  return holds.verdict('bot', moved, SWITCHED + 20_000).resetsAt
+}
+
+it("holds a pinned chat for its own account's quota, not the host selection's", async () => {
+  await expect(continuesAtWhileSpent('host-acct')).resolves.toBe(SWITCHED)
+  await expect(continuesAtWhileSpent('bot-b')).resolves.toBe(SPENT_UNTIL)
 })

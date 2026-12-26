@@ -124,7 +124,7 @@ export class UsageLimitAccountHolds {
           (hit.relaunched
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
-        selected = auto?.launchAccountId?.(record)
+        selected = binding.pin ?? auto?.launchAccountId?.(record)
         savedMove = movedTo
           ? null
           : this.savedAccounts.move(record.provider, hitAccount, selected, now, group)
