@@ -10,14 +10,28 @@ import {
   type SlackMirrorView
 } from './slack-mirror-state'
 
-type MirrorLink = Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' | 'slackPlace'>
+type MirrorLink = Pick<
+  ExternalConversationLink,
+  'source' | 'externalId' | 'bot' | 'slackPlace' | 'opener' | 'mirrorChosen'
+>
+
+/** Whether a Feishu / Lark link is an owner DM topic explicitly opted into mirroring. */
+export function isLarkOwnerDmMirrorLink(
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot' | 'opener' | 'mirrorChosen'>
+): boolean {
+  return (
+    link.source === 'lark' &&
+    link.bot?.kind === 'bot' &&
+    link.externalId.includes(':') &&
+    link.opener?.role === 'owner' &&
+    link.opener?.dm === true &&
+    link.mirrorChosen === true
+  )
+}
 
 /** Whether a bot chat's link supports mirroring Orca-typed desktop messages back to the thread. */
 export function conversationMirrorAvailable(link: MirrorLink): boolean {
-  return (
-    slackMirrorAvailable(link) ||
-    (link.source === 'lark' && link.bot?.kind === 'bot' && link.externalId.includes(':'))
-  )
+  return slackMirrorAvailable(link) || isLarkOwnerDmMirrorLink(link)
 }
 
 export function conversationMirrorPostedAsker(

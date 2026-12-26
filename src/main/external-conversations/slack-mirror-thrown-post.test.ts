@@ -3,6 +3,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { isLarkOwnerDmMirrorLink } from '../../shared/connectors/conversation-mirror-presentation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { readLinks, type ExternalConversationLinkStore } from './external-conversation-links'
 import { SlackMirror } from './slack-mirror'
@@ -153,6 +154,7 @@ it('never sends a Slack-admitted message to a replacement Lark link after async 
     agent: 'claude',
     paneKey: 'native-chat:s1',
     bot: { kind: 'bot', botId: 'b1' },
+    opener: { role: 'owner', dm: true },
     createdAt: 2,
     mirror: true,
     mirrorChosen: true
@@ -180,8 +182,7 @@ it('never sends a Slack-admitted message to a replacement Lark link after async 
   const larkPost = vi.fn(async () => ({ ok: true }))
 
   const mirror = new SlackMirror({
-    accepts: (link) =>
-      link.source === 'lark' && link.bot?.kind === 'bot' && link.externalId.includes(':'),
+    accepts: isLarkOwnerDmMirrorLink,
     transport: () => ({
       available: (link) => link.source === 'lark',
       defaultOn: () => false,
@@ -230,4 +231,71 @@ it('never sends a Slack-admitted message to a replacement Lark link after async 
   expect(current?.source).toBe('lark')
   expect(current?.mirrorPosts).toBeUndefined()
   expect(current?.mirrorExternal).toBeUndefined()
+})
+
+it('refuses setMirror on an uncontinued Lark group topic and honors explicit Retry when mirroring is off', async () => {
+  const larkGroupLink: ExternalConversationLink = {
+    source: 'lark',
+    externalId: 'cli_a:omt_group_1',
+    sessionId: 's_group',
+    agent: 'claude',
+    paneKey: 'native-chat:s_group',
+    bot: { kind: 'bot', botId: 'b1' },
+    createdAt: 1
+  }
+  const larkContinuedDmLink: ExternalConversationLink = {
+    source: 'lark',
+    externalId: 'cli_a:omt_dm_1',
+    sessionId: 's_dm',
+    agent: 'claude',
+    paneKey: 'native-chat:s_dm',
+    bot: { kind: 'bot', botId: 'b1' },
+    opener: { role: 'owner', dm: true },
+    mirror: false,
+    mirrorChosen: true,
+    mirrorPosts: { [ITEM]: { state: 'failed', at: 1, error: 'transient' } },
+    createdAt: 1
+  }
+  let record: { externalConversations?: unknown; hostId: typeof LOCAL_EXECUTION_HOST_ID } = {
+    externalConversations: [larkGroupLink, larkContinuedDmLink],
+    hostId: LOCAL_EXECUTION_HOST_ID
+  }
+  const store: ExternalConversationLinkStore = {
+    getWorktreeMeta: (id) => (id === WORKTREE ? record : undefined),
+    setWorktreeMeta: (_target, updates) => void (record = { ...record, ...updates }),
+    getRepos: () => [],
+    getAllWorktreeMeta: () => ({ [WORKTREE]: record })
+  }
+  const larkPost = vi.fn(async () => ({ ok: true }))
+  const mirror = new SlackMirror({
+    accepts: isLarkOwnerDmMirrorLink,
+    transport: () => ({
+      available: isLarkOwnerDmMirrorLink,
+      defaultOn: () => false,
+      status: async () => ({ customize: true }),
+      post: larkPost
+    }),
+    store,
+    cloud: () => null,
+    orcaName: () => 'Owner',
+    botSetting: () => true,
+    readMessage: async () => body,
+    emitTurnEnd: () => true,
+    signal: new AbortController().signal
+  })
+
+  expect(mirror.setMirror('s_group', true)).toBe(false)
+  const groupAfter = readLinks(store, { worktreeId: WORKTREE, sshHostId: null }).find(
+    (entry) => entry.sessionId === 's_group'
+  )
+  expect(groupAfter?.mirror).toBeUndefined()
+  expect(groupAfter?.mirrorChosen).toBeUndefined()
+
+  expect(await mirror.retry('s_dm', ITEM)).toBe(true)
+  expect(larkPost).toHaveBeenCalledTimes(1)
+  const dmAfter = readLinks(store, { worktreeId: WORKTREE, sshHostId: null }).find(
+    (entry) => entry.sessionId === 's_dm'
+  )
+  expect(dmAfter?.mirror).toBe(false)
+  expect(dmAfter?.mirrorPosts?.[ITEM]?.state).toBe('posted')
 })

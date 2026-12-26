@@ -69,6 +69,7 @@ type MirrorPostAttempt = {
   itemId: string
   clientMessageId: string
   body: AgentJournalMessageItem
+  explicit?: boolean
 }
 
 export class SlackMirror extends SlackMirrorLinks {
@@ -207,7 +208,7 @@ export class SlackMirror extends SlackMirrorLinks {
       return false
     }
     this.record(current, itemId, { state: 'posting', at: Date.now() })
-    await this.postOnce({ sessionId, target, itemId, clientMessageId, body })
+    await this.postOnce({ sessionId, target, itemId, clientMessageId, body, explicit: true })
     return true
   }
 
@@ -289,9 +290,10 @@ export class SlackMirror extends SlackMirrorLinks {
     if (!current || current.link.mirrorPosts?.[itemId]?.state !== 'posting') {
       return
     }
-    if (slackMirrorPosts(current.link)) {
+    const effective = attempt.explicit ? { ...current.link, mirror: true } : current.link
+    if (slackMirrorPosts(effective)) {
       await this.post(attempt)
-    } else if (slackMirrorMayPost(current.link)) {
+    } else if (slackMirrorMayPost(effective)) {
       this.failed(current, itemId, 'status_unknown')
     } else {
       this.settled(current, itemId, null)

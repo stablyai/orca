@@ -8,6 +8,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { SlackMirrorStatus } from '../../shared/connectors/connector-slack-mirror-contract'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { isLarkOwnerDmMirrorLink } from '../../shared/connectors/conversation-mirror-presentation'
 import { slackMirrorAvailable } from '../../shared/connectors/slack-mirror-state'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ExternalConversationLinkStore } from './external-conversation-links'
@@ -106,8 +107,7 @@ export function createInstalledSlackMirror(
   signal: AbortSignal
 ): SlackMirror {
   return new SlackMirror({
-    accepts: (link) =>
-      link.source === 'lark' && link.bot?.kind === 'bot' && link.externalId.includes(':'),
+    accepts: isLarkOwnerDmMirrorLink,
     transport: () => runtime.larkHost?.mirror ?? null,
     store,
     cloud: () => runtime.getConnectorCloud?.() ?? null,

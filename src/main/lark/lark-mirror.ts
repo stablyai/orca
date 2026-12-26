@@ -1,5 +1,6 @@
 // Desktop-to-Lark message mirroring transport for Bot chats linked to a Feishu / Lark thread.
 import { createHash } from 'node:crypto'
+import { isLarkOwnerDmMirrorLink } from '../../shared/connectors/conversation-mirror-presentation'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import type { ConversationMirrorTransport } from '../external-conversations/conversation-mirror-transport'
 import { slackMirrorContent } from '../external-conversations/slack-mirror-cloud'
@@ -20,11 +21,15 @@ export type LarkMirrorHost = {
 }
 
 function resolveConnectedLarkTarget(host: LarkMirrorHost, link: ExternalConversationLink) {
-  if (link.source !== 'lark' || link.bot?.kind !== 'bot') {
+  if (!isLarkOwnerDmMirrorLink(link)) {
     return null
   }
   const parsed = parseLarkConversationExternalId(link.externalId)
   if (!parsed) {
+    return null
+  }
+  const thread = host.stateStore.findThread(parsed.appId, { threadId: parsed.containerId })
+  if (!thread || !thread.direct || (thread.botId && thread.botId !== link.bot?.botId)) {
     return null
   }
   const client = host.getRestClient(parsed.appId)
@@ -37,7 +42,7 @@ function resolveConnectedLarkTarget(host: LarkMirrorHost, link: ExternalConversa
     parsed.appId,
     link.externalId
   )
-  return target ? { client, target, appId: parsed.appId } : null
+  return target && !target.isGroup ? { client, target, appId: parsed.appId } : null
 }
 
 export function createLarkConversationMirror(host: LarkMirrorHost): ConversationMirrorTransport {
