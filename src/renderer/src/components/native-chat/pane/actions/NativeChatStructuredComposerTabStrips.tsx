@@ -6,7 +6,7 @@ import type { NativeChatStructuredComposerTransport } from '../../composer/submi
 import { NativeChatMcpTray } from '../../mcp/NativeChatMcpTray'
 import { NativeChatComposerTrayStack } from '../../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatQueuedMessageList } from '../../queue/NativeChatQueuedMessageList'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { NativeChatPinnedPrompts } from '../../composer/pinned-prompts/NativeChatPinnedPromptButtons'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -40,6 +40,7 @@ export function NativeChatStructuredComposerTrayStack(props: {
           agent={props.pane.agent}
           worktreeId={transport.worktreeId}
           transport={transport}
+          sendsWait={props.controller.sendsWait}
         />
       )}
       <NativeChatComposerTrayStack>
