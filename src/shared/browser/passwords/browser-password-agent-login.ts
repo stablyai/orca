@@ -97,3 +97,6 @@ export type BrowserPasswordAgentFillResult = {
   /** True when the preload submitted the form after filling. */
   submitted: boolean
 }
+
+/** Sent when a tab that once had an agent login fill shows a document again (back/forward cache). */
+export type BrowserPasswordAgentDocumentQuery = { requestId: string }
