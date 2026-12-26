@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 
 // The real one starts the user's login shell.
-vi.mock('../../../startup/shell-environment/login-shell-environment', () => ({
+vi.mock('../../../shell-environment/login-shell-environment', () => ({
   resolveLoginShellEnvironment: async () => ({ CLAUDE_CONFIG_DIR: join(home, 'exported') })
 }))
 

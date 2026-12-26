@@ -9,7 +9,10 @@ import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launc
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
-import { trackTerminalSpawnDispatch } from '../../../../agent-launch/agent-launch-not-started'
+import {
+  trackTerminalSpawnDispatch,
+  trackWorktreeCreateRefusal
+} from '../../../../agent-launch/agent-launch-not-started'
 import type { RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { pluginAgentLaunchPolicy, type HostLaunchContext } from './agent-launch-host-context'
@@ -79,7 +82,7 @@ async function runAgentLaunch(
       replaySafe?.terminalSpawn,
       view
     ),
-    workspaces: agentLaunchWorkspaceFactory(context, intent.agent),
+    workspaces: agentLaunchWorkspaceFactory(context, intent.agent, replaySafe?.worktreeCreate),
     // The tab is shown as it is published, not after a prompt that can take a minute to land.
     onSurfacePublished: async (surface) => {
       try {
@@ -190,6 +193,7 @@ async function executeAdmittedAgentLaunch(
     throw error
   }
   const terminalSpawn = trackTerminalSpawnDispatch()
+  const worktreeCreate = trackWorktreeCreateRefusal()
   const handedOff = prepareAgentHandoffCard(params, context)
   let result: AgentLaunchResult
   try {
@@ -197,6 +201,7 @@ async function executeAdmittedAgentLaunch(
       attachOperationId: admission.attachOperationId,
       callerKey: admission.callerKey,
       terminalSpawn,
+      worktreeCreate,
       recordSurface: (provisional) => void settleQuietly(admission.record(provisional))
     })
   } catch (error) {
@@ -206,7 +211,8 @@ async function executeAdmittedAgentLaunch(
     const failedWithoutEffects = launchFailureWithoutEffectsCode(
       error,
       resolved.intent.target.kind,
-      terminalSpawn
+      terminalSpawn,
+      worktreeCreate
     )
     if (failedWithoutEffects) {
       await settleQuietly(admission.fail(failedWithoutEffects, error))

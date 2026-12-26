@@ -8,18 +8,19 @@ import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
 import { agentLaunchMovesHostWindow } from './agent-launch/agent-launch-tab-publication'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { botChatForOpen } from './bots-chat-reach'
-import { botNamed, namedOrCallerBot } from './bots-caller-bot'
-import { focusOpensBotGroupRoom } from './bots-chat-group-room'
-import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
+import { botChatForOpen } from './bots/chats/chat-reach'
+import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
+import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
+import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
-import { readBotChats } from './bots-chat-list'
+import { readBotChats } from './bots/chats/chat-list'
 
 const BOT_CHATS_METHOD = defineMethod({
   name: 'bots.chats',
   permission: 'workspace',
   share: SHARE_BY_BOT,
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: BotChats,
   handler: async (params, context) => {
     const { runtime } = context
@@ -46,6 +47,7 @@ const BOT_CHATS_METHOD = defineMethod({
 const BOT_CHATS_UNSEEN_METHOD = defineMethod({
   name: 'bots.chats.unseen',
   ...notShared('workspace'),
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: null,
   handler: (): { unseen: Record<string, number> } => ({ unseen: {} })
 })
@@ -54,6 +56,7 @@ const BOT_CHATS_UNSEEN_METHOD = defineMethod({
 const BOT_CHATS_SEEN_METHOD = defineMethod({
   name: 'bots.chats.seen',
   ...notShared('workspace'),
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: BotChatsSeen,
   handler: (params, { runtime, callerScope }) => {
     params.sessionIds.forEach((sessionId) => runtime.markBotThreadSeen(sessionId, callerScope))
@@ -65,6 +68,7 @@ const BOT_CHATS_SEEN_METHOD = defineMethod({
 const BOT_CHATS_OPEN_METHOD = defineMethod({
   name: 'bots.chats.open',
   ...notShared('workspace'),
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotChatOpen,
   handler: async (params, context) => {
     const { runtime } = context

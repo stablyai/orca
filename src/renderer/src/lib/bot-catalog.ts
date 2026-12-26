@@ -55,6 +55,7 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
   openBotChat,
@@ -84,7 +85,6 @@ export { subscribe as subscribeToBotCatalog }
 
 const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
 /** Roster readers follow the bots in order and observe host availability and activity separately. */

@@ -2100,6 +2100,7 @@
     "installedBundleReplaced.detailWithVersions",
     "installedBundleReplaced.later",
     "installedBundleReplaced.message",
+    "installedBundleReplaced.reopen",
     "installedBundleReplaced.restart",
     "installedBundleReplaced.title",
     "jira.filters.tooLong",
