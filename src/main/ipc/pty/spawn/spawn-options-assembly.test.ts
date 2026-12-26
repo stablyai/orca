@@ -452,6 +452,12 @@ it('keeps a saved Claude resume on the proven account across shell quoting and r
       failure: { error: 'authentication_failed', message: 'API Error: 401 bad gateway' }
     }
     expect(await keptPaneAccount(paneWith(gateway401), paneKey)).toBeNull()
+    // Named without its credentials, b is not back, so a refused terminal does not start by itself.
+    stubPlatform('linux')
+    expect(await keptPaneAccount(paneWith(), paneKey)).toBeNull()
+    writeFileSync(join(accounts.homeB.path, '.credentials.json'), '{}')
+    expect(await keptPaneAccount(paneWith(), paneKey)).toMatchObject({ state: 'signed_in' })
+    stubPlatform(originalPlatform)
     providerSession.transcriptPath = original
     await expect(resume()).rejects.toMatchObject({ reason: 'removed' })
   } finally {

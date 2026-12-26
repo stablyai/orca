@@ -1,11 +1,13 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   claudeStateFileAsync,
-  isClaudeFolderLoggedOut
+  isClaudeFolderLoggedOut,
+  readClaudeFolderLoginAsync
 } from '../../../claude-accounts/sign-in/claude-account-folder'
 import { join } from 'node:path'
 import { isPathMissing } from '../../../filesystem/known-sibling-mount-proof'
 import { withoutInheritedClaudeConfigDir } from './claude-config-dir-pin'
+import { isClaudeFolderLoginForAccount } from '../../../claude-accounts/selection/observed-claude-managed-login'
 import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionResumeOutcome } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-agent-start'
@@ -87,20 +89,29 @@ export async function claudeChatSidecar(
   return recipe && { home: recipe.home, env: claudeTargetEnv(env, recipe) }
 }
 
-/** Whether this account's login is proven gone. A key, an override or half a login is no proof. */
-export async function claudeSignedOut(
+/** What this account's own files prove. A key, an override, half a login or another one's proves nothing. */
+export async function claudeLoginState(
   router: ClaudeChatAccount['router'],
   accountId: string | null
-): Promise<boolean> {
-  if (accountId === null || router.coveredBySystemDefault(accountId)) {
-    return false
+): Promise<'signed_in' | 'signed_out' | undefined> {
+  const saved = accountId === null ? undefined : router.savedAccount(accountId)
+  if (!saved || router.coveredBySystemDefault(saved.id)) {
+    return undefined
   }
-  const home = router.accountHome(accountId)
-  return (
-    (await isClaudeFolderLoggedOut(await claudeStateFileAsync(home, router.userHome))) &&
-    (await isPathMissing(join(home, '.credentials.json'))) &&
-    claudeUsesHostCredentials(home, withoutInheritedClaudeConfigDir(process.env))
-  )
+  const home = router.accountHome(saved.id)
+  const file = await claudeStateFileAsync(home, router.userHome)
+  const login = await readClaudeFolderLoginAsync(file)
+  const missing = await isPathMissing(join(home, '.credentials.json'))
+  if (login) {
+    // macOS keeps the credentials in its Keychain.
+    const whole = !missing || process.platform === 'darwin'
+    return whole && isClaudeFolderLoginForAccount(router.savedAccounts(), saved, login)
+      ? 'signed_in'
+      : undefined
+  }
+  const out = missing && isClaudeFolderLoggedOut(file)
+  const env = withoutInheritedClaudeConfigDir(process.env)
+  return out && (await claudeUsesHostCredentials(home, env)) ? 'signed_out' : undefined
 }
 
 /** The account a chat's last start found signed out, until one works or the app restarts. */
@@ -131,7 +142,8 @@ export async function keptStartFailure(
   const missing = reason === 'claudeAccountFolderMissing'
   const { accountId } = (bound?.messageId === startedFor && bound?.targetAccount) || chat
   const signedOut =
-    reason === 'notSignedIn' || (missing && (await claudeSignedOut(chat.router, accountId)))
+    reason === 'notSignedIn' ||
+    (missing && (await claudeLoginState(chat.router, accountId)) === 'signed_out')
   if (signedOut) {
     failedLogins.set(record.sessionId, { accountId, at: Date.now() })
   }

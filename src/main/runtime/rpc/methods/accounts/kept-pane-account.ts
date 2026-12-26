@@ -2,7 +2,7 @@ import { getManagedAccountDisplayName } from '../../../../../shared/agent-accoun
 import type { KeptChatAccount } from '../../../../../shared/rpc-contract/accounts/account-rpc-results'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
-  claudeSignedOut,
+  claudeLoginState,
   type ClaudeChatAccount
 } from '../../../../claude/structured/launch/claude-chat-account'
 import {
@@ -39,14 +39,15 @@ export async function keptPaneAccount(
   const { chat, session, refused } = kept
   const removed = chat.reason === 'removed'
   const accountId = removed ? (chat.router.hostSelection().hostPick?.id ?? null) : chat.accountId
-  const signedOut =
-    (accountId !== null && chat.router.savedAccount(accountId)?.signedOutAt !== undefined) ||
-    (await claudeSignedOut(chat.router, accountId))
+  const marked =
+    accountId !== null && chat.router.savedAccount(accountId)?.signedOutAt !== undefined
+  const login = marked ? 'signed_out' : await claudeLoginState(chat.router, accountId)
+  // Not proven signed out is not signed in: half a login or an unknown one starts nothing.
+  const state = removed && login !== 'signed_out' ? 'removed' : login
   // A running Claude needs nobody's help once its account is back, nor for a removed one.
-  if (!refused && !(signedOut && !removed)) {
+  if (!state || (!refused && (removed || state !== 'signed_out'))) {
     return null
   }
-  const state = signedOut ? 'signed_out' : removed ? 'removed' : 'signed_in'
   return { ...namedKeptAccount(runtime, state, chat, accountId), conversationId: session.id }
 }
 

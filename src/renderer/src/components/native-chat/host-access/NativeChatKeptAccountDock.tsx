@@ -45,7 +45,10 @@ function NamedText({
         {names[part]}
       </bdi>
     ) : (
-      <span key={part} className="min-w-0 truncate whitespace-pre">
+      <span
+        key={part}
+        className={cn('whitespace-pre', place === 'chat' ? 'min-w-0 truncate' : 'shrink-0')}
+      >
         {part}
       </span>
     )
@@ -101,13 +104,9 @@ type KeptAccountWordsProps = {
 export function KeptAccountWords(props: KeptAccountWordsProps): React.JSX.Element {
   return (
     <>
-      <AlertCircle
-        aria-hidden
-        className={cn(
-          'shrink-0 text-status-warning-foreground',
-          props.place === 'chat' ? 'size-3.5' : 'size-3'
-        )}
-      />
+      <span data-kept-account-icon="" className="shrink-0 text-status-warning-foreground">
+        <AlertCircle aria-hidden className={props.place === 'chat' ? 'size-3.5' : 'size-3'} />
+      </span>
       {props.account.state === 'removed' ? <Removed {...props} /> : <SignedOut {...props} />}
     </>
   )
@@ -126,8 +125,8 @@ function Removed({ account, place, busy, onUse }: KeptAccountWordsProps): React.
       <p
         data-kept-account-text=""
         className={cn(
-          'min-w-0 grow truncate select-text whitespace-nowrap',
-          place === 'chat' && 'shrink-[0.01]',
+          'grow select-text whitespace-nowrap',
+          place === 'chat' ? 'min-w-0 shrink-[0.01] truncate' : 'shrink-0',
           textClass(place)
         )}
       >
@@ -182,7 +181,11 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
     <>
       <p
         data-kept-account-text=""
-        className={cn('flex min-w-0 flex-1 overflow-hidden select-text', textClass(place))}
+        className={cn(
+          'flex flex-1 select-text',
+          place === 'chat' ? 'min-w-0 overflow-hidden' : 'basis-auto',
+          textClass(place)
+        )}
       >
         <NamedText
           text={text}

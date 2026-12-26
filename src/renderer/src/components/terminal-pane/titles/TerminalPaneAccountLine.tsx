@@ -6,6 +6,7 @@ import {
   useKeptAccountAnswer
 } from '@/components/native-chat/host-access/use-kept-chat-account'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -21,7 +22,6 @@ import {
 import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-// Main answers once the terminal's start ended.
 const START_TIMEOUT_MS = 60_000
 
 // A workspace never changes its computer, so this needs no listener.
@@ -35,6 +35,25 @@ const loginFailedAt = (entry: AgentStatusEntry | undefined): number | undefined 
   entry.mainAgent.failure?.error === 'authentication_failed'
     ? (entry.mainAgent.stateStartedAt ?? entry.stateStartedAt)
     : undefined
+
+/** Words that would be cut leave their place to the button; the icon then says them on hover. */
+function dropCutWords(line: HTMLElement | null): (() => void) | undefined {
+  const bar = line?.closest<HTMLElement>('.pane-title-bar')
+  const words = line?.querySelector<HTMLElement>('[data-kept-account-text]')
+  const icon = line?.querySelector<HTMLElement>('[data-kept-account-icon]')
+  if (!line || !bar || !words || !icon) {
+    return undefined
+  }
+  const measure = (): void => {
+    line.removeAttribute('data-icon-only')
+    const end = line.lastElementChild?.getBoundingClientRect().right ?? 0
+    const cut = end > line.getBoundingClientRect().right + 0.05
+    line.toggleAttribute('data-icon-only', cut)
+    icon.title = cut ? (words.textContent ?? '') : ''
+  }
+  measure()
+  return observeElementResize(bar, measure)
+}
 
 type Pane = { paneKey: string; worktreeId: string }
 
@@ -134,6 +153,8 @@ function AccountLine({
   if (account && account.state !== 'signed_in') {
     return (
       <div
+        key={`${account.state}:${account.label}`}
+        ref={dropCutWords}
         role="status"
         data-kept-account=""
         className="flex items-center gap-1.5 font-normal whitespace-nowrap"

@@ -126,7 +126,8 @@ export async function keptPaneChat(runtime: OrcaRuntimeService, paneKey: string)
     loginFailed:
       outcome === 'failure' &&
       failure?.error === 'authentication_failed' &&
-      claudeAuthFailureKind({}, failure.message ?? '', false) === 'notSignedIn'
+      // Which login its shell gave it is unknown, so an answered 401 proves nothing.
+      claudeAuthFailureKind({}, failure.message ?? '', true) === 'notSignedIn'
   }
 }
 

@@ -133,12 +133,9 @@ function claudeStateLoggedOut(state: Record<string, unknown>): boolean {
   )
 }
 
-/** Whether that file proves a sign-out; everyone asking at once shares the login's read. */
-export async function isClaudeFolderLoggedOut(stateFile: string): Promise<boolean> {
-  return (await readClaudeFolderLoginAsync(stateFile)) === null
-    ? logins.get(stateFile)?.loggedOut === true
-    : false
-}
+/** Whether the last read of that file, which everyone asking at once shares, proves a sign-out. */
+export const isClaudeFolderLoggedOut = (stateFile: string): boolean =>
+  logins.get(stateFile)?.loggedOut === true
 
 /** `maxAgeMs` also skips stat calls while the cached login is fresh. */
 export function readClaudeFolderLogin(stateFile: string, maxAgeMs = 0): ClaudeFolderLogin | null {

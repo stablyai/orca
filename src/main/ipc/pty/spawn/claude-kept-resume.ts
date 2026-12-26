@@ -52,8 +52,9 @@ async function prepareKept(
       .claudeChatSidecar(source, { ...inherited, ...env }, !!named)
       .catch(async () => {
         const reason = chats.claudeChatAccount(source)?.reason
-        const signedOut = !reason && (await chats.claudeSignedOut(router, terminalOwner))
-        throw new ClaudeResumeAccountError(reason ?? (signedOut ? 'signed_out' : 'cannot_check'))
+        const login = await chats.claudeLoginState(router, terminalOwner)
+        const known = reason ?? (login === 'signed_out' ? login : 'cannot_check')
+        throw new ClaudeResumeAccountError(known)
       })
     if (!prepared) {
       return

@@ -444,6 +444,13 @@
   flex: 1000 1 min-content;
   min-width: 0;
   max-width: max-content;
+
+  /* Still read aloud, but out of the button's way. */
+  &[data-icon-only] > [data-kept-account-text] {
+    position: absolute;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   --foreground: var(--orca-pane-title-button-hover-fg);
   --accent-foreground: var(--orca-pane-title-button-hover-fg);
   --accent: var(--orca-pane-title-separator);
