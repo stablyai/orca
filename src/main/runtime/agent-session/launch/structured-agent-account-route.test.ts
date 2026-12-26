@@ -8,6 +8,7 @@ import {
   claudeChatSidecar
 } from '../../../claude/structured/launch/claude-chat-account'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import * as moves from '../../../providers/accounts/manual-account-moves'
 import * as routes from './structured-agent-account-route'
 
 import { writeFileSync } from 'node:fs'
@@ -18,7 +19,10 @@ import {
 } from '../../../claude-accounts/selection/runtime-selection'
 import { createQueuedMessageTestRig } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { createClaudeAccountRouting } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-claude-account-routing.test-fixture'
-import { HOST_TEST_SESSION as id } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION as id
+} from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
 import { reconcileAccountMove } from '../records/agent-session-account-move'
@@ -108,7 +112,7 @@ it.each([false, true])(
   async (on) => {
     const enabled = on
       ? vi
-          .spyOn(routes, 'manualAccountMovesEnabled')
+          .spyOn(moves, 'manualAccountMovesEnabled')
           .mockImplementation((provider) => provider === 'claude')
       : undefined
     const capture = vi.spyOn(telemetry, 'track').mockReturnValue(true)
@@ -236,7 +240,7 @@ it.each([false, true])(
         await completeContinue(
           { current: rig, journal: rig.journal(), fence },
           messageId,
-          Date.now()
+          HOST_TEST_NOW
         )
         await sleep()
         const events = capture.mock.calls.filter(([name]) => name === 'existing_session_started')

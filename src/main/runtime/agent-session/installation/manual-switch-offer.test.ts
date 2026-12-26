@@ -1,6 +1,6 @@
 import { setSelectedClaudeAccountIdForTarget } from '../../../claude-accounts/selection/runtime-selection'
 import { setSelectedCodexAccountIdForTarget } from '../../../codex-accounts/account-management/runtime-selection'
-import * as routes from '../launch/structured-agent-account-route'
+import * as moves from '../../../providers/accounts/manual-account-moves'
 import { manualSwitch, watchSelectionReceipts } from './manual-switch-offer'
 import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-selected'
 import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
@@ -277,7 +277,7 @@ it('lets a handed-over limit recovery resolve its target inside the move', async
 })
 
 it('turns an automatic pick into a hand pick once, without undoing Move all', () => {
-  const guard = vi.spyOn(routes, 'manualAccountMovesEnabled')
+  const guard = vi.spyOn(moves, 'manualAccountMovesEnabled')
   for (const set of [setSelectedClaudeAccountIdForTarget, setSelectedCodexAccountIdForTarget]) {
     const auto = { host: 'b', wsl: {}, hostPick: { id: 'b', by: 'automatic' } } as const
     guard.mockReturnValue(false)

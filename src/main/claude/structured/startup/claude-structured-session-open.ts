@@ -1,4 +1,4 @@
-import { measureClaudeAccount } from '../../../telemetry/session-account-measurement'
+import { measureClaudeAccount } from './claude-account-measurement'
 import { runningAccount } from '../../../telemetry/existing-session-start'
 import { withStructuredHistoryInvocation } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-invocation'
 import { claudePermissionPickedWhileStarting } from '../permissions/claude-permission-picks'
