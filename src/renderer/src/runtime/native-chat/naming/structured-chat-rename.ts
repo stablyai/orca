@@ -26,15 +26,13 @@ import {
   type StructuredChatRenameStop
 } from './structured-chat-rename-action'
 
-type RenameResult = { name: string | null; applied: boolean }
-
 /** The one write of a chat's name to its host, for a tab's rename and a chat row's alike. */
 export async function saveStructuredChatName(
   target: RuntimeClientTarget,
   sessionId: string,
   name: string
 ): Promise<void> {
-  await callRuntimeRpc<RenameResult>(target, 'agentSession.rename', { sessionId, name })
+  await callRuntimeRpc(target, 'agentSession.rename', { sessionId, name })
 }
 
 type RenameOutcome =
