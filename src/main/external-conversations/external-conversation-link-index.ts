@@ -1,3 +1,4 @@
+import type { Bot } from '../../shared/bot-types'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import {
   getRepoExecutionHostId,
@@ -47,6 +48,7 @@ export type ExternalConversationLinkStore = WorkspaceRecordStore<
     hostId: ExecutionHostId
   ) => Record<string, LinkRecord & { hostId?: ExecutionHostId }>
   getFolderWorkspaces?: () => readonly (LinkRecord & { id: string })[]
+  getBots?: () => readonly Bot[]
   /** Real stores report every mutation's domains, which lets lookups reuse one link index. */
   onStateWritten?: (
     listener: (

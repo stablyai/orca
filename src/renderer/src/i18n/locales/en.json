@@ -31883,6 +31883,10 @@
         "waitingOn": "Switching to {{name}} needs {{installer}} to approve in Slack.",
         "waiting": "Switching to {{name}} needs approval in Slack."
       },
+      "progress": {
+        "title": "Progress updates",
+        "detail": "Show what the bot is running in its “Working on…” messages, in every Slack workspace. When off, Slack may still show those messages."
+      },
       "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM.",
       "reconnect": {
         "expiredTitle": "Slack token expired",
