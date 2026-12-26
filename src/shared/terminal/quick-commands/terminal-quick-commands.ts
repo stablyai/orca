@@ -1,4 +1,5 @@
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
+import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import type {
   TerminalAgentQuickCommand,
@@ -238,13 +239,14 @@ const LINE_BREAK_RE = /\r\n|\r|\n/
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand,
-  hostPlatform?: NodeJS.Platform
+  hostPlatform?: NodeJS.Platform,
+  shellFamily?: AgentStartupShell
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
   const lines = command.command.split(LINE_BREAK_RE)
-  const joined = joinShellLines(lines, hostPlatform)
+  const joined = joinShellLines(lines, hostPlatform, shellFamily)
   // A template of only `#` lines runs nothing, but Insert still has to type it.
   const isUnjoinedTemplate = !joined && !command.appendEnter
   return {

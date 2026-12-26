@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { flattenTerminalQuickCommand } from './terminal-quick-commands'
 
 it.each<[string, NodeJS.Platform | undefined, string[], string]>([
@@ -80,58 +81,6 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     "printf '[%s]' hello\\ ; echo b"
   ],
   ['PowerShell block comment', 'win32', ['<#', 'note', '#>', 'dir'], '<#; note; #>; dir'],
-  [
-    'Windows trailing comments and backslash before closing quote',
-    'win32',
-    [
-      'cd "C:\\"',
-      'echo "a # b"',
-      'cd "C:\\" # go to root',
-      '# whole-line note',
-      'cd C:\\ # unquoted path',
-      'npm i;# deps',
-      'npm test # run suite'
-    ],
-    'cd "C:\\"; echo "a # b"; cd "C:\\"; cd C:\\; npm i; npm test'
-  ],
-  [
-    'Windows backtick escapes, doubled quotes and non-comment hashes',
-    'win32',
-    [
-      'echo "say `"a # b`"" # note',
-      'echo "ends with ``" # note',
-      'echo "a"" # b" # note',
-      "echo 'it''s # literal' # note",
-      'echo "a`n# b" # note',
-      'echo "x $(echo "a # b")" # note',
-      'echo a `# literal # note',
-      'echo a` # kept',
-      'echo a`  # note',
-      'echo $# ${#x} a#b',
-      'echo view #123',
-      'dir # list'
-    ],
-    'echo "say `"a # b`""; echo "ends with ``"; echo "a"" # b"; echo \'it\'\'s # literal\'; echo "a`n# b"; echo "x $(echo "a # b")"; echo a `# literal; echo a` # kept; echo a` ; echo $# ${#x} a#b; echo view #123; dir'
-  ],
-  [
-    'PowerShell block comments with quotes and trailing comments',
-    'win32',
-    [
-      '<#',
-      "don't # break",
-      '#>',
-      'echo a <# "inline" #> b # trailing',
-      'echo a<#notblock # trailing',
-      'dir'
-    ],
-    '<#; don\'t # break; #>; echo a <# "inline" #> b; echo a<#notblock; dir'
-  ],
-  [
-    'Windows multi-line string with backtick-escaped quote and heading line',
-    'win32',
-    ['claude "say `"hi', '# Tests', 'bye`""', '# note', 'dir'],
-    'claude "say `"hi; # Tests; bye`""; dir'
-  ],
   [
     'heading inside quotes',
     'linux',
@@ -243,13 +192,116 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   expect(command).toBe(expected)
 })
 
-it('strips a trailing `#` comment on known hosts and keeps it when the host platform is unknown', () => {
-  const run = (hostPlatform: NodeJS.Platform | undefined) =>
+it.each<[string, AgentStartupShell | undefined, string[], string]>([
+  [
+    'PowerShell trailing comments and backslash before closing quote',
+    'powershell',
+    [
+      'cd "C:\\"',
+      'echo "a # b"',
+      'cd "C:\\" # go to root',
+      '# whole-line note',
+      'cd C:\\ # unquoted path',
+      'npm i;# deps',
+      'npm test # run suite'
+    ],
+    'cd "C:\\"; echo "a # b"; cd "C:\\"; cd C:\\; npm i; npm test'
+  ],
+  [
+    'PowerShell comments adjacent to braces, parens, pipes and quotes',
+    'powershell',
+    [
+      'if ($true){# enter branch',
+      '  echo ok',
+      '}# after block',
+      'echo (1+2)# sum',
+      'echo a|# pipe',
+      '  Write-Output',
+      'echo "a"# after double',
+      "echo 'b'# after single",
+      'echo a`{# escaped brace',
+      'echo a`)# escaped paren',
+      'echo `"# escaped quote',
+      'dir'
+    ],
+    'if ($true){ echo ok; }; echo (1+2); echo a| Write-Output; echo "a"; echo \'b\'; echo a`{# escaped brace; echo a`)# escaped paren; echo `"# escaped quote; dir'
+  ],
+  [
+    'PowerShell backtick escapes, doubled quotes and non-comment hashes',
+    'powershell',
+    [
+      'echo "say `"a # b`"" # note',
+      'echo "ends with ``" # note',
+      'echo "a"" # b" # note',
+      "echo 'it''s # literal' # note",
+      'echo "a`n# b" # note',
+      'echo "x $(echo "a # b")" # note',
+      'echo a `# literal # note',
+      'echo a` # kept',
+      'echo a`  # note',
+      'echo $# ${#x} a#b',
+      'echo view #123',
+      'dir # list'
+    ],
+    'echo "say `"a # b`""; echo "ends with ``"; echo "a"" # b"; echo \'it\'\'s # literal\'; echo "a`n# b"; echo "x $(echo "a # b")"; echo a `# literal; echo a` # kept; echo a` ; echo $# ${#x} a#b; echo view #123; dir'
+  ],
+  [
+    'PowerShell block comments with quotes and trailing comments',
+    'powershell',
+    [
+      '<#',
+      "don't # break",
+      '#>',
+      'echo a <# "inline" #> b # trailing',
+      'echo a<#notblock # trailing',
+      'dir'
+    ],
+    '<#; don\'t # break; #>; echo a <# "inline" #> b; echo a<#notblock; dir'
+  ],
+  [
+    'PowerShell multi-line string with backtick-escaped quote and heading line',
+    'powershell',
+    ['claude "say `"hi', '# Tests', 'bye`""', '# note', 'dir'],
+    'claude "say `"hi; # Tests; bye`""; dir'
+  ],
+  [
+    'Git Bash or WSL on Windows uses POSIX quoting and comment rules',
+    'posix',
+    [
+      'echo a # note',
+      'echo "say \\"hi # there\\"" # comment',
+      'x=`date # now`',
+      "echo 'it\\'s # literal'",
+      'echo done'
+    ],
+    'echo a; echo "say \\"hi # there\\""; x=`date # now`; echo \'it\\\'s # literal\'; echo done'
+  ],
+  [
+    'cmd.exe on Windows keeps trailing `#` text intact',
+    'cmd',
+    ['echo a # b', 'dir'],
+    'echo a # b; dir'
+  ]
+])('joins a Windows saved script: %s', (_name, shellFamily, lines, expected) => {
+  const { command } = flattenTerminalQuickCommand(
+    { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
+    'win32',
+    shellFamily
+  )
+  expect(command).toBe(expected)
+})
+
+it('strips a trailing `#` comment only when the shell supports `#` comments', () => {
+  const run = (hostPlatform: NodeJS.Platform | undefined, shellFamily?: AgentStartupShell) =>
     flattenTerminalQuickCommand(
       { id: 'id', label: 'Label', command: 'echo a # b\ndir', appendEnter: true },
-      hostPlatform
+      hostPlatform,
+      shellFamily
     ).command
   expect(run(undefined)).toBe('echo a # b; dir')
-  expect(run('win32')).toBe('echo a; dir')
+  expect(run('win32')).toBe('echo a # b; dir')
+  expect(run('win32', 'cmd')).toBe('echo a # b; dir')
+  expect(run('win32', 'powershell')).toBe('echo a; dir')
+  expect(run('win32', 'posix')).toBe('echo a; dir')
   expect(run('linux')).toBe('echo a; dir')
 })

@@ -1,10 +1,14 @@
+import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
+
 // Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
 const QUOTED_TEXT_OR_COMMENT_LINE_RE =
   /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
 // After a command, `#` needs a blank: `#word` is an argument in default zsh, and `|#` can be part of a pattern.
 const HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!\\)(?:\\\\)*[ \t;&]#)(?=[ \t#]|$))/y
-// On Windows, PowerShell escapes with a backtick rather than `\`, so paths like `C:\` do not escape the blank.
-const WINDOWS_HASH_COMMENT_START_RE = /#(?:(?<=^\s*#)(?!>)|(?<=(?<!`)(?:``)*[ \t;&]#)(?=[ \t#]|$))/y
+// On PowerShell, escapes use `` ` `` rather than `\` (so `C:\` does not escape a blank) and comments
+// can also start right after operators, braces, parens or quotes.
+const WINDOWS_HASH_COMMENT_START_RE =
+  /#(?:(?<=^\s*#)(?!>)|(?<=(?<!`)(?:``)*[ \t;&|(){}"']#)(?=[ \t#]|$))/y
 const WINDOWS_BLOCK_COMMENT_START_RE = /<#(?<=(?:^|(?<!`)(?:``)*[ \t;|&({)}])<#)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
@@ -219,12 +223,15 @@ function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] 
 /** One line that runs the same commands as the saved ones. */
 export function joinShellLines(
   rawLines: string[],
-  hostPlatform: NodeJS.Platform | undefined
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
 ): string {
-  // On Windows a trailing backslash ends a path such as `cd C:\`, and PowerShell escapes with `` ` ``.
-  const isWindowsHost = hostPlatform === 'win32'
-  const isPosixHost = hostPlatform !== undefined && !isWindowsHost
-  const script = isWindowsHost
+  // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
+  // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
+  const isPowerShell = hostPlatform === 'win32' && shellFamily === 'powershell'
+  const isPosixHost =
+    hostPlatform !== undefined && (hostPlatform !== 'win32' || shellFamily === 'posix')
+  const script = isPowerShell
     ? stripHashComments(rawLines, true).join('\n')
     : (isPosixHost ? stripHashComments(rawLines, false) : rawLines)
         .join('\n')
@@ -237,11 +244,11 @@ export function joinShellLines(
       if (isPosixHost) {
         return trimEscapedLine(line, ENDS_WITH_ESCAPE_RE)
       }
-      return isWindowsHost ? trimEscapedLine(line, ENDS_WITH_BACKTICK_ESCAPE_RE) : line.trim()
+      return isPowerShell ? trimEscapedLine(line, ENDS_WITH_BACKTICK_ESCAPE_RE) : line.trim()
     })
     .filter((line) => line.length > 0)
   const unquotedScript = script.replace(
-    isWindowsHost ? WINDOWS_QUOTED_TEXT_RE : QUOTED_TEXT_OR_COMMENT_LINE_RE,
+    isPowerShell ? WINDOWS_QUOTED_TEXT_RE : QUOTED_TEXT_OR_COMMENT_LINE_RE,
     ''
   )
   // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
@@ -249,7 +256,7 @@ export function joinShellLines(
   // In fish, `case x in` and `function f` are complete commands.
   const isFish = FISH_END_RE.test(unquotedScript) && !ESAC_RE.test(unquotedScript)
   const opensCase = lines.map((line) => OPENS_CASE_RE.test(line))
-  const openSyntax = isWindowsHost ? findWindowsOpenSyntax(lines) : findOpenSyntax(lines)
+  const openSyntax = isPowerShell ? findWindowsOpenSyntax(lines) : findOpenSyntax(lines)
   const casePatternLines = findCasePatternLines(lines, opensCase)
   return lines
     .map((line, index) => {

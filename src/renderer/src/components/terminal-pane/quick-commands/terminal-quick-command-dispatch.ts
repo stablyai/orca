@@ -1,3 +1,4 @@
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import {
   buildTerminalQuickCommandInput,
@@ -19,12 +20,14 @@ type QuickCommandTransport = Pick<PtyTransport, 'sendInput'>
 export function sendTerminalQuickCommandToPane({
   command,
   hostPlatform,
+  shellFamily,
   pane,
   tabId,
   transport
 }: {
   command: TerminalQuickCommand
   hostPlatform: NodeJS.Platform | undefined
+  shellFamily?: AgentStartupShell
   pane: QuickCommandPane
   tabId: string
   transport: QuickCommandTransport | null | undefined
@@ -37,7 +40,7 @@ export function sendTerminalQuickCommandToPane({
   }
 
   const sent = transport.sendInput(
-    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command, hostPlatform)),
+    buildTerminalQuickCommandInput(flattenTerminalQuickCommand(command, hostPlatform, shellFamily)),
     'driving'
   )
   if (sent) {

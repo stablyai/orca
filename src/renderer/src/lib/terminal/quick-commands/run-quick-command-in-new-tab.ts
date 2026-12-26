@@ -8,7 +8,7 @@ import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import { quickCommandHostPlatform } from './quick-command-host-platform'
+import { quickCommandHostTarget } from './quick-command-host-platform'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 
 export type RunQuickCommandInNewTabArgs = {
@@ -94,13 +94,15 @@ export function runQuickCommandInNewTab({
     return null
   }
   const store = useAppStore.getState()
+  const hostTarget = quickCommandHostTarget(worktreeId)
   const tab = store.createTab(worktreeId, targetGroupId, undefined, {
     quickCommandLabel: command.label,
     pendingStartup: {
       // The new tab always runs the command, so comment lines must stay out of it.
       command: flattenTerminalQuickCommand(
         { ...command, appendEnter: true },
-        quickCommandHostPlatform(worktreeId)
+        hostTarget.hostPlatform,
+        hostTarget.shellFamily
       ).command
     }
   })
