@@ -3,7 +3,7 @@ import { Folder } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotProposal } from '#shared/bots/create/bot-proposal'
 import { StateIndicatorTooltip } from '../agent/status/StateIndicatorTooltip'
-import { nativeChatPermissionModeDescription } from './session/options/controls/native-chat-permission-mode-labels'
+import { nativeChatPermissionModeDescription } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { NativeChatPermissionModeName } from './session/options/controls/NativeChatPermissionModePicker'
 
 export function NativeChatBotOfferAccess({
