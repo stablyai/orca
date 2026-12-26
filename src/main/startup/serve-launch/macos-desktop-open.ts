@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { isSameUserDataPathAsync } from '../../../shared/remote-runtime/serve-supervisor/serve-user-data-path'
+import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { appWindows } from '../../window/app-window-registry'
 import { isOrcadSidecarLaunch } from '../../window/activation/foreground-activation-policy'
 import {
@@ -47,10 +48,14 @@ export function takeOpenForDesktopApp(origin?: MacOpenOrigin): boolean {
   return true
 }
 
+let desktopProfileMatch: Promise<boolean> | undefined
+
+// One shared promise, so the opens of one batch settle together and launch the desktop once.
 function isOnDesktopProfile(): Promise<boolean> {
-  return isSameUserDataPathAsync(
-    app.getPath('userData'),
+  desktopProfileMatch ??= isSameUserDataPathAsync(
+    getCanonicalUserDataPath(),
     macCoordinationRoot(app.getPath('home')),
     'darwin'
   )
+  return desktopProfileMatch
 }
