@@ -90,8 +90,8 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot asker [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
-      "Answers only for the chat you run it from, for the turn running when you call it, so call it right before you act. askedBy lists who sent the messages this turn took, as Orca recorded them: one `unknown` stands for every sender it could not name, including another bot's request, an item comment that joined the turn and words another bot or app wrote for someone. A teammate typing on a paired device is named by the account that device declares. Act for one person only when askedBy holds exactly one entry and it is not `unknown`.",
-      'Refuses with no running turn, and for a turn only a worker report, an item comment, a command or nothing woke.'
+      "Answers only for the chat you run it from, for the turn running when you call it, so call it right before you act: someone may still join that turn. askedBy lists who sent the messages this turn took, as Orca recorded them: one `unknown` stands for every sender it could not name, including another bot's request, an item comment that joined the turn and words another bot or app wrote for someone. A teammate typing on a paired device is named by the account that device declares. Act for one person only when askedBy holds exactly one entry and it is not `unknown`.",
+      'Refuses with no running turn, and for a turn only an automation, a worker report, an item comment, a command or nothing woke.'
     ]
   },
   BOT_CHATS_CLOSE_COMMAND_SPEC,

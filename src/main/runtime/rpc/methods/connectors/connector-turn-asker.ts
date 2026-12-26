@@ -9,7 +9,7 @@ import { sessionCallerOf } from '../../../orchestration/addressing/orchestration
 const NOT_A_BOT_CHAT = "Run this from a bot's chat; it answers only for that chat's own turn."
 const NO_TURN = 'No turn of this chat is running, or it changed while Orca read it. Try again.'
 const NO_ASKER =
-  'Only a worker report, an item comment, a command or nothing woke this turn, so it names no asker.'
+  'Only an automation, a worker report, an item comment, a command or nothing woke this turn, so it names no asker.'
 
 export const CONNECTOR_TURN_ASKER_METHOD = defineMethod({
   name: 'connector.turnAsker',

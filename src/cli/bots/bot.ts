@@ -25,7 +25,7 @@ import {
 } from './bot-chats-format'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
-import type { BotRequestAsker } from '../../shared/bots/access/bot-acts-for'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 

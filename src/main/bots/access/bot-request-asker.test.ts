@@ -24,7 +24,7 @@ import {
   type BotRequestActsFor
 } from './bot-request-asker'
 import { firstMessageActsFor } from './first-message-acts-for'
-import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 
 const t = (_key: string, fallback: string): string => fallback
 
@@ -516,6 +516,19 @@ describe('who sent the running turn', () => {
       { kind: 'unknown' }
     ])
     expect(sentBy([typed, OWNER_SEND])).toEqual(OWNER_ACTS_FOR)
+  })
+
+  it('names no one for a turn only automations opened, and unknown beside a person who joined', () => {
+    const prompt = { ...typed, memorySource: 'Webhook deploys' }
+    expect(sentBy([prompt, { origin: 'host' }])).toEqual([])
+    expect(sentBy([prompt, { origin: 'host' }, [prompt]])).toEqual([])
+    expect(sentBy([prompt, { origin: 'host' }, [telegram('700002')]])).toEqual([
+      { kind: 'unknown' },
+      person('700002')
+    ])
+    expect(sentBy([{ ...prompt, carriedAskers: [null] }, { origin: 'host' }])).toEqual([
+      { kind: 'unknown' }
+    ])
   })
 
   it("never reads another bot's request as the owner's, whomever that turn acted for", () => {
