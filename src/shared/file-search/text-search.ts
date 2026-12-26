@@ -41,7 +41,7 @@ const SEARCH_MAX_FILE_SIZE = 5 * 1024 * 1024
 
 export type SearchOptionsLike = Pick<
   SearchOptions,
-  'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern'
+  'caseSensitive' | 'wholeWord' | 'useRegex' | 'includePattern' | 'excludePattern' | 'maxResults'
 >
 
 /** Use target . or one root-relative folder, with cwd at the search root so anchored globs match root-relative paths. */
@@ -52,6 +52,9 @@ export function buildRgArgs(query: string, target: string, opts: SearchOptionsLi
     '--hidden',
     '--max-filesize',
     `${Math.floor(SEARCH_MAX_FILE_SIZE / 1024 / 1024)}M`,
+    // rg buffers a whole file's matches before printing, so one dense file costs hundreds of MB without a cap.
+    '--max-count',
+    String(opts.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS),
     ...(!opts.caseSensitive ? ['--ignore-case'] : []),
     ...(opts.wholeWord ? ['--word-regexp'] : []),
     ...ripgrepPatternModeArgs(query, opts.useRegex),
