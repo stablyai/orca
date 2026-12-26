@@ -21,16 +21,18 @@ import { readJournalDomainPublication } from './chat-reads/journal-domain-public
 import { readJournalDomainEntity } from './chat-reads/journal-domain-entity-read'
 import { readJournalDomainLifecycle } from './item-lifecycle/journal-sql-lifecycle-reads'
 import type Database from '../../sqlite/sync-database'
-import { readJournalSqlObserver } from './status/journal-sql-observer-read'
+import { endsAtUnansweredRequest, readJournalSqlObserver } from './status/journal-sql-observer-read'
 import { readJournalSqlWork } from './current-work/journal-sql-work-read'
 import { readJournalSqlProjection } from './sql-reader/journal-sql-read-transaction'
 import type { JournalSqlScope } from './chat-reads/journal-sql-scope'
 import { readJournalSqlInput } from './input-order/journal-sql-input-reads'
 import { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import {
+  latestRequestBoundary,
   readJournalSqlUsageLimitCut,
   readJournalSqlUsageLimitCutBounded,
-  readJournalSqlOrcaStopCut
+  readJournalSqlOrcaStopCut,
+  usageLimitCutForBoundary
 } from './journal-sql-status-cuts'
 import { readTerminalUsageLimitStatus } from './status/journal-sql-usage-limit-lookup'
 import { readJournalSqlSweepCut } from './continuation/journal-sql-signed-out-continue'
@@ -232,11 +234,14 @@ function read(
       if (operation.kind === 'orca-stop-cut') {
         return { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
       }
-      const cut = readJournalSqlUsageLimitCut(state)
-      const behind = !cut && operation.standing ? readJournalSqlUsageLimitCut(state, 0, true) : null
+      const latest = latestRequestBoundary(state, 0)
+      const behind =
+        operation.standing && endsAtUnansweredRequest(state, latest)
+          ? readJournalSqlUsageLimitCut(state, 0, true)
+          : null
       return behind
         ? { kind: 'usage-limit-cut', cut: behind, unanswered: true }
-        : { kind: 'usage-limit-cut', cut }
+        : { kind: 'usage-limit-cut', cut: usageLimitCutForBoundary(state, latest) }
     }
     case 'input-read':
       return { kind: 'input-read', result: readJournalSqlInput(scope, operation.operation) }
