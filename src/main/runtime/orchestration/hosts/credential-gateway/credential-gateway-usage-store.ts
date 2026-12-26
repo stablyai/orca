@@ -1,5 +1,5 @@
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import type { CredentialGatewayUsage } from './credential-gateway-accounting'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { CredentialGatewayUsage } from '../../../../credential-gateway/credential-gateway-accounting'
 
 /** What the credential gateway counted, kept across coordinator restarts; the provider's own meters stay its own. */
 const SCHEMA = `

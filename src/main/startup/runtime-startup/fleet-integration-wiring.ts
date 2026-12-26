@@ -20,11 +20,11 @@ import {
   issueGatewayJobToken,
   revokeGatewayJobToken,
   startCredentialGatewayFromEnvironment
-} from '../../credential-gateway/credential-gateway-runtime'
+} from '../../runtime/orchestration/hosts/credential-gateway/credential-gateway-runtime'
 import {
   installGatewayGitCheckout,
   installGatewayHostDispatches
-} from '../../credential-gateway/credential-gateway-host-git'
+} from '../../runtime/orchestration/hosts/credential-gateway/credential-gateway-host-git'
 import {
   hostPairedUnder,
   installRestoringHostWork,

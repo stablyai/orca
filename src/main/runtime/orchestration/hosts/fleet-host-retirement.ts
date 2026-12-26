@@ -175,7 +175,7 @@ function revokeJoinIdentity(
 async function revokeGatewayAccess(runtime: RetireRuntime, environmentId: string): Promise<void> {
   try {
     const { revokeGatewayLaunchesOfEnvironment } =
-      await import('../../../credential-gateway/credential-gateway-runtime')
+      await import('./credential-gateway/credential-gateway-runtime')
     revokeGatewayLaunchesOfEnvironment(runtime, environmentId)
   } catch (error) {
     console.warn(

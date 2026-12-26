@@ -9,8 +9,8 @@ import {
 import {
   bindGatewayLaunchBranch,
   getCredentialGateway
-} from '../../../credential-gateway/credential-gateway-runtime'
-import { deleteStoredGatewayLaunches } from '../../../credential-gateway/credential-gateway-launch-store'
+} from '../hosts/credential-gateway/credential-gateway-runtime'
+import { deleteStoredGatewayLaunches } from '../hosts/credential-gateway/credential-gateway-launch-store'
 import { grantIdFor } from './worker-account-grant-send'
 import { startGatewayGrantIds } from './worker-review-grants'
 import { allWorkerAccountHandoutGrantIds } from './worker-account-handouts'

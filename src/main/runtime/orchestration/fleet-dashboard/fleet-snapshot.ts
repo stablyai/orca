@@ -25,7 +25,7 @@ import { COORDINATOR_HOST_ID } from '../../../../shared/orchestration/hosts/host
 import { cachedPoolHeadroom } from './fleet-pool-headroom'
 import { fleetJobView } from './fleet-job-view'
 import { withFleetWorkerAccounts } from './fleet-worker-accounts'
-import { getCredentialGateway } from '../../../credential-gateway/credential-gateway-runtime'
+import { getCredentialGateway } from '../hosts/credential-gateway/credential-gateway-runtime'
 import { rememberWorkerAccountsSnapshot } from '../worker-accounts/worker-account-room'
 
 export const FLEET_SNAPSHOT_EVENTS = 50

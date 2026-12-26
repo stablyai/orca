@@ -7,7 +7,7 @@ import {
 import {
   bindGatewayLaunchBranch,
   getCredentialGateway
-} from '../../../credential-gateway/credential-gateway-runtime'
+} from '../hosts/credential-gateway/credential-gateway-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { getRemoteDispatch } from '../db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../db/remote-owned/remote-run-links'

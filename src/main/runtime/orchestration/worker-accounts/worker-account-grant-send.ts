@@ -16,8 +16,8 @@ import { hostMayUseCoordinatorAccounts, hostMaySwitchGatewayAccounts } from './w
 import {
   getCredentialGateway,
   gatewayHostAddress
-} from '../../../credential-gateway/credential-gateway-runtime'
-import { gatewayGitCheckoutFor } from '../../../credential-gateway/credential-gateway-host-git'
+} from '../hosts/credential-gateway/credential-gateway-runtime'
+import { gatewayGitCheckoutFor } from '../hosts/credential-gateway/credential-gateway-host-git'
 import { gitScopeFromCheckout } from '../../../credential-gateway/credential-gateway-git-scope'
 import type { CredentialGatewayGitScope } from '../../../credential-gateway/credential-gateway-launch-tokens'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'

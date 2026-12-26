@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 import type {
   CredentialGatewayLaunch,
   CredentialGatewayLaunchStore
-} from './credential-gateway-launch-tokens'
+} from '../../../../credential-gateway/credential-gateway-launch-tokens'
 
 /** Launch tokens as sha256 hashes with what they stand for, so a restarted coordinator still
  *  answers the agents it served before: they paused while it was down and go on once it is back. */

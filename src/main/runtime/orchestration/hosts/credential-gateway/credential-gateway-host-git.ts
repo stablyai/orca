@@ -1,6 +1,6 @@
-import { hostMayUseGatewayNow } from '../runtime/orchestration/worker-accounts/worker-account-trust'
-import { gitScopeFromCheckout } from './credential-gateway-git-scope'
-import type { CredentialGatewayGitScope } from './credential-gateway-launch-tokens'
+import { hostMayUseGatewayNow } from '../../worker-accounts/worker-account-trust'
+import { gitScopeFromCheckout } from '../../../../credential-gateway/credential-gateway-git-scope'
+import type { CredentialGatewayGitScope } from '../../../../credential-gateway/credential-gateway-launch-tokens'
 
 /** The coordinator's own checkout of the project a host's repository belongs to; null leaves the
  *  launch without git. Installed by the host registry (host repo -> project -> local checkout). */

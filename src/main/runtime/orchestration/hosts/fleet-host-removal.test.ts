@@ -22,7 +22,7 @@ vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store'
     paired.ids.delete(id)
   }
 }))
-vi.mock('../../../credential-gateway/credential-gateway-runtime', () => ({
+vi.mock('./credential-gateway/credential-gateway-runtime', () => ({
   revokeGatewayLaunchesOfEnvironment: () => 0
 }))
 

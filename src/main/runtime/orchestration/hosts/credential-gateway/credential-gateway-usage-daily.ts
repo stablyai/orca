@@ -1,4 +1,4 @@
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { OrchestrationDb } from '../../db/orchestration-db'
 
 /** What a gateway launch was for: a worker's own agent, a review run, a command job, or the
  *  coordinator's own agents (no grant). Read from the grant the launch was issued under. */

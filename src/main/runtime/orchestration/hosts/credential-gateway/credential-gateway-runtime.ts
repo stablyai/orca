@@ -1,24 +1,27 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { getSystemCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
+import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { getClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { getSystemCodexHomePath } from '../../../../codex/configuration/homes/codex-home-paths'
 import {
   noteAccountExhausted,
   workerAccountCandidates
-} from '../runtime/orchestration/worker-accounts/worker-account-candidates'
-import { pickWorkerAccount } from '../runtime/orchestration/worker-accounts/worker-account-pick'
-import { rememberWorkerAccountsSnapshot } from '../runtime/orchestration/worker-accounts/worker-account-room'
+} from '../../worker-accounts/worker-account-candidates'
+import { pickWorkerAccount } from '../../worker-accounts/worker-account-pick'
+import { rememberWorkerAccountsSnapshot } from '../../worker-accounts/worker-account-room'
 import {
   hostIsPresentAs,
   hostMayUseGatewayNow,
   hostMaySwitchGatewayAccounts
-} from '../runtime/orchestration/worker-accounts/worker-account-trust'
-import { WORKER_ACCOUNT_SPREAD } from '../../shared/orchestration/worker-accounts/worker-account-grant'
-import { CredentialGatewayAccounting } from './credential-gateway-accounting'
-import { credentialGatewayEnv, credentialGatewayTls } from './credential-gateway-env'
-import { parseCredentialGatewayListenList } from './credential-gateway-listen'
-import { gatewaySourceGuardFromEnv } from './credential-gateway-sources'
+} from '../../worker-accounts/worker-account-trust'
+import { WORKER_ACCOUNT_SPREAD } from '../../../../../shared/orchestration/worker-accounts/worker-account-grant'
+import { CredentialGatewayAccounting } from '../../../../credential-gateway/credential-gateway-accounting'
+import {
+  credentialGatewayEnv,
+  credentialGatewayTls
+} from '../../../../credential-gateway/credential-gateway-env'
+import { parseCredentialGatewayListenList } from '../../../../credential-gateway/credential-gateway-listen'
+import { gatewaySourceGuardFromEnv } from '../../../../credential-gateway/credential-gateway-sources'
 import { hostGitReadScope, gatewayReadScopeOfCheckout } from './credential-gateway-host-git'
 import {
   loadCredentialGatewayUsage,
@@ -33,20 +36,20 @@ import {
   deleteStoredGatewayLaunches,
   credentialGatewayLaunchStore
 } from './credential-gateway-launch-store'
-import { forgetIssuedGatewayCert } from '../runtime/orchestration/db/hosts/host-gateway-cert-store'
-import { currentGatewayCertificatePeer } from '../runtime/orchestration/hosts/credential-gateway/gateway-client-authorization'
-import type { CredentialGatewayAccountHome } from './credential-gateway-credentials'
+import { forgetIssuedGatewayCert } from '../../db/hosts/host-gateway-cert-store'
+import { currentGatewayCertificatePeer } from './gateway-client-authorization'
+import type { CredentialGatewayAccountHome } from '../../../../credential-gateway/credential-gateway-credentials'
 import {
   CredentialGatewayLaunchTokens,
   type CredentialGatewayLaunch
-} from './credential-gateway-launch-tokens'
-import type { CredentialGatewayAgent } from './credential-gateway-routes'
+} from '../../../../credential-gateway/credential-gateway-launch-tokens'
+import type { CredentialGatewayAgent } from '../../../../credential-gateway/credential-gateway-routes'
 import { followGatewaySelection } from './credential-gateway-selection-follow'
 import {
   startCredentialGatewayServer,
   type CredentialGatewayServer,
   type CredentialGatewayServerDeps
-} from './credential-gateway-server'
+} from '../../../../credential-gateway/credential-gateway-server'
 
 // ORCA_CREDENTIAL_GATEWAY_LISTEN: `host:port[,host:port]` the gateway listens on (tailnet and LAN);
 // unset, no gateway. ORCA_CREDENTIAL_GATEWAY_OWNS_REFRESH=1: the coordinator's own agents use it too,

@@ -1,10 +1,10 @@
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { WORKER_ACCOUNT_AGENTS } from '../../shared/orchestration/worker-accounts/worker-account-grant'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { WORKER_ACCOUNT_AGENTS } from '../../../../../shared/orchestration/worker-accounts/worker-account-grant'
 import {
   rememberWorkerAccountsSnapshot,
   selectedWorkerAccountId
-} from '../runtime/orchestration/worker-accounts/worker-account-room'
-import type { CredentialGatewayLaunchTokens } from './credential-gateway-launch-tokens'
+} from '../../worker-accounts/worker-account-room'
+import type { CredentialGatewayLaunchTokens } from '../../../../credential-gateway/credential-gateway-launch-tokens'
 
 const SELECTION_KEY = /^active(Claude|Codex)ManagedAccountId/
 
