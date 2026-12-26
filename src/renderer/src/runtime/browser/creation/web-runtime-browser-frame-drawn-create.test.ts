@@ -18,7 +18,6 @@ import {
   noteLayoutFramePosition
 } from '../../workspace-layout/frames/layout-frame-position'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
-import { runtimeOwnedRepoState } from '../../../store/repos/repo.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type * as ClientCreationActionPolicy from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { resetWebSessionBrowserPlacementsForTests } from '../placement/web-session-browser-placement'
@@ -157,35 +156,43 @@ describe('frame-drawn remote split browser tab creation', () => {
     beginLayoutFramePositions(ENV)
     setFrameDrawnServerWorkspaces(ENV, new Set([WT]))
     harness.store = createTestStore()
-    harness.store.setState(
-      runtimeOwnedRepoState(ENV, 'repo-1', '/remote/workspace', {
-        worktreesByRepo: {
-          'repo-1': [
-            {
-              id: WT,
-              repoId: 'repo-1',
-              path: '/remote/workspace',
-              head: 'abc',
-              branch: 'main',
-              isBare: false,
-              isMainWorktree: true,
-              displayName: 'main',
-              comment: '',
-              linkedIssue: null,
-              linkedPR: null,
-              linkedLinearIssue: null,
-              isArchived: false,
-              isUnread: false,
-              isPinned: false,
-              sortOrder: 0,
-              lastActivityAt: 0,
-              hostId: HOST_ID,
-              runtimeOwnerEnvironmentId: ENV
-            }
-          ]
+    harness.store.setState({
+      repos: [
+        {
+          id: 'repo-1',
+          path: '/remote/workspace',
+          displayName: 'repo',
+          badgeColor: '',
+          addedAt: 0,
+          executionHostId: HOST_ID
         }
-      })
-    )
+      ],
+      worktreesByRepo: {
+        'repo-1': [
+          {
+            id: WT,
+            repoId: 'repo-1',
+            path: '/remote/workspace',
+            head: 'abc',
+            branch: 'main',
+            isBare: false,
+            isMainWorktree: true,
+            displayName: 'main',
+            comment: '',
+            linkedIssue: null,
+            linkedPR: null,
+            linkedLinearIssue: null,
+            isArchived: false,
+            isUnread: false,
+            isPinned: false,
+            sortOrder: 0,
+            lastActivityAt: 0,
+            hostId: HOST_ID,
+            runtimeOwnerEnvironmentId: ENV
+          }
+        ]
+      }
+    })
   })
 
   afterEach(() => {
