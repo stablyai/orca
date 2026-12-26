@@ -31,9 +31,9 @@ import { AccountListHeading, AccountSwitchSection } from './AccountSwitchList'
 import { accountRowNotes } from './account-row-note'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
 import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
-import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
 import { findLiveUsage, getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
+import { codexAccountSignInState } from '../../settings/accounts/codex/codex-account-sign-in-state'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { getAccountOwnerKey } from './owner-account-rows'
@@ -44,6 +44,15 @@ type CodexSwitcherProps = {
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
   renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
+}
+
+/** A login that is missing or was refused; any other failed read is not one. */
+function needsSignIn(usage: ProviderRateLimits | null | undefined): boolean {
+  return codexAccountSignInState({
+    needsReauthentication: false,
+    usage: usage ?? null,
+    lastAuthenticatedAt: 0
+  }).needsSignIn
 }
 
 export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element {
@@ -108,8 +117,13 @@ function CodexSwitcherForOwner({
   } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
-  const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)
-  const authFailureAccount = codex.usageMetadata?.authFailureAccount
+  const attemptedAccount = codex.usageMetadata?.attemptedAccount
+  // Why saved only: System default without a login has no sign-in here and keeps its own message.
+  const signedOutAccount =
+    attemptedAccount?.accountId && needsSignIn(codex) ? attemptedAccount : undefined
+  const signInRequired =
+    signedOutAccount !== undefined || (codex.status === 'error' && needsSignIn(codex))
+  const authFailureAccount = codex.usageMetadata?.authFailureAccount ?? signedOutAccount
   const authFailureMatchesActive =
     authFailureAccount !== undefined &&
     activeTarget !== undefined &&
@@ -135,8 +149,7 @@ function CodexSwitcherForOwner({
       target.id !== null &&
       (target.active
         ? activeSignInRequired && canSignInLocally
-        : isUnavailableInactiveUsage(limits) ||
-          (limits?.status === 'error' && isCodexUsageSignInRequired(limits)))
+        : isUnavailableInactiveUsage(limits) || needsSignIn(limits))
     return { target, inactiveUsage, limits, showSignInAction, usageId }
   })
   const now = useResetExpiryClock(usageResetTimes(displayedCodex))
