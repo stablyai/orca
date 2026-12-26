@@ -33,7 +33,7 @@ export function createRuntimeRunTerminalRetention(
   runtime: OrcaRuntimeService
 ): RunTerminalRetention {
   const terminalClientUse: RunTerminalRetentionDeps['terminalClientUse'] = (run) => {
-    if (runTabWasFocused(runtime, run)) {
+    if (runTabWasFocused(runtime.parts.sessions, run)) {
       return 'used'
     }
     return run.terminalPtyId ? runtime.readTerminalClientUse(run.terminalPtyId) : 'unknown'
@@ -48,7 +48,7 @@ export function createRuntimeRunTerminalRetention(
     listRuns: (automationId) => store.listAutomationRuns(automationId),
     terminalClientUse,
     runTerminalAlive: (run) => runOwnHandle(runtime, run) !== null,
-    runPaneKept: (run) => runPaneKeepsRunPty(runtime, run),
+    runPaneKept: (run) => runPaneKeepsRunPty(runtime.parts.sessions, run),
     runPaneHoldsLiveWork,
     shellAloneAtPrompt: (run) =>
       run.terminalPtyId
@@ -78,7 +78,9 @@ export function createRuntimeRunTerminalRetention(
       }
       try {
         const worktree = `id:${run.workspaceId}`
-        const sleep = await runtime.sleepTerminalsForWorktree(worktree, { soleLivePtyId: ptyId })
+        const sleep = await runtime.parts.stops.sleepTerminalsForWorktree(worktree, {
+          soleLivePtyId: ptyId
+        })
         // A retry may find no live PTYs if an earlier sleep stopped the process before failing.
         const slept =
           sleep.livePtyIds.length === 0 ||
@@ -86,7 +88,7 @@ export function createRuntimeRunTerminalRetention(
           // Another live terminal keeps the workspace awake: only the run's own terminal sleeps.
           (sleep.stoppedPtyIds.length === 0 &&
             sleep.livePtyIds.includes(ptyId) &&
-            (await runtime.sleepTerminalBesideOthers(
+            (await runtime.parts.stops.sleepTerminalBesideOthers(
               worktree,
               ptyId,
               () => terminalClientUse(run) === 'unused' && !runPaneHoldsLiveWork(run)

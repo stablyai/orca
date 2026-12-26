@@ -137,8 +137,9 @@ export class SelectionService extends Disposable implements ISelectionService {
     // Init listeners
     this._mouseMoveListener = event => this._handleMouseMove(event as MouseEvent);
     this._mouseUpListener = event => this._handleMouseUp(event as MouseEvent);
-    this._coreService.onUserInput(() => {
-      if (this.hasSelection) {
+    this._coreService.onUserInput(isMouseReport => {
+      // Orca: mouse reports keep a selection the user made, but not a word picked by right-click.
+      if (this.hasSelection && (!isMouseReport || this._model.isRightClickWord)) {
         this.clearSelection();
       }
     });
@@ -376,6 +377,7 @@ export class SelectionService extends Disposable implements ISelectionService {
    * Selects all text within the terminal.
    */
   public selectAll(): void {
+    this._model.isRightClickWord = false;
     this._model.isSelectAllActive = true;
     this.refresh();
     this._onSelectionChange.fire();
@@ -494,6 +496,7 @@ export class SelectionService extends Disposable implements ISelectionService {
 
     // Reset drag scroll state
     this._dragScrollAmount = 0;
+    this._model.isRightClickWord = false;
 
     if (this._enabled && event.shiftKey) {
       this._handleIncrementalClick(event);
@@ -832,6 +835,7 @@ export class SelectionService extends Disposable implements ISelectionService {
   public rightClickSelect(ev: MouseEvent): void {
     if (!this._isClickInSelection(ev)) {
       if (this._selectWordAtCursor(ev, false)) {
+        this._model.isRightClickWord = true;
         this.refresh(true);
       }
       this._fireEventIfSelectionChanged();

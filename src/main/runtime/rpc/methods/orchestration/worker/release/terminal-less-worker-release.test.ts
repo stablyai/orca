@@ -92,7 +92,9 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
       effects
     })
     db.workerDispatches.failWorkerStart(dispatchId, 'setup_wait', 'setup hook exited 1')
-    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+    vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+      undefined
+    )
 
     await expectRetained(dispatchId, 'identity_unproven')
     expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
@@ -212,14 +214,16 @@ describe('terminal-less settled worker release and created-worktree cleanup', ()
       badgeColor: '#000',
       addedAt: 0
     } as never)
-    vi.spyOn(runtime, 'createManagedWorktree').mockImplementation((args) => {
-      args.onStartupTerminalCreated?.({
-        handle: 'term_leaked_pty',
-        worktreeId: 'repo::/wt/post-spawn-fail',
-        title: 'agent'
-      })
-      return Promise.reject(new Error('pasteDraft failed after spawn'))
-    })
+    vi.spyOn(runtime.parts.workspaceCreation, 'createManagedWorktree').mockImplementation(
+      (args) => {
+        args.onStartupTerminalCreated?.({
+          handle: 'term_leaked_pty',
+          worktreeId: 'repo::/wt/post-spawn-fail',
+          title: 'agent'
+        })
+        return Promise.reject(new Error('pasteDraft failed after spawn'))
+      }
+    )
     await expect(
       createWorkerWorktree({
         runtime,

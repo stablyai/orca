@@ -1,3 +1,6 @@
+import type { RuntimeBots } from '../runtime-bots-contract'
+import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
+import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
 import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../launch/structured-agent-launch-support'
@@ -33,10 +36,9 @@ import { botStructuredSessionWiring } from '../../../bots/chats/bot-structured-s
 import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-source'
 import type { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/chat/antigravity-chat-can-switch-account'
-import { acpAutoVersionFallbackAllowed } from '../../../acp/launch/acp-launch-registry'
+import { acpAutoVersionFallbackAllowed } from '../../../agent-acp/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
@@ -60,20 +62,18 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   requireStore: () => RuntimeStore & FirstWorkRenameStore & NamingStore
   resolveRuntimeFileTarget: PrWatchSourcesRuntime['resolveRuntimeFileTarget']
   getCommitMessageAgentEnvironmentResolvers: NamingRuntime['getAgentEnvResolvers']
-  getOrchestrationDbIfAvailable: () => OrchestrationDb | null
+  openedDb: () => OrchestrationDb | null
   getExistingOrchestrationDb: () => OrchestrationDb | null
   withOrchestrationDb: (write: (db: OrchestrationDb) => void) => void
   readWorkerDockSource: (
     source: string
   ) => ReturnType<NonNullable<StructuredHostDeps['readWorkerDockPresence']>>
   refreshStructuredConversationTabTitle: NonNullable<NamingRuntime['retitleOpenTab']>
-  structuredAgentCatalogDependencies: () => ReturnType<
-    OrcaRuntimeService['structuredAgentCatalogDependencies']
-  >
+  structuredAgentCatalogDependencies: () => ReturnType<typeof agentModelCatalogDeps>
   botStructuredSessionHostDeps: (
     requireStore: () => RuntimeStore,
     wire: typeof botStructuredSessionWiring
-  ) => ReturnType<OrcaRuntimeService['botStructuredSessionHostDeps']>
+  ) => ReturnType<typeof botChatHostDeps>
   usageLimitAutoContinueHostDeps: () => StructuredHostDeps['usageLimitAutoContinue']
   resolveStructuredAgentLaunchAccountHome: NonNullable<StructuredHostDeps['launchAccountHome']>
   resolveStructuredAgentSwitchAccountHome: NonNullable<
@@ -97,7 +97,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   onStructuredSessionTabHidden: NonNullable<StructuredHostDeps['onSessionTabHidden']>
   structuredChatMessageOwed: NonNullable<StructuredHostDeps['queuedAgentMessageOwed']>
   assertStructuredChatAcquireAdmissible: NonNullable<StructuredHostDeps['assertNoTerminalWriter']>
-  botAttentionDeliveryDeps: () => ReturnType<OrcaRuntimeService['botAttentionDeliveryDeps']>
+  botAttentionDeliveryDeps: () => ReturnType<RuntimeBots['botAttentionDeliveryDeps']>
   readOrchestrationForPaneKey: NonNullable<StructuredAttentionDeps['readOrchestration']>
   dispatchMobileNotification: StructuredAttentionDeps['dispatch']
   reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
@@ -139,10 +139,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
               agent,
               context.requireStore().getSettings()
             ),
-          workerTaskTitle: (record) =>
-            structuredWorkerOpenTaskTitle(context.getOrchestrationDbIfAvailable(), record),
-          isWorkerChat: (record) =>
-            isStructuredWorkerChat(context.getOrchestrationDbIfAvailable(), record),
+          workerTaskTitle: (record) => structuredWorkerOpenTaskTitle(context.openedDb(), record),
+          isWorkerChat: (record) => isStructuredWorkerChat(context.openedDb(), record),
           retitleOpenTab: (workspaceId, sessionId) =>
             context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
         },
@@ -240,15 +238,15 @@ export async function ensureRuntimeStructuredAgentSessionHost(
           openExistingDb: () => context.getExistingOrchestrationDb()
         }),
       // Re-read dispatch ownership each sweep; absence of a database cannot keep the worker alive.
-      hasOpenDispatch: (record, settlement) => {
-        const db = context.getOrchestrationDbIfAvailable()
-        if (!db || !structuredWorkerOwesWork(db, record)) {
+      hasOpenDispatch: (record, settlement, pastDecidedRests) => {
+        const db = context.openedDb()
+        if (!db || !structuredWorkerOwesWork(db, record, pastDecidedRests)) {
           return false
         }
         if (settlement) {
           const revision = db.workerStatusRevision
           settlement.dispatchBlocked = () =>
-            context.getOrchestrationDbIfAvailable() === db && db.workerStatusRevision === revision
+            context.openedDb() === db && db.workerStatusRevision === revision
         }
         return true
       },

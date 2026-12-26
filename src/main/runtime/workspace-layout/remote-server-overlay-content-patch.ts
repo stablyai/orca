@@ -6,7 +6,7 @@ import {
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
 import { isDraftHandedOver, type OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
-import { setMovedDraftsApart } from './remote-server-moved-drafts'
+import { dropShownMovedDrafts, setMovedDraftsApart } from './remote-server-moved-drafts'
 import type { RecoveredTexts } from './remote-server-recovered-texts'
 import { notClosedCheck } from './remote-server-unlisted-workspaces'
 
@@ -27,6 +27,7 @@ export function applyContentPatchToEntry(
       (key) => !isDraftHandedOver(patch, key, notClosed.draft(bucket.drafts[key]), heldOutside)
     )
     setMovedDraftsApart(entry, windowKey, ended)
+    dropShownMovedDrafts(entry, patch.draftsSet)
   }
   return recoveredTexts.applyPatch(
     environmentId,

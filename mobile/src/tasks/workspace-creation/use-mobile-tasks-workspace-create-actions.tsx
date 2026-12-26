@@ -15,6 +15,7 @@ import { seedMobileCreatedChatDraft } from '../../session/native-chat/composer/d
 import { uncertainCreateMessage } from '../../new-workspace/creation/runtime/new-workspace-create-copy'
 import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
 import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   isWorkspaceAgentEnabled,
   pickWorkspaceAgent
@@ -239,6 +240,9 @@ export function useMobileTasksWorkspaceCreateActions(model: WorkspaceSshStateMod
           ...(params.branchNameOverride ? { maxAttempts: 1 } : {}),
           ...(agentLaunch ? { agentLaunch } : {}),
           buildParams: (name) => ({ ...params, name })
+        }).catch((error: unknown) => {
+          // A lost reply may still have created it, as a refused resend may have.
+          throw isRpcDeliveryUnknown(error) ? new Error(uncertainCreateMessage(false)) : error
         })
         if ('error' in created) {
           throw new Error(created.replayed ? uncertainCreateMessage(false) : created.error)

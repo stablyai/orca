@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
 import type * as BotGroupRuntime from '../../../../../bots/groups/bot-group-runtime'
-import type * as BotsChats from '../../bots-chats'
+import type * as BotsChatReach from '../../bots/chats/chat-reach'
 import {
   DOCS_CHAT,
   RANGER_CHAT,
@@ -37,8 +37,8 @@ vi.mock('../../../../../bots/groups/bot-group-runtime', async (original) => {
   }
 })
 // Every item's chat still takes mail.
-vi.mock('../../bots-chats', async (original) => ({
-  ...(await original<typeof BotsChats>()),
+vi.mock('../../bots/chats/chat-reach', async (original) => ({
+  ...(await original<typeof BotsChatReach>()),
   botChatTakingMail: async (_runtime: unknown, _bot: unknown, id: string) => ({
     title: null,
     sessionId: id
@@ -96,7 +96,7 @@ describe('mail to a room member from outside the room', () => {
   ])('is refused from %s, storing nothing', async (_, from, refusal) => {
     await expect(toSeat(from)).rejects.toThrow(refusal)
     expect(requests()).toEqual([])
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+    expect(mail.runtime.parts.mail.notifyMessageArrived).not.toHaveBeenCalled()
   })
 
   it("is refused from a teammate's chat of the same shared bot", async () => {

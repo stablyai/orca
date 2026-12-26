@@ -3,6 +3,7 @@ import type { AntigravityChatAuthDetection } from '../../../../../shared/rpc-con
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 import { callAntigravityChatAuthDetect } from './runtime-antigravity-accounts-client'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /**
  * Each host's detected Antigravity chat credentials, shared by every surface that shows them.
@@ -27,7 +28,6 @@ const UNOBSERVED_KEEP_MS = 10 * 60_000
 
 const entries = new Map<string, Entry>()
 const listeners = createListenerSet()
-const subscribeToNothing = (): (() => void) => () => {}
 let observedHosts = 0
 let removeFocusListener: (() => void) | null = null
 

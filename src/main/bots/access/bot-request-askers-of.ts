@@ -2,6 +2,7 @@
 // records them on the request for the bot it asks.
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
+  actsForOwner,
   distinctAskers,
   OWNER_ACTS_FOR,
   type BotRequestAsker
@@ -21,6 +22,18 @@ export function requestAskersOf(
   return turn.typedByUnnamed === true
     ? distinctAskers([...turn.askers, { kind: 'unknown' }])
     : turn.askers
+}
+
+/** Whom a turn the owner typed acts for: its conversation's people, less a stale someone Orca couldn't
+ *  name. Beside anyone else that one stays, or the request would read as a teammate's alone. */
+export function ownerTypedActsFor(
+  conversation: readonly BotRequestAsker[]
+): readonly BotRequestAsker[] {
+  const known = conversation.filter((asker) => asker.kind !== 'unknown')
+  if (known.length === 0) {
+    return OWNER_ACTS_FOR
+  }
+  return actsForOwner(known) ? known : conversation
 }
 
 /** The turn, also acting for whom a paired computer's sending turn acted for. They join its own

@@ -97,7 +97,7 @@ export type GitHubWorkItemDetails = {
   body: string
   /** True when the description could not be read, so `body` is not known to be empty. */
   bodyUnavailable?: boolean
-  /** Set with `bodyUnavailable` when the comments were still read, so an empty list is real. */
+  /** Set with `bodyUnavailable` when the comments were still read; false when some of a PR's were not. */
   commentsLoaded?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]

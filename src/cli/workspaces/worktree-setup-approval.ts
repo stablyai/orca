@@ -1,4 +1,4 @@
-import type { SetupDecision } from '../../shared/worktree/create-types'
+import type { SetupDecision } from '#shared/worktree/create-types'
 import { getOptionalSetupDecision } from './worktree-setup-decision-recovery'
 
 type HooksRpcClient = {

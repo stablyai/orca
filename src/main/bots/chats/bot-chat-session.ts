@@ -354,6 +354,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
+    holdQuestions: (sessionId) => runtime.holdQuestionSession?.(sessionId) ?? (() => {}),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),

@@ -249,8 +249,8 @@ describe('teammate home first', () => {
   }
 
   const terminalsOf = (r: Rig) =>
-    [...r.runtime['ptysById'].keys()].length +
-    (r.runtime['mobileSessionTabsByWorktree'].get(r.listOf())?.tabs ?? []).filter(
+    [...r.runtime.parts.records.ptysById.keys()].length +
+    (r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(r.listOf())?.tabs ?? []).filter(
       (tab) => tab.type === 'terminal'
     ).length
 
@@ -280,14 +280,18 @@ describe('teammate home first', () => {
   it('joins the in-flight open on retry after timeout and withholds authority until Home lands', async () => {
     const r = await rig({ firstOpen: true })
     const ownerBefore = await r.ownerView()
-    const install = r.runtime.ensureStructuredAgentSessionHost.bind(r.runtime)
+    const install = r.runtime.parts.chatHost.ensureStructuredAgentSessionHost.bind(
+      r.runtime.parts.chatHost
+    )
     let unstick = (): void => {}
     const stuck = new Promise<void>((resolve) => (unstick = resolve))
     const assertEnabled = vi.spyOn(r.runtime.bots, 'assertEnabled')
-    vi.spyOn(r.runtime, 'ensureStructuredAgentSessionHost').mockImplementationOnce(async () => {
-      await stuck
-      return install()
-    })
+    vi.spyOn(r.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockImplementationOnce(
+      async () => {
+        await stuck
+        return install()
+      }
+    )
     try {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const first = r.list('mate-desk')
@@ -411,7 +415,7 @@ describe('teammate browser tabs', () => {
 
     it('has no current page, never the owner’s, when their list cannot be found', async () => {
       const { r, answer, owners, before } = await homeWithEngine(1)
-      vi.spyOn(r.runtime['store']!, 'getBots').mockReturnValue([])
+      vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
       const current = await answer('mate-desk', 'browser.tabCurrent', {})
       expect(current).not.toContain('owner-engine')
       expect(current).toBe('browser_no_tab')
@@ -447,7 +451,8 @@ describe('teammate terminals', () => {
   // dispatcher, runtime and record store; the host's PTY daemon is the only stand-in.
   afterEach(settleTeammateRig)
 
-  const live = (r: Rig, ptyId: string) => r.runtime['ptysById'].get(ptyId)?.connected === true
+  const live = (r: Rig, ptyId: string) =>
+    r.runtime.parts.records.ptysById.get(ptyId)?.connected === true
 
   it('stops or closes all of a Home’s terminals in the caller’s own list alone', async () => {
     const r = await rig()
@@ -554,7 +559,7 @@ describe('teammate window pty delivery', () => {
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
     const teammate = ownersRenderer()
     try {
-      const records = r.runtime['ptysById']
+      const records = r.runtime.parts.records.ptysById
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime's record table is a Map.
       ;(records as Map<string, unknown>).delete(mates.ptyId)
       await deliver(teammate.session, mates.ptyId)
@@ -662,8 +667,8 @@ describe('teammate window boundary', () => {
       TEAM
     )
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
-    r.runtime.attachWindow(1)
-    r.runtime['graphAuthority'].status = 'ready'
+    r.runtime.parts.graph.attachWindow(1)
+    r.runtime.parts.window.graphAuthority.status = 'ready'
     const saved = () => r.profile.getWorkspaceSession(TEAM).tabsByWorktree[K] ?? []
     return { r, K, probe, saved, before: await probe.ownerState() }
   }
@@ -671,7 +676,7 @@ describe('teammate window boundary', () => {
   it("refuses a relay to the owner's window that names a teammate's workspace, and forwards the owner's", async () => {
     const { r, K, probe } = await besideOwnerWindow()
     try {
-      const notifier = r.runtime['notifier']!
+      const notifier = r.runtime.parts.window.notifier!
       expect(() => notifier.createTerminal(K, {})).toThrow(/window_relay_refused: createTerminal/)
       expect(() => notifier.renameTerminal('tab-a', 'x', K)).toThrow(/window_relay_refused/)
       // A fact the window mirrors is dropped, not thrown.
@@ -704,12 +709,16 @@ describe('teammate window boundary', () => {
     const { r, K, probe } = await besideOwnerWindow()
     try {
       await r.runtime.listMobileSessionTabs(`id:${K}`)
-      const live = r.runtime['mobileSessionTabsByWorktree'].get(K)
+      const live = r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)
       expect(live?.tabs.some((tab) => tab.type !== 'terminal')).toBe(true)
 
-      await r.runtime.syncWindowGraph(1, { tabs: [], leaves: [], mobileSessionTabs: [] })
+      await r.runtime.parts.graph.syncWindowGraph(1, {
+        tabs: [],
+        leaves: [],
+        mobileSessionTabs: []
+      })
       // Read before anything hydrates it again from the saved partition.
-      expect(r.runtime['mobileSessionTabsByWorktree'].get(K)?.tabs).toEqual(live?.tabs)
+      expect(r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)?.tabs).toEqual(live?.tabs)
     } finally {
       probe.close()
     }

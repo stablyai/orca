@@ -2,6 +2,7 @@ import type { DispatchContextRow } from '../../../../orchestration/db/orchestrat
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
+import { dispatchReadsMail } from '../../../../orchestration/db/dispatch-mailbox-selection'
 import { finishedWorkerDispatch } from './finished-worker-mail'
 
 export const DISPATCH_FENCED_MESSAGE =
@@ -26,15 +27,17 @@ export function asDispatchFence(error: unknown): unknown {
     : error
 }
 
-// Handle lookup wins over pane metadata; reject stale processes whose Dispatch moved to another pane.
-export function callerHoldsDispatchPane(
-  dispatch: { assignee_pane_key: string | null },
+// Handle lookup wins over pane metadata; reject stale processes whose Dispatch moved to another pane,
+// and a worker that worker-stop fenced.
+export function callerHoldsDispatch(
+  dispatch: Pick<DispatchContextRow, 'assignee_pane_key' | 'status' | 'capability_revoked_at'>,
   paneKey: string | undefined
 ): boolean {
   return (
-    paneKey === undefined ||
-    dispatch.assignee_pane_key === null ||
-    isEquivalentPaneKey(dispatch.assignee_pane_key, paneKey)
+    dispatchReadsMail(dispatch) &&
+    (paneKey === undefined ||
+      dispatch.assignee_pane_key === null ||
+      isEquivalentPaneKey(dispatch.assignee_pane_key, paneKey))
   )
 }
 

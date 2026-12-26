@@ -263,17 +263,27 @@ export function withLastBlockClosed(
   const spans = hasMath ? finishedSpans(tokens) : []
   let withoutForming: MarkdownRead | null = null
   const math = misreadMath(tailTokens)
+  // Keep remend from scanning plain prose for links and emphasis on every update.
+  const canCloseLinks = !openMath && trimmed.text.includes('[')
+  const hasEmphasisMarker =
+    trimmed.text.includes('*') || trimmed.text.includes('_') || trimmed.text.includes('~')
   // Where closing links would still change finished math or a finished link beside it, only emphasis
   // and code are closed.
   for (const all of [true, false]) {
     const options: RemendOptions = {
       linkMode: 'text-only',
-      links: all && !openMath,
-      images: all && !openMath,
+      links: all && canCloseLinks,
+      images: all && canCloseLinks,
       katex: false,
       singleTilde: all,
       // A table's delimiter row (`--`) or body cell is never a setext heading; remend's `\u200b` would break it.
       setextHeadings: !trimmed.inTable && !openMath
+    }
+    if (!hasEmphasisMarker) {
+      options.bold = false
+      options.italic = false
+      options.boldItalic = false
+      options.strikethrough = false
     }
     const close = (text: string): string =>
       hasMath ? closeWithoutMath(text, math, chatMath, options) : remend(text, options)

@@ -32,8 +32,10 @@ describe('mail to a terminal working another Orca Task', () => {
       [LEGACY]: LEGACY_PANE,
       [PLAIN]: PLAIN_PANE
     }
-    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) => livePanes[handle] ?? null)
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.mocked(runtime.parts.records.getTerminalPaneKey).mockImplementation(
+      (handle) => livePanes[handle] ?? null
+    )
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   }
 
   function attachLegacy(ready = true): void {

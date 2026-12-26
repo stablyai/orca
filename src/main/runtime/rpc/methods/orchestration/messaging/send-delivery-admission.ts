@@ -13,6 +13,7 @@ import {
   type PermanentlyUnreadableMailboxHold
 } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { assertDispatchMailboxDeliverable, type SendRecipientWarning } from './recipient-routing'
+import { unreadDispatchRefusal } from './unread-dispatch-refusal'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
 import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
 
@@ -73,6 +74,14 @@ export function filterReadableGroupRecipients<T extends { to: string; runId?: st
       return false
     }
     seen.add(key)
+    const dispatch = r.to.startsWith('dispatch:')
+      ? ctx.db.dispatches.getDispatchContextById(r.to.slice(9))
+      : undefined
+    const unread = dispatch ? unreadDispatchRefusal(ctx.db, dispatch) : null
+    if (unread) {
+      ctx.warnings.push({ code: 'recipient_unreachable', recipient: r.to, message: unread })
+      return false
+    }
     const h = ctx.runtime.hasMessageWaiterFor?.(r.to, ctx.messageType ?? 'status')
       ? null
       : readUnreadableHold(ctx.runtime, ctx.db, r.to)
@@ -109,14 +118,10 @@ export async function admitImmediateDispatchDelivery(
   if (runtime.hasMessageWaiterFor(to, type)) {
     return true
   }
-  let awaited = Boolean(runtime.readSleepingMailHold)
-  let hold: ImmediateDeliveryHold | null = runtime.readSleepingMailHold
-    ? await runtime.readSleepingMailHold(to)
-    : null
+  let hold: ImmediateDeliveryHold | null = await runtime.parts.resume.readSleepingMailHold(to)
   if (!hold) {
     const custody = structuredMailboxCustody(to, db)
     if (typeof custody === 'object') {
-      awaited = true
       const facts = await readStructuredMailAdmitFacts(custody.sessionId)
       hold = !facts
         ? { kind: 'unreadable-chat' }
@@ -127,14 +132,12 @@ export async function admitImmediateDispatchDelivery(
       hold = runtime.readTerminalMailHold(to, { immediate: true })
     }
   }
-  if (awaited) {
-    revalidateLegacyCoordinator?.()
-    if (dispatchId) {
-      assertDispatchMailboxDeliverable(runtime, db, dispatchId)
-    }
-    if (runtime.hasMessageWaiterFor(to, type)) {
-      return true
-    }
+  revalidateLegacyCoordinator?.()
+  if (dispatchId) {
+    assertDispatchMailboxDeliverable(runtime, db, dispatchId)
+  }
+  if (runtime.hasMessageWaiterFor(to, type)) {
+    return true
   }
   if (!hold) {
     return false

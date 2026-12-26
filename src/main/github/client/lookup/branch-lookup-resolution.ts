@@ -273,7 +273,7 @@ export async function resolvePRForBranchOutcome(input: {
       explicitCurrentHeadOid,
       fallbackPRNumber,
       mergedBranchLookupNumber,
-      acceptMergedFallbackPR: options.acceptMergedFallbackPR,
+      options,
       mergedPRHeadRelationship,
       hideMergedImplicitPR
     })

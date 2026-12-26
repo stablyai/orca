@@ -15,7 +15,7 @@ import type { WorktreeIpcContext } from '../../ipc/worktrees/worktree-ipc-contex
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { removeRuntimeRegisteredLocalWorktree } from '../../runtime/workspaces/removal/runtime-registered-local-worktree-removal'
-import { removeRegisteredLocalWorktree } from '../../ipc/worktrees/removal/remove-registered-local-worktree'
+import { removeRegisteredLocalWorktree } from './execution/remove-registered-local-worktree'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -29,7 +29,7 @@ vi.mock('../../workspace-hooks/hooks', async (importOriginal) => ({
     return { success: true, output: '', exitCode: 0 }
   }
 }))
-vi.mock('../../ipc/worktrees/removal/worktree-removal-ownership', () => ({
+vi.mock('./execution/worktree-removal-ownership', () => ({
   stopPtysForDestructiveWorktreeRemoval: async () => void calls.push('stopPtys'),
   removeDeletedCheckoutMetadataAndTransientState: async () => void calls.push('purge')
 }))
@@ -121,7 +121,7 @@ async function deleteThroughDesktop(
     runtime: {
       acquireFileWatcherRemoval: gate,
       clearOptimisticReconcileToken: () => {},
-      publishWorktreeRemovalChange: () => {}
+      parts: { workspaceRemoval: { publishWorktreeRemovalChange: () => {} } }
     }
   }
   return removeRegisteredLocalWorktree(

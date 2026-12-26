@@ -50,11 +50,15 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getWorktreeMirrorDistro } from '../../workspaces/execution-host/project-runtime-git-options'
 import { fullAppWindows, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
+import { holdForTerminalStarts } from './wsl-move-terminal-starts-hold'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
+import { readWslMoveDispatchRows } from './wsl-move-dispatch-rows'
 import { proveWslMoveExitedInApp, wslMoveTerminalName } from './wsl-move-exit-proof-wiring'
+import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
+import { readWslFoldersPresent } from './wsl-move-new-host-folders'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -136,12 +140,12 @@ export function createWslMoveDriverDeps(
   /** 'pause-only': no exit check follows, as in the drive-path conversion. */
   use: 'move' | 'pause-only'
 ): WslMoveDriverDeps {
+  const { wslMoveTerminals } = runtime.parts.hostMoves
   const userDataPath = app.getPath('userData')
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
-    listTerminals: (workspaceIds) => runtime.wslMoveTerminals.list(workspaceIds),
-    paneKeyForPty: (ptyId) =>
-      ptyPaneKey.get(ptyId) ?? runtime.wslMoveTerminals.paneKeyForPty(ptyId),
+    listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
+    paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
       if (!provider) {
@@ -172,16 +176,7 @@ export function createWslMoveDriverDeps(
       )) ?? 0,
     chats: (workspaceIds) => readWslMoveBlockingChats(runtime, workspaceIds),
     automationRuns: () => store.listAutomationRuns(),
-    dispatches: () =>
-      (
-        runtime
-          .getExistingOrchestrationDb()
-          ?.terminalRecovery.listLegacyWorkerTerminalRecoveryRows() ?? []
-      ).map((row) => ({
-        dispatchId: row.dispatch_id,
-        worktreeId: row.worktree_id,
-        state: row.worker_state
-      }))
+    dispatches: () => readWslMoveDispatchRows(runtime.getExistingOrchestrationDb())
   }
   const pausedByThisRun = new Set<string>()
   const terminalName = (sessionId: string): string | null =>
@@ -199,6 +194,7 @@ export function createWslMoveDriverDeps(
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
+    checkDistro: (distro) => checkWslMoveDistroNow(userDataPath, distro),
     exportManifest: (request) => exportWslMoveManifest(store, request),
     crossProjectRows: () => ({
       automations: store.listAutomations(),
@@ -215,9 +211,12 @@ export function createWslMoveDriverDeps(
       ]
     }),
     ...wslMoveMappedDrivePorts(store),
+    foldersPresent: readWslFoldersPresent,
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
-    refreshTerminals: () => runtime.wslMoveTerminals.refresh(),
+    refreshTerminals: () => wslMoveTerminals.refresh(),
     listPanes: (scope) => listWslMovePanes(facts, scope),
+    settleTerminalStarts: (workspaceIds, distro) =>
+      holdForTerminalStarts(workspaceIds, distro, hostConnect === 'automatic'),
     ...(process.platform === 'win32' ? { shellCwds: readWslMovePaneShellCwds } : {}),
     sessionFocus: () => wslMoveSessionFocus(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)),
     sleptSessionPanes: (workspaceIds, reported) =>
@@ -242,8 +241,8 @@ export function createWslMoveDriverDeps(
           exitCheckFollows: use === 'move',
           distroRunningState: (distro) =>
             readWslDistroRunningState(distro, { startedAfter: performance.now() }),
-          refreshTerminals: () => runtime.wslMoveTerminals.refreshAfterSleep(),
-          hasLiveTerminal: (worktreeId) => runtime.wslMoveTerminals.list([worktreeId]).length > 0
+          refreshTerminals: () => wslMoveTerminals.refreshAfterSleep(),
+          hasLiveTerminal: (worktreeId) => wslMoveTerminals.list([worktreeId]).length > 0
         })
         if (slept.failedWorktreeIds.length > 0) {
           console.warn(
@@ -254,7 +253,7 @@ export function createWslMoveDriverDeps(
         return slept
       },
       livePtyIds: (workspaceIds) =>
-        runtime.wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
+        wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
       terminalName,
       captureRestoreHints: (panes, distro, mappedDrives) =>
         captureWslMoveRestoreHints(

@@ -70,7 +70,7 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
     runtime.registerPty(ssh, WORKTREE_ID, 'other')
     runtime.registerPty(paired, WORKTREE_ID)
     const pending: string[] = []
-    Object.assign(runtime['ptyController']!, {
+    Object.assign(runtime.parts.ptyHost.ptyController!, {
       stopAndWait: (ptyId: string) => {
         runtime.markPtyStopRequested(ptyId)
         pending.push(ptyId)
@@ -84,10 +84,14 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
         return Promise.resolve(true)
       }
     })
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.catalog, {
       listDetectedWorktreesForResolvedRepo: async () => ({ authoritative: true, worktrees: [] })
     })
-    await runtime.teardownMissingManagedWorktreeTerminals(MAILBOX_REPO.id, [WORKTREE_ID], null)
+    await runtime.parts.workspaceRemoval.teardownMissingManagedWorktreeTerminals(
+      MAILBOX_REPO.id,
+      [WORKTREE_ID],
+      null
+    )
     for (const ptyId of pending) {
       if (outcome === 'new user close') {
         runtime.markPtyStopRequested(ptyId)
@@ -97,8 +101,8 @@ it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close
         hostExitConfirmed: true
       })
     }
-    expect(runtime['ptysById'].get(ssh)?.connected).toBe(true)
-    expect(runtime['ptysById'].get(paired)?.connected).toBe(true)
+    expect(runtime.parts.records.ptysById.get(ssh)?.connected).toBe(true)
+    expect(runtime.parts.records.ptysById.get(paired)?.connected).toBe(true)
     if (outcome === 'new user close' || outcome === 'overlapping user close') {
       expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
     } else {

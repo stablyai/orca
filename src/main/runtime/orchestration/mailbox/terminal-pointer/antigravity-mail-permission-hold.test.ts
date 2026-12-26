@@ -95,11 +95,11 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       })
       try {
         await runtime.listTerminals()
-        runtime.onPtyData(PTY_ID, composer(), 1)
+        runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 1)
         await runtime.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
 
-        runtime.onPtyData(PTY_ID, promptFrame(rows), 2)
+        runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(rows), 2)
         await runtime.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(4_000)
 
@@ -112,7 +112,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         expect(write).not.toHaveBeenCalled()
         expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
 
-        runtime.onPtyData(PTY_ID, composer(), 3)
+        runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 3)
         await runtime.serializeMainTerminalBuffer(PTY_ID)
         await vi.advanceTimersByTimeAsync(10_000)
 
@@ -135,7 +135,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
     })
     try {
       await runtime.listTerminals()
-      runtime.onPtyData(PTY_ID, composer(), 1)
+      runtime.parts.ingestion.onPtyData(PTY_ID, composer(), 1)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
 
@@ -150,7 +150,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
 
       // Prompt arrives right before Enter without awaiting writeChain (tests caught-up pre-Enter check)
       // and without changing the terminal title.
-      runtime.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS), 2)
+      runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS), 2)
       await vi.advanceTimersByTimeAsync(10_000)
 
       // Enter must remain withheld while the prompt stays open.
@@ -164,11 +164,11 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       let seq = 3
       write.mockImplementation((_ptyId: string, data: string) => {
         if (data === '\r') {
-          runtime.onPtyData(PTY_ID, composer(), ++seq)
+          runtime.parts.ingestion.onPtyData(PTY_ID, composer(), ++seq)
         }
         return true
       })
-      runtime.onPtyData(PTY_ID, composer('agy', staged), seq)
+      runtime.parts.ingestion.onPtyData(PTY_ID, composer('agy', staged), seq)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
@@ -191,9 +191,9 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
     try {
       await registerSecondPane(runtime)
       await runtime.listTerminals()
-      runtime.onPtyData(PTY_ID, composer('agy'), 1)
+      runtime.parts.ingestion.onPtyData(PTY_ID, composer('agy'), 1)
       await runtime.serializeMainTerminalBuffer(PTY_ID)
-      runtime.onPtyData(
+      runtime.parts.ingestion.onPtyData(
         SECOND_PTY_ID,
         `\x1b[H\x1b[2J\x1b]0;Codex done\x07\x1b[21;1H${RULE}\r\n>\r\n${RULE}\r\n? for shortcuts`,
         1
@@ -213,14 +213,16 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       expect(enterCount(write)).toBe(0)
 
       // Block PTY A with an open permission prompt and neutral status so its Enter defers.
-      runtime.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS, 'agy'), 2)
-      const ptyA = runtime['ptysById'].get(PTY_ID)
+      runtime.parts.ingestion.onPtyData(PTY_ID, promptFrame(STANDARD_PROMPT_ROWS, 'agy'), 2)
+      const ptyA = runtime.parts.records.ptysById.get(PTY_ID)
       expect(ptyA).toBeDefined()
       ptyA!.lastAgentStatus = null
       ptyA!.lastAgentStatusObservedLive = true
       await vi.advanceTimersByTimeAsync(1_000)
 
-      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(true)
+      expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(
+        true
+      )
       expect(enterCount(write)).toBe(0)
 
       // Hand mailbox M over to PTY B while PTY A remains blocked (not taking input).
@@ -234,20 +236,22 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       runtime.deliverPendingMessagesForHandle(mailbox)
       await vi.advanceTimersByTimeAsync(100)
 
-      expect(runtime['orchestrationMailboxPointerDelivery'].hasDeferredEnter(PTY_ID)).toBe(false)
+      expect(runtime.parts.mail.orchestrationMailboxPointerDelivery.hasDeferredEnter(PTY_ID)).toBe(
+        false
+      )
       expect(
         write.mock.calls.filter(
           ([id, payload]) => id === SECOND_PTY_ID && isMailboxPointer(payload)
         )
       ).toHaveLength(1)
       expect(
-        runtime['orchestrationMailboxPointerDelivery']['state'].hasActiveWatermark(mailbox)
+        runtime.parts.mail.orchestrationMailboxPointerDelivery['state'].hasActiveWatermark(mailbox)
       ).toBe(true)
 
       // Retiring PTY A or attempting a stale watermark clear for PTY A must NOT clear PTY B's active watermark.
-      const state = runtime['orchestrationMailboxPointerDelivery']['state']
+      const state = runtime.parts.mail.orchestrationMailboxPointerDelivery['state']
       expect(state.clearWatermark(mailbox, message.sequence, PTY_ID)).toBe(false)
-      runtime['orchestrationMailboxPointerDelivery'].retirePty(PTY_ID)
+      runtime.parts.mail.orchestrationMailboxPointerDelivery.retirePty(PTY_ID)
       expect(state.hasActiveWatermark(mailbox)).toBe(true)
 
       // PTY B submits Enter cleanly; PTY A never receives Enter.

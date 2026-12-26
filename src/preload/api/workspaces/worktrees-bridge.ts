@@ -55,8 +55,8 @@ export const worktreesApi = {
   sleepReopened: (worktreeId) => ipcRenderer.invoke('worktrees:sleepReopened', worktreeId),
   resumeSleptPane: (pane, automatic) =>
     ipcRenderer.invoke('worktrees:resumeSleptPane', pane, automatic),
-  retireStrandedSleepRecord: (args) =>
-    ipcRenderer.invoke('worktrees:retireStrandedSleepRecord', args),
+  retireStrandedSleepRecords: (args) =>
+    ipcRenderer.invoke('worktrees:retireStrandedSleepRecords', args),
 
   remove: (args) => ipcRenderer.invoke('worktrees:remove', args),
 

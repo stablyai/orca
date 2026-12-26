@@ -9,6 +9,8 @@ export type BotSkillProjectView = {
   /** The skills folder the bot loads; null when the project has none. */
   skillsDir: string | null
   skills: { name: string; description: string | null }[]
+  /** Its skills are unknown, not absent: reading them would start `distro`, or it is offline. */
+  unread?: { distro: string; why: 'stopped' | 'unverifiable' | 'offline' | 'offlineDrive' }
 }
 
 /** A bot's own skills as Settings shows them: skills/ in its home (every agent loads them), then any

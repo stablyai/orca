@@ -1,4 +1,7 @@
-import { normalizeForgeWebHost } from '../../../shared/git/remotes/git-remote-host-alias'
+import {
+  foldWwwHostAlias,
+  normalizeForgeWebHost
+} from '../../../shared/git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
@@ -24,7 +27,7 @@ const shorthandHosts: Record<string, { host: string; provider: HostedRemoteProvi
 }
 
 function providerForHost(host: string): HostedRemoteHost | null {
-  const normalized = normalizeForgeWebHost(host)
+  const normalized = foldWwwHostAlias(normalizeForgeWebHost(host))
   const provider = getPublicForgeProviderForHost(normalized)
   if (
     (normalized === 'github.com' ||

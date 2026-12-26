@@ -19,6 +19,8 @@ import {
   STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS,
   runtimes
 } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
+import { returnStructuredAgentSessionSendIfLost } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-lost-send-return'
+import { registerStructuredAgentSessionLostSendReturn } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-dispatch'
 import {
   reserveStructuredAgentSessionSend,
   resetStructuredAgentSessionSendsForTests,
@@ -35,6 +37,8 @@ import {
 import { noteStructuredAgentSessionFence } from '@/lib/agent-session/messaging/structured-agent-session-send-attempt'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
+import { connectedRuntimeStatus } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { useAppStore } from '@/store/index'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 
 describe('structured agent session message sender', () => {
@@ -150,6 +154,63 @@ describe('structured agent session message sender', () => {
     expect(getStructuredAgentSessionSendNotice(SESSION)).toBeNull()
     await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS * 2)
     expect(sendCalls()).toBe(1)
+  })
+
+  it('gives back only what its paired host closed as never taken, asking again once back in contact', async () => {
+    registerStructuredAgentSessionLostSendReturn(returnStructuredAgentSessionSendIfLost)
+    const environmentId = 'paired-1'
+    const setContact = (reachable: boolean, hostContactEpoch: number): void => {
+      const { status, ...entry } = connectedRuntimeStatus('runtime-1', 1)
+      useAppStore.setState({
+        runtimeStatusByEnvironmentId: new Map([
+          [environmentId, { ...entry, hostContactEpoch, status: reachable ? status : null }]
+        ])
+      })
+    }
+    setContact(true, 0)
+    const lostIds: string[] = []
+    const asked: string[] = []
+    let answering = false
+    mocks.call.mockImplementation(async (_target, method, params) => {
+      if (method === 'agentSession.sendRecorded' && params.closeIfAbsent) {
+        asked.push(params.clientMessageId)
+        if (answering) {
+          return lostIds.includes(params.clientMessageId)
+            ? { recorded: false, neverAdmitted: true }
+            : { recorded: false }
+        }
+      }
+      throw new Error('Remote Orca runtime closed the connection')
+    })
+    const paired = { target: { kind: 'environment', environmentId } } as const
+    const first = send('first lost', paired)
+    const unproven = send('unproven', paired)
+    const second = send('second lost', paired)
+    const kept = send('kept', { ...paired, callerKeepsText: true })
+    lostIds.push(first.clientMessageId, second.clientMessageId, kept.clientMessageId)
+    expect(await kept.outcome).toBe('unconfirmed')
+    setContact(false, 0)
+    await flush()
+    expect(new Set(asked)).toEqual(new Set([first.clientMessageId]))
+    expect(mocks.handBack).not.toHaveBeenCalled()
+
+    asked.length = 0
+    answering = true
+    setContact(true, 1)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(asked).toEqual([first.clientMessageId, unproven.clientMessageId, second.clientMessageId])
+    expect(mocks.handBack.mock.calls.map((call) => call[1])).toEqual([
+      first.clientMessageId,
+      second.clientMessageId
+    ])
+    expect(phases()).toEqual(['unproven:unconfirmed', 'kept:unconfirmed'])
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
+
+    setContact(false, 1)
+    setContact(true, 2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(asked).toHaveLength(3)
+    expect(sendCalls()).toBe(4)
   })
 
   it('gives back a message that never went out by the deadline, without sending it', async () => {

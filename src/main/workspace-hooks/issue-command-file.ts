@@ -247,21 +247,20 @@ async function isIssueCommandIgnoredByGit(
 async function ensureOrcaDirIgnored(repoPath: string): Promise<void> {
   const gitignorePath = join(repoPath, '.gitignore')
   try {
-    const current = await readFile(gitignorePath).catch(() => null)
-    const content = current?.toString('utf8') ?? ''
-    if (current && /^\.orca\/?$/m.test(content)) {
+    const current = await readFile(gitignorePath).catch(() => Buffer.alloc(0))
+    const content = current.toString('utf8')
+    if (/^\.orca\/?$/m.test(content)) {
       return
     }
-    const separator = current && !content.endsWith('\n') ? '\n' : ''
+    const separator = current.length > 0 && !content.endsWith('\n') ? '\n' : ''
+    // Git patterns can contain non-UTF-8 bytes. Encode only the new rule.
+    const updated = Buffer.concat([current, Buffer.from(`${separator}.orca\n`)])
     // A partial in-place write would truncate the repo's .gitignore; swap a complete temp file in instead.
     const written = await replaceLocalFileBytesIfUnchanged(
       gitignorePath,
-      (tempPath, createOptions) =>
-        writeFile(tempPath, `${content}${separator}.orca\n`, createOptions),
+      (tempPath, createOptions) => writeFile(tempPath, updated, createOptions),
       {
-        expectedSha256: createHash('sha256')
-          .update(current ?? '')
-          .digest('hex'),
+        expectedSha256: createHash('sha256').update(current).digest('hex'),
         allowMissing: true
       }
     )

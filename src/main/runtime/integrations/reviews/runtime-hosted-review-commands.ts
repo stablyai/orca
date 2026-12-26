@@ -209,30 +209,38 @@ export class RuntimeHostedReviewCommands {
   ): Promise<HostedReviewCreationEligibility> {
     const { repo, repoPath } = await this.deps.resolveTarget(args)
     const executionOptions = this.deps.getExecutionOptions(repo, 'interactive')
+    const wake = args.wakeWslDistro === true
     // A paired client's Source Control asks on mount; it must not start a stopped distro.
     return guardWslUncPathAccess(
       repo.path,
       () =>
-        getHostedReviewCreationEligibility({
+        // The worktree may be in a distro its project isn't in.
+        guardWslUncPathAccess(
           repoPath,
-          executionHostId: getStoredRepoExecutionHostId(repo),
-          branch: args.branch,
-          base: args.base ?? null,
-          hasUncommittedChanges: args.hasUncommittedChanges,
-          hasUpstream: args.hasUpstream,
-          ahead: args.ahead,
-          behind: args.behind,
-          linkedGitHubPR: args.linkedGitHubPR ?? null,
-          fallbackGitHubPR: args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
-          linkedGitLabMR: args.linkedGitLabMR ?? null,
-          linkedBitbucketPR: args.linkedBitbucketPR ?? null,
-          linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
-          linkedGiteaPR: args.linkedGiteaPR ?? null,
-          currentHeadOid: args.currentHeadOid ?? null,
-          ...executionOptions
-        }),
+          () =>
+            getHostedReviewCreationEligibility({
+              repoPath,
+              executionHostId: getStoredRepoExecutionHostId(repo),
+              branch: args.branch,
+              base: args.base ?? null,
+              hasUncommittedChanges: args.hasUncommittedChanges,
+              hasUpstream: args.hasUpstream,
+              ahead: args.ahead,
+              behind: args.behind,
+              linkedGitHubPR: args.linkedGitHubPR ?? null,
+              fallbackGitHubPR:
+                args.linkedGitHubPR == null ? (args.fallbackGitHubPR ?? null) : null,
+              linkedGitLabMR: args.linkedGitLabMR ?? null,
+              linkedBitbucketPR: args.linkedBitbucketPR ?? null,
+              linkedAzureDevOpsPR: args.linkedAzureDevOpsPR ?? null,
+              linkedGiteaPR: args.linkedGiteaPR ?? null,
+              currentHeadOid: args.currentHeadOid ?? null,
+              ...executionOptions
+            }),
+          { wake }
+        ),
       {
-        wake: args.wakeWslDistro === true,
+        wake,
         wslDistro: executionOptions?.localGitExecOptions?.wslDistro
       }
     )

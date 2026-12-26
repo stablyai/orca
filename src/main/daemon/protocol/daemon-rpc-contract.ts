@@ -15,6 +15,7 @@ import type { SessionInfo } from './daemon-session-info'
 import type {
   CancelProcessInspectionRequest,
   ConfirmForegroundProcessRequest,
+  ConfirmMouseTrackingStaleRequest,
   ConfirmShellForegroundRequest,
   GetForegroundProcessRequest,
   InspectProcessRequest
@@ -282,6 +283,7 @@ export type DaemonRequest =
   | CancelProcessInspectionRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
+  | ConfirmMouseTrackingStaleRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
   | ShutdownRequest

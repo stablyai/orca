@@ -6,6 +6,7 @@ import type {
   ExternalAutomationManager
 } from '../../../../../shared/automations/external/external-automation'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import {
   externalAutomationActionKey,
@@ -76,12 +77,11 @@ async function executeExternalAutomationAction({
     // Not awaited: the reload starts CLI processes, and the failure must show at once.
     void scopedExternal.reload().catch(() => undefined)
     toast.error(
-      error instanceof Error
-        ? error.message
-        : t(
-            'auto.components.automations.AutomationsPage.126d726546',
-            'External automation action failed.'
-          )
+      readIpcErrorDetail(error) ??
+        t(
+          'auto.components.automations.AutomationsPage.126d726546',
+          'External automation action failed.'
+        )
     )
   } finally {
     setExternalActionKey(null)

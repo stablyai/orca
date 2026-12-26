@@ -18,6 +18,7 @@ import {
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { addGitHubAccount, openGitHubInstall } from '@/lib/bot-github-install-record'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
@@ -143,7 +144,16 @@ export function BotGitHubCard({
       defaultOpen={defaultOpen}
       add={
         face.ready && installUrl
-          ? { label: connectorAddAccessLabel('github'), onClick: () => addAccess.start('github') }
+          ? {
+              label: connectorAddAccessLabel('github'),
+              bot,
+              service: 'GitHub',
+              choices: connectorBrowserChoices('loopback', {
+                hostId: bot.hostId,
+                pairedFallback: true
+              }),
+              onChoose: (destination) => addAccess.start('github', { destination })
+            }
           : null
       }
       addAccount={

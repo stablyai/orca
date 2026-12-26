@@ -19,6 +19,7 @@ import {
 import { supportedStructuredSeedOptions } from '../../../../../../agent-session/installation/structured-agent-runtime-metadata'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { createStructuredWorkerSession } from '../../../structured-workers/orchestration-structured-worker-session'
 import { dispatchReportMailbox } from '../../../../../../orchestration/workers/reports/dispatch-report-mailbox'
 
@@ -219,7 +220,7 @@ export function monitorWorkerSetup(args: {
     return
   }
   // Why: setup is intentionally non-gating, but command completion remains durable evidence.
-  void args.runtime
+  void args.runtime.parts.workspaceCreation
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {
       const setupState = completion.exitCode === 0 ? 'succeeded' : 'failed'
@@ -274,12 +275,17 @@ export function createWorkerTerminalBinder(args: {
   external: boolean
   sleptProcessIncarnation: string | null | undefined
   retained: { assertStarting: (dispatchId: string) => void } | undefined
+  /** The process a reused terminal ran when this start took it; only that one may be bound. */
+  reusedProcess?: AgentPromptExpectedBinding
 }): () => void {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
   return () => {
     if (bound) {
       return
+    }
+    if (args.reusedProcess) {
+      args.runtime.assertTerminalPromptBinding(terminalHandle, args.reusedProcess)
     }
     if (args.retained) {
       args.retained.assertStarting(dispatchId)
@@ -291,6 +297,8 @@ export function createWorkerTerminalBinder(args: {
         worktreeId,
         effects,
         setupState: setup.state,
+        // A reused terminal is taken as its brief is typed: a restart from here on may have cut that.
+        stage: args.reusedProcess && 'dispatch_input',
         terminalOwnership: args.external ? 'external' : 'created',
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })

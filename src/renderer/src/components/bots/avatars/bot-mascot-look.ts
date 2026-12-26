@@ -21,6 +21,7 @@ import {
   type BotOutfitLayers,
   type BotOutfitSprite
 } from './bot-outfit-art'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type MascotSvgEntry = {
   value: string | undefined
@@ -81,13 +82,12 @@ function loadRawMascotSvg(id: BotMascotId): Promise<string | null> {
   return entry.pending
 }
 
-const NOOP_SUBSCRIBE = () => () => {}
 const NO_SVG = () => undefined
 
 function useRawMascotSvg(id: BotMascotId | null, needed: boolean): string | undefined {
   const entry = id && needed ? mascotSvgEntry(id) : null
   return useSyncExternalStore(
-    entry ? entry.subscribe : NOOP_SUBSCRIBE,
+    entry ? entry.subscribe : subscribeToNothing,
     entry ? entry.getSnapshot : NO_SVG,
     NO_SVG
   )

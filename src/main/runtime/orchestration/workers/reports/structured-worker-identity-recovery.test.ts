@@ -21,7 +21,7 @@ describe('structured worker follow-up report', () => {
 
   function setupFollowUp() {
     const { db, runtime, ctx } = harness.setup()
-    vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+    vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
     const first = db.tasks.createTask({ spec: 'first assignment' })
     const firstDispatch = createRootDispatch(db, first.id, HANDLE, PANE_KEY, undefined, INCARNATION)
     db.dispatchCompletion.completeDispatch(firstDispatch.id)

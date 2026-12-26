@@ -54,7 +54,7 @@ function botTurnReplied(
     return
   }
   const readSince = captureFolderWorkspaceReads()
-  const views = runtime.sidebarFacts?.workspaceViewers?.trackViews()
+  const views = runtime.parts.sidebar.sidebarFacts?.workspaceViewers?.trackViews()
   let verified = false
   const note: ReplyOwnerVerified = (groups, group, at, delayed) => {
     verified = true
@@ -88,7 +88,7 @@ function botTurnReplied(
             return
           }
         }
-        const facts = runtime.sidebarFacts
+        const facts = runtime.parts.sidebar.sidebarFacts
         if (facts) {
           return facts.sortStamps.noteWorkspaceNews(key, at)
         }
@@ -182,11 +182,11 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     recentChats: notes.recentChats,
     unansweredQuestionNote: notes.turnNote,
     chatsOf: async (bot, sessionId) => {
-      const { readBotChats } = await import('../../runtime/rpc/methods/bots-chats')
+      const { readBotChats } = await import('../../runtime/rpc/methods/bots/chats/chat-list')
       return readBotChats(runtime, bot, sessionId, true, 'sessions')
     },
     sendItemMail: async (mail) => {
-      const { sendBotItemMail } = await import('../../runtime/rpc/methods/bots-items-mail')
+      const { sendBotItemMail } = await import('../../runtime/rpc/methods/bots/items/items-mail')
       return sendBotItemMail(runtime, mail)
     }
   }

@@ -17,7 +17,7 @@ import {
   type LaunchEnvironmentSettings
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../agent-acp/acp-launch-registry'
 import { readWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
 import { systemPackageFor } from './agent-cli-system-package'

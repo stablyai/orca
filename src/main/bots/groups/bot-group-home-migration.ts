@@ -1,7 +1,7 @@
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { pendingBotWorkResume } from '../../runtime/construction/bot-work-allowed'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { releaseVerifiedGroupMail } from './bot-group-held-mail'
 import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'

@@ -23,7 +23,7 @@
     "src/main/ports/port-scan-command-worker-entry.ts",
     "src/main/plugins/panels/plugin-source-transpile-worker-entry.ts",
     "src/main/worker-thread-child-process/worker-thread-child-process-entry.ts",
-    "src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts",
+    "src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts",
     "src/main/hang-watchdog/main-thread-hang-watchdog-entry.ts",
     "src/main/agent-hooks/installation/managed-agent-hook-controls.ts",
     "src/main/claude-accounts/runtime-auth/keychain.ts",
@@ -67,7 +67,8 @@
     "src/main/persistence/profile-state/backup/profile-state-backup-worker-entry.ts",
     "src/main/persistence/profile-state/writer/profile-state-writer-worker-entry.ts",
     "src/main/orcad/orcad-local-serve-selection-entry.ts",
-    "src/main/orcad/launcher.ts",
+    "src/main/orcad/launcher.cjs",
+    "src/main/orcad/boot.ts",
     "src/main/claude-accounts/profiles/wsl/claude-profile-wsl-entry.ts",
     "src/main/codex/history/shared-store/codex-account-history-wsl-entry.ts",
     "src/main/codex/configuration/settings/codex-config-sync-wsl-entry.ts",
@@ -82,6 +83,7 @@
     "src/main/runtime/rpc/dispatch/rpc-result-type-parity.ts",
     "src/main/runtime/rpc/methods/client-state/ui-state-schema-parity-checks.ts",
     "src/renderer/src/components/editor/monaco/monaco-internal-test-module-types.ts",
+    "src/renderer/src/lib/editor/monaco/monaco-internal-module-types.ts",
     "src/renderer/src/lib/editor/monaco/monaco-json-worker-module-types.ts"
   ],
   "project": [

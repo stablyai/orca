@@ -3,8 +3,10 @@ import { heldDraftEntries } from '@/runtime/workspace-layout/server/held-draft-e
 import { useAppStore } from '@/store'
 import { isRelayedThroughAny } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
-/** Keys of the server's files with unsaved text: in this window's tabs, or stored for any window. */
-export async function listServerUnsavedFiles(environmentId: string): Promise<Set<string>> {
+/** Keys of the server's files with unsaved text: in this window's tabs, or stored for any window; incomplete when the stored ones could not be read. */
+export async function listServerUnsavedFiles(
+  environmentId: string
+): Promise<{ files: Set<string>; isComplete: boolean }> {
   const state = useAppStore.getState()
   const machine = new Set([environmentId])
   // Removing a server removes the WSL hosts reached through it too.
@@ -26,9 +28,9 @@ export async function listServerUnsavedFiles(environmentId: string): Promise<Set
   ])
   try {
     const stored = await window.api.session.listUnsavedServerFiles?.(environmentId)
-    return new Set([...held, ...(stored ?? [])])
+    return { files: new Set([...held, ...(stored ?? [])]), isComplete: true }
   } catch (error) {
     console.warn('[editor] listing stored unsaved files of a server failed', error)
-    return new Set(held)
+    return { files: new Set(held), isComplete: false }
   }
 }

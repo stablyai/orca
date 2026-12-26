@@ -13,7 +13,7 @@ export class RuntimeRepositorySparsePresets {
 
   async list(repoSelector: string) {
     const store = this.deps.getStore()
-    if (!store?.parts?.sparsePresets?.getSparsePresets) {
+    if (!store?.parts.sparsePresets?.getSparsePresets) {
       throw new Error('runtime_unavailable')
     }
     const repo = await this.deps.resolveRepo(repoSelector)
@@ -23,8 +23,8 @@ export class RuntimeRepositorySparsePresets {
   async save(repoSelector: string, args: { id?: string; name: string; directories: string[] }) {
     const store = this.deps.getStore()
     if (
-      !store?.parts?.sparsePresets?.getSparsePresets ||
-      !store.parts?.sparsePresets?.saveSparsePreset
+      !store?.parts.sparsePresets?.getSparsePresets ||
+      !store.parts.sparsePresets.saveSparsePreset
     ) {
       throw new Error('runtime_unavailable')
     }
@@ -50,7 +50,7 @@ export class RuntimeRepositorySparsePresets {
 
   async remove(repoSelector: string, presetId: string): Promise<void> {
     const store = this.deps.getStore()
-    if (!store?.parts?.sparsePresets?.removeSparsePreset) {
+    if (!store?.parts.sparsePresets?.removeSparsePreset) {
       throw new Error('runtime_unavailable')
     }
     const repo = await this.deps.resolveRepo(repoSelector)

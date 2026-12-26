@@ -291,6 +291,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       return inner.resize(cols, rows, meta)
     },
     isConnected: () => (bridged() ? viewer !== null : inner.isConnected()),
+    isGridHoldKnown: () => bridged() || (inner.isGridHoldKnown?.() ?? true),
     getPtyId: () => (bridged() ? ptyId : inner.getPtyId()),
     isConnectPending: () => (bridged() ? false : (inner.isConnectPending?.() ?? false)),
     // Why not pending: selecting the bridge never drains the inner hold.

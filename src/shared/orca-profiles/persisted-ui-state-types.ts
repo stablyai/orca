@@ -143,6 +143,8 @@ export type PersistedUIState = {
   agentsReadFilter?: ThreadReadFilter
   /** Agents-view thread grouping. Absent means 'status'. */
   agentsGroupBy?: ActivityGroupBy
+  /** Agents-view folded thread groups, by group key; kept while a group is empty. Absent means none. */
+  agentsCollapsedGroups?: string[]
   /** Activity inbox status filter (rail on). Absent means 'all'. */
   activityInboxStatusFilter?: ActivityInboxStatusFilter
   collapsedGroups: string[]
@@ -161,6 +163,8 @@ export type PersistedUIState = {
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
   sidebarThreadsHeight?: number | null
+  /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
+  sidebarThreadsSizedWithoutProjects?: boolean
   sidebarProjectsFirst?: boolean
   /** How many sidebar sections sit above Threads; absent keeps it last. */
   sidebarThreadsPosition?: number

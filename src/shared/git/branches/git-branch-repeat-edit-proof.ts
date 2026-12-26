@@ -1,6 +1,7 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import { getGitErrorText } from '../commands/git-error-text'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
+import { readTextMergeDriverArgs } from './git-text-merge-drivers'
 
 // One merge can take half a second in a large repository; past this many the branch is kept.
 const MAX_REPEAT_MERGES = 12
@@ -179,13 +180,17 @@ export async function repeatEditsLanded(
     const merges = [`${targetOid} -- ${targetOid} ${targetOid}`, ...choices]
     const stdout = await capabilities.runWithFallback<string | null>(
       'merge-tree-stdin-base',
-      async () =>
-        (
-          await runGit(['merge-tree', '--write-tree', '--stdin', '--no-messages'], {
-            stdin: `${merges.join('\n')}\n`,
-            discardWrittenObjects: true
-          })
-        ).stdout,
+      async () => {
+        const args = [
+          ...(await readTextMergeDriverArgs(runGit)),
+          'merge-tree',
+          '--write-tree',
+          '--stdin',
+          '--no-messages'
+        ]
+        const stdin = `${merges.join('\n')}\n`
+        return (await runGit(args, { stdin, discardWrittenObjects: true })).stdout
+      },
       () => Promise.resolve(null),
       (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
     )

@@ -453,4 +453,138 @@ describe('Claude background task follow-up routing (shared provenance + Slack)',
     })
     expect(h.postedReplies()).toEqual([])
   })
+
+  it('14. only a matching result can route a queued answer to Slack', async () => {
+    const h = await createRealHarness()
+    const root = await h.startBg('checks', {
+      tasks: ['lint', 'tests'].map((tag) => ({ toolUseId: `toolu_${tag}`, taskId: `bg_${tag}` }))
+    })
+    let at = NOW + 1_000
+    const emit = (frame: Record<string, unknown>) => h.frame(++at, frame)
+    const notify = (tag: string) =>
+      emit({
+        ...taskNotificationFrame(`notice-${tag}`, `bg_${tag}`, `toolu_${tag}`),
+        run_id: tag
+      })
+    const result = (runId: string, turns: number) =>
+      emit({
+        ...resultFrame(`answer-${runId}`, ''),
+        num_turns: turns,
+        origin: { kind: 'task-notification', runId }
+      })
+
+    emit(assistantTextFrame('busy', 'Still working.'))
+    notify('lint')
+    notify('tests')
+    emit(resultFrame('busy-done', 'Still working.'))
+    result('lint', 0)
+    emit(bgBashFrame('answer', 'toolu_deploy'))
+    emit(taskStartedFrame('bg_deploy', 'toolu_deploy'))
+    emit(assistantTextFrame('ok', 'All green.'))
+    expect(await h.turnOrigin('answer')).toBeUndefined()
+    result('tests', 1)
+    await h.finishTurn('answer', at)
+    expect(await h.turnOrigin('answer')).toBe(root)
+    expect(h.postedReplies()).toEqual(posted('All green.'))
+    h.clearEvents()
+
+    // A second request can be folded into a result that names only the Slack task.
+    await h.startBg('private', { body: localOpenerBody('Check locally') })
+    notify('deploy')
+    emit(assistantTextFrame('mixed', 'Combined report.'))
+    notify('private')
+    emit({
+      type: 'user',
+      uuid: 'folded',
+      message: { role: 'user', content: 'Local result.' },
+      origin: { kind: 'task-notification', runId: 'private' }
+    })
+    result('deploy', 1)
+    await h.finishTurn('mixed', at)
+    expect(await h.turnOrigin('mixed')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
+
+    // A Monitor line can precede the queued reply, and idle can end it without a result.
+    await h.startBg('more')
+    emit(assistantTextFrame('other', 'Working locally.'))
+    notify('more')
+    emit(resultFrame('other-done', 'Working locally.'))
+    emit(assistantTextFrame('local', 'Private log line.'))
+    emit({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 'idle' })
+    await h.finishTurn('local', at)
+    expect(await h.turnOrigin('local')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
+
+    // A result for Slack cannot take over a turn opened by an untagged local notification.
+    await h.startBg('release')
+    await h.startBg('shell', { body: localOpenerBody('Local task') })
+    notify('release')
+    emit(taskNotificationFrame('legacy', 'bg_shell', 'toolu_shell'))
+    emit(assistantTextFrame('log', 'Local command output.'))
+    expect(await h.turnOrigin('legacy')).toBeUndefined()
+    result('release', 1)
+    await h.finishTurn('legacy', at)
+    expect(await h.turnOrigin('legacy')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
+
+    // The reverse ordering must also stay local when idle ends the turn without a result.
+    await h.startBg('remote')
+    await h.startBg('disk', { body: localOpenerBody('Local check') })
+    notify('disk')
+    emit(taskNotificationFrame('wake', 'bg_remote', 'toolu_remote'))
+    emit(assistantTextFrame('combined', 'Mixed output.'))
+    emit({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 'end' })
+    await h.finishTurn('wake', at)
+    expect(h.postedReplies()).toEqual([])
+  })
+  const asker = {
+    source: 'slack',
+    userId: 'U0EXAMPLE',
+    role: 'member',
+    place: { kind: 'public_channel', id: 'C0EXAMPLE' }
+  } as const
+  const other = { ...asker, userId: 'U0OTHER' }
+  const otherThread = { connectorConversation: OTHER_THREAD, connectorDelivery: undefined }
+  it.each([
+    { first: { asker }, second: { asker }, replies: posted('Checking.\n\nTests and lint passed.') },
+    { first: { asker }, second: { asker: other }, replies: [] },
+    { first: { asker }, second: { asker, ...otherThread }, replies: [] },
+    { first: {}, second: {}, replies: [] },
+    {
+      first: { asker, carriedAskers: [other] },
+      second: { asker, carriedAskers: [other] },
+      replies: []
+    }
+  ])(
+    '15. one answer to two requests posts only when one known person asked all of both in one thread: $first $second',
+    async ({ first, second, replies }) => {
+      const h = await createRealHarness()
+      await h.startBg('tests', { body: { ...slackOpenerBody('del-tests', 'Run tests'), ...first } })
+      await h.startBg('lint', { body: { ...slackOpenerBody('del-lint', 'Run lint'), ...second } })
+      let at = NOW + 1_000
+      const notify = (tag: string) =>
+        h.frame(++at, {
+          ...taskNotificationFrame(`notice-${tag}`, `bg_${tag}`, `toolu_${tag}`),
+          run_id: tag
+        })
+      notify('tests')
+      h.frame(++at, assistantTextFrame('checking', 'Checking.'))
+      notify('lint')
+      h.frame(++at, {
+        type: 'user',
+        uuid: 'folded-lint',
+        message: { role: 'user', content: 'Lint passed.' },
+        origin: { kind: 'task-notification', runId: 'lint' }
+      })
+      h.frame(++at, assistantTextFrame('both', 'Tests and lint passed.'))
+      h.frame(++at, {
+        ...resultFrame('answer', ''),
+        num_turns: 2,
+        origin: { kind: 'task-notification', runId: 'tests' }
+      })
+      await h.finishTurn('notice-tests', at)
+      expect(await h.turnOrigin('notice-tests')).toBeUndefined()
+      expect(h.postedReplies()).toEqual(replies)
+    }
+  )
 })

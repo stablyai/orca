@@ -10,7 +10,9 @@ import {
   postponeRepoRefMaintenance,
   setRepoMaintenanceActivityProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
-import { hasWorktreeRemovalsInFlight } from '../../ipc/worktrees/worktree-ipc-context'
+import { setRepoPackRepackPolicy } from '../../git/refs/maintenance/repo-pack-repack-policy'
+import { reportGitPackRepack } from '../../telemetry/git-repack-telemetry'
+import { hasWorktreeRemovalsInFlight } from '../removal/execution/worktree-removal-coordinator'
 import { hasPendingWorktreeCreatePreparations } from '../creation/preparation/worktree-create-preparation'
 import { hasPendingWorktreeRemovals } from '../removal/worktree-removal-table'
 
@@ -24,6 +26,7 @@ export type RepoMaintenanceIdleInputs = {
   getActiveAgentWorktreeIds?: () => readonly (string | undefined)[]
   /** Indexed repo lookup by ID so per-repo scoping avoids full repo-list scans. */
   getRepoPathById?: (repoId: string) => string | undefined
+  isShallowRepackEnabled?: () => boolean
 }
 
 function isSameOrNestedPath(candidate: string, ancestor: string): boolean {
@@ -145,6 +148,10 @@ export function installRepoMaintenanceIdleGate(
           )
       : null
   )
+  setRepoPackRepackPolicy({
+    isShallowRepackEnabled: () => inputs.isShallowRepackEnabled?.() ?? false,
+    reportAttempt: reportGitPackRepack
+  })
   // Postpone future packs; killing one in flight can strand a ref lock.
   const onBattery = (): void => {
     postponeRepoRefMaintenance()
@@ -155,6 +162,7 @@ export function installRepoMaintenanceIdleGate(
     // Stop armed timers before removing the activity probe.
     const stopped = disposeLocalRepoRefMaintenance()
     setRepoMaintenanceActivityProbe(null)
+    setRepoPackRepackPolicy(null)
     return stopped
   }
 }

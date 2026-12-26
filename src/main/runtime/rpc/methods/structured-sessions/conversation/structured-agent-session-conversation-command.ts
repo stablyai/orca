@@ -21,11 +21,11 @@ export async function runConversationCommandForClient(
   }
   await ensureStructuredHostInstalled(ctx)
   const host = requireStructuredSessionHost(ctx, params.envelope.sessionId)
-  await host.revealSession(params.envelope.sessionId)
+  await host.reads.revealSession(params.envelope.sessionId)
   const result = await host.conversationCommand(structuredCallerFor(ctx), {
     ...params,
     userSend: true
   })
-  recordMobileChatSend(ctx.clientKind, host.sessionAgent(params.envelope.sessionId), result)
+  recordMobileChatSend(ctx.clientKind, host.reads.sessionAgent(params.envelope.sessionId), result)
   return result
 }

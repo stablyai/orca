@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { elementSelectionKey } from '../grab/browser-multi-selection'
 import type { BrowserAnnotationDraft } from './pending-browser-annotation-card'
 
 /** Identifies the picked element across picks, so reopening its comment card restores what was typed. */
-export function browserAnnotationDraftKey(payload: BrowserGrabPayload): string {
-  return `${payload.page.sanitizedUrl}\n${payload.target.selector}`
-}
+export const browserAnnotationDraftKey = elementSelectionKey
 
 /**
  * Unsent comment text per element, kept while the annotate mode stays on.

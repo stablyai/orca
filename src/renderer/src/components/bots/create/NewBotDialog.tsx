@@ -28,7 +28,6 @@ import { useNewBotHostLooks, useNewBotPicture } from '../avatars/use-new-bot-pic
 import { followedByPicture, useNewBotDialogPicture } from '../avatars/use-new-bot-generate-face'
 import { useNewBotAgentMenu } from '../settings-view/use-bot-agent-choices'
 import { useBotOfferHostChoice } from '../requests/use-bot-offer-host-choice'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useBotAgentSetup } from '../settings-view/use-bot-agent-setup'
 import { botAgentChoices } from '../../../../../shared/bots/settings/bot-agent-choices'
 import { proposalCreateParams } from '../../../../../shared/bots/create/bot-proposal'
@@ -86,6 +85,7 @@ export function NewBotDialogBody({
   origin,
   returnFocusTo,
   onImport,
+  onTemplates = openBotTemplates,
   hosts,
   offerHostId,
   fromShare,
@@ -293,7 +293,7 @@ export function NewBotDialogBody({
         onKeyDown={handleScreenFormSubmitKey}
       >
         <div className="-mx-5 -mt-1 min-h-0 space-y-4 overflow-x-hidden overflow-y-auto px-5 pt-1 scrollbar-sleek">
-          {onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
+          {onImport && hostChoice.host.own ? (
             <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
           ) : null}
           <div className="space-y-3 pt-1">
@@ -380,7 +380,7 @@ export function NewBotDialogBody({
         </div>
         <NewBotDialogFooter
           onTemplateBack={fromTemplates ? () => handleOpenChange(false) : undefined}
-          onTemplate={showTemplateLink ? () => leaveDialog(openBotTemplates) : undefined}
+          onTemplate={showTemplateLink ? () => leaveDialog(onTemplates) : undefined}
           shareSource={fromShare}
           onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
           creating={creating}

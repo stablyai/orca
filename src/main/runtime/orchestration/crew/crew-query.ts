@@ -207,8 +207,15 @@ export function readCrewApprovals(
       db.db
         .prepare(`WITH newest AS (
           SELECT MAX(sequence) AS sequence, MIN(created_at) AS asked_at, MIN(sequence) AS asked_sequence
-          FROM messages WHERE to_handle IN (SELECT value FROM json_each(?))
-            AND id LIKE 'msg\\_stop\\_%' ESCAPE '\\' AND payload LIKE '%"approval":%' AND json_valid(payload)
+          FROM messages INDEXED BY idx_messages_to_handle_sequence
+          WHERE to_handle IN (SELECT value FROM json_each(?1))
+            -- Both lists come from an index, so a party's other mail is never opened; the + walks its
+            -- mailbox once, not once per report. MIN skips other chats' reports from before this one's mail.
+            AND +sequence IN (SELECT sequence FROM messages INDEXED BY idx_messages_stop_reports_type_seq
+              WHERE id LIKE 'msg\\_stop\\_%' ESCAPE '\\'
+                AND sequence >= (SELECT MIN(sequence) FROM messages INDEXED BY idx_messages_to_handle_sequence
+                  WHERE to_handle IN (SELECT value FROM json_each(?1))))
+            AND payload LIKE '%"approval":%' AND json_valid(payload)
             AND json_type(payload, '$.approval') = 'object'
           GROUP BY json_extract(payload, '$.approval.approvalId'))
         SELECT reports.id, reports.payload, reports.created_at, newest.asked_at, newest.asked_sequence,

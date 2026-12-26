@@ -20,7 +20,7 @@ import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/typ
 import {
   codexReattachedHomeRouteField,
   shouldSkipCodexHomeEnvForWindowsShell
-} from '../host-env/codex-home'
+} from '../../../pty/host-env/codex-home'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
 import {
@@ -150,6 +150,16 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     codexResumeUnavailable: state.codexResumeUnavailable,
     codexResumeArgvDropped: input.resumeArgvDropped
   })
+  if (
+    input.preAllocatedHandle &&
+    !result.isReattach &&
+    !state.stablePaneOwner?.handle &&
+    runtime?.parts.resume.sleptAgents.isHandleTaken(input.preAllocatedHandle) === false
+  ) {
+    // Saving the binding shows the pane, so a reader would issue it a handle that registration replaces.
+    // A name already in use waits for the save: a discarded process must not end its Dispatch.
+    runtime.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
+  }
   if (input.paneBinding) {
     // A command can exit while its binding saves: its run must already read as this fresh start.
     // Publication records it again; the same incarnation makes that a no-op.
@@ -274,7 +284,9 @@ async function commitAdoptedAgentSession(
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
   if (!state.args.connectionId && state.codexSelectionTarget.runtime !== 'wsl') {
-    runtime?.reconcileHydratedTerminalLimit?.(makePaneKey(surface.tabId, surface.leafId))
+    runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(
+      makePaneKey(surface.tabId, surface.leafId)
+    )
   }
   return {
     kind: 'adopted',

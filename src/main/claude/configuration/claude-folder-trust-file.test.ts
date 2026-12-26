@@ -130,6 +130,26 @@ describe('grantClaudeFolderTrust', () => {
       })
     }
   )
+
+  it.skipIf(process.platform === 'win32')(
+    'creates a missing config where a dangling link in a symlinked folder points',
+    async () => {
+      mkdirSync(join(root, 'home'))
+      mkdirSync(join(root, 'dot', 'claude'), { recursive: true })
+      symlinkSync(join(root, 'dot', 'claude'), join(root, 'home', '.claude'))
+      const link = join(root, 'home', '.claude', '.claude.json')
+      symlinkSync('../c.json', link)
+      await expect(grantClaudeFolderTrust({ configFile: link, folderKeys: ['/wt'] })).resolves.toBe(
+        'granted'
+      )
+      expect(lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(readConfig(join(root, 'dot', 'c.json'))).toEqual({
+        projects: { '/wt': { hasTrustDialogAccepted: true } }
+      })
+      expect(readdirSync(join(root, 'home'))).toEqual(['.claude'])
+      expect(readdirSync(join(root, 'dot')).sort()).toEqual(['c.json', 'claude'])
+    }
+  )
 })
 
 describe('resolveClaudeGlobalConfigFile', () => {

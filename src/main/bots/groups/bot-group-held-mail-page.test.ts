@@ -18,8 +18,8 @@ afterEach(() => {
 function installSendAnswer(
   sendAnswer: (sessionId: string, operationId: string) => Promise<{ kind: string }>
 ) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleDeadGroupMailTurns calls only host.sendAnswer.
-  setStructuredAgentSessionHost({ sendAnswer } as unknown as StructuredAgentSessionHost)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleDeadGroupMailTurns calls only host.reads.sendAnswer.
+  setStructuredAgentSessionHost({ reads: { sendAnswer } } as unknown as StructuredAgentSessionHost)
 }
 
 function appendMailLine(

@@ -41,8 +41,10 @@ async function attachToHiddenPty() {
     getSize: () => ({ cols: 80, rows: 24 })
   })
   markHiddenRendererPty(PTY_ID)
-  vi.spyOn(runtime, 'resolveLiveLeafForHandle').mockReturnValue(testDouble({ ptyId: PTY_ID }))
-  vi.spyOn(runtime, 'readTerminal').mockResolvedValue(testDouble({ tail: [] }))
+  vi.spyOn(runtime.parts.records, 'resolveLiveLeafForHandle').mockReturnValue(
+    testDouble({ ptyId: PTY_ID })
+  )
+  vi.spyOn(runtime.parts.queries, 'readTerminal').mockResolvedValue(testDouble({ tail: [] }))
 
   let snapshot = ''
   const live: string[] = []
@@ -100,7 +102,7 @@ async function attachToHiddenPty() {
 
 it('has the viewer answer every query its initial snapshot covers once, in output order', async () => {
   const view = await attachToHiddenPty()
-  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', NOW)
+  view.runtime.parts.ingestion.onPtyData(PTY_ID, '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c', NOW)
   await view.publishSnapshot()
 
   expect(await view.viewerReplies()).toEqual([
@@ -114,7 +116,7 @@ it('has the viewer answer every query its initial snapshot covers once, in outpu
 
 it('hands back only the stateless queries when the view leaves before its snapshot', async () => {
   const view = await attachToHiddenPty()
-  view.runtime.onPtyData(PTY_ID, '$ \x1b[6n\x1b[c', NOW)
+  view.runtime.parts.ingestion.onPtyData(PTY_ID, '$ \x1b[6n\x1b[c', NOW)
   answerUndeliveredYieldedQueries(view.runtime, view.stream)
 
   // A cursor reply this late can land after the program stopped waiting for it.

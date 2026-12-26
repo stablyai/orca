@@ -9,7 +9,7 @@ import {
 import * as preflightCommands from './preflight-command-exec'
 import * as keychain from '../macos-keychain/lock-state'
 import { _resetPreflightCache, runPreflightCheck } from './agent-detection'
-import { _resetHydrateShellPathCache } from '../startup/shell-environment/hydrate-shell-path'
+import { _resetHydrateShellPathCache } from '../shell-environment/hydrate-shell-path'
 
 vi.mock('../../shared/shell/command-resolution/system-cli-install-dirs', () => ({
   getSystemCliInstallDirectories: () => []

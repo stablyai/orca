@@ -3,15 +3,10 @@ import {
   clearGhRateLimitBlock,
   getGhRateLimitBlockedUntilMs
 } from '../git/command-runner/hosted-cli/gh-rate-limit-breaker'
-import { getRateLimit, lastRateLimitReading } from '../github/api/rate-limit'
+import { currentRateLimitReading, recordRateLimitReading } from '../github/api/rate-limit-windows'
 import { probeGhAuthentication } from './hosted-cli-auth-probe'
 
 const { execLocal, readLock } = vi.hoisted(() => ({ execLocal: vi.fn(), readLock: vi.fn() }))
-vi.mock('../git/command-runner/hosted-cli/gh-exec-file', () => ({
-  ghExecFileAsync: async () => ({
-    stdout: JSON.stringify({ resources: { core: { limit: 100, remaining: 80 } } })
-  })
-}))
 vi.mock('../macos-keychain/lock-state', () => ({ readMacOSKeychainLock: readLock }))
 vi.mock('./preflight-command-exec', () => ({
   execLocalPreflightCommandOrThrow: execLocal,
@@ -131,7 +126,11 @@ it('keeps a locked launcher limit from blocking unrelated github.com commands', 
 
 it('charges the locked verification to the host selected by the launcher', async () => {
   readLock.mockResolvedValue('locked')
-  await getRateLimit({ force: true })
+  recordRateLimitReading('core', {
+    limit: 100,
+    remaining: 80,
+    resetAt: Math.floor(Date.now() / 1000) + 3600
+  })
   vi.stubEnv('GH_HOST', 'enterprise.example')
   const previous = { authenticated: false, authUnconfirmed: true } as const
   answer({
@@ -139,14 +138,14 @@ it('charges the locked verification to the host selected by the launcher', async
     'api user': async () => ({ stdout: 'ok:github.com', stderr: '' })
   })
   await expect(probeGhAuthentication({}, previous)).resolves.toBe(true)
-  expect(lastRateLimitReading()?.core.remaining).toBe(79)
+  expect(currentRateLimitReading('core')?.remaining).toBe(79)
   vi.stubEnv('GH_HOST', 'github.com')
   answer({
     'auth token': async () => ({ stdout: 'launcher-token', stderr: '' }),
     'api user': async () => ({ stdout: 'ok:enterprise.example', stderr: '' })
   })
   await expect(probeGhAuthentication({}, previous)).resolves.toBe(true)
-  expect(lastRateLimitReading()?.core.remaining).toBe(79)
+  expect(currentRateLimitReading('core')?.remaining).toBe(79)
 })
 
 it('does not certify an invalid local token when a locked retry cannot verify it online', async () => {

@@ -88,7 +88,7 @@ function promptFailure(error: AcpAgentError, at: number) {
 
 // OpenCode 2.x refuses a session/load outside the session's folder with exactly this data.
 const otherFolderRefusalSchema = lazyZodSchema(() =>
-  z.strictObject({ sessionId: z.string(), cwd: z.string() })
+  z.strictObject({ sessionId: z.string(), cwd: z.string(), directory: z.string().optional() })
 )
 
 function sessionInOtherFolder(error: AcpAgentError, sessionId: string, cwd: string): boolean {

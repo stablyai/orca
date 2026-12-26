@@ -181,6 +181,29 @@ describe('reconcileSerializedMarkdown', () => {
     expect(realRoundTrip(reconciled)).toBe(edited)
   })
 
+  it.each([
+    ['become neighbors', '\n\nmid\n\n', ['mid\n\n', ''], '* a\n* b\n\n- c\n- d'],
+    ['gain an item', '\n\n', ['- b\n', '- b\n- new\n'], '* a\n* b\n* new\n\n- c\n- d'],
+    [
+      'have an item edited',
+      '\n\n1. x\n2. y\n\n1) z\n2) w\n\n',
+      ['3. z', '3. z edited'],
+      '* a\n* b\n\n1. x\n2. y\n\n1) z edited\n2) w\n\n- c\n- d'
+    ]
+  ])('keeps the markers of two lists that %s', (_, gap, [from, to], lists) => {
+    const originalSource = `# T\n\n__x__\n\n* a\n* b${gap}- c\n- d\n\nEnd __bold__\n`
+    const baseCanonical = realRoundTrip(originalSource)
+
+    expect(
+      reconcileSerializedMarkdown({
+        originalSource,
+        baseCanonical,
+        edited: baseCanonical.replace(from, to),
+        roundTrip: realRoundTrip
+      })
+    ).toBe(`# T\n\n__x__\n\n${lists}\n\nEnd __bold__\n`)
+  })
+
   it('falls back to canonical with source EOL on size cap, failed roundTrip, or timeout', () => {
     const big = 'line of text\r\n'.repeat(4000)
     expect(
@@ -206,7 +229,7 @@ describe('reconcileSerializedMarkdown', () => {
         originalSource: '_a_\r\n',
         baseCanonical: '*a*',
         edited: '*a* b',
-        roundTrip: () => 'mismatched'
+        roundTrip: (markdown) => `${markdown} mismatched`
       })
     ).toBe('*a* b')
   })

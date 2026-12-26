@@ -32,7 +32,7 @@ it('counts what this window holds of the server and of the WSL hosts reached thr
       ...held('other::/w', 'relayed-wsl:laptop:wsl%3AUbuntu')
     }
   })
-  expect(await listServerUnsavedFiles('desk')).toEqual(
+  expect((await listServerUnsavedFiles('desk')).files).toEqual(
     new Set([
       pureClientDraftTabKey('server::/w', '/w/a.txt'),
       pureClientDraftTabKey('wsl::/w', '/w/a.txt')

@@ -391,7 +391,7 @@ function resolveDshLaunch(input: {
     },
     acpStructuredLaunchPart(DSH_LAUNCH_SPEC, {
       savedSession: { hasProviderTurn: async () => false },
-      resolveCommand: () => '/usr/local/bin/dsh',
+      resolveCommand: () => join(root, 'bin', 'dsh'),
       resolveLaunchArgs: () => [],
       probeVersion: async () => ({ version: '0.2.2' }),
       inheritedEnv,
