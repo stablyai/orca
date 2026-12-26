@@ -1,3 +1,4 @@
+import { onceClaimed } from '#shared/automation-once'
 import { retainAutomationReselectionContexts } from './automation-host-reselection'
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -122,6 +123,16 @@ export function mergeAutomationUpdate(
     assertAutomationDestination(options.destination, projectionContext)
   }
   assertAutomationWorkspaceModePrecondition(current, options?.expectedWorkspaceMode)
+  if (current.once && updates.once && updates.once.by !== current.once.by) {
+    // A changed deadline can still stop a launch during its precheck, but not after dispatch.
+    const runs = (operations.state.automationRuns ?? []).filter(
+      (run) =>
+        run.automationId === current.id && run.status !== 'pending' && run.status !== 'dispatching'
+    )
+    if (onceClaimed(runs)) {
+      throw new Error('This reminder has already fired. Create a new reminder.')
+    }
+  }
   const retainContexts = retainAutomationReselectionContexts(
     operations.state,
     current,
