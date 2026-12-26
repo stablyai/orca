@@ -9,8 +9,8 @@ import {
   normalizeRelativePath,
   relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
-import { stagedRenameSource } from '../../../../../shared/git/status/git-status-staged-rename-source'
-import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
+import { stagedRenameSource } from '#shared/git/status/git-status-staged-rename-source'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { joinGitFilePath } from '@/lib/path'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { DiffSection } from '../diff/sections/diff-section-types'
