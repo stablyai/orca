@@ -12,6 +12,7 @@ import { formatTabAnnotations, formatTabList, formatTabShow } from './browser-fo
 import { printResult } from '../output/command-result-output'
 import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
 import { refuseFolderWorkspaceActivation } from '../workspaces/folder-workspace-mutations'
+import { refuseRelayedWslWindowCommand } from '../hosts/relayed-wsl-refusal'
 import {
   formatWorktreeActivate,
   type WorktreeActivateResult
@@ -107,6 +108,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     }
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
     // Why before the create: a refused switch must not leave a tab behind in a worktree the user cannot see.
+    if (switchWorktree && worktree !== undefined) {
+      refuseRelayedWslWindowCommand(client, '`orca browser tab create --switch-worktree`')
+    }
     const folderId = worktree === undefined ? undefined : folderIdOfSelector(worktree)
     if (switchWorktree && folderId !== undefined) {
       refuseFolderWorkspaceActivation(folderId)
