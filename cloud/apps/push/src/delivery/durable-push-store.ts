@@ -9,7 +9,6 @@ import type {
   SqlRow
 } from '@orca-cloud/cloud-database/cloud-database'
 import { limitPushDatabaseConcurrency } from '../database/push-background-database.js'
-import { HostTurns } from './host-turns.js'
 
 const RETENTION_MS = 24 * 60 * 60_000
 // accept() caps expires_at at due_at + TTL, so older due_at is expired: scans skip an unpruned backlog.
@@ -33,7 +32,6 @@ export type QueuedPushDelivery = {
 
 export class DurablePushStore {
   private readonly claims: PushDatabase
-  private readonly hostTurns = new HostTurns()
 
   constructor(
     private readonly database: PushDatabase,
@@ -45,16 +43,7 @@ export class DurablePushStore {
     this.claims = limitPushDatabaseConcurrency(background, 3)
   }
 
-  accept(
-    host: string,
-    registrationId: string,
-    notification: PushNotification,
-    hint?: string
-  ): Promise<PushSendResult> {
-    return this.hostTurns.run(host, () => this.save(host, registrationId, notification, hint))
-  }
-
-  private async save(
+  async accept(
     host: string,
     registrationId: string,
     notification: PushNotification,

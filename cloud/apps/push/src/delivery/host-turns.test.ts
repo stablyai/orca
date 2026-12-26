@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HostTurns } from './host-turns.js'
-import { DurablePushStore } from './durable-push-store.js'
+import { HostPacedPushStore } from './host-paced-push-store.js'
 import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
 
 const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
@@ -26,7 +26,9 @@ describe('HostTurns', () => {
 
   it('passes the turn on after a failure', async () => {
     const turns = new HostTurns()
-    const failed = turns.run('a', async () => Promise.reject(new Error('down')))
+    const failed = turns.run('a', async () => {
+      throw new Error('down')
+    })
     const next = turns.run('a', async () => 'ok')
     await expect(failed).rejects.toThrow('down')
     await expect(next).resolves.toBe('ok')
@@ -44,7 +46,7 @@ describe('accepting a burst from one host', () => {
           open.push(() => resolve('queued'))
         })
     } as unknown as PushDatabase
-    const store = new DurablePushStore(database)
+    const store = new HostPacedPushStore(database)
     const alert = (seq: number) => ({
       notificationEpoch: 'epoch',
       notificationSeq: seq,
