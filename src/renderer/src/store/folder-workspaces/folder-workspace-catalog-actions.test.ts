@@ -234,7 +234,7 @@ it('counts once across start, connect and project events and ignores a replaced 
     runtimeEnvironments: { list: async () => [{ id: 'env-once' }, { id: 'env-replaced' }] },
     projectGroups: { list: async () => [] },
     folderWorkspaces: { list: async () => [] },
-    telemetryCountOpen: (count) => counts.push(count)
+    telemetryCountOpen: (count: OpenPerformanceCountInput) => counts.push(count)
   } as unknown as Window['api']
 
   const staleStart = deferred<Answer>()
