@@ -1,3 +1,4 @@
+import type { SessionLaunchNote } from './session-launch-note'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -98,6 +99,7 @@ export async function exportSessionHandoverRecord(
     readonly incarnationId: string
     readonly terminalHandle: string | null
     readonly launchAgent: TuiAgent | null
+    readonly launchNote: SessionLaunchNote
     readonly wslDistro: string | null
     readonly ownerBackend?: PtyOwnerBackend
   },
@@ -122,6 +124,7 @@ export async function exportSessionHandoverRecord(
         incarnationId: session.incarnationId,
         terminalHandle: session.terminalHandle,
         launchAgent: session.launchAgent,
+        launchNote: session.launchNote.current,
         wslDistro: session.wslDistro,
         ownerBackend: session.ownerBackend,
         appliedSize: outputPlane.getAppliedSize(),

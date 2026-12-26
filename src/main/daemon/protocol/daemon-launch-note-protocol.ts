@@ -29,7 +29,7 @@ export function parseDaemonLaunchNoteChange(raw: unknown): DaemonLaunchNoteChang
   return note ? { arm: note } : null
 }
 
-function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
+export function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
   if (!isRecord(raw)) {
     return null
   }

@@ -1,3 +1,4 @@
+import { parseDaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import { rememberPtyCellSize } from '../../pty/resize-native-pty'
 import type { FileHandle, open } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -240,6 +241,8 @@ export function adoptHandoverSessionRecord(params: {
       console.warn(`[daemon] Handover output hydration failed for ${record.sessionId}:`, err)
       session = new Session(baseOpts)
     }
+    session.launchNote.current =
+      record.launchNote === null ? null : (parseDaemonLaunchNote(record.launchNote) ?? undefined)
     access.sessions.set(record.sessionId, session)
     return 'adopted'
   } catch (error) {

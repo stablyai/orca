@@ -1,3 +1,4 @@
+import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
@@ -55,6 +56,7 @@ export type HandoverSessionRecord = {
   incarnationId: string
   terminalHandle?: string
   launchAgent?: TuiAgent
+  launchNote?: DaemonLaunchNote | null
   wslDistro?: string
   ownerBackend?: PtyOwnerBackend
   cols: number
@@ -197,6 +199,7 @@ export function buildHandoverSessionRecord(params: {
   incarnationId: string
   terminalHandle: string | null
   launchAgent: TuiAgent | null
+  launchNote: DaemonLaunchNote | null | undefined
   wslDistro: string | null
   ownerBackend?: PtyOwnerBackend
   appliedSize: { cols: number; rows: number } | null
@@ -211,6 +214,7 @@ export function buildHandoverSessionRecord(params: {
     sessionId: params.sessionId,
     incarnationId: params.incarnationId,
     ...(params.terminalHandle ? { terminalHandle: params.terminalHandle } : {}),
+    ...(params.launchNote !== undefined ? { launchNote: params.launchNote } : {}),
     ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
     ...(params.wslDistro ? { wslDistro: params.wslDistro } : {}),
     ...(params.ownerBackend ? { ownerBackend: params.ownerBackend } : {}),

@@ -37,20 +37,20 @@ export type DaemonCreateOrAttachResult = {
 
 export function getDaemonSessionResultMetadata(session: {
   launchAgent: TuiAgent | null
-  launchNote: { current: DaemonLaunchNote | null }
+  launchNote: { current: DaemonLaunchNote | null | undefined }
   historySeeded: boolean | undefined
   historySeedShellPosition?: string | undefined
   wslDistro: string | null
 }): {
   launchAgent?: TuiAgent
-  launchNote: DaemonLaunchNote | null
+  launchNote?: DaemonLaunchNote | null
   historySeeded?: boolean
   historySeedShellPosition?: string
   wslDistro: string | null
 } {
   return {
     ...(session.launchAgent ? { launchAgent: session.launchAgent } : {}),
-    launchNote: session.launchNote.current,
+    ...(session.launchNote.current !== undefined ? { launchNote: session.launchNote.current } : {}),
     ...(session.historySeeded !== undefined ? { historySeeded: session.historySeeded } : {}),
     ...(session.historySeedShellPosition
       ? { historySeedShellPosition: session.historySeedShellPosition }
