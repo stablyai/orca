@@ -98,7 +98,11 @@ export function useMobileSessionDiffComments(
 
   // Shows `next` at once, then the host's merged list; on failure drops only this change.
   const saveDiffComments = useCallback(
-    async (next: DiffComment[], options: SendRequestOptions = NOTES_REQUEST_OPTIONS) => {
+    async (
+      next: DiffComment[],
+      options: SendRequestOptions = NOTES_REQUEST_OPTIONS,
+      delivered?: readonly DiffComment[]
+    ) => {
       const sync = notesSync
       const save = { base: diffCommentsRef.current, next }
       sync.pending = [...sync.pending, save]
@@ -116,7 +120,9 @@ export function useMobileSessionDiffComments(
             {
               worktree: `id:${worktreeId}`,
               diffComments: [...rebased],
-              diffCommentsBase: [...base]
+              diffCommentsBase: [...base],
+              // Lets the host also clear a delivered finding handed over to a new id; older hosts ignore it.
+              ...(delivered ? { deliveredDiffCommentSnapshots: [...delivered] } : {})
             },
             options
           )
@@ -285,21 +291,20 @@ export function useMobileSessionDiffComments(
 
   const clearDeliveredDiffComments = useCallback(
     async (delivered: readonly DiffComment[]): Promise<void> => {
-      const previous = diffCommentsRef.current
-      const next = removeDeliveredMobileDiffComments(previous, delivered)
-      if (next.length === previous.length) {
+      // Nothing here may match when a rerun handed the note over; the host still clears it then.
+      if (delivered.length === 0) {
         return
       }
+      const next = removeDeliveredMobileDiffComments(diffCommentsRef.current, delivered)
       setDiffCommentBusy(true)
-      try {
-        await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS)
-      } catch {
-        // saveDiffComments already restored the delivered notes.
-      } finally {
-        setDiffCommentBusy(false)
-      }
+      // saveDiffComments already restored the delivered notes on failure; say they were still delivered.
+      await saveDiffComments(next, DELIVERED_CLEANUP_REQUEST_OPTIONS, delivered).catch(() => {
+        const message = "Notes sent, but they're still in the list."
+        showToast(translate('session.useDiffComments.sentNotesStillListed', message), 1600)
+      })
+      setDiffCommentBusy(false)
     },
-    [saveDiffComments]
+    [saveDiffComments, showToast]
   )
   return {
     loadDiffComments,

@@ -29,6 +29,7 @@ const request = lazyZodSchema(() =>
         'jira-issue-summary',
         'conversation-name',
         'dictation-cleanup',
+        'code-review',
         'prompt-suggestion'
       ])
       .optional(),

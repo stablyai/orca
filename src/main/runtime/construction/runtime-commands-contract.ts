@@ -95,6 +95,7 @@ export const RUNTIME_COMMANDS_API = [
   'loadLinearCommands',
   'mobileMarkdownTabs',
   'recordFeatureInteraction',
+  'resolveAiReviewTarget',
   'resolveRuntimeFileTarget',
   'startPullRequestWatches',
   'tabListFiles',

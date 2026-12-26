@@ -3,6 +3,8 @@ import type {
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
+import { AiReviewNoteTagSchema } from '../../../../../src/shared/ai-review/ai-review-schema'
+import { matchesDeliveredDiffComment } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { isRecord } from '../../../../../src/shared/validation/record'
 
 export type CreateMobileDiffCommentInput = {
@@ -55,6 +57,8 @@ export function normalizeMobileDiffComments(value: unknown, worktreeId: string):
       scope: normalizeScope(candidate.scope),
       oldPath: typeof candidate.oldPath === 'string' ? candidate.oldPath : undefined,
       diffIdentity: typeof candidate.diffIdentity === 'string' ? candidate.diffIdentity : undefined,
+      // Sent text and delivery checks include the review tag, so it must survive this rebuild.
+      aiReview: AiReviewNoteTagSchema.safeParse(candidate.aiReview).data,
       unstagedDiffContentId:
         typeof candidate.unstagedDiffContentId === 'string'
           ? candidate.unstagedDiffContentId
@@ -125,29 +129,18 @@ export function removeMobileDiffComments(
   return comments.filter((comment) => !ids.has(comment.id))
 }
 
-function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
-  return (
-    comment.id === delivered.id &&
-    comment.body === delivered.body &&
-    comment.filePath === delivered.filePath &&
-    comment.lineNumber === delivered.lineNumber &&
-    comment.selectedText === delivered.selectedText &&
-    comment.source === delivered.source &&
-    comment.startLine === delivered.startLine
-  )
-}
-
+/**
+ * Drops only notes unchanged since delivery. A note others joined stays whole here: the host hands it
+ * over from its own newer copy, and a host without that cleanup keeps it to send again.
+ */
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
   delivered: readonly DiffComment[]
 ): DiffComment[] {
-  if (delivered.length === 0) {
-    return [...comments]
-  }
   const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
   return comments.filter((comment) => {
     const snapshot = deliveredById.get(comment.id)
-    return !snapshot || !deliveredCommentMatches(comment, snapshot)
+    return !snapshot || !matchesDeliveredDiffComment(comment, snapshot)
   })
 }
 

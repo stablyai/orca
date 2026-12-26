@@ -4783,7 +4783,8 @@
       "noteAdded": "Notiz hinzugefügt",
       "notesCopied": "Notizen kopiert",
       "saveNoteFailed": "Notiz konnte nicht gespeichert werden",
-      "saveNotesFailed": "Review-Notizen konnten nicht gespeichert werden"
+      "saveNotesFailed": "Review-Notizen konnten nicht gespeichert werden",
+      "sentNotesStillListed": "Notizen gesendet, aber noch in der Liste."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "Review konnte nicht gespeichert werden",
@@ -6028,6 +6029,29 @@
       "unstageAll": "Alle Vormerkungen aufheben",
       "onThisBranch": "Auf diesem Branch {{count}}",
       "versusBase": "vs. {{base}}"
+    },
+    "aiReview": {
+      "branch": "Branch vs. {{baseRef}}",
+      "failed": "„Mit KI prüfen“ ist nicht verfügbar. Aktualisiere Orca auf dem Host dieses Workspaces.",
+      "findingCount": "Befunde: {{total}}",
+      "findings": "Befunde",
+      "interrupted": "Review unterbrochen",
+      "reviewers": "Reviewer",
+      "run": "Review starten",
+      "runAgain": "Erneut ausführen",
+      "severityBlocker": "Blocker",
+      "severityNit": "Kleinigkeit",
+      "severityNote": "Hinweis",
+      "severityShouldFix": "Sollte behoben werden",
+      "stateCanceled": "Abgebrochen",
+      "stateDone": "Fertig",
+      "stateFailed": "Fehlgeschlagen",
+      "stateQueued": "Wartet",
+      "stateRunning": "Prüft…",
+      "status": "Status",
+      "stop": "Review stoppen",
+      "title": "Mit KI prüfen",
+      "uncommitted": "Nicht committet"
     },
     "diff": {
       "truncatedPreview": "… Diff für mobile Vorschau gekürzt …",

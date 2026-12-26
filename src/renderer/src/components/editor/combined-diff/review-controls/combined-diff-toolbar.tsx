@@ -12,6 +12,7 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
 import { SendNotesSlot } from '../../review-note-delivery/SendNotesButton'
+import { AiReviewButton } from '@/components/ai-review/AiReviewButton'
 
 function changedFilesSummary(
   count: number,
@@ -176,6 +177,13 @@ export function CombinedDiffToolbar({
             />
           </SendNotesSlot>
         </div>
+        {hasSections && !isCommitMode && (
+          <AiReviewButton
+            worktreeId={file.worktreeId}
+            branchBaseRef={branchCompare?.baseRef ?? null}
+            preferBranch={isBranchMode}
+          />
+        )}
         {hasSections && file.combinedAlternate && (
           <Tooltip>
             <TooltipTrigger asChild>

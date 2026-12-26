@@ -16,6 +16,8 @@ import { AdvertisedRuntimeCapabilities } from '../hosts/advertised-runtime-capab
 import { createRuntimeAutomations } from '../integrations/automations/create-runtime-automations'
 import type { RuntimeAutomationCommandSurface } from '../integrations/automations/runtime-automation-command-surface'
 import type { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
+import type { AiReviewTarget } from '../../ai-review/ai-review-host'
+import { aiReviewTargetFor } from '../integrations/git/ai-review-target'
 import { createRuntimeGitCommands } from '../integrations/git/create-runtime-git-commands'
 import type { RuntimeGitCommands } from '../integrations/git/orca-runtime-git'
 import type { RuntimeLinearCommands } from '../integrations/linear/runtime-linear-commands'
@@ -135,6 +137,16 @@ export class RuntimeCommandsPart implements RuntimeCommands {
     worktreeSelector: string
   ): ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']> {
     return this.runtimeFileTargets.resolveFileTarget(worktreeSelector)
+  }
+
+  /** The worktree a Review with AI run uses, on this host. */
+  async resolveAiReviewTarget(selector: string): Promise<AiReviewTarget> {
+    const { host } = this.deps
+    return aiReviewTargetFor(
+      await this.resolveRuntimeGitTarget(selector),
+      host.requireStore(),
+      host.accounts.getCommitMessageAgentEnvironment()
+    )
   }
 
   listHostPRCacheWorktrees(

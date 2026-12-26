@@ -4904,7 +4904,8 @@
       "noteAdded": "Note ajoutée",
       "notesCopied": "Notes copiées",
       "saveNoteFailed": "Échec de l'enregistrement de la note",
-      "saveNotesFailed": "Échec de l'enregistrement des notes de revue"
+      "saveNotesFailed": "Échec de l'enregistrement des notes de revue",
+      "sentNotesStillListed": "Notes envoyées, mais toujours dans la liste."
     },
     "useDiffReviewCommentActions": {
       "saveFailed": "Impossible d'enregistrer la revue",
@@ -6180,6 +6181,29 @@
       "unstageAll": "Tout désindexer",
       "onThisBranch": "Sur cette branche {{count}}",
       "versusBase": "par rapport à {{base}}"
+    },
+    "aiReview": {
+      "branch": "Branche vs {{baseRef}}",
+      "failed": "La relecture IA n’est pas disponible. Mettez à jour Orca sur l’hôte de cet espace de travail.",
+      "findingCount": "Constats : {{total}}",
+      "findings": "Constats",
+      "interrupted": "Revue interrompue",
+      "reviewers": "Relecteurs",
+      "run": "Lancer la revue",
+      "runAgain": "Relancer",
+      "severityBlocker": "Bloquant",
+      "severityNit": "Détail",
+      "severityNote": "Note",
+      "severityShouldFix": "À corriger",
+      "stateCanceled": "Annulé",
+      "stateDone": "Terminé",
+      "stateFailed": "Échec",
+      "stateQueued": "En attente",
+      "stateRunning": "Relecture…",
+      "status": "État",
+      "stop": "Arrêter la revue",
+      "title": "Relire avec l’IA",
+      "uncommitted": "Non validé"
     },
     "diff": {
       "truncatedPreview": "... diff tronqué pour l'aperçu mobile ...",

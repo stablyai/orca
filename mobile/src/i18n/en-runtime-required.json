@@ -1214,6 +1214,9 @@
       "closeFinished_other": "Close {{count}} finished tabs",
       "panes_one": "{{count}} pane",
       "panes_other": "{{count}} panes"
+    },
+    "useDiffComments": {
+      "sentNotesStillListed": "Notes sent, but they're still in the list."
     }
   },
   "settings": {

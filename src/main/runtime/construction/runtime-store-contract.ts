@@ -1,6 +1,7 @@
 import type { ClientReadableSettings } from '../client/settings/client-readable-settings'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
+import type { RuntimeStoreProjectGroups } from './runtime-store-project-groups-contract'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HostOwnedSettings } from '../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
@@ -25,7 +26,7 @@ export type RuntimeStoreParts = {
   mobileTabSelections?: StorePart<'mobileTabSelections'>
 }
 
-export type RuntimeStore = {
+export type RuntimeStore = RuntimeStoreProjectGroups & {
   parts: RuntimeStoreParts
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
@@ -45,14 +46,6 @@ export type RuntimeStore = {
   createProjectHostSetup: Store['createProjectHostSetup']
   updateProjectHostSetup: Store['updateProjectHostSetup']
   deleteProjectHostSetup: Store['deleteProjectHostSetup']
-  getProjectGroups: Store['getProjectGroups']
-  createProjectGroup: Store['createProjectGroup']
-  updateProjectGroup: Store['updateProjectGroup']
-  updateProjectGroups: Store['updateProjectGroups']
-  setProjectGroupParents: Store['setProjectGroupParents']
-  deleteProjectGroup: Store['deleteProjectGroup']
-  moveProjectToGroup: Store['moveProjectToGroup']
-  getProjectGroup: Store['getProjectGroup']
   getFolderWorkspace?: Store['getFolderWorkspace']
   getFolderWorkspaces?: Store['getFolderWorkspaces']
   createFolderWorkspace?: Store['createFolderWorkspace']
@@ -168,6 +161,7 @@ export type RuntimeStore = {
     newWorkspaceSetupOnly?: GlobalSettings['newWorkspaceSetupOnly']
     disabledTuiAgents?: GlobalSettings['disabledTuiAgents']
     agentCmdOverrides?: GlobalSettings['agentCmdOverrides']
+    aiReview?: GlobalSettings['aiReview']
     agentLaunchChoices?: GlobalSettings['agentLaunchChoices']
     agentDefaultArgs?: GlobalSettings['agentDefaultArgs']
     agentDefaultEnv?: GlobalSettings['agentDefaultEnv']
