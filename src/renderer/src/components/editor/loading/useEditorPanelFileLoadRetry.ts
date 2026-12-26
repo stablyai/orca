@@ -10,6 +10,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { selectWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
+import { useRuntimeHostConfirmedConnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { WslHostConnectionState } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
@@ -46,6 +47,7 @@ export function isHostSelectorNotFoundError(
 
 type UseEditorPanelFileLoadRetryParams = {
   activeFile: OpenFile | null
+  isVisible: boolean
   fileContents: Record<string, FileContent>
   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>
   loadFileContent: (
@@ -94,6 +96,7 @@ export function wslHostRetryConnection(
 
 export function useEditorPanelFileLoadRetry({
   activeFile,
+  isVisible,
   fileContents,
   fileLoadRetryAttemptsRef,
   loadFileContent,
@@ -122,7 +125,10 @@ export function useEditorPanelFileLoadRetry({
   const hostTargetId = wslHost?.targetId ?? hostConnection.targetId
   const hostConnecting = wslHost?.connecting ?? hostConnection.phase === 'connecting'
   const connectedHostEpoch = wslHost ? wslHost.connectedEpoch : hostConnection.connectedEpoch
+  const serverConnected = useRuntimeHostConfirmedConnected(runtimeEnvironmentId)
   const seenHostRef = useRef({ targetId: hostTargetId, connectedEpoch: connectedHostEpoch })
+  // The failed file whose host returned while the editor was hidden; showing the editor reads it once.
+  const returnedWhileHiddenRef = useRef<string | null>(null)
 
   const reload = useCallback(
     (fileId: string, failedWith: string, nextRetryCount: number): void => {
@@ -170,12 +176,17 @@ export function useEditorPanelFileLoadRetry({
     ) {
       return
     }
-    return subscribeRuntimeHostContactRegained(runtimeEnvironmentId, () =>
-      reload(activeFileLoadRetryId, activeFileLoadError, 0)
-    )
+    return subscribeRuntimeHostContactRegained(runtimeEnvironmentId, () => {
+      if (isVisible) {
+        reload(activeFileLoadRetryId, activeFileLoadError, 0)
+      } else {
+        returnedWhileHiddenRef.current = activeFileLoadRetryId
+      }
+    })
   }, [
     activeFileLoadError,
     activeFileLoadRetryId,
+    isVisible,
     recoversOnConnect,
     reload,
     runtimeEnvironmentId,
@@ -190,13 +201,24 @@ export function useEditorPanelFileLoadRetry({
       seenHostRef.current.connectedEpoch !== connectedHostEpoch
     seenHostRef.current = { targetId: hostTargetId, connectedEpoch: connectedHostEpoch }
     if (!activeFileLoadRetryId || !activeFileLoadError) {
+      returnedWhileHiddenRef.current = null
+      return
+    }
+    if (!isVisible) {
+      if (hostJustConnected && recoversOnConnect) {
+        returnedWhileHiddenRef.current = activeFileLoadRetryId
+      }
       return
     }
     // Why: the connected transition below re-arms the read, so waiting spends no budget.
     if (hostConnecting) {
       return
     }
-    if (hostJustConnected && recoversOnConnect) {
+    const returnedWhileHidden =
+      returnedWhileHiddenRef.current === activeFileLoadRetryId &&
+      (connectedHostEpoch !== null || (hostTargetId === null && serverConnected))
+    if ((hostJustConnected || returnedWhileHidden) && recoversOnConnect) {
+      returnedWhileHiddenRef.current = null
       reload(activeFileLoadRetryId, activeFileLoadError, 0)
       return
     }
@@ -250,8 +272,10 @@ export function useEditorPanelFileLoadRetry({
     hostConnecting,
     hostTargetId,
     fileLoadRetryAttemptsRef,
+    isVisible,
     recoversOnConnect,
     reload,
+    serverConnected,
     setFileContents
   ])
 }
