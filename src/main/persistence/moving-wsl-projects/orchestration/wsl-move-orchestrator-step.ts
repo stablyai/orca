@@ -37,6 +37,7 @@ import {
   withWslMoveOrchestratorState,
   wslMoveIsWaiting
 } from './wsl-move-orchestrator-transitions'
+import { logWslMoveNotMoved } from './wsl-move-orchestrator-end-log'
 import { withAcceptedWslDistro } from '../quiescence/wsl-move-moved-distro-check'
 import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
@@ -303,7 +304,6 @@ export async function runWslMoveOrchestratorStep(
   if (back) {
     return back
   }
-  const waiting = record
   const previewed = apply(record, preview)
   // The answer goes only once a move really starts; mayStart allowed it only for the user's ask.
   record = commit(
@@ -345,7 +345,7 @@ export async function runWslMoveOrchestratorStep(
     const current = context.current()
     if (current?.state.kind === 'moving') {
       // The driver's own check comes after the re-take's automations went back on: kept on.
-      const back = withWslMoveOrchestratorState(current, waiting.state, now())
+      const back = withWslMoveOrchestratorState(current, asked.state, now())
       const { retakeAutomations: _turnedOn, ...settled } = back
       commit(prepared ? settled : back, undefined, prepared)
     }
@@ -357,7 +357,7 @@ export async function runWslMoveOrchestratorStep(
   if (base?.state.kind === 'moving') {
     const next = apply(base, result, 'paused' in result && result.paused === true)
     const { retakeAutomations: _turnedOn, ...settled } = next
-    commit(prepared ? settled : next, result, prepared)
+    logWslMoveNotMoved(result, commit(prepared ? settled : next, result, prepared), now())
   }
   return undefined
 }
