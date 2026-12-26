@@ -1,3 +1,4 @@
+import type { PermissionUpdate } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it } from 'vitest'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
@@ -40,9 +41,12 @@ function approval(body: Approval): ConnectorPrompt {
 }
 
 function promptsHolding(words: string): ConnectorPrompt[] {
+  const suggestions: PermissionUpdate[] = []
   const claude = (toolName: string, input: Record<string, unknown>, description?: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the approval item reads.
-    claudeApprovalItem({ toolName, input, description } as Parameters<typeof claudeApprovalItem>[0])
+    claudeApprovalItem({ toolName, input, description, suggestions } as Parameters<
+      typeof claudeApprovalItem
+    >[0])
   return [
     approval(
       codexApprovalItem({
