@@ -12,7 +12,10 @@ import {
   nativeChatSelectionText,
   shadowTreeSelection
 } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
-import { readNativeChatTranscriptSelection } from '../../selection-quotes/native-chat-transcript-selection'
+import {
+  readNativeChatTranscriptSelection,
+  readNativeChatTranscriptSelectionMarkdown
+} from '../../selection-quotes/native-chat-transcript-selection'
 import { Clipboard, Copy, Image as ImageIcon, SquareTerminal } from 'lucide-react'
 import {
   DropdownMenu,
@@ -207,10 +210,14 @@ export function useNativeChatContextMenu({
       menuOpenedAtRef.current = Date.now()
       const root = rootRef.current
       const selectedText = getNativeChatSelectedText(root)
-      const missesSelection =
-        selectedText !== '' && menuPointMissesSelection(event.clientX, event.clientY)
+      const missesSelection = menuPointMissesSelection(event.clientX, event.clientY)
       // Native menus drop a selection the press missed; editors own theirs, so only a reply's goes.
-      if (missesSelection && root && readNativeChatTranscriptSelection(root)) {
+      if (
+        missesSelection &&
+        root &&
+        // An image alone has no text, but Copy as Markdown would still offer it.
+        (readNativeChatTranscriptSelection(root) || readNativeChatTranscriptSelectionMarkdown(root))
+      ) {
         window.getSelection()?.removeAllRanges()
       }
       setState({

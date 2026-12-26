@@ -24434,6 +24434,7 @@
       "dismissDeliveryNotice": "Dismiss",
       "editDeliveryNotice": "Edit",
       "addSelectionToChat": "Add to Chat",
+      "copySelectionAsMarkdown": "Copy as Markdown",
       "messageNotSent": "Message not sent",
       "userMessage": {
         "showFull": "Show full message",

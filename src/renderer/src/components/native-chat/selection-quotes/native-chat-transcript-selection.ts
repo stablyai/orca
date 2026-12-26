@@ -3,6 +3,7 @@ import {
   selectionContentBelongsToRoot,
   shadowTreeSelection
 } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { nativeChatRangeMarkdown } from './native-chat-selection-markdown'
 
 const TRANSCRIPT_SELECTOR = '[data-native-chat-scroll]'
 
@@ -17,4 +18,14 @@ export function readNativeChatTranscriptSelection(root: HTMLElement): string {
     return ''
   }
   return nativeChatSelectionText(selection, transcript)
+}
+
+/** The transcript selection as Markdown source; null for a diff card's rows or text that is not chat Markdown. */
+export function readNativeChatTranscriptSelectionMarkdown(root: HTMLElement): string | null {
+  const selection = window.getSelection()
+  const transcript = root.querySelector(TRANSCRIPT_SELECTOR)
+  if (!selection || !transcript || !selectionContentBelongsToRoot(selection, transcript)) {
+    return null
+  }
+  return nativeChatRangeMarkdown(selection.getRangeAt(0), transcript)
 }

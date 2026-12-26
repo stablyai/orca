@@ -25254,6 +25254,7 @@
       "dismissDeliveryNotice": "Скрыть",
       "editDeliveryNotice": "Изменить",
       "addSelectionToChat": "Добавить в чат",
+      "copySelectionAsMarkdown": "Копировать как Markdown",
       "messageNotSent": "Сообщение не отправлено",
       "userMessage": {
         "showFull": "Показать сообщение целиком",
