@@ -21,6 +21,7 @@ import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { isLateLarkMessageGone } from './lark-recalled-message'
 import { LarkRestClient } from './lark-rest-client'
 import { resolveLarkOwnerPlace } from './lark-message-text'
+import { startLarkMessageRuns, type LarkUnaskedMessage } from './lark-message-triggers'
 import { openLarkAsyncQuestion } from './lark-prompt-delivery'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkRouter } from './lark-router'
@@ -101,6 +102,7 @@ export class LarkHostService {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)
       },
+      onUnaskedMessage: (heard) => this.startMessageRuns(heard),
       sendNotice: (app, event, text) =>
         replyLarkText(this.clients.get(app.appId), event.messageId, text),
       sendNote: (app, event, text) =>
@@ -155,6 +157,25 @@ export class LarkHostService {
   repliesFilled(): void {
     if (this.isEnabled()) {
       void this.bridge.drainReplies()
+    }
+  }
+
+  private async startMessageRuns(heard: LarkUnaskedMessage): Promise<void> {
+    const client = this.clients.get(heard.app.appId)
+    const { messageTriggers: triggers, seam, now = Date.now } = this.deps
+    if (client && triggers) {
+      await startLarkMessageRuns(
+        {
+          triggers,
+          client,
+          now,
+          stateStore: this.stateStore,
+          placeName: (externalId, id) =>
+            this.placeNames.resolve(externalId, { kind: 'channel', id }),
+          hasChat: (externalId) => Boolean(seam()?.linkedChat({ source: 'lark', externalId }))
+        },
+        heard
+      )
     }
   }
 

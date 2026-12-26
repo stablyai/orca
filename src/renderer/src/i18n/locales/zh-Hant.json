@@ -25101,7 +25101,10 @@
           "calendar": {
             "starting_soon": "會議即將開始"
           },
-          "other": "事件"
+          "other": "事件",
+          "lark": {
+            "message": "訊息"
+          }
         },
         "afterThirtyDays": "30 天後",
         "cancel": "取消",
@@ -25123,7 +25126,8 @@
         "until": "至 {{time}}",
         "updatedAutomation": "已更新自動化",
         "waiting": "等待中",
-        "waitsFor": "等待"
+        "waitsFor": "等待",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "同時張貼到你與 {{bot}} 的私訊",
@@ -30989,7 +30993,11 @@
         "people_one": "{{count}} 個人",
         "slackWorkspace_one": "一個 Slack 工作區",
         "githubAccount_one": "一個 GitHub 帳戶",
-        "linearWorkspace_one": "一個 Linear 工作區"
+        "linearWorkspace_one": "一個 Linear 工作區",
+        "larkGroup_other": "{{count}} 個 Feishu / Lark 群組",
+        "larkApp_other": "{{count}} 個 Feishu / Lark 應用程式",
+        "larkGroup_one": "一個 Feishu / Lark 群組",
+        "larkApp_one": "一個 Feishu / Lark 應用程式"
       },
       "newDraft": "請設定自動化，觸發條件是 ",
       "addDraft": "請修改自動化「{{name}}」，新增的觸發條件是 ",
@@ -30997,7 +31005,8 @@
       "nextRun": "由事件觸發執行",
       "except": "{{people}} 除外",
       "project": "在專案 {{projects}} 中",
-      "orMore_one": "{{names}} 或另外 {{count}} 人"
+      "orMore_one": "{{names}} 或另外 {{count}} 人",
+      "larkThreadUnnamed": "在某個 Feishu / Lark 群組的討論串中"
     },
     "wontFire": "不會執行：需要 {{connectors}} 連接器",
     "eventsWontFire": "僅依排程執行：需要 {{connectors}} 連接器",
@@ -33480,7 +33489,8 @@
         "linearIssueMoved": "當 Linear 議題的狀態變更時",
         "webhookCall": "當其 Webhook 被呼叫時",
         "gmailNewEmail": "收到新郵件時",
-        "calendarStartingSoon": "會議開始前"
+        "calendarStartingSoon": "會議開始前",
+        "larkMessage": "收到 Feishu / Lark 訊息時"
       },
       "google": {
         "minutesBefore": "{{count}} 分鐘前",

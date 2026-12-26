@@ -15,6 +15,7 @@ import {
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
+import { larkUnaskedThreadId } from './lark-message-triggers'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
@@ -183,6 +184,19 @@ export class LarkRouter {
       return
     }
     if (decision.kind !== 'admit') {
+      // Only people get here untagged: handleMessage drops another bot's.
+      const unasked = decision.kind === 'ignore' && isGroup && !mentionedBot
+      if (unasked && (text || attachments.length > 0) && this.deps.onUnaskedMessage) {
+        const start = () => this.deps.onUnaskedMessage!({ app, bot, event, text: text ?? '' })
+        // Replies to a new message wait for its run, so they reach the chat that answers it.
+        await (thread || event.threadId
+          ? start()
+          : runSerializedByKey(
+              this.topicQueues,
+              `${app.appId}:${larkUnaskedThreadId(this.deps.stateStore, event)}`,
+              start
+            ))
+      }
       return
     }
     if (await this.deps.isMessageGone?.(event)) {

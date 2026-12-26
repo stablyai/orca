@@ -9330,7 +9330,10 @@
       "githubFallback": "發生 GitHub 事件時",
       "linearFallback": "發生 Linear 事件時",
       "webhookFallback": "當其 Webhook 被呼叫時",
-      "anyFallback": "發生事件時"
+      "anyFallback": "發生事件時",
+      "lark": {
+        "message": "收到 Feishu / Lark 訊息時"
+      }
     },
     "chatStartFailed": "無法開始聊天",
     "chats": {

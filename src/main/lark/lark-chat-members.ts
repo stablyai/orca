@@ -115,10 +115,46 @@ function loadLarkChatMembers(
   return entry
 }
 
+type Membership = { at: number; there: Promise<boolean> }
+const memberships = new BoundedMap<string, Membership>({ maxEntries: MAX_CACHED_CHATS })
+
+/** Whether the person is in the chat, however long its member list; rejects when Lark can't say. */
+export function larkChatHasMember(
+  client: LarkChatClient,
+  chatId: string,
+  openId: string
+): Promise<boolean> {
+  const key = `${client.appId}:${chatId}:${openId}`
+  const known = memberships.get(key)
+  if (known && Date.now() - known.at < RETRY_AFTER_MS) {
+    return known.there
+  }
+  const look = async (): Promise<boolean> => {
+    let page: Page | undefined
+    do {
+      page = await listLarkChatMemberPage(client, chatId, page?.pageToken)
+      if (page.items.some((member) => member.openId === openId)) {
+        return true
+      }
+    } while (page.hasMore && page.pageToken)
+    return false
+  }
+  const entry: Membership = { at: Date.now(), there: look() }
+  memberships.set(key, entry)
+  // A failed look isn't kept: the next message asks again.
+  void entry.there.catch(() => memberships.get(key) === entry && memberships.delete(key))
+  return entry.there
+}
+
 export function clearLarkChatMembers(appId?: string): void {
   for (const key of chatMembers.keys()) {
     if (!appId || key.startsWith(`${appId}:`)) {
       chatMembers.delete(key)
+    }
+  }
+  for (const key of memberships.keys()) {
+    if (!appId || key.startsWith(`${appId}:`)) {
+      memberships.delete(key)
     }
   }
 }

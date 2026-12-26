@@ -34,6 +34,12 @@ function unnamedPlaces(source: Rule['source'], count: number): string {
         count,
         defaultValue_one: 'a Linear team'
       })
+    case 'lark':
+      return translate(
+        'automations.botEvents.unnamed.larkGroup',
+        '{{count}} Feishu / Lark groups',
+        { count, defaultValue_one: 'a Feishu / Lark group' }
+      )
   }
 }
 
@@ -57,6 +63,11 @@ function unnamedWorkspaces(source: Rule['source'], count: number): string {
         '{{count}} Linear workspaces',
         { count, defaultValue_one: 'a Linear workspace' }
       )
+    case 'lark':
+      return translate('automations.botEvents.unnamed.larkApp', '{{count}} Feishu / Lark apps', {
+        count,
+        defaultValue_one: 'a Feishu / Lark app'
+      })
   }
 }
 
@@ -153,6 +164,13 @@ export function subjectPhrase(rule: Rule): string | null {
           channel: name
         })
       : translate('automations.botEvents.slackThreadUnnamed', 'in a thread in a Slack channel')
+  }
+  if (rule.source === 'lark') {
+    return name
+      ? translate('automations.botEvents.slackThread', 'in a thread in {{channel}}', {
+          channel: name
+        })
+      : translate('automations.botEvents.larkThreadUnnamed', 'in a thread in a Feishu / Lark group')
   }
   return translate('automations.botEvents.subject', 'on {{subject}}', {
     subject:

@@ -2,7 +2,7 @@
 // and the ones that never go out.
 import { readdir, readFile, realpath } from 'node:fs/promises'
 import { basename, relative, sep } from 'node:path'
-import { isConnectorTrigger } from '../../../shared/automation-event-triggers'
+import { isCloudEventTrigger } from '../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import {
@@ -119,8 +119,9 @@ function readAutomations(
       continue
     }
     for (const trigger of automation.on) {
-      if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {
-        leftOut.push({ kind: 'automation', name: automation.name, why: 'webhook' })
+      if (!isCloudEventTrigger(trigger) && !isGoogleTrigger(trigger)) {
+        const why = trigger.source === 'webhook' ? 'webhook' : 'event'
+        leftOut.push({ kind: 'automation', name: automation.name, why })
         continue
       }
       const textContains = 'textContains' in trigger ? trigger.textContains : undefined

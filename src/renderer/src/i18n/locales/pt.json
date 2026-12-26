@@ -26137,7 +26137,10 @@
           "calendar": {
             "starting_soon": "Reunião começando em breve"
           },
-          "other": "Evento"
+          "other": "Evento",
+          "lark": {
+            "message": "Mensagem"
+          }
         },
         "afterThirtyDays": "Após 30 dias",
         "cancel": "Cancelar",
@@ -26159,7 +26162,8 @@
         "until": "Até {{time}}",
         "updatedAutomation": "Automação atualizada",
         "waiting": "Aguardando",
-        "waitsFor": "Aguarda"
+        "waitsFor": "Aguarda",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Também publica na sua DM com {{bot}}",
@@ -31312,12 +31316,19 @@
         "slackWorkspace_other": "{{count}} workspaces do Slack",
         "linearWorkspace_one": "um espaço de trabalho do Linear",
         "linearWorkspace_many": "{{count}} espaços de trabalho do Linear",
-        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear"
+        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear",
+        "larkGroup_one": "um grupo do Feishu / Lark",
+        "larkApp_one": "um app do Feishu / Lark",
+        "larkGroup_other": "{{count}} grupos do Feishu / Lark",
+        "larkApp_other": "{{count}} apps do Feishu / Lark",
+        "larkGroup_many": "{{count}} grupos do Feishu / Lark",
+        "larkApp_many": "{{count}} apps do Feishu / Lark"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",
       "editDraft": "Altere a automação “{{name}}”: ",
-      "nextRun": "Executa em eventos"
+      "nextRun": "Executa em eventos",
+      "larkThreadUnnamed": "em uma thread em um grupo do Feishu / Lark"
     },
     "once": "Uma vez",
     "externalManagers": {
@@ -33592,7 +33603,8 @@
         "linearIssueMoved": "Quando uma issue do Linear for movida",
         "webhookCall": "Quando seu webhook for chamado",
         "gmailNewEmail": "Em um novo e-mail",
-        "calendarStartingSoon": "Antes de uma reunião começar"
+        "calendarStartingSoon": "Antes de uma reunião começar",
+        "larkMessage": "Em uma mensagem do Feishu / Lark"
       },
       "next": "Próximo",
       "openOnPage": "Abrir na página de Automações",

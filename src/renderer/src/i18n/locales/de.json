@@ -25057,7 +25057,10 @@
           "calendar": {
             "starting_soon": "Meeting beginnt bald"
           },
-          "other": "Ereignis"
+          "other": "Ereignis",
+          "lark": {
+            "message": "Nachricht"
+          }
         },
         "afterThirtyDays": "Nach 30 Tagen",
         "cancel": "Abbrechen",
@@ -25079,7 +25082,8 @@
         "until": "Bis {{time}}",
         "updatedAutomation": "Automatisierung aktualisiert",
         "waiting": "Wartet",
-        "waitsFor": "Wartet auf"
+        "waitsFor": "Wartet auf",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Wird auch in deine DM mit {{bot}} gepostet",
@@ -30941,14 +30945,19 @@
         "slackWorkspace_one": "einem Slack-Workspace",
         "slackWorkspace_other": "{{count}} Slack-Workspaces",
         "linearWorkspace_one": "einem Linear-Arbeitsbereich",
-        "linearWorkspace_other": "{{count}} Linear-Arbeitsbereichen"
+        "linearWorkspace_other": "{{count}} Linear-Arbeitsbereichen",
+        "larkGroup_one": "einer Feishu / Lark-Gruppe",
+        "larkApp_one": "einer Feishu / Lark-App",
+        "larkGroup_other": "{{count}} Feishu / Lark-Gruppen",
+        "larkApp_other": "{{count}} Feishu / Lark-Apps"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
       "editDraft": "Ändere die Automatisierung „{{name}}“: ",
       "nextRun": "Läuft bei Ereignissen",
       "except": "außer von {{people}}",
-      "project": "im Projekt {{projects}}"
+      "project": "im Projekt {{projects}}",
+      "larkThreadUnnamed": "in einem Thread in einer Feishu / Lark-Gruppe"
     },
     "wontFire": "Wird nicht ausgeführt: benötigt den Connector {{connectors}}",
     "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Connector {{connectors}}",
@@ -33421,7 +33430,8 @@
         "linearIssueMoved": "Wenn ein Linear-Issue verschoben wird",
         "webhookCall": "Wenn der Webhook aufgerufen wird",
         "gmailNewEmail": "Bei einer neuen E-Mail",
-        "calendarStartingSoon": "Bevor ein Meeting beginnt"
+        "calendarStartingSoon": "Bevor ein Meeting beginnt",
+        "larkMessage": "Bei einer Feishu / Lark-Nachricht"
       },
       "google": {
         "minutesBefore": "{{count}} Min. vorher",

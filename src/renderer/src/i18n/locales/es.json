@@ -24258,7 +24258,10 @@
           "calendar": {
             "starting_soon": "Una reunión empieza pronto"
           },
-          "other": "Evento"
+          "other": "Evento",
+          "lark": {
+            "message": "Mensaje"
+          }
         },
         "afterThirtyDays": "Tras 30 días",
         "cancel": "Cancelar",
@@ -24280,7 +24283,8 @@
         "until": "Hasta {{time}}",
         "updatedAutomation": "Automatización actualizada",
         "waiting": "En espera",
-        "waitsFor": "Espera"
+        "waitsFor": "Espera",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "También se publica en tu DM con {{bot}}",
@@ -31576,14 +31580,21 @@
         "slackWorkspace_other": "{{count}} espacios de trabajo de Slack",
         "linearWorkspace_one": "un espacio de trabajo de Linear",
         "linearWorkspace_many": "{{count}} espacios de trabajo de Linear",
-        "linearWorkspace_other": "{{count}} espacios de trabajo de Linear"
+        "linearWorkspace_other": "{{count}} espacios de trabajo de Linear",
+        "larkGroup_one": "un grupo de Feishu / Lark",
+        "larkApp_one": "una app de Feishu / Lark",
+        "larkGroup_other": "{{count}} grupos de Feishu / Lark",
+        "larkApp_other": "{{count}} apps de Feishu / Lark",
+        "larkGroup_many": "{{count}} grupos de Feishu / Lark",
+        "larkApp_many": "{{count}} apps de Feishu / Lark"
       },
       "newDraft": "Configura una automatización que se ejecute cuando ",
       "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
       "editDraft": "Cambia la automatización «{{name}}»: ",
       "nextRun": "Se ejecuta con eventos",
       "except": "excepto de {{people}}",
-      "project": "en el proyecto {{projects}}"
+      "project": "en el proyecto {{projects}}",
+      "larkThreadUnnamed": "en un hilo de un grupo de Feishu / Lark"
     },
     "wontFire": "No se ejecutará: necesita el conector {{connectors}}",
     "eventsWontFire": "Solo se ejecuta según su programación: necesita el conector {{connectors}}",
@@ -34280,7 +34291,8 @@
         "linearIssueMoved": "Cuando se mueve un issue de Linear",
         "webhookCall": "Cuando se llama a su webhook",
         "gmailNewEmail": "En un correo nuevo",
-        "calendarStartingSoon": "Antes de que empiece una reunión"
+        "calendarStartingSoon": "Antes de que empiece una reunión",
+        "larkMessage": "En un mensaje de Feishu / Lark"
       },
       "google": {
         "minutesBefore": "{{count}} min antes",

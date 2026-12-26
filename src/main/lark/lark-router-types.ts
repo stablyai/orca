@@ -3,6 +3,7 @@ import type { PendingPromptOption } from '../../shared/agent-status/contracts/ag
 import type { LarkCardText } from './lark-card-words'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
+import type { LarkUnaskedMessage } from './lark-message-triggers'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
@@ -49,6 +50,8 @@ export type LarkRouterDeps = {
   /** Whether an event that came late is for a message recalled since. */
   isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
+  /** A person's group message that asked the bot nothing; automations may start on it. */
+  onUnaskedMessage?: (heard: LarkUnaskedMessage) => Promise<void>
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
