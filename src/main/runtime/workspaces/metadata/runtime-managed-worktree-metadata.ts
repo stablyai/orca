@@ -10,7 +10,7 @@ import { splitWorktreeId } from '../../../../shared/worktree/id'
 import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
-import { botOwnerUnderFolder, pairedBotOwner } from './bot-owner-after-move'
+import { botOwnerUnderParent, pairedBotOwner } from './bot-owner-after-move'
 import type { RequestedWorktreeMetadata } from './requested-worktree-metadata'
 import { withoutNameOnceChosen } from './name-only-while-automatic'
 import { worktreeRowTarget } from '../../../persistence/host-qualified-worktree-meta'
@@ -154,9 +154,7 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
         ? await args.ports.readStoreInstallationId?.()
         : undefined
     assertParentUnchanged()
-    if (parent.type === 'folder' && installationId) {
-      homeOwner = botOwnerUnderFolder(args.store, target, parent.folderWorkspace, installationId)
-    }
+    homeOwner = botOwnerUnderParent(args.store, target, parent, installationId)
     const recorded =
       parent.type === 'folder'
         ? recordFolderParent(args.store, target, worktree, parent)

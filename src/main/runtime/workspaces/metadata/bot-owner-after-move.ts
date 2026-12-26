@@ -1,20 +1,27 @@
 import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import type { RequestedWorktreeMetadata } from './requested-worktree-metadata'
 
-/** The bot whose home `folder` is; undefined when it is no live bot's home. */
-export function botOwnerUnderFolder(
+/** The bot whose home `parent` is; undefined when it is no live bot's home. */
+export function botOwnerUnderParent(
   store: RuntimeStore,
   target: HostWorktreeTarget,
-  folder: FolderWorkspace,
-  installationId: string
+  parent: ResolvedWorkspaceParent,
+  installationId: string | undefined
 ): WorkspaceBotOwner | undefined {
-  if (folder.isArchived || store.getSettings().botsEnabled === false) {
+  if (
+    !installationId ||
+    parent.type !== 'folder' ||
+    parent.folderWorkspace.isArchived ||
+    store.getSettings().botsEnabled === false
+  ) {
     return undefined
   }
-  const bot = store.getBots?.().find((entry) => entry.folderWorkspaceId === folder.id)
+  const bot = store
+    .getBots?.()
+    .find((entry) => entry.folderWorkspaceId === parent.folderWorkspace.id)
   return bot && ownerUnderBotHome(store, target, { installationId, botId: bot.id })
 }
 
