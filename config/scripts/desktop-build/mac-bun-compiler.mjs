@@ -11,7 +11,7 @@ const APP_ID = 'com.stablyai.orca'
 const APP_NAME = 'Orca'
 
 /** Bun ties compiled bytecode to its own LC_UUID, so the compiler must already carry Orca's (#21988). */
-function stageMacBunCompiler(bunExecutable, directory, cwd) {
+function stageMacBunCompiler(bunExecutable, directory, cwd, uuidName) {
   const resolved = spawnSync(bunExecutable, ['-p', 'process.execPath'], {
     cwd,
     encoding: 'utf8'
@@ -22,11 +22,11 @@ function stageMacBunCompiler(bunExecutable, directory, cwd) {
   const compiler = join(directory, 'bun')
   copyFileSync(resolved.stdout.trim(), compiler)
   chmodSync(compiler, 0o755)
-  giveMacExecutableUniqueUuid(compiler, APP_ID, APP_NAME)
+  giveMacExecutableUniqueUuid(compiler, APP_ID, uuidName)
   return compiler
 }
 
-export function compileWithBun(bunExecutable, args, cwd) {
+export function compileWithBun(bunExecutable, args, cwd, uuidName = APP_NAME) {
   const compile = (compiler) =>
     spawnSync(compiler, args, { cwd, stdio: 'inherit', timeout: 300_000 })
   if (process.platform !== 'darwin') {
@@ -34,12 +34,12 @@ export function compileWithBun(bunExecutable, args, cwd) {
   }
   const directory = mkdtempSync(join(tmpdir(), 'orca-bun-compiler-'))
   try {
-    return compile(stageMacBunCompiler(bunExecutable, directory, cwd))
+    return compile(stageMacBunCompiler(bunExecutable, directory, cwd, uuidName))
   } finally {
     rmSync(directory, { recursive: true, force: true })
   }
 }
 
-export function assertMacBunUuid(executable) {
-  assertMacExecutableUuid(executable, APP_ID, APP_NAME)
+export function assertMacBunUuid(executable, uuidName = APP_NAME) {
+  assertMacExecutableUuid(executable, APP_ID, uuidName)
 }
