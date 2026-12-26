@@ -33,6 +33,7 @@ import {
 } from './automatic-account-switch'
 import {
   agyCutAccount,
+  agyQuotaLimit,
   isProvenChargeCut,
   type AutomaticAccountSwitchCut,
   type AutomaticAccountSwitchResult,
@@ -135,13 +136,7 @@ export function queuedAgyChanges(
       ) {
         continue
       }
-      const quotaCut = trigger.onward
-        ? trigger.onward.cause === 'quota'
-          ? { resetsAt: trigger.onward.resetsAt, turnEndedAt: trigger.onward.signedOutAt }
-          : null
-        : trigger.cut.switchOnly
-          ? null
-          : trigger.cut
+      const quotaCut = agyQuotaLimit(trigger)
       const at = quotaCut ? cutCooldownResetAt(quotaCut, now) : 0
       if (!trigger.onward && quotaCut && at <= now) {
         continue

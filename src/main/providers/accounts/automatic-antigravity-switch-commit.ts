@@ -23,6 +23,7 @@ import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/acco
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
 import {
+  agyQuotaLimit,
   isProvenChargeCut,
   type AutomaticAccountSwitchCut,
   type AutomaticAccountSwitchResult,
@@ -74,13 +75,7 @@ export function collectAgyGroupResets(
       !skipped.has(other) &&
       !root.visited.has(deps.candidateAccountId) &&
       root.visited.size < deps.accountCount - 1
-    const quotaInput = other.onward
-      ? other.onward.cause === 'quota'
-        ? { resetsAt: other.onward.resetsAt, turnEndedAt: other.onward.signedOutAt }
-        : null
-      : other.cut.switchOnly
-        ? null
-        : other.cut
+    const quotaInput = agyQuotaLimit(other)
     const otherReset = quotaInput ? cutCooldownResetAt(quotaInput, now) : 0
     if (quotaInput && otherReset <= now && !other.onward) {
       continue

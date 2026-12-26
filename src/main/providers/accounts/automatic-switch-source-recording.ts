@@ -39,6 +39,7 @@ import * as chain from '../../native-chat/agent-session-wire/recovery/structured
 export const isEligibleSwitchChain = chain.isEligibleSwitchChain
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import {
+  agyQuotaLimit,
   isProvenChargeCut,
   cutMarks,
   renewals,
@@ -215,13 +216,13 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
   const updates: Record<string, number> = {}
   const refusals: Record<string, number> = {}
   for (const { trigger, source, group } of cuts) {
+    const limit = agyQuotaLimit(trigger)
     if (
-      trigger.onward ||
-      trigger.cut.switchOnly ||
+      !limit ||
       !isProvenChargeCut(trigger) ||
       trigger.cut.chain !== 0 ||
       trigger.cut.turnEndedAt <= after ||
-      trigger.cut.turnEndedAt > now ||
+      limit.turnEndedAt > now ||
       !accountIds.has(source) ||
       !sameAccountHome(trigger.home, hostHome) ||
       !isCurrent(trigger)
@@ -229,9 +230,9 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
       continue
     }
     const key = agyCooldownKey(source, group)
-    const until = cutCooldownResetAt(trigger.cut, now)
+    const until = cutCooldownResetAt(limit, now)
     if (until > now) {
-      refusals[key] = Math.max(refusals[key] ?? 0, trigger.cut.turnEndedAt)
+      refusals[key] = Math.max(refusals[key] ?? 0, limit.turnEndedAt)
     }
     if (Number.isFinite(until) && until > Math.max(now, existing?.[key] ?? 0, updates[key] ?? 0)) {
       updates[key] = until
