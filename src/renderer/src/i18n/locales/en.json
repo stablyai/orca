@@ -23572,7 +23572,9 @@
         "cancelledBy": "Cancelled on {{device}}",
         "thisComputer": "this computer",
         "computer": "the computer",
-        "otherDevice": "another device"
+        "otherDevice": "another device",
+        "yourAnswer": "Your answer",
+        "answer": "Answer"
       },
       "notices": {
         "automaticSwitchMoved": "Moved to {{account}}",
