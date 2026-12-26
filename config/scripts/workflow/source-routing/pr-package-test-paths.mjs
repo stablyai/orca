@@ -191,14 +191,6 @@ export const WINDOWS_PACKAGE_PREFIXES = [
   'src/main/windows/'
 ]
 
-// Cloud-only code must run lint and check-test-file-runners: cloud is not format-checked, and any source can register tests.
-const CLOUD_STATIC_ANALYSIS_INPUT =
-  /^cloud\/(?:.+\.[cm]?[jt]sx?|(?:.+\/)?package\.json|\.oxlintrc\.json)$/
-
-export function isCloudStaticAnalysisInput(file) {
-  return CLOUD_STATIC_ANALYSIS_INPUT.test(file)
-}
-
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows/windows-job-suspended-child-pipe-access.win32.test.ts',

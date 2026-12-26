@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { VENDORED_SOURCE_PREFIXES } from '../../static-analysis/repository-layout/vendored-source.mjs'
 import { scanAddedLineRules } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import {
   isRegularFile,
@@ -25,7 +26,11 @@ import {
 } from './secondary-scan-directive-pattern.mjs'
 
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
-const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/']
+// Windows caps a command line near 32K characters.
+const MAX_PATH_ARGUMENT_CHARS = 24_000
+// oxlint-disable-next-line no-control-regex -- matches the names Git writes in quotes
+const QUOTED_PATH_PATTERN = /[\u0000-\u001f\u007f"\\]/
+const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/', ...VENDORED_SOURCE_PREFIXES]
 const CASTING_RULE = 'typescript/consistent-type-assertions'
 const CASTING_DISABLE_PATTERN =
   /\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s[^\n]*typescript\/consistent-type-assertions/
@@ -113,21 +118,53 @@ const SUPPRESSED_REACT_DOCTOR_DIAGNOSTICS = new Map([
   ]
 ])
 
+/** Added line ranges by file, from a `--unified=0` diff with `b/` prefixes. */
 export function parseAddedLineRanges(diff) {
-  const ranges = []
-  const hunkPattern = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/
-  for (const line of diff.split(/\r?\n/)) {
+  const rangesByFile = new Map()
+  const hunkPattern = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
+  let file
+  // Hunk text can itself look like a header, so step over exactly the lines each hunk declares.
+  let hunkLines = 0
+  for (const line of diff.split('\n')) {
+    if (hunkLines > 0) {
+      hunkLines -= line.startsWith('\\') ? 0 : 1
+      continue
+    }
+    if (line.startsWith('+++ ')) {
+      // Git ends a path that contains spaces with a tab.
+      file = line.replace(/\t$/, '').slice('+++ b/'.length)
+      continue
+    }
     const match = hunkPattern.exec(line)
     if (!match) {
       continue
     }
-    const start = Number.parseInt(match[1], 10)
-    const count = match[2] === undefined ? 1 : Number.parseInt(match[2], 10)
-    if (count > 0) {
-      ranges.push({ start, end: start + count - 1 })
+    const start = Number.parseInt(match[2], 10)
+    const [removed, added] = [match[1], match[3]].map((count) => Number.parseInt(count ?? '1', 10))
+    hunkLines = removed + added
+    if (added > 0) {
+      const ranges = rangesByFile.get(file) ?? []
+      ranges.push({ start, end: start + added - 1 })
+      rangesByFile.set(file, ranges)
     }
   }
-  return ranges
+  return rangesByFile
+}
+
+/** Splits `changes` so each group's paths fit one command line. */
+function groupByPathLength(changes) {
+  const groups = []
+  let length = Infinity
+  for (const change of changes) {
+    const added = change.paths.reduce((total, file) => total + file.length + 3, 0)
+    if (length + added > MAX_PATH_ARGUMENT_CHARS) {
+      groups.push([])
+      length = 0
+    }
+    groups.at(-1).push(change)
+    length += added
+  }
+  return groups
 }
 
 export function overlapsAddedLines(startLine, endLine, ranges) {
@@ -144,30 +181,50 @@ export function collectAddedLineRanges(
   { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
 ) {
   const comparisonBase = resolveComparisonBase(root, requestedBase)
-  const rangesByFile = new Map()
-
-  for (const { file, basePath, untracked } of listChangedFiles(root, comparisonBase)) {
-    if (!file || !includePath(file) || !isRegularFile(path.join(root, file))) {
-      continue
-    }
-    if (untracked) {
-      const lineCount = readFileSync(path.join(root, file), 'utf8').split(/\r?\n/).length
-      rangesByFile.set(file, [{ start: 1, end: lineCount }])
-      continue
-    }
-    const paths = basePath && includePath(basePath) ? new Set([basePath, file]) : [file]
+  const changes = listChangedFiles(root, comparisonBase)
+    .filter(({ file }) => file && includePath(file) && isRegularFile(path.join(root, file)))
+    .map(({ file, basePath, untracked }) => {
+      const baseIncluded = Boolean(basePath && includePath(basePath))
+      return {
+        file,
+        untracked,
+        paths: baseIncluded && basePath !== file ? [basePath, file] : [file],
+        // Git quotes these names, and an excluded rename source must not pair with another file.
+        separate: QUOTED_PATH_PATTERN.test(file) || Boolean(basePath && !baseIncluded)
+      }
+    })
+  const tracked = changes.filter(({ untracked }) => !untracked)
+  const rangesByChangedFile = new Map()
+  for (const group of [
+    ...groupByPathLength(tracked.filter(({ separate }) => !separate)),
+    ...tracked.filter(({ separate }) => separate).map((change) => [change])
+  ]) {
     const diff = runGit(root, [
       '--literal-pathspecs',
+      '-c',
+      'core.quotePath=false',
       'diff',
       '--find-renames',
       '--unified=0',
       '--no-color',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
       comparisonBase,
       '--',
-      ...paths
+      ...group.flatMap(({ paths }) => paths)
     ])
     const ranges = parseAddedLineRanges(diff)
-    if (ranges.length > 0) {
+    for (const { file, separate } of group) {
+      rangesByChangedFile.set(file, separate ? [...ranges.values()].flat() : ranges.get(file))
+    }
+  }
+
+  const rangesByFile = new Map()
+  for (const { file, untracked } of changes) {
+    const ranges = untracked
+      ? [{ start: 1, end: readFileSync(path.join(root, file), 'utf8').split(/\r?\n/).length }]
+      : rangesByChangedFile.get(file)
+    if (ranges?.length > 0) {
       rangesByFile.set(file, ranges)
     }
   }

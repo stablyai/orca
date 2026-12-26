@@ -55,7 +55,6 @@ function yieldToSavedSession(
   Object.assign(entry.byWindow, unsaved)
   // Once not initialized, the next read takes the texts from the saved session.
   entry.draftsInitialized = draftsInitialized && savedBy.size === 0
-  followSavedSession(entry, saved, false)
 }
 
 export class TextsSavedToSession {
@@ -68,6 +67,8 @@ export class TextsSavedToSession {
       readonly entryOf: (environmentId: string) => PersistedServerOverlay | undefined
       readonly readSaved: (environmentId: string) => WorkspaceSessionState | null | undefined
       readonly hooks: () => OverlayHooks
+      /** Until every window read a moved text, one missing from the session was not discarded. */
+      readonly isReadByAllWindows: (environmentId: string) => boolean
       readonly onChanged: (environmentId: string) => void
     }
   ) {}
@@ -90,6 +91,7 @@ export class TextsSavedToSession {
       windowKey === MAIN_WINDOW_KEY &&
       entry &&
       !entry.draftsInitialized &&
+      this.overlay.isReadByAllWindows(environmentId) &&
       followSavedSession(entry, this.overlay.readSaved(environmentId), false)
     ) {
       this.overlay.onChanged(environmentId)
@@ -128,6 +130,9 @@ export class TextsSavedToSession {
     const saved = this.overlay.readSaved(environmentId)
     if (entry && saved) {
       yieldToSavedSession(entry, saved, this.liveWindowKeys(), savedBy)
+      if (this.overlay.isReadByAllWindows(environmentId)) {
+        followSavedSession(entry, saved, false)
+      }
       this.overlay.onChanged(environmentId)
     }
   }

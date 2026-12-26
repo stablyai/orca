@@ -22,7 +22,7 @@ import {
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
+import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/accounts/agy-quota-group'
 import {
   applyManagedCooldownUpdates,
   createProviderRecoveryCheck,
