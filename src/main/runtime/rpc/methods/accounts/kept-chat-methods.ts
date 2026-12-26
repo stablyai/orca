@@ -217,9 +217,8 @@ export const KEPT_CHAT_METHODS = [
     params: UseAccountParams,
     handler: async (params, ctx) => {
       requirePerson(ctx)
-      const spent = ctx.runtime.parts.usageLimits
-        .getAutomaticSwitchRuntime()
-        .adapters.get('claude')?.targetHold
+      const { adapters } = ctx.runtime.parts.usageLimits.getAutomaticSwitchRuntime()
+      const spent = adapters.get('claude')?.targetHold
       if ('paneKey' in params) {
         const full = spent?.(params.accountId, undefined, Date.now()) !== undefined
         await continueKeptPane(ctx.runtime, params, full)
