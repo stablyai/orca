@@ -5,7 +5,11 @@ import { savedResumeRecord } from '../../../pty/host-env/saved-resume-record'
 import type { PtySpawnOperationState } from './spawn-operation-state'
 import { dirname } from 'node:path'
 import * as folders from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import {
+  tokenizeStartupCommand,
+  buildShellCommandFromArgv,
+  type AgentStartupShell
+} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { nameLocalTypedLineShell } from '../../../runtime/terminal/launch/agent-launch-typed-line-shell'
 import * as sessions from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -206,14 +210,30 @@ export function pinClaudeResume(
   }
   let line: string
   if (shell === 'cmd') {
-    // A nested cmd parses metacharacters twice, even inside quoted arguments.
-    const unsafe = /[^a-zA-Z0-9_ .:/\\="-]|\\"/
-    if (unsafe.test(command) || command.length > 3700) {
+    const parsed = tokenizeStartupCommand(command, 'cmd')
+    if (
+      !parsed.ok ||
+      !parsed.tokens.length ||
+      parsed.spans.some(({ start, end, divergesFromShell }) => {
+        const raw = command.slice(start, end)
+        return (
+          divergesFromShell ||
+          (raw.includes('"') && !/^"(?:[^"]|"")*"$/.test(raw) && !raw.includes('^%'))
+        )
+      }) ||
+      /[\r\n]/.test(command) ||
+      /%[^%]+%|["\r\n]/.test(home ?? '')
+    ) {
       throw new ClaudeResumeAccountError('cannot_check')
     }
-    const token = managed ? 'set "CLAUDE_CODE_OAUTH_TOKEN=" & ' : ''
-    const dir = home ? '!ORCA_CLAUDE_RESUME_HOME!' : ''
-    line = `if defined ORCA_CLAUDE_RESUME_HOME (cmd.exe /d /v:on /s /c "${token}set "CLAUDE_CONFIG_DIR=${dir}" & set "ORCA_CLAUDE_INJECTED_CONFIG_DIR=${dir}" & ${command}" & set "ORCA_CLAUDE_RESUME_HOME=") else (${command})`
+    const quoted = buildShellCommandFromArgv(parsed.tokens, 'cmd')
+    if (/%[^%]+%/.test(quoted) || quoted.length > 3700) {
+      throw new ClaudeResumeAccountError('cannot_check')
+    }
+    // Only the separators need escaping in the outer shell. Both shells see the same quoted argv.
+    const token = managed ? 'set "CLAUDE_CODE_OAUTH_TOKEN=" ^& ' : ''
+    const dir = home ? '%ORCA_CLAUDE_RESUME_HOME%' : ''
+    line = `if defined ORCA_CLAUDE_RESUME_HOME (cmd.exe /d /v:off /c ${token}set "CLAUDE_CONFIG_DIR=${dir}" ^& set "ORCA_CLAUDE_INJECTED_CONFIG_DIR=${dir}" ^& ${quoted} & set "ORCA_CLAUDE_RESUME_HOME=") else (${quoted})`
   } else if (shell === 'powershell') {
     const token = managed ? '$env:CLAUDE_CODE_OAUTH_TOKEN=$null;' : ''
     line = `& { $names='CLAUDE_CONFIG_DIR','CLAUDE_CODE_OAUTH_TOKEN','ORCA_CLAUDE_PROFILE_POINTER','ORCA_CLAUDE_INJECTED_CONFIG_DIR'; $old=@{}; foreach($n in $names){$old[$n]=[Environment]::GetEnvironmentVariable($n)}; try { if($env:ORCA_CLAUDE_RESUME_HOME){ $env:ORCA_CLAUDE_PROFILE_POINTER=$null; ${token} $env:CLAUDE_CONFIG_DIR=${home ? '$env:ORCA_CLAUDE_RESUME_HOME' : '$null'}; $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR=$env:CLAUDE_CONFIG_DIR; Remove-Item Env:ORCA_CLAUDE_RESUME_HOME -ea 0 }; ${command} } finally { foreach($n in $names){ if($null -eq $old[$n]){Remove-Item -LiteralPath "Env:$n" -ea 0}else{[Environment]::SetEnvironmentVariable($n,$old[$n])} } } }`
