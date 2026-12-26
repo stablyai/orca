@@ -165,6 +165,7 @@ function synchronizeSelection(
   })[0]
   // A GitHub PR can be the task itself when there is no previously selected task or rich issue.
   const reviewTask =
+    updates.linkedWorkItem !== null &&
     selectedReview?.taskSourceContext?.provider === 'github' &&
     toWorkspaceLinkedItem(selectedReview)
       ? selectedReview

@@ -27,12 +27,15 @@ export async function resolveAddedGitHubReferences(
       'github.workItemByOwnerRepo',
       {
         repo: `id:${repo.id}`,
+        repoHostId: target.repoHostId,
         owner: repository.owner,
         ownerRepo: repository.repo,
         host: repository.host ?? 'github.com',
         number,
         type,
-        preview: true
+        preview: true,
+        speculative: true,
+        previewTimeoutMs: timeoutMs
       },
       { timeoutMs }
     )

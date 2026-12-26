@@ -240,15 +240,20 @@ export async function fetchWorkItemPreview(
   number: number,
   type: 'issue' | 'pr',
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  signal?: AbortSignal
 ): Promise<MainWorkItem | null> {
   const ghOptions = {
+    signal,
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(ownerRepo)
   }
   const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
   // Single GraphQL preview resolves bare #N links and fetches PR CI rollup state without extra REST calls.
   const preview = await readNumberPreview(ownerRepo, number, ghOptions)
+  if (signal?.aborted) {
+    return null
+  }
   if (preview !== undefined) {
     return type === 'pr' && preview?.type === 'issue' ? null : preview
   }

@@ -10,6 +10,7 @@ import {
 } from '../../../workspaces/catalog/runtime-repo-selector'
 import type { WorktreeCreate } from '../../../../../shared/rpc-contract/workspaces/worktree-create-params'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { resolveGitHubReferences } from '../../../../../shared/workspace-attachments/github-reference'
 
 type WorktreeCreateParams = z.infer<typeof WorktreeCreate>
@@ -38,12 +39,15 @@ export async function resolveCliCreateReferences(
   ) {
     return params
   }
+  const selector = hostQualifiedRepoSelector(`id:${repo.id}`, getRepoExecutionHostId(repo))
   const linkedItems = await resolveGitHubReferences(
     repo,
     params.linkedItems,
-    async ({ repository, type, number }) =>
-      runtime.getRepoWorkItemByOwnerRepo(`id:${repo.id}`, repository, number, type, {
-        preview: true
+    async ({ repository, type, number }, timeoutMs) =>
+      runtime.getRepoWorkItemByOwnerRepo(selector, repository, number, type, {
+        preview: true,
+        speculative: true,
+        previewSignal: AbortSignal.timeout(timeoutMs)
       })
   )
   return { ...params, linkedItems }

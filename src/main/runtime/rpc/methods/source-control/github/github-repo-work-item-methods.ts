@@ -1,4 +1,5 @@
 import { defineMethod } from '../../../core'
+import { abortSignalWithTimeout } from '../../../../../lib/abort-signal-with-timeout'
 import { hostQualifiedRepoSelector } from '../../../../workspaces/catalog/runtime-repo-selector'
 import {
   GitHubRepoIssueSource,
@@ -138,9 +139,9 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: WorkItemByOwnerRepo,
-    handler: async (params, { runtime }) =>
+    handler: async (params, { runtime, signal }) =>
       runtime.getRepoWorkItemByOwnerRepo(
-        params.repo,
+        hostQualifiedRepoSelector(params.repo, params.repoHostId),
         {
           owner: params.owner,
           repo: params.ownerRepo,
@@ -151,6 +152,9 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
         {
           preview: params.preview === true,
           speculative: params.speculative === true,
+          ...(params.preview && params.previewTimeoutMs
+            ? { previewSignal: abortSignalWithTimeout(signal, params.previewTimeoutMs) }
+            : {}),
           omitMergeSettings: params.omitMergeSettings === true
         }
       )
