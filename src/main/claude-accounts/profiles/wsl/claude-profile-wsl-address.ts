@@ -7,7 +7,13 @@ import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-
 import { findClaudeAccount, getClaudeWslSelectionKey } from '../../selection/runtime-selection'
 import type { ClaudeProfileRouterSettings } from '../routing/claude-profile-router'
 import { claudeProfileMarkerPath } from '../claude-profile-paths'
+import { hasClaudeCredential } from '../setup/claude-profile-copied-address'
 import { wslClaudeProfile } from './claude-profile-wsl-paths'
+
+/** Past the lease: the user may just have stopped the distro, and a step would boot it. */
+export function requireRunningNow(distro: string): () => Promise<void> {
+  return () => assertWslUncPathRunning('', distro, { fresh: true })
+}
 
 export class WslAddressChecks {
   private readonly jobs = new Map<string, Promise<string>>()
@@ -71,8 +77,13 @@ export class WslAddressChecks {
   }
 
   private async run(distro: string, home: string, id: string) {
+    const defaults = this.settings().agentDefaultEnv?.claude
+    // The guest would change nothing; stay unchecked so removing the key prompts a check.
+    if (hasClaudeCredential({ ...defaults, CLAUDE_CODE_OAUTH_TOKEN: undefined }, 'linux')) {
+      return 'skipped'
+    }
     await this.setups.get(id)?.catch(() => {})
-    const requireRunning = () => assertWslUncPathRunning('', distro)
+    const requireRunning = requireRunningNow(distro)
     await requireRunning()
     const { profile } = wslClaudeProfile(home, distro, id)
     const marker = posix.join(posix.dirname(profile.home), 'address-checked.json')

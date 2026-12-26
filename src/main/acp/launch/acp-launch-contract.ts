@@ -19,6 +19,10 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
+import type {
+  AcpChildSessionObserverFactory,
+  AcpTurnRetryObserverFactory
+} from './acp-launch-observers'
 import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
@@ -156,6 +160,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
+  /** `configuredModel` can include an effort, which a chat that picked only that model inherits. */
+  configuredModelNamesEffort?: true
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
@@ -168,11 +174,13 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string | undefined>>
   }): Promise<string> | string
   /** Scrubs inherited Orca plumbing and returns keys to omit entirely; the chat's saved
-   *  Antigravity account type keeps the credentials it reads. */
+   *  Antigravity account type keeps the credentials it reads. `launchEnv` is what the user set for
+   *  this agent, already laid into `env`. */
   scrubEnvironment?(
     env: Record<string, string>,
     inherited: NodeJS.ProcessEnv,
-    antigravityChatAuth?: AntigravityChatAuthConfig
+    antigravityChatAuth?: AntigravityChatAuthConfig,
+    launchEnv?: Readonly<Record<string, string>>
   ): string[]
   dialect: AcpDialect
   /** Dialect override when a host-home launch runs under a saved auth method. */
@@ -313,6 +321,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Optional live retry observer for agents that retry internally without ACP status updates. */
+  observeTurnRetries?: AcpTurnRetryObserverFactory
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
   prepareSessionStore?(input: {
@@ -348,26 +358,12 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   }>
 }
 
-export type AcpChildSessionObserver = {
-  /** Signals a live root session update that may have created or changed child sessions. */
-  observeUpdate(update: unknown): void
-  /** Begins polling and emission after a deferred attach load completes. */
-  start?(): void
-  /** Suspends transcript polling and emission while downstream journal writes are backpressured. */
-  pause?(): void
-  /** Resumes transcript polling and triggers a catch-up pass once backpressure clears. */
-  resume?(): void
-  dispose(): void
-}
-
-export type AcpChildSessionObserverFactory = (input: {
-  launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
-  providerSessionId: string
-  emit: (method: string, params: unknown) => void
-  now: () => number
-  /** Seed initial cursors at attach start, deferring polling/emission until `start()`. */
-  deferred?: boolean
-}) => AcpChildSessionObserver | null
+export type {
+  AcpChildSessionObserver,
+  AcpChildSessionObserverFactory,
+  AcpTurnRetryObserver,
+  AcpTurnRetryObserverFactory
+} from './acp-launch-observers'
 
 /** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
 export type AcpOwnMcpServersLoader = (input: {

@@ -52,10 +52,13 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'wsl-transcript-fs-process-entry': resolve(
     'src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry.ts'
   ),
+  'page-metadata-worker-entry': resolve(
+    'src/main/network/page-metadata/page-metadata-worker-entry.ts'
+  ),
   // libuv spawns inline; run port probes on a worker to keep the UI loop free.
   'port-scan-command-worker-entry': resolve('src/main/ports/port-scan-command-worker-entry.ts'),
   'command-path-directory-worker-entry': resolve(
-    'src/main/ipc/command-path/command-path-directory-worker-entry.ts'
+    'src/main/command-path/command-path-directory-worker-entry.ts'
   ),
   // Focus-triggered usage probes must not block UI on cold CreateProcessW (#27362).
   'worker-thread-child-process-entry': resolve(
@@ -96,6 +99,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   'browser-cookie-source-sites-worker-entry': resolve(
     'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
   ),
+  'speech-migration-worker-entry': resolve('src/main/speech/speech-migration-worker-entry.ts'),
   // Why: a first account setup can merge a large history tree with sync fs calls.
   'claude-profile-setup-worker-entry': resolve(
     'src/main/claude-accounts/profiles/setup/claude-profile-setup-worker-entry.ts'
@@ -108,7 +112,7 @@ export const MAIN_BUILD_ENTRY_POINTS: Record<string, string> = {
   ),
   // Isolate native @parcel/watcher faults from main (#7547).
   'parcel-watcher-process-entry': resolve(
-    'src/main/ipc/filesystem/watcher-process/parcel-watcher-process-entry.ts'
+    'src/main/filesystem/watcher-process/parcel-watcher-process-entry.ts'
   ),
   'worktree-stat-worker-entry': resolve(
     'src/main/ipc/worktrees/stat-worker/worktree-stat-worker-entry.ts'

@@ -8,7 +8,11 @@ import {
   AGENT_DOWNLOAD_START_TIMEOUT_MS
 } from '../../../../shared/browser/downloads/agent-download-timing'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { claimNextClientDownload } from '../downloads/client-download-claims'
+import {
+  claimNextClientDownload,
+  type StreamingClientDownloadClaim
+} from '../downloads/client-download-claims'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 /** `download --path` on a paired desktop's page: the desktop clicks, and its download relay
  *  hands the file to this host, which saves it at the path as a download on its own page would. */
@@ -35,7 +39,7 @@ export async function downloadClientPageToPath(
     confirmsTake: true,
     // A failed save must leave any file already at the path untouched.
     openSink: () => openDurableFileWrite(durableWriteTempPath(savePath), savePath),
-    take: async (download) => {
+    take: async (download: Parameters<StreamingClientDownloadClaim['take']>[0]) => {
       if ('committed' in download) {
         saved.resolve(null)
         return
@@ -56,7 +60,7 @@ export async function downloadClientPageToPath(
   try {
     const clicked = await click(clickParams)
     // The desktop waits for the download to start, and sends its begin ahead of the click's result.
-    const desktopSawStart = !isRecord(clicked) || clicked.downloadStarted !== false
+    const desktopSawStart = !isPlainRecord(clicked) || clicked.downloadStarted !== false
     if (
       !desktopSawStart ||
       !(await withTimeout(
@@ -88,8 +92,4 @@ export async function downloadClientPageToPath(
   } finally {
     claim.release()
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }

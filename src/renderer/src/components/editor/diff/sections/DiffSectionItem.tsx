@@ -99,6 +99,11 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
   useDiffModelLineEnding(isEditable ? modifiedEditor : null, newModelLineEnding, language)
   const diffEditorRef = useRef<monacoEditor.IStandaloneDiffEditor | null>(null)
+  const [lineChanges, setLineChanges] = useState<monacoEditor.ILineChange[] | null>(null)
+  const commentableLineNumbers = useMemo(
+    () => getCommentableLineNumbers?.(section, lineChanges),
+    [getCommentableLineNumbers, section, lineChanges]
+  )
   const lineNumberOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
 
@@ -145,7 +150,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     filePath: section.path,
     worktreeId: worktreeId ?? '',
     comments: inlineComments ?? (worktreeId ? diffComments : []),
-    commentableLineNumbers: getCommentableLineNumbers?.(section),
+    commentableLineNumbers,
     addButtonLabel: addLineCommentLabel,
     addNoteShortcutEnabled: hasLineCommentAction,
     onCreateComment: handleCreateComment,
@@ -218,6 +223,9 @@ export const DiffSectionItem = memo(function DiffSectionItem({
     }
     const markDiffLayoutReady = (): void => {
       diffLayoutReady = true
+      if (getCommentableLineNumbers) {
+        setLineChanges(editor.getLineChanges())
+      }
       requestHeightUpdate()
     }
     const contentSizeSub = modified.onDidContentSizeChange(() => {
@@ -246,6 +254,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
         modifiedEditorsRef.current.delete(index)
       }
       setModifiedEditor(null)
+      setLineChanges(null)
       disposeDiffModels()
     })
 

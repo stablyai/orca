@@ -44,7 +44,7 @@ export function planDelegatedMobileDevices(
   // The parent installation that synced: several desktops can share one parent row.
   originClientInstanceId?: string,
   now = Date.now(),
-  sessionTokens?: ReadonlyMap<string, string>
+  sessionTokens?: Pick<ReadonlyMap<string, string>, 'get'>
 ): { nextDevices: DeviceEntry[]; entries: DelegatedMobileDeviceEntry[] } {
   // A parent removed meanwhile (e.g. on disk) must not mint children nobody can revoke with it.
   // Only a desktop's own top-level runtime pairing mints: never a phone, nor a delegated child.

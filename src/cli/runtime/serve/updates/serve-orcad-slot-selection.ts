@@ -4,49 +4,32 @@ import {
   compareAppVersions,
   isValidAppVersion
 } from '../../../../shared/app-lifecycle/identity/app-version'
-import type { ServeRuntimeSelection } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
   ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS,
   ORCAD_TARBALL_CORE_ARTIFACTS
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import type { OrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record'
-import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
 import {
-  computeRemoteInstallDir,
-  createLocalOrcadHostTransport,
-  getRemoteHostPlatform,
-  isRemoteInstallComplete,
-  ORCAD_INSTALL_MODEL,
   readOrcadActivationRecordStrict,
   readRemoteOrcadBuildHash,
   recoverInterruptedOrcadActivation,
   rollBackUnchangedOrcadActivation
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
-import type { RemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import { isFile, resolveOrcadSlotRuntime } from './serve-orcad-pinned-runtime'
+import { chooseSupervisedOrcadRuntime } from './serve-orcad-runtime-choice'
+import {
+  resolveSupervisedOrcadSlot,
+  type ResolvedActiveOrcadSlot,
+  type SupervisedOrcadBootBlocked,
+  type SupervisedOrcadBootOptions
+} from './serve-orcad-slot-resolution'
 import { readBootBase, type SupervisedOrcadBase } from './serve-orcad-supervised-base'
 import {
   rememberSupervisorFenceTokens,
   supervisedOrcadRecoveryOptions,
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
-
-export type ResolvedActiveOrcadSlot = Extract<ServeRuntimeSelection, { kind: 'orcad' }> & {
-  slotDir: string
-  nodeSha256: string | null
-  appVersion: string
-}
-
-export type SupervisedOrcadBootBlocked = {
-  kind: 'blocked'
-  code: string
-  /** The slot the record names as active, when one could be read. */
-  slot: string | null
-  /** Another run or a later attempt may clear it; otherwise an operator must. */
-  retry: boolean
-  diagnostic: string
-}
 
 export type SupervisedOrcadBoot =
   | {
@@ -58,53 +41,13 @@ export type SupervisedOrcadBoot =
         | 'newer-base'
         | 'rolled-back'
     }
-  | { kind: 'active'; slot: ResolvedActiveOrcadSlot }
+  | {
+      kind: 'active'
+      slot: ResolvedActiveOrcadSlot
+      /** The Node slot of the same version, which supervises a Bun server so its faults cannot stop both. */
+      supervisor?: ResolvedActiveOrcadSlot
+    }
   | SupervisedOrcadBootBlocked
-
-type BootOptions = {
-  appRoot: string
-  userDataPath: string
-  conn: OrcadHostTransport
-  host: RemoteHostPlatform
-  log?: (line: string) => void
-}
-
-/** Null names what is missing through `onMissing`; a slot is usable only with its executable runtime. */
-async function resolveSlot(
-  options: BootOptions,
-  version: string,
-  appVersion: string,
-  onMissing: (what: string) => void
-): Promise<ResolvedActiveOrcadSlot | null> {
-  const slotDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.userDataPath, version)
-  const resolved = await resolveOrcadSlotRuntime(options, slotDir)
-  if (!resolved) {
-    onMissing('its runtime executable')
-    return null
-  }
-  const required = resolved.isStandalone
-    ? ORCAD_STANDALONE_TARBALL_CORE_ARTIFACTS
-    : ORCAD_TARBALL_CORE_ARTIFACTS
-  const complete = await isRemoteInstallComplete(
-    options.conn,
-    { ...ORCAD_INSTALL_MODEL, requiredArtifacts: () => [...required] },
-    slotDir,
-    options.host
-  )
-  if (!complete) {
-    onMissing('a required slot file')
-    return null
-  }
-  return {
-    kind: 'orcad',
-    runtime: resolved.runtime,
-    entry: resolved.entry,
-    version,
-    slotDir,
-    nodeSha256: resolved.nodeSha256,
-    appVersion
-  }
-}
 
 function compareActiveToBase(
   base: SupervisedOrcadBase | null,
@@ -127,7 +70,7 @@ export function baseOutranksActiveSlot(
 
 /** Reconciles a journal or fence before anything reads the record; only an undo to the base hashes it. */
 async function recoverInterruptedActivation(
-  options: BootOptions,
+  options: SupervisedOrcadBootOptions,
   base: SupervisedOrcadBase
 ): Promise<SupervisedOrcadBootBlocked | null> {
   const recovery = await recoverInterruptedOrcadActivation({
@@ -163,7 +106,7 @@ async function recoverInterruptedActivation(
 }
 
 async function rollBackUnusableSlot(
-  options: BootOptions,
+  options: SupervisedOrcadBootOptions,
   base: SupervisedOrcadBase,
   record: OrcadActivationRecord,
   missing: string
@@ -175,7 +118,7 @@ async function rollBackUnusableSlot(
     provePredecessor: async (current) => {
       if (current.previous) {
         let lacks = ''
-        predecessor = await resolveSlot(
+        predecessor = await resolveSupervisedOrcadSlot(
           options,
           current.previous,
           current.previousAppVersion ?? base.appVersion,
@@ -239,7 +182,7 @@ async function rollBackUnusableSlot(
 }
 
 export async function selectSupervisedOrcadBoot(
-  options: BootOptions
+  options: SupervisedOrcadBootOptions
 ): Promise<SupervisedOrcadBoot> {
   rememberSupervisorFenceTokens(options.userDataPath)
   const base = await readBootBase(options.appRoot, options.userDataPath)
@@ -277,12 +220,20 @@ export async function selectSupervisedOrcadBoot(
     return { kind: 'base', reason: 'newer-base' }
   }
   let missing = ''
-  const slot = await resolveSlot(
+  const appVersion = record.activeAppVersion ?? base.appVersion
+  let slot = await resolveSupervisedOrcadSlot(
     options,
     record.active,
-    record.activeAppVersion ?? base.appVersion,
+    appVersion,
     (w) => (missing = w)
   )
+  // A working Node slot has no other runtime to weigh.
+  const paired = slot?.nodeSha256
+    ? null
+    : await chooseSupervisedOrcadRuntime(options, record.active, appVersion, slot ? null : missing)
+  if (paired?.kind === 'node') {
+    slot = paired.slot
+  }
   if (!slot) {
     return rollBackUnusableSlot(options, base, record, missing)
   }
@@ -291,23 +242,5 @@ export async function selectSupervisedOrcadBoot(
       `[serve] Active slot ${record.activeAppVersion} (${record.active}) outranks older base tarball ${base.appVersion}; booting the active slot.`
     )
   }
-  return { kind: 'active', slot }
-}
-
-/** Updates are supervised on Linux x64/arm64 only; everything else boots as it always has. */
-export function selectThisSupervisedOrcadBoot(
-  appRoot: string,
-  userDataPath: string,
-  log: (line: string) => void = (line) => process.stderr.write(`${line}\n`)
-): Promise<SupervisedOrcadBoot> {
-  if (process.platform !== 'linux' || (process.arch !== 'x64' && process.arch !== 'arm64')) {
-    return Promise.resolve({ kind: 'base', reason: 'not-node-tarball' })
-  }
-  return selectSupervisedOrcadBoot({
-    appRoot,
-    userDataPath,
-    conn: createLocalOrcadHostTransport(),
-    host: getRemoteHostPlatform(`linux-${process.arch}`),
-    log
-  })
+  return { kind: 'active', slot, ...(paired?.kind === 'bun' ? { supervisor: paired.node } : {}) }
 }

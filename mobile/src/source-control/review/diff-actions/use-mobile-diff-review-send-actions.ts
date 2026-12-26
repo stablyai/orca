@@ -6,8 +6,10 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
+import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '../../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
 import {
+  reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
   reviewTerminalSendRun
 } from '../terminal-delivery/mobile-review-terminal-operations'
@@ -116,6 +118,18 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         }
         triggerSelection()
         setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
+        // Before the heal too: its keys would steer the question's menu, and Enter would answer it.
+        if (
+          hostCapabilities.includes(TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY) &&
+          (await reviewTerminalAwaitsAnswer(client, terminal))
+        ) {
+          throw new Error(
+            translate(
+              'session.writeNotice.promptPending',
+              'The agent is waiting for an answer to a question or approval.'
+            )
+          )
+        }
         // Heal by terminal handle so native-chat image leftovers cannot join review notes.
         if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
           throw new Error(sendFailed)
@@ -150,7 +164,16 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       }
       setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
     },
-    [claimNotes, client, connState, closeSheet, markNotesSent, releaseNotes, setActionError]
+    [
+      claimNotes,
+      client,
+      connState,
+      closeSheet,
+      hostCapabilities,
+      markNotesSent,
+      releaseNotes,
+      setActionError
+    ]
   )
 
   const createTerminalAndSend = useCallback(

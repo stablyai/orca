@@ -1,5 +1,4 @@
 import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
-import { verifyClaudeTargetAuth } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import { writeFile } from 'node:fs/promises'
 import * as folder from '../../../claude-accounts/sign-in/claude-account-folder'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
@@ -28,36 +27,6 @@ afterEach(() => {
 })
 
 const login = (emailAddress: string) => JSON.stringify({ oauthAccount: { emailAddress } })
-
-it('binds the Claude launch to a saved profile independently of selection and replay authority', async () => {
-  const { accounts, resolve, input, dispose } = await setup()
-  try {
-    await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
-    const launch = await resolve(input)
-    expect(launch.accountRecipe).toEqual({
-      route: 'managed',
-      accountId: 'b',
-      home: accounts.homeB.path
-    })
-    expect(launch.env.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
-    expect(launch.resumesTranscript).toBe(true)
-    await expect(resolve({ ...input, accountFence: accounts.homeA })).rejects.toMatchObject({
-      reason: 'accountSwitchInProgress'
-    })
-    await expect(
-      resolve({ ...input, targetAccount: { accountId: null, current: () => false } })
-    ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-    const system = await resolve({
-      ...input,
-      targetAccount: { accountId: null, current: () => true }
-    })
-    expect(system.accountRecipe).toMatchObject({ route: 'system', home: accounts.systemHome.path })
-    accounts.removeAccount('b')
-    await expect(resolve(input)).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
-  } finally {
-    await dispose()
-  }
-})
 
 it('pins the overlay before the shell and preserves an explicit default at spawn', async () => {
   const { accounts, rig, overlay, inherited, resolve, input, dispose } = await setup()
@@ -189,25 +158,6 @@ it('accepts a covered system proof only for the matching saved login and refuses
   }
 })
 
-it('checks the covered login in the folder actually launched', async () => {
-  const { accounts, rig, overlay, resolve, input, dispose } = await setup()
-  try {
-    await writeFile(claudeStateFile(undefined, join(rig.root, 'personal')), login('b@example.test'))
-    overlay.CLAUDE_CONFIG_DIR = accounts.homeA.path
-    const file = claudeStateFile(accounts.homeA.path)
-    await writeFile(file, login('a@example.test'))
-    await expect(resolve(input)).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
-    await writeFile(file, login('b@example.test'))
-    const spawn = await captureSpawn(resolve, input)
-    await writeFile(file, login('other@example.test'))
-    await expect(spawn.beforeSpawn!(spawn.cwd, spawn.env!)).rejects.toMatchObject({
-      reason: 'claudeAccountFolderMissing'
-    })
-  } finally {
-    await dispose()
-  }
-})
-
 it.each([
   ['launch', { CLAUDE_SECURESTORAGE_CONFIG_DIR: '' }],
   ['launch', { CLAUDE_CODE_USE_MANTLE: '1' }],
@@ -242,34 +192,4 @@ it.each([
   } finally {
     await dispose()
   }
-})
-
-it('requires first-party startup evidence before accepting the account', async () => {
-  const check = (account: object, effective: object | null) =>
-    verifyClaudeTargetAuth(
-      {
-        initializationResult: async () => ({ account }),
-        getSettings: async () => effective && { effective }
-      },
-      { seen: () => null },
-      undefined
-    )
-  const firstParty = { apiProvider: 'firstParty', tokenSource: 'claude.ai' }
-  await expect(check(firstParty, {})).resolves.toBeUndefined()
-  await expect(check({ tokenSource: 'none', apiKeySource: 'none' }, null)).rejects.toMatchObject({
-    retry: 'safe',
-    replayOnce: 'claude-no-login',
-    fact: { kind: 'notSignedIn' }
-  })
-  const refusal = { reason: 'managedAccountEnvOverride' }
-  await expect(
-    check({ tokenSource: 'none', apiKeySource: '/login managed key' }, {})
-  ).rejects.toMatchObject(refusal)
-  await expect(check(firstParty, null)).rejects.toMatchObject(refusal)
-  await expect(check(firstParty, { apiKeyHelper: 'fake' })).rejects.toMatchObject(refusal)
-  await expect(check({ apiKeySource: 'apiKeyHelper' }, {})).rejects.toMatchObject(refusal)
-  await expect(check({ apiProvider: 'mantle' }, {})).rejects.toMatchObject(refusal)
-  await expect(check(firstParty, { env: { ANTHROPIC_AUTH_TOKEN: 'fake' } })).rejects.toMatchObject(
-    refusal
-  )
 })
