@@ -82,9 +82,6 @@ export function buildSparseManualOrderUpdates(args: {
 
   const firstMovedIndex = args.orderedIds.findIndex((id) => movedSet.has(id))
   const lastMovedIndex = args.orderedIds.findLastIndex((id) => movedSet.has(id))
-  if (args.orderedIds.slice(firstMovedIndex, lastMovedIndex).some((id) => !movedSet.has(id))) {
-    return reindex()
-  }
   const beforeId = args.orderedIds.slice(0, firstMovedIndex).findLast((id) => !movedSet.has(id))
   const afterId = args.orderedIds.slice(lastMovedIndex + 1).find((id) => !movedSet.has(id))
   const beforeRank = getManualOrderRank(args.rankByWorktreeId, beforeId)
