@@ -211,6 +211,7 @@ export async function continueLimitedTerminal(
     terminal,
     agy,
     paneKey,
+    pane,
     account,
     limit,
     turnEndedAt,
