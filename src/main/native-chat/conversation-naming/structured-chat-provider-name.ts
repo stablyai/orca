@@ -6,12 +6,13 @@ import {
   conversationNameSeed
 } from '../../../shared/source-control/ai/generation/conversation-name-generation'
 import { isOrcaContextTitle } from './orca-context-title'
-import { keepsAutomaticGeneration } from './structured-chat-automatic-generation'
+import { keepsAutomaticGeneration, runsOnChatModel } from './structured-chat-automatic-generation'
 import type { StructuredChatNamingDeps } from './structured-chat-naming-types'
 
 const DEFERRED_PROVIDER_TITLE_ENTRIES = 64
 const FALLBACK_CONTEXT_ENTRIES = 256
 const FIRST_MESSAGE_NAME_ENTRIES = 256
+const GENERATED_NAME_ENTRIES = 256
 
 const contextId = (record: Pick<AgentSessionRecord, 'providerContextBoundary'>) =>
   record.providerContextBoundary?.operationId ?? null
@@ -62,6 +63,14 @@ export function createStructuredChatProviderNamer(
   // Spares a chat already named by its agent the reads on every later turn.
   const firstMessageNames = new Map<string, { context: string | null; name: string | null }>()
 
+  // A generated name can equal the first message, so the text alone can't tell a finished run from a failed one.
+  const generatedNames = new Map<string, { context: string | null; name: string | undefined }>()
+
+  const isGeneratedName = (record: AgentSessionRecord): boolean => {
+    const generated = generatedNames.get(record.sessionId)
+    return generated?.name === record.conversationName && generated?.context === contextId(record)
+  }
+
   const isDisallowed = (
     settings: ReturnType<StructuredChatNamingDeps['getSettings']>,
     record: AgentSessionRecord,
@@ -82,7 +91,8 @@ export function createStructuredChatProviderNamer(
   ): boolean =>
     record.conversationName !== undefined &&
     !isNaming(record.sessionId) &&
-    !keepsAutomaticGeneration({ ...settings, nativeChatNameUsesChatModel: false }, record)
+    !isGeneratedName(record) &&
+    runsOnChatModel(settings, record)
 
   const isFirstMessageName = async (sessionId: string, name: string): Promise<boolean> =>
     conversationNameSeed(
@@ -129,13 +139,15 @@ export function createStructuredChatProviderNamer(
         (hasExplicitRequest(sessionId) || !allowsFallback)
       ) {
         const { conversationName } = record
-        // A generated name stays; a stand-in for one gives way.
+        const givesWay = () =>
+          !hasExplicitRequest(sessionId) && chatModelNamingIsOver(deps.getSettings(), record)
+        // A generated name stays; a stand-in for one gives way. Naming can start during the read.
         if (
           conversationName !== undefined &&
-          !hasExplicitRequest(sessionId) &&
-          chatModelNamingIsOver(settings, record) &&
+          givesWay() &&
           (conversationName === persistedProviderTitle(record) ||
-            (await isFirstMessageName(sessionId, conversationName)))
+            (await isFirstMessageName(sessionId, conversationName))) &&
+          givesWay()
         ) {
           return (await applyName(store, record, normalized, conversationName)) !== null
         }
@@ -234,6 +246,14 @@ export function createStructuredChatProviderNamer(
       }
       return named
     },
+
+    keepGeneratedName: (record: AgentSessionRecord): void =>
+      rememberBounded(
+        generatedNames,
+        record.sessionId,
+        { context: contextId(record), name: record.conversationName },
+        GENERATED_NAME_ENTRIES
+      ),
 
     clearAutomaticFallback: (sessionId: string): void => {
       fallbackContexts.delete(sessionId)

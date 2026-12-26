@@ -45,7 +45,8 @@ const before = {
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
   orchestrationWorkerAutoReleaseEnabled: true,
-  orchestrationCoordinatorApprovalsEnabled: false
+  orchestrationCoordinatorApprovalsEnabled: false,
+  nativeChatNameUsesChatModel: false
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -54,7 +55,8 @@ const after = {
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  nativeChatNameUsesChatModel: true
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -86,7 +88,7 @@ const refused: Record<string, RpcDispatchStreamingOptions> = {
 it('lets only a person at a paired desktop app change the settings that limit agents', async () => {
   const dataFile = join(directory, 'state.json')
   const store = createSqliteTestStore(Store, { dataFile })
-  store.updateSettings({ artifactSharingEnabled: false })
+  store.updateSettings({ artifactSharingEnabled: false, nativeChatNameUsesChatModel: false })
   const runtime = new OrcaRuntimeService(store)
   runtime.artifacts.setService(
     new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)

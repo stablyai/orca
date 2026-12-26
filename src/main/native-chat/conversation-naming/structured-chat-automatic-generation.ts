@@ -37,6 +37,13 @@ export function namesWithChatModel(
   )
 }
 
+export function runsOnChatModel(
+  settings: Pick<GlobalSettings, 'nativeChatNameUsesChatModel' | 'sourceControlAi'>,
+  record: Pick<AgentSessionRecord, 'provider' | 'options'>
+): boolean {
+  return namesWithChatModel(settings, settings.sourceControlAi?.actions?.conversationName, record)
+}
+
 function hasModelChoice(settings: Pick<GlobalSettings, 'sourceControlAi'>): boolean {
   const choice = settings.sourceControlAi?.modelOverridesByOperation?.conversationName
   return Boolean(
