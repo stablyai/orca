@@ -15043,7 +15043,7 @@
           "ad47a33f72": "Wird geladen…",
           "b2c3d4e5f6": "Angemeldet",
           "e5f6a7b8c9": "Nicht bei Grok CLI angemeldet",
-          "f6a7b8c9d0": "In einem Terminal grok login ausführen und dann hier auf „Nutzung aktualisieren“ klicken.",
+          "f6a7b8c9d0": "Führen Sie grok login aus, um die Nutzung anzuzeigen.",
           "3325d996cb": "Nutzung aktualisieren",
           "a8f3e2c1b4": "Wöchentliche Credits",
           "b7e2d9f0a3": "Derselbe wöchentliche Credit-Verbrauch in % wie in der Ansicht grok /usage im Terminal.",

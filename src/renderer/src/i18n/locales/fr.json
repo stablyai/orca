@@ -14780,7 +14780,7 @@
           "ad47a33f72": "Chargement…",
           "b2c3d4e5f6": "Connecté",
           "e5f6a7b8c9": "Non connecté à Grok CLI",
-          "f6a7b8c9d0": "Dans un terminal, exécutez grok login, puis cliquez ici sur Actualiser l'utilisation.",
+          "f6a7b8c9d0": "Pour voir l’utilisation, exécutez grok login.",
           "3325d996cb": "Actualiser l'utilisation",
           "a8f3e2c1b4": "Crédits hebdomadaires",
           "b7e2d9f0a3": "Même % de crédits hebdomadaires que l'écran grok /usage dans le terminal.",

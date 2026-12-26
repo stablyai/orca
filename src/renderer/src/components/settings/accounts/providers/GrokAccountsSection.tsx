@@ -147,7 +147,7 @@ export function GrokAccountsSection(): React.JSX.Element {
               <p className="text-xs text-muted-foreground">
                 {t(
                   'auto.components.settings.GrokAccountsSection.f6a7b8c9d0',
-                  'In a terminal, run grok login, then click Refresh usage here.'
+                  'Run grok login to see usage.'
                 )}
               </p>
             </>

@@ -10616,7 +10616,7 @@
           "ad47a33f72": "Carregando…",
           "b2c3d4e5f6": "Conectado",
           "e5f6a7b8c9": "Não conectado à Grok CLI",
-          "f6a7b8c9d0": "Em um terminal, execute grok login e depois clique em Atualizar uso aqui.",
+          "f6a7b8c9d0": "Para ver o uso, execute grok login.",
           "3325d996cb": "Atualizar uso",
           "a8f3e2c1b4": "Créditos semanais",
           "b7e2d9f0a3": "Mesma % de créditos semanais da tela grok /usage no terminal.",
