@@ -145,10 +145,16 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
         getSummary
       })
     this.markSecondaryWindowWorkspaces(getSummary)
+    const savedSleepPaneKeys = new Set<string>()
     return ps.collectRuntimeWorktreeAgentSources({
       mirroredWorktreeIdByTabId,
       connectedPtyEvidence,
-      hookSnapshots: agents.paneAgentStatuses.list(undefined, savedAgentRecords),
+      hookSnapshots: agents.paneAgentStatuses.list(
+        undefined,
+        savedAgentRecords,
+        savedSleepPaneKeys
+      ),
+      savedSleepPaneKeys,
       readStructuredSummary: chatHost?.readStatusSummary,
       screenMayHoldDialog: (ptyId) => agents.restoredAgentDialogs.mayStand(ptyId)
     })
