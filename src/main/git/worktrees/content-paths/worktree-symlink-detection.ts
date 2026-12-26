@@ -14,18 +14,28 @@ export type SafeRelativePathResult = { safe: true; rel: string } | { safe: false
 const WINDOWS_DRIVE_DESIGNATOR = /^[a-zA-Z]:/
 const SYMLINK_PROBE_CONCURRENCY = 8
 
-export function getSafeRelativePath(rawPath: string): SafeRelativePathResult {
+export type SafeRelativePathOptions = {
+  preserveEdgeSpaces?: boolean
+}
+
+export function getSafeRelativePath(
+  rawPath: string,
+  options: SafeRelativePathOptions = {}
+): SafeRelativePathResult {
   // Strip either separator style before validating so host syntax cannot change the verdict.
-  const rel = rawPath.replace(/^[\\/]+/, '')
+  const rel = (options.preserveEdgeSpaces ? rawPath : rawPath.trim()).replace(/^[\\/]+/, '')
   // Validate both separator styles and drive prefixes after ./ normalization on every host.
   const segments = rel.split(/[\\/]/).filter((segment) => segment !== '' && segment !== '.')
-  const trimmedFirstSegment = rel.trim().split(/[\\/]/)[0]
+  const trimmedSegments = rawPath
+    .trim()
+    .replace(/^[\\/]+/, '')
+    .split(/[\\/]/)
+    .filter((segment) => segment !== '' && segment !== '.')
   if (
     rel.trim().length === 0 ||
-    segments.length === 0 ||
-    WINDOWS_DRIVE_DESIGNATOR.test(segments[0]) ||
-    WINDOWS_DRIVE_DESIGNATOR.test(trimmedFirstSegment) ||
-    segments.includes('..')
+    trimmedSegments.length === 0 ||
+    WINDOWS_DRIVE_DESIGNATOR.test(trimmedSegments[0]) ||
+    trimmedSegments.includes('..')
   ) {
     return { safe: false }
   }
