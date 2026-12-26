@@ -128,7 +128,7 @@ export default function DiffViewer({
     () => largeDiffRenderLimit ?? getLargeDiffRenderLimit({ originalContent, modifiedContent }),
     [largeDiffRenderLimit, originalContent, modifiedContent]
   )
-  const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
+  const canNote = Boolean(worktreeId || onAddLineComment)
 
   // Forward only owned notes so viewers cannot race to acknowledge another surface’s request.
   const pendingScrollForThisViewer = useMemo(() => {
@@ -191,14 +191,14 @@ export default function DiffViewer({
         : undefined,
     captureCreateComment: !onAddLineComment,
     commentOwner,
-    editor: hasLineCommentAction ? modifiedEditor : null,
+    editor: canNote ? modifiedEditor : null,
     monacoModelIdentity: modifiedModelKey ?? modelKey,
     filePath: relativePath,
     worktreeId: worktreeId ?? '',
     comments: worktreeId ? diffComments : [],
     commentableLineNumbers,
     addButtonLabel: addLineCommentLabel,
-    addNoteShortcutEnabled: hasLineCommentAction,
+    addNoteShortcutEnabled: canNote,
     onCreateComment: handleCreateComment,
     draftPlaceholder: addLineCommentPlaceholder,
     draftSubmitLabel: addLineCommentLabel,
@@ -379,7 +379,7 @@ export default function DiffViewer({
     diffWordWrap,
     transientModelKey: disposeModelsOnUnmount ? modelKey : null
   })
-  const editorOptions = useDiffViewerEditorOptions(language, editable, sideBySide, diffWordWrap)
+  const options = useDiffViewerEditorOptions(language, editable, sideBySide, diffWordWrap, canNote)
 
   return (
     // Why: the overview ruler column is unpainted; it shows this editor surface, not the app's.
@@ -417,7 +417,7 @@ export default function DiffViewer({
             modifiedModelPath={currentDiffModelPaths.modifiedModelPath}
             keepCurrentOriginalModel
             keepCurrentModifiedModel
-            options={editorOptions}
+            options={options}
           />
         )}
       </div>

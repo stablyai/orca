@@ -385,6 +385,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
           language={language}
           modelPathBase={modelPathBase}
           isEditable={isEditable}
+          glyphMargin={hasLineCommentAction}
           typography={diffTypography}
           diffWordWrap={diffWordWrap}
           diffShowWhitespace={diffShowWhitespace}
