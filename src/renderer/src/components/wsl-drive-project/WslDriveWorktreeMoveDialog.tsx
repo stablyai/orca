@@ -164,6 +164,15 @@ export function WslDriveWorktreeMoveDialog({
               'Git in WSL terminals can’t use the new folders.'
             )}
           </p>
+          {plan.onDrive?.paths.length ? (
+            <p>
+              {t(
+                'wslDriveWorktreeMove.confirm.onDrive',
+                'These workspaces stay where they are and switch to Git for Windows: {{paths}}. Git in WSL terminals keeps working only in those on the same drive as the project.',
+                { paths: plan.onDrive.paths.join(', ') }
+              )}
+            </p>
+          ) : null}
           {nestedCheckouts.length > 0 ? (
             <p>
               {t(

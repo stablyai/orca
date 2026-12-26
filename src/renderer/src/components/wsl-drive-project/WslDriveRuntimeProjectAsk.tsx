@@ -16,7 +16,12 @@ import {
   wslDriveProjectBlockerRepairable
 } from './WslDriveProjectBlockers'
 import { WslDriveMoveWorktreesFirst } from './WslDriveMoveWorktreesFirst'
-import { looksInDistro, withoutWorktrees, worktreesInDistro } from './wsl-worktrees-in-distro'
+import {
+  looksInDistro,
+  withoutRepair,
+  withoutWorktrees,
+  worktreesInDistro
+} from './wsl-worktrees-in-distro'
 import { useHoldWslSidebarAsk } from '../wsl-move/wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
 import {
@@ -159,7 +164,11 @@ export function WslDriveRuntimeProjectAsk({
   }
   const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
   const toMove = preview ? worktreesInDistro(preview.blockers) : null
-  const blockers = preview ? withoutWorktrees(preview.blockers, looksInDistro) : []
+  // On WSL Git, the move also takes those on a drive.
+  const blockers =
+    toMove && !runsWindowsGit
+      ? withoutRepair(preview?.blockers ?? [])
+      : withoutWorktrees(preview?.blockers ?? [], looksInDistro)
   const needsRepair = blockers.some(wslDriveProjectBlockerRepairable)
   const offersLineEndings = preview?.repos.some(
     (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null

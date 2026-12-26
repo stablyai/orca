@@ -161,4 +161,19 @@ describe('repairWslDriveProjectWorktrees', () => {
     ])
     expect(records.map((record) => record.link)).toEqual(['/mnt/c/src/own/.git', 'C:/src/wt/.git'])
   })
+
+  // A stopped distro can't say where it mounts drives; only the folder's own link proves the guess.
+  it('trusts /mnt unasked only for a folder that points back at the same record', async () => {
+    const { deps, records, runWindowsGit } = fixture([
+      // The distro mounts drives at /c, so /mnt/c/src/own is a folder of its own.
+      { id: 'own', link: '/mnt/c/src/own/.git', gitFile: '/c/src/app/.git/worktrees/own' }
+    ])
+    expect(await repairWslDriveProjectWorktrees(deps, request)).toEqual({
+      outcome: 'blocked',
+      createdBy: 'wsl-git',
+      records: [{ path: '/mnt/c/src/own', reason: 'other-repo' }]
+    })
+    expect(repairCalls(runWindowsGit)).toEqual([])
+    expect(records[0].link).toBe('/mnt/c/src/own/.git')
+  })
 })

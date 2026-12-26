@@ -5,11 +5,11 @@ import type {
   WslDriveProjectPreview,
   WslDriveProjectTarget
 } from '#shared/wsl-move/wsl-drive-project-types'
-import { looksInDistro, withoutWorktrees } from './wsl-worktrees-in-distro'
+import { looksInDistro, withoutRepair, withoutWorktrees } from './wsl-worktrees-in-distro'
 
 export type WslDriveProjectCheck = {
   preview: WslDriveProjectPreview
-  /** Blockers besides the workspaces in the distro, which `worktreeMoves` speaks for. */
+  /** Blockers besides the workspaces `worktreeMoves` speaks for. */
   otherBlockers: WslDriveProjectBlocker[]
   worktreeMoves: DistroWorktreeMovePlan | null
 }
@@ -18,7 +18,7 @@ export type WslDriveProjectCheck = {
 export async function checkWslDriveProject(
   projectId: string,
   startDistro: boolean,
-  target: WslDriveProjectTarget = 'windows-git'
+  { target, runsWindowsGit }: { target: WslDriveProjectTarget; runsWindowsGit: boolean }
 ): Promise<WslDriveProjectCheck> {
   const preview = await window.api.wslDriveProject.preview(projectId, target)
   const isAsked = preview.blockers.some(
@@ -40,10 +40,11 @@ export async function checkWslDriveProject(
       : looksInDistro
   return {
     preview,
-    // The card says its own outcome.
-    otherBlockers: withoutWorktrees(preview.blockers, inDistro).filter(
-      (blocker) => blocker.kind !== plan.outcome
-    ),
+    // The card says its own outcome. On WSL Git, the move also takes those on a drive.
+    otherBlockers: (runsWindowsGit
+      ? withoutWorktrees(preview.blockers, inDistro)
+      : withoutRepair(preview.blockers)
+    ).filter((blocker) => blocker.kind !== plan.outcome),
     worktreeMoves: plan
   }
 }

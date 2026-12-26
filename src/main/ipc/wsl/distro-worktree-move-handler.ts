@@ -70,6 +70,7 @@ export function registerDistroWorktreeMoveHandler(
             profileId: activeProfileId,
             plan,
             previewProject: (projectId) => previewWslDriveProjectWindowsGit(driveDeps, projectId),
+            planDriveLinks: plan.planDriveLinks,
             alignLineEndings: (projectId) => alignWslDriveProjectLineEndings(driveDeps, projectId),
             inDistro: async (name, windowsPath) => {
               distro = name

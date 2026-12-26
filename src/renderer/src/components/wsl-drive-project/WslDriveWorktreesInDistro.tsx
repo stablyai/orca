@@ -23,7 +23,7 @@ export function WslDriveWorktreesInDistro({
   const text = isDistroMissing
     ? t(
         'wslDriveWorktreeMove.first.distroMissing',
-        'Orca can’t find {{distro}}, so it can’t move these workspaces: {{paths}}. Make {{distro}} available again.',
+        'Orca can’t find {{distro}}, so it can’t move these workspaces: {{paths}}. Make {{distro}} available again. If it is gone for good, set “Project runtime” above to Windows.',
         { distro, paths }
       )
     : isPaused

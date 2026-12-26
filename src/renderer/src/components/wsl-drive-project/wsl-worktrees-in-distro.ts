@@ -1,5 +1,8 @@
 /** Parts a project's WSL-linked worktrees: Repair is for those on a drive, a move for those in the distro. */
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
 
@@ -20,6 +23,14 @@ export function withoutWorktrees(
   })
 }
 
+/**
+ * For a project on WSL Git with workspaces in the distro: repairing the others on their own would
+ * take them from the only Git Orca runs there, so they switch with the move.
+ */
+export const withoutRepair = (
+  blockers: readonly WslDriveProjectBlocker[]
+): WslDriveProjectBlocker[] => blockers.filter(({ kind }) => kind !== 'wsl-authored-worktrees')
+
 export type WorktreesInDistro = { repoId: string; paths: string[] }
 
 export function worktreesInDistro(
@@ -36,6 +47,14 @@ export function worktreesInDistro(
     ? { repoId: found[0].repoId, paths: found.flatMap(({ paths }) => paths) }
     : null
 }
+
+/** Whether Orca lists a workspace of these repos inside a distro. */
+export const useHasWorkspaceInDistro = (repoIds: readonly string[]): boolean =>
+  useAppStoreFields(['worktreesByRepo'], (state) =>
+    repoIds.some((id) =>
+      selectWorktreesByRepo(state)[id]?.some(({ path }) => wslUncPathSubject(path)?.drive === false)
+    )
+  )
 
 export function openProjectRuntimeSettings(repoId: string): void {
   appStoreActions.openSettingsTarget({

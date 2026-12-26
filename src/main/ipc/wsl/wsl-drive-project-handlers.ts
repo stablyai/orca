@@ -105,11 +105,12 @@ function registerWindowsTargetHandlers(
     if ('startDistro' in request && request.startDistro === true) {
       await startProjectDistro(deps, projectId)
     }
+    const planDeps = distroWorktreeMovePlanDeps(store, deps)
     // The way out of an offline folder may read it, as a move to a WSL host does.
-    return runAsWslBridgeMove(() =>
+    const plan = await runAsWslBridgeMove(() =>
       planDistroWorktreeMoves(
         {
-          ...distroWorktreeMovePlanDeps(store, deps),
+          ...planDeps,
           listChats: () => runtime.workspaceChatRecords.listContinuable(),
           readSavedState: () => {
             const workspaceSession = store.getWorkspaceSession()
@@ -123,6 +124,12 @@ function registerWindowsTargetHandlers(
         projectId
       )
     )
+    if (plan.outcome !== 'checked' || plan.worktrees.length === 0) {
+      return plan
+    }
+    const moving = new Set(plan.worktrees.map(({ path }) => path))
+    const { paths, blocked } = await planDeps.planDriveLinks(projectId, moving)
+    return paths.length > 0 || blocked.length > 0 ? { ...plan, onDrive: { paths, blocked } } : plan
   })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>
     alignWslDriveProjectLineEndings(gatedDeps(store, 'windows'), requireId(projectId))

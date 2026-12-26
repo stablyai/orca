@@ -11,6 +11,10 @@ import {
   readWslDistroRunningState
 } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isThere } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-check'
+import {
+  planDistroMoveDriveLinks,
+  type DistroMoveDriveLinks
+} from '../../wsl/filesystem/distro-worktree-move/distro-worktree-drive-links'
 import type { DistroWorktreeMovePlanDeps } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import {
   linuxPathOf,
@@ -38,6 +42,7 @@ export function distroWorktreeMovePlanDeps(
   projectDeps: WslDriveProjectDeps
 ): DistroWorktreeMovePlanDeps & {
   linuxPathOf: (distro: string, windowsPath: string) => Promise<string | null>
+  planDriveLinks: (projectId: string, moving: ReadonlySet<string>) => Promise<DistroMoveDriveLinks>
 } {
   // One request, one answer. A root taken for granted would mix up the drive and the distro.
   const reads = new Map<string, Promise<WindowsDriveMount[]>>()
@@ -81,6 +86,18 @@ export function distroWorktreeMovePlanDeps(
       windowsDrivePathOf(linuxPath, await driveMountsOf(distro)),
     linuxPathOf: async (distro, windowsPath) =>
       linuxPathOf(windowsPath, await driveMountsOf(distro)),
+    planDriveLinks: async (projectId, moving) => {
+      const distro = projectDistro(projectDeps, projectId)
+      if (!distro) {
+        throw new Error('distro_worktree_project_left_wsl')
+      }
+      const mounts = await driveMountsOf(distro)
+      return planDistroMoveDriveLinks(
+        { ...projectDeps, drivePathOf: (path) => windowsDrivePathOf(path, mounts) },
+        projectId,
+        moving
+      )
+    },
     canCreateSymlinks,
     newWorktreePath: (repo, name) =>
       computeWorktreePath(
