@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { wslBridgeOfflineMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { WSL_MOVE_IN_PROGRESS_MESSAGE } from '#shared/wsl-move/wsl-move-in-progress-message'
 import type { DeferredSessionReattachConnectSession } from './deferred-session-reattach-connect-session'
 import { startDeferredSessionReattach } from './deferred-session-reattach-connect'
 import { bindHandleReattachResult } from './reattach-result-handler'
@@ -10,18 +11,21 @@ const SAVED = `${WT}@@saved`
 
 afterEach(() => vi.unstubAllGlobals())
 
-async function reattachRefusedWith(message: string) {
+async function reattachRefusedWith(message: string, runtimeEnvironmentId: string | null = null) {
   vi.stubGlobal('window', {
     api: {
       pty: {
         declarePendingPaneSerializer: async () => 1,
-        clearPendingPaneSerializer: async () => {}
+        clearPendingPaneSerializer: async () => {},
+        readNewerDaemonHeldScreen: async (sessionId: string) =>
+          sessionId === SAVED ? { scrollback: 'saved text', cols: 80, rows: 24 } : null
       }
     }
   })
   const pane = { id: 1, leafId: LEAF, terminal: { cols: 80, rows: 24 } }
   const bindings: Record<string, string> = { [LEAF]: SAVED }
   const errors: string[] = []
+  const painted: string[] = []
   let fresh = 0
   let settle = (): void => {}
   const settled = new Promise<void>((resolve) => {
@@ -35,7 +39,7 @@ async function reattachRefusedWith(message: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused reattach reads only these fields.
   const session = {
     cacheKey: `tab:${LEAF}`,
-    runtimeEnvironmentId: 'env',
+    runtimeEnvironmentId,
     disposed: false,
     transportStreamGeneration: 1,
     waitTeardowns: [],
@@ -56,7 +60,15 @@ async function reattachRefusedWith(message: string) {
     }),
     reattachDeferral: { begin: () => {}, finish: () => {} },
     shouldDeclareHiddenAtSpawn: () => false,
-    settlePaneAttachAttempt: () => settle(),
+    settlePaneAttachAttempt: () => {
+      if (runtimeEnvironmentId) {
+        settle()
+      }
+    },
+    writeReplayData: (data: string) => {
+      painted.push(data)
+      settle()
+    },
     mergeStartupEnvWithPaneIdentity: () => ({}),
     reportError: (text: string) => errors.push(text),
     clearExitedPanePtyLayoutBinding: () => delete bindings[LEAF],
@@ -71,12 +83,24 @@ async function reattachRefusedWith(message: string) {
   startDeferredSessionReattach(session, SAVED)
   await settled
   expect(errors).toEqual([message])
-  return { bindings, fresh }
+  return { bindings, fresh, painted }
 }
 
-it("keeps the way to a terminal's saved text when its WSL project is offline", async () => {
-  expect(await reattachRefusedWith(wslBridgeOfflineMessage('Ubuntu', false, true))).toEqual({
+it.each([
+  ['offline', wslBridgeOfflineMessage('Ubuntu', false, true)],
+  ['moving to its host', WSL_MOVE_IN_PROGRESS_MESSAGE]
+])("keeps and shows a terminal's saved text while its WSL project is %s", async (_, message) => {
+  expect(await reattachRefusedWith(message)).toEqual({
     bindings: { [LEAF]: SAVED },
-    fresh: 0
+    fresh: 0,
+    painted: ['saved text']
+  })
+})
+
+it('reads no history here for a terminal of a paired host', async () => {
+  expect(await reattachRefusedWith(wslBridgeOfflineMessage('Ubuntu'), 'env')).toEqual({
+    bindings: { [LEAF]: SAVED },
+    fresh: 0,
+    painted: []
   })
 })

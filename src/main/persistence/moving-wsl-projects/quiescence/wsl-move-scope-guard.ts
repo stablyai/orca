@@ -1,4 +1,5 @@
 // Cache journal fences before handlers run and follow every write; exit proof catches already-admitted spawns.
+import { WSL_MOVE_IN_PROGRESS_MESSAGE } from '#shared/wsl-move/wsl-move-in-progress-message'
 import { resolve } from 'node:path'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -25,7 +26,7 @@ export class WslMoveProjectFencedError extends Error {
     super(
       hostDistro
         ? `This project now runs on its ${hostDistro} WSL host. Open it from that host instead.`
-        : 'This project is moving to its WSL host. Try again when the move finishes.'
+        : WSL_MOVE_IN_PROGRESS_MESSAGE
     )
     this.name = 'WslMoveProjectFencedError'
   }

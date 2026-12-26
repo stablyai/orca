@@ -15,6 +15,8 @@ import { holdForNewerDaemon } from '../spawn/newer-daemon-hold-pane'
 import { holdForStoppedWslDistro, wslRestoreStartArgs } from '../spawn/wsl-distro-stopped-hold-pane'
 import { parseWslDistroHold } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { WSL_MOVE_IN_PROGRESS_MESSAGE } from '#shared/wsl-move/wsl-move-in-progress-message'
+import { paintSavedScreen } from './saved-screen-paint'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
 import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
@@ -105,7 +107,7 @@ function connectDeferredSessionReattach(
   let paneOwnerUnverified = false
   let paneOwnerChanged = false
   let heldByNewerDaemon = false
-  let refusedOffline = false
+  let refusedByWslMove = false
   let heldForStoppedDistro: ReturnType<typeof parseWslDistroHold> = null
   // Why: main started this pane's agent; the window's attach never resumes it a second time.
   const attachOnlyView = mainStartsPane(session)
@@ -137,7 +139,8 @@ function connectDeferredSessionReattach(
       if (message.includes(PANE_OWNER_CHANGED_ERROR)) {
         paneOwnerChanged = true
       }
-      refusedOffline ||= wslBridgeOfflineRefusal(message) !== null
+      refusedByWslMove ||=
+        wslBridgeOfflineRefusal(message) !== null || message.includes(WSL_MOVE_IN_PROGRESS_MESSAGE)
       session.reportError(message)
     },
     // Why the resume even under main: it is what main ran, so a capacity retry resumes it again.
@@ -234,10 +237,13 @@ function connectDeferredSessionReattach(
         session.settlePaneAttachAttempt('failed')
         return NOT_REOPENED
       }
-      if (!result && refusedOffline) {
+      if (!result && refusedByWslMove) {
         // The binding stays: it leads to the saved text and folder, also after a move.
         await abandonPendingSerializer()
         session.settlePaneAttachAttempt('failed')
+        if (!session.runtimeEnvironmentId) {
+          await paintSavedScreen(session, deferredReattachSessionId, isCurrentReattach)
+        }
         return NOT_REOPENED
       }
       if (!result && paneNotLive) {
