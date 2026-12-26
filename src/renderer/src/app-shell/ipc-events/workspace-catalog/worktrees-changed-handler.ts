@@ -62,8 +62,9 @@ export function createWorktreesChangedHandler(
       // ID changes unmount active panes; reactivate so tab reconciliation restores them immediately.
       restoreWorkspaceSelection(useAppStore.getState(), renamedSelection)
     }
+    const now = Date.now()
     // Prune rename grace before the early return so local events cannot leak entries indefinitely.
-    pruneExpiredRenames()
+    pruneExpiredRenames(now)
     // Forced-local scans cannot prove runtime absence; fetch still purges local host rows, while space entries await local-only rescan.
     if (
       options?.forceLocalOwner &&
@@ -71,7 +72,7 @@ export function createWorktreesChangedHandler(
     ) {
       return
     }
-    purgeDeletedWorktrees(repoId, before, options)
+    purgeDeletedWorktrees(repoId, before, options, now)
   }
 }
 
@@ -213,8 +214,7 @@ async function refetchRepoWorktrees(
   }
 }
 
-function pruneExpiredRenames(): void {
-  const now = Date.now()
+function pruneExpiredRenames(now: number): void {
   for (const [id, expiry] of recentlyRenamedWorktreeIdExpiry) {
     if (expiry <= now) {
       recentlyRenamedWorktreeIdExpiry.delete(id)
@@ -226,7 +226,8 @@ function pruneExpiredRenames(): void {
 function purgeDeletedWorktrees(
   repoId: string,
   before: ReadonlySet<string>,
-  options: WorktreeChangeOwner | undefined
+  options: WorktreeChangeOwner | undefined,
+  now: number
 ): void {
   const state = useAppStore.getState()
   const after = getAuthoritativeDetectedWorktreeIds(state, repoId)
@@ -235,7 +236,7 @@ function purgeDeletedWorktrees(
   }
   // A recently renamed worktree's old/new id isn't a deletion — its state moved to the new id; the list just lags.
   const removed = [...before].filter(
-    (id) => !after.has(id) && !recentlyRenamedWorktreeIdExpiry.has(id)
+    (id) => !after.has(id) && (recentlyRenamedWorktreeIdExpiry.get(id) ?? 0) <= now
   )
   if (removed.length === 0) {
     return

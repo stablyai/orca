@@ -157,7 +157,7 @@ function botScope(
   return { kind: 'bot', claim: { kind: 'bot', hostId, homeWorkspaceKey, botId }, name }
 }
 
-function listedFolderScope(folder: FolderWorkspace): TabWindowSidebarScope {
+function folderScope(folder: FolderWorkspace): TabWindowSidebarScope {
   return folder.isArchived
     ? unavailable('workspace-archived', folder.name)
     : { kind: 'workspace', name: folder.name }
@@ -198,7 +198,7 @@ function resolveBotSource(
     )
   }
   if (folder && source.folderIsListed) {
-    return listedFolderScope(folder)
+    return folderScope(folder)
   }
   const unreadable = resolveUnreadableBotHost(input, source, rememberedName ?? folder?.name ?? null)
   if (unreadable) {
@@ -235,7 +235,7 @@ function resolveFolderSource(
   { folder, folderIsListed }: TabWindowSource
 ): TabWindowSidebarScope {
   if (folder && (folderIsListed || folder.isArchived)) {
-    return listedFolderScope(folder)
+    return folderScope(folder)
   }
   return discoveryCompleted
     ? unavailable('workspace-deleted', remembered?.name ?? folder?.name ?? null)

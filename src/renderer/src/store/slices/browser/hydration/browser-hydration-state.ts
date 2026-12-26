@@ -195,14 +195,14 @@ function hydrateBrowserTab(tab: BrowserWorkspace, pages: BrowserPage[]): Browser
 function restoreActiveBrowserTabs(
   persistedActiveIds: Record<string, string | null | undefined>,
   browserTabsByWorktree: Record<string, BrowserWorkspace[]>,
-  browserPagesByWorkspace: Record<string, BrowserPage[]>,
+  pagesByRestoredTabId: Record<string, BrowserPage[]>,
   unchosenStaysUnset: boolean
 ): Record<string, string | null> {
   const activeIds: Record<string, string | null> = {}
   for (const [worktreeId, tabs] of Object.entries(browserTabsByWorktree)) {
     const persistedId = persistedActiveIds[worktreeId]
     if (persistedId) {
-      const isRestored = Object.hasOwn(browserPagesByWorkspace, persistedId)
+      const isRestored = Object.hasOwn(pagesByRestoredTabId, persistedId)
       activeIds[worktreeId] = isRestored ? persistedId : tabs[0].id
     } else {
       activeIds[worktreeId] = unchosenStaysUnset ? null : tabs[0].id
