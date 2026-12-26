@@ -38,6 +38,7 @@ export function useNativeChatComposerEditSession({
   ref,
   draftScopeKey,
   agent,
+  menuAgent,
   structuredTransport,
   sendStructured,
   ptyCommandRouting,
@@ -55,6 +56,7 @@ export function useNativeChatComposerEditSession({
   ref: ForwardedRef<NativeChatComposerHandle>
   draftScopeKey: string
   agent: AgentType
+  menuAgent: AgentType
   structuredTransport: NativeChatStructuredComposerTransport | undefined
   sendStructured: (text: string) => void
   ptyCommandRouting: Parameters<typeof useNativeChatPickerCommandDispatch>[0] & {
@@ -214,6 +216,7 @@ export function useNativeChatComposerEditSession({
           argumentHint: command.argumentHint,
           hostSetsGoals,
           agent,
+          menuAgent,
           snapshot: structuredTransport.optionSnapshot,
           opensMcpPanel,
           ownership: structuredTransport
@@ -231,6 +234,7 @@ export function useNativeChatComposerEditSession({
       dispatchPtyPickerCommand,
       hostSetsGoals,
       agent,
+      menuAgent,
       opensMcpPanel,
       sendStructured
     ]

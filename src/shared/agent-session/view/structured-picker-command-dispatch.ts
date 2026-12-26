@@ -19,6 +19,7 @@ export function shouldDispatchStructuredPickerCommand(args: {
   argumentHint?: string
   hostSetsGoals: boolean
   agent: AgentType | undefined
+  menuAgent?: AgentType
   snapshot: readonly SessionOptionDescriptor[]
   opensMcpPanel?: boolean
   ownership?: Pick<
@@ -41,7 +42,9 @@ export function shouldDispatchStructuredPickerCommand(args: {
   if (args.argumentHint?.trim()) {
     return false
   }
+  const commandAgent = args.menuAgent ?? args.agent
   return !(
-    args.agent === 'antigravity' && ANTIGRAVITY_PROMPT_COMMANDS.has(args.commandName.toLowerCase())
+    commandAgent === 'antigravity' &&
+    ANTIGRAVITY_PROMPT_COMMANDS.has(args.commandName.toLowerCase())
   )
 }

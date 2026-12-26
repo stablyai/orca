@@ -77,6 +77,50 @@ describe('shouldDispatchStructuredPickerCommand (#78695)', () => {
     }
   })
 
+  it('uses menuAgent for Antigravity prompt built-ins during a staged switch', () => {
+    expect(
+      shouldDispatchStructuredPickerCommand({
+        commandName: 'swarm',
+        hostSetsGoals: true,
+        agent: 'antigravity',
+        menuAgent: 'claude',
+        snapshot: interactionSnapshot,
+        opensMcpPanel: true,
+        ownership: {
+          conversationCommands: ['clear'],
+          sessionCommands: [{ name: 'swarm', kind: 'command', description: 'Custom' }]
+        }
+      })
+    ).toBe(true)
+    expect(
+      shouldDispatchStructuredPickerCommand({
+        commandName: 'swarm',
+        hostSetsGoals: true,
+        agent: 'antigravity',
+        menuAgent: 'antigravity',
+        snapshot: interactionSnapshot,
+        opensMcpPanel: true,
+        ownership: {
+          conversationCommands: ['clear'],
+          sessionCommands: [{ name: 'swarm', kind: 'command', description: 'Built-in' }]
+        }
+      })
+    ).toBe(false)
+    expect(
+      shouldDispatchStructuredPickerCommand({
+        commandName: 'swarm',
+        hostSetsGoals: false,
+        agent: 'claude',
+        menuAgent: 'antigravity',
+        snapshot: [],
+        ownership: {
+          conversationCommands: ['clear'],
+          sessionCommands: [{ name: 'swarm', kind: 'command', description: 'Built-in' }]
+        }
+      })
+    ).toBe(false)
+  })
+
   it('dispatches host actions even with optional hints and respects agent-owned compact hints', () => {
     const base = {
       hostSetsGoals: false,
