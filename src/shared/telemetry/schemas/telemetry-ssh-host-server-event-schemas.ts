@@ -1,6 +1,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
+import {
+  SSH_RUNTIME_DURATION_BUCKETS,
+  SSH_RUNTIME_HOST_NODE_MAJOR_VALUES
+} from './telemetry-ssh-runtime-event-schemas'
 
 // Measure relay retirement with closed enums; hostnames, users, paths, logs and raw errors would identify machines.
 
@@ -190,6 +193,8 @@ export const sshHostServerLegacyRelayBridgeSchema = lazyZodSchema(() =>
       phase: z.enum(['connected', 'terminal_exited', 'active']),
       // Bridged terminals when the host connected or was active; `none` on an exit row.
       terminals: z.enum(SSH_HOST_SERVER_LEGACY_RELAY_BRIDGE_TERMINAL_VALUES),
+      // Node major running or bridging the legacy relay when known; omitted when unprobed.
+      host_node_major: z.enum(SSH_RUNTIME_HOST_NODE_MAJOR_VALUES).optional(),
       ...createHostFields()
     })
     .strict()
