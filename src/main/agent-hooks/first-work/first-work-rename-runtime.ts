@@ -14,6 +14,7 @@ import { isWslMoveFolderWorkspaceBlocked } from '../../persistence/moving-wsl-pr
 import type { Store } from '../../persistence/loading-store/store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
 
@@ -45,8 +46,7 @@ export function firstWorkRenameDeps(
     | 'getCommitMessageAgentEnvironmentResolvers'
     | 'notifyFolderWorkspaceChanged'
     | 'notifyBranchRenamed'
-    | 'parts'
-  >
+  > & { parts: { tabEdits: Pick<SessionTabEdits, 'notifyWorktreeFolderRenamed'> } }
 ): FirstWorkBranchRenameDeps {
   // Renames run on this host only, so read this host's row, not a same-id twin's.
   const localMeta = (worktreeId: string) =>

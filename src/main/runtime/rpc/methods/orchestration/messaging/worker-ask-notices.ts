@@ -3,6 +3,7 @@
 
 import type { RuntimeKey } from '../../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentResumePart } from '../../../../agent-session/lifecycle/agent-resume-part'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
@@ -51,8 +52,7 @@ export function workerAskNotices(
       | 'readTerminalMailHold'
       | 'waitForMailHoldVerdict'
       | 'getTerminalOrchestrationCliTarget'
-      | 'parts'
-    >,
+    > & { parts: { resume: Pick<AgentResumePart, 'readSleepingMailHold'> } },
   taker: string
 ): QuestionNoticeWriter {
   const db = runtime.getOrchestrationDb()

@@ -48,8 +48,8 @@ type OrcadAccountServices = {
   attachToRuntime: (
     runtime: Pick<
       OrcaRuntimeService,
-      'setAccountServices' | 'setCommitMessageAgentEnvironmentResolvers' | 'parts'
-    >
+      'setAccountServices' | 'setCommitMessageAgentEnvironmentResolvers'
+    > & { parts: { usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'> } }
   ) => void
 }
 
@@ -85,7 +85,7 @@ export function createOrcadAccountServices(args: {
   })
   const prepareClaudeAuth: PrepareClaudeAuth = (target) =>
     services.claudeRuntimeAuth.prepareForClaudeLaunch(target)
-  let usageLimits: AgentUsageLimitsPart | null = null
+  let usageLimits: Pick<AgentUsageLimitsPart, 'getAutomaticSwitchRuntime'> | null = null
   const resumeLaunch = createCodexSessionResumeLaunchPreparation({
     getRuntimeHome: () => codexRuntimeHome,
     getSettings: () => store.getSettings(),

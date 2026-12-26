@@ -1,6 +1,7 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { MobileTerminals } from '../../../terminal/launch/mobile-terminals-contract'
+import type { StartupPromptsPart } from '../../../workspaces/startup/startup-prompts-part'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { paneConversation, paneLiveSessions } from './pane-runs-conversation'
 import { sendRestartContinuePrompt } from './restart-continue-prompt'
@@ -14,11 +15,10 @@ type ReopenedWorkerRuntime = Pick<
   | 'getTerminalHandleForPaneKey'
   | 'getAgentStatusRowsForPane'
   | 'waitForTerminal'
-  | 'parts'
   | 'sendTerminalAgentPrompt'
   | 'getExistingOrchestrationDb'
   | 'closeTerminal'
->
+> & { parts: { startupPrompts: Pick<StartupPromptsPart, 'waitForFreshWorkerComposer'> } }
 
 type TerminalSteps =
   | 'getDb'

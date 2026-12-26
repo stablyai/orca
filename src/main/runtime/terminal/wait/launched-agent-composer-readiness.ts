@@ -15,6 +15,8 @@ import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-ag
 import { draftPasteReadySignalHasMarker } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { nameOnlyIdleNeedsCorroboration } from './tui-idle-evidence'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { AgentResumePart } from '../../agent-session/lifecycle/agent-resume-part'
+import type { StartupPromptsPart } from '../../workspaces/startup/startup-prompts-part'
 import {
   failOnLaunchedAgentExit,
   launchedAgentExitMessage,
@@ -35,8 +37,12 @@ export function getLaunchedAgentReadinessLane(agent: TuiAgent): LaunchedAgentRea
   return TUI_AGENT_CONFIG[agent].composerReadyCaptures?.length ? 'composer-marker' : 'tui-idle'
 }
 
-export type LaunchedAgentReadinessRuntime = Pick<OrcaRuntimeService, 'parts' | 'waitForTerminal'> &
-  Partial<
+export type LaunchedAgentReadinessRuntime = Pick<OrcaRuntimeService, 'waitForTerminal'> & {
+  parts: {
+    startupPrompts: Pick<StartupPromptsPart, 'waitForFreshWorkerComposer'>
+    resume: Pick<AgentResumePart, 'wakeSleptAgentHandle'>
+  }
+} & Partial<
     Pick<OrcaRuntimeService, 'getPtyLivenessVerdict' | 'readExitedLaunchOutput'> &
       LaunchedAgentExitRuntime &
       AntigravityAnnouncementDismissRuntime

@@ -5,12 +5,19 @@ import { getRepoSshConnectionId } from '../../shared/execution-host/execution-ho
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { StartupPromptsPart } from '../runtime/workspaces/startup/startup-prompts-part'
+import type { WorkspaceCreationsPart } from '../runtime/workspaces/creation/workspace-creations-part'
 import type { RuntimeManagedWorktreeCreateArgs } from '../runtime/workspaces/creation/runtime-managed-worktree-create-types'
 import { executeAgentLaunch, type AgentLaunchExecution } from './agent-launch-executor'
 import { AgentLaunchStartupAgentNotCreatedError } from './agent-launch-legacy-host'
 
 type StartupAgentCreateRuntime = AgentLaunchExecution['runtime'] &
-  Pick<OrcaRuntimeService, 'parts' | 'showRepo'>
+  Pick<OrcaRuntimeService, 'showRepo'> & {
+    parts: {
+      startupPrompts: Pick<StartupPromptsPart, 'resolveStartupDraftAgent'>
+      workspaceCreation: Pick<WorkspaceCreationsPart, 'createManagedWorktree'>
+    }
+  }
 
 type StartupAgentLaunch = {
   agent: TuiAgent

@@ -287,7 +287,7 @@ export function agentLaunchSurfaceFactory(
         runtime,
         handle,
         agent,
-        freshLaunch,
+        freshLaunch: false,
         terminalCreation,
         text: prompt.text,
         ...(assertActive ? { assertBeforePromptWrite: assertActive } : {}),

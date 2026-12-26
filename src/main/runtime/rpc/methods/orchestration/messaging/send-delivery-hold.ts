@@ -1,5 +1,6 @@
 import type { RuntimeKey } from '../../../../construction/runtime-key'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { AgentResumePart } from '../../../../agent-session/lifecycle/agent-resume-part'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { structuredMailboxCustody } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -23,12 +24,11 @@ const isScheduledUsageLimit = (hold: MailboxDeliveryHold | undefined) =>
 type HoldRuntime = RuntimeKey &
   Pick<
     OrcaRuntimeService,
-    | 'getTerminalOrchestrationCliTarget'
-    | 'parts'
-    | 'readTerminalMailHold'
-    | 'waitForMailHoldVerdict'
+    'getTerminalOrchestrationCliTarget' | 'readTerminalMailHold' | 'waitForMailHoldVerdict'
   > &
-  Partial<Pick<OrcaRuntimeService, 'notifyMessageArrived' | 'getOrchestrationDb'>>
+  Partial<Pick<OrcaRuntimeService, 'notifyMessageArrived' | 'getOrchestrationDb'>> & {
+    parts: { resume: Pick<AgentResumePart, 'readSleepingMailHold'> }
+  }
 
 /** The receipt line for mail the delivery gate would hold right now; null when it would deliver.
  *  Never throws: the mail is already stored, so a failed read must not fail the send. */
