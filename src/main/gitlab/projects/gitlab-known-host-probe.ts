@@ -123,14 +123,16 @@ export function getGlabHostWebLocation(
     ?.get(normalizeGitLabHost(host))
 }
 
-/** API hosts whose glab `ssh_host` serves remotes on this SSH host, except gitlab.com: glab ignores it as GITLAB_HOST. */
+/** API hosts whose glab `ssh_host` serves remotes on this SSH host, except gitlab.com (ignored as GITLAB_HOST); like glab, a host that is itself configured is used directly. */
 export function getGlabHostsForSshHost(
   sshHost: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): string[] {
   const key = knownHostsExecutionKey(connectionId, localGitOptions)
-  return [...(hostWebLocationsByExecutionContext.get(key) ?? [])]
+  const isApiHost = getGlabHostWebLocation(sshHost, connectionId, localGitOptions) !== undefined
+  const locations = isApiHost ? undefined : hostWebLocationsByExecutionContext.get(key)
+  return [...(locations ?? [])]
     .filter(([, location]) => location.sshHost === normalizeGitLabHost(sshHost))
     .map(([host]) => host)
     .filter((host) => !DEFAULT_GITLAB_HOSTS.some((defaultHost) => defaultHost === host))
