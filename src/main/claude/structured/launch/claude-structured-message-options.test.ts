@@ -1,3 +1,4 @@
+import type { McpServerStatus } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
@@ -10,7 +11,7 @@ import { CLAUDE_STRUCTURED_BASE_OPTIONS } from './claude-structured-launch-resol
 const SESSION = '00000000-0000-4000-8000-00000000c1a2'
 const ROOT = { session_id: SESSION, parent_tool_use_id: null }
 
-function openHarness() {
+function openHarness(options?: { mcpServers?: McpServerStatus[] }) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
   const setModel = vi.fn(async (_model?: string) => {})
@@ -60,7 +61,20 @@ function openHarness() {
         stopTask: async () => {},
         backgroundTask,
         supportedModels: async () => [],
-        mcpServerStatus: async () => [],
+        mcpServerStatus: async () => options?.mcpServers ?? [],
+        ...(options?.mcpServers
+          ? {
+              mcp: {
+                status: async () => options.mcpServers ?? [],
+                reconnect: async () => {},
+                toggle: async () => {},
+                authenticate: async () => ({}),
+                submitOAuthCallbackUrl: async () => {},
+                readResource: async () => ({}),
+                callTool: async () => ({})
+              }
+            }
+          : {}),
         initializationResult: async () => ({
           commands: [],
           output_style: 'default',
@@ -237,5 +251,53 @@ describe('dispatchClaudeMessage session-resetting slash commands', () => {
       expect((await dispatchText(h, `allowed-${index}`, text)).state).toBe('admitted')
     }
     expect(h.sent).toHaveLength(4)
+  })
+
+  it('rewrites normalized MCP prompt commands to Claude wire spelling on dispatch', async () => {
+    const h = openHarness({
+      mcpServers: [{ name: 'hc', status: 'connected' }]
+    })
+    await h.startSession()
+
+    h.emit(10_010, {
+      type: 'system',
+      subtype: 'commands_changed',
+      commands: [
+        { name: 'help', builtin: true },
+        { name: 'hc:check (MCP)', description: 'Run health check' }
+      ]
+    })
+
+    expect((await dispatchText(h, 'mcp-bare', '/hc:check')).state).toBe('admitted')
+    expect((await dispatchText(h, 'mcp-args', '/hc:check prod')).state).toBe('admitted')
+    expect((await dispatchText(h, 'mcp-already-wire', '/hc:check (MCP) prod')).state).toBe(
+      'admitted'
+    )
+    expect(h.sent.map((frame) => frame.message)).toEqual([
+      { role: 'user', content: [{ type: 'text', text: '/hc:check (MCP)' }] },
+      { role: 'user', content: [{ type: 'text', text: '/hc:check (MCP) prod' }] },
+      { role: 'user', content: [{ type: 'text', text: '/hc:check (MCP) prod' }] }
+    ])
+  })
+
+  it('preserves descriptor-style wire spelling even while the catalog holds an init fallback', async () => {
+    const h = openHarness({
+      mcpServers: [{ name: 'hc', status: 'connected' }]
+    })
+    await h.startSession()
+
+    h.emit(10_010, {
+      type: 'system',
+      subtype: 'init',
+      slash_commands: ['help', 'mcp__hc__check'],
+      skills: []
+    })
+
+    expect((await dispatchText(h, 'mcp-init-bare', '/hc:check prod')).state).toBe('admitted')
+    expect((await dispatchText(h, 'mcp-init-wire', '/hc:check (MCP) prod')).state).toBe('admitted')
+    expect(h.sent.map((frame) => frame.message)).toEqual([
+      { role: 'user', content: [{ type: 'text', text: '/mcp__hc__check prod' }] },
+      { role: 'user', content: [{ type: 'text', text: '/hc:check (MCP) prod' }] }
+    ])
   })
 })

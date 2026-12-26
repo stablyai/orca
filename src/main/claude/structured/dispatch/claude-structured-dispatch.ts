@@ -23,7 +23,8 @@ import {
   claudeDispatchRenamesSession,
   claudeDispatchMessageContent,
   claudeDispatchRejection,
-  rejectClaudeBuiltinReset
+  rejectClaudeBuiltinReset,
+  withClaudeWireCommand
 } from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
 import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
@@ -147,9 +148,8 @@ export async function dispatchClaudeTurn(
   }
   let clientComposed = false
   try {
-    const expanded = await withClaudeMcpSkill(session, content, input.signal)
-    content = expanded.content
-    clientComposed = expanded.clientComposed
+    ;({ content, clientComposed } = await withClaudeMcpSkill(session, content, input.signal))
+    content = clientComposed ? content : withClaudeWireCommand(content, session.commands)
   } catch (error) {
     if (isAbortSignalReason(input.signal, error)) {
       throw error
