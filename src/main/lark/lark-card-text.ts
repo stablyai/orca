@@ -46,6 +46,57 @@ function extractCardNodeText(node: unknown): string {
   return larkTextWithAddress((text ?? '').replace(CARD_FONT, ''), cardLinkHref(rec))
 }
 
+function tableText(value: unknown): string {
+  return (
+    asLarkString(value)
+      ?.replace(CARD_FONT, '')
+      .replace(/[\r\n]+/g, ' ')
+      .trim() ?? ''
+  )
+}
+
+function tableCellText(value: unknown, type: unknown): string {
+  if (type === 'options' && Array.isArray(value)) {
+    return value
+      .map((option) => tableText(asLarkRecord(option)?.text))
+      .filter(Boolean)
+      .join(', ')
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return String(value)
+  }
+  return tableText(value)
+}
+
+function collectTableLines(table: LarkRawRecord, lines: string[]): void {
+  if (!Array.isArray(table.columns) || !Array.isArray(table.rows)) {
+    return
+  }
+  const columns = table.columns.flatMap((item) => {
+    const column = asLarkRecord(item)
+    const name = asLarkString(column?.name)
+    // Person cells contain account IDs, but the card shows names.
+    if (!name || column?.data_type === 'persons') {
+      return []
+    }
+    return [{ name, label: tableText(column?.display_name), type: column?.data_type }]
+  })
+  const start = lines.length
+  for (const item of table.rows) {
+    const row = asLarkRecord(item)
+    if (!row) {
+      continue
+    }
+    const cells = columns.map(({ name, type }) => tableCellText(row[name], type))
+    if (cells.some(Boolean)) {
+      if (lines.length === start && columns.some((column) => column.label)) {
+        lines.push(columns.map((column) => column.label).join(' | '))
+      }
+      lines.push(cells.join(' | '))
+    }
+  }
+}
+
 function collectCardLines(node: unknown, lines: string[], depth: number): void {
   if (depth > MAX_CARD_WALK_DEPTH) {
     return
@@ -66,6 +117,10 @@ function collectCardLines(node: unknown, lines: string[], depth: number): void {
   }
   const rec = asLarkRecord(node)
   if (!rec) {
+    return
+  }
+  if (rec.tag === 'table') {
+    collectTableLines(rec, lines)
     return
   }
   const header = asLarkRecord(rec.header)
