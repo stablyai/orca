@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/mobile-i18n'
 import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
 import {
@@ -11,7 +12,7 @@ import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
 import { createJiraTask, createLinearTask } from './mobile-tasks-item-mapping'
 import type { HostedReviewDecision } from '../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { buildGitLabCheckSummary } from '../hosted-review/gitlab-check-summary'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 
 import {
@@ -73,7 +74,12 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     setItems,
     tasksSupported
   } = model
+  const lastLoadedItem = useRef<typeof actionItem>(null)
   useEffect(() => {
+    if (!actionItem) {
+      // Closing ends the open; reopening the same item is a new one.
+      lastLoadedItem.current = null
+    }
     if (!tasksSupported || !actionItem || !client) {
       setDetailPayload(null)
       setDetailLoading(false)
@@ -84,6 +90,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     let stale = false
     const canonical = detailRefreshRequested.current
     detailRefreshRequested.current = false
+    // Opening an item or the user's refresh may start its stopped WSL distro; a reconnect reload may not.
+    const wakeWslDistro = canonical || lastLoadedItem.current !== actionItem
+    lastLoadedItem.current = actionItem
     setDetailPayload(null)
     setDetailError('')
     setDetailLoading(true)
@@ -114,6 +123,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             provider: 'github',
             targetKey: githubTaskKey(actionItem.source),
             body: details.body ?? '',
+            bodyUnavailable: details.bodyUnavailable,
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
@@ -139,13 +149,14 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             type: actionItem.source.type,
             projectRef: actionItem.source.projectRef,
             // A lost comment settles on any later read (refresh, Retry, reopen); desktop reads never ask.
-            markViewerComments: true
+            markViewerComments: true,
+            ...(wakeWslDistro ? { wakeWslDistro: true } : {})
           },
           { timeoutMs: 30_000 }
         )
         const details = gitlabItemDetailRead.interpret(reply)
         if (!details) {
-          throw new Error('Details not found')
+          throw new Error(translate('tasks.itemDetail.notFound', 'Details not found'))
         }
         if (!stale) {
           setDetailPayload({
@@ -154,6 +165,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             comments: details.comments ?? [],
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
+            ...(details.headSha ? { headSha: details.headSha } : {}),
             pipelineJobs: details.pipelineJobs ?? []
           })
           const checksSummary = buildGitLabCheckSummary(
@@ -243,7 +255,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         return
       }
 
-      // Interpret after Promise.all to preserve fail-fast transport and issue-before-comment policy precedence; startRpcOperation would await slower peers.
+      // Interpret after Promise.all to preserve fail-fast transport and issue-before-comment policy precedence.
       const [issueReply, commentsReply] = await Promise.all([
         linearIssueRead.request(
           client,
@@ -266,7 +278,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       const accepted = linearIssueCommentsRead.interpret(commentsReply)
       const comments = accepted.accepted ? (accepted.value ?? []) : []
       if (!issue) {
-        throw new Error('Details not found')
+        throw new Error(translate('tasks.itemDetail.notFound', 'Details not found'))
       }
       if (!stale) {
         setDetailPayload({
@@ -298,7 +310,11 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     void loadDetails()
       .catch((err) => {
         if (!stale) {
-          setDetailError(err instanceof Error ? err.message : 'Failed to load details')
+          setDetailError(
+            err instanceof Error
+              ? err.message
+              : translate('tasks.itemDetail.loadFailed', 'Failed to load details')
+          )
         }
       })
       .finally(() => {

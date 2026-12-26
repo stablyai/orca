@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   createNativeChatRestartStore,
@@ -8,27 +9,21 @@ import {
 } from './native-chat-restart-runtime-store'
 import { localNativeChatRestartStore } from './native-chat-resume-on-restart-store'
 import { isResumeRunSessionStarting } from '../runs/native-chat-resume-run'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const stores = new Map<string, NativeChatRestartStore>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let revision = 0
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
 const empty: readonly string[] = []
 const emptySnapshot = () => empty
-const noSubscribe = () => () => {}
-
 /** Consumers only subscribe; enrollment and discovery belong to the lifecycle effect. */
 export function useNativeChatTargetRestartResuming(target: RuntimeClientTarget) {
   const owner = () =>
     target.kind === 'local' ? localNativeChatRestartStore : stores.get(target.environmentId)
-  const store = useSyncExternalStore(subscribe, owner, owner)
+  const store = useSyncExternalStore(listeners.subscribe, owner, owner)
   return useSyncExternalStore(
-    store?.subscribe ?? noSubscribe,
+    store?.subscribe ?? subscribeToNothing,
     store?.getNativeChatRestartResuming ?? emptySnapshot,
     emptySnapshot
   )
@@ -46,10 +41,10 @@ export function nativeChatRestartStillStarting(
 }
 
 export function useNativeChatRestartRuntimes() {
-  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const statuses = useRuntimeStatusByEnvironmentId()
-  useSyncExternalStore(
-    subscribe,
+  const storeRevision = useSyncExternalStore(
+    listeners.subscribe,
     () => revision,
     () => revision
   )
@@ -74,11 +69,13 @@ export function useNativeChatRestartRuntimes() {
     }
     if (changed) {
       revision++
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     }
   }, [environments, statuses])
-  return environments.flatMap((environment) => {
-    const store = stores.get(environment.id)
-    return store ? [{ environment, store }] : []
-  })
+  return recomputeOn([storeRevision], () =>
+    environments.flatMap((environment) => {
+      const store = stores.get(environment.id)
+      return store ? [{ environment, store }] : []
+    })
+  )
 }

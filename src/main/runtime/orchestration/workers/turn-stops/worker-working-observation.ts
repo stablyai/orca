@@ -1,6 +1,9 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
+  formatWorkingTurnFence,
   nextWorkerPresence,
+  readMaxMessageSequence,
+  readMaxRelaySequence,
   readWorkerPresence,
   writeWorkerPresence
 } from '../../db/worker-presence/worker-presence-store'
@@ -15,7 +18,15 @@ export function observeWorkerWorking(
 ): void {
   const dispatchId = workerTurnStopDispatchId(target)
   const current = readWorkerPresence(db, dispatchId)
-  const fence = newTurn ? `turn:${(current?.generation ?? 0) + 1}` : null
+  const fence =
+    current?.presence === 'working' && !newTurn
+      ? current.fence
+      : formatWorkingTurnFence(
+          (current?.generation ?? 0) + 1,
+          target.kind === 'local'
+            ? readMaxMessageSequence(db)
+            : readMaxRelaySequence(db, dispatchId)
+        )
   const next = nextWorkerPresence(current, { presence: 'working', fence, report: null })
   if (next.changed) {
     writeWorkerPresence(db, dispatchId, next)
@@ -28,13 +39,13 @@ export function observeWorkerWorking(
 /** A turn seen begin proves a start left unknown ran: its worker is ready. */
 export function confirmUnknownWorkerStart(db: OrchestrationDb, dispatchId: string): void {
   if (
-    db.getWorkerDispatch(dispatchId)?.state !== 'start_unknown' ||
-    db.getDispatchContextById(dispatchId)?.status !== 'pending'
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'start_unknown' ||
+    db.dispatches.getDispatchContextById(dispatchId)?.status !== 'pending'
   ) {
     return
   }
   try {
-    db.markWorkerDispatchReady(dispatchId, undefined, 'start_unknown')
+    db.workerDispatches.markWorkerDispatchReady(dispatchId, undefined, 'start_unknown')
   } catch (error) {
     console.warn('[orchestration] confirming a worker start failed', dispatchId, error)
   }

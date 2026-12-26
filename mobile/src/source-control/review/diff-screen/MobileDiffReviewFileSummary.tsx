@@ -1,13 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Check } from 'lucide-react-native'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
-import type { Translate } from '../../../i18n/mobile-i18n'
+import { layout, pressedStyle, radii, spacing, type, typography } from '../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
+import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import { mobileDiffReviewStyles } from './mobile-diff-review-screen-styles'
+import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 
 type Props = {
   fileNotes: DiffComment[]
@@ -24,15 +23,6 @@ export function canMarkMobileDiffReviewItemViewed(item: MobileDiffReviewQueueIte
   return item.scope === 'staged' || item.scope === 'branch'
 }
 
-function areaPillLabel(t: Translate, item: MobileDiffReviewQueueItem): string | null {
-  if (item.area === 'untracked') {
-    return t('components.diffReviewFileSummary.untracked', 'Untracked')
-  }
-  return item.scope === 'unstaged'
-    ? t('components.diffReviewFileSummary.notStaged', 'Not staged')
-    : null
-}
-
 export function MobileDiffReviewFileSummary({
   fileNotes,
   item,
@@ -41,23 +31,26 @@ export function MobileDiffReviewFileSummary({
   onToggleViewed,
   hiddenThreadCount
 }: Props) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
+  const mobileDiffReviewStyles = useThemedStyles(mobileDiffReviewStylesSheet)
   const t = useMobileTranslation()
-  const pill = areaPillLabel(t, item)
+  // The nav title and subtitle name the file, its folder and its area; the strip keeps what they don't.
+  const viewable = canMarkMobileDiffReviewItemViewed(item)
+  const hasRow = Boolean(item.added || item.removed || item.changedSinceReview || viewable)
+  if (!hasRow && hiddenThreadCount === 0 && !item.oldPath && fileNotes.length === 0) {
+    return null
+  }
   return (
     <View style={styles.header}>
       <View style={styles.row}>
-        <Text style={styles.path} numberOfLines={1}>
-          {item.filePath}
-        </Text>
         <MobileDiffLineStats added={item.added} removed={item.removed} />
         {item.changedSinceReview ? (
-          <Text style={styles.changedPill}>
+          <Text style={styles.changed}>
             {t('components.diffReviewFileSummary.changed', 'Changed')}
           </Text>
         ) : null}
-        {pill ? <Text style={styles.pill}>{pill}</Text> : null}
-        {canMarkMobileDiffReviewItemViewed(item) ? (
+        <View style={styles.rowEnd} />
+        {viewable ? (
           <ViewedCheckbox
             viewed={item.isReviewed}
             onPress={() => onToggleViewed(item)}
@@ -120,7 +113,7 @@ export function MobileDiffReviewFileSummary({
 }
 
 export function MobileDiffLineStats({ added, removed }: { added?: number; removed?: number }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <>
       {added ? <Text style={styles.added}>+{added}</Text> : null}
@@ -138,7 +131,8 @@ export function ViewedCheckbox({
   onPress: () => void
   accessibilityLabel: string
 }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   return (
     <Pressable
       onPress={onPress}
@@ -153,9 +147,9 @@ export function ViewedCheckbox({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   header: {
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: layout.screenInset,
     paddingVertical: spacing.sm,
     gap: spacing.xs,
     backgroundColor: colors.bgBase,
@@ -167,41 +161,27 @@ const styles = themedStyleSheet(() => ({
     alignItems: 'center',
     gap: spacing.sm
   },
-  path: {
-    flex: 1,
-    minWidth: 0,
-    color: colors.textSecondary,
-    fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize
+  rowEnd: {
+    flex: 1
   },
   meta: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize
+    ...type.meta,
+    color: colors.textMuted
   },
   added: {
-    color: colors.statusGreen,
+    ...type.meta,
     fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize
+    color: colors.statusGreen
   },
   removed: {
-    color: colors.statusRed,
+    ...type.meta,
     fontFamily: typography.monoFamily,
-    fontSize: typography.metaSize
+    color: colors.statusRed
   },
-  pill: {
-    overflow: 'hidden',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderRadius: radii.pill,
-    color: colors.statusAmber,
-    backgroundColor: colors.translucentFill,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
-  },
-  changedPill: {
-    color: colors.statusAmber,
-    fontSize: typography.metaSize,
-    fontWeight: '600'
+  changed: {
+    ...type.meta,
+    fontWeight: '600',
+    color: colors.statusAmberText
   },
   box: {
     width: 20,

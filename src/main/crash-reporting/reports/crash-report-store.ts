@@ -5,6 +5,7 @@ import path from 'node:path'
 import { app } from 'electron'
 import { grantDirAclAsync } from '../../windows/windows-directory-acl'
 import { isPermissionError } from '../../filesystem/permission-errors'
+import { getMainProcessLifecycleIdentity } from '../process-exits/main-process-lifecycle-identity'
 import {
   formatCrashReportText,
   type CrashReportCreateInput,
@@ -152,7 +153,7 @@ export class CrashReportStore {
         }
         return result
       })
-      return { reports: nextReports, result }
+      return { reports: result ? nextReports : reports, result }
     })
   }
 
@@ -162,7 +163,29 @@ export class CrashReportStore {
   }
 
   async listRecent(): Promise<CrashReportRecord[]> {
-    return this.readReports()
+    if (process.platform !== 'win32') {
+      return this.readReports()
+    }
+    return this.withWrite(async (reports) => {
+      if (!reports.some((report) => report.details?.processGoneSpanId)) {
+        return { reports, result: reports }
+      }
+      const { findAbruptExitReports } = await import('./windows-abrupt-exit')
+      const matches = await findAbruptExitReports(
+        reports,
+        getMainProcessLifecycleIdentity().mainProcessLaunchId,
+        path.join(path.dirname(this.filePath), 'logs', 'main.trace.ndjson')
+      )
+      if (!matches.length) {
+        return { reports, result: reports }
+      }
+      const updated = reports.map((report) =>
+        matches.includes(report)
+          ? { ...report, details: { ...report.details, mainProcessDiedAbruptly: true } }
+          : report
+      )
+      return { reports: updated, result: updated }
+    }).catch(() => this.readReports())
   }
 
   async markSent(id: string): Promise<CrashReportRecord | null> {
@@ -201,18 +224,17 @@ export class CrashReportStore {
     status: Exclude<CrashReportStatus, 'pending'>
   ): Promise<CrashReportRecord | null> {
     return this.withWrite(async (reports) => {
-      let result: CrashReportRecord | null = null
       const anchor = reports.find((report) => report.id === id)
+      if (!anchor || anchor.status !== from) {
+        return { reports, result: anchor ?? null }
+      }
+      let result: CrashReportRecord | null = null
       const nextReports = reports.map((report) => {
         if (report.id !== id) {
           // Dismiss related exit-burst records so handling one crash does not reopen sibling prompts.
-          if (anchor && anchor.status === from && isRelatedCrashEvent(anchor, report)) {
+          if (isRelatedCrashEvent(anchor, report)) {
             return { ...report, status: 'dismissed' as const }
           }
-          return report
-        }
-        if (report.status !== from) {
-          result = report
           return report
         }
         result = { ...report, status }

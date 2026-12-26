@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { issueBrowserGuestNavigation } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { openLinkInNewBrowserTab } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 import { normalizeExternalBrowserUrl } from '../../../../../../shared/browser/navigation/browser-url'
 import { getRemoteRoutedOpenableExternalUrl } from '../../describe-page/browser-page-url-display'
@@ -51,9 +51,11 @@ export function BrowserPageContextMenu({
       if (event.browserPageId !== browserPageId) {
         return
       }
-      // Why: convert OS screen cursor coords to renderer CSS pixels — immune to guest/renderer coordinate-space mismatches from zoom/DPI.
-      const x = Math.round(windowDipToCssPx(event.screenX - window.screenX))
-      const y = Math.round(windowDipToCssPx(event.screenY - window.screenY))
+      // Why: the OS cursor is immune to guest/renderer zoom/DPI mismatches; without it, use Chromium's window-DIP click point.
+      const dipX = event.screenX === undefined ? event.x : event.screenX - window.screenX
+      const dipY = event.screenY === undefined ? event.y : event.screenY - window.screenY
+      const x = Math.round(windowDipToCssPx(dipX))
+      const y = Math.round(windowDipToCssPx(dipY))
       setContextMenu({
         x,
         y,
@@ -219,7 +221,7 @@ export function BrowserPageContextMenu({
         onKeyDown={handleMenuKeyDown}
         data-testid="browser-context-menu"
         style={{ left: contextMenu.x, top: contextMenu.y }}
-        className="fixed z-50 max-h-screen min-w-[13rem] scrollbar-sleek overflow-y-auto rounded-[11px] border border-black/14 bg-floating-surface p-1 text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl dark:border-white/14 dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
+        className="fixed z-50 max-h-screen min-w-[13rem] scrollbar-sleek overflow-y-auto rounded-[11px] border border-floating-border bg-floating-surface p-1 text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
       >
         <BrowserPageContextMenuItems
           menu={contextMenu}

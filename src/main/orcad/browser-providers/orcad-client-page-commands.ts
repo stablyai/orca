@@ -8,25 +8,15 @@ import type {
   BrowserTabSwitchResult
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import { browserUnavailableError } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { browserTabCreateClientPageStartsActive } from '../../runtime/browser/tabs/browser-tab-create-publication'
 import {
   closeBrowserPageWithoutEngine,
   resolveClientPageToClose,
   retireRuntimeBrowserClientPage
 } from '../../runtime/browser/client-pages/browser-client-page-close'
-import {
-  createBrowserClientPage,
-  createBrowserPageOnPairedHost,
-  DEFAULT_BROWSER_PROFILE_ID,
-  hasPairedPageHost,
-  openBrowserUrlOnClient
-} from '../../runtime/browser/client-pages/browser-client-page-opening'
-import {
-  opensOnPairedDesktop,
-  pairedDesktopTabMismatch
-} from '../../runtime/browser/client-pages/server-agent-tab-placement'
-import { hiddenEngineTabRefusal } from './orcad-hidden-engine-refusal'
+import { canPlacePairedPage } from '../../runtime/browser/client-pages/browser-client-page-opening'
+import { openBrowserUrlOnClient } from '../../runtime/browser/client-pages/server-agent-tab-placement'
 import { cloneBrowserClientPage } from '../../runtime/browser/client-pages/browser-client-page-clone'
+import { createOrcadClientTab } from './orcad-client-page-create'
 import {
   orcadBrowserProfileId,
   orcadProfileLabel,
@@ -34,7 +24,6 @@ import {
 } from './orcad-client-page-profiles'
 import {
   BrowserClientPageQueries,
-  yieldClientPageSelection,
   type BrowserEngineTabs
 } from '../../runtime/browser/client-pages/browser-client-page-queries'
 
@@ -42,6 +31,7 @@ import {
   findListedBrowserTab,
   readBrowserTabAnnotations
 } from '../../runtime/browser/tabs/browser-tab-annotations'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 type Forward = (args: unknown[], name?: string) => unknown
 
@@ -62,19 +52,25 @@ export function orcadClientPageCommand<
   host: RuntimeBrowserCommandHost,
   name: K,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream?: () => boolean,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): RuntimeBrowserCommands[K] | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream?: () => boolean,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): ((...args: never[]) => unknown) | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
-  engineAvailable: () => boolean
+  engineAvailable: () => boolean,
+  engineCanStream: () => boolean = () => false,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): ((...args: never[]) => unknown) | undefined {
   const logicalTabs = (): BrowserClientPageQueries =>
     new BrowserClientPageQueries(
@@ -82,13 +78,38 @@ export function orcadClientPageCommand(
       orcadProfileLabel,
       engineAvailable() ? engineTabs(forward) : null
     )
+  if (name === 'browserOwnListTabs') {
+    // A teammate's own list never reaches the engine.
+    return (...args: Parameters<RuntimeBrowserCommands['browserOwnListTabs']>) =>
+      logicalTabs().browserOwnListTabs(args[0])
+  }
   if (name === 'browserOpenUrlOnClient') {
     return (...args: Parameters<RuntimeBrowserCommands['browserOpenUrlOnClient']>) =>
       openBrowserUrlOnClient(host, args[0], args[1]?.signal)
   }
   if (name === 'browserTabCreate') {
     return (...args: Parameters<RuntimeBrowserCommands['browserTabCreate']>) =>
-      createTab(host, args, forward, engineAvailable)
+      createOrcadClientTab(
+        host,
+        args,
+        forward,
+        engineAvailable,
+        engineCanStream,
+        requireCreatedPage,
+        getEngineDefaultProfileId
+      )
+  }
+  if (name === 'browserScreencast') {
+    return async (...args: Parameters<RuntimeBrowserCommands['browserScreencast']>) => {
+      const page = await resolveTargetClientPage(host, args[0] ?? {})
+      if (page) {
+        throw new BrowserError(
+          'browser_error',
+          'Client-hosted browser pages do not support server screencast.'
+        )
+      }
+      return forward(args)
+    }
   }
   if (name === 'browserTabClose') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabClose']>) => {
@@ -100,7 +121,19 @@ export function orcadClientPageCommand(
       }
       return engineAvailable()
         ? forward(args)
-        : closeBrowserPageWithoutEngine(host, params, browserUnavailableError)
+        : closeBrowserPageWithoutEngine(
+            host,
+            params,
+            canPlacePairedPage(host)
+              ? () =>
+                  params.page
+                    ? new BrowserError(
+                        'browser_tab_not_found',
+                        `Browser page ${params.page} was not found`
+                      )
+                    : new BrowserError('browser_no_tab', 'No browser tab open in this worktree')
+              : browserUnavailableError
+          )
     }
   }
   if (name === 'browserTabAnnotations') {
@@ -115,10 +148,11 @@ export function orcadClientPageCommand(
   }
   if (name === 'browserTabProfileShow') {
     return async (...args: Parameters<RuntimeBrowserCommands['browserTabProfileShow']>) => {
-      if (!host.getRuntimeBrowserPageRegistry().getPage(args[0].page)) {
+      const page = await resolveTargetClientPage(host, args[0])
+      if (!page) {
         return forward(args)
       }
-      const { tab } = await logicalTabs().browserTabShow(args[0])
+      const { tab } = await logicalTabs().browserTabShow({ ...args[0], page: page.browserPageId })
       return {
         browserPageId: tab.browserPageId,
         worktreeId: tab.worktreeId ?? null,
@@ -162,70 +196,14 @@ export function orcadClientPageCommand(
   const query = LOGICAL_TAB_QUERIES.find((candidate) => candidate === name)
   if (query) {
     return (...args: unknown[]) => {
-      const hasClientPages = host.getRuntimeBrowserPageRegistry().listPages().length > 0
-      if (!hasClientPages && (engineAvailable() || !hasPairedPageHost(host))) {
+      const hasClientPages = host.getRuntimeBrowserPageRegistry().everyPage().length > 0
+      if (!hasClientPages && (engineAvailable() || !canPlacePairedPage(host))) {
         return forward(args)
       }
       return callTabQuery(logicalTabs(), query, args)
     }
   }
   return undefined
-}
-
-function createTab(
-  host: RuntimeBrowserCommandHost,
-  [params, caller]: Parameters<RuntimeBrowserCommands['browserTabCreate']>,
-  forward: Forward,
-  engineAvailable: () => boolean
-): unknown {
-  if (params?.placement?.kind === 'client') {
-    const placement = params.placement
-    return (async () => {
-      const worktree = params.worktree
-        ? await host.resolveBrowserWorkspace(params.worktree)
-        : undefined
-      return createBrowserClientPage(
-        host,
-        { ...params, placement },
-        { worktree, browserProfileId: orcadBrowserProfileId(params.profileId), caller }
-      )
-    })()
-  }
-  const hasEngine = engineAvailable()
-  const createOnEngine = async (): Promise<unknown> => {
-    const created = await forward([params, caller])
-    if (
-      hasEngine &&
-      browserTabCreateClientPageStartsActive(params?.activate) &&
-      host.getRuntimeBrowserPageRegistry().listPages().length > 0
-    ) {
-      await yieldClientPageSelection(host, params?.worktree)
-    }
-    return created
-  }
-  // Engine tabs reach no client: this host's own agents get one only by asking (--headless).
-  const refuseEngine =
-    hasEngine && !(params?.placement || caller?.pairedDeviceId || caller?.opensPageLink)
-  const engineOr = (mismatch: string | null): (() => Promise<unknown>) =>
-    refuseEngine ? () => Promise.reject(hiddenEngineTabRefusal(mismatch)) : createOnEngine
-  // The engine keeps profiles orcad cannot describe to a desktop.
-  if (hasEngine && params?.profileId && params.profileId !== DEFAULT_BROWSER_PROFILE_ID) {
-    return engineOr(`Browser profile ${params.profileId} exists only in this host's own browser.`)()
-  }
-  const mismatch = pairedDesktopTabMismatch(params)
-  // An older desktop can't be asked, but one already hosting here can still take the tab.
-  const asked = opensOnPairedDesktop(host, params, caller, hasEngine)
-  if (asked || (refuseEngine && mismatch === null && hasPairedPageHost(host))) {
-    const fallback = engineOr(null)
-    return createBrowserPageOnPairedHost(
-      host,
-      params ?? {},
-      orcadBrowserProfileId(params?.profileId),
-      hasEngine && asked ? async () => requireCreatedPage(await fallback()) : undefined,
-      caller?.signal
-    )
-  }
-  return engineOr(mismatch)()
 }
 
 function requireCreatedPage(value: unknown): { browserPageId: string } {
@@ -252,21 +230,25 @@ function requireTabResult<T>(value: unknown, guard: (candidate: unknown) => cand
 
 function isTabListResult(value: unknown): value is BrowserTabListResult {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     Array.isArray(value.tabs) &&
     value.tabs.every(
       (tab: unknown) =>
-        isRecord(tab) && typeof tab.browserPageId === 'string' && typeof tab.active === 'boolean'
+        isPlainRecord(tab) &&
+        typeof tab.browserPageId === 'string' &&
+        typeof tab.active === 'boolean'
     )
   )
 }
 
 function isTabShowResult(value: unknown): value is BrowserTabShowResult {
-  return isRecord(value) && isRecord(value.tab) && typeof value.tab.browserPageId === 'string'
+  return (
+    isPlainRecord(value) && isPlainRecord(value.tab) && typeof value.tab.browserPageId === 'string'
+  )
 }
 
 function isTabSwitchResult(value: unknown): value is BrowserTabSwitchResult {
-  return isRecord(value) && typeof value.browserPageId === 'string'
+  return isPlainRecord(value) && typeof value.browserPageId === 'string'
 }
 
 function callTabQuery(
@@ -274,7 +256,7 @@ function callTabQuery(
   name: (typeof LOGICAL_TAB_QUERIES)[number],
   args: unknown[]
 ): unknown {
-  const params: Record<string, unknown> = isRecord(args[0]) ? args[0] : {}
+  const params: Record<string, unknown> = isPlainRecord(args[0]) ? args[0] : {}
   const worktree = typeof params.worktree === 'string' ? params.worktree : undefined
   const page = typeof params.page === 'string' ? params.page : undefined
   switch (name) {
@@ -295,8 +277,4 @@ function callTabQuery(
         focus: typeof params.focus === 'boolean' ? params.focus : undefined
       })
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
 }

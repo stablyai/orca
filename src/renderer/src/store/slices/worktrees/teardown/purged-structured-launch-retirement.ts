@@ -3,6 +3,10 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
+import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatTabsShowingConversation } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { releaseRecordedStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
+import { disposeOrchestrationSessionWorkers } from '@/lib/orchestration-session-workers'
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { settleAgentLaunchPaneStart } from '@/lib/agent-session/launch/pane/agent-launch-pane-start'
 import {
@@ -13,7 +17,7 @@ import { structuredLaunchStates } from '@/lib/agent-session/launch/structured-ag
 import { discardStructuredAgentSessionChatSends } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
 import { forgetUnlistedCreatedChat } from '@/lib/agent-session/launch/pane/structured-agent-session-unlisted-created-chats'
 import { readStructuredAgentLaunchRecords } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
-import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import {
   structuredAgentSessionFocusOwner,
@@ -47,6 +51,7 @@ export function retirePurgedTabLaunches(
       if (target) {
         forgetStructuredSessionSelection(tab.entityId, target)
         retireStructuredAgentSessionReadOwner(tab.entityId, target)
+        disposeOrchestrationSessionWorkers(target, tab.entityId)
       }
     }
     // A retained launch here survived a reload, so its persisted record names its host.
@@ -116,4 +121,28 @@ export function cancelStructuredLaunchesForWorktrees(
     }
   }
   return cancelledSessionIds
+}
+
+/** Releases purged chats' recorded send echoes once the purge's resulting tabs show the chat nowhere. Echoes are
+ *  keyed by session alone, so a tab left on another workspace or host still draws them. */
+export function releasePurgedChatSendEchoes(
+  before: Readonly<Record<string, readonly Tab[]>>,
+  after: Readonly<Record<string, Tab[]>> | undefined,
+  worktreeIds: Iterable<string>
+): void {
+  if (!after) {
+    return
+  }
+  for (const worktreeId of worktreeIds) {
+    const kept = new Set((after[worktreeId] ?? []).map((tab) => tab.id))
+    for (const tab of before[worktreeId] ?? []) {
+      if (
+        tab.contentType === 'agent-session' &&
+        !kept.has(tab.id) &&
+        chatTabsShowingConversation(after, chatPaneKey(tab.entityId))[Symbol.iterator]().next().done
+      ) {
+        releaseRecordedStructuredAgentSessionSends(tab.entityId)
+      }
+    }
+  }
 }

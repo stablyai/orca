@@ -1,5 +1,5 @@
 import type { AgentHookEventPayload } from './listener-event'
-import { isRecord } from '../agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../validation/plain-record'
 
 /** One Claude tool request the execution host saw end, keyed exactly as a permission wait is. */
 export type ClaudeSettledRequest = {
@@ -31,7 +31,7 @@ export function readClaudeSettledRequests(
   }
   const requests: ClaudeSettledRequest[] = []
   for (const row of value) {
-    if (!isRecord(row)) {
+    if (!isPlainRecord(row)) {
       return undefined
     }
     const toolUseId = readId(row.toolUseId)
@@ -65,7 +65,7 @@ export function readClaudeBatchSettledRequests(
   const toolAgentType = readId(hookPayload.agent_type)
   const requests: ClaudeSettledRequest[] = []
   for (const call of calls) {
-    const toolUseId = isRecord(call) ? readId(call.tool_use_id) : undefined
+    const toolUseId = isPlainRecord(call) ? readId(call.tool_use_id) : undefined
     if (toolUseId) {
       requests.push({
         toolUseId,

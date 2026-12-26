@@ -1,5 +1,6 @@
 import {
   BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+  BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY,
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
@@ -14,13 +15,16 @@ export type MobileBrowserHostSupport = {
   hardReload: boolean
   /** Older hosts neither stream page prompts nor take browser.pagePromptAnswer. */
   pagePrompts: boolean
+  /** Older hosts refuse a new browser tab in the Floating Workspace. */
+  floatingWorkspace: boolean
 }
 
 export const NO_MOBILE_BROWSER_HOST_SUPPORT: MobileBrowserHostSupport = {
   certificateTrust: false,
   stop: false,
   hardReload: false,
-  pagePrompts: false
+  pagePrompts: false,
+  floatingWorkspace: false
 }
 
 export function mobileBrowserHostSupport(
@@ -30,6 +34,7 @@ export function mobileBrowserHostSupport(
     certificateTrust: capabilities.includes(BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY),
     stop: capabilities.includes(BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY),
     hardReload: capabilities.includes(BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY),
-    pagePrompts: capabilities.includes(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
+    pagePrompts: capabilities.includes(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY),
+    floatingWorkspace: capabilities.includes(BROWSER_FLOATING_WORKSPACE_RUNTIME_CAPABILITY)
   }
 }

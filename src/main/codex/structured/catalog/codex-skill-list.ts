@@ -6,9 +6,10 @@ import {
   CodexAppServerUnsupportedError,
   isCodexMethodNotFoundError
 } from '../../app-server/codex-app-server-session'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const CODEX_SKILLS_LIST_METHOD = 'skills/list'
+export const CODEX_SKILLS_CHANGED_METHOD = 'skills/changed'
 
 /** Older Codex versions retain the client folder scan when skills/list is unsupported. */
 export function isCodexSkillsListUnsupported(error: unknown): boolean {
@@ -34,12 +35,12 @@ export function codexReportCommandRows(): AgentSessionSlashCommand[] {
 }
 
 function stringField(value: unknown, key: string): string | undefined {
-  const field = isRecord(value) ? value[key] : undefined
+  const field = isPlainRecord(value) ? value[key] : undefined
   return typeof field === 'string' && field.length > 0 ? field : undefined
 }
 
 function arrayField(value: unknown, key: string): unknown[] {
-  const field = isRecord(value) ? value[key] : undefined
+  const field = isPlainRecord(value) ? value[key] : undefined
   return Array.isArray(field) ? field : []
 }
 
@@ -64,15 +65,25 @@ function entrySkillRows(entry: unknown): AgentSessionSlashCommand[] {
   return arrayField(entry, 'skills').flatMap((skill): AgentSessionSlashCommand[] => {
     const name = stringField(skill, 'name')
     const path = stringField(skill, 'path')
-    if (!name || !path || (isRecord(skill) && skill.enabled === false)) {
+    if (!name || !path || (isPlainRecord(skill) && skill.enabled === false)) {
       return []
     }
-    const ui = isRecord(skill) ? skill.interface : undefined
+    const ui = isPlainRecord(skill) ? skill.interface : undefined
     const description =
       stringField(ui, 'shortDescription') ??
       stringField(skill, 'shortDescription') ??
       stringField(skill, 'description')
-    return [{ name, kind: 'skill', path, ...(description ? { description } : {}) }]
+    const reportedName = stringField(ui, 'displayName')
+    const displayName = reportedName !== name ? reportedName : undefined
+    return [
+      {
+        name,
+        kind: 'skill',
+        path,
+        ...(displayName ? { displayName } : {}),
+        ...(description ? { description } : {})
+      }
+    ]
   })
 }
 
@@ -80,11 +91,14 @@ export async function requestCodexSkillReport(
   connection: Pick<CodexAppServerConnection, 'request'> | CodexAppServerRpc,
   cwd: string,
   options: { forceReload?: boolean; timeoutMs?: number } = {}
-): Promise<AgentSessionSlashCommand[]> {
+): Promise<{ commands: AgentSessionSlashCommand[]; incomplete: boolean }> {
   const answer = await connection.request(
     CODEX_SKILLS_LIST_METHOD,
     { cwds: [cwd], ...(options.forceReload ? { forceReload: true } : {}) },
     options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
   )
-  return [...codexReportCommandRows(), ...codexSkillRows(answer, cwd)]
+  return {
+    commands: [...codexReportCommandRows(), ...codexSkillRows(answer, cwd)],
+    incomplete: arrayField(answer, 'data').some((entry) => arrayField(entry, 'errors').length > 0)
+  }
 }

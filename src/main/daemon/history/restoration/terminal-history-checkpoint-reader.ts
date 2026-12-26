@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { isTerminalOscLinkRanges } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalHistoryJsonAsync } from '../storage/terminal-history-file-reader'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from '../storage/terminal-history-file-limits'
@@ -6,6 +6,7 @@ import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import type { TerminalModes } from '../../protocol/terminal-modes'
 import { parseTerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
+import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 export type TerminalHistoryCheckpointRead =
   | { status: 'missing' }
@@ -15,7 +16,11 @@ export type TerminalHistoryCheckpointRead =
 export async function readTerminalHistoryCheckpoint(
   path: string
 ): Promise<TerminalHistoryCheckpointRead> {
-  if (!existsSync(path)) {
+  const exists = await access(path).then(
+    () => true,
+    () => false
+  )
+  if (!exists) {
     return { status: 'missing' }
   }
   try {
@@ -73,8 +78,4 @@ function isTerminalModes(value: unknown): value is TerminalModes {
     (modes.sgrMousePixelsMode === undefined || typeof modes.sgrMousePixelsMode === 'boolean') &&
     (modes.kittyKeyboardFlags === undefined || isNonNegativeSafeInteger(modes.kittyKeyboardFlags))
   )
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0
 }

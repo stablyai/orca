@@ -123,10 +123,16 @@ export function withProviderNaming(
 ): StructuredAgentSessionConversationNaming {
   return {
     ...naming,
-    setUserName: (sessionId, name, write, onApplied) =>
-      naming.setUserName(sessionId, name, write, (record) => {
-        nameProvider(record)
-        onApplied?.(record)
-      })
+    setUserName: (sessionId, name, write, onApplied, expectation) =>
+      naming.setUserName(
+        sessionId,
+        name,
+        write,
+        (record) => {
+          nameProvider(record)
+          onApplied?.(record)
+        },
+        expectation
+      )
   }
 }

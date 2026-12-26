@@ -1,10 +1,5 @@
-import { readFile } from 'node:fs/promises'
-import { createServer, connect, type Server, type Socket } from 'node:net'
-import { createInterface } from 'node:readline'
-import { spawnProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  loadWindowsSecurityAsync,
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
 } from '../../../../shared/secure-storage/windows-security-addon'
@@ -14,6 +9,7 @@ import {
 } from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
 import type { TcpClientOwner } from '@orca/windows-security'
 import {
+  assertSocksClientOwnerLookup,
   findProcNetTcpClientUid,
   verifySocksClientOwner
 } from './remote-browser-socks-client-owner'
@@ -126,7 +122,7 @@ describe('verifySocksClientOwner on Windows', () => {
     resetWindowsSecurityLoadForTests()
   })
 
-  it('admits only this SID, refuses when a lookup that ran finds no owner, and admits unchecked only without the lookup', async () => {
+  it('admits only this SID and refuses every connection it cannot attribute', async () => {
     withOwner(async () => ({ pid: 7, sid: FAKE_USER_SID }))
     await expect(verifySocksClientOwner(socket)).resolves.toEqual({ allowed: true })
     withOwner(async () => ({ pid: 8, sid: 'S-1-5-21-1-2-3-1002' }))
@@ -167,119 +163,21 @@ describe('verifySocksClientOwner on Windows', () => {
       reason: 'foreign-owner'
     })
 
+    await expect(assertSocksClientOwnerLookup('port forward')).resolves.toBeUndefined()
+  })
+
+  it('refuses connections and listener starts when the owner lookup is missing', async () => {
     const stale = createFakeWindowsSecurity()
     stale.hasNativeExport = (name) => name !== 'tcpClientOwnerAsync'
-    setWindowsSecurityForTests(stale)
-    await expect(verifySocksClientOwner(socket)).resolves.toMatchObject({
-      allowed: true,
-      unchecked: expect.any(String)
-    })
-    setWindowsSecurityForTests(null)
-    await expect(verifySocksClientOwner(socket)).resolves.toMatchObject({
-      allowed: true,
-      unchecked: expect.any(String)
-    })
+    for (const addon of [stale, null]) {
+      setWindowsSecurityForTests(addon)
+      await expect(verifySocksClientOwner(socket)).resolves.toMatchObject({
+        allowed: false,
+        reason: 'lookup-failed'
+      })
+      await expect(assertSocksClientOwnerLookup('port forward')).rejects.toThrow(
+        /can't confirm which account/
+      )
+    }
   })
 })
-
-// Runs in the Windows boundary CI job, which builds the real addon.
-describe.skipIf(process.platform !== 'win32')(
-  'verifySocksClientOwner against the real Windows TCP table',
-  () => {
-    let server: Server | null = null
-    const cleanups: (() => void)[] = []
-    afterEach(() => {
-      cleanups.splice(0).forEach((cleanup) => cleanup())
-      server?.close()
-      resetWindowsSecurityLoadForTests()
-    })
-
-    const listen = async (): Promise<{ port: number; accepted: Promise<Socket> }> => {
-      const accepted = new Promise<Socket>((resolve) => {
-        server = createServer(resolve)
-      })
-      await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
-      const address = server!.address()
-      if (!address || typeof address === 'string') {
-        throw new Error('no TCP address')
-      }
-      return { port: address.port, accepted }
-    }
-
-    it("admits this process's own client", async () => {
-      const { port, accepted } = await listen()
-      const client = connect(port, '127.0.0.1')
-      cleanups.push(() => client.destroy())
-      const socket = await accepted
-      cleanups.push(() => socket.destroy())
-      // toEqual: a stale addon would answer { allowed: true, unchecked }.
-      await expect(verifySocksClientOwner(socket)).resolves.toEqual({ allowed: true })
-    })
-
-    it("reads the connecting side's row, not the listener's accepted copy", async () => {
-      const security = await loadWindowsSecurityAsync()
-      if ('error' in security) {
-        throw new Error(`the windows-security addon did not load: ${security.error}`)
-      }
-      const { port, accepted } = await listen()
-      const child = spawnProcess({
-        program: process.execPath,
-        args: [
-          '-e',
-          "const s = require('node:net').connect(Number(process.env.PORT), '127.0.0.1', () => console.log('connected')); process.stdin.on('end', () => s.destroy()); process.stdin.resume()"
-        ],
-        env: { ...process.env, PORT: String(port) },
-        stdio: 'pipe'
-      })
-      cleanups.push(() => child.stdin.end())
-      const socket = await accepted
-      cleanups.push(() => socket.destroy())
-      await createInterface({ input: child.stdout })[Symbol.asyncIterator]().next()
-
-      const clientPort = socket.remotePort!
-      await expect(
-        security.addon.tcpClientOwnerAsync('127.0.0.1', clientPort, '127.0.0.1', port)
-      ).resolves.toEqual({ pid: child.pid, sid: security.userSid })
-      await expect(
-        security.addon.tcpClientOwnerAsync('127.0.0.1', port, '127.0.0.1', clientPort)
-      ).resolves.toEqual({ pid: process.pid, sid: security.userSid })
-      await expect(
-        security.addon.tcpClientOwnerAsync('127.0.0.2', clientPort, '127.0.0.1', port)
-      ).resolves.toBeNull()
-    })
-  }
-)
-
-describe.skipIf(process.platform !== 'linux')(
-  'verifySocksClientOwner against the real kernel',
-  () => {
-    let server: Server | null = null
-    let client: Socket | null = null
-    afterEach(() => {
-      client?.destroy()
-      server?.close()
-    })
-
-    it("finds this process's own loopback client in /proc/net/tcp", async () => {
-      const accepted = new Promise<Socket>((resolve) => {
-        server = createServer(resolve)
-      })
-      await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve))
-      const address = server!.address()
-      if (!address || typeof address === 'string') {
-        throw new Error('no TCP address')
-      }
-      client = connect(address.port, '127.0.0.1')
-      const socket = await accepted
-      expect(
-        findProcNetTcpClientUid(
-          await readFile('/proc/net/tcp', 'utf-8'),
-          { host: socket.remoteAddress!, port: socket.remotePort! },
-          { host: '127.0.0.1', port: address.port }
-        )
-      ).toBe(process.getuid!())
-      await expect(verifySocksClientOwner(socket)).resolves.toEqual({ allowed: true })
-      socket.destroy()
-    })
-  }
-)

@@ -1,3 +1,4 @@
+import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { RuntimeBrowserPageRegistry } from '../client-pages/runtime-browser-page-registry'
 import {
@@ -7,28 +8,37 @@ import {
   type RuntimeNavigationTarget
 } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 
-export type BrowserTabCreatePlacementKind = 'client' | 'offscreen' | 'renderer'
-
-export const BROWSER_TAB_CREATE_PLACEMENT_KINDS = [
-  'client',
-  'offscreen',
-  'renderer'
-] as const satisfies readonly BrowserTabCreatePlacementKind[]
+type BrowserTabCreatePlacementKind = 'client' | 'offscreen' | 'renderer'
 
 type BrowserTabCreatePublicationBridge = Pick<
   AgentBrowserBridge,
   'getRegisteredTabs' | 'setActiveTab'
 >
 
-export type BrowserTabCreatePublicationHost = {
+type BrowserTabCreatePublicationHost = {
   getAgentBrowserBridge(): BrowserTabCreatePublicationBridge | null
-  getRuntimeBrowserPageRegistry(): Pick<RuntimeBrowserPageRegistry, 'yieldSelection'>
+  getRuntimeBrowserPageRegistry(): Pick<RuntimeBrowserPageRegistry, 'yieldSelection' | 'getPage'>
   markHeadlessBrowserSessionTabActive?(
     worktreeId: string | undefined,
     browserPageId: string,
     options: BrowserSessionTabSelectionOptions
   ): Promise<void>
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
+  notifyBrowserPageList(page: ClientPageList): void
+}
+
+/** A client page's tab changed: the list that holds the page hears; an engine tab's, its workspace. */
+function notifyPublishedTab(
+  host: BrowserTabCreatePublicationHost,
+  browserPageId: string,
+  worktreeId: string
+): void {
+  const page = host.getRuntimeBrowserPageRegistry().getPage(browserPageId)
+  if (page) {
+    host.notifyBrowserPageList(page)
+  } else {
+    host.notifyHeadlessBrowserSessionTabsChanged?.(worktreeId)
+  }
 }
 
 export type BrowserSessionTabSelectionOptions = {
@@ -36,10 +46,16 @@ export type BrowserSessionTabSelectionOptions = {
   /** Required to force each caller to decide whether shared host selection moves. */
   focusesHost: boolean
   /** Navigation audience, with the paired origin when a client asked; a local caller has no id. */
-  caller?: { clientNavigationId?: string; navigation: RuntimeNavigationTarget; follows?: boolean }
+  caller?: {
+    clientNavigationId?: string
+    navigation: RuntimeNavigationTarget
+    follows?: boolean
+    /** Of the audience, only screens now showing this top-level tab move. */
+    showingTabId?: string
+  }
 }
 
-export type BrowserTabCreatePublication = {
+type BrowserTabCreatePublication = {
   placementKind: BrowserTabCreatePlacementKind
   browserPageId: string
   worktreeId?: string
@@ -47,12 +63,14 @@ export type BrowserTabCreatePublication = {
   clientNavigationId?: string
   /** A link a page opened, not a create anyone asked for: its client has no pending focus, and no one picked it otherwise. */
   opensPageLink?: boolean
+  /** Only screens showing this terminal tab follow; the rest just list the new tab. */
+  followsFromTabId?: string
   targetGroupId?: string
 }
 
 /** Host rows come from renderer create IPC or a derived session notification.
  * none applies only without a host renderer; client placements need session-notify to appear. */
-export type BrowserTabCreateHostRowSource = 'create-ipc' | 'session-notify' | 'none'
+type BrowserTabCreateHostRowSource = 'create-ipc' | 'session-notify' | 'none'
 
 type BrowserTabCreatePublicationRules = {
   activatesBridgeTab: boolean
@@ -62,7 +80,7 @@ type BrowserTabCreatePublicationRules = {
 }
 
 // Centralize placement differences so branches cannot silently omit publication/group placement.
-export const BROWSER_TAB_CREATE_PUBLICATION_RULES: Record<
+const BROWSER_TAB_CREATE_PUBLICATION_RULES: Record<
   BrowserTabCreatePlacementKind,
   BrowserTabCreatePublicationRules
 > = {
@@ -90,7 +108,7 @@ export const BROWSER_TAB_CREATE_PUBLICATION_RULES: Record<
 }
 
 // Agent/CLI creates must not steal focus; this marker also applies the requested split group.
-export function browserTabCreateTakesFocus(activate: boolean | undefined): boolean {
+function browserTabCreateTakesFocus(activate: boolean | undefined): boolean {
   return activate === true
 }
 
@@ -106,6 +124,8 @@ export function resolveBrowserTabCreateFocus(request: {
   activate?: boolean
   navigation?: RuntimeNavigationTarget
   clientKind?: 'mobile' | 'runtime'
+  /** False for a teammate in a list not theirs: the host's active page stays the host's. */
+  selectsHostList?: boolean
 }): BrowserTabCreateFocusResolution {
   const navigation = resolveRuntimeNavigationTarget({
     navigation: request.navigation,
@@ -116,7 +136,8 @@ export function resolveBrowserTabCreateFocus(request: {
     navigation,
     selects,
     focusesHost: selects && navigationTargetsHost(navigation),
-    startsActive: browserTabCreateClientPageStartsActive(request.activate)
+    startsActive:
+      request.selectsHostList !== false && browserTabCreateClientPageStartsActive(request.activate)
   }
 }
 
@@ -127,21 +148,16 @@ export function browserTabCreateClientPageStartsActive(activate: boolean | undef
 }
 
 /** bridge covers renderer/offscreen, whose bridge already updates its own active state. */
-export type BrowserTabSwitchPlacementKind = 'client' | 'bridge'
+type BrowserTabSwitchPlacementKind = 'client' | 'bridge'
 
-export const BROWSER_TAB_SWITCH_PLACEMENT_KINDS = [
-  'client',
-  'bridge'
-] as const satisfies readonly BrowserTabSwitchPlacementKind[]
-
-export type BrowserTabSwitchPublication = {
+type BrowserTabSwitchPublication = {
   placementKind: BrowserTabSwitchPlacementKind
   browserPageId: string
   worktreeId?: string
   focus?: boolean
 }
 
-export const BROWSER_TAB_SWITCH_PUBLICATION_RULES: Record<
+const BROWSER_TAB_SWITCH_PUBLICATION_RULES: Record<
   BrowserTabSwitchPlacementKind,
   { marksSessionTabFocus: boolean; notifiesSessionTabsChanged: boolean }
 > = {
@@ -158,7 +174,7 @@ export const BROWSER_TAB_SWITCH_PUBLICATION_RULES: Record<
 }
 
 // Agent/CLI switches must opt in before moving a client's view.
-export function browserTabSwitchTakesFocus(focus: boolean | undefined): boolean {
+function browserTabSwitchTakesFocus(focus: boolean | undefined): boolean {
   return focus === true
 }
 
@@ -168,7 +184,7 @@ export async function publishSwitchedBrowserSessionTab(
 ): Promise<void> {
   const rules = BROWSER_TAB_SWITCH_PUBLICATION_RULES[publication.placementKind]
   if (rules.notifiesSessionTabsChanged && publication.worktreeId !== undefined) {
-    host.notifyHeadlessBrowserSessionTabsChanged?.(publication.worktreeId)
+    notifyPublishedTab(host, publication.browserPageId, publication.worktreeId)
   }
   if (rules.marksSessionTabFocus && browserTabSwitchTakesFocus(publication.focus)) {
     // Only the CLI asks a switch for focus, and it has no screen: every screen shows the tab.
@@ -191,7 +207,7 @@ export async function publishCreatedBrowserSessionTab(
     (rules.notifiesSessionTabsChanged || (rules.activatesBridgeTab && leavesAgentTab)) &&
     publication.worktreeId !== undefined
   ) {
-    host.notifyHeadlessBrowserSessionTabsChanged?.(publication.worktreeId)
+    notifyPublishedTab(host, publication.browserPageId, publication.worktreeId)
   }
   if (rules.activatesBridgeTab && !leavesAgentTab) {
     const bridge = host.getAgentBrowserBridge()
@@ -227,7 +243,14 @@ export async function publishCreatedBrowserSessionTab(
             }
           : navigationTargetsClients(publication.focus.navigation)
             ? // A windowless host's own CLI has no screen; its clients are where the tab is seen.
-              { caller: { navigation: publication.focus.navigation } }
+              {
+                caller: {
+                  navigation: publication.focus.navigation,
+                  ...(publication.followsFromTabId
+                    ? { showingTabId: publication.followsFromTabId }
+                    : {})
+                }
+              }
             : {})
       }
     )

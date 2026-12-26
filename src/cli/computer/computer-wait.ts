@@ -4,8 +4,8 @@ import type {
   ComputerSnapshotData,
   ComputerSnapshotResult,
   ComputerWindowListWindow
-} from '../../shared/computer/computer-use-runtime-types'
-import { parseComputerTreeText } from '../../shared/computer/computer-use-tree-text'
+} from '#shared/computer/computer-use-runtime-types'
+import { parseComputerTreeText } from '#shared/computer/computer-use-tree-text'
 import {
   computerTreeElementsMatching,
   isComputerTreeElementDisabled,
@@ -15,7 +15,8 @@ import { cliErrorCode } from '../output/cli-error'
 import { formatGetAppState, formatListWindows } from './computer-format'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ComputerWaitCondition =
   | { kind: 'text'; value: string }
@@ -46,21 +47,28 @@ export async function waitForComputerSnapshot(
   client: RuntimeClient,
   condition: ComputerTreeWaitCondition,
   params: Record<string, unknown>,
-  timeoutMs: number
+  timeoutMs: number,
+  serverFlag?: string
 ): Promise<RuntimeRpcSuccess<ComputerWaitSnapshotResult>> {
   const startedAt = Date.now()
   if (condition.kind === 'enabled') {
     await assertDisabledStateSupported(client, Math.max(timeoutMs, MIN_READ_TIMEOUT_MS))
   }
-  const { response, elapsedMs } = await pollUntil(condition, startedAt, timeoutMs, {
-    call: (readTimeoutMs) =>
-      client.call<ComputerSnapshotResult>(
-        'computer.getAppState',
-        { ...params, noScreenshot: true },
-        { timeoutMs: readTimeoutMs }
-      ),
-    check: (result) => snapshotMiss(condition, result.snapshot)
-  })
+  const { response, elapsedMs } = await pollUntil(
+    condition,
+    startedAt,
+    timeoutMs,
+    {
+      call: (readTimeoutMs) =>
+        client.call<ComputerSnapshotResult>(
+          'computer.getAppState',
+          { ...params, noScreenshot: true },
+          { timeoutMs: readTimeoutMs }
+        ),
+      check: (result) => snapshotMiss(condition, result.snapshot)
+    },
+    serverFlag
+  )
   const { snapshot } = response.result
   return {
     ...response,
@@ -79,17 +87,24 @@ export async function waitForComputerWindowTitle(
   client: RuntimeClient,
   condition: Extract<ComputerWaitCondition, { kind: 'window-title' }>,
   app: string,
-  timeoutMs: number
+  timeoutMs: number,
+  serverFlag?: string
 ): Promise<RuntimeRpcSuccess<ComputerWaitWindowsResult>> {
-  const { response, elapsedMs } = await pollUntil(condition, Date.now(), timeoutMs, {
-    call: (readTimeoutMs) =>
-      client.call<ComputerListWindowsResult>(
-        'computer.listWindows',
-        { app },
-        { timeoutMs: readTimeoutMs }
-      ),
-    check: (result) => windowTitleMiss(result.windows, condition.value)
-  })
+  const { response, elapsedMs } = await pollUntil(
+    condition,
+    Date.now(),
+    timeoutMs,
+    {
+      call: (readTimeoutMs) =>
+        client.call<ComputerListWindowsResult>(
+          'computer.listWindows',
+          { app },
+          { timeoutMs: readTimeoutMs }
+        ),
+      check: (result) => windowTitleMiss(result.windows, condition.value)
+    },
+    serverFlag
+  )
   return {
     ...response,
     result: {
@@ -168,7 +183,8 @@ async function pollUntil<T>(
   condition: ComputerWaitCondition,
   startedAt: number,
   timeoutMs: number,
-  poll: Poll<T>
+  poll: Poll<T>,
+  serverFlag?: string
 ): Promise<{ response: RuntimeRpcSuccess<T>; elapsedMs: number }> {
   for (;;) {
     let miss: string
@@ -185,14 +201,14 @@ async function pollUntil<T>(
       if (code === 'runtime_timeout' && Date.now() - startedAt >= timeoutMs) {
         miss = 'the last read did not answer before the deadline'
       } else if (code && NOT_YET_CODES.has(code)) {
-        miss = `${code}: ${error instanceof Error ? error.message : String(error)}`
+        miss = `${code}: ${errorMessage(error)}`
       } else {
         throw error
       }
     }
     const remainingMs = timeoutMs - (Date.now() - startedAt)
     if (remainingMs <= 0) {
-      throw waitTimeoutError(condition, timeoutMs, miss)
+      throw waitTimeoutError(condition, timeoutMs, miss, serverFlag)
     }
     await new Promise((resolve) => setTimeout(resolve, Math.min(POLL_INTERVAL_MS, remainingMs)))
   }
@@ -201,7 +217,8 @@ async function pollUntil<T>(
 function waitTimeoutError(
   condition: ComputerWaitCondition,
   timeoutMs: number,
-  lastSeen: string
+  lastSeen: string,
+  serverFlag?: string
 ): RuntimeClientError {
   const goal =
     condition.kind === 'text'
@@ -214,7 +231,7 @@ function waitTimeoutError(
     `Timed out after ${timeoutMs} ms waiting for ${goal}; last check: ${lastSeen}.`,
     {
       nextSteps: [
-        'Run `orca computer get-app-state --app <app> --json` to see what the app shows now.',
+        `Run \`orca computer get-app-state --app <app> --json${serverFlag ? ` ${serverFlag}` : ''}\` to see what the app shows now.`,
         'If the app is still working, wait again with a longer --timeout; otherwise match text the tree actually shows.',
         ...(condition.kind === 'enabled'
           ? ['Every matching element must be enabled, so use text only the intended control shows.']

@@ -27,9 +27,8 @@ function MarkdownLink({ href, children }: { href?: string; children?: React.Reac
     <button
       type="button"
       role="link"
-      title={href}
       className="cursor-pointer text-primary underline underline-offset-2 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
-      onClick={() => openLink?.(href, gestureId)}
+      onClick={(event) => openLink?.(href, gestureId, event)}
     >
       {children}
     </button>

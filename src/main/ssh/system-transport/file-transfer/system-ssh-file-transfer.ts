@@ -1,6 +1,6 @@
 import { DirectoryTransferBudget } from '../../file-transfer/ssh-directory-transfer-budget'
 import { spawn } from 'node:child_process'
-import { access, lstat, opendir } from 'node:fs/promises'
+import { access, lstat } from 'node:fs/promises'
 import { join as pathJoin } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -8,12 +8,14 @@ import { getTarProgram } from '../../../../shared/archives/zip-extractor-command
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { wrapRemoteCommandForPosixShell } from '../../remote-exec/ssh-posix-command-wrapper'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import {
   buildSshArgs,
   getSystemSshBuildArgsFromOperationOptions,
   type SystemSshBuildArgsOptions
 } from '../system-ssh-args'
 import { spawnSystemSshCommand } from '../system-ssh-command'
+import { terminateSystemSsh } from '../system-ssh-termination'
 import {
   isWindowsRemoteHost,
   joinRemotePath,
@@ -39,6 +41,7 @@ import {
   makeDirectoriesViaSftp
 } from './system-ssh-sftp-transfer'
 import { getWindowsRemoteWriteCapabilities } from './system-ssh-windows-write-capabilities'
+import { openDirectory } from '../../../../shared/open-directory'
 
 type SystemSshOperationOptions = SystemSshBuildArgsOptions & {
   signal?: AbortSignal
@@ -57,7 +60,7 @@ export async function uploadDirectoryViaSystemSsh(
     return
   }
 
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error('No system ssh binary found. Install OpenSSH to use system SSH transport.')
   }
@@ -79,7 +82,8 @@ export async function uploadDirectoryViaSystemSsh(
     [...buildSshArgs(target, options), wrapRemoteCommandForPosixShell(remoteCommand)],
     {
       stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true
+      windowsHide: true,
+      env: createSystemSshEnv(options?.env)
     }
   )
 
@@ -90,7 +94,7 @@ export async function uploadDirectoryViaSystemSsh(
       options?.signal,
       () => {
         killProcess(tarCreate)
-        killProcess(sshExtract)
+        terminateSystemSsh(sshExtract)
       },
       settleUploadPipeline(
         waitForProcess(tarCreate, 'local tar relay upload'),
@@ -100,7 +104,7 @@ export async function uploadDirectoryViaSystemSsh(
     )
   } catch (err) {
     killProcess(tarCreate)
-    killProcess(sshExtract)
+    terminateSystemSsh(sshExtract)
     throw err
   }
 
@@ -187,7 +191,7 @@ export async function collectLocalUploadPlan(
   throwIfAborted(signal)
   budget.record([localDir, remoteDir], depth)
   plan.directories.push(remoteDir)
-  for await (const entry of await opendir(localDir)) {
+  for await (const entry of await openDirectory(localDir)) {
     throwIfAborted(signal)
     const localPath = pathJoin(localDir, entry.name)
     const remotePath = joinRemotePath(hostPlatform, remoteDir, entry.name)

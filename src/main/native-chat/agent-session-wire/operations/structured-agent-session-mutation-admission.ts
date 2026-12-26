@@ -1,4 +1,4 @@
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 // Validate fingerprints centrally. Prepare ledger replays without admitting writes; first runs
 // prepare ownership before lease admission, while command-receipt plans use their own admission.
@@ -30,7 +30,7 @@ import {
   classifyJournalOpenFailure,
   journalOpenRefusal
 } from '../../agent-session-journal/replay/journal-open-failure'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
 import type { StructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
@@ -165,11 +165,13 @@ async function admitAndRunAgentSessionMutationUnchecked<TValue>(
   try {
     admitted = await request.store.admitMutationOperation(operation)
   } catch (error) {
+    const openFailure = classifyJournalOpenFailure(error)
     if (
       isAgentSessionRefusalError(error) ||
-      classifyJournalOpenFailure(error) === 'journalCorrupt'
+      openFailure === 'journalCorrupt' ||
+      openFailure === 'journalStorageFull'
     ) {
-      // Match open-time refusal for newer records or proven SQLite corruption.
+      // Match open-time refusal for newer records, proven SQLite corruption or full storage.
       return refuseAgentSessionMutation(journalOpenRefusal(error))
     }
     throw error

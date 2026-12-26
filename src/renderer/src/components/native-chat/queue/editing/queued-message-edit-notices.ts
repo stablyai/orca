@@ -30,3 +30,15 @@ export function queuedEditReturnedNotice(): string {
     'Your edit is in the chat box.'
   )
 }
+
+export function queuedEditTooLongReason(quoted: boolean): string {
+  return quoted
+    ? translate(
+        'components.native-chat.queuedMessages.tooLongToSaveQuoted',
+        'Too long to save. Shorten it or remove the quote.'
+      )
+    : translate(
+        'components.native-chat.queuedMessages.tooLongToSave',
+        'Too long to save. Shorten it.'
+      )
+}

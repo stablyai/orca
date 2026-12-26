@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import { useAppStore } from '@/store/index'
 import { Button } from '../../ui/button'
 import { MobileEmulatorAgentSetupGuideSteps } from './MobileEmulatorAgentSetupGuideSteps'
 import type { useMobileEmulatorAgentSetupState } from './use-mobile-emulator-agent-setup-state'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type MobileEmulatorAgentSetupGuideProps = {
   setup: ReturnType<typeof useMobileEmulatorAgentSetupState>
@@ -14,10 +14,10 @@ export function MobileEmulatorAgentSetupGuide({
   setup
 }: MobileEmulatorAgentSetupGuideProps): React.JSX.Element {
   const t = useTranslate()
-  const dismissMobileEmulatorAgentSetup = useAppStore((s) => s.dismissMobileEmulatorAgentSetup)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const dismissMobileEmulatorAgentSetup = appStoreActions.dismissMobileEmulatorAgentSetup
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [expanded, setExpanded] = useState(false)
 
   const dismiss = (): void => {
@@ -40,7 +40,7 @@ export function MobileEmulatorAgentSetupGuide({
       className="overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]"
     >
       <div className="flex items-center gap-2 px-3 py-2">
-        <p className="min-w-0 flex-1 text-[11px] leading-4 text-muted-foreground">
+        <p role="status" className="min-w-0 flex-1 text-[11px] leading-4 text-muted-foreground">
           {setup.setupComplete ? (
             <span className="font-medium text-foreground">
               {t(

@@ -3,7 +3,13 @@ import {
   LOOPBACK_LOCALHOST_HOSTS,
   normalizeLocalhostHostname
 } from '../../../../../shared/workspace/ports/localhost-worktree-labels'
+import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
+import {
+  composeQuickOpenText,
+  toComposedSearchQuery,
+  type ComposedSearchQuery
+} from '../../../../../shared/quick-open/quick-open-path-search'
 
 /** Compared before frecency, so "the site you meant" always beats "appears somewhere". */
 export type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
@@ -23,6 +29,8 @@ export type PreparedBrowserHistoryEntry = {
   lowerUrl: string
   lowerTitle: string
   lowerHost: string
+  /** The host as visited, www. kept, for queries typed with www. */
+  lowerRawHost: string
   frecencyBase: number
 }
 
@@ -38,16 +46,29 @@ const preparedHistoryCache = new WeakMap<
   readonly PreparedBrowserHistoryEntry[]
 >()
 
-export function historyHost(url: string): string {
+function historyRawHost(url: string): string {
   try {
-    return new URL(url).host.toLowerCase().replace(/^www\./, '')
+    return new URL(url).host.toLowerCase()
   } catch {
     return ''
   }
 }
 
+function stripWww(host: string): string {
+  return host.replace(/^www\./, '')
+}
+
+export function historyHost(url: string): string {
+  return stripWww(historyRawHost(url))
+}
+
 export function formatBrowserHistoryUrl(url: string): string {
-  return formatBrowserPaletteUrl(url).replace(/^www\./, '')
+  return stripWww(formatBrowserPaletteUrl(url))
+}
+
+export function isVisitedBrowserUrl(entries: readonly BrowserHistoryEntry[], url: string): boolean {
+  const normalizedUrl = normalizeBrowserHistoryUrl(url)
+  return entries.some((entry) => entry.normalizedUrl === normalizedUrl)
 }
 
 // Prepare lowercased URL/title once per open instead of rescanning them on every keystroke.
@@ -58,13 +79,17 @@ export function prepareBrowserHistoryEntries(
   if (cached) {
     return cached
   }
-  const prepared = entries.map((entry) => ({
-    entry,
-    lowerUrl: entry.url.toLowerCase(),
-    lowerTitle: entry.title.toLowerCase(),
-    lowerHost: historyHost(entry.url),
-    frecencyBase: Math.min(entry.visitCount, MAX_VISIT_COUNT_BONUS)
-  }))
+  const prepared = entries.map((entry) => {
+    const lowerRawHost = historyRawHost(entry.url)
+    return {
+      entry,
+      lowerUrl: entry.url.toLowerCase(),
+      lowerTitle: entry.title.toLowerCase(),
+      lowerHost: stripWww(lowerRawHost),
+      lowerRawHost,
+      frecencyBase: Math.min(entry.visitCount, MAX_VISIT_COUNT_BONUS)
+    }
+  })
   preparedHistoryCache.set(entries, prepared)
   return prepared
 }
@@ -78,23 +103,87 @@ function frecencyScore(prepared: PreparedBrowserHistoryEntry, now: number): numb
   )
 }
 
+type ComposedFieldKey = 'lowerUrl' | 'lowerTitle' | 'lowerHost' | 'lowerRawHost'
+type ComposedFieldCache = Partial<Record<ComposedFieldKey, string>>
+
+const composedFieldCache = new WeakMap<PreparedBrowserHistoryEntry, ComposedFieldCache>()
+
+// Composed forms are populated lazily so ASCII typing pays nothing and repeated non-ASCII keystrokes avoid re-normalizing.
+function getComposedField(prepared: PreparedBrowserHistoryEntry, field: ComposedFieldKey): string {
+  let cache = composedFieldCache.get(prepared)
+  if (cache === undefined) {
+    cache = {}
+    composedFieldCache.set(prepared, cache)
+  }
+  let composed = cache[field]
+  if (composed === undefined) {
+    composed = composeQuickOpenText(prepared[field])
+    cache[field] = composed
+  }
+  return composed
+}
+
+// Plain match first keeps ASCII hits like 'cafe' in NFD 'Café'; composed fallback matches NFC/NFD pairs.
+function matchesFieldPrefix(
+  prepared: PreparedBrowserHistoryEntry,
+  field: ComposedFieldKey,
+  query: ComposedSearchQuery
+): boolean {
+  const lower = prepared[field]
+  if (lower.startsWith(query.lower)) {
+    return true
+  }
+  if (query.composed === null) {
+    return false
+  }
+  const composed = getComposedField(prepared, field)
+  return (
+    !(composed === lower && query.composed === query.lower) && composed.startsWith(query.composed)
+  )
+}
+
+function matchesFieldSubstring(
+  prepared: PreparedBrowserHistoryEntry,
+  field: ComposedFieldKey,
+  query: ComposedSearchQuery
+): boolean {
+  const lower = prepared[field]
+  if (lower.includes(query.lower)) {
+    return true
+  }
+  if (query.composed === null) {
+    return false
+  }
+  const composed = getComposedField(prepared, field)
+  return (
+    !(composed === lower && query.composed === query.lower) && composed.includes(query.composed)
+  )
+}
+
 function matchTier(
   prepared: PreparedBrowserHistoryEntry,
-  lowerQuery: string
+  query: ComposedSearchQuery,
+  queryHasWww: boolean,
+  includeUrlTail: boolean
 ): BrowserHistoryMatchTier | null {
-  // Workspace-doc URLs are filesystem paths; their deliberate path prefixes deserve the host-prefix tier.
-  const prefixTarget = prepared.lowerHost === '' ? prepared.lowerUrl : prepared.lowerHost
-  // Preserve full-URL matching while ranking bare hosts by host.
-  if (prefixTarget.startsWith(lowerQuery) || prepared.lowerUrl.startsWith(lowerQuery)) {
+  // Why the raw host for www. queries: stripping the query instead would let every non-www host
+  // sharing the rest of the prefix outrank the www site the user is typing.
+  const hostField: ComposedFieldKey = queryHasWww ? 'lowerRawHost' : 'lowerHost'
+  const hasHost = prepared[hostField] !== ''
+  // Preserve full-URL matching while ranking bare hosts by host; workspace-doc paths have no host.
+  if (
+    (hasHost && matchesFieldPrefix(prepared, hostField, query)) ||
+    matchesFieldPrefix(prepared, 'lowerUrl', query)
+  ) {
     return 'host-prefix'
   }
-  if (prepared.lowerHost.includes(lowerQuery)) {
+  if (hasHost && matchesFieldSubstring(prepared, hostField, query)) {
     return 'host-substring'
   }
-  if (prepared.lowerTitle.includes(lowerQuery)) {
+  if (matchesFieldSubstring(prepared, 'lowerTitle', query)) {
     return 'title'
   }
-  return prepared.lowerUrl.includes(lowerQuery) ? 'url-tail' : null
+  return includeUrlTail && matchesFieldSubstring(prepared, 'lowerUrl', query) ? 'url-tail' : null
 }
 
 export function matchBrowserHistory({
@@ -111,14 +200,15 @@ export function matchBrowserHistory({
   prepared: readonly PreparedBrowserHistoryEntry[]
   query: string
 }): readonly BrowserHistoryMatch[] {
-  const lowerQuery = query.trim().toLowerCase()
-  if (lowerQuery === '' || limit <= 0 || prepared.length === 0) {
+  const foldedQuery = toComposedSearchQuery(query.trim())
+  if (foldedQuery.lower === '' || limit <= 0 || prepared.length === 0) {
     return NO_MATCHES
   }
+  const queryHasWww = foldedQuery.lower.startsWith('www.')
   const matches: BrowserHistoryMatch[] = []
   for (const candidate of prepared) {
-    const tier = matchTier(candidate, lowerQuery)
-    if (tier === null || (tier === 'url-tail' && !includeUrlTail)) {
+    const tier = matchTier(candidate, foldedQuery, queryHasWww, includeUrlTail)
+    if (tier === null) {
       continue
     }
     matches.push({ entry: candidate.entry, tier, score: frecencyScore(candidate, now) })

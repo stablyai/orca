@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -9,11 +10,6 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // Same module, one copy: each import would otherwise bundle a second build the page already ships.
 const PACKAGE_BUILD_REDIRECTS = [
-  {
-    // gesture-handler probes reanimated's TS source by subpath, adding 140 KB of reanimated/src beside lib/module.
-    from: 'react-native-reanimated/src/createAnimatedComponent/AnimatedComponent',
-    to: 'react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js'
-  },
   {
     // reanimated's web style helpers reach react-native-web's cjs build beside its esm one.
     from: 'react-native-web/dist/cjs/exports/StyleSheet/compiler/createReactDOMStyle.js',
@@ -33,6 +29,43 @@ const PACKAGE_BUILD_REDIRECTS = [
     // The root re-exports every navigator (tabs, error boundary) as CommonJS esbuild can't tree-shake.
     from: 'expo-router',
     to: fileURLToPath(new URL('../../../../mobile/web-entry/expo-router-page.ts', import.meta.url))
+  },
+  {
+    // expo-router always registers its /_sitemap developer index; only its not-found screen links there.
+    from: './views/Sitemap',
+    to: fileURLToPath(
+      new URL('../../../../mobile/web-entry/expo-router-sitemap.ts', import.meta.url)
+    ),
+    importer: /[\\/]expo-router[\\/]build[\\/][^\\/]+\.js$/
+  },
+  {
+    // Navigator.js only reads StackRouter from StackClient, which otherwise pulls native-stack, elements, and react-native-screens into boot.
+    from: '../layouts/StackClient',
+    to: 'expo-router/build/layouts/stack-router.js',
+    importer: /[\\/]expo-router[\\/]build[\\/]views[\\/]Navigator\.js$/
+  },
+  {
+    // Toast.js only reads BottomTabBarHeightContext from bottom-tabs, which otherwise pulls BottomTabBar and react-navigation/elements into boot.
+    from: '../react-navigation/bottom-tabs',
+    to: 'expo-router/build/react-navigation/bottom-tabs/utils/BottomTabBarHeightContext.js',
+    importer: /[\\/]expo-router[\\/]build[\\/]views[\\/]Toast\.js$/
+  },
+  {
+    // reanimated marks its root barrel side-effectful, keeping 40+ unused layout animations, CSS animations, and jestUtils.
+    from: 'react-native-reanimated',
+    to: fileURLToPath(new URL('../../../../mobile/web-entry/reanimated-page.mjs', import.meta.url))
+  },
+  {
+    // gesture-handler has no sideEffects field, keeping legacy touchables, components, handlers, and unused v3 hooks.
+    from: 'react-native-gesture-handler',
+    to: fileURLToPath(
+      new URL('../../../../mobile/web-entry/gesture-handler-page.mjs', import.meta.url)
+    )
+  },
+  {
+    // The page only renders SVG elements (no SvgXml/SvgUri/CSS parsing); elements.web.js drops xml.js, transformToRn.js, and SvgTouchableMixin.js.
+    from: 'react-native-svg',
+    to: 'react-native-svg/lib/module/elements.web.js'
   },
   {
     // These subpaths resolve to the CommonJS build, which keeps all of sha2 (sha512 too); the esm one shakes.
@@ -85,6 +118,16 @@ async function viaDependency(build, via, dependency) {
 export const packageBuildPlugin = {
   name: PACKAGE_BUILD_PLUGIN_NAME,
   setup(build) {
+    // An esbuild alias keeps one copy of Reanimated with the same module type in either import order.
+    // Resolve up front so gesture-handler's try/catch can't hide a moved target on upgrade.
+    const mobileRequire = createRequire(join(mobileDir, 'package.json'))
+    build.initialOptions.alias = {
+      ...build.initialOptions.alias,
+      'react-native-reanimated/src/createAnimatedComponent/AnimatedComponent':
+        mobileRequire.resolve(
+          'react-native-reanimated/lib/module/createAnimatedComponent/AnimatedComponent.js'
+        )
+    }
     const filter = new RegExp(
       `^(?:${PACKAGE_BUILD_REDIRECTS.map(({ from }) => escapeRegExp(from)).join('|')})$`
     )

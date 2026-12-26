@@ -1,0 +1,116 @@
+import { Check } from 'lucide-react'
+import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
+import { COMBOBOX_MENU_ROW } from '@/components/new-workspace/type-ahead/type-ahead-combobox-styles'
+import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
+import { cn } from '@/lib/class-names'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../shared/repository/repo-types'
+import { AutomationProjectHostMenu } from './AutomationProjectHostMenu'
+
+export function AutomationProjectOptionRow({
+  repo,
+  sources,
+  selectedSource,
+  selectedProject,
+  highlighted,
+  hasHostMenu,
+  hostMenuOpen,
+  detail,
+  showDetail,
+  showHostLabels,
+  getRepoHostLabel,
+  onHighlight,
+  onHostMenuHover,
+  onHostMenuOpenChange,
+  onSelect
+}: {
+  repo: Repo
+  sources: readonly Repo[]
+  selectedSource: Repo
+  selectedProject: boolean
+  highlighted: boolean
+  hasHostMenu: boolean
+  hostMenuOpen: boolean
+  detail: string
+  showDetail: boolean
+  showHostLabels: boolean
+  getRepoHostLabel?: (repo: Repo) => string | null | undefined
+  onHighlight: () => void
+  onHostMenuHover: (region: 'row' | 'content', hovered: boolean) => void
+  onHostMenuOpenChange: (open: boolean) => void
+  onSelect: (repoId: string) => void
+}): React.JSX.Element {
+  const rowButton = (
+    <button
+      type="button"
+      onClick={() => onSelect(selectedSource.id)}
+      onMouseDown={(event) => event.preventDefault()}
+      className={cn(COMBOBOX_MENU_ROW, 'min-w-0 flex-1 text-left', showDetail && 'items-start')}
+    >
+      <Check
+        className={cn(
+          'size-3.5 shrink-0 text-foreground',
+          showDetail && 'mt-0.5',
+          selectedProject ? 'opacity-100' : 'opacity-0'
+        )}
+      />
+      {showDetail ? (
+        <div className="min-w-0 flex-1">
+          <RepoBadgeLabel
+            name={repo.displayName}
+            color={repo.badgeColor}
+            repo={repo}
+            className="max-w-full"
+          />
+          <p className="truncate text-[11px] leading-[15px] text-muted-foreground">{detail}</p>
+        </div>
+      ) : (
+        <RepoBadgeLabel
+          name={repo.displayName}
+          color={repo.badgeColor}
+          repo={repo}
+          className="min-w-0 flex-1"
+        />
+      )}
+    </button>
+  )
+
+  return (
+    <div
+      onMouseEnter={() => {
+        onHighlight()
+        if (hasHostMenu) {
+          onHostMenuHover('row', true)
+        }
+      }}
+      onMouseLeave={() => {
+        if (hasHostMenu) {
+          onHostMenuHover('row', false)
+        }
+      }}
+      className={cn(
+        'group/automation-project-row flex items-stretch rounded-md transition-colors hover:bg-accent hover:text-accent-foreground',
+        highlighted && 'bg-accent text-accent-foreground'
+      )}
+    >
+      {detail ? (
+        <FilePathCursorTooltip path={detail}>{rowButton}</FilePathCursorTooltip>
+      ) : (
+        rowButton
+      )}
+      {hasHostMenu ? (
+        <AutomationProjectHostMenu
+          sources={sources}
+          selectedSourceId={selectedSource.id}
+          open={hostMenuOpen}
+          onOpenChange={onHostMenuOpenChange}
+          onHoverChange={(hovered) => onHostMenuHover('content', hovered)}
+          hostLabelOf={(source) =>
+            (showHostLabels ? getRepoHostLabel?.(source) : null) ?? getRepoExecutionHostId(source)
+          }
+          onSelect={onSelect}
+        />
+      ) : null}
+    </div>
+  )
+}

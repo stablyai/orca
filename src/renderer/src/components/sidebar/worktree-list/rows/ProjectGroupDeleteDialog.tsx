@@ -2,19 +2,18 @@ import React, { useCallback, useId, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogDisclosure } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import { Trans } from 'react-i18next'
-import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
-import { RemovalUnsavedFilesNotice } from '../../workspace-actions/deletion/RemovalUnsavedFilesNotice'
+import { RemovalUnsavedFilesWarning } from '@/components/sidebar/workspace-actions/deletion/RemovalUnsavedFilesNotice'
+import { useRemovalUnsavedFiles } from '@/components/sidebar/workspace-actions/deletion/use-removal-unsaved-files'
 
 const NO_UNSAVED_TARGETS: readonly WorktreePurgeTarget[] = []
 
@@ -23,6 +22,8 @@ type ProjectGroupDeleteDialogProps = {
   groupName: string
   projectCount: number
   projectNames: string[]
+  /** Removing a contained project can destroy a recipe VM, or that is not known yet. */
+  touchesRecipeVm: boolean
   removeContainedProjects: boolean
   onRemoveContainedProjectsChange: (removeContainedProjects: boolean) => void
   onOpenChange: (open: boolean) => void
@@ -36,6 +37,7 @@ export function ProjectGroupDeleteDialog({
   groupName,
   projectCount,
   projectNames,
+  touchesRecipeVm,
   removeContainedProjects,
   onRemoveContainedProjectsChange,
   onOpenChange,
@@ -45,9 +47,13 @@ export function ProjectGroupDeleteDialog({
   const t = useTranslate()
   const [deleting, setDeleting] = useState(false)
   const [wasOpen, setWasOpen] = useState(open)
+  // Keeps the name in place while the closed dialog fades out.
+  const [shownName, setShownName] = useState(groupName)
   const mountedRef = useRef(true)
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const removeProjectsId = useId()
+  const unsavedWarningId = useId()
+  const unsavedFiles = useRemovalUnsavedFiles(unsavedTargets, open)
   const removeContainedProjectCopy = t(
     'auto.components.sidebar.ProjectGroupDeleteDialog.removeContainedProjects',
     'Remove {{count}} contained projects',
@@ -58,6 +64,10 @@ export function ProjectGroupDeleteDialog({
     // Track content attachment so late deletions cannot update closed dialog state.
     mountedRef.current = node !== null
   }, [])
+
+  if (open && groupName !== shownName) {
+    setShownName(groupName)
+  }
 
   // Reset on open before paint so the destructive button cannot inherit a disabled frame.
   if (open !== wasOpen) {
@@ -102,62 +112,50 @@ export function ProjectGroupDeleteDialog({
       <DialogContent
         surface="security"
         ref={handleDialogContentRef}
-        className="max-w-sm sm:max-w-sm"
-        showCloseButton={false}
+        size="confirm"
+        scrollable
+        busy={deleting}
+        // What removing the projects does, without the project and file lists.
+        aria-describedby={
+          removeContainedProjects && projectCount > 0
+            ? `${removeProjectsId}-description${unsavedFiles.length > 0 ? ` ${unsavedWarningId}` : ''}`
+            : undefined
+        }
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmButtonRef.current?.focus()
         }}
       >
         <DialogHeader>
-          <DialogTitle size="compact">{t('common.delete', 'Delete')}</DialogTitle>
-          <DialogDescription className="text-xs">
-            <Trans
-              i18n={i18n}
-              defaults={t(
-                'auto.components.sidebar.ProjectGroupDeleteDialog.deleteGroupDescription',
-                'Delete <name>{{name}}</name>.'
-              )}
-              values={{ name: groupName }}
-              components={{ name: <span className="break-all font-medium text-foreground" /> }}
-            />
-          </DialogDescription>
+          <DialogTitle className="[overflow-wrap:anywhere]">
+            {t('common.deleteNamed', 'Delete “{{name}}”?', { name: shownName })}
+          </DialogTitle>
         </DialogHeader>
         {projectCount > 0 && (
-          <div className="space-y-2 text-xs">
+          <div className="space-y-2 text-[13px]">
             {projectNames.length > 0 && (
-              <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2">
-                <div className="mb-1 text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
-                  {t(
-                    'auto.components.sidebar.ProjectGroupDeleteDialog.0e0e6764af',
-                    'Contained projects'
-                  )}
-                </div>
+              <DialogDisclosure
+                label={t(
+                  'auto.components.sidebar.ProjectGroupDeleteDialog.0e0e6764af',
+                  'Contained projects'
+                )}
+              >
                 <ul
-                  className="min-w-0 space-y-0.5 text-foreground"
+                  className="scrollbar-sleek max-h-40 min-w-0 space-y-0.5 overflow-y-auto text-xs text-foreground"
                   aria-label={t(
                     'auto.components.sidebar.ProjectGroupDeleteDialog.0e0e6764af',
                     'Contained projects'
                   )}
                 >
-                  {projectNames.slice(0, 4).map((projectName, index) => (
-                    <li key={`${projectName}:${index}`} className="truncate" title={projectName}>
+                  {projectNames.map((projectName, index) => (
+                    <li key={`${projectName}:${index}`} className="[overflow-wrap:anywhere]">
                       {projectName}
                     </li>
                   ))}
-                  {projectNames.length > 4 ? (
-                    <li className="text-muted-foreground">
-                      {t(
-                        'auto.components.sidebar.ProjectGroupDeleteDialog.moreProjects',
-                        '+{{count}} more',
-                        { count: projectNames.length - 4, defaultValue_one: '+{{count}} more' }
-                      )}
-                    </li>
-                  ) : null}
                 </ul>
-              </div>
+              </DialogDisclosure>
             )}
-            <div className="flex w-full items-start gap-2 rounded-sm px-1 py-1 text-foreground/85">
+            <div className="flex w-full items-start gap-2">
               <Checkbox
                 id={removeProjectsId}
                 checked={removeContainedProjects}
@@ -167,32 +165,36 @@ export function ProjectGroupDeleteDialog({
                 className="mt-0.5"
               />
               <span className="min-w-0 flex-1">
-                <Label
-                  htmlFor={removeProjectsId}
-                  className="block cursor-pointer text-xs leading-4 font-medium"
-                >
+                <Label htmlFor={removeProjectsId} variant="dialog" className="block cursor-pointer">
                   {removeContainedProjectCopy}
                 </Label>
                 <span
                   id={`${removeProjectsId}-description`}
-                  className="mt-0.5 block text-muted-foreground"
+                  className="block text-muted-foreground"
                 >
-                  {t(
-                    'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
-                    'Project folders on disk are not deleted.'
-                  )}
+                  {touchesRecipeVm
+                    ? t(
+                        'auto.components.settings.RepositoryRemoveProjectSection.filesNoteVmRecipe',
+                        'VM recipes decide whether their environments and files are deleted.'
+                      )
+                    : t(
+                        'auto.components.sidebar.ProjectGroupDeleteDialog.55f75628c0',
+                        'Project folders on disk are not deleted.'
+                      )}
                 </span>
               </span>
             </div>
           </div>
         )}
-        <RemovalUnsavedFilesNotice targets={unsavedTargets} enabled={open} />
+        {/* Out of flow while empty, so it adds no gap yet still announces the files when they appear. */}
+        <div role="status" className="empty:absolute">
+          <RemovalUnsavedFilesWarning files={unsavedFiles} warningId={unsavedWarningId} />
+        </div>
         <DialogFooter>
           <Button
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className="text-xs"
             disabled={deleting}
             onClick={() => onOpenChange(false)}
           >
@@ -203,7 +205,6 @@ export function ProjectGroupDeleteDialog({
             type="button"
             variant="destructive"
             size="sm"
-            className="text-xs"
             disabled={deleting}
             onClick={handleConfirm}
           >

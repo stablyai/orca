@@ -63,13 +63,20 @@ function pruneClosedPaneCoordinators(): void {
   }
   lastPrunedLivenessSnapshot = livenessSnapshot
   for (const [paneKey, entry] of coordinatorsByPaneKey) {
-    if (!paneIsPlaced(paneKey)) {
+    if (entry.ownerWindowClosed) {
+      if (!state.agentStatusByPaneKey.has(paneKey)) {
+        disposeCoordinatorForPaneKey(paneKey)
+      }
+    } else if (!paneIsPlaced(paneKey)) {
       finishDrops.recordPrunedPendingFinish(entry.worktreeId, paneKey, entry.coordinator)
       disposeCoordinatorForPaneKey(paneKey)
     }
   }
   for (const paneKey of paneKeysRequiringFreshWorking) {
-    if (!paneCanReceiveHookCompletion(paneKey)) {
+    if (
+      !coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed &&
+      !paneCanReceiveHookCompletion(paneKey)
+    ) {
       paneKeysRequiringFreshWorking.delete(paneKey)
     }
   }
@@ -146,6 +153,8 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         applyUnmountedPaneCacheTimer(paneKey, payload)
       }
     },
+    onHookDispatchRefused: (kind, reason) =>
+      finishDrops.recordHookDispatchRefused(kind, reason, worktreeId, paneKey),
     dispatchCompletion: (title, meta) => {
       if (!hookLaneDispatchEnabled(paneKey)) {
         finishDrops.recordHookLaneDisabled(worktreeId, paneKey)
@@ -163,6 +172,9 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
             source: 'agent-task-complete',
             terminalTitle: title,
             paneKey,
+            ...(coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed
+              ? { ownerWindowClosed: true }
+              : {}),
             ...(snapshot ? { agentStatusSnapshot: snapshot } : {}),
             onDispatchResult
           })
@@ -170,6 +182,7 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
     },
     dispatchAttention: (title, meta) => {
       if (!hookLaneDispatchEnabled(paneKey)) {
+        finishDrops.recordHookLaneDisabled(worktreeId, paneKey)
         return
       }
       // Native settings call this task complete, but snapshot state must label the alert needs input.
@@ -177,10 +190,18 @@ function createCoordinator(paneKey: string, worktreeId: string): AgentCompletion
         source: 'agent-task-complete',
         terminalTitle: title,
         paneKey,
+        ...(coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed
+          ? { ownerWindowClosed: true }
+          : {}),
         agentStatusSnapshot: meta.agentStatus
       })
     },
-    isLive: () => paneIsPlaced(paneKey)
+    readCurrentAgentStatus: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
+    subscribeCurrentAgentStatus: (onChange) => subscribePaneAgentStatus(paneKey, onChange),
+    isLive: () =>
+      coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed === true
+        ? useAppStore.getState().agentStatusByPaneKey.has(paneKey)
+        : paneIsPlaced(paneKey)
   })
 }
 
@@ -188,17 +209,31 @@ export function observeAgentHookCompletionForNotification({
   paneKey,
   worktreeId,
   payload,
-  seedOnly
+  seedOnly,
+  observeOnly,
+  ownerWindowClosed,
+  hostAttestedEdge
 }: {
   paneKey: string
   worktreeId: string
   payload: AgentCompletionStatusSnapshot
   seedOnly?: boolean
+  observeOnly?: boolean
+  ownerWindowClosed?: boolean
+  /** A hidden window's woken mirror saw the host end this turn or ask for input since the hide. */
+  hostAttestedEdge?: boolean
 }): void {
+  if (observeOnly === true) {
+    // Main reopened or another window owns this pane now: drop any stale closed-owner delegate coordinator.
+    if (coordinatorsByPaneKey.get(paneKey)?.ownerWindowClosed) {
+      disposeCoordinatorForPaneKey(paneKey)
+    }
+    return
+  }
   // Why: replay seeds already passed indexed snapshot ownership; re-resolving every row makes startup batches quadratic.
   if (seedOnly !== true) {
     pruneClosedPaneCoordinators()
-    if (!paneCanReceiveHookCompletion(paneKey)) {
+    if (ownerWindowClosed !== true && !paneCanReceiveHookCompletion(paneKey)) {
       finishDrops.recordFinishOnPaneNotLive(worktreeId, paneKey, payload.state)
       return
     }
@@ -218,6 +253,7 @@ export function observeAgentHookCompletionForNotification({
     entry = {
       worktreeId,
       ptyId: getPtyIdForPaneKey(paneKey),
+      ownerWindowClosed: ownerWindowClosed === true,
       coordinator: createCoordinator(paneKey, worktreeId)
     }
     coordinatorsByPaneKey.set(paneKey, entry)
@@ -225,10 +261,23 @@ export function observeAgentHookCompletionForNotification({
       paneKeysRequiringFreshWorking.add(paneKey)
     }
   }
+  entry.ownerWindowClosed = ownerWindowClosed === true
   entry.ptyId = getPtyIdForPaneKey(paneKey) ?? entry.ptyId
   // Suppressed alerts still require accepted hooks to release pane-owned cursor/cache effects after quiet time.
-  if (payload.state === 'working' && payload.turnCompletedAt === undefined && trackingEnabled) {
+  // Why: the fresh-working gate keeps turns that ended before tracking began from announcing. A
+  // wake edge the host attests ended (or asked) after this window last saw the pane, which a window
+  // minimized before the turn began can learn no other way.
+  if (
+    trackingEnabled &&
+    ((payload.state === 'working' && payload.turnCompletedAt === undefined) ||
+      (hostAttestedEdge === true && seedOnly !== true))
+  ) {
     paneKeysRequiringFreshWorking.delete(paneKey)
+  }
+  // Why: a host can project a turn end or needs-input without naming its agent, and a window that
+  // never saw the turn has no other agent evidence; the host's attested edge is that evidence.
+  if (trackingEnabled && hostAttestedEdge === true && seedOnly !== true) {
+    entry.coordinator.establishHostAttestedAgentEvidence()
   }
   // Why: on a legacy pane the host's end facts must not change main's done identity or replay guard.
   const { turnEndedAt: _turnEndedAt, turnEndDisposition: _disposition, ...legacyPayload } = payload
@@ -253,6 +302,16 @@ export function hasPendingHookLaneCompletion(paneKey: string, ptyId: string | nu
     hookTurnEndEvidence(ptyId, useAppStore.getState().agentStatusByPaneKey.get(paneKey)) ===
       'identified'
   )
+}
+
+export function subscribePaneAgentStatus(paneKey: string, onChange: () => void): () => void {
+  return useAppStore.getState().agentStatusByPaneKey.subscribe(paneKey, onChange)
+}
+
+export function clearAgentHookCompletionCoordinator(paneKey: string): void {
+  if (coordinatorsByPaneKey.has(paneKey) || paneKeysRequiringFreshWorking.has(paneKey)) {
+    disposeCoordinatorForPaneKey(paneKey)
+  }
 }
 
 export function resetAgentHookCompletionNotificationCoordinators(): void {

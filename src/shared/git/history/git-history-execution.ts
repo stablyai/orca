@@ -16,6 +16,7 @@ import {
 } from './git-history-types'
 import { getGitCurrentBranchName } from '../refs/git-current-branch'
 import { isBaseOfItself, resolveBranchRange } from './git-history-branch-range'
+import { resolveBranchPageBaseRef, resolveCommit, resolveNamedRef } from './git-history-named-refs'
 
 function clampHistoryLimit(limit: number | undefined): number {
   if (!Number.isFinite(limit)) {
@@ -25,51 +26,6 @@ function clampHistoryLimit(limit: number | undefined): number {
     GIT_HISTORY_MAX_LIMIT,
     Math.max(1, Math.trunc(limit ?? GIT_HISTORY_DEFAULT_LIMIT))
   )
-}
-
-async function resolveCommit(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string
-): Promise<string | null> {
-  if (!ref || ref.startsWith('-')) {
-    return null
-  }
-  try {
-    const { stdout } = await git(
-      ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`],
-      cwd
-    )
-    const oid = stdout.trim()
-    return oid || null
-  } catch {
-    return null
-  }
-}
-
-async function resolveSymbolicFullName(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string
-): Promise<string | null> {
-  if (!ref || ref.startsWith('-')) {
-    return null
-  }
-  try {
-    const { stdout } = await git(
-      ['rev-parse', '--symbolic-full-name', '--end-of-options', ref],
-      cwd
-    )
-    // --symbolic-full-name echoes --end-of-options; skip it or branches/tags fall through ref-prefix checks as commits.
-    return (
-      stdout
-        .trim()
-        .split(/\r?\n/)
-        .find((line) => line && line !== '--end-of-options') ?? null
-    )
-  } catch {
-    return null
-  }
 }
 
 async function resolveCurrentRef(
@@ -128,26 +84,14 @@ async function resolveUpstreamRef(
   }
 }
 
-async function resolveNamedRef(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string | null | undefined
-): Promise<GitHistoryItemRef | undefined> {
-  const normalized = ref?.trim()
-  if (!normalized || normalized.startsWith('-')) {
-    return undefined
-  }
-  const [revision, fullName] = await Promise.all([
-    resolveCommit(git, cwd, normalized),
-    resolveSymbolicFullName(git, cwd, normalized)
-  ])
-  return revision ? gitHistoryRefFromFullName(fullName, normalized, revision) : undefined
-}
+/** Host's compare base for a branch page, so the page cuts where branch compare does; null keeps the ref's own tip. */
+type GitHistoryBranchBaseResolver = (baseRefId: string) => Promise<string | null>
 
 export async function loadGitHistoryFromExecutor(
   git: GitHistoryExecutor,
   cwd: string,
-  options: GitHistoryOptions = {}
+  options: GitHistoryOptions = {},
+  resolveBranchBaseOid?: GitHistoryBranchBaseResolver
 ): Promise<GitHistoryResult> {
   const limit = clampHistoryLimit(options.limit)
   const refs = options.branchOnly ? 'head' : (options.refs ?? 'head')
@@ -171,10 +115,22 @@ export async function loadGitHistoryFromExecutor(
   const current = headOid ? await resolveCurrentRef(git, cwd, headOid) : undefined
   const currentRef = current?.currentRef
   const branchName = current?.branchName ?? null
-  const [remoteRef, rawBaseRef] = await Promise.all([
-    resolveUpstreamRef(git, cwd, branchName),
-    resolveNamedRef(git, cwd, options.baseRef)
+  const [remoteRef, namedBaseRef] = await Promise.all([
+    // The branch list shows no upstream state, so skip its Git commands.
+    options.branchOnly && options.branchListOnly
+      ? undefined
+      : resolveUpstreamRef(git, cwd, branchName),
+    options.branchOnly
+      ? resolveBranchPageBaseRef(git, cwd, options.baseRef)
+      : resolveNamedRef(git, cwd, options.baseRef)
   ])
+
+  const branchBaseOid =
+    options.branchOnly && namedBaseRef && namedBaseRef.id !== currentRef?.id
+      ? await resolveBranchBaseOid?.(namedBaseRef.id)
+      : null
+  const rawBaseRef =
+    namedBaseRef && branchBaseOid ? { ...namedBaseRef, revision: branchBaseOid } : namedBaseRef
 
   const baseRef =
     rawBaseRef && rawBaseRef.id !== remoteRef?.id && rawBaseRef.id !== currentRef?.id
@@ -191,7 +147,7 @@ export async function loadGitHistoryFromExecutor(
       ? options.branchListOnly
         ? // The list needs only the base to cut at; its counts cost several Git commands per read.
           { range: { baseRef: rawBaseRef }, unpushedIds: null }
-        : await resolveBranchRange(git, cwd, headOid, rawBaseRef)
+        : await resolveBranchRange(git, cwd, headOid, rawBaseRef, remoteRef?.id)
       : undefined
 
   // Keep upstream/base as comparison metadata so old workspaces do not gain fetched commits outside their HEAD history.
@@ -228,7 +184,13 @@ export async function loadGitHistoryFromExecutor(
   const skip = clampHistorySkip(options.skip)
 
   let mergeBase: string | undefined
-  if (remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef?.revision) {
+  // Git Graph (the only sender of refs) colours lanes by remoteRef and never reads the merge base.
+  if (
+    options.refs === undefined &&
+    remoteRef?.revision &&
+    currentRef?.revision &&
+    remoteRef.revision !== currentRef.revision
+  ) {
     try {
       const { stdout } = await git(['merge-base', currentRef?.revision, remoteRef.revision], cwd)
       mergeBase = stdout.trim() || undefined
@@ -244,6 +206,7 @@ export async function loadGitHistoryFromExecutor(
         'log',
         '--no-show-signature',
         '--no-color',
+        '--encoding=UTF-8',
         `--format=${GIT_HISTORY_COMMIT_FORMAT}`,
         '-z',
         '--topo-order',

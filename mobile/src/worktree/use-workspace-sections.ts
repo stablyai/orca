@@ -7,10 +7,8 @@ import type {
   WorkspaceGroupBy,
   WorkspaceSortBy
 } from '../../../src/shared/workspace-view/workspace-view-options'
-import {
-  buildMobileWorkspacePlan,
-  type ProjectSectionCatalog
-} from './workspace-list/workspace-list-sections'
+import type { ProjectSectionCatalog } from './project-sections/project-section-catalog'
+import { buildMobileWorkspacePlan } from './workspace-list/workspace-list-sections'
 import { buildSectionRepoMap } from './workspace-list/section-repo-map'
 import type {
   FilterState,
@@ -68,31 +66,35 @@ export function useWorkspaceSections(args: {
   } = args
 
   const uniqueRepos = useMemo(
-    () => buildFilterRepos(filterCatalogRepos, displayWorktrees),
+    () => buildFilterRepos(filterCatalogRepos, displayWorktrees, t),
     [filterCatalogRepos, displayWorktrees, t]
   )
 
   const repoById = useMemo(
-    () => buildSectionRepoMap(projectCatalog.repos, displayWorktrees),
+    () => buildSectionRepoMap(projectCatalog.repos, displayWorktrees, t),
     [projectCatalog.repos, displayWorktrees, t]
   )
 
   const plan = useMemo(
     () =>
-      buildMobileWorkspacePlan(
-        displayWorktrees,
+      buildMobileWorkspacePlan({
+        t,
+        worktrees: displayWorktrees,
         sortMode,
         filters,
         search,
         groupMode,
         pinnedIds,
-        withoutProjectsListedElsewhere(projectCatalog, displayWorktrees, allHostRows),
+        projectCatalog: withoutProjectsListedElsewhere(
+          projectCatalog,
+          displayWorktrees,
+          allHostRows
+        ),
         workspaceStatuses,
-        undefined,
         showPinnedInGroups,
         repoHostIdByRepoId,
         lineageStores
-      ),
+      }),
     [
       repoHostIdByRepoId,
       lineageStores,
@@ -115,13 +117,16 @@ export function useWorkspaceSections(args: {
     [plan, collapsedGroups, hostContextOf]
   )
 
+  const isSearching = search.trim().length > 0
   const sections = useMemo(
     () =>
-      rawSections.map((s) => ({
-        ...s,
-        data: collapsedGroups.has(s.key) ? [] : s.data
-      })),
-    [rawSections, collapsedGroups]
+      isSearching
+        ? rawSections
+        : rawSections.map((s) => ({
+            ...s,
+            data: collapsedGroups.has(s.key) ? [] : s.data
+          })),
+    [rawSections, collapsedGroups, isSearching]
   )
 
   return { sections, rawSections, uniqueRepos, repoById }

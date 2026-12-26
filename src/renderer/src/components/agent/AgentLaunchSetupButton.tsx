@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { AgentLaunchSetupSubmenu } from './AgentLaunchSetupSubmenu'
 import { useTranslate } from '@/i18n/use-translate'
-import { AgentLaunchSetupPanel } from './AgentLaunchSetupPanel'
+import { AgentLaunchCard, preloadAgentLaunchPrompt } from './AgentLaunchCard'
 import type {
   AgentPickerDraft,
   AgentPickerEntry,
@@ -10,11 +10,7 @@ import type {
 
 import { useAgentPickerSetup, type AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
 
-export {
-  invalidateAgentPickerDrafts,
-  retireAgentPickerDrafts,
-  useAgentPickerDraftScope
-} from './agent-launch-picker-drafts'
+export { retireAgentPickerDrafts, useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 export type { AgentPickerSetupIdentity } from './agent-launch-picker-drafts'
 
 export function AgentLaunchSetupButton({
@@ -68,14 +64,14 @@ export function AgentLaunchSetupButton({
     onOpenChange?.(next)
   }
   const panel = (autoFocus: boolean) => (
-    <div className="min-h-0 overflow-y-auto scrollbar-sleek">
+    <div className="flex min-h-0 flex-col overflow-y-auto scrollbar-sleek">
       {setup.ready ? (
-        <AgentLaunchSetupPanel
+        <AgentLaunchCard
+          autoFocus={autoFocus}
           entry={entry}
           draft={setup.draft}
           getDraft={setup.getDraft}
           disabled={disabled}
-          autoFocus={autoFocus}
           terminalBlocked={terminalBlocked}
           onDraftChange={setup.change}
           onUse={(draft) => {
@@ -105,6 +101,7 @@ export function AgentLaunchSetupButton({
       disabled={disabled}
       label={t('agentPicker.configure', 'Configure {{agent}}', { agent: entry.label })}
       returnFocus={returnFocus}
+      onHoverIntent={preloadAgentLaunchPrompt}
     >
       {panel}
     </AgentLaunchSetupSubmenu>

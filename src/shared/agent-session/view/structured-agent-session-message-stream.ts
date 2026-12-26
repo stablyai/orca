@@ -1,3 +1,9 @@
+import { noteRevisedInPlace, positionsRevisedFrom } from './revised-in-place-lists'
+import {
+  noteStreamedTextProjection,
+  onlyStreamedTextChanged,
+  rowsBesideStreamedText
+} from './structured-agent-session-streamed-text-rows'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -13,7 +19,12 @@ import {
   compareNativeChatTranscriptMessages,
   sameNativeChatRowPlacement
 } from '../../native-chat/transcript/native-chat-transcript-projection'
-import type { NativeChatMessage } from '../../native-chat/native-chat-types'
+import {
+  isInterruptedStatusMessage,
+  type NativeChatMessage
+} from '../../native-chat/native-chat-types'
+import { isNoiseMessage } from '../../native-chat/transcript/messages/native-chat-noise'
+import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../journal/codex-browser-completion'
 import {
   isQuestionNeutralAgentJournalItem,
   sameQuestionTurnBoundary
@@ -40,6 +51,18 @@ function drawsOnlyItsOwnRow(item: AgentJournalRenderItem): boolean {
 
 function independentRow(row: NativeChatMessage | undefined): boolean {
   return row === undefined || (!isNativeChatProviderRetryRow(row) && !isNativeChatContextClear(row))
+}
+
+function visibleBrowserTitle(row: NativeChatMessage): boolean {
+  const [block] = row.blocks
+  return (
+    row.role === 'system' &&
+    row.blocks.length === 1 &&
+    block?.type === 'text' &&
+    block.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION &&
+    !isNoiseMessage(row) &&
+    !isInterruptedStatusMessage(row)
+  )
 }
 
 type MessageStream = StructuredAgentSessionMessageRows & {
@@ -83,15 +106,25 @@ function reuseMessages(
   items: readonly AgentJournalRenderItem[],
   projectItems: StructuredAgentSessionItemProjector
 ): MessageStream | null {
-  if (previous.hasStoppedSends || items.length < previous.items.length) {
+  // Stopped sends are placed among the rows, so only a revision of a reply's streamed text keeps
+  // them where they were; any other change (a turn's opener corrected) places them again.
+  if (
+    items.length < previous.items.length ||
+    (previous.hasStoppedSends && items.length !== previous.items.length)
+  ) {
     return null
   }
   let output: NativeChatMessage[] | null = null
-  for (let index = 0; index < previous.items.length; index += 1) {
+  const revisedAt: number[] = []
+  // A revision in place names its rows; anything else is compared row by row.
+  for (const index of positionsRevisedFrom(items, previous.items) ?? previous.items.keys()) {
     const before = previous.items[index]!
     const item = items[index]!
     if (before === item) {
       continue
+    }
+    if (previous.hasStoppedSends && !onlyStreamedTextChanged(before, item)) {
+      return null
     }
     if (
       !drawsOnlyItsOwnRow(before) ||
@@ -125,10 +158,29 @@ function reuseMessages(
     ;(output ??= previous.output.slice())[at] = queuedId
       ? deliveredAgentMailRow(row, queuedId)
       : row
+    revisedAt.push(at)
   }
   const appended = items.slice(previous.items.length)
   if (appended.length === 0) {
-    return output ? { ...previous, items, output } : { ...previous, items }
+    if (!output) {
+      return { ...previous, items }
+    }
+    noteRevisedInPlace(output, previous.output, revisedAt)
+    // Hidden replies, system titles and stripped cards can change which rows fold at the same count.
+    if (
+      rowsBesideStreamedText(items) === rowsBesideStreamedText(previous.items) &&
+      revisedAt.every((index) => {
+        const row = output[index]!
+        const prior = previous.output[index]!
+        if (row.role === 'assistant' || row.role === 'reasoning') {
+          return row.blocks.length === prior.blocks.length
+        }
+        return visibleBrowserTitle(row) && visibleBrowserTitle(prior)
+      })
+    ) {
+      noteStreamedTextProjection(output, previous.output)
+    }
+    return { ...previous, items, output }
   }
   if (
     appended.some(

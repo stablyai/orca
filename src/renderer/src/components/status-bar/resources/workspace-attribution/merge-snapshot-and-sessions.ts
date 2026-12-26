@@ -87,7 +87,7 @@ export function mergeSnapshotAndSessions(
         cpu: s.cpu,
         memory: s.memory,
         hasLocalSamples: true,
-        ...(readOnly ? { readOnly: true } : {})
+        ...(readOnly || daemonSession?.heldByOtherWindow ? { readOnly: true } : {})
       }
     })
     groups.appendNewRow({
@@ -151,18 +151,40 @@ export function mergeSnapshotAndSessions(
         : { source, inputs, groups: localGroups, terminalSamples, mixedChats }
     )
   }
-  if (cache) {
-    cache.bySample = nextSamples
-  }
   for (const part of localGroups) {
     groups.addChatRowGroup(part)
   }
 
-  // Paired machines send terminals only, so their samples go straight to placement.
   for (const host of ctx.runtimeHostResources ?? []) {
-    for (const wt of host.worktrees) {
-      ingestSampledWorktree(wt, pairedSamplePlacement(ctx, host, wt))
+    const place = (wt: WorktreeMemory) => pairedSamplePlacement(ctx, host, wt)
+    const hit = chatRowGroupsFor(cache, host.hostId, host.worktrees, inputs)
+    const terminals = hit?.terminalSamples ?? host.worktrees.filter((wt) => wt.sessions.length > 0)
+    const prior = cache?.bySample.get(host.hostId)?.mixedChats
+    const hostChats = new Map<string, readonly ChatAgentMemory[]>()
+    for (const wt of terminals) {
+      const chats = wt.chats && reuseChats(prior?.get(wt.worktreeId), wt.chats)
+      if (chats) {
+        hostChats.set(wt.worktreeId, chats)
+      }
+      ingestSampledWorktree(wt, place(wt), chats)
     }
+    const chatOnly = host.worktrees.filter((wt) => !hit && wt.sessions.length === 0)
+    const hostGroups =
+      hit?.groups ??
+      buildChatRowGroups(chatOnly, place, priorChatRowGroups(cache, host.hostId, inputs))
+    nextSamples.set(host.hostId, {
+      source: host.worktrees,
+      inputs,
+      groups: hostGroups,
+      terminalSamples: terminals,
+      mixedChats: hostChats
+    })
+    for (const part of hostGroups) {
+      groups.addChatRowGroup(part)
+    }
+  }
+  if (cache) {
+    cache.bySample = nextSamples
   }
 
   for (const session of daemonSessions) {
@@ -230,7 +252,8 @@ export function mergeSnapshotAndSessions(
       tabId,
       cpu: null,
       memory: null,
-      hasLocalSamples: false
+      hasLocalSamples: false,
+      ...(session.heldByOtherWindow ? { readOnly: true } : {})
     })
   }
 

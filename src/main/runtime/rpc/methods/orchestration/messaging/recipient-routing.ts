@@ -1,11 +1,9 @@
 import { selectBareRecipientOwner, runMismatch } from './recipient-owner-selection'
-import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-lookup'
+import { ownerRunReadableIn } from './recipient-owner-run-readable'
+import type { LegacyAdoptedMailboxOwner } from '../../../../orchestration/db/runs/run-store'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type {
-  DispatchContextRow,
-  DispatchStatus
-} from '../../../../orchestration/db/orchestration-records'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
@@ -18,19 +16,27 @@ import {
   type TerminalAgentRecipient,
   type SessionRecipientRefusal
 } from './session-recipient'
+import { dispatchReadsMail } from '../../../../orchestration/db/dispatch-mailbox-selection'
+import { unreadDispatchRefusal } from './unread-dispatch-refusal'
 import { reportFollowUpAction } from '../../../../orchestration/workers/reports/report-follow-up-action'
 import { formatReportFollowUpNext } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import {
+  legacyAttachedRecipient,
+  refusedRecipient as refused,
+  type LegacyAttachmentRefusal
+} from './legacy-attachment-recipient-refusal'
+import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import type { SendRecipientWarning } from './send-recipient-warning'
 
-const ACTIVE_DISPATCH_STATUSES: readonly DispatchStatus[] = ['pending', 'dispatched']
-
-/** Reject settled Dispatch mailboxes: no active reader remains and check never reroutes their mail. Federation checks its own liveness. */
+/** Reject settled or stopped Dispatch mailboxes: no active reader remains and check never reroutes their mail. Federation checks its own liveness. */
 export function assertDispatchMailboxDeliverable(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string
 ): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch || ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const refusal = dispatch ? unreadDispatchRefusal(db, dispatch) : null
+  if (!dispatch || !refusal) {
     return
   }
   const workerRun = currentDispatchAssigneeRun(runtime, db, dispatch)
@@ -38,13 +44,13 @@ export function assertDispatchMailboxDeliverable(
   if (workerRun && workerRun.id !== dispatch.run_id) {
     throw new OrchestrationError(
       'dispatch_inactive',
-      `Dispatch ${dispatchId} is ${dispatch.status}; its worker will never read that mailbox. Send to run:${workerRun.id} instead, or start a new Dispatch for follow-up work.`
+      `${refusal} Send to run:${workerRun.id} instead, or start a new Dispatch for follow-up work.`
     )
   }
   const followUp = reportFollowUpAction(db, dispatchId)
   throw new OrchestrationError(
     'dispatch_inactive',
-    `Dispatch ${dispatchId} is ${dispatch.status}; its worker will never read that mailbox.${
+    `${refusal}${
       followUp
         ? ` ${formatReportFollowUpNext(followUp)}${
             followUp.kind === 'send' && !followUp.active
@@ -65,16 +71,16 @@ export function currentDispatchAssigneeRun(
 ) {
   const key = dispatchAssigneeCoordinatorKey(
     dispatch,
-    () => Boolean(db.getFederatedDispatch(dispatch.id)),
+    () => Boolean(db.federatedDispatches.getFederatedDispatch(dispatch.id)),
     (handle) => runtime.getLiveTerminalPaneKey(handle),
     (handle) => runtime.getTerminalProcessIncarnation(handle)
   )
   return !key
     ? undefined
     : key.orcaSessionId !== null
-      ? db.getCurrentRunForCoordinator(key)
+      ? db.runs.getCurrentRunForCoordinator(key)
       : key.paneKey
-        ? db.getCurrentRunForPane(key.paneKey)
+        ? db.runs.getCurrentRunForPane(key.paneKey)
         : undefined
 }
 
@@ -116,15 +122,24 @@ export function dispatchAssigneeCoordinatorKey(
   return { terminalHandle: dispatch.assignee_handle, paneKey, orcaSessionId: null }
 }
 
+type ResolvedRecipient = {
+  to: string
+  runId: string | undefined
+  redirectedDispatchId?: string
+  warning?: SendRecipientWarning
+}
+
+type RunBoundRecipient = Required<ResolvedRecipient> & { runId: string }
+
 // Nested coordinators receive new mail where their current Run check waits.
 export function resolveRunBoundDispatchRecipient(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string,
   explicitRunId?: string
-): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
-  const dispatch = db.getDispatchContextById(dispatchId)
-  if (!dispatch || !ACTIVE_DISPATCH_STATUSES.includes(dispatch.status)) {
+): RunBoundRecipient | undefined {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  if (!dispatch || !dispatchReadsMail(dispatch)) {
     return undefined
   }
   const boundRun = currentDispatchAssigneeRun(runtime, db, dispatch)
@@ -135,7 +150,7 @@ export function selectRunBoundDispatchRecipient(
   dispatch: Pick<DispatchContextRow, 'id' | 'run_id'>,
   boundRun: { id: string } | undefined,
   explicitRunId?: string
-): { to: string; runId: string; warning: SendRecipientWarning } | undefined {
+): RunBoundRecipient | undefined {
   if (!boundRun || boundRun.id === dispatch.run_id) {
     return undefined
   }
@@ -151,6 +166,7 @@ export function selectRunBoundDispatchRecipient(
   return {
     to: `run:${boundRun.id}`,
     runId: boundRun.id,
+    redirectedDispatchId: dispatch.id,
     warning: {
       code: 'recipient_run_bound_redirect',
       recipient,
@@ -165,8 +181,10 @@ export function resolveReplyRecipient(params: {
   db: OrchestrationDb
   originalFrom: string
   originalRunId: string | undefined
+  senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
-}): { to: string; runId: string | undefined; warning?: SendRecipientWarning } {
+  noSenderToRefuse?: true
+}): ResolvedRecipient {
   const { runtime, db, originalFrom, originalRunId } = params
   const unchanged = { to: originalFrom, runId: originalRunId }
   if (originalFrom.startsWith('run:')) {
@@ -175,54 +193,35 @@ export function resolveReplyRecipient(params: {
   if (originalFrom.startsWith('dispatch:')) {
     const dispatchId = originalFrom.slice('dispatch:'.length)
     // Federation owns its own recipient and liveness checks.
-    if (db.getFederatedDispatch(dispatchId)) {
+    if (db.federatedDispatches.getFederatedDispatch(dispatchId)) {
       return unchanged
     }
     assertDispatchMailboxDeliverable(runtime, db, dispatchId)
-    const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatchId)
-    return runBound ?? unchanged
+    return resolveRunBoundDispatchRecipient(runtime, db, dispatchId) ?? unchanged
   }
   const recipient = resolveBareOrchestrationRecipient({
     runtime,
     db,
     handle: originalFrom,
     senderRunId: originalRunId,
-    terminalRecipient: params.terminalRecipient
+    senderCoordinates: params.senderCoordinates,
+    terminalRecipient: params.terminalRecipient,
+    noSenderToRefuse: params.noSenderToRefuse
   })
   if (!recipient.ok) {
     throw new OrchestrationError(recipient.code, `${recipient.message} No reply was sent.`, {
       effectsApplied: false
     })
   }
-  return {
-    to: recipient.to,
-    runId: recipient.runId ?? originalRunId,
-    ...(recipient.warning ? { warning: recipient.warning } : {})
-  }
+  // Keep runId unset for a hand-back or the reply would route back to its coordinator.
+  const { to, runId, redirectedDispatchId, warning } = recipient
+  return { to, runId, redirectedDispatchId, warning }
 }
 
-export type SendRecipientWarning = {
-  code:
-    | 'legacy_terminal_recipient'
-    | 'recipient_run_bound_redirect'
-    | 'recipient_unreachable'
-    | 'recipient_ambiguous'
-    | 'recipient_run_mismatch'
-    | 'recipient_delivery_held'
-    | 'recipient_delivery_unknown'
-    | 'stale_task_id'
-    | 'files_not_sent'
-  recipient: string
-  message: string
-}
+export type { SendRecipientWarning }
 
 export type BareRecipientResolution =
-  | {
-      ok: true
-      to: string
-      runId: string | undefined
-      warning?: SendRecipientWarning
-    }
+  | (ResolvedRecipient & { ok: true })
   | {
       ok: false
       code:
@@ -230,6 +229,7 @@ export type BareRecipientResolution =
         | 'recipient_ambiguous'
         | 'recipient_run_mismatch'
         | SessionRecipientRefusal['code']
+        | LegacyAttachmentRefusal['code']
       message: string
       warning: SendRecipientWarning
     }
@@ -239,15 +239,17 @@ export function resolveBareOrchestrationRecipient(params: {
   db: OrchestrationDb
   handle: string
   senderRunId?: string
+  senderCoordinates?: (runId: string) => boolean
   explicitRunId?: string
   legacyAdoptedMailboxOwner?: LegacyAdoptedMailboxOwner | null
   /** `resolveTerminalAgentRecipient(handle)`, awaited first; omit only where the handle cannot
    *  name a terminal agent. */
   terminalRecipient?: TerminalAgentRecipient
+  /** Mail coming home or a notice: refusing it tells nobody, so it still queues in the recipient's Run. */
+  noSenderToRefuse?: true
 }): BareRecipientResolution {
-  const { runtime, db } = params
+  const { runtime, db, terminalRecipient: terminal = null } = params
   const sessionStore = readAgentSessionRecordStore()
-  const terminal = params.terminalRecipient ?? null
   const session = readSessionRecipient(params.handle, sessionStore, terminal)
   if (session && 'code' in session) {
     return refused(params.handle, session)
@@ -258,18 +260,24 @@ export function resolveBareOrchestrationRecipient(params: {
     party.terminalHandle === null
       ? undefined
       : (runtime.getLiveTerminalPaneKey(party.terminalHandle) ?? undefined)
-  const dispatches = () => db.getActiveDispatchMailboxOwners(handle, paneKey)
+  const dispatches = () => db.dispatchLookup.getActiveDispatchMailboxOwners(handle, paneKey)
   const resolution = selectBareRecipientOwner({
     ...params,
     handle,
     boundRuns: () =>
       party.orcaSessionId !== null
-        ? db.runsBoundToCoordinator(party)
+        ? db.runs.runsBoundToCoordinator(party)
         : paneKey
-          ? db.runsBoundToPane(paneKey)
+          ? db.runs.runsBoundToPane(paneKey)
           : [],
     dispatches,
-    ownerRunIds: () => db.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    legacyAttachment: () => legacyAttachedRecipient(db, params, party.terminalHandle, paneKey),
+    ownerRunIds: () =>
+      db.runs.getRunMailboxOwnerIdsForHandle(handle, params.legacyAdoptedMailboxOwner),
+    readsOwnMail: session
+      ? party.terminalHandle === null
+      : party.orcaSessionId === null && !isStructuredWorkerHandle(handle),
+    ownerRunReadable: ownerRunReadableIn(db, sessionStore),
     fallback: () => {
       if (session) {
         const refusal = refuseUndeliverableSessionRecipient(session, sessionStore, db, terminal)
@@ -310,13 +318,4 @@ export function resolveBareOrchestrationRecipient(params: {
       ? resolveRunBoundDispatchRecipient(runtime, db, worked[0].id, params.explicitRunId)
       : undefined
   return runBound ? { ok: true, ...runBound } : resolution
-}
-
-function refused(recipient: string, refusal: SessionRecipientRefusal): BareRecipientResolution {
-  return {
-    ok: false,
-    code: refusal.code,
-    message: refusal.message,
-    warning: { code: 'recipient_unreachable', recipient, message: refusal.message }
-  }
 }

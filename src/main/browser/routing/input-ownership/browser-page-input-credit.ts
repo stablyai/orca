@@ -4,6 +4,14 @@ import {
   type RpcCallerIdentity
 } from '../../../runtime/rpc/callers/rpc-caller-identity'
 
+// Async OAuth state/PKCE handshakes stay inside Chromium's 5s transient activation window.
+export const BROWSER_PAGE_POPUP_CREDIT_WINDOW_MS = 4_500
+
+function isRecentPopupCredit(observedAt: number, now: number): boolean {
+  const elapsed = now - observedAt
+  return elapsed >= 0 && elapsed <= BROWSER_PAGE_POPUP_CREDIT_WINDOW_MS
+}
+
 type Runner = {
   pairedDeviceId: string | null
   /** A person sent it: a viewer's relayed click or key press, not an agent's CLI. */
@@ -65,11 +73,14 @@ export class BrowserPageInputCredit {
     }
     const now = this.now()
     // Unconsumed credits for tabs that opened nothing would otherwise pile up.
-    for (const credits of [this.creditByTabId, this.printCreditByTabId]) {
-      for (const [tabId, credit] of credits) {
-        if (!isRecentBrowserGuestInput(credit.at, now)) {
-          credits.delete(tabId)
-        }
+    for (const [tabId, credit] of this.creditByTabId) {
+      if (!isRecentPopupCredit(credit.at, now)) {
+        this.creditByTabId.delete(tabId)
+      }
+    }
+    for (const [tabId, credit] of this.printCreditByTabId) {
+      if (!isRecentBrowserGuestInput(credit.at, now)) {
+        this.printCreditByTabId.delete(tabId)
       }
     }
     this.creditByTabId.set(browserTabId, { pairedDeviceId, at: now })
@@ -90,6 +101,26 @@ export class BrowserPageInputCredit {
   printer(browserTabId: string): string | null {
     const credit = this.printCreditByTabId.get(browserTabId)
     return credit && isRecentBrowserGuestInput(credit.at, this.now()) ? credit.pairedDeviceId : null
+  }
+
+  /** Non-consuming read so window-open policy knows whether a paired viewer owns the popup. */
+  peekPopup(browserTabId: string): string | null {
+    const credit = this.creditByTabId.get(browserTabId)
+    if (!credit) {
+      return null
+    }
+    if (!isRecentPopupCredit(credit.at, this.now())) {
+      this.creditByTabId.delete(browserTabId)
+      return null
+    }
+    return credit.pairedDeviceId
+  }
+
+  /** Single-use popup attribution across Chromium's transient-activation window for async OAuth handshakes. */
+  consumePopup(browserTabId: string): string | null {
+    const credit = this.creditByTabId.get(browserTabId)
+    this.creditByTabId.delete(browserTabId)
+    return credit && isRecentPopupCredit(credit.at, this.now()) ? credit.pairedDeviceId : null
   }
 
   /** Single-use, like the input gesture it accompanies: one click cannot steer a second tab. */

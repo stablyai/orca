@@ -7,6 +7,7 @@ import {
   useRef,
   useState
 } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import {
   hostRepoListReducer,
   initialHostRepoList,
@@ -89,7 +90,10 @@ export function useHostRepoList<Repo>(
         if (boundKeyRef.current === requestKey && requestIdRef.current === requestId) {
           dispatch({
             type: 'failed',
-            error: err instanceof Error ? err.message : 'Unknown error'
+            error:
+              err instanceof Error
+                ? err.message
+                : translate('auto.lib.rateLimits.errors.unknown', 'Unknown error')
           })
         }
         throw err

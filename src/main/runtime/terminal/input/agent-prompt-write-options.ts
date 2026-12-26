@@ -3,7 +3,10 @@ import type { TerminalInputKind } from '../../../../shared/terminal/input/termin
 import type { RuntimeTerminalSend } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 
 /** Agent-prompt writes add the correlation inputs a queued-acceptance receipt needs. */
-export type RuntimeAgentPromptWriteOptions = Omit<RuntimeTerminalWriteOptions, 'inputKind'> & {
+export type RuntimeAgentPromptWriteOptions = Omit<
+  RuntimeTerminalWriteOptions,
+  'inputKind' | 'bypassPluginHooks'
+> & {
   /** `launch` for the prompt an agent starts with; `driving` for any prompt sent to a running one. */
   inputKind: Exclude<TerminalInputKind, 'query-reply'>
   /** Caller observation may end without cancelling a paste already accepted by the host. */
@@ -14,6 +17,8 @@ export type RuntimeAgentPromptWriteOptions = Omit<RuntimeTerminalWriteOptions, '
   composerReady?: boolean
   /** See buildAgentPromptPasteBytes. */
   leadLine?: string
+  /** This prompt is a Dispatch's brief: a settled permission signal may release its Enter. */
+  workerBrief?: true
   /** Return an accepted receipt as soon as input lands, instead of waiting for the turn. */
   acceptQueued?: boolean
   observationTimeoutMs?: number
@@ -25,10 +30,14 @@ export type RuntimeAgentPromptWriteOptions = Omit<RuntimeTerminalWriteOptions, '
   expectedBinding?: AgentPromptExpectedBinding
   /** Leave the paste unsent when a dialog shows after it, rather than answer the dialog with Enter. */
   withholdSubmitOnDialog?: boolean
+  /** Refuse before the paste when the agent's composer holds text, which the prompt would join. */
+  refuseComposerDraft?: boolean
+  assertContinuation?: () => void
+  skipSubmitRetry?: boolean
   /** Run on accepted Enter write, including OMP paste framing; later abort cannot undo submitted text. */
   onSubmitWritten?: () => void
-  /** Receives the held-paste retry an OpenCode send leaves running after it resolves; keep
-   *  `beforeWrite` valid until the retry settles. */
+  /** Receives the held-prompt retry an OpenCode or OMP send, or a dsh brief, leaves running after it
+   *  resolves; keep `beforeWrite` valid until the retry settles. */
   onHeldPromptRetry?: (retry: Promise<void>) => void
 }
 

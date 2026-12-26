@@ -7,8 +7,6 @@ export const BRIDGE_SPEECH_VERB = 'native.speech.act'
 // busy: the phone's speech service didn't answer this time; use the computer (or say so) and ask again next dictation.
 export const BRIDGE_SPEECH_STATUSES = ['ready', 'needs-download', 'busy', 'unsupported'] as const
 
-export type BridgeSpeechStatus = (typeof BRIDGE_SPEECH_STATUSES)[number]
-
 // Every code sends the page to the computer; keep them coarse so a newer engine cannot invent one a shipped page rejects.
 export const BRIDGE_SPEECH_FAILURES = [
   'unsupported',

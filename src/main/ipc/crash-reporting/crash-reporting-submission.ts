@@ -7,7 +7,6 @@ import {
   formatCrashReportText,
   formatUncapturedCrashReportText
 } from '../../../shared/crash-reporting/crash-reporting'
-import { submitFeedback } from '../feedback/feedback'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
 import {
   diagnosticBundleForReportOnlyRetry,
@@ -20,13 +19,15 @@ import {
   rememberSubmittedReportId,
   submittedReportIds
 } from './crash-reporting-sendable-reports'
+import { translateMain } from '../../i18n/main-i18n'
 
 export function buildUncapturedCrashReportText(
-  notes: string | undefined,
+  args?: Pick<CrashReportSubmitArgs, 'reportId' | 'notes'>,
   diagnosticBundle?: CrashReportDiagnosticBundle
 ): string {
   return formatUncapturedCrashReportText(
     {
+      reportSource: args?.reportId ? 'requested_report_unavailable' : 'help_menu',
       createdAt: new Date().toISOString(),
       appVersion: app.getVersion(),
       platform: os.platform(),
@@ -35,7 +36,7 @@ export function buildUncapturedCrashReportText(
       electronVersion: process.versions.electron ?? 'unknown',
       chromeVersion: process.versions.chrome ?? 'unknown'
     },
-    notes,
+    args?.notes,
     diagnosticBundle
   )
 }
@@ -44,6 +45,8 @@ export async function submitCrashReport(
   store: CrashReportStore,
   args: CrashReportSubmitArgs
 ): Promise<CrashReportSubmitResult> {
+  // Keep feedback.ts out of the boot module graph; crash submission is the only eager importer.
+  const { submitFeedback } = await import('../feedback/feedback')
   const report = await getRequestedCrashReport(store, args)
   if (!report) {
     const diagnosticUpload = await prepareCrashDiagnosticBundle(
@@ -52,7 +55,7 @@ export async function submitCrashReport(
     const diagnosticBundle = diagnosticUpload.diagnosticBundle
     const reportOnlyDiagnosticBundle = diagnosticBundleForReportOnlyRetry(diagnosticUpload)
     const result = await submitFeedback({
-      feedback: buildUncapturedCrashReportText(args.notes, diagnosticBundle),
+      feedback: buildUncapturedCrashReportText(args, diagnosticBundle),
       submissionType: 'crash',
       submitAnonymously: args.submitAnonymously,
       githubLogin: args.githubLogin,
@@ -61,7 +64,7 @@ export async function submitCrashReport(
         ? {
             diagnosticBundle: diagnosticUpload.feedbackDiagnosticBundle,
             feedbackWithoutDiagnosticBundle: buildUncapturedCrashReportText(
-              args.notes,
+              args,
               reportOnlyDiagnosticBundle
             )
           }
@@ -93,7 +96,10 @@ export async function submitCrashReport(
     return {
       ok: false,
       status: null,
-      error: 'Crash report submission already in progress.',
+      error: translateMain(
+        'crashReporting.errors.submissionInProgress',
+        'Crash report submission already in progress.'
+      ),
       report
     }
   }

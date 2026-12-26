@@ -1,6 +1,6 @@
-import { useCallback, useLayoutEffect, useMemo } from 'react'
+import { useCallback, useLayoutEffect } from 'react'
 import type React from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { observeOffscreenRow } from '@/lib/window-activity/offscreen-animation-pause'
 import {
   useVirtualizedScrollAnchor,
@@ -11,6 +11,7 @@ import {
   getVirtualRowKey,
   pruneStaleVirtualRowElementCache
 } from './virtual-rows'
+import { getVirtualRowAnchorRect } from './sticky-header-anchor'
 import { getRenderRowKey } from '../listing/render-row'
 import type { RenderRow } from '../listing/render-row'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
@@ -22,7 +23,12 @@ export function countRecordKeysByReference(record: Record<string, unknown>): num
   if (cached !== undefined) {
     return cached
   }
-  const count = Object.keys(record).length
+  let count = 0
+  for (const key in record) {
+    if (Object.hasOwn(record, key)) {
+      count += 1
+    }
+  }
   recordKeyCountCache.set(record, count)
   return count
 }
@@ -45,12 +51,11 @@ export function useVirtualRowMeasurementSync(args: {
     shouldSkipScrollAnchorRestore
   } = args
   const { virtualizer, isCurrentVirtualRowElement } = virtualization
-  const prCacheLen = useAppStore((s) => countRecordKeysByReference(s.prCache))
-  const issueCacheLen = useAppStore((s) => countRecordKeysByReference(s.issueCache))
-  const activeRenderRowKeys = useMemo(
-    () => new Set(virtualization.rowIndexByKey.keys()),
-    [virtualization.rowIndexByKey]
+  const prCacheLen = useAppStoreKey('prCache', (prCache) => countRecordKeysByReference(prCache))
+  const issueCacheLen = useAppStoreKey('issueCache', (issueCache) =>
+    countRecordKeysByReference(issueCache)
   )
+  const { rowIndexByKey } = virtualization
   const totalSize = virtualizer.getTotalSize()
   const virtualItems = virtualizer.getVirtualItems()
   const activeStickyIndexes = getActiveStickyIndexesForScroll({
@@ -60,8 +65,7 @@ export function useVirtualRowMeasurementSync(args: {
     stickyHeaderIndexes: virtualization.stickyHeaderIndexes,
     virtualItems
   })
-  virtualization.activeStickyHeaderIndexRef.current = activeStickyIndexes.groupIndex
-  virtualization.activeStickyHostIndexRef.current = activeStickyIndexes.hostIndex
+  virtualization.activeStickyRef.current = activeStickyIndexes
 
   const measureMountedRows = useCallback(() => {
     virtualizer.elementsCache.forEach((element) => {
@@ -93,7 +97,7 @@ export function useVirtualRowMeasurementSync(args: {
 
   useLayoutEffect(() => {
     pruneStaleVirtualRowElementCache({
-      activeRowKeys: activeRenderRowKeys,
+      activeRowKeys: rowIndexByKey,
       virtualizer
     })
     // Why: a stale retained element after delete/collapse measures 0px and corrupts the next slot; measure only key-matched rows.
@@ -101,7 +105,7 @@ export function useVirtualRowMeasurementSync(args: {
     const frameId = window.requestAnimationFrame(measureMountedRows)
     return () => window.cancelAnimationFrame(frameId)
   }, [
-    activeRenderRowKeys,
+    rowIndexByKey,
     prCacheLen,
     issueCacheLen,
     measureMountedRows,
@@ -112,6 +116,7 @@ export function useVirtualRowMeasurementSync(args: {
   useVirtualizedScrollAnchor({
     anchorRef: scrollAnchorRef,
     getItemElementKey: getVirtualRowKey,
+    getItemElementRect: getVirtualRowAnchorRect,
     getRowKey: getRenderRowKey,
     itemElementSelector: '[data-worktree-virtual-row]',
     rows: renderRows,

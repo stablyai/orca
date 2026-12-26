@@ -1,9 +1,13 @@
-import { useMemo } from 'react'
-import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import type { GitExecutableBitChange } from '../../../../../../shared/git/status/git-status-types'
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { useMemo, useRef } from 'react'
+import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
+import { Eye } from 'lucide-react'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import EditorViewToggle, {
   CSV_VIEW_MODE_METADATA,
   CUSTOM_EDITOR_SOURCE_METADATA,
@@ -14,20 +18,24 @@ import type { CustomEditorToggleValue, EditorToggleValue } from '../../view-mode
 import { MarkdownDefaultViewContextMenu } from '../../view-mode/MarkdownDefaultViewContextMenu'
 import type { EditorHeaderOpenFileState } from './editor-header'
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
+import { SendNotesSlot } from '../../review-note-delivery/SendNotesButton'
+import { useClearNotesConfirm } from '../../review-note-delivery/notes-copy-clear'
 import { EditorPanelActionsMenu } from './EditorPanelActionsMenu'
 import { EditorFileLocationMenuItems } from './EditorFileLocationMenuItems'
 import { useTranslate } from '@/i18n/use-translate'
+import { DiffHeaderControls, OpenDiffTargetButton } from './DiffHeaderControls'
+import { EditorHeaderIconButton } from './EditorHeaderIconButton'
+import { MarkdownTableOfContentsButton } from './MarkdownTableOfContentsButton'
 import { EditorPanelHeaderPath } from './EditorPanelHeaderPath'
-import { useDiffNavigation } from '../../diff/review/diff-navigation-context'
-import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
+import { useEditorHeaderReloadControls } from '../../external-changes/reload-from-disk/EditorHeaderReloadControls'
+import type { EditorReloadUi } from '../../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
+import { appStoreActions } from '@/store/actions'
 
 const NO_CUSTOM_EDITOR_TITLES: Readonly<Record<CustomEditorToggleValue, string>> = {}
 
-type EditorPanelHeaderProps = {
+type EditorPanelHeaderProps = GitExecutableBitChange & {
   activeFile: OpenFile
   copiedPathVisible: boolean
   isSingleDiff: boolean
@@ -61,7 +69,9 @@ type EditorPanelHeaderProps = {
   onToggleMarkdownTableOfContents: () => void
   onToggleMarkdownFrontmatter: () => void
   onExportMarkdownToPdf: () => void
-  createArtifactRequest?: () => Promise<ArtifactWriteRequest>
+  createArtifactRequest?: ArtifactRequestSource
+  /** Reload from Disk; absent where the panel can't reload (e.g. fixtures without a panel). */
+  onReloadFromDisk?: (ui?: EditorReloadUi) => void
 }
 
 export function EditorPanelHeader({
@@ -88,6 +98,7 @@ export function EditorPanelHeader({
   markdownFrontmatterVisible,
   sideBySide,
   openFileState,
+  executableBitChange,
   onCopyPath,
   onOpenDiffTargetFile,
   onOpenPreview,
@@ -97,25 +108,35 @@ export function EditorPanelHeader({
   onToggleMarkdownTableOfContents,
   onToggleMarkdownFrontmatter,
   onExportMarkdownToPdf,
-  createArtifactRequest
+  createArtifactRequest,
+  onReloadFromDisk
 }: EditorPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
+  const headerRef = useRef<HTMLDivElement>(null)
+  const reloadControls = useEditorHeaderReloadControls(activeFile, headerRef, onReloadFromDisk)
   const { owner: commentOwner, comments: diffComments } = useVisibleWorktreeDiffComments(
     activeFile.worktreeId,
     activeFile
   )
-  const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[activeFile.worktreeId])
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap === true)
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace === true)
-  const editorWordWrap = useAppStore((s) => s.settings?.editorWordWrap !== false)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const fileDiffComments = useMemo(
-    () => diffComments.filter((comment) => comment.filePath === activeFile.relativePath),
-    [activeFile.relativePath, diffComments]
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', activeFile.worktreeId)
+  const clearNotes = useClearNotesConfirm()
+  const hasUnsentFileNotes = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      activeFile.relativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(activeFile.worktreeId)
+    )
+    return diffComments.some((comment) => !comment.sentAt && matchesPath(comment.filePath))
+  }, [activeFile.relativePath, activeFile.worktreeId, diffComments])
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap === true)
+  const diffShowWhitespace = useAppStoreKey(
+    'settings',
+    (settings) => settings?.diffShowWhitespace === true
   )
-  const { changeCount, goToPreviousDiff, goToNextDiff } = useDiffNavigation()
-  const previousChangeShortcut = useShortcutKeyDetails('editor.previousChange')
-  const nextChangeShortcut = useShortcutKeyDetails('editor.nextChange')
+  const editorWordWrap = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorWordWrap !== false
+  )
+  const updateSettings = appStoreActions.updateSettings
 
   // Why: Markdown edit tabs expose the default view on right-click; other files keep a plain switcher.
   const canSetMarkdownDefaultView = isMarkdown && activeFile.mode === 'edit'
@@ -140,148 +161,53 @@ export function EditorPanelHeader({
   )
 
   return (
-    <div className="editor-header">
+    <div className="editor-header" ref={headerRef}>
       <EditorPanelHeaderPath
         activeFile={activeFile}
         copiedPathVisible={copiedPathVisible}
         canShowMarkdownPreview={canShowMarkdownPreview}
         onCopyPath={onCopyPath}
         onOpenMarkdownPreview={onOpenMarkdownPreview}
+        executableBitChange={executableBitChange}
       />
+      {isSingleDiff && (
+        <SendNotesSlot className="ml-1">
+          {/* Mount the menu only for a file with unsent notes; most diff headers have none. */}
+          {hasUnsentFileNotes ? (
+            <DiffNotesSendMenu
+              owner={commentOwner}
+              worktreeId={activeFile.worktreeId}
+              groupId={activeGroupId ?? activeFile.worktreeId}
+              comments={diffComments}
+              filePath={activeFile.relativePath}
+              showFileScope
+              align="start"
+              batch={{ size: 'sm' }}
+              requestClear={clearNotes.requestClear}
+            />
+          ) : null}
+        </SendNotesSlot>
+      )}
+      {clearNotes.dialog}
+      {reloadControls.headerControls}
       {canOpenPreview && (
         <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
-                onClick={onOpenPreview}
-                aria-label={t('auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview')}
-              >
-                <Eye size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t('auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview')}
-            </TooltipContent>
-          </Tooltip>
+          <EditorHeaderIconButton
+            label={t('auto.components.editor.EditorViewToggle.0d193dc03c', 'Preview')}
+            icon={Eye}
+            onClick={onOpenPreview}
+          />
         </TooltipProvider>
       )}
       {isSingleDiff && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={() => onOpenDiffTargetFile(isMarkdown ? 'rich' : undefined)}
-                aria-label={t('auto.components.editor.EditorPanelHeader.a10d9b8337', 'Open file')}
-                disabled={!openFileState.canOpen}
-              >
-                <FileText size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {openFileState.canOpen
-                ? isMarkdown
-                  ? t(
-                      'auto.components.editor.EditorPanelHeader.f0fd4174b5',
-                      'Open file tab to use rich markdown editing'
-                    )
-                  : t('auto.components.editor.EditorPanelHeader.9b80bbe1de', 'Open file tab')
-                : t(
-                    'auto.components.editor.EditorPanelHeader.c98ce191da',
-                    'This diff has no modified-side file to open'
-                  )}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )}
-      {isSingleDiff && fileDiffComments.length > 0 && (
-        <DiffNotesSendMenu
-          owner={commentOwner}
-          worktreeId={activeFile.worktreeId}
-          groupId={activeGroupId ?? activeFile.worktreeId}
-          comments={diffComments}
-          filePath={activeFile.relativePath}
-          showFileScope
-          triggerLabel="AI notes"
-          triggerCount={fileDiffComments.length}
-          triggerClassName="h-6 shrink-0 gap-1 rounded-full border border-border/70 bg-muted/40 px-2 text-[11px] font-medium leading-none text-foreground/80 hover:bg-accent hover:text-foreground"
-          iconClassName="size-3"
+        <OpenDiffTargetButton
+          canOpen={openFileState.canOpen}
+          isMarkdown={isMarkdown}
+          onOpen={onOpenDiffTargetFile}
         />
       )}
       {isDiffSurface && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
-                onClick={onToggleSideBySide}
-              >
-                {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {sideBySide
-                ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
-                : t(
-                    'auto.components.editor.EditorPanelHeader.e836faacfa',
-                    'Switch to side-by-side diff'
-                  )}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={goToPreviousDiff}
-                aria-label={t(
-                  'auto.components.editor.EditorPanelHeader.2076ecfc9c',
-                  'Previous change'
-                )}
-                disabled={changeCount === 0}
-              >
-                <ArrowUp size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t('auto.components.editor.EditorPanelHeader.2076ecfc9c', 'Previous change')}
-              {previousChangeShortcut.keys.length > 0 && (
-                <ShortcutKeyCombo
-                  keys={previousChangeShortcut.keys}
-                  doubleTap={previousChangeShortcut.doubleTap}
-                  className="ml-1.5"
-                />
-              )}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={goToNextDiff}
-                aria-label={t('auto.components.editor.EditorPanelHeader.631dab0df3', 'Next change')}
-                disabled={changeCount === 0}
-              >
-                <ArrowDown size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t('auto.components.editor.EditorPanelHeader.631dab0df3', 'Next change')}
-              {nextChangeShortcut.keys.length > 0 && (
-                <ShortcutKeyCombo
-                  keys={nextChangeShortcut.keys}
-                  doubleTap={nextChangeShortcut.doubleTap}
-                  className="ml-1.5"
-                />
-              )}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <DiffHeaderControls sideBySide={sideBySide} onToggleSideBySide={onToggleSideBySide} />
       )}
       {hasEditorToggle &&
         !activeFile.csvPreviewOnly &&
@@ -293,37 +219,11 @@ export function EditorPanelHeader({
           editorViewToggle
         ))}
       {canShowMarkdownTableOfContents && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={`p-1 rounded hover:bg-accent hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground ${
-                  showMarkdownTableOfContents && !isMarkdownTableOfContentsDisabled
-                    ? 'bg-accent text-foreground'
-                    : 'text-muted-foreground'
-                }`}
-                onClick={onToggleMarkdownTableOfContents}
-                disabled={isMarkdownTableOfContentsDisabled}
-                aria-label={t(
-                  'auto.components.editor.EditorPanelHeader.5447c4f68f',
-                  'Table of Contents'
-                )}
-                aria-pressed={showMarkdownTableOfContents}
-              >
-                <ListTree size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {isMarkdownTableOfContentsDisabled
-                ? t(
-                    'auto.components.editor.EditorPanelHeader.146cb5473c',
-                    'Table of Contents is available in rich or preview mode'
-                  )
-                : t('auto.components.editor.EditorPanelHeader.5447c4f68f', 'Table of Contents')}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <MarkdownTableOfContentsButton
+          shown={showMarkdownTableOfContents}
+          disabled={isMarkdownTableOfContentsDisabled}
+          onToggle={onToggleMarkdownTableOfContents}
+        />
       )}
       {!isDiffSurface && createArtifactRequest ? (
         <ArtifactPublishButton
@@ -340,6 +240,7 @@ export function EditorPanelHeader({
             <EditorFileLocationMenuItems file={activeFile} onCopyPath={onCopyPath} />
           ) : undefined
         }
+        reloadAction={reloadControls.menuItem}
         isDiffSurface={isDiffSurface}
         diffWordWrap={diffWordWrap}
         diffShowWhitespace={diffShowWhitespace}

@@ -10,6 +10,28 @@ import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import type { PiRpcSession } from './rpc-session'
 import { piStartFailure } from './rpc-startup-outcome'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  AgentSessionPreSpawnError,
+  launchPreparationFailure
+} from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import type { PiRpcSessionAdapterDeps } from './rpc-session-adapter'
+import { buildPiRpcLaunch } from './launch/rpc-launch'
+
+export async function resolvePiStartLaunch(
+  deps: Pick<PiRpcSessionAdapterDeps, 'resolveLaunch'>,
+  { identity, spawnToken }: StructuredAgentSessionAcquireInput,
+  signal: AbortSignal
+) {
+  let launch: Awaited<ReturnType<PiRpcSessionAdapterDeps['resolveLaunch']>>
+  try {
+    launch = await waitForPromiseWithSignal(deps.resolveLaunch({ identity, spawnToken }), signal)
+  } catch (error) {
+    // A start withdrawn while resolving is a close, not a failed preparation.
+    throw signal.aborted ? new AgentSessionPreSpawnError(error) : launchPreparationFailure(error)
+  }
+  return { launch, spec: buildPiRpcLaunch(launch), fresh: !launch.sessionFile && !launch.forkFile }
+}
 
 /** Takes this child's own exit when first seen, so a start settling meanwhile cannot miss it; the
  *  verdict weighs a failure before it against that exit. */
@@ -80,4 +102,39 @@ export async function capturePiProcessIdentity(
     await spawned.onSpawned(pid)
   }
   return spawned.read(pid)
+}
+
+export async function awaitPiStoppedRequestEnd(
+  session: PiRpcSession | undefined,
+  id: string,
+  at: number,
+  logger: PiRpcSessionAdapterDeps['logger']
+): Promise<void> {
+  const turn = session?.lane.openTurnId
+  if (!session) {
+    return
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    if (turn) {
+      await Promise.race([
+        session.lane.whenTurnLeaves(turn),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, Math.max(0, at + 2_000 - Date.now()))
+          timer.unref()
+        })
+      ])
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+  try {
+    await session.connection.request('get_state', {}, { timeoutMs: 1_000 })
+  } catch (error) {
+    logger.warn('Pi checkpoint could not be read before stopping', {
+      scope: 'pi-stop-checkpoint',
+      sessionId: id,
+      error
+    })
+  }
 }

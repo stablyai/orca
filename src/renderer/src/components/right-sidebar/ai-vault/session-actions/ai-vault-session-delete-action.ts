@@ -3,22 +3,25 @@ import { toast } from 'sonner'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { AI_VAULT_DELETE_SESSION_RUNTIME_CAPABILITY } from '../../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import { translate } from '@/i18n/i18n'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '@/store/index'
 import { useDeleteOrcaChat } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { forgetAiVaultSessionResult } from '../scanning/ai-vault-session-result-cache'
-import '../session-list/ai-vault-session-filters'
+import { forgetAiVaultSessionResult } from '@/lib/agent-session/history/ai-vault-session-result-cache'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import {
+  aiVaultSessionDeleteTarget,
   aiVaultSessionHostUpdateRequiredReason,
   aiVaultSessionRuntimeEnvironmentId,
   type AiVaultSessionDeleteHost
 } from './ai-vault-session-deletability'
+import {
+  closeAiVaultSessionTabs,
+  executeAiVaultSessionDeleteWithTabClose
+} from './ai-vault-session-delete-tabs'
 
 export function useAiVaultSessionDeleteHost(
   session: Pick<AiVaultSession, 'executionHostId'>
@@ -92,17 +95,14 @@ export function useAiVaultSessionDeleteAction({
             pairingRevision: session.hostPairingRevision
           })
         ) {
+          closeAiVaultSessionTabs(session)
           forgetAiVaultSessionResult(session.id)
           onDeleted?.(session)
           void refresh({ force: true })
         }
         return
       }
-      const environmentId = aiVaultSessionRuntimeEnvironmentId(session)
-      // Fence to the pairing that listed this row (or its same-host rotation), never a re-pair elsewhere.
-      const pairingRevision = environmentId
-        ? resolveContinuedRuntimeEnvironmentRevision(environmentId, session.hostPairingRevision)
-        : undefined
+      const { environmentId, pairingRevision } = aiVaultSessionDeleteTarget(session)
       const hostLabel = selectExecutionHostDisplayLabel(
         useAppStore.getState(),
         session.executionHostId
@@ -134,16 +134,24 @@ export function useAiVaultSessionDeleteAction({
         return
       }
       try {
-        const result = await window.api.aiVault.deleteSession({
-          agent: session.agent,
-          sessionId: session.sessionId,
-          filePath: session.filePath,
-          executionHostId: session.executionHostId,
-          ...(pairingRevision !== undefined
-            ? { expectedEnvironmentPairingRevision: pairingRevision }
-            : {})
+        const result = await executeAiVaultSessionDeleteWithTabClose({
+          session,
+          requestDelete: () =>
+            window.api.aiVault.deleteSession({
+              agent: session.agent,
+              sessionId: session.sessionId,
+              filePath: session.filePath,
+              executionHostId: session.executionHostId,
+              ...(pairingRevision !== undefined
+                ? { expectedEnvironmentPairingRevision: pairingRevision }
+                : {})
+            })
         })
-        if (result.outcome === 'rejected' && result.reason === 'host-update-required') {
+        if (
+          result.outcome === 'rejected' &&
+          (result.reason === 'host-update-required' ||
+            (environmentId !== null && result.reason === 'unsupported-agent'))
+        ) {
           toast.error(aiVaultSessionHostUpdateRequiredReason(hostLabel))
           return
         }

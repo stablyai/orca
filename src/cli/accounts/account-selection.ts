@@ -1,25 +1,16 @@
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type {
-  AntigravityAccountState,
-  AntigravityAccountTarget
-} from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState,
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getWslAccountTarget } from './account-wsl-location'
 import { getManagedAccountLookupNames } from '../../shared/agent-accounts/managed-account-display-names'
-import {
-  formatAccountsBlock,
-  formatAntigravityAccounts,
-  formatDataAccounts
-} from './account-list-format'
+import { formatAccountsBlock, formatDataAccounts } from './account-list-format'
+import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'antigravity'] as const
@@ -139,54 +130,6 @@ function dataAccounts(ctx: HandlerContext, provider: ManagedDataAccountProvider)
     list: () => listDataAccounts(ctx, provider),
     select: (accountId) => print('accounts.selectData', accountId),
     remove: (accountId) => print('accounts.removeData', accountId)
-  }
-}
-
-async function supportsAntigravityAccounts({ client }: HandlerContext): Promise<boolean> {
-  const status = await client.call<RuntimeStatus>('status.get')
-  return status.result.capabilities?.includes(ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY) ?? false
-}
-
-function antigravityTarget(cwd: string): AntigravityAccountTarget {
-  return getWslAccountTarget(cwd) ?? { runtime: 'host' }
-}
-
-function antigravityAccounts(ctx: HandlerContext): ProviderAccounts {
-  const { client, cwd, json } = ctx
-  const target = antigravityTarget(cwd)
-  const read = async () => {
-    if (!(await supportsAntigravityAccounts(ctx))) {
-      throw new RuntimeClientError(
-        'incompatible_runtime',
-        'Update or restart this Orca host to manage Antigravity accounts.'
-      )
-    }
-    return client.call<AntigravityAccountState>('accounts.antigravityList', target)
-  }
-  const print = async (method: string, accountId: string) =>
-    printResult(
-      await client.call<AntigravityAccountState>(method, { target, accountId }),
-      json,
-      formatAntigravityAccounts
-    )
-  return {
-    label: 'Antigravity',
-    // Why: the native `agy` login is always one of the saved accounts; there is no
-    // separate system sign-in to fall back to.
-    hasSystemDefault: false,
-    choices: async () =>
-      (await read()).result.accounts.map((account) => ({
-        id: account.id,
-        names: [account.email, account.subject]
-      })),
-    list: async () => printResult(await read(), json, formatAntigravityAccounts),
-    select: async (accountId) => {
-      if (accountId === null) {
-        throw new RuntimeClientError('invalid_argument', 'Antigravity has no system default.')
-      }
-      await print('accounts.antigravitySelect', accountId)
-    },
-    remove: (accountId) => print('accounts.antigravityRemove', accountId)
   }
 }
 
@@ -322,25 +265,4 @@ export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown)
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
   }
   await providerAccounts(ctx, agentFlag).list()
-}
-
-/** The Antigravity block for the full `orca account list`, or null on a host that cannot read it. */
-export async function readAntigravityAccountsForList(
-  ctx: HandlerContext
-): Promise<AntigravityAccountState | null> {
-  if (!(await supportsAntigravityAccounts(ctx))) {
-    return null
-  }
-  // Why: a host can advertise the capability yet have no native credential adapter
-  // (Linux Secret Service today). The overview must still show every other provider;
-  // `orca account list --agent antigravity` keeps reporting the reason.
-  try {
-    const response = await ctx.client.call<AntigravityAccountState>(
-      'accounts.antigravityList',
-      antigravityTarget(ctx.cwd)
-    )
-    return response.result
-  } catch {
-    return null
-  }
 }

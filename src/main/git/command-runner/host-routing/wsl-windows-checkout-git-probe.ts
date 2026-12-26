@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
+import { resolveSelectedLocalCommand } from '../../../command-path/command-path-resolver'
 import { runWslProcess, type WslResult, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
@@ -73,7 +73,7 @@ function isNotARepository(stderr: string): boolean {
 async function defaultRunHostGit(cwd: string, args: string[]): Promise<HostGitResult> {
   const env = nonInteractiveGitEnv(process.env)
   const result = await runProcess({
-    program: resolveSelectedLocalCommand('git', { env, cwd }),
+    program: await resolveSelectedLocalCommand('git', { env, cwd }),
     args: ['-C', cwd, ...args],
     env,
     timeoutMs: HOST_PROBE_TIMEOUT_MS,

@@ -1,33 +1,68 @@
 import type { IDisposable } from '@xterm/xterm'
+import { registerHibernatedAgentWakeOwner } from '@/lib/agent-session/resume/hibernated-agent-wake-owners'
 import {
-  WAKE_HIBERNATED_AGENTS_WORKTREE_EVENT,
-  type WakeHibernatedAgentsWorktreeDetail
-} from '@/constants/terminal'
+  parseLegacyNumericPaneKey,
+  parsePaneKey
+} from '../../../../../shared/workspace-layout/stable-pane-id'
 
 type WakeablePaneBinding = IDisposable & {
-  wakeHibernatedAgentIfArmed?: (claimedProviderSessions?: Set<string>) => string | null
+  wakeHibernatedAgentIfArmed?: (
+    claimedProviderSessions?: Set<string>,
+    paneKey?: string,
+    skipDeferredRetry?: boolean
+  ) => string | null
 }
 
-/** Wakes this pane's armed hibernated agents when the worktree-wide wake event targets it. */
+/** Wakes this tab's armed hibernated agents when a wake targets its workspace, or the one pane a
+ *  wake names, found by its leaf rather than by visiting the tab's other panes. */
 export function listenForHibernatedAgentWake(
   worktreeId: string,
-  getBindings: () => Iterable<WakeablePaneBinding>
+  tabId: string,
+  getBindings: () => Iterable<WakeablePaneBinding>,
+  getBindingForLeaf: (leafId: string) => WakeablePaneBinding | undefined,
+  getBindingForPaneId?: (paneId: number) => WakeablePaneBinding | undefined
 ): () => void {
-  const onWake = (event: Event): void => {
-    if (!(event instanceof CustomEvent)) {
-      return
-    }
-    const detail: WakeHibernatedAgentsWorktreeDetail | null = event.detail
-    if (!detail || detail.worktreeId !== worktreeId) {
-      return
-    }
-    for (const binding of getBindings()) {
-      const claimKey = binding.wakeHibernatedAgentIfArmed?.(detail.wokenClaimKeys)
-      if (claimKey) {
-        detail.wokenClaimKeys?.add(claimKey)
+  return registerHibernatedAgentWakeOwner({
+    worktreeId,
+    tabId,
+    wake: (detail) => {
+      let bindings: Iterable<WakeablePaneBinding>
+      if (!detail.paneKey) {
+        bindings = getBindings()
+      } else {
+        const leafId = parsePaneKey(detail.paneKey)?.leafId
+        if (leafId) {
+          const target = getBindingForLeaf(leafId)
+          bindings = target ? [target] : []
+        } else {
+          const legacy = parseLegacyNumericPaneKey(detail.paneKey)
+          if (legacy?.tabId !== tabId) {
+            bindings = []
+          } else {
+            const target = getBindingForPaneId?.(Number(legacy.numericPaneId))
+            if (target) {
+              bindings = [target]
+            } else if (getBindingForPaneId) {
+              // Sparse legacy keys (e.g. tab:5 on a single-pane tab) only fall back when unambiguous; stop after 2 elements.
+              const iter = getBindings()[Symbol.iterator]()
+              const first = iter.next()
+              bindings = !first.done && iter.next().done ? [first.value] : []
+            } else {
+              bindings = getBindings()
+            }
+          }
+        }
+      }
+      for (const binding of bindings) {
+        const claimKey = binding.wakeHibernatedAgentIfArmed?.(
+          detail.wokenClaimKeys,
+          detail.paneKey,
+          detail.skipDeferredRetry
+        )
+        if (claimKey) {
+          detail.wokenClaimKeys?.add(claimKey)
+        }
       }
     }
-  }
-  window.addEventListener(WAKE_HIBERNATED_AGENTS_WORKTREE_EVENT, onWake)
-  return () => window.removeEventListener(WAKE_HIBERNATED_AGENTS_WORKTREE_EVENT, onWake)
+  })
 }

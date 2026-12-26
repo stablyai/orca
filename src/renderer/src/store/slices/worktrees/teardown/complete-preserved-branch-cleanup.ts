@@ -1,8 +1,8 @@
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import { showPreservedBranchToast } from '@/components/sidebar/workspace-actions/deletion/preserved-branch-toast'
+import type { AppStoreGet } from '../../../types'
 
 export async function completePreservedBranchCleanup({
   get,
@@ -10,21 +10,28 @@ export async function completePreservedBranchCleanup({
   removalResult,
   worktreeBeforeRemoval,
   branchCleanupOptions,
-  suppressToast
+  suppressToast,
+  canDelete
 }: {
-  get: WorktreeSliceGet
+  get: AppStoreGet
   worktreeId: string
   removalResult: RemoveWorktreeResult | undefined
   worktreeBeforeRemoval: Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
   branchCleanupOptions: NonNullable<Parameters<WorktreeSlice['forceDeletePreservedBranch']>[3]>
   suppressToast: boolean
+  canDelete?: () => boolean
 }): Promise<boolean> {
   const preservedBranch = removalResult?.preservedBranch
   if (!preservedBranch) {
     return false
   }
+  // A detached checkout's commits live only on the branch Orca just made, so the always-delete
+  // preference never applies to it.
+  const honorsAlwaysDelete = preservedBranch.reason !== 'detached-commits'
   const autoDeleted =
-    preservedBranch.head && get().settings?.alwaysForceDeletePreservedBranches === true
+    preservedBranch.head &&
+    honorsAlwaysDelete &&
+    get().settings?.alwaysForceDeletePreservedBranches === true
       ? (
           await get().forceDeletePreservedBranch(
             worktreeId,
@@ -36,7 +43,9 @@ export async function completePreservedBranchCleanup({
       : false
   if (!autoDeleted && !suppressToast) {
     showPreservedBranchToast(
-      removalResult,
+      canDelete?.() === false
+        ? { ...removalResult, preservedBranch: { ...preservedBranch, head: undefined } }
+        : removalResult,
       worktreeBeforeRemoval,
       (branch, expectedHead) => {
         void get().forceDeletePreservedBranch(
@@ -46,7 +55,9 @@ export async function completePreservedBranchCleanup({
           branchCleanupOptions
         )
       },
-      () => get().updateSettingsOrThrow({ alwaysForceDeletePreservedBranches: true })
+      honorsAlwaysDelete
+        ? () => get().updateSettingsOrThrow({ alwaysForceDeletePreservedBranches: true })
+        : undefined
     )
   }
   return autoDeleted

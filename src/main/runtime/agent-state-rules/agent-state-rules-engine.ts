@@ -1,6 +1,7 @@
 import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { compileScreenCondition } from './agent-state-rule-matchers'
+import { hasAntigravityIdleComposerBody } from '../../../shared/terminal/input/antigravity-composer'
+import { compileScreenCondition, compileScreenRowFinder } from './agent-state-rule-matchers'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
 import {
   UNKNOWN_PANE_RULES_ID,
@@ -12,7 +13,11 @@ import {
 } from './agent-state-rules-schema'
 import { compileTextAnchor } from './agent-state-text-anchors'
 import { isSettledAfter } from './blocked-text-layer'
-import { isCodexComposerReadyScreen, isCodexHeaderReadyScreen } from './codex-screen-predicates'
+import {
+  findCodexReadyComposerRow,
+  isCodexComposerReadyScreen,
+  isCodexHeaderReadyScreen
+} from './codex-screen-predicates'
 
 export type AgentStateVerdict = { ruleId: string } & AgentStateRuleAnswer
 
@@ -43,6 +48,8 @@ type CompiledRule = {
   region: Region
   skipWithoutClock: boolean
   matches: (reads: RegionReads) => boolean
+  /** The top row of the composer a strong idle screen rule matches. */
+  findComposerRow?: (screenLines: readonly string[]) => number | null
 }
 
 const NAMED_SCREEN_PREDICATES: Record<NamedScreenPredicate, (screen: string) => boolean> = {
@@ -83,15 +90,39 @@ function compileCondition(
   }
 }
 
+function compileComposerRow({
+  when,
+  answer
+}: AgentStateRulesFile['rules'][number]): CompiledRule['findComposerRow'] {
+  if (when.region !== 'screen' || answer.state !== 'idle' || answer.strength !== 'strong') {
+    return undefined
+  }
+  if (when.predicate === 'codex-composer-ready') {
+    return (lines) => findCodexReadyComposerRow(lines.join('\n').toLowerCase())
+  }
+  return when.rows && compileScreenRowFinder(when.rows, when)
+}
+
 export function compileAgentRules(file: AgentStateRulesFile): CompiledRule[] {
   return file.rules
     .toSorted((left, right) => right.priority - left.priority)
-    .map((rule) => ({
-      verdict: { ruleId: rule.id, ...rule.answer },
-      region: rule.when.region,
-      skipWithoutClock: rule.answer.state === 'idle' && rule.answer.withoutClock === 'skip',
-      matches: compileCondition(rule.when, file)
-    }))
+    .map((rule) => {
+      const baseMatches = compileCondition(rule.when, file)
+      // Why: row-by-row JSON rules cannot verify arbitrary-width wrapped Antigravity placeholders;
+      // require the bottom-most composer body to match `>` or an exact official mode placeholder.
+      const matches =
+        file.id === 'antigravity' && rule.when.region === 'screen' && rule.answer.state === 'idle'
+          ? (reads: RegionReads) =>
+              baseMatches(reads) && readThen(reads.screen, hasAntigravityIdleComposerBody)
+          : baseMatches
+      return {
+        verdict: { ruleId: rule.id, ...rule.answer },
+        region: rule.when.region,
+        skipWithoutClock: rule.answer.state === 'idle' && rule.answer.withoutClock === 'skip',
+        matches,
+        findComposerRow: compileComposerRow(rule)
+      }
+    })
 }
 
 type RulesKey = TuiAgent | typeof UNKNOWN_PANE_RULES_ID
@@ -160,17 +191,21 @@ function memoize<T>(read: (() => T | null) | undefined): RegionReader<T> {
   return () => (value === undefined ? (value = read()) : value)
 }
 
-export function evaluateCompiledRules(
-  rules: readonly CompiledRule[],
-  regions: AgentStateRegions
-): AgentStateVerdict | null {
+function regionReads(regions: AgentStateRegions): RegionReads {
   const screen = memoize(regions.readScreenLines)
-  const reads: RegionReads = {
+  return {
     screen,
     screenText: memoize(() => screen()?.join('\n').toLowerCase() ?? null),
     text: memoize(regions.readText),
     title: memoize(regions.readTitleStatus)
   }
+}
+
+export function evaluateCompiledRules(
+  rules: readonly CompiledRule[],
+  regions: AgentStateRegions
+): AgentStateVerdict | null {
+  const reads = regionReads(regions)
   // Unreadable regions leave the verdict to other lanes.
   for (const rule of rules) {
     if (rule.skipWithoutClock && regions.hasOutputClock === false) {
@@ -190,4 +225,22 @@ export function evaluateAgentStateRules(
 ): AgentStateVerdict | null {
   const file = compiledFileFor(agent)
   return file ? evaluateCompiledRules(file.rules, regions) : null
+}
+
+/** The top row of the empty composer the agent's rules find live on this screen; null when they find none. */
+export function findIdleComposerRow(
+  agent: TuiAgent | null | undefined,
+  screenLines: readonly string[]
+): number | null {
+  const reads = regionReads({ readScreenLines: () => screenLines })
+  for (const rule of compiledFileFor(agent)?.rules ?? []) {
+    if (!rule.matches(reads)) {
+      continue
+    }
+    const row = rule.findComposerRow?.(screenLines) ?? null
+    if (row !== null || rule.verdict.state !== 'idle') {
+      return row
+    }
+  }
+  return null
 }

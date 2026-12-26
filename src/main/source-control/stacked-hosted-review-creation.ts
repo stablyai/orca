@@ -15,6 +15,7 @@ import {
   registerGitHubStackedPullRequest
 } from '../github/pull-requests/stacks/stacked-pr-creation'
 import { createHostedReview } from './hosted-review-creation'
+import { resolveHostedReviewTrackingBaseRef } from './hosted-review-creation-git-state'
 
 import { stackedReviewFailure } from '../../shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
 
@@ -25,14 +26,24 @@ export async function createStackedHostedReview(
   options: HostedReviewExecutionOptions = {}
 ): Promise<CreateStackedHostedReviewResult> {
   const operation = async (): Promise<CreateStackedHostedReviewResult> => {
-    const plan = await prepareGitHubStackedPullRequest(repoPath, input, executionHostId, options)
+    const base =
+      input.provider === 'github'
+        ? await resolveHostedReviewTrackingBaseRef(input.base, repoPath, executionHostId, options)
+        : input.base
+    const resolvedInput = { ...input, base }
+    const plan = await prepareGitHubStackedPullRequest(
+      repoPath,
+      resolvedInput,
+      executionHostId,
+      options
+    )
     if (!plan.ok) {
       return plan
     }
 
     let currentReview: (HostedReviewSummary & { number: number }) | null = plan.currentReview
     if (!currentReview) {
-      const created = await createHostedReview(repoPath, input, executionHostId, options)
+      const created = await createHostedReview(repoPath, resolvedInput, executionHostId, options)
       if (!created.ok) {
         if (!created.existingReview?.number) {
           return created

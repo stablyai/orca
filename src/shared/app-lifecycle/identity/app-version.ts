@@ -6,7 +6,7 @@ type ParsedVersion = {
 function parseVersion(value: string): ParsedVersion | null {
   const normalized = value.trim().replace(/^v/i, '')
   const match = normalized.match(
-    /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-.]+))?(?:\+([0-9A-Za-z-.]+))?$/
+    /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/
   )
   if (!match) {
     return null
@@ -26,7 +26,7 @@ export function isValidAppVersion(value: string): boolean {
 export function parseCliVersion(output: string | null | undefined): string | null {
   // A sentence may end on the version ("GitHub Copilot CLI 1.0.109."); a fourth part may not.
   const version = output?.match(
-    /(?<![\w.-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)(?![\w+-]|\.\w)/
+    /(?<![\w.-])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?)(?![\w+-]|\.\w)/
   )?.[1]
   return version && isValidAppVersion(version) ? version : null
 }

@@ -20,18 +20,24 @@ export function normalizeInitialData(data: unknown) {
   return on > 0 ? data.slice(on) : data
 }
 
+const MOUSE_MODE_DECSET_RE = new RegExp(
+  `${ESC}c|${ESC}\\[\\?([0-9;]+)([hl])|${C1_CSI}\\?([0-9;]+)([hl])`,
+  'g'
+)
+
 export function updateMouseModeFromData(scope: TerminalDocumentScope, data: unknown, live = false) {
   if (typeof data !== 'string' || data.length === 0) {
     return
   }
   const input = scope.mouseModeScanTail + data
   scope.mouseModeScanTail = extractMouseModeScanTail(input)
-  const re = new RegExp(
-    ESC + 'c|' + ESC + '\\[\\?([0-9;]+)([hl])|' + C1_CSI + '\\?([0-9;]+)([hl])',
-    'g'
-  )
+  // Fast gate: skip regex scan when no DECSET or RIS introducer is present.
+  if (!input.includes(`${ESC}[?`) && !input.includes(`${ESC}c`) && !input.includes(`${C1_CSI}?`)) {
+    return
+  }
+  MOUSE_MODE_DECSET_RE.lastIndex = 0
   let match: RegExpExecArray | null
-  while ((match = re.exec(input)) !== null) {
+  while ((match = MOUSE_MODE_DECSET_RE.exec(input)) !== null) {
     if (match[0] === ESC + 'c') {
       scope.mouseEncodingKnown = true
       scope.trackedMouseTrackingMode = 'none'

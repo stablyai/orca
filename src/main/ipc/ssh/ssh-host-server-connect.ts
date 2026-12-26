@@ -77,7 +77,7 @@ export function publishManagedServerConnect(
   update?: SshManagedServerUpdateNote,
   serving?: SshManagedServerServingNote,
   linked?: SshManagedServerLinkedProject[],
-  automationsLeftDisabled?: number
+  automationsLeftDisabled?: string[]
 ): SshConnectionState {
   const managedServer = {
     kind: 'managed' as const,

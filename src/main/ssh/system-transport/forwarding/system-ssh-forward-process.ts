@@ -1,9 +1,12 @@
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
 import { connect } from 'node:net'
+import { StringDecoder } from 'node:string_decoder'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
+import { signalSystemSsh } from '../system-ssh-termination'
 import { reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 
@@ -29,17 +32,17 @@ export function spawnSystemSshPortForward(
   remotePort: number,
   options?: SystemSshBuildArgsOptions
 ): ChildProcess {
-  const sshPath = findSystemSsh()
+  const sshPath = options?.sshPath ?? findSystemSsh()
   if (!sshPath) {
     throw new Error(
       'No system ssh binary found. Install OpenSSH to use system SSH port forwarding.'
     )
   }
-  const args = buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  // No Orca credential prompts are wired here; forward authentication belongs to OpenSSH.
   return spawnProcess({
     program: sshPath,
-    args,
+    args: buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options),
+    // A forward that may ask keeps the desktop's askpass: its `options.env` is the command login's own.
+    env: createSystemSshEnv(options?.nonInteractive ? options.env : undefined),
     stdio: ['ignore', 'ignore', 'pipe']
   })
 }
@@ -96,7 +99,7 @@ export function startSystemSshPortForwardProcess(
       close: () => waitForSystemSshForwardStop(process),
       dispose: () => {
         try {
-          process.kill('SIGTERM')
+          signalSystemSsh(process)
         } catch {
           /* best-effort teardown */
         }
@@ -125,7 +128,7 @@ function stopOnOwnListenFailure(process: ChildProcess, localPort: number): void 
     }
     stop()
     try {
-      process.kill('SIGTERM')
+      signalSystemSsh(process)
     } catch {
       /* already exited */
     }
@@ -143,6 +146,7 @@ export function waitForSystemSshForwardStartup(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let stderr = ''
+    const stderrDecoder = new StringDecoder('utf8')
     let settled = false
     let probeTimer: ReturnType<typeof setTimeout> | null = null
     let graceTimer: ReturnType<typeof setTimeout> | null = null
@@ -168,12 +172,13 @@ export function waitForSystemSshForwardStartup(
     }
     const onAbort = (): void => finish(() => reject(createSshOperationAbortError()))
     const onStderr = (chunk: Buffer): void => {
-      stderr += chunk.toString('utf-8')
+      stderr += stderrDecoder.write(chunk)
     }
     const onError = (error: Error): void => {
       finish(() => reject(error))
     }
     const onExit = (code: number | null): void => {
+      stderr += stderrDecoder.end()
       finish(() => reject(systemSshForwardError(code, stderr, localPort)))
     }
     const scheduleProbe = (): void => {
@@ -231,13 +236,11 @@ export function waitForSystemSshForwardStop(process: ChildProcess): Promise<void
       cleanup()
       resolve()
     }
-    const onExit = (): void => {
-      finish()
-    }
+    const onExit = (): void => finish()
     const hasExited = (): boolean => process.exitCode !== null || process.signalCode !== null
-    const kill = (signal: NodeJS.Signals): void => {
+    const kill = (send: () => boolean): void => {
       try {
-        const sent = process.kill(signal)
+        const sent = send()
         if (!sent && hasExited()) {
           finish()
         }
@@ -250,7 +253,7 @@ export function waitForSystemSshForwardStop(process: ChildProcess): Promise<void
     const escalationTimer = setTimeout(() => {
       // Why: update/reconnect callers must not rebind while a stubborn ssh -L
       // process still owns the local port.
-      kill('SIGKILL')
+      kill(() => process.kill('SIGKILL'))
       // Lost exit notification must not hang quit forever; this timer bounds teardown without proving death.
       postKillTimer = setTimeout(finish, SYSTEM_SSH_FORWARD_POST_KILL_TIMEOUT_MS)
     }, SYSTEM_SSH_FORWARD_STOP_TIMEOUT_MS)
@@ -261,7 +264,7 @@ export function waitForSystemSshForwardStop(process: ChildProcess): Promise<void
       return
     }
     process.once('exit', onExit)
-    kill('SIGTERM')
+    kill(() => signalSystemSsh(process))
   })
 }
 

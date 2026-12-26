@@ -6,5 +6,7 @@ export const WSL_HOST_HANDLER_CHANNELS = [
   'wslHosts:getStatuses',
   'wslHosts:setVisibleWork',
   'wslHosts:focusHost',
-  'wslHosts:getCapability'
+  'wslHosts:getCapability',
+  'wslHosts:getConnectOnLaunch',
+  'wslHosts:setConnectOnLaunch'
 ] as const

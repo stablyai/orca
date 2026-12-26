@@ -1,37 +1,27 @@
-import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
-import { translate } from '../../../i18n/mobile-i18n'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import type { MobileDiffReviewState } from '../../../../../src/shared/file-review/diff-comment-types'
+import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
-import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
-import {
-  addMobileDiffComment,
-  droppedAddedMobileDiffComment,
-  normalizeMobileDiffComments,
-  removeMobileDiffComments
-} from './mobile-diff-comments'
+import { addMobileDiffComment, removeMobileDiffComments } from './mobile-diff-comments'
 import { updateMobileDiffComment } from './mobile-diff-comment-edit'
+import { useMobileDiffReviewSave } from './use-mobile-diff-review-save'
 import {
   clearMobileDiffReviewFileReviewed,
   completeMobileDiffReviewState,
+  isMobileDiffReviewFileReviewed,
   markMobileDiffReviewFileReviewed
 } from '../diff-state/mobile-diff-review-state'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import type {
-  ComposerState,
-  ReviewScreenState
-} from '../diff-state/mobile-diff-review-screen-model'
+import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import {
   nextReviewIndexAfterMarkReviewed,
   reviewDescriptorFromItem
 } from '../diff-state/mobile-diff-review-screen-model'
-import type { ReviewSheetIntents } from '../diff-actions/mobile-diff-review-sheets'
+import type { ReviewSheet, ReviewSheetIntents } from '../diff-actions/mobile-diff-review-sheets'
 import type { MobileDiffReviewNoteDraft } from './use-mobile-diff-review-note-draft'
+
+type ViewedOutcome = { saved: boolean; hostReviewState?: MobileDiffReviewState }
 
 type CommentActionsInput = {
   client: RpcClient | null
@@ -39,10 +29,12 @@ type CommentActionsInput = {
   worktreeId: string
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
+  /** The loaded unstaged diff's content id for new notes; a note saved before the diff loads has none and goes stale only by status. */
+  readUnstagedDiffContentId: (() => string) | undefined
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
-  composer: ComposerState | null
+  sheet: ReviewSheet | null
   composerBody: string
   setScreenState: Dispatch<SetStateAction<ReviewScreenState>>
   selectIndex: (index: number) => void
@@ -65,10 +57,11 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
-    composer,
+    sheet,
     composerBody,
     setScreenState,
     selectIndex,
@@ -81,84 +74,15 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
   const { openSheetWhenIdle, closeSheet } = sheets
   const { openNewNoteSheet, openEditComposer, clearSavedNote } = noteDraft
 
-  const persistMetadata = useCallback(
-    async (
-      comments: readonly DiffComment[],
-      base: readonly DiffComment[],
-      reviewState: MobileDiffReviewState
-    ) => {
-      if (!client || connState !== 'connected') {
-        throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
-      }
-      const response = await sessionWorktreeNotesWrite.request(client, {
-        worktree: `id:${worktreeId}`,
-        diffComments: [...comments],
-        diffCommentsBase: [...base],
-        mobileDiffReview: reviewState
-      })
-      const record = interpretOrThrowRefusalMessage(
-        () => sessionWorktreeNotesWrite.interpret(response),
-        translate(
-          'session.useDiffReviewCommentActions.saveStateFailed',
-          'Failed to save review state'
-        )
-      )
-      // A readable record without a note list means the host holds no notes.
-      return record === undefined ? undefined : (record.diffComments ?? [])
-    },
-    [client, connState, worktreeId]
-  )
-
-  const updateReadyState = useCallback(
-    (updater: (state: Extract<ReviewScreenState, { kind: 'ready' }>) => ReviewScreenState) => {
-      setScreenState((prev) => (prev.kind === 'ready' ? updater(prev) : prev))
-    },
-    [setScreenState]
-  )
-
-  // Each save sends the whole notes and viewed state, so only the newest one may roll the screen back.
-  const saveSeqRef = useRef(0)
-  const saveCommentsAndReviewState = useCallback(
-    async (comments: DiffComment[], reviewState: MobileDiffReviewState) => {
-      const previous = screenState
-      const seq = ++saveSeqRef.current
-      updateReadyState((state) => ({ ...state, comments, reviewState }))
-      try {
-        const base = previous.kind === 'ready' ? previous.comments : comments
-        const saved = await persistMetadata(comments, base, reviewState)
-        if (saved !== undefined) {
-          const savedComments = normalizeMobileDiffComments(saved, worktreeId)
-          // Why: an older host drops a note list it can't parse and still answers with its old list.
-          if (droppedAddedMobileDiffComment(base, comments, savedComments)) {
-            throw new Error(
-              translate(
-                'session.useDiffReviewCommentActions.saveStateFailed',
-                'Failed to save review state'
-              )
-            )
-          }
-          // Why: the host kept notes other devices changed; show its list unless a later save moved on.
-          updateReadyState((state) =>
-            state.comments === comments ? { ...state, comments: savedComments } : state
-          )
-        }
-        triggerSuccess()
-      } catch (err) {
-        // A newer save already carries this one's change; rolling back would erase that newer state.
-        if (previous.kind === 'ready' && seq === saveSeqRef.current) {
-          setScreenState(previous)
-        }
-        triggerError()
-        setActionError(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffReviewCommentActions.saveFailed', 'Failed to save review')
-        )
-        throw err
-      }
-    },
-    [persistMetadata, screenState, setActionError, setScreenState, updateReadyState, worktreeId]
-  )
+  const { saveReview, saveReviewNotes } = useMobileDiffReviewSave({
+    client,
+    connState,
+    worktreeId,
+    screenState,
+    queue,
+    setScreenState,
+    setActionError
+  })
 
   const openComposer = useCallback(
     (lineNumber: number) =>
@@ -170,13 +94,14 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
 
   const saveComposer = useCallback(async () => {
     if (
-      !composer ||
+      sheet?.kind !== 'composer' ||
       !currentItem ||
       screenState.kind !== 'ready' ||
       currentItem.scope === 'commit'
     ) {
       return
     }
+    const { composer } = sheet
     const now = Date.now()
     const result =
       composer.mode === 'edit'
@@ -194,50 +119,59 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
             body: composerBody,
             createdAt: now,
             scope: currentItem.scope,
-            diffIdentity: currentItem.diffIdentity
+            diffIdentity: currentItem.diffIdentity,
+            unstagedDiffContentId: readUnstagedDiffContentId?.()
           })
     if (!result.comment) {
       return
     }
-    await saveCommentsAndReviewState(result.comments, screenState.reviewState)
-    closeComposer()
+    triggerSelection()
+    await saveReviewNotes(result.comments)
+    closeSheet('composer', sheet)
     if (composer.mode === 'create') {
       clearSavedNote(composerBody)
     }
   }, [
     clearSavedNote,
-    closeComposer,
-    composer,
+    closeSheet,
     composerBody,
     currentItem,
-    saveCommentsAndReviewState,
+    readUnstagedDiffContentId,
+    saveReviewNotes,
     screenState,
+    sheet,
     worktreeId
   ])
 
   const deleteComment = useCallback(async () => {
-    if (!composer || composer.mode !== 'edit' || screenState.kind !== 'ready') {
+    if (
+      sheet?.kind !== 'composer' ||
+      sheet.composer.mode !== 'edit' ||
+      screenState.kind !== 'ready'
+    ) {
       return
     }
     const nextComments = removeMobileDiffComments(
       screenState.comments,
-      new Set([composer.comment.id])
+      new Set([sheet.composer.comment.id])
     )
-    await saveCommentsAndReviewState(nextComments, screenState.reviewState)
-    closeComposer()
-  }, [closeComposer, composer, saveCommentsAndReviewState, screenState])
+    triggerSelection()
+    await saveReviewNotes(nextComments)
+    closeSheet('composer', sheet)
+  }, [closeSheet, saveReviewNotes, screenState, sheet])
 
   // Resolves whether the file is now viewed: on GitHub for a PR file, otherwise in the phone's review state.
   const setItemViewed = useCallback(
-    async (item: MobileDiffReviewQueueItem, viewed: boolean): Promise<boolean> => {
+    async (item: MobileDiffReviewQueueItem, viewed: boolean): Promise<ViewedOutcome> => {
       const remote = remoteViewed(item, viewed)
       if (remote) {
-        return remote
+        return { saved: await remote }
       }
       const descriptor = reviewDescriptorFromItem(item)
       if (!descriptor || screenState.kind !== 'ready') {
-        return false
+        return { saved: false }
       }
+      triggerSelection()
       const now = Date.now()
       let nextReviewState = viewed
         ? markMobileDiffReviewFileReviewed(screenState.reviewState, descriptor, now)
@@ -252,14 +186,17 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
         nextReviewState = completeMobileDiffReviewState(nextReviewState, now)
       }
       try {
-        await saveCommentsAndReviewState(screenState.comments, nextReviewState)
-        return true
+        const hostReviewState = await saveReview(screenState.comments, {
+          key: descriptor.key,
+          state: nextReviewState
+        })
+        return { saved: true, hostReviewState }
       } catch {
         // The failed save already rolled back and showed its error.
-        return false
+        return { saved: false }
       }
     },
-    [queue, remoteViewed, saveCommentsAndReviewState, screenState]
+    [queue, remoteViewed, saveReview, screenState]
   )
 
   const markReviewed = useCallback(async () => {
@@ -267,13 +204,19 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
       return
     }
     const navigation = navigationRef.current
-    if (!(await setItemViewed(currentItem, true)) || navigation !== navigationRef.current) {
+    const shownReviewState = screenState.kind === 'ready' ? screenState.reviewState : undefined
+    const { saved, hostReviewState } = await setItemViewed(currentItem, true)
+    if (!saved || navigation !== navigationRef.current) {
       return
     }
     const nextIndex = nextReviewIndexAfterMarkReviewed({
       currentIndex,
       currentItemKey: currentItem.key,
-      filteredQueue
+      // Why: another phone may have cleared a mark shown here; the host's marks decide what's left.
+      filteredQueue:
+        hostReviewState && shownReviewState
+          ? withHostViewedMarks(filteredQueue, shownReviewState, hostReviewState)
+          : filteredQueue
     })
     if (nextIndex !== null) {
       selectIndex(nextIndex)
@@ -287,6 +230,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     filteredQueue,
     navigationRef,
     openSheetWhenIdle,
+    screenState,
     selectIndex,
     setItemViewed
   ])
@@ -306,8 +250,22 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     openComposer,
     openEditComposer,
     openNewNoteSheet,
-    saveCommentsAndReviewState,
+    saveReviewNotes,
     saveComposer,
     toggleItemViewed
   }
+}
+
+/** Unmarks files this screen showed as viewed that the host no longer holds as viewed. */
+function withHostViewedMarks(
+  queue: readonly MobileDiffReviewQueueItem[],
+  shown: MobileDiffReviewState,
+  host: MobileDiffReviewState
+): MobileDiffReviewQueueItem[] {
+  return queue.map((item) =>
+    isMobileDiffReviewFileReviewed(shown.files[item.key], item.diffIdentity) &&
+    !isMobileDiffReviewFileReviewed(host.files[item.key], item.diffIdentity)
+      ? { ...item, isReviewed: false }
+      : item
+  )
 }

@@ -6,16 +6,19 @@ import { NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS } from './appearance/native-chat-ap
 export function NativeChatTranscriptColumn({
   ref,
   className,
+  botFindUnfolded,
   children
 }: {
   ref?: Ref<HTMLDivElement>
   className?: string
+  botFindUnfolded?: boolean
   children: ReactNode
 }): React.JSX.Element {
   return (
     <div
       ref={ref}
       data-native-chat-transcript-column
+      data-native-chat-bot-find-unfolded={botFindUnfolded}
       // Shares the composer's maximum width; rail clearance and the 5px inner inset narrow constrained panes.
       className={cn(NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS, className)}
     >

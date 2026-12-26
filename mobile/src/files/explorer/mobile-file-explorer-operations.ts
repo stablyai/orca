@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import { translate } from '../../i18n/mobile-i18n'
 import { defineHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -50,6 +51,47 @@ export const legacyFileListRead = bindDeferredRpcOperation(
     read: rpcResultVariant('legacy-file-list', legacyFileListSchema)
   })
 )
+
+const symlinkStatSchema = z.looseObject({
+  isDirectory: z.boolean()
+})
+
+export const fileSymlinkStatRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'files.explorer-symlink-stat',
+    method: 'files.stat',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('explorer-symlink-stat', symlinkStatSchema)
+  })
+)
+
+export type SymlinkTargetKind = 'directory' | 'other' | 'transport-error'
+
+export async function resolveSymlinkTargetKind(
+  client: RpcClient,
+  worktreeId: string,
+  relativePath: string
+): Promise<SymlinkTargetKind> {
+  try {
+    const response = await fileSymlinkStatRead.request(client, {
+      worktree: `id:${worktreeId}`,
+      relativePath
+    })
+    const stat = fileSymlinkStatRead.interpret(response)
+    if (stat.accepted) {
+      return stat.value.isDirectory ? 'directory' : 'other'
+    }
+    const code = response.ok ? undefined : response.error.code
+    if (code === 'disconnected' || code === 'timeout') {
+      return 'transport-error'
+    }
+    return 'other'
+  } catch {
+    // Disconnect/timeout errors do not prove the symlink points to a file.
+    return 'transport-error'
+  }
+}
 
 type DirectoryPage = { entries: MobileDirEntry[]; total: number; hasMore: boolean; whole?: boolean }
 

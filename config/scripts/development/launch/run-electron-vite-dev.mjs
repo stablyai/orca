@@ -4,12 +4,10 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  readdirSync,
   readFileSync,
   readlinkSync,
   renameSync,
   rmSync,
-  statSync,
   symlinkSync,
   writeFileSync
 } from 'node:fs'
@@ -18,15 +16,19 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
+import { attachDevLauncherShutdown } from './dev-launcher-shutdown.mjs'
 import {
+  collectDevBundles,
   DEV_BUNDLE_MARKER_FILENAME,
   getDevBundleProcessTable,
   isDevBundleInUse,
-  selectStaleDevBundleDirs
+  selectStaleDevBundleDirs,
+  touchDevBundle
 } from '../electron-bundle-cache/dev-electron-bundle-cache.mjs'
 import { startDevStorageReclaim } from '../../worktree-storage/dev-storage-reclaim.mjs'
 import {
   announceDevInstance,
+  canonicalizeFilesystemPath,
   dropInheritedDevInstanceEnv,
   resolveDevInstancePorts,
   resolveDevProfile,
@@ -46,6 +48,8 @@ import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-l
 import { withDevRolldownRuntimeEnv } from './dev-rolldown-runtime-env.mjs'
 import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-sharing-copy.mjs'
 import { buildDevSwiftCliHelpers } from '../../native-build/macos/swift-cli-helper-macos.mjs'
+import { prepareStandaloneDevMenuBar } from './dev-menu-bar.mjs'
+import * as menuBar from '../../native-build/macos/build-menu-bar-macos.mjs'
 import {
   DEV_BUNDLE_ID,
   getDevBundlePlistPatches,
@@ -89,7 +93,7 @@ if (useStableElectronName) {
 }
 // Why: --help/--version exit immediately; binding probe sockets or printing instance lines is noise.
 const isHelpOrVersion = forwardedRaw.some((a) => a === '--help' || a === '-h' || a === '--version')
-dropInheritedDevInstanceEnv(process.env, repoRoot)
+dropInheritedDevInstanceEnv(process.env, repoRoot, { mode: requestedProfileMode })
 
 function readGitValue(args) {
   try {
@@ -131,7 +135,9 @@ function seedDevInstanceIdentityEnv() {
   const identitySeed = process.env.ORCA_DEV_INSTANCE_KEY || repoRoot
   const dockTitle = process.env.ORCA_DEV_DOCK_TITLE || createDockTitle(branch, label)
 
-  process.env.ORCA_DEV_REPO_ROOT ||= repoRoot
+  process.env.ORCA_DEV_REPO_ROOT = canonicalizeFilesystemPath(
+    process.env.ORCA_DEV_REPO_ROOT || repoRoot
+  )
   process.env.ORCA_DEV_INSTANCE_KEY ||= identitySeed
   if (branch) {
     process.env.ORCA_DEV_BRANCH ||= branch
@@ -164,22 +170,7 @@ function sanitizeMacAppBundleName(value) {
 }
 
 function pruneStaleDevBundles(distDir) {
-  const root = path.dirname(distDir)
-  let bundles
-  try {
-    bundles = readdirSync(root, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => {
-        const dir = path.join(root, entry.name)
-        return {
-          dir,
-          hasMarker: existsSync(path.join(dir, DEV_BUNDLE_MARKER_FILENAME)),
-          mtimeMs: getMtimeMs(dir)
-        }
-      })
-  } catch {
-    return
-  }
+  const bundles = collectDevBundles(repoRoot)
   if (bundles.length <= 1) {
     return
   }
@@ -222,7 +213,7 @@ function prepareMacDevElectronApp() {
   const bundleLayoutVersion = 'stable-cdhash-dock-name-from-bundle-dir-v11'
   const hash = createHash('sha1')
     .update(
-      `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}`
+      `${sourceAppPath}\0${electronVersion ?? ''}\0${title}\0${identityKey}\0${bundleLayoutVersion}\0${process.env.ORCA_DEV_MENU_BAR_HELPER === '1' ? menuBar.menuBarBuildIdentity(repoRoot) : ''}`
     )
     .digest('hex')
     .slice(0, 12)
@@ -261,7 +252,8 @@ function prepareMacDevElectronApp() {
   const requiredResourcePaths = [
     chromiumResourcePath,
     path.join(appPath, 'Contents', 'MacOS', 'orca-keyboard-layout'),
-    path.join(appPath, 'Contents', 'MacOS', 'orca-process-footprint')
+    path.join(appPath, 'Contents', 'MacOS', 'orca-process-footprint'),
+    path.join(appPath, 'Contents', 'MacOS', 'orca-socket-owner')
   ]
 
   function copiedAppIsUsable() {
@@ -282,6 +274,8 @@ function prepareMacDevElectronApp() {
     )
   }
 
+  // Touch before the usability check so a sibling sweep cannot delete the bundle mid-check.
+  touchDevBundle(distDir)
   if (copiedAppIsUsable()) {
     pruneStaleDevBundles(distDir)
     process.env.ELECTRON_EXEC_PATH = executablePath
@@ -355,6 +349,17 @@ function prepareMacDevElectronApp() {
   }
 
   buildDevSwiftCliHelpers(path.join(appPath, 'Contents', 'MacOS'))
+  let menuBarReady = true
+  try {
+    // Opt-in: dev versions use the in-process icon unless a rollout file turns the helper on.
+    if (process.env.ORCA_DEV_MENU_BAR_HELPER === '1') {
+      menuBar.buildDevMenuBarApp(appPath, bundleId)
+    }
+  } catch (error) {
+    // The app falls back to its in-process icon when the helper can't start; no marker, so the next launch retries.
+    menuBarReady = false
+    console.warn('[dev] menu-bar helper build failed; continuing without it', error)
+  }
 
   // Re-sign after copy/plist edits or macOS rejects notification registration (UNErrorDomain 1); signing failure stays nonfatal for dev.
   let signed = true
@@ -367,9 +372,10 @@ function prepareMacDevElectronApp() {
     )
   }
   // Write reuse marker only after signing: otherwise unsigned cache permanently loses notifications/stable Keychain identity; retry copying next launch instead.
-  if (signed) {
+  if (signed && menuBarReady) {
     writeFileSync(markerPath, expectedMarker, 'utf8')
   }
+  touchDevBundle(distDir)
   pruneStaleDevBundles(distDir)
   process.env.ELECTRON_EXEC_PATH = executablePath
 }
@@ -468,6 +474,8 @@ const devProfile = resolveDevProfile({
 })
 // Why: Electron main reads this; without it main falls back to the shared orca-dev profile.
 process.env.ORCA_DEV_USER_DATA_PATH = devProfile.userDataPath
+// Why: ORCA_DEV_PROFILE is a launch input; clear it so an overridden mode does not leak into dev terminals.
+delete process.env.ORCA_DEV_PROFILE
 if (!isHelpOrVersion) {
   await prepareDevProfile(devProfile)
 }
@@ -476,6 +484,7 @@ if (process.env.ORCA_SKIP_DEV_CLI_PREPARE !== '1') {
   prepareDevCliWrapper(devProfile.userDataPath)
 }
 
+prepareStandaloneDevMenuBar(useStableElectronName && !isHelpOrVersion)
 if (!useStableElectronName && process.env.ORCA_SKIP_DEV_ELECTRON_APP_PREPARE !== '1') {
   prepareMacDevElectronApp()
 }
@@ -487,14 +496,6 @@ const electronViteCli =
 const viteCli =
   process.env.ORCA_VITE_CLI ||
   path.join(path.dirname(require.resolve('vite/package.json')), 'bin', 'vite.js')
-
-function getMtimeMs(filePath) {
-  try {
-    return statSync(filePath).mtimeMs
-  } catch {
-    return 0
-  }
-}
 
 function getDevWebClientIndexPath() {
   return path.join(repoRoot, 'out', 'web', 'web-index.html')
@@ -525,7 +526,7 @@ function prepareDevWebClient() {
       viteCli,
       'build',
       '--config',
-      path.join(repoRoot, 'vite.web.config.ts'),
+      path.join(repoRoot, 'config', 'vite.web.config.ts'),
       '--outDir',
       stagingDir,
       '--logLevel',
@@ -549,7 +550,7 @@ function prepareDevWebClient() {
   build.once('exit', (code, signal) => {
     webClientBuild = null
     if (code !== 0) {
-      if (!isShuttingDown) {
+      if (!shutdown.isShuttingDown()) {
         console.error(
           `[orca-dev] Web client build failed (${signal ?? code}); pairing serves the previous bundle`
         )
@@ -593,96 +594,15 @@ const child = spawn(process.execPath, [electronViteCli, ...forwardedArgs], {
 })
 
 let webClientBuild = null
-let isShuttingDown = false
+
+const shutdown = attachDevLauncherShutdown({
+  child,
+  getAuxChild: () => webClientBuild
+})
 
 child.once('spawn', () => {
   if (!isHelpOrVersion) {
     startDevStorageReclaim({ repoRoot })
   }
   prepareDevWebClient()
-})
-
-let forcedKillTimer = null
-
-function signalExitCode(signal) {
-  if (signal === 'SIGINT') {
-    return 130
-  }
-  if (signal === 'SIGTERM') {
-    return 143
-  }
-  return 1
-}
-
-function terminateChild(signal) {
-  if (!child.pid) {
-    return
-  }
-
-  if (process.platform === 'win32') {
-    const taskkill = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
-      stdio: 'ignore',
-      windowsHide: true
-    })
-    taskkill.unref()
-    return
-  }
-
-  try {
-    process.kill(-child.pid, signal)
-  } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-    if (code !== 'ESRCH') {
-      throw error
-    }
-  }
-}
-
-function beginShutdown(signal) {
-  if (isShuttingDown) {
-    return
-  }
-  isShuttingDown = true
-
-  webClientBuild?.kill()
-  terminateChild(signal)
-  forcedKillTimer = setTimeout(() => {
-    terminateChild('SIGKILL')
-  }, 5000)
-}
-
-process.on('SIGINT', () => {
-  beginShutdown('SIGINT')
-})
-
-process.on('SIGTERM', () => {
-  beginShutdown('SIGTERM')
-})
-
-child.on('error', (error) => {
-  if (forcedKillTimer) {
-    clearTimeout(forcedKillTimer)
-  }
-  console.error(error)
-  process.exit(1)
-})
-
-child.on('exit', (code, signal) => {
-  if (forcedKillTimer) {
-    clearTimeout(forcedKillTimer)
-  }
-  // A half-written out/web must not outlive the session that started it.
-  webClientBuild?.kill()
-
-  if (isShuttingDown) {
-    process.exit(signalExitCode(signal ?? 'SIGINT'))
-    return
-  }
-
-  if (signal) {
-    process.exit(signalExitCode(signal))
-    return
-  }
-
-  process.exit(code ?? 1)
 })

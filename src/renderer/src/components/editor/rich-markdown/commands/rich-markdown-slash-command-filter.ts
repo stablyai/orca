@@ -1,30 +1,24 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import type { SlashCommand } from './rich-markdown-slash-command-primitives'
 
-export const RICH_MARKDOWN_SLASH_COMMAND_QUERY_MAX_BYTES = 2 * 1024
-
-export function isRichMarkdownSlashCommandQueryTooLarge(
-  query: string,
-  maxBytes = RICH_MARKDOWN_SLASH_COMMAND_QUERY_MAX_BYTES
-): boolean {
-  return isClipboardTextByteLengthOverLimit(query, maxBytes)
+// Why: typed or pasted text can be decomposed (NFD) while catalog labels are composed (NFC).
+// Lowercase first so a case mapping can't leave the compared text outside NFC.
+function toSlashSearchKey(value: string): string {
+  return value.toLowerCase().normalize('NFC')
 }
 
 export function filterRichMarkdownSlashCommands(
   commands: readonly SlashCommand[],
   rawQuery: string
 ): SlashCommand[] {
-  if (isRichMarkdownSlashCommandQueryTooLarge(rawQuery)) {
-    return []
-  }
-
-  const query = rawQuery.trim().toLowerCase()
+  const query = toSlashSearchKey(rawQuery.trim())
   if (!query) {
     return [...commands]
   }
 
   return commands.filter((command) => {
-    const haystack = [command.label, ...command.aliases].join(' ').toLowerCase()
+    const haystack = toSlashSearchKey(
+      [command.label, command.englishLabel, ...command.aliases].join(' ')
+    )
     return haystack.includes(query)
   })
 }

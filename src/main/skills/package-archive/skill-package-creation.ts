@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
@@ -9,7 +9,6 @@ import {
   type SkillPackageManifestV1
 } from '../../../shared/skills/packages/skill-package-manifest'
 import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
-import { renameSkillPathWithWindowsRetry } from '../filesystem/skill-windows-rename-retry'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import {
   observedSkillPackagesMatch,
@@ -18,6 +17,8 @@ import {
 } from './skill-package-identity'
 import { extractSkillPackageArchive } from './skill-package-extraction'
 import { writeSkillTarGzip, type SkillTarWriteEntry } from './skill-package-tar'
+import { copyPath } from '../../../shared/copy-path'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
 export type CreatedSkillPackage = {
   manifest: SkillPackageManifestV1
@@ -70,7 +71,7 @@ async function createSkillPackageArchiveUnobserved(input: {
   const verificationDirectory = join(workDirectory, 'verification')
   const temporaryArchive = `${input.archivePath}.${process.pid}.${randomUUID()}.tmp`
   try {
-    await cp(input.sourceDirectory, stagedSkill, {
+    await copyPath(input.sourceDirectory, stagedSkill, {
       recursive: true,
       verbatimSymlinks: true,
       force: false,
@@ -118,7 +119,7 @@ async function createSkillPackageArchiveUnobserved(input: {
       expectedPackageId: manifest.packageId,
       expectedVersionId: manifest.versionId
     })
-    await renameSkillPathWithWindowsRetry(temporaryArchive, input.archivePath)
+    await renameWithWindowsRetry(temporaryArchive, input.archivePath)
     return { manifest, archivePath: input.archivePath, ...archiveIdentity }
   } finally {
     await rm(workDirectory, { recursive: true, force: true })

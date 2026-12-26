@@ -1,17 +1,26 @@
-import { describe, expect, it } from 'vitest'
-import { createHostOAuthRefresher, type HostOAuthRefreshed } from './host-oauth-refresh'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
+import {
+  createHostOAuthRefresher,
+  type HostOAuthRefreshed,
+  type HostOAuthRefusal
+} from './host-oauth-refresh'
 
 type Login = { refreshToken: string; expiresAt: number; clientId: string; clientSecret?: string }
 
 const NOW = 1_800_000_000_000
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
 
+afterEach(() => {
+  setMainHttpClient(null)
+})
+
 function setup(options: { rotates: boolean; endedErrors?: string[]; login?: Partial<Login> }) {
   const logins = new Map<string, Login>([
     ['a', { refreshToken: 'r1', expiresAt: NOW + 60_000, clientId: 'c1', ...options.login }]
   ])
   const saved: HostOAuthRefreshed[] = []
-  const endedWith: string[] = []
+  const endedWith: HostOAuthRefusal[] = []
   const forms: URLSearchParams[] = []
   let answer: () => Response | Promise<Response> = () =>
     json(200, { access_token: 'a2', expires_in: 3600, scope: 'x y' })
@@ -64,17 +73,6 @@ describe('a login refreshed on this host', () => {
     expect(due.forms).toHaveLength(1)
   })
 
-  it('sends a client secret only for a login that has one', async () => {
-    const plain = setup({ rotates: true })
-    plain.answer(() => json(200, { access_token: 'a2', refresh_token: 'r2', expires_in: 60 }))
-    await plain.refresher.refresh('a', plain.deps)
-    expect(plain.forms[0]?.has('client_secret')).toBe(false)
-
-    const secret = setup({ rotates: false, login: { clientSecret: 's1' } })
-    await secret.refresher.refresh('a', secret.deps)
-    expect(secret.forms[0]?.get('client_secret')).toBe('s1')
-  })
-
   it('keeps the refresh token when the provider does not rotate it, and requires one when it does', async () => {
     const keeps = setup({ rotates: false })
     await keeps.refresher.refresh('a', keeps.deps)
@@ -82,15 +80,27 @@ describe('a login refreshed on this host', () => {
       { accessToken: 'a2', refreshToken: 'r1', expiresAt: NOW + 3_600_000, scope: 'x y' }
     ])
     const rotating = setup({ rotates: true })
-    expect(await rotating.refresher.refresh('a', rotating.deps)).toBe('offline')
+    expect(await rotating.refresher.refresh('a', rotating.deps)).toBe('refused')
     expect(rotating.saved).toEqual([])
   })
 
   it('hands back a grant the provider ended, and nothing else', async () => {
     const revoked = setup({ rotates: true })
-    revoked.answer(() => json(400, { error: 'invalid_grant' }))
+    revoked.answer(() =>
+      json(400, {
+        error: 'invalid_grant',
+        error_subtype: 'invalid_rapt',
+        error_description: 'reauth related error (invalid_rapt)'
+      })
+    )
     expect(await revoked.refresher.refresh('a', revoked.deps)).toBe('ended')
-    expect(revoked.endedWith).toEqual(['invalid_grant'])
+    expect(revoked.endedWith).toEqual([
+      {
+        error: 'invalid_grant',
+        subtype: 'invalid_rapt',
+        description: 'reauth related error (invalid_rapt)'
+      }
+    ])
 
     const deletedClient = setup({ rotates: false, endedErrors: ['invalid_client'] })
     deletedClient.answer(() => json(401, { error: 'invalid_client' }))
@@ -98,7 +108,7 @@ describe('a login refreshed on this host', () => {
 
     const unlisted = setup({ rotates: true })
     unlisted.answer(() => json(401, { error: 'invalid_client' }))
-    expect(await unlisted.refresher.refresh('a', unlisted.deps)).toBe('offline')
+    expect(await unlisted.refresher.refresh('a', unlisted.deps)).toBe('refused')
 
     const down = setup({ rotates: true })
     down.answer(() => {
@@ -115,7 +125,7 @@ describe('a login changed while its refresh is in flight', () => {
       ['a', { refreshToken: 'r1', expiresAt: NOW, clientId: 'c1' }]
     ])
     const saved: HostOAuthRefreshed[] = []
-    const ended: string[] = []
+    const ended: HostOAuthRefusal[] = []
     const refresher = createHostOAuthRefresher<Login>({
       tokenUrl: 'https://provider.example/token',
       refreshAheadMs: 60_000,

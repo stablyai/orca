@@ -27,11 +27,11 @@ import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { scrollTopCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
-import { checkJobIdentities, checkReadingStepsKey } from '../reading/check-details-reading-cache'
+  checkJobIdentities,
+  checkReadingStepsKey
+} from '@/lib/editor/view-state/check-details-reading-cache'
 import type { CheckDetailsReadingOwner } from '../reading/check-details-reading-owner'
 
 function StepOutcomeIcon({ outcome }: { outcome: StepOutcome }): React.JSX.Element {
@@ -99,14 +99,14 @@ function OtherJobSteps({
       className="mt-1"
     >
       <CollapsibleTrigger asChild>
-        <Button type="button" variant="ghost" size="xs" className="w-full justify-start">
+        <Button type="button" variant="ghost" size="xs" className="w-full min-w-0 justify-start">
+          <span className="min-w-0 truncate">{summary}</span>
           <ChevronDown
             className={cn(
               'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
               !open && '-rotate-90'
             )}
           />
-          <span>{summary}</span>
         </Button>
       </CollapsibleTrigger>
       <CollapsibleContent animation="height">

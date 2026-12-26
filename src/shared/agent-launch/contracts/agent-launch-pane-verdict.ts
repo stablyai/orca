@@ -13,7 +13,11 @@ export type AgentLaunchPaneOutcome =
 
 export type AgentLaunchPaneVerdict =
   /** No launch owns the pane, or its agent runs or ran there: the pane's own spawn decides. */
-  | { kind: 'proceed' }
+  | {
+      kind: 'proceed'
+      /** The agent already running in the pane, which an unmounted pane cannot attach to itself. */
+      ptyId?: string
+    }
   | AgentLaunchPaneOutcome
   /** The launch ran elsewhere or never ran; the host takes the pane back. */
   | { kind: 'withdrawn' }

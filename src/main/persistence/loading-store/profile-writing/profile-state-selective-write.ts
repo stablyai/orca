@@ -6,13 +6,15 @@ import type {
 } from './profile-state-authority'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { AutomationRunsPatchInput } from '../../profile-state/automation-runs/profile-state-automation-runs-model'
 import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
 import type { WorkspaceSessionSaveCandidate } from './workspace-session-save-baseline'
+import type { CapturedAutomationRunsWrite } from '../automation-state/automation-runs-change-tracker'
 
 export type SelectiveProfileStateWriteResult = {
   handled: boolean
   aborted: boolean
-  consumedAutomationRuns: boolean
+  replacedAutomationRuns?: readonly AutomationRun[]
   protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
 }
 
@@ -21,28 +23,27 @@ export type PreparedSelectiveProfileStateWrite = {
   patches: ProfileStateDomainPatch[]
   sessionCandidates: WorkspaceSessionSaveCandidate[]
   automationRuns: readonly AutomationRun[] | undefined
-  consumedAutomationRuns: boolean
+  automationRunsPatch: AutomationRunsPatchInput | undefined
   protectedSecretUpdates: ProtectedSecretRetentionUpdate[]
 }
 
 export function writeSelectiveProfileState(
   authority: ProfileStateAuthority | undefined,
   serialization: StateSerializationSecretHandlingOperations,
-  dirtyDomains: Set<string> | null,
-  pendingAutomationRunsAfter: readonly AutomationRun[] | undefined,
+  dirtyDomains: ReadonlySet<string> | null,
+  automationRunsWrite: CapturedAutomationRunsWrite | undefined,
   isCurrent?: () => boolean
 ): SelectiveProfileStateWriteResult {
   const prepared = prepareSelectiveProfileStateWrite(
     authority,
     serialization,
     dirtyDomains,
-    pendingAutomationRunsAfter
+    automationRunsWrite
   )
   if (!prepared) {
     return {
       handled: false,
       aborted: false,
-      consumedAutomationRuns: false,
       protectedSecretUpdates: []
     }
   }
@@ -50,20 +51,20 @@ export function writeSelectiveProfileState(
     return {
       handled: true,
       aborted: true,
-      consumedAutomationRuns: false,
       protectedSecretUpdates: []
     }
   }
   if (prepared.automationRuns !== undefined) {
     authority?.writeSerializedAutomationRuns?.(prepared.replacements, prepared.automationRuns)
+  } else if (prepared.replacements.length === 0) {
+    authority?.assertCurrentRevision?.()
   } else {
     authority?.writeSerializedDomains?.(prepared.replacements)
   }
-  dirtyDomains?.clear()
   return {
     handled: true,
     aborted: false,
-    consumedAutomationRuns: prepared.consumedAutomationRuns,
+    replacedAutomationRuns: prepared.automationRuns,
     protectedSecretUpdates: prepared.protectedSecretUpdates
   }
 }
@@ -72,7 +73,7 @@ export function prepareSelectiveProfileStateWrite(
   authority: ProfileStatePersistenceAuthority | undefined,
   serialization: StateSerializationSecretHandlingOperations,
   dirtyDomains: ReadonlySet<string> | null,
-  pendingAutomationRunsAfter: readonly AutomationRun[] | undefined,
+  automationRunsWrite: CapturedAutomationRunsWrite | undefined,
   patchSessions = false
 ): PreparedSelectiveProfileStateWrite | undefined {
   if (
@@ -83,16 +84,24 @@ export function prepareSelectiveProfileStateWrite(
   ) {
     return undefined
   }
-  const useAutomationDelta =
-    pendingAutomationRunsAfter !== undefined &&
+  const automationRunsDirty = dirtyDomains.has('automationRuns')
+  const useAutomationPatch =
+    automationRunsWrite?.kind === 'patch' &&
+    authority.asynchronous === true &&
+    (automationRunsDirty || automationRunsWrite.hasChanges)
+  const useAutomationReplace =
+    !useAutomationPatch &&
+    automationRunsDirty &&
+    automationRunsWrite?.kind === 'replace' &&
     authority.writeSerializedAutomationRuns !== undefined
-  const serializableDomains = useAutomationDelta
+  const excludeAutomationRuns = useAutomationPatch || useAutomationReplace
+  const serializableDomains = excludeAutomationRuns
     ? new Set([...dirtyDomains].filter((domain) => domain !== 'automationRuns'))
     : dirtyDomains
-  // Run-row deltas travel in their own command, which carries no patches.
+  // Run-row deltas and split-domain patches travel together in one atomic worker command.
   const built = serialization.buildStateDomainsToSave(
     serializableDomains,
-    patchSessions ? (useAutomationDelta ? 'whole' : 'patch') : undefined
+    patchSessions ? 'patch' : undefined
   )
   if (built === undefined) {
     return undefined
@@ -102,8 +111,9 @@ export function prepareSelectiveProfileStateWrite(
     replacements,
     patches,
     sessionCandidates,
-    automationRuns: useAutomationDelta ? pendingAutomationRunsAfter : undefined,
-    consumedAutomationRuns: pendingAutomationRunsAfter !== undefined,
+    automationRuns: useAutomationReplace ? automationRunsWrite.runs : undefined,
+    automationRunsPatch:
+      useAutomationPatch && automationRunsWrite.hasChanges ? automationRunsWrite.patch : undefined,
     protectedSecretUpdates
   }
 }

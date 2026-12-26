@@ -1,5 +1,6 @@
 import { app, BrowserWindow, webFrameMain } from 'electron'
 import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { getHostSessionState } from '../api-runtime/browser-extension-contexts'
 import { noteBrowserExtensionNeedsCleanStart } from '../profile-sessions/browser-extension-idle-kept-state'
 import {
@@ -97,7 +98,11 @@ function finish(port: NativePort): void {
   if (port.owner.kind === 'frame') {
     framePortCount -= 1
   }
-  port.task?.end()
+  try {
+    port.task?.end()
+  } catch {
+    // Electron can destroy the worker before reporting it stopped. Its host still needs closing.
+  }
   port.connection?.close()
   if (frameSweep && framePortCount === 0) {
     clearInterval(frameSweep)
@@ -304,7 +309,7 @@ export async function openNativePort(
     finish(port)
     throw error instanceof BrowserExtensionApiError
       ? error
-      : new BrowserExtensionApiError(error instanceof Error ? error.message : String(error))
+      : new BrowserExtensionApiError(errorMessage(error))
   }
 }
 

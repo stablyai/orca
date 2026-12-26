@@ -52,6 +52,32 @@ export function exceedsTerminalStreamChunkBytes(data: string): boolean {
   return false
 }
 
+/** UTF-8 lengths are additive across complete code points. Only measure the uncounted suffix. */
+function terminalOutputFrameEnd(data: string, start: number): number {
+  let limit = Math.min(start + TERMINAL_STREAM_CHUNK_BYTES, data.length)
+  let end = start
+  let remaining = TERMINAL_STREAM_CHUNK_BYTES
+  let probe = limit
+  while (end < limit && remaining > 0) {
+    // A probe between surrogates must include the whole pair or neither half.
+    const next =
+      (data.charCodeAt(probe - 1) & 0xfc00) === 0xd800 &&
+      (data.charCodeAt(probe) & 0xfc00) === 0xdc00
+        ? probe + 1
+        : probe
+    const size = Buffer.byteLength(data.slice(end, next), 'utf8')
+    // Always emit at least one whole code point, even for a smaller future cap.
+    if (size <= remaining || (end === start && probe === start + 1)) {
+      end = next
+      remaining -= size
+    } else {
+      limit = probe - 1
+    }
+    probe = end + Math.ceil((limit - end) / 2)
+  }
+  return end
+}
+
 export function* iterateTerminalOutputFrameChunks(
   data: string,
   meta: TerminalOutputMeta | undefined,
@@ -84,82 +110,20 @@ export function* iterateTerminalOutputFrameChunks(
   // A span sent as text: chunk offsets can't map back to its raw sequence.
   const shouldDelayFinalSeq = !canPreserveChunkSeq && typeof meta?.seq === 'number'
   const startSeq = canPreserveChunkSeq ? meta.seq! - rawLength : undefined
-  let chunkStart = 0
-  let chunkBytes = 0
-  let delayedChunk: { text: string; seq?: number } | null = null
-
-  // Emit contiguous substrings; retain legacy addition order for unsafe sequence values.
-  const takeChunk = (end: number): { text: string; seq?: number } => {
-    const text = data.slice(chunkStart, end)
-    const current = {
-      text,
-      seq: canPreserveChunkSeq ? startSeq! + chunkStart + text.length : undefined
-    }
-    chunkStart = end
-    chunkBytes = 0
-    return current
-  }
-
-  let index = 0
-  while (index < data.length) {
-    const code = data.charCodeAt(index)
-    let width = 1
-    let partBytes = 3
-    if (code < 0x80) {
-      partBytes = 1
-    } else if (code < 0x800) {
-      partBytes = 2
-    } else if (
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      // Past the end charCodeAt is NaN, which masks to 0 — a trailing lone surrogate stays 3 bytes.
-      (data.charCodeAt(index + 1) & 0xfc00) === 0xdc00
-    ) {
-      partBytes = 4
-      width = 2
-    }
-    // A code point wider than the cap must occupy one frame; splitting an empty chunk would loop forever.
-    if (chunkBytes > 0 && chunkBytes + partBytes > TERMINAL_STREAM_CHUNK_BYTES) {
-      const nextChunk = takeChunk(index)
-      if (shouldDelayFinalSeq) {
-        if (delayedChunk) {
-          yield {
-            bytes: encodeTerminalStreamText(delayedChunk.text),
-            displayLength: delayedChunk.text.length
-          }
-        }
-        delayedChunk = nextChunk
-      } else {
-        yield {
-          bytes: encodeTerminalStreamText(nextChunk.text),
-          displayLength: nextChunk.text.length,
-          seq: nextChunk.seq
-        }
-      }
-    }
-    chunkBytes += partBytes
-    index += width
-  }
-  // A split always advances past its boundary, so the tail after the loop is never empty.
-  const finalChunk = takeChunk(data.length)
-  if (shouldDelayFinalSeq) {
-    // Unmappable raw lengths may carry high-water only on the final frame.
-    if (delayedChunk) {
+  let offset = 0
+  while (offset < data.length) {
+    const end = terminalOutputFrameEnd(data, offset)
+    const bytes = encodeTerminalStreamText(data.slice(offset, end))
+    const displayLength = end - offset
+    if (shouldDelayFinalSeq) {
+      yield end === data.length ? { bytes, displayLength, seq: meta.seq } : { bytes, displayLength }
+    } else {
       yield {
-        bytes: encodeTerminalStreamText(delayedChunk.text),
-        displayLength: delayedChunk.text.length
+        bytes,
+        displayLength,
+        seq: canPreserveChunkSeq ? startSeq! + offset + displayLength : undefined
       }
     }
-    yield {
-      bytes: encodeTerminalStreamText(finalChunk.text),
-      displayLength: finalChunk.text.length,
-      seq: meta.seq
-    }
-    return
-  }
-  yield {
-    bytes: encodeTerminalStreamText(finalChunk.text),
-    displayLength: finalChunk.text.length,
-    seq: finalChunk.seq
+    offset = end
   }
 }

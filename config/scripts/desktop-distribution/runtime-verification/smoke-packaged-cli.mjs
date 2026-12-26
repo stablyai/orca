@@ -1,4 +1,5 @@
-import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { cpSync } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -37,7 +38,7 @@ const copiedAppDir = join(tempRoot, basename(appDir))
 
 let smokeFailure = null
 try {
-  await cp(appDir, copiedAppDir, { recursive: true, verbatimSymlinks: true })
+  cpSync(appDir, copiedAppDir, { recursive: true, verbatimSymlinks: true })
   const cliPath = getPackagedCliPath(copiedAppDir)
   const env = { ...process.env, NODE_PATH: '' }
   delete env.ORCA_CLI_CWD
@@ -68,9 +69,9 @@ try {
   ])
   const list = JSON.parse(listResult.stdout)
   assert(list.topics.some((topic) => topic.name === 'orca-cli'))
-  assert.match(orcaCliResult.stdout, /name: orca-cli/)
-  assert.match(orcaComputerUseResult.stdout, /name: orca-computer-use/)
-  assert.match(computerUseResult.stdout, /name: orca-computer-use/)
+  assert.match(orcaCliResult.stdout, /^# Orca CLI/)
+  assert.match(orcaComputerUseResult.stdout, /^# Orca Computer Use/)
+  assert.match(computerUseResult.stdout, /^# Orca Computer Use/)
   const install = JSON.parse(installResult.stdout)
   const update = JSON.parse(updateResult.stdout)
   assert.equal(install.executed, false)

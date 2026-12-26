@@ -11,6 +11,7 @@ export type LocalPtyProviderOptions = {
       command?: string
       launchAgent?: PtySpawnOptions['launchAgent']
       codexHomePathOverride?: PtySpawnOptions['codexHomePathOverride']
+      antigravityAccountPrepared?: boolean
       cwd?: string
       shellPath?: string
       isWsl?: boolean
@@ -26,7 +27,8 @@ export type LocalPtyProviderOptions = {
   getWindowsShell?: () => string | undefined
   getDefaultShell?: () => string | undefined
   getWindowsPowerShellImplementation?: () => 'auto' | 'powershell.exe' | 'pwsh.exe' | undefined
-  pwshAvailable?: () => boolean | Promise<boolean>
+  /** Absolute pwsh.exe for Auto, or null when none is installed. */
+  findPwsh?: () => Promise<string | null>
   onSpawned?: (id: string, incarnationId: string) => void
   onExit?: (id: string, code: number, incarnationId: string, cause?: TerminalExitCause) => void
   onData?: (

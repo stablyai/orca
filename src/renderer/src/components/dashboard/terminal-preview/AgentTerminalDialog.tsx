@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef } from 'react'
+import { useRef } from 'react'
 import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { agentStateLabel } from '@/components/agent/status/AgentStateDot'
+import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,10 +11,14 @@ import {
   type DashboardRevealAgentArgs as AgentRevealArgs
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { AgentTerminalPreview } from './AgentTerminalPreview'
+import { isAgentTerminalPreviewTarget } from './agent-terminal-preview-target'
 import { AgentCardLastMessages, hasAgentCardLastMessages } from '../board/AgentCardLastMessages'
 import { terminalPreviewUnavailableMessage } from './terminal-preview-unavailable-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { useAppStore } from '@/store'
+import { isTerminalPaneCloseChord } from '../../terminal-pane/input/keyboard/terminal-shortcut-policy'
 
 type AgentTerminalDialogProps = {
   /** The agent shown in the dialog; null renders the dialog closed. */
@@ -58,7 +62,7 @@ function AgentTerminalFrame({
           <AgentTypeIcon agentType={card.agentType} size={13} />
         </span>
         {title}
-        <span className="text-[11px] text-muted-foreground">
+        <span className="shrink-0 text-[11px] text-muted-foreground">
           {formatAgentTypeLabel(card.agentType)} ·{' '}
           {agentStateLabel(dashboardCardDisplayState(card))}
         </span>
@@ -125,6 +129,7 @@ export function AgentTerminalDialog({
   onReveal,
   onBrowserForeground
 }: AgentTerminalDialogProps): React.JSX.Element {
+  const titleRef = useRef<HTMLDivElement>(null)
   const focusHandoff = useRef(false)
   const changeOpen = (open: boolean): void => {
     focusHandoff.current = false
@@ -147,29 +152,49 @@ export function AgentTerminalDialog({
             }
             focusHandoff.current = false
           }}
-          // Override max-width at the same breakpoint as DialogContent’s sm:max-w-lg default.
-          className="flex w-[calc(100vw-40px)] max-w-none flex-col gap-0 p-0 sm:max-w-none"
+          size="flush"
+          // Only a live terminal needs the window's width; text-only content keeps sm:max-w-lg.
+          className={cn(
+            'flex flex-col',
+            card.ptyId && 'w-[calc(100vw-40px)] max-w-none sm:max-w-none'
+          )}
           // Place the close control in the compact header; the default absolute offsets assume dialog padding.
           showCloseButton={false}
+          // Outside the terminal, the chord that closes the preview from inside it still closes it.
+          onKeyDown={(e) => {
+            if (
+              !e.repeat &&
+              !isAgentTerminalPreviewTarget(e.target) &&
+              isTerminalPaneCloseChord(
+                e.nativeEvent,
+                getShortcutPlatform(),
+                useAppStore.getState().keybindings
+              )
+            ) {
+              e.preventDefault()
+              changeOpen(false)
+            }
+          }}
           // Let xterm consume Escape as interrupt without closing the dialog; outside clicks still dismiss.
           onEscapeKeyDown={(e) => {
             if (e.target instanceof HTMLElement && e.target.closest('.xterm')) {
               e.preventDefault()
             }
           }}
-          // The preview owns focus after snapshot paint; prevent Radix from taking an earlier default target.
+          // Only a click or Tab into the terminal hands the agent the keyboard; until then Escape closes the dialog.
           onOpenAutoFocus={(e) => {
-            if (card.ptyId) {
-              e.preventDefault()
-            }
+            e.preventDefault()
+            titleRef.current?.focus()
           }}
         >
           <AgentTerminalFrame
             card={card}
             title={
-              <DialogTitle className="text-[12px] leading-normal font-semibold">
-                {card.worktreeName}
-              </DialogTitle>
+              <div ref={titleRef} tabIndex={-1} className="min-w-0 outline-none">
+                <DialogTitle className="text-[12px] leading-normal font-semibold">
+                  {card.worktreeName}
+                </DialogTitle>
+              </div>
             }
             onOpenChange={changeOpen}
             onReveal={onReveal}
@@ -178,57 +203,5 @@ export function AgentTerminalDialog({
         </DialogContent>
       ) : null}
     </Dialog>
-  )
-}
-
-export function AgentTerminalPanel({
-  card,
-  onOpenChange,
-  onReveal,
-  onBrowserForeground,
-  className
-}: Omit<AgentTerminalDialogProps, 'card'> & {
-  card: DashboardCard
-  className?: string
-}): React.JSX.Element {
-  const titleId = useId()
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent): void => {
-      if (
-        event.key === 'Escape' &&
-        !event.defaultPrevented &&
-        !(event.target instanceof HTMLElement && event.target.closest('.xterm'))
-      ) {
-        onOpenChange(false)
-      }
-    }
-    document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onOpenChange])
-
-  return (
-    <section
-      role="dialog"
-      data-state="open"
-      aria-labelledby={titleId}
-      className={cn(
-        'm-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]',
-        className
-      )}
-    >
-      <AgentTerminalFrame
-        card={card}
-        title={
-          <h2 id={titleId} className="text-[12px] leading-normal font-semibold">
-            {card.worktreeName}
-          </h2>
-        }
-        previewClassName="h-auto min-h-0 flex-1"
-        onOpenChange={onOpenChange}
-        onReveal={onReveal}
-        onBrowserForeground={onBrowserForeground}
-      />
-    </section>
   )
 }

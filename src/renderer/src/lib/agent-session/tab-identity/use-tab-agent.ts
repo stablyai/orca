@@ -1,17 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { useAppStore } from '@/store/index'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields, useAppStoreEntry } from '@/store/use-app-store-keys'
 import { worktreeUsesRemoteConnection } from '@/store/terminals/tabs/creation/terminal-workspace-routing'
 import { hasRemoteRuntimePtyForTab } from './tab-agent-remote-pty-selector'
 import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import {
-  resolveFocusedCompletedTabAgent,
-  resolveFocusedTabAgent,
-  resolveSiblingCompletedTabAgent,
-  resolveSiblingTabAgent
-} from './tab-agent'
+  selectLiveTabAgentPanes,
+  selectCompletedTabAgentPanes,
+  type TabAgentPane
+} from './tab-agent-status-index'
+import { resolveTabHookAgents, type TabHookAgents } from './tab-agent'
 import {
   hasObservedTabAgentSignal,
   resolveLaunchedAgentExitEvidence,
@@ -19,99 +16,100 @@ import {
 } from '../../../../../shared/agent-status/identity/tab-agent-from-signals'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
+import { appStoreActions } from '@/store/actions'
+import {
+  foregroundProcessAgent,
+  reattachLaunchRecordAgent
+} from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 
-type TabHookAgents = {
-  focused: TerminalAgent | null
-  sibling: TerminalAgent | null
-  focusedCompleted: TerminalAgent | null
-  siblingCompleted: TerminalAgent | null
-}
-
-/** Every mounted tab re-runs these on each store write; recompute only when this tab's hook inputs change. */
+/** A status write for another tab keeps both lists and our focused entry. */
 function createTabHookAgentResolver(): (
   s: Pick<AppState, 'agentStatusByPaneKey' | 'terminalLayoutsByTabId'>,
   tabId: string
 ) => TabHookAgents {
   let last: {
     tabId: string
-    statuses: AppState['agentStatusByPaneKey']
-    layout: AppState['terminalLayoutsByTabId'][string] | undefined
+    active: string | null
+    live: readonly TabAgentPane[]
+    completed: readonly TabAgentPane[]
+    entry: AgentStatusEntry | undefined
     agents: TabHookAgents
   } | null = null
   return (s, tabId) => {
     const statuses = s.agentStatusByPaneKey
     const layout = s.terminalLayoutsByTabId[tabId]
-    if (last && last.tabId === tabId && last.statuses === statuses && last.layout === layout) {
+    const active = layout?.activeLeafId ?? null
+    const live = selectLiveTabAgentPanes(statuses, tabId)
+    const completed = selectCompletedTabAgentPanes(statuses, tabId)
+    if (
+      last &&
+      last.tabId === tabId &&
+      last.active === active &&
+      last.live === live &&
+      last.completed === completed &&
+      (!last.agents.focusedPaneKey || statuses.get(last.agents.focusedPaneKey) === last.entry)
+    ) {
       return last.agents
     }
-    const agents: TabHookAgents = {
-      focused: resolveFocusedTabAgent(statuses, layout, tabId),
-      sibling: resolveSiblingTabAgent(statuses, layout, tabId),
-      focusedCompleted: resolveFocusedCompletedTabAgent(statuses, layout, tabId),
-      siblingCompleted: resolveSiblingCompletedTabAgent(statuses, layout, tabId)
-    }
-    last = { tabId, statuses, layout, agents }
+    const agents = resolveTabHookAgents(statuses, layout, tabId)
+    const entry = agents.focusedPaneKey ? statuses.get(agents.focusedPaneKey) : undefined
+    last = { tabId, active, live, completed, entry, agents }
     return agents
   }
 }
 
-/** Resolve pane identity, separate from activity, without foreground probes: live focused hook → process (normalized to owner group) → reuse/hookless title → completed focused identity → sleeping session → launch → sibling fallback. Native OpenCode titles cannot displace durable ownership; local OSC 133;D suppresses exited idle identity. */
+/** Resolve pane identity, separate from activity, without foreground probes: live focused hook → process (normalized to owner group) → reuse/hookless title → completed focused identity → sleeping session → launch → reattach launch record → sibling fallback. Native OpenCode titles cannot displace durable ownership; local OSC 133;D suppresses exited idle identity. */
 export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
   const [resolveHookAgents] = useState(createTabHookAgentResolver)
-  const focusedHookAgent = useAppStore((s) => resolveHookAgents(s, tab.id).focused)
-  const siblingHookAgent = useAppStore((s) => resolveHookAgents(s, tab.id).sibling)
-  const focusedCompletedHookAgent = useAppStore(
-    (s) => resolveHookAgents(s, tab.id).focusedCompleted
-  )
-  const siblingCompletedHookAgent = useAppStore(
-    (s) => resolveHookAgents(s, tab.id).siblingCompleted
+  const {
+    focusedPaneKey,
+    focused: focusedHookAgent,
+    sibling: siblingHookAgent,
+    focusedCompleted: focusedCompletedHookAgent,
+    siblingCompleted: siblingCompletedHookAgent
+  } = useAppStoreFields(
+    ['agentStatusByPaneKey', 'terminalLayoutsByTabId'],
+    useShallow((state) => resolveHookAgents(state, tab.id))
   )
   const hasCompletedHook = focusedCompletedHookAgent !== null
-  const clearTabLaunchAgent = useAppStore((s) => s.clearTabLaunchAgent)
-  const focusedPaneKey = useAppStore((s) => {
-    const activeLeafId = s.terminalLayoutsByTabId[tab.id]?.activeLeafId
-    return activeLeafId && isTerminalLeafId(activeLeafId) ? makePaneKey(tab.id, activeLeafId) : null
-  })
-  const processAgent = useAppStore((s) =>
-    focusedPaneKey ? (s.paneForegroundAgentByPaneKey[focusedPaneKey]?.agent ?? null) : null
+  const clearTabLaunchAgent = appStoreActions.clearTabLaunchAgent
+  const { ptyId, completedHookScopeKnown, hasRemoteRuntimePty } = useAppStoreFields(
+    ['terminalLayoutsByTabId', 'ptyIdsByTabId'],
+    useShallow((state) => {
+      const layout = state.terminalLayoutsByTabId[tab.id]
+      const active = layout?.activeLeafId
+      const leafPty = active ? layout?.ptyIdsByLeafId?.[active] : undefined
+      const ids = state.ptyIdsByTabId[tab.id]
+      return {
+        ptyId: leafPty || (ids?.length === 1 ? ids[0]! : null),
+        // Without a focused leaf, only single-pane completions can signal exit.
+        completedHookScopeKnown: focusedPaneKey !== null || (ids?.length ?? 0) <= 1,
+        hasRemoteRuntimePty: hasRemoteRuntimePtyForTab(ids, layout?.ptyIdsByLeafId)
+      }
+    })
   )
-  const processShellForeground = useAppStore((s) =>
-    focusedPaneKey
-      ? Boolean(s.paneForegroundAgentByPaneKey[focusedPaneKey]?.shellForeground)
-      : false
+  const { processAgent, reattachLaunchAgent, processShellForeground } = useAppStoreEntry(
+    'paneForegroundAgentByPaneKey',
+    focusedPaneKey,
+    useShallow((entry) => ({
+      processAgent: foregroundProcessAgent(entry),
+      reattachLaunchAgent: reattachLaunchRecordAgent(entry),
+      processShellForeground: Boolean(entry?.shellForeground)
+    }))
   )
   // Why: a hibernated pane's session record is the freshest identity once PTY, hook, and process signals are all gone.
-  const sleepingSessionAgent = useAppStore((s) =>
-    focusedPaneKey ? (s.sleepingAgentSessionsByPaneKey[focusedPaneKey]?.agent ?? null) : null
+  const sleepingSessionAgent = useAppStoreEntry(
+    'sleepingAgentSessionsByPaneKey',
+    focusedPaneKey,
+    (entry) => entry?.agent ?? null
   )
 
-  // Focused pane's PTY; only used to reset per-process-generation signals on respawn.
-  const ptyId = useAppStore((s) => {
-    const layout = s.terminalLayoutsByTabId[tab.id]
-    const activeLeafId = layout?.activeLeafId
-    const leafPty = activeLeafId ? layout?.ptyIdsByLeafId?.[activeLeafId] : undefined
-    if (leafPty) {
-      return leafPty
-    }
-    const ptyIds = s.ptyIdsByTabId[tab.id] ?? []
-    return ptyIds.length === 1 ? ptyIds[0]! : null
-  })
-  // Why: with no layout to place a completed row, only a single-pane tab may treat it as focused-pane exit evidence.
-  const completedHookScopeKnown = useAppStore((s) => {
-    const layout = s.terminalLayoutsByTabId[tab.id]
-    if (layout?.activeLeafId && isTerminalLeafId(layout.activeLeafId)) {
-      return true
-    }
-    return (s.ptyIdsByTabId[tab.id] ?? []).length <= 1
-  })
-  const hasRemoteRuntimePty = useAppStore((s) =>
-    hasRemoteRuntimePtyForTab(
-      s.ptyIdsByTabId[tab.id],
-      s.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId
-    )
+  const isRemoteWorktree = useAppStoreFields(
+    ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
+    (s) => worktreeUsesRemoteConnection(s, tab.worktreeId)
   )
-  const isRemoteWorktree = useAppStore((s) => worktreeUsesRemoteConnection(s, tab.worktreeId))
   const isRemoteLike = isRemoteWorktree || hasRemoteRuntimePty
 
   const [hasObservedAgentSignal, setHasObservedAgentSignal] = useState(false)
@@ -197,6 +195,7 @@ export function useTabAgent(tab: TerminalTab): TerminalAgent | null {
     focusedCompletedHookAgent,
     siblingCompletedHookAgent,
     processAgent,
+    reattachLaunchAgent,
     processShellForeground,
     sleepingSessionAgent,
     launchAgent: tab.launchAgent

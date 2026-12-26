@@ -4,7 +4,7 @@ import type { Repo } from '../../shared/repository/repo-types'
 import type { RuntimeReferenceFindParams } from '../../shared/workspace-attachments/runtime-reference-contracts'
 import type { Worktree } from '../../shared/worktree/types'
 import {
-  listReferenceWorkspaces,
+  listWarmedReferenceWorkspaces,
   listWorkspaceReferences,
   selectWarmedReferenceWorkspace
 } from './workspaces/references/runtime-reference-catalog'
@@ -14,7 +14,7 @@ import {
 } from './workspaces/references/runtime-reference-find'
 
 export type WorkspaceReferenceSources = {
-  store: () => Parameters<typeof listReferenceWorkspaces>[0]
+  store: () => Parameters<typeof listWarmedReferenceWorkspaces>[0]
   cachedWorktrees: () => readonly Worktree[] | undefined
   scanWorktrees: () => Promise<readonly Worktree[]>
   resolveRepo: (selector: string) => Promise<Repo>
@@ -24,13 +24,12 @@ export type WorkspaceReferenceSources = {
 export class WorkspaceReferenceQueries {
   constructor(private readonly sources: WorkspaceReferenceSources) {}
 
+  private get listing() {
+    return { cached: this.sources.cachedWorktrees, scan: this.sources.scanWorktrees }
+  }
+
   private select(selector: string, cwd?: string) {
-    return selectWarmedReferenceWorkspace(
-      this.sources.store(),
-      { cached: this.sources.cachedWorktrees, scan: this.sources.scanWorktrees },
-      selector,
-      cwd
-    )
+    return selectWarmedReferenceWorkspace(this.sources.store(), this.listing, selector, cwd)
   }
 
   async list(selector: string, cwd?: string) {
@@ -43,7 +42,7 @@ export class WorkspaceReferenceQueries {
     }
     let workspaces = params.worktree
       ? [await this.select(params.worktree, params.cwd)]
-      : listReferenceWorkspaces(this.sources.store(), this.sources.cachedWorktrees())
+      : await listWarmedReferenceWorkspaces(this.sources.store(), this.listing)
     if (params.repo) {
       const repo = await this.sources.resolveRepo(params.repo)
       workspaces = workspaces.filter(

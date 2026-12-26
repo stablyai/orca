@@ -20,8 +20,17 @@ export type BrowserClientPageLifecycleRegistry = Pick<
   | 'navigateGuest'
   | 'beginGuestRetirement'
 > &
-  Partial<Pick<BrowserRouteWebContentsRegistry, 'rekeyGuestLifecycle' | 'watchPageAvailability'>> &
-  Partial<Pick<BrowserRouteWebContentsRegistry, 'grantReconciledNavigation' | 'initializeGuest'>>
+  Partial<
+    Pick<
+      BrowserRouteWebContentsRegistry,
+      | 'rekeyGuestLifecycle'
+      | 'watchPageAvailability'
+      | 'grantReconciledNavigation'
+      | 'initializeGuest'
+      | 'retireObservedGuest'
+      | 'whenGuestExtensionsReady'
+    >
+  >
 
 export type BrowserClientRetainedPage = {
   generation: number
@@ -36,6 +45,7 @@ export type BrowserClientRetainedPage = {
   cleanup?: (() => Promise<void>) & { nativeNetworkRetired?(): boolean }
   retiring: Promise<void> | null
   reconciling: boolean
+  pendingRestoreUrl?: string
   releaseAvailabilityWatch?: () => void
 }
 
@@ -65,6 +75,18 @@ export function findBrowserClientPageByWebContentsId(
     }
   }
   return undefined
+}
+
+export function detachPage(
+  pages: Map<string, BrowserClientRetainedPage>,
+  browserPageId: string,
+  page: BrowserClientRetainedPage,
+  guestBinding: { release(reg: BrowserRoutePageGuestIdentity, reason: 'guest-destroyed'): void }
+): void {
+  page.releaseAvailabilityWatch?.()
+  page.releaseAvailabilityWatch = undefined
+  pages.delete(browserPageId)
+  guestBinding.release(page.registration, 'guest-destroyed')
 }
 
 export function forgetBrowserClientRetainedPage(

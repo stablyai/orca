@@ -41,7 +41,7 @@ export function ensureDocumentStyle(host: HTMLElement) {
   style.id = STYLE_ELEMENT_ID
   style.dataset.scheme = scheme
   style.textContent = scopeDocumentStyleToHost(
-    richMarkdownEditorStyle(),
+    richMarkdownEditorStyle(scheme),
     `.${RICH_MARKDOWN_HOST_CLASS}`
   )
   if (!existing) {
@@ -75,16 +75,13 @@ function startDocumentOrGiveTheHostBack(host: HTMLElement, hooks: RichMarkdownWe
       // Scope surface lookup to own host; transitions overlap editors with identical #editor id.
       root: host,
 
-      // Send editor JSON via host hook, never page’s shell-owned ReactNativeWebView bridge (ruling 19).
+      // Send editor JSON via host hook, never page’s shell-owned ReactNativeWebView bridge.
       postToHost: hooks.postToHost,
 
       // Use page modal: both shells lack prompt delegate and return null, so Link/Image otherwise do nothing.
       promptForUrl: hooks.promptForUrl,
 
-      loadImageSource: hooks.loadImageSource,
-
-      // Omit inset source: document and screen read same visualViewport formula, and reporting twice double-lifts screen bar.
-      keyboardInsetSource: () => null
+      loadImageSource: hooks.loadImageSource
     })
   } catch (error) {
     host.innerHTML = ''

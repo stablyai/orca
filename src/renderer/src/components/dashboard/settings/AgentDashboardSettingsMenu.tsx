@@ -1,5 +1,5 @@
 import { Settings } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,23 +13,30 @@ import { Switch } from '@/components/ui/switch'
 import type { AgentDashboardMode } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
+import { appStoreActions } from '@/store/actions'
 
 type AgentDashboardSettingsMenuProps = {
-  /** Hand off to the pop-out after switching modes so the old drawer does not remain. */
-  onSwitchToPopout: () => void
+  /** Hand off to the pop-out after switching modes; omitted by the pop-out itself. */
+  onSwitchToPopout?: () => void
   /** Let the host reserve the next outside click for menu dismissal, matching the workspace board. */
-  onOpenChange: (open: boolean) => void
+  onOpenChange?: (open: boolean) => void
 }
 
-/** In-window settings only; pop-out renderers have no store access. */
+/** Board settings shared by the in-window drawer and the pop-out, whose store syncs settings with main. */
 export function AgentDashboardSettingsMenu({
   onSwitchToPopout,
   onOpenChange
 }: AgentDashboardSettingsMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const mode = useAppStore((s) => s.settings?.experimentalAgentDashboardMode ?? 'in-window')
-  const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const mode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardMode ?? 'in-window'
+  )
+  const showIdle = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardShowIdle === true
+  )
+  const updateSettings = appStoreActions.updateSettings
 
   const handleModeChange = (next: AgentDashboardMode): void => {
     if (next === mode) {
@@ -37,7 +44,7 @@ export function AgentDashboardSettingsMenu({
     }
     updateSettings({ experimentalAgentDashboardMode: next })
     if (next === 'popout') {
-      onSwitchToPopout()
+      onSwitchToPopout?.()
     }
   }
 

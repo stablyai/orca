@@ -1,5 +1,8 @@
 import { dirname } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
+import { nodeModeEnv } from '../../../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import {
   pickAllowedEnv,
   RUNTIME_ENV_ALLOWLIST
@@ -86,12 +89,13 @@ export class AdoptedDirectoryProbes {
   ): Promise<string | null> {
     const job = {}
     this.owned.add(job)
-    const env = pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform)
-    env.ELECTRON_RUN_AS_NODE = '1'
+    const env = nodeModeEnv(pickAllowedEnv(RUNTIME_ENV_ALLOWLIST, process.env, process.platform))
     try {
       const result = await runProcess({
         program: process.execPath,
-        args: ['-e', ADOPTED_DIRECTORY_PROBE_SOURCE],
+        args: isBunAotExecutable()
+          ? buildOrcaInternalChildArgs('adopted-directory-probe')
+          : ['-e', ADOPTED_DIRECTORY_PROBE_SOURCE],
         cwd: dirname(process.execPath),
         env,
         input: JSON.stringify({ version: 1, workspaceCwd, sourceCwd }),

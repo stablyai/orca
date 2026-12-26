@@ -4,8 +4,8 @@ import type {
   TerminalPaneSplitDirection
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { getLeftmostLeafId } from './terminal-layout-leaf-traversal'
-import { normalizeTerminalLayoutSnapshot } from './terminal-layout-normalization'
+import { getLeftmostLeafId } from '@/lib/terminal/layout/terminal-layout-leaf-traversal'
+import { normalizeTerminalLayoutSnapshot } from '@/lib/terminal/layout/terminal-layout-normalization'
 import { resolveRootlessTerminalLayoutLeafId } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 export function replayTerminalLayout(
@@ -34,7 +34,8 @@ export function replayTerminalLayout(
 
     const createdPane = manager.splitPane(paneId, node.direction as TerminalPaneSplitDirection, {
       ratio: node.ratio,
-      leafId: getLeftmostLeafId(node.second)
+      leafId: getLeftmostLeafId(node.second),
+      activate: focusInitialPane
     })
     if (!createdPane) {
       restoreNode(node.first, paneId)

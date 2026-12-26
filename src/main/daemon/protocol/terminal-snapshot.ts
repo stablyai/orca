@@ -28,6 +28,8 @@ export type TerminalSnapshot = {
   outputSequence?: number
   /** Ordered shell lifecycle evidence captured at this snapshot boundary. */
   terminalOwner?: TerminalOwner
+  /** Cursor move applied between the cold seed and the live process’s first output. */
+  historySeedShellPosition?: string
 }
 
 export type TerminalVisibleProjectionSnapshot = Pick<

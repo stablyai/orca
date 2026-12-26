@@ -20,6 +20,7 @@ export type WorkerAttentionFacts = {
   workerState: WorkerDispatchState | null
   workerStage: string | null
   dispatchStatus: DispatchStatus
+  neverAttached: boolean
   /** Execution host of the worker's terminal resource; a remote row with no connection id is
    *  unverifiable. `undefined` when no resource was ever materialized. */
   hostScope?: string | null
@@ -34,6 +35,7 @@ type WorkerAttentionRow = {
   termination_reason: TerminalExitCause['kind'] | null
   worker_state: WorkerDispatchState | null
   worker_stage: string | null
+  never_attached: number | null
   parent_task_id: string | null
   resource_id: string | null
   host_scope: string | null
@@ -49,6 +51,14 @@ export type WorkerAttentionInput = {
   observations: ReturnType<typeof exposeAttemptObservationFact>[]
 }
 
+// Only a failed workspace creation records what it left. A failed terminal step or a restart cut can hide
+// a running terminal or an unrecorded workspace, and a paired server records its leftovers itself.
+const NEVER_ATTACHED_SQL = `(w.state = 'failed'
+                AND w.stage IN ('worktree_create', 'released')
+                AND w.agent_terminal_handle IS NULL AND d.assignee_handle IS NULL
+                AND r.id IS NULL AND w.residual_resources = '[]'
+                AND NOT EXISTS (SELECT 1 FROM federated_dispatches f WHERE f.dispatch_id = d.id))`
+
 export function readWorkerAttentionInputs(
   db: OrchestrationDbConnection,
   dispatchIds: readonly string[]
@@ -63,6 +73,7 @@ export function readWorkerAttentionInputs(
     .prepare(
       `SELECT d.id AS dispatch_id, d.task_id, d.status AS dispatch_status,
               d.termination_reason, w.state AS worker_state, w.stage AS worker_stage,
+              ${NEVER_ATTACHED_SQL} AS never_attached,
               t.parent_id AS parent_task_id,
               r.id AS resource_id, r.host_scope, r.release_state,
               EXISTS (
@@ -140,33 +151,38 @@ export function projectWorkerAttentionInput(
     workerState: row.worker_state,
     workerStage: row.worker_stage,
     dispatchStatus: row.dispatch_status,
+    neverAttached: row.never_attached === 1,
     ...(row.resource_id === null
       ? {}
       : { hostScope: row.host_scope, releaseState: row.release_state })
   }
 }
 
-export function getWorkerAttentionFactsForDispatches(
-  this: OrchestrationDb,
-  dispatchIds: readonly string[],
+export function projectWorkerAttentionInputs(
+  inputs: ReadonlyMap<string, WorkerAttentionInput>,
   authorityNow: number
 ): Map<string, WorkerAttentionFacts> {
   return new Map(
-    [...readWorkerAttentionInputs(this, dispatchIds)].map(([id, input]) => [
-      id,
-      projectWorkerAttentionInput(input, authorityNow)
-    ])
+    [...inputs].map(([id, input]) => [id, projectWorkerAttentionInput(input, authorityNow)])
   )
 }
 
+export function getWorkerAttentionFactsForDispatches(
+  db: OrchestrationDb,
+  dispatchIds: readonly string[],
+  authorityNow: number
+): Map<string, WorkerAttentionFacts> {
+  return projectWorkerAttentionInputs(readWorkerAttentionInputs(db, dispatchIds), authorityNow)
+}
+
 export function getWorkerAttentionFacts(
-  this: OrchestrationDb,
+  db: OrchestrationDb,
   dispatchId: string,
   authorityNow: number
 ): WorkerAttentionFacts {
-  const facts = this.getWorkerAttentionFactsForDispatches([dispatchId], authorityNow).get(
-    dispatchId
-  )
+  const facts = db.terminalListing
+    .getWorkerAttentionFactsForDispatches([dispatchId], authorityNow)
+    .get(dispatchId)
   if (!facts) {
     throw new Error(`Dispatch ${dispatchId} was not found.`)
   }

@@ -1,14 +1,16 @@
-// Guards PR #49123: listing or checking a host's MCP servers or a bot's tools, or flipping one server's
-// switch, opens each saved credential a fixed number of times, not once per credentialed server.
+// Guards PR #49123: listing or checking a host's MCP servers or a bot's tools opens each saved
+// credential once, not once per credentialed server, and flipping one server's switch opens only its
+// own. A switch already where it's set writes nothing, and a paste of many servers is one write.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
-import { useBotToolCredentialsRoot } from '../bots/bot-tool-credentials'
-import { botToolProblems, listBotTools } from '../bots/bot-tools-host'
-import { writeBotToolServers } from '../bots/bot-tools-file'
-import { listMcpServers, setMcpServerAgentEnabled } from './mcp-host-list'
+import { useBotToolCredentialsRoot } from '../bots/tools/bot-tool-credentials'
+import { writeBotToolServers } from '../bots/tools/bot-tools-file'
+import { botToolsEpoch } from '../bots/tools/bot-tools-revision'
+import { listMcpServers, setMcpAgentFileAllowed, setMcpServerAgentEnabled } from './mcp-host-list'
+import { addMcpServers } from './mcp-host-list-add'
 
 let opened = 0
 const dirs: string[] = []
@@ -62,50 +64,45 @@ async function opensFor(count: number, work: (folder: string) => Promise<unknown
   return opened
 }
 
-// The list's read of the file, and one read for every server's sign-in.
-it('opens each credential twice per list, however many servers hold one', async () => {
+// Each server's sign-in; the file's version, which a list doesn't use, opens none.
+it('opens each credential once per list, however many servers hold one', async () => {
   const list = (folder: string) => listMcpServers(folder)
-  expect(await opensFor(10, list)).toBe(20)
-  expect(await opensFor(100, list)).toBe(200)
+  expect(await opensFor(10, list)).toBe(10)
+  expect(await opensFor(100, list)).toBe(100)
 })
 
-// The write's read, its sign-in check, and the read and sign-in of the answer it gives back.
-it('opens each credential four times per switch', async () => {
+// The answer's sign-in. The write checks no unchanged server's sign-in, and neither read needs a version.
+it('opens only the switched server’s credential per switch', async () => {
   const flip = async (folder: string) => {
     const [first] = await listMcpServers(folder)
     opened = 0
     await setMcpServerAgentEnabled(first!.id, 'claude', false, folder)
   }
-  expect(await opensFor(10, flip)).toBe(40)
-  expect(await opensFor(100, flip)).toBe(400)
+  expect(await opensFor(10, flip)).toBe(1)
+  expect(await opensFor(100, flip)).toBe(1)
 })
 
-// A bot with no agent CLI of its own, so nothing outside the test folders is read or started.
-const home = (folder: string) => ({
-  botId: 'bot-1',
-  folder,
-  signInFolder: folder,
-  otherBotFolders: [],
-  agent: 'opencode' as const
+// Command servers hold no credential, and nothing else's is opened.
+it('adds a paste of many servers in one write and one read back', async () => {
+  const writes = new Map<number, number>()
+  const paste = (count: number) => async (folder: string) => {
+    const epoch = botToolsEpoch(folder)
+    const servers = Array.from({ length: count }, (_, i) => ({
+      name: `command-${i}`,
+      command: 'echo',
+      args: []
+    }))
+    expect(await addMcpServers(servers, { nameGiven: false }, folder)).toHaveLength(count)
+    writes.set(count, botToolsEpoch(folder) - epoch)
+  }
+  expect(await opensFor(10, paste(10))).toBe(0)
+  expect(await opensFor(100, paste(100))).toBe(0)
+  expect(Object.fromEntries(writes)).toEqual({ 10: 1, 100: 1 })
 })
 
-it("opens each credential twice per bot's tools list", async () => {
-  const list = (folder: string) => listBotTools(home(folder))
-  expect(await opensFor(10, list)).toBe(20)
-  expect(await opensFor(100, list)).toBe(200)
-})
-
-// The file's read, and one read that tells each server with a credential whether Orca signs in to it.
-it('opens each credential twice per tools check', async () => {
-  const check = (folder: string) => botToolProblems(home(folder))
-  expect(await opensFor(10, check)).toBe(20)
-  expect(await opensFor(100, check)).toBe(200)
-})
-
-// The file's read, one read for every old value kept for a rollback, and the store's own write.
-it('opens each credential a fixed number of times per write that replaces every saved value', async () => {
-  const replaceAll = (count: number) => (folder: string) =>
-    writeBotToolServers(folder, withHeaders(count, 'rotated'))
-  expect(await opensFor(10, replaceAll(10))).toBe(30)
-  expect(await opensFor(100, replaceAll(100))).toBe(300)
+// Guards PR #62033: toggling agent-file consent writes top-level metadata only and must open zero credentials.
+it('opens zero credentials when toggling agent-file sync consent', async () => {
+  const toggle = (folder: string) => setMcpAgentFileAllowed('cursor', true, folder)
+  expect(await opensFor(10, toggle)).toBe(0)
+  expect(await opensFor(100, toggle)).toBe(0)
 })

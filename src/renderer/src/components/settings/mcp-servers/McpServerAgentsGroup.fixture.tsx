@@ -24,10 +24,28 @@ export const blockedForClaude = defineFixture({
           target={{ kind: 'local' }}
           server={server}
           agents={['claude', 'codex', 'opencode', 'copilot', 'pi']}
-          agentFiles={{ grok: false, cursor: false, droid: false }}
+          agentFiles={{ grok: false, cursor: false, droid: false, antigravity: false }}
           agentProblems={{
             claude: { kind: 'blocked', detail: 'Blocked by your organization’s Claude settings' }
           }}
+        />
+      </div>
+    </ConfirmationDialogProvider>
+  )
+})
+
+/** Antigravity's terminals wait on its file; Cursor's file is already allowed. */
+export const waitingOnFileConsent = defineFixture({
+  width: 720,
+  render: () => (
+    <ConfirmationDialogProvider>
+      <div className="settings-view-shell bg-background p-6">
+        <McpServerAgentsGroup
+          target={{ kind: 'local' }}
+          server={server}
+          agents={['claude', 'cursor', 'antigravity']}
+          agentFiles={{ grok: false, cursor: true, droid: false, antigravity: false }}
+          agentProblems={undefined}
         />
       </div>
     </ConfirmationDialogProvider>

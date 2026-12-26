@@ -1,39 +1,64 @@
-import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
-import { readJournalDomainMailObservation } from './journal-domain-mail-observation'
-import { readJournalDomainOutline } from './journal-domain-outline'
+import { readCodexReplies } from './provider-history/journal-domain-codex-replies'
+import { readJournalDomainCodexHistory } from './provider-history/journal-domain-codex-history'
+import { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
+import { readClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
+import { planJournalDomainRewindCut } from './rewind/journal-domain-rewind-cut'
+import { readJournalDomainMailObservation } from './submissions/journal-domain-mail-observation'
+import { readJournalDomainOutline } from './outline/journal-domain-outline'
 import {
   readJournalDomainForkBoundary,
   readJournalDomainSavedContent
-} from './journal-domain-fork-reads'
-import { readJournalSqlRequestFailure } from './journal-sql-request-failure-read'
-import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
-import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
-import { readJournalGeneration } from './journal-generation-read'
-import { readJournalDomainAcceptedSendUnopened } from './journal-domain-accepted-unopened'
-import { readJournalDomainSourceItems } from './journal-domain-source-items'
-import { readJournalDomainPublication } from './journal-domain-publication-read'
-import { readJournalDomainEntity } from './journal-domain-entity-read'
-import { readJournalDomainLifecycle } from './journal-sql-lifecycle-reads'
+} from './forks/journal-domain-fork-reads'
+import { readJournalSqlRequestFailure } from './request-failures/journal-sql-request-failure-read'
+import { readJournalDomainConsumer } from './chat-reads/journal-domain-consumer-reads'
+import { readJournalDomainBotAsks } from './chat-reads/journal-domain-bot-asks'
+import { readJournalDomainTurnAnswersConversation } from './chat-reads/journal-domain-turn-attribution'
+import { readJournalDomainRewindTarget } from './rewind/journal-domain-rewind-target'
+import { readJournalGeneration } from './item-lifecycle/journal-generation-read'
+import { readJournalDomainAcceptedSendUnopened } from './submissions/journal-domain-accepted-unopened'
+import { readJournalDomainSourceItems } from './items/journal-domain-source-items'
+import { readJournalDomainPublication } from './chat-reads/journal-domain-publication-read'
+import { readJournalDomainEntity } from './chat-reads/journal-domain-entity-read'
+import { readJournalDomainLifecycle } from './item-lifecycle/journal-sql-lifecycle-reads'
 import type Database from '../../sqlite/sync-database'
-import { readJournalSqlObserver } from './journal-sql-observer-read'
-import { readJournalSqlWork } from './journal-sql-work-read'
-import { readJournalSqlProjection } from './journal-sql-read-transaction'
-import type { JournalSqlScope } from './journal-sql-scope'
-import { readJournalSqlInput } from './journal-sql-input-reads'
-import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlUsageLimitCut, readJournalSqlOrcaStopCut } from './journal-sql-status-cuts'
-import { readJournalSqlStatusState } from './journal-sql-status-state'
-import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
-import { readJournalSqlQueue } from './journal-sql-queue-read'
-import { readJournalDomainItems } from './journal-sql-item-reads'
+import { readJournalSqlObserver } from './status/journal-sql-observer-read'
+import { readJournalSqlWork } from './current-work/journal-sql-work-read'
+import { readJournalSqlProjection } from './sql-reader/journal-sql-read-transaction'
+import type { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { readJournalSqlInput } from './input-order/journal-sql-input-reads'
+import { JournalSqlStatusContext } from './status/journal-sql-status-context'
+import {
+  readJournalSqlUsageLimitCut,
+  readJournalSqlUsageLimitCutBounded,
+  readJournalSqlOrcaStopCut
+} from './journal-sql-status-cuts'
+import { readTerminalUsageLimitStatus } from './status/journal-sql-usage-limit-lookup'
+import { readJournalSqlSweepCut } from './continuation/journal-sql-signed-out-continue'
+import { readJournalSqlStatusState } from './status/journal-sql-status-state'
+import { readJournalSqlStatusIndicators } from './status/journal-sql-status-indicators'
+import { readJournalSqlQueue } from './queued-messages/journal-sql-queue-read'
+import { readJournalDomainItems } from './history/journal-sql-item-reads'
+import { readJournalFindRows } from './find/journal-domain-find'
+import type { JournalFindTextsRead, JournalFindTextsResult } from './find/journal-find-reads'
 import {
   readJournalDomainAcpHistory,
   readJournalDomainAcpHistoryItems,
   readJournalDomainAcpHistoryRows
-} from './journal-domain-acp-history'
+} from './provider-history/journal-domain-acp-history'
+import { readJournalDomainAcpBackgroundTasks } from './provider-history/journal-domain-acp-background-tasks'
 
 export type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
+
+/** Loads markdown projection lazily so idle journal readers never parse remark/rehype. */
+export async function readJournalSqlFindTexts(
+  db: Database.Database,
+  sessionId: string,
+  operation: JournalFindTextsRead
+): Promise<JournalFindTextsResult> {
+  const { readJournalFindTexts } = await import('./find/journal-domain-find-texts')
+  return readJournalSqlProjection(db, sessionId, (scope) => readJournalFindTexts(scope, operation))
+}
 
 /** Point procedures decode only the named entity and its captured incarnations. */
 export function readJournalSqlPoint(
@@ -48,6 +73,10 @@ function read(
   operation: JournalSqlPointRead['operation']
 ): JournalSqlPointReadResult {
   switch (operation.kind) {
+    case 'find-rows':
+      return readJournalFindRows(scope, operation)
+    case 'find-texts':
+      throw new Error('find-texts must be dispatched via readJournalSqlFindTexts')
     case 'mail-observation':
       return {
         kind: operation.kind,
@@ -93,20 +122,43 @@ function read(
     case 'latest-task-list':
     case 'run-mentions':
     case 'turn-ran-since':
+    case 'latest-person-accepted-at':
     case 'ended-turn-count':
     case 'send-fingerprints':
     case 'operation-sent':
     case 'accepted-send-of-row':
     case 'first-submitted-prompt':
       return readJournalDomainConsumer(scope, operation)
+    case 'bot-asks':
+      return { kind: operation.kind, asks: readJournalDomainBotAsks(scope, operation.limit) }
     case 'history-source-items':
       return {
         kind: operation.kind,
         items: readJournalDomainSourceItems(scope, operation.clientMessageIds)
       }
+    case 'turn-answers-conversation':
+      return {
+        kind: operation.kind,
+        answered: readJournalDomainTurnAnswersConversation(
+          scope,
+          operation.turnId,
+          operation.conversation
+        )
+      }
     case 'fork-marker-group':
     case 'projected-stop-notes':
       return readJournalDomainPublication(scope, operation)
+    case 'codex-replies':
+      return { kind: operation.kind, order: readCodexReplies(scope, operation.input) }
+    case 'codex-history':
+      return { kind: operation.kind, history: readJournalDomainCodexHistory(scope, operation) }
+    case 'pi-history':
+      return {
+        kind: operation.kind,
+        history: readJournalDomainPiHistory(scope, new Set(operation.lineage))
+      }
+    case 'claude-history-head':
+      return { kind: operation.kind, head: readClaudeHistoryHead(scope, operation.sessionId) }
     case 'acp-history':
       return { kind: 'acp-history', history: readJournalDomainAcpHistory(scope, operation) }
     case 'acp-history-rows':
@@ -118,6 +170,11 @@ function read(
       return {
         kind: 'acp-history-items',
         ...readJournalDomainAcpHistoryItems(scope, operation.itemIds)
+      }
+    case 'acp-background-tasks':
+      return {
+        kind: 'acp-background-tasks',
+        items: readJournalDomainAcpBackgroundTasks(scope, operation)
       }
     case 'generation':
       return { kind: 'generation', generation: readJournalGeneration(scope, operation.input) }
@@ -153,9 +210,25 @@ function read(
         status: readJournalSqlStatusState(state, operation.currentFence)
       }
     }
+    case 'terminal-usage-limit-status':
+      return {
+        kind: operation.kind,
+        status: readTerminalUsageLimitStatus(scope, operation.turnItemId)
+      }
     case 'usage-limit-cut':
+    case 'usage-limit-sweep-cut':
+    case 'usage-limit-cut-bounded':
     case 'orca-stop-cut': {
       const state = new JournalSqlStatusContext(scope)
+      if (operation.kind === 'usage-limit-cut-bounded') {
+        return {
+          kind: 'usage-limit-cut-bounded',
+          ...readJournalSqlUsageLimitCutBounded(state, operation.maxRows)
+        }
+      }
+      if (operation.kind === 'usage-limit-sweep-cut') {
+        return { kind: 'usage-limit-sweep-cut', cut: readJournalSqlSweepCut(state) }
+      }
       return operation.kind === 'usage-limit-cut'
         ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }
         : { kind: 'orca-stop-cut', cut: readJournalSqlOrcaStopCut(state) }
@@ -165,15 +238,17 @@ function read(
     case 'items-by-kind':
     case 'context-floor':
     case 'running-turn':
-    case 'context-usage':
+    case 'options-context':
     case 'thread-goal-source':
     case 'claude-snapshot':
     case 'named-turn':
     case 'message-options':
     case 'continuation-context':
+    case 'continuation-excerpts':
     case 'continuation-spill':
     case 'restart-cut':
     case 'history-items':
+    case 'has-claude-history-items':
     case 'claude-history-prompts':
     case 'canonical-item-ids':
       return readJournalDomainItems(
@@ -184,6 +259,7 @@ function read(
     case 'latest-prompt':
     case 'restart-progress':
     case 'outgrown-child':
+    case 'execution-output-matches':
       return readJournalDomainLifecycle(
         scope.db,
         { sessionId: scope.sessionId, epoch: scope.epoch },
@@ -194,6 +270,7 @@ function read(
     case 'saved-item-ids':
     case 'item':
     case 'item-detail':
+    case 'item-launch-account':
     case 'submission':
     case 'submission-body':
     case 'acceptance':

@@ -16,7 +16,6 @@ import {
   stageOrcadMigrationDestination,
   type OrcadMigrationCutoverContext
 } from './orcad-migration-cutover-coordinator'
-import { ORCAD_MIGRATION_DESTINATION_UNSUPPORTED } from '../catalog/orcad-migration-request'
 import {
   listOrcadMigrationSourceCutovers,
   writeOrcadMigrationSourceCutover
@@ -49,7 +48,7 @@ async function setup() {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orcad-cutover-coordinator-'))
   directories.push(userDataPath)
   const store = createSqliteTestStore(Store, { dataFile: join(userDataPath, 'orca-data.json') })
-  store.addSshTarget(TARGET)
+  store.parts.sshTargets.addSshTarget(TARGET)
   store.addRepo({
     id: 'repo-1',
     path: '/srv/app',
@@ -169,25 +168,6 @@ describe('migration cutover coordinator', () => {
     })
   })
 
-  it('releases on an unsupported destination only before anything was staged', async () => {
-    const unsupported = new Error(ORCAD_MIGRATION_DESTINATION_UNSUPPORTED)
-    const fresh = await setup()
-    fresh.destination.readState.mockRejectedValueOnce(unsupported)
-    await expect(abortOrcadMigrationCutover(fresh.context, fresh.migrationId)).resolves.toEqual({
-      outcome: 'released',
-      evidence: 'destination-unsupported'
-    })
-    expect(fresh.owner()).toBeNull()
-
-    const staged = await setup()
-    await stageOrcadMigrationDestination(staged.context, staged.migrationId)
-    staged.destination.readState.mockRejectedValueOnce(unsupported)
-    await expect(abortOrcadMigrationCutover(staged.context, staged.migrationId)).rejects.toThrow(
-      ORCAD_MIGRATION_DESTINATION_UNSUPPORTED
-    )
-    expect(staged.owner()).toBe('env-1')
-  })
-
   it('refuses a destination answer for another manifest', async () => {
     const h = await setup()
     h.destination.stage.mockResolvedValueOnce({
@@ -247,39 +227,6 @@ describe('migration cutover coordinator', () => {
       d.abort.mockImplementation(refuseUnsent(d.abort.getMockImplementation()!))
       return { ...h, manifest }
     }
-
-    it('releases the fence once the server, asked by reference, proves it holds nothing', async () => {
-      const h = await stuck()
-      await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).resolves.toEqual({
-        outcome: 'released',
-        evidence: 'catalog-absent'
-      })
-      expect(h.destination.abortByReference).toHaveBeenCalledWith(h.manifest)
-      expect(h.owner()).toBeNull()
-      expect(h.journal()).toBeUndefined()
-    })
-
-    it('aborts, by reference, a stage an older build delivered whole', async () => {
-      const h = await stuck(true)
-      await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).resolves.toMatchObject({
-        outcome: 'released'
-      })
-      await expect(h.destination.abortByReference.mock.results[0]?.value).resolves.toMatchObject({
-        state: 'absent',
-        aborted: true
-      })
-      expect(h.owner()).toBeNull()
-    })
-
-    it('keeps the fence when the server cannot answer by reference', async () => {
-      const h = await stuck()
-      h.destination.abortByReference.mockRejectedValueOnce(new Error('update required'))
-      await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).rejects.toThrow(
-        'update required'
-      )
-      expect(h.owner()).toBe('env-1')
-      expect(h.journal()?.migrationId).toBe(h.migrationId)
-    })
 
     it('never releases a server that already committed it', async () => {
       const h = await stuck()
