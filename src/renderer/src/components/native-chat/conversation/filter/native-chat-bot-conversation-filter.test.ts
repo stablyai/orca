@@ -67,10 +67,10 @@ const connectorRun = (id: string): NativeChatMessage =>
         id: 'a',
         name: 'Wait',
         enabled: true,
-        nextRunAt: null,
+        nextRunAt: 0,
         updatedAt: 0,
-        dtstart: null,
-        rrule: null,
+        dtstart: 0,
+        rrule: '',
         workspaceId: null
       },
       trigger: 'manual',
