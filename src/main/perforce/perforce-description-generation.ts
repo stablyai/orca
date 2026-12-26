@@ -11,7 +11,7 @@ import {
 } from '../text-generation/execution/commit-message-agent-environment'
 import { generateCommitMessageFromContext } from '../text-generation/commit-message-text-generation'
 import type { GenerateCommitMessageResult } from '../text-generation/source-control-text-generation-types'
-import { SSH_HOST_NOT_SERVED_MESSAGE } from '../providers/ssh-host-not-served-error'
+import { sshHostNotServedMessage } from '../providers/ssh-host-not-served-error'
 
 export type PerforceDescriptionChangelist = 'default' | 'new' | number
 
@@ -71,7 +71,7 @@ export async function generatePerforceDescription(input: {
   }
   // Why: an SSH host's Orca server writes its own descriptions; one no server serves refuses as Git does.
   if (agentHost.kind === 'ssh') {
-    return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+    return { success: false, error: sshHostNotServedMessage(agentHost.connectionId) }
   }
   const context = await buildContext(input.backend, cwd, input.changelist, input.filePaths).catch(
     () => null

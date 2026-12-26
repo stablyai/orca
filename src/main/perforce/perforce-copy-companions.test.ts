@@ -79,7 +79,11 @@ it('rolls back the companions, the TaskFolder and the copy when the workspace ca
   const taskFolder = await materializeFolderTaskFolder(copy, {
     store,
     repo: game,
-    settings: { workspaceDir: path.join(root, 'workspaces'), nestWorkspaces: false },
+    settings: {
+      workspaceDir: path.join(root, 'workspaces'),
+      nestWorkspaces: false,
+      branchPrefix: 'none'
+    },
     requestedName: 'feature',
     fallbackId: 'abc'
   })

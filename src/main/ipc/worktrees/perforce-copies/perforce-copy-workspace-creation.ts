@@ -25,13 +25,13 @@ import { requireWorktreeCreateRoute } from '../../../workspaces/creation/worktre
 import {
   invalidateAuthorizedRootsCache,
   resolveRegisteredWorktreePath
-} from '../removal/registered-worktree-roots-cache'
+} from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   folderWorkspaceCreateMeta,
   prepareFolderWorkspaceCreateSetup
-} from '../create/folder-workspace-creation'
-import { mergeFolderWorkspace } from '../folder-workspace-model'
-import type { CreateWorktreeArgsWithSystemProvenance } from '../ipc-context-schemas'
+} from '../../../workspaces/creation/folder-workspace-creation'
+import { mergeFolderWorkspace } from '../../../workspaces/catalog/folder-workspace-model'
+import type { CreateWorktreeArgsWithSystemProvenance } from '../../../workspaces/creation/local/local-create-context'
 
 /**
  * "Use worktree" for a folder project in a Perforce stream workspace: the new workspace is a Perforce

@@ -11,8 +11,8 @@ import {
 } from '../perforce/perforce-desktop-settings'
 import type { GenerateCommitMessageResult } from '../text-generation/source-control-text-generation-types'
 import type { CommitMessageAgentEnvironmentResolvers } from '../text-generation/execution/commit-message-agent-environment'
-import { getLocalGitOptionsForRegisteredWorktree } from './worktrees/local-worktree-runtime-options'
-import { resolveRegisteredWorktreePath } from './worktrees/removal/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../workspaces/execution-host/local-worktree-runtime-options'
+import { resolveRegisteredWorktreePath } from '../workspaces/authorized-roots/registered-worktree-roots-cache'
 
 type GenerateArgs = {
   worktreePath: string

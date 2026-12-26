@@ -5,7 +5,7 @@ import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { folderCreateResultWorktree } from '../catalog/runtime-folder-workspace'
 import { createRuntimePerforceCopy } from '../../runtime-perforce-copy-commands'
-import { invalidateAuthorizedRootsCache } from '../../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { PerforceCopyAnchor } from '../../../perforce/perforce-copy-companions'
 

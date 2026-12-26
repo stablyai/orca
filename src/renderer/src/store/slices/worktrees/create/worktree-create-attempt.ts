@@ -56,7 +56,7 @@ export async function runCreateAttempt(
       error.code === 'request_mismatch'
     ) {
       const unkeyed: WorktreeCreateAttempt = { ...attempt, withoutRetryKey: true }
-      return await runCreateAttempt(request, unkeyed, target, clientCreateSettings)
+      return await runCreateAttempt(request, unkeyed, target, settings)
     }
     const unnested = withoutRefusedInferredParent(attempt, error)
     if (unnested) {

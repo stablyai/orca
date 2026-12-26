@@ -20,7 +20,7 @@ import type {
 import { isFolderRepo, isPerforceRepo } from '../../shared/repository/repo-kind'
 import { PERFORCE_REPO_ICON } from '../../shared/repository/appearance/perforce-repo-icon'
 import type { Repo } from '../../shared/repository/repo-types'
-import { invalidateAuthorizedRootsCache } from '../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { resolveWorkspaceCopyBackend } from '../perforce/perforce-copy-backend'
 import {
   assertCopyCompanionsClean,

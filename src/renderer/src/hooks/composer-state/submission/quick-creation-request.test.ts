@@ -45,6 +45,7 @@ function createInput(
     quickTelemetry: null,
     suppressTerminalFocusOnCompletion: false,
     setupOnly: false,
+    submittedActiveWorkspace: undefined,
     ...overrides
   }
 }

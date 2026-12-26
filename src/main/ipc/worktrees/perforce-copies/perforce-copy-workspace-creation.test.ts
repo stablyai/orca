@@ -25,18 +25,18 @@ vi.mock('../../../perforce/perforce-desktop-settings', () => ({
   desktopPerforceSettings: () => ({}),
   runWithDesktopPerforceSettings: (_store: unknown, run: () => unknown) => run()
 }))
-vi.mock('../removal/registered-worktree-roots-cache', () => ({
+vi.mock('../../../workspaces/authorized-roots/registered-worktree-roots-cache', () => ({
   invalidateAuthorizedRootsCache: vi.fn(),
   resolveRegisteredWorktreePath: mocks.resolveRoot
 }))
 vi.mock('../../../host/full-window-broadcast-port', () => ({
   broadcastToFullWindowsOrFallback: vi.fn()
 }))
-vi.mock('../create/folder-workspace-creation', () => ({
+vi.mock('../../../workspaces/creation/folder-workspace-creation', () => ({
   folderWorkspaceCreateMeta: () => ({}),
   prepareFolderWorkspaceCreateSetup: mocks.prepareSetup
 }))
-vi.mock('../folder-workspace-model', () => ({
+vi.mock('../../../workspaces/catalog/folder-workspace-model', () => ({
   mergeFolderWorkspace: (_repo: Repo, id: string) => ({ id })
 }))
 

@@ -13,6 +13,7 @@ import { runtimeInputs } from './parts/runtime-inputs'
 import type { RuntimeParts } from './parts/runtime-part-list'
 import { createRuntimeParts } from './parts/runtime-parts'
 import { startRuntimeSubscriptions } from './parts/runtime-subscriptions'
+import { installRuntimePerforce } from './install-runtime-perforce'
 
 /**
  * The front door of the runtime: RPC handlers, IPC and the CLI call it. Each of its `parts` owns one job
@@ -32,6 +33,7 @@ export class OrcaRuntimeService {
     this.parts = createRuntimeParts(this, runtimeInputs(store, stats, dependencies))
     forwardParts(this, this.parts)
     installCommandSurfaces(this, this.parts)
+    installRuntimePerforce(this, this.parts)
     startRuntimeSubscriptions(this.parts)
   }
 
