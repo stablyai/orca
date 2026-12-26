@@ -14,10 +14,12 @@ import {
   reportPluginPanelFailure,
   useReportFramePanelDraw
 } from './health/use-plugin-panel-draw-report'
+import { reportPluginPanelDraw } from './health/plugin-panel-draw-status'
 import {
   usePluginPanels,
   usePluginPanelsStore
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
@@ -49,12 +51,13 @@ function PluginPanel({
     ? (panels.find((entry) => entry.tabKey === tabKey) ?? null)
     : null
   const frameRef = useRef<PluginFrameElement | null>(null)
-  const { entry, markUnresponsive, remountGone } = usePluginFrameEntry(
+  const { entry, markUnresponsive, remountGone, reload } = usePluginFrameEntry(
     'panel',
     panel?.pluginKey ?? null,
     panel?.id ?? null
   )
   const guest = usablePluginFrameGuest(entry.status === 'ready' ? entry.guest : undefined)
+  const hasGuest = guest !== null
   const declarative = entry.status === 'ready' && entry.ui === 'components'
   const panelShell = entry.status === 'ready' && !guest && !declarative ? entry.html : null
   // Why memoized: a new srcdoc reloads the frame; theme changes arrive as messages instead.
@@ -99,6 +102,10 @@ function PluginPanel({
     }
     if (entry.status === 'ready') {
       setPanelHealth(tabKey, 'healthy')
+      // A guest reports its own drawing; without one, nothing else clears an earlier failure.
+      if (!hasGuest) {
+        reportPluginPanelDraw(tabKey, null)
+      }
     } else if (entry.status !== 'loading') {
       setPanelHealth(tabKey, 'error')
       reportPluginPanelFailure(
@@ -106,7 +113,7 @@ function PluginPanel({
         entry.status === 'error' ? 'could not be loaded' : 'stopped responding'
       )
     }
-  }, [entry.status, setPanelHealth, staleWhileHidden, tabKey])
+  }, [entry.status, hasGuest, setPanelHealth, staleWhileHidden, tabKey])
   useReportFramePanelDraw(
     tabKey,
     frameRef,
@@ -141,10 +148,15 @@ function PluginPanel({
   if (entry.status === 'unresponsive') {
     return (
       <PluginPanelMessage>
-        {t(
-          'auto.components.right.sidebar.PluginPanel.unresponsive',
-          'This plugin panel stopped responding and was suspended.'
-        )}
+        <div className="flex flex-col items-center gap-3">
+          {t(
+            'auto.components.right.sidebar.PluginPanel.unresponsive',
+            'This plugin panel stopped responding and was suspended.'
+          )}
+          <Button type="button" variant="outline" size="sm" onClick={reload}>
+            {t('auto.components.right.sidebar.PluginPanel.reload', 'Reload panel')}
+          </Button>
+        </div>
       </PluginPanelMessage>
     )
   }
