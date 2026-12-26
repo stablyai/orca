@@ -33,6 +33,7 @@ export type TerminalLiveAccessoryBytesDecision =
 export type TerminalLiveAccessoryBytesDecisionInput = {
   readonly bytes: string
   readonly localEdit?: TerminalLiveAccessoryLocalEdit
+  readonly forwardDelete?: boolean
   readonly heldText: string
   readonly sentText: string
 }
@@ -55,11 +56,13 @@ export function getTerminalLiveSpecialKeyDecision({
   }
 
   const hasFieldText = heldText.length > 0 || sentText.length > 0
+  // At the field end, only the terminal can hold text for Delete to remove.
+  const forwardDelete = key === 'Delete' && forwardCaretKeys && caretAtFieldEnd
   // The field edits and moves its own caret and the mirror diff keeps the PTY cursor at its end;
   // raw bytes here would erase twice or move the PTY cursor away from the mirror.
   if (
     hasFieldText &&
-    (FIELD_LOCAL_EDIT_KEYS.has(key) ||
+    ((FIELD_LOCAL_EDIT_KEYS.has(key) && !forwardDelete) ||
       (!forwardCaretKeys &&
         (FIELD_LOCAL_CARET_KEYS.has(key) || (FIELD_FORWARD_KEYS.has(key) && !caretAtFieldEnd))))
   ) {
@@ -95,10 +98,15 @@ export function terminalLiveAccessoryInputEndsLine(bytes: string): boolean {
 export function getTerminalLiveAccessoryBytesDecision({
   bytes,
   localEdit,
+  forwardDelete = false,
   heldText,
   sentText
 }: TerminalLiveAccessoryBytesDecisionInput): TerminalLiveAccessoryBytesDecision {
-  if (localEdit && (heldText.length > 0 || sentText.length > 0)) {
+  if (
+    localEdit &&
+    !(localEdit === 'delete' && forwardDelete) &&
+    (heldText.length > 0 || sentText.length > 0)
+  ) {
     return { kind: 'local-edit', localEdit }
   }
 

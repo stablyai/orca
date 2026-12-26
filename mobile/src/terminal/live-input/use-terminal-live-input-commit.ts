@@ -244,9 +244,8 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
       if (pendingLiveInputHandleRef.current && !ownsPendingState) {
         clearPendingLiveInputCommit()
       }
-      const fieldText = liveInputTextRef.current
       // Key events precede the caret move, so this is where the key starts from.
-      const caretAtFieldEnd = isLiveInputCaretAtFieldEnd(liveInputRef.current, fieldText)
+      const caretAtFieldEnd = isLiveInputCaretAtFieldEnd(liveInputRef, liveInputTextRef)
       const decision = getTerminalLiveSpecialKeyDecision({
         key: event.nativeEvent.key,
         heldText: ownsPendingState ? heldLiveInputTextRef.current : '',
@@ -290,6 +289,7 @@ export function useTerminalLiveInputCommit<TTabType extends string>({
 
   const handleLiveInputAccessoryBytes = useTerminalLiveAccessoryInputCommit({
     activeHandle,
+    appOwnsCaretKeys,
     applyLiveInputMirror,
     clearPendingLiveInputCommit,
     endLiveInputSessionThenSend: endFieldSessionThenSend,
