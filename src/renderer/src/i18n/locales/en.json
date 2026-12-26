@@ -25767,7 +25767,9 @@
           "switchToChatView": "Continue in Chat",
           "allowAutoClose": "Allow Auto-Close",
           "scrollColorsLeft": "Scroll colors left",
-          "scrollColorsRight": "Scroll colors right"
+          "scrollColorsRight": "Scroll colors right",
+          "aiRenaming": "Renaming…",
+          "aiRename": "AI Rename"
         },
         "BrowserTab": {
           "moveToSplit": "Move to split",

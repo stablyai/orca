@@ -238,8 +238,9 @@ function TabBarItemRow({
   }
   if (effectiveItem.type === 'agent-session') {
     const chatTab = effectiveItem.data
+    const { entityId: sessionId, executionHostId } = chatTab
     const effectiveAgent = preWork?.agent ?? liveAgent ?? chatTab.agentSessionAgent
-    const nativeChat = { sessionId: chatTab.entityId, agent: effectiveAgent }
+    const nativeChat = { sessionId, agent: effectiveAgent, executionHostId }
     const showsUserName = chatNaming.userNamed && conversationName !== null
     const customLabel = showsUserName ? null : chatTab.customLabel
     const forkSourceId = chatNaming.forkSourceId

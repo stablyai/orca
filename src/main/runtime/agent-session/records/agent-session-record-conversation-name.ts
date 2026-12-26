@@ -137,9 +137,59 @@ function releaseAgentSessionRecordUserName(
   return { ...rest, updatedAt: now }
 }
 
+export type CompareAndSetConversationNameOptions = {
+  replaceUserSource?: boolean
+  expectedUserNameRevision?: number
+}
+
+export function createNameIfCurrentCommand(
+  name: string | null,
+  expected?: string | null,
+  contextId: string | null = null,
+  options?: CompareAndSetConversationNameOptions
+): {
+  kind: 'name-if-current'
+  name: string | null
+  expected?: string | null
+  contextId: string | null
+  options?: CompareAndSetConversationNameOptions
+  now: number
+} {
+  return { kind: 'name-if-current', name, expected, contextId, options, now: Date.now() }
+}
+
+export function applyCompareAndSetAgentSessionRecordName(
+  record: AgentSessionRecord,
+  name: string | null,
+  expected: string | null | undefined,
+  contextId: string | null,
+  now: number,
+  options?: CompareAndSetConversationNameOptions
+): AgentSessionRecord | null {
+  const sourceMatches = options?.replaceUserSource
+    ? record.conversationNameSource === 'user'
+    : record.conversationNameSource !== 'user'
+  if (
+    !sourceMatches ||
+    (expected !== undefined && (record.conversationName ?? null) !== expected) ||
+    (record.providerContextBoundary?.operationId ?? null) !== contextId
+  ) {
+    return null
+  }
+  if (options?.replaceUserSource) {
+    const { conversationNameSource: _source, ...withoutUserSource } = record
+    return setAgentSessionRecordConversationName(
+      { ...withoutUserSource, updatedAt: now },
+      name,
+      now
+    )
+  }
+  return setAgentSessionRecordConversationName(record, name, now)
+}
 export type CompareAndSetConversationName = (
   sessionId: string,
   name: string | null,
   expected?: string | null,
-  contextId?: string | null
+  contextId?: string | null,
+  options?: CompareAndSetConversationNameOptions
 ) => Promise<AgentSessionRecord | null>
