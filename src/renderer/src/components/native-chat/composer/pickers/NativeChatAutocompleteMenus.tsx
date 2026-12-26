@@ -309,20 +309,20 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
           : room?.withFiles && room.unavailable.length > 0
             ? null
             : nativeChatMentionEmptyText(room !== null, room?.query)
-  // The room's bots lead, then this chat's crew agents, then files, each under its heading.
-  const { bots, agentCount, listed } = groupNativeChatMentionValues(
+  // The room's bots lead, then this chat's crew agents, then chats found by name, then files, each
+  // under its heading.
+  const { bots, agentCount, listed, chatCount, fileCount } = groupNativeChatMentionValues(
     files,
-    room?.mentions,
-    room?.agents
+    room
   )
   const recent = Math.min(room?.recentCount ?? 0, bots)
-  const fileCount = files.length - listed
   const grouped = room?.withFiles === true && bots + room.unavailable.length > 0
-  const botsHeaded = grouped || agentCount > 0 || recent > 0
+  const botsHeaded = grouped || agentCount > 0 || recent > 0 || chatCount > 0
   // Paused bots are listed in the Bots group too, so they keep its heading when no other bot matches.
   const pausedListed = grouped && (room?.unavailable.length ?? 0) > 0
-  const headed = grouped || agentCount > 0
+  const headed = grouped || agentCount > 0 || chatCount > 0
   const option = (path: string, index: number) => {
+    const chat = room?.chatMatches?.find((match) => match.value === path)
     const member = room ? memberOf(path) : undefined
     const selected = index === selectedIndex
     const opens = member?.id && chats?.picker.offers(member.id) ? member.id : null
@@ -335,14 +335,15 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
         onChoose={() => onChoose(path)}
         onHover={room && onHover ? () => onHover(index) : undefined}
         onPointerEnter={member?.id ? () => setHovered(member.id ?? null) : undefined}
-        title={room ? nativeChatMentionTitle(path, room.mentions) : undefined}
+        title={room ? nativeChatMentionTitle(path, room.mentions, room.chatMatches) : undefined}
         // Room for the Chats action; important, as the row's own px-2 comes later in the CSS.
-        className={cn(member && 'items-center', opens && '!pr-20')}
+        className={cn((member || chat) && 'items-center', opens && '!pr-20')}
       >
         <NativeChatMentionOption
           value={path}
           member={member}
           match={room ? matchOf(path) : undefined}
+          chat={chat && { match: chat, mentions: room?.mentions }}
         />
         {opens ? (
           <span className="sr-only">
@@ -375,6 +376,11 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
       </div>
     )
   }
+  const rows = (from: number, to?: number) => (
+    <div className="flex flex-col gap-0.5">
+      {files.slice(from, to).map((path, index) => option(path, index + from))}
+    </div>
+  )
   // In a room the polite region counts what Enter can pick.
   return (
     <PickerListbox id={listboxId} maxHeight={room ? 'calc(var(--spacing) * 74)' : undefined}>
@@ -386,13 +392,11 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
       </div>
       {grouped ? <NativeChatUnavailableMentions room={room} /> : null}
       {agentCount > 0 ? <PickerGroupHeading kind="agents" /> : null}
-      <div className="flex flex-col gap-0.5">
-        {files.slice(bots, listed).map((path, index) => option(path, index + bots))}
-      </div>
-      {headed && files.length > listed ? <PickerGroupHeading kind="files" /> : null}
-      <div className="flex flex-col gap-0.5">
-        {files.slice(listed).map((path, index) => option(path, index + listed))}
-      </div>
+      {rows(bots, listed)}
+      {chatCount > 0 ? <PickerGroupHeading kind="chats" /> : null}
+      {rows(listed, listed + chatCount)}
+      {headed && fileCount > 0 ? <PickerGroupHeading kind="files" /> : null}
+      {rows(listed + chatCount)}
       {statusText ? (
         <PickerStatus>
           {mention.loading ? <LoadingSpinner className="size-3.5" /> : null}
@@ -405,7 +409,8 @@ export const NativeChatMentionMenu = memo(function NativeChatMentionMenu({
           bots,
           fileCount,
           statusText,
-          mention.loading || mention.failed
+          mention.loading || mention.failed,
+          chatCount
         )}
       </div>
     </PickerListbox>
