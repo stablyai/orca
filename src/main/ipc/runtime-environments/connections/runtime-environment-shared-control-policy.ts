@@ -7,6 +7,7 @@ import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../shared/bot-runtime
 import { isRuntimeEnvironmentCapabilityPaused } from './runtime-environment-capability-evidence'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { handleSharedControlRefusal } from '../pairing/runtime-environment-pairing-refusal-registry'
+import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { traceSharedControlSocketClose } from '../status/runtime-environment-control-socket-close-trace'
 import { prepareRecipeVmServerSleepCheck } from '../../../ephemeral-vm/recipe-vm-asleep'
 import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
@@ -16,10 +17,14 @@ import {
 } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { handleDesktopSharedControlRequest } from '../requests/desktop-staged-reply-policy'
 
+// Let routine socket redials recover first and bound forwarding rebuilds during an outage.
+const SSH_FORWARD_RECOVERY_ATTEMPTS = new Set([2, 5])
+
 /** When a shared control socket may reconnect, who answers a refused token, and where closes go. */
 export function sharedControlEnvironmentPolicy(
   environmentId: string,
-  pairingKey: string
+  pairingKey: string,
+  isCurrent: () => boolean
 ): Pick<
   RemoteRuntimeSharedControlConnectionOptions,
   | 'clientCapabilities'
@@ -46,7 +51,24 @@ export function sharedControlEnvironmentPolicy(
       : {}),
     prepareSleepCheck: () => prepareRecipeVmServerSleepCheck(environmentId),
     onAuthenticationRejected: () => handleSharedControlRefusal(environmentId, pairingKey),
-    onSocketClosed: (record) => traceSharedControlSocketClose(environmentId, record)
+    onSocketClosed: (record) => {
+      traceSharedControlSocketClose(environmentId, record)
+      if (
+        SSH_FORWARD_RECOVERY_ATTEMPTS.has(record.reconnectAttempt) &&
+        record.errorCode === 'remote_runtime_unavailable' &&
+        !isRuntimeEnvironmentManuallyDisconnected(environmentId)
+      ) {
+        void import('../../../managed-server/lifecycle/orcad-managed-tunnel')
+          .then(({ recoverOrcadManagedTunnelAfterControlFailure }) =>
+            recoverOrcadManagedTunnelAfterControlFailure(
+              getAppEnvironment().getPath('userData'),
+              environmentId,
+              () => isCurrent() && !isRuntimeEnvironmentManuallyDisconnected(environmentId)
+            )
+          )
+          .catch(() => {})
+      }
+    }
   }
 }
 

@@ -8,8 +8,6 @@ import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { OrcadManagedServing } from './orcad-managed-serving'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
-import type { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
   dropActiveOrcadTunnel,
   managedTunnelAccess,
@@ -17,15 +15,21 @@ import {
   type ActiveOrcadTunnel
 } from './orcad-managed-tunnel-active'
 import {
+  OrcadManagedStaleForwardRecovery,
+  type OrcadManagedTunnelProbe,
+  type ResolveTunnelEnvironment,
+  type StaleForwardRecoveryDependencies
+} from './orcad-managed-tunnel-stale-forward'
+import {
   environmentForwardChecks,
   forwardToVerifiedOrcad,
   type OrcadManagedTunnelTargeting
 } from './orcad-managed-tunnel-target'
 
-export type OrcadManagedTunnelProbe = (
-  environment: KnownRuntimeEnvironment,
-  timeoutMs: number
-) => Promise<boolean>
+export type {
+  OrcadManagedTunnelProbe,
+  ResolveTunnelEnvironment
+} from './orcad-managed-tunnel-stale-forward'
 
 export type OrcadManagedServingCheck = (input: {
   environment: KnownRuntimeEnvironment
@@ -42,14 +46,7 @@ export type OrcadManagedTunnelResumeOptions = {
   timeoutMs: number
 }
 
-type ResumeRecoveryDependencies = {
-  active: Map<string, ActiveOrcadTunnel>
-  forwards: SshPortForwardManager
-  getConnectionManager: () => SshConnectionManager | null
-  getManagerGeneration: () => number
-  getTargetStore: () => ReturnType<typeof getSshTargetRegistryStore>
-  inFlight: Map<string, Promise<void>>
-  ownershipGenerations: Map<string, number>
+type ResumeRecoveryDependencies = StaleForwardRecoveryDependencies & {
   probeTunnel?: OrcadManagedTunnelProbe
   targeting: OrcadManagedTunnelTargeting
   /** Drop moved-port forwards for the next ensure; never rebuild recursively. */
@@ -63,10 +60,12 @@ type ResolvedManagedTunnelEnvironment = {
 
 export class OrcadManagedTunnelResumeRecovery {
   private readonly probeTunnel: OrcadManagedTunnelProbe
+  readonly staleForward: OrcadManagedStaleForwardRecovery
   private resumeInFlight: Promise<void> | null = null
 
   constructor(private readonly dependencies: ResumeRecoveryDependencies) {
     this.probeTunnel = dependencies.probeTunnel ?? probeManagedOrcadTunnel
+    this.staleForward = new OrcadManagedStaleForwardRecovery(dependencies)
   }
 
   dispose(): void {
@@ -97,6 +96,10 @@ export class OrcadManagedTunnelResumeRecovery {
       })
     this.resumeInFlight = operation
     return operation
+  }
+
+  recoverStaleForward(environment: KnownRuntimeEnvironment, resolve: ResolveTunnelEnvironment) {
+    return this.staleForward.recover(this.probeTunnel, environment, resolve)
   }
 
   private async recoverActive(
