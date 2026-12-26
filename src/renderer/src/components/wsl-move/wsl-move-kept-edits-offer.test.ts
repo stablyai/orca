@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { WslMoveKeptEdit } from '../../../../shared/wsl-move/wsl-move-kept-edit'
-import { keptEditsToOffer, openKeptEdits } from './wsl-move-kept-edits-offer'
+import { keptEditsThisStart, keptEditsToOffer, openKeptEdits } from './wsl-move-kept-edits-offer'
 
 const ENV = 'wsl:Ubuntu'
 const mocks = vi.hoisted(() => {
@@ -82,6 +82,7 @@ const open = (edits: WslMoveKeptEdit[]): ReturnType<typeof openKeptEdits> => {
 afterEach(() => vi.unstubAllGlobals())
 
 beforeEach(() => {
+  keptEditsThisStart.opened.clear()
   mocks.handedOver.clear()
   mocks.connected = true
   mocks.refused.clear()
@@ -179,6 +180,23 @@ it('does not open a text twice when the first answer could not be saved', async 
   expect(await open([edit('one')])).toMatchObject({ failed: 0 })
   expect(mocks.opened).toEqual(['one'])
   expect(mocks.state.settings).toMatchObject({ wslMoveKeptEditsAnswered: ['id-one'] })
+})
+
+it('still offers a text that failed to open when another file here holds the same text', async () => {
+  mocks.refused.add('same')
+  await open([edit('same')])
+  mocks.state.openFiles = [{ ...edit('same').file, id: 'tab', filePath: '/home/dev/app/b.txt' }]
+  mocks.state.editorDrafts = { tab: 'same' }
+  expect(await offered(edit('same'))).toEqual(['same'])
+})
+
+it('still offers a text when the tab holding it is the same path on another host', async () => {
+  mocks.state.openFiles = [
+    { ...edit('same', { runtimeEnvironmentId: 'other server' }).file, id: 'server' },
+    { ...edit('same', { externalSshTargetId: 'box' }).file, id: 'ssh' }
+  ]
+  mocks.state.editorDrafts = { server: 'same', ssh: 'same' }
+  expect(await offered(edit('same'))).toEqual(['same'])
 })
 
 it('opens a text in its moved workspace, also another host’s file, and in the current one when that is gone', async () => {
