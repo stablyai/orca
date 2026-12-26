@@ -6,6 +6,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceActivityAt } from '#shared/sidebar-list/folders/folder-workspace-order'
 import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -243,10 +244,13 @@ export function collectFolderActivityByGroupId(
     if (folder.isArchived) {
       continue
     }
-    const at = selectWorkspaceLastActivityAt(
-      folderActivityStamps,
-      folder,
-      getFolderWorkspaceHostIdentity(folder)
+    const at = folderWorkspaceActivityAt(
+      selectWorkspaceLastActivityAt(
+        folderActivityStamps,
+        folder,
+        getFolderWorkspaceHostIdentity(folder)
+      ),
+      folder.createdAt
     )
     if (at > (activityByGroupId.get(folder.projectGroupId) ?? Number.NEGATIVE_INFINITY)) {
       activityByGroupId.set(folder.projectGroupId, at)

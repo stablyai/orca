@@ -1,3 +1,4 @@
+import { folderWorkspaceActivityAt } from '../folders/folder-workspace-order'
 import type { OccurrenceSectionPath } from '../lineage/worktree-occurrence-plan'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
@@ -30,7 +31,8 @@ export function appendProjectGroupSections(
   for (const pair of args.folderWorkspaces) {
     const groupId = pair.folderWorkspace.projectGroupId
     folderCountByGroupId.set(groupId, (folderCountByGroupId.get(groupId) ?? 0) + 1)
-    const activity = pair.folderWorkspace.lastActivityAt
+    const { lastActivityAt, createdAt } = pair.folderWorkspace
+    const activity = folderWorkspaceActivityAt(lastActivityAt, createdAt)
     if (activity > (folderActivityByGroupId.get(groupId) ?? Number.NEGATIVE_INFINITY)) {
       folderActivityByGroupId.set(groupId, activity)
     }

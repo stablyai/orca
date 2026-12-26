@@ -1,3 +1,4 @@
+import { sortActivityAt } from '../workspace-list/workspace-list-ordering'
 import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import type { ProjectSectionEntry } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
@@ -130,7 +131,7 @@ export function planProjectGroupTree<S extends object>(args: {
     if (groupId) {
       activityByGroupId.set(
         groupId,
-        Math.max(activityByGroupId.get(groupId) ?? 0, row.lastActivityAt ?? 0)
+        Math.max(activityByGroupId.get(groupId) ?? 0, sortActivityAt(row))
       )
     }
   }
