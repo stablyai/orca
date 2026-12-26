@@ -134,7 +134,7 @@
       "showDetails": "Details anzeigen",
       "loading": "Agentensitzungen werden geladen…",
       "showAllAgents": "Alle Agenten anzeigen",
-      "needsNewerOrca": "Der Verlauf der Agentensitzungen erfordert eine neuere Version.",
+      "needsNewerOrca": "Der Agentenverlauf erfordert eine neuere Version.",
       "missingResumeId": "Dieser Sitzung fehlt eine ID zum Fortsetzen.",
       "noSearchResults": "Keine Sitzungen entsprechen der Suche.",
       "noSessions": "Keine Agentensitzungen",
@@ -145,7 +145,7 @@
       "sessionQueued": "Agentensitzung eingereiht.",
       "skipped_one": "{{count}} Transkript übersprungen",
       "skipped_other": "{{count}} Transkripte übersprungen",
-      "title": "Verlauf der Agentensitzungen",
+      "title": "Agentenverlauf",
       "unknownHostPlatform": "Die Host-Plattform konnte nicht ermittelt werden.",
       "waitingForHost": "Warten auf Host…",
       "workspace": "Arbeitsbereich"
@@ -171,7 +171,7 @@
       "waitingForHost": "Warten auf Host…"
     },
     "worktreeNavigationActions": {
-      "agentSessionHistory": "Verlauf der Agentensitzungen",
+      "agentSessionHistory": "Agentenverlauf",
       "sourceControl": "Quellcodeverwaltung"
     },
     "resume": {
@@ -1733,7 +1733,7 @@
       "openOnComputer": "Dieser Dateityp hat auf dem Smartphone keine Vorschau. Öffne {{name}} auf deinem Computer.",
       "hostUpdateFeature": "Anhang-Vorschauen erfordern eine neuere Version.",
       "loading": "Anhang wird geladen…",
-      "markdownTruncated": "Zeige die ersten {{loaded}} von {{total}}. Tippe für den Rest auf „Quelle“.",
+      "markdownTruncated": "Die ersten {{loaded}} von {{total}} werden angezeigt. Tippe für den Rest auf „Quelltext“.",
       "changed": "Der Anhang wurde während des Ladens geändert."
     },
     "agentSession": {
@@ -3065,7 +3065,7 @@
     },
     "fileExplorerRowActions": {
       "copyName": "Namen kopieren",
-      "copyRelativePath": "Relativen Pfad kopieren",
+      "copyRelativePath": "Pfad kopieren",
       "newFile": "Neue Datei",
       "newFolder": "Neuer Ordner",
       "rename": "Umbenennen",
@@ -3716,7 +3716,7 @@
   "navigation": {
     "hostStackScreens": {
       "accounts": "Konten",
-      "agentSessionHistory": "Verlauf der Agentensitzungen",
+      "agentSessionHistory": "Agentenverlauf",
       "changes": "Änderungen",
       "host": "Host",
       "pullRequest": "Pull Request",
@@ -3745,13 +3745,13 @@
     },
     "groupProjects_one": "Gruppe · {{count}} Projekt",
     "groupProjects_other": "Gruppe · {{count}} Projekte",
-    "groupSetupSkipped": "Setup wurde nicht ausgeführt, weil das Setup dieser Gruppe auf diesem Computer noch nicht freigegeben ist.",
+    "groupSetupSkipped": "Die Einrichtung dieser Gruppe wurde nicht ausgeführt, weil sie auf diesem Computer noch nicht freigegeben ist.",
     "groupCreateUnconfirmed": "Der Computer hat nicht gemeldet, welchen Arbeitsbereich er erstellt hat. Prüfe deine Arbeitsbereiche, bevor du einen weiteren erstellst.",
     "errors": {
       "connectBeforeCreate": "Verbinde {{repo}}, bevor du einen Arbeitsbereich erstellst.",
       "sshConnectFailed": "Verbindung zum SSH-Repository fehlgeschlagen.",
       "sshStateReadFailed": "Status der SSH-Verbindung konnte nicht gelesen werden.",
-      "chooseSetupScript": "Wähle aus, ob das Setup-Skript ausgeführt werden soll.",
+      "chooseSetupScript": "Wähle aus, ob das Einrichtungsskript ausgeführt werden soll.",
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
       "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus."
@@ -5202,7 +5202,7 @@
       "openFailedWithGuidance": "{{agentName}} konnte nicht in einer neuen CLI geöffnet werden. {{guidance}}",
       "reconnectCheckTabs": "Verbinde dich erneut und prüfe offene Tabs auf dem Host vor einem erneuten Versuch.",
       "runtimeIncompatible": "Öffne den Chat in einem nativen Arbeitsbereich auf seinem Host und versuche es erneut.",
-      "runtimeRepairRequired": "Prüfe die Projekt-Laufzeiteinstellungen auf dem Host, stelle die native Windows-Ausführung für diesen Chat wieder her und versuche es erneut.",
+      "runtimeRepairRequired": "Prüfe auf dem Host die Einstellungen unter „Projektlaufzeitumgebung“, stelle die native Windows-Ausführung für diesen Chat wieder her und versuche es erneut.",
       "sourceUnavailable": "Prüfe, ob der Chat ein gespeichertes Gespräch hat, kontrolliere Befehl und Einstellungen des Agenten auf dem Host und versuche es erneut."
     },
     "terminal": {
@@ -5910,24 +5910,24 @@
       "commandTemplateEmptyPullRequest": "Die Befehlsvorlage für Pull-Request-Details ist leer.",
       "commandTemplateEmptyBranchName": "Die Befehlsvorlage für Branch-Namen ist leer.",
       "commandTemplateEmptyChatName": "Die Befehlsvorlage für Chat-Namen ist leer.",
-      "sourceControlAgentUnsupported": "Für diese Aktion unter Einstellungen -> Git -> KI für die Quellcodeverwaltung einen unterstützten Agenten auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
-      "chatNameAgentUnsupported": "Für diese Aktion unter Einstellungen -> Chat -> Chat-Namen einen unterstützten Agenten für Chat-Namen auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
-      "sourceControlCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Git -> KI für die Quellcodeverwaltung einen hinzufügen.",
-      "chatNameCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Chat -> Chat-Namen einen hinzufügen.",
+      "sourceControlAgentUnsupported": "Für diese Aktion unter Einstellungen -> Git und Review -> KI-Standardeinstellungen der Quellcodeverwaltung einen unterstützten Agenten auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
+      "chatNameAgentUnsupported": "Für diese Aktion unter Einstellungen -> Chat und Sprache -> Chat-Oberfläche -> Chat-Namen einen unterstützten Agenten für Chat-Namen auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
+      "sourceControlCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Git und Review -> KI-Standardeinstellungen der Quellcodeverwaltung einen hinzufügen.",
+      "chatNameCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen -> Chat und Sprache -> Chat-Oberfläche -> Chat-Namen einen hinzufügen.",
       "agentCannotGenerateCommitMessage": "Agent „{{agent}}“ unterstützt keine Commit-Nachrichten über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentCannotGeneratePullRequest": "Agent „{{agent}}“ unterstützt keine Pull-Request-Details über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentCannotGenerateBranchName": "Agent „{{agent}}“ unterstützt keine Branch-Namen über die KI für die Quellcodeverwaltung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentCannotGenerateChatName": "Agent „{{agent}}“ unterstützt keine Chat-Namen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "noModelForAgent": "Für {{label}} ist kein Modell verfügbar.",
-      "planCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen → Git → KI-Commit-Nachrichten einen hinzufügen.",
+      "planCustomCommandEmpty": "Der benutzerdefinierte Befehl ist leer. Unter Einstellungen → Git und Review → KI-Standardeinstellungen der Quellcodeverwaltung einen hinzufügen.",
       "planAgentUnsupported": "Agent „{{agent}}“ unterstützt keine KI-generierten Commit-Nachrichten.",
       "planModelUnavailable": "Modell „{{model}}“ ist für {{label}} nicht verfügbar.",
       "planModelWithoutThinking": "Modell „{{model}}“ unterstützt keine Einstellung des Denkaufwands.",
       "planThinkingLevelInvalid": "Die Denkstufe „{{level}}“ ist für {{model}} nicht gültig.",
       "commandTemplateEmptyDictationCleanup": "Die Befehlsvorlage für die Diktatnachbearbeitung ist leer.",
       "claudeCliCannotRunToolFree": "Claude Code braucht ein Update.",
-      "dictationCleanupAgentUnsupported": "Unter Einstellungen -> Spracheingabe -> Nachbearbeitung einen unterstützten Agenten für die KI-Nachbearbeitung auswählen. Unterstützte Agenten: {{agents}} oder Benutzerdefinierter Befehl.",
-      "agentCannotGenerateDictationCleanup": "Agent „{{agent}}“ unterstützt keine Diktatnachbearbeitung. Unterstützte Agenten: {{agents}} oder Benutzerdefinierter Befehl.",
+      "dictationCleanupAgentUnsupported": "Unter Einstellungen -> Chat und Sprache -> Spracheingabe -> Nachbearbeitung einen unterstützten Agenten für die KI-Nachbearbeitung auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
+      "agentCannotGenerateDictationCleanup": "Agent „{{agent}}“ unterstützt keine Diktatnachbearbeitung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentAccountPrepareFailed": "Das ausgewählte Agent-Konto konnte nicht für die Generierung von Commit-Nachrichten vorbereitet werden.",
       "branchNameEmptyAfterSanitization": "Der generierte Branch-Name war nach der Bereinigung leer.",
       "dictationReturnedNoText": "{{agent}} hat keinen Text zurückgegeben."
@@ -8959,6 +8959,7 @@
       "changesHeading": "Änderungen",
       "homeChatContinuesOn": "Home-Chat läuft mit {{agent}} weiter",
       "newChatsUse": "Neue Chats und Automatisierungen nutzen {{agent}}",
+      "groupsSwitchToo": "Gruppen wechseln ebenfalls",
       "staysSameHeading": "Bleibt gleich",
       "keptItems": "Home-Chat-Verlauf, Gedächtnis, Skills und Tools",
       "otherChatsKeep": "Andere Chats behalten ihren Agenten"
@@ -9314,7 +9315,7 @@
       "groupBotGone": "Ein ausgewählter Bot ist nicht mehr verfügbar.",
       "groupLocalOnly": "Gruppen unterstützen derzeit nur Bots auf diesem lokalen Host.",
       "groupChanged": "Die Gruppe hat sich geändert. Öffne diesen Dialog erneut und versuche es noch einmal.",
-      "groupReplierGone": "Wähle unter Antworten im Raum ein aktuelles Mitglied.",
+      "groupReplierGone": "Wähle unter „Antworten:“ ein aktuelles Mitglied.",
       "groupEmptyBeforeThread": "Alle Bots haben diese Gruppe verlassen. Füge einen Bot hinzu, bevor du einen Thread startest.",
       "groupNeedsLocalBot": "Diese Gruppe braucht mindestens einen Bot auf diesem Computer.",
       "groupNameTaken": "{{name}} ist bereits in dieser Gruppe. Mitglieder brauchen unterschiedliche Namen, damit Erwähnungen eindeutig bleiben.",
