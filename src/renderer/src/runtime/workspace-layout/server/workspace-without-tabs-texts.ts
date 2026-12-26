@@ -2,44 +2,43 @@
 // that for a workspace without tabs: the server lists no layout or an empty one, as when it left this window.
 
 import { useAppStore } from '@/store/index'
-import { movedDraft, unseenMovedText } from '@/store/slices/editor/hydration/moved-project-edits'
-import { buildLayoutFrameEditorDraftPatch } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
+import { unseenMovedText } from '@/store/slices/editor/hydration/moved-project-edits'
+import { buildLayoutFrameSlices } from '@/store/workspace-layout/frames/workspace-layout-frame-slices'
+import { buildLayoutFrameStorePatch } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
+import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
+import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { isShownInAnotherWindow } from '../frames/layout-frame-source-holds'
-import { isEntityOpenPending } from '../intents/layout-owner-pending-tabs'
 import { serverShowsNoTabs } from './awaited-server-frames'
+
+const EMPTY_GROUP = 'empty'
+
+const withoutTabs = (worktreeId: string): PublishedWorkspaceLayout => ({
+  worktreeId,
+  groups: [{ id: EMPTY_GROUP, tabIds: [] }],
+  groupLayout: { type: 'leaf', groupId: EMPTY_GROUP },
+  tabs: [],
+  editorFiles: [],
+  browserTabs: []
+})
 
 export function strandTextsOfWorkspacesWithoutTabs(): void {
   const state = useAppStore.getState()
-  const strandedEditorDrafts = { ...state.strandedEditorDrafts }
-  const hidden = new Set<string>()
+  const layouts: Record<string, PublishedWorkspaceLayout> = {}
   for (const file of state.openFiles) {
-    const { id, worktreeId, runtimeEnvironmentId } = file
-    const text = unseenMovedText(file, state.editorDrafts)
+    const { worktreeId, runtimeEnvironmentId } = file
     if (
-      text === undefined ||
-      !runtimeEnvironmentId ||
-      !serverShowsNoTabs(runtimeEnvironmentId, worktreeId) ||
-      isShownInAnotherWindow(worktreeId, runtimeEnvironmentId) ||
-      state.unifiedTabsByWorktree[worktreeId]?.some(({ entityId }) => entityId === id) ||
-      isEntityOpenPending(worktreeId, id)
+      runtimeEnvironmentId &&
+      unseenMovedText(file, state.editorDrafts) !== undefined &&
+      serverShowsNoTabs(runtimeEnvironmentId, worktreeId) &&
+      !isShownInAnotherWindow(worktreeId, runtimeEnvironmentId)
     ) {
-      continue
+      layouts[worktreeId] = withoutTabs(worktreeId)
     }
-    hidden.add(id)
-    strandedEditorDrafts[worktreeId] = [
-      ...(strandedEditorDrafts[worktreeId] ?? []),
-      movedDraft(file, text)
-    ]
   }
-  if (hidden.size === 0) {
-    return
+  const keys = Object.keys(layouts)
+  if (keys.length > 0) {
+    const slices = buildLayoutFrameSlices({ layouts, ...layoutViewAndFactsOfStore(state, keys) })
+    // No key: only the files are compared with the empty layout, and nothing is drawn.
+    useAppStore.setState(buildLayoutFrameStorePatch(state, slices, []))
   }
-  const { files, patch } = buildLayoutFrameEditorDraftPatch({
-    state,
-    built: { openFiles: [], editorDrafts: {}, strandedEditorDrafts: {} },
-    keptFiles: state.openFiles.filter(({ id }) => !hidden.has(id)),
-    addedFiles: [],
-    droppedFileIds: [...hidden]
-  })
-  useAppStore.setState({ ...patch, openFiles: files, strandedEditorDrafts })
 }
