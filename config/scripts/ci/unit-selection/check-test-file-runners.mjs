@@ -204,6 +204,45 @@ function runtimeImportsOf(file, source, files) {
   return importsOf(file, outputText, files)
 }
 
+/** Text every import of `file` contains: its name up to the first dot, or its folder for an index file. */
+function importedName(file) {
+  const name = path.posix.basename(file).split('.')[0]
+  return name === 'index' ? path.posix.basename(path.posix.dirname(file)) : name
+}
+
+// Past this many names, searching every file for each one costs more than parsing every file once.
+const MAX_NAMES_TO_SEARCH = 40
+
+/** `targets` and every file that imports one, directly or through others. */
+function filesReaching(targets, sources, files) {
+  const reached = new Set(targets)
+  const imports = new Map()
+  let level = [...targets]
+  while (level.length > 0) {
+    // An import path spells its target's name, so only files with that text need parsing.
+    const names = [...new Set(level.map(importedName))]
+    const mayImport = (source) =>
+      names.length > MAX_NAMES_TO_SEARCH || names.some((name) => source.includes(name))
+    const next = []
+    for (const [file, source] of sources) {
+      if (reached.has(file) || !(imports.has(file) || mayImport(source))) {
+        continue
+      }
+      if (!imports.has(file)) {
+        imports.set(file, importsOf(file, source, files))
+      }
+      if (imports.get(file).some((imported) => reached.has(imported))) {
+        next.push(file)
+      }
+    }
+    for (const file of next) {
+      reached.add(file)
+    }
+    level = next
+  }
+  return reached
+}
+
 // A suite module (e.g. `Foo.case.spec.tsx`) is collected when a selected entry file imports it.
 export function findUncollectedTestFiles(sources, runners) {
   const files = new Set(sources.keys())
@@ -214,18 +253,7 @@ export function findUncollectedTestFiles(sources, runners) {
     (file) => !selected.has(file) && isTestLike(file, sources.get(file))
   )
   // Only source edges reaching candidate tests need slower transpilation; other edges cannot collect them.
-  const importers = new Map()
-  for (const file of files) {
-    for (const imported of importsOf(file, sources.get(file), files)) {
-      importers.set(imported, (importers.get(imported) ?? new Set()).add(file))
-    }
-  }
-  const reachesCandidate = new Set(candidates)
-  for (const file of reachesCandidate) {
-    for (const importer of importers.get(file) ?? []) {
-      reachesCandidate.add(importer)
-    }
-  }
+  const reachesCandidate = filesReaching(candidates, sources, files)
   const collected = new Set([...selected].filter((file) => reachesCandidate.has(file)))
   for (const file of collected) {
     for (const imported of runtimeImportsOf(file, sources.get(file), files)) {

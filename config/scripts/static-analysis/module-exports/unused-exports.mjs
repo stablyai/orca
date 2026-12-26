@@ -6,6 +6,13 @@ import { Worker } from 'node:worker_threads'
 import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
 import { stripComments } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
+import {
+  blobId,
+  factsKey,
+  openModuleFactsCache,
+  packFacts,
+  unpackFacts
+} from './module-export-facts-cache.mjs'
 import { createSourceModuleResolver } from './source-module-resolver.mjs'
 
 const SOURCE = /\.[cm]?[jt]sx?$/
@@ -32,36 +39,53 @@ const PLATFORM_VARIANT = /\.(?:web|native|ios|android)(?=\.[jt]sx?$)/
 const WORKERS = 4
 const BATCH = 250
 
-/** Untracked files count too: an import may sit in a file that is not staged yet. */
-function listSourceFiles(root) {
-  const pathspecs = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'].map((ext) => `*.${ext}`)
-  return execFileSync(
-    'git',
-    ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate', '--'].concat(
-      pathspecs,
-      'package.json',
-      '**/package.json'
-    ),
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
-  )
+const PATHSPECS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts']
+  .map((ext) => `*.${ext}`)
+  .concat('package.json', '**/package.json')
+
+function lsFiles(root, args) {
+  return execFileSync('git', ['ls-files', '-z', ...args, '--', ...PATHSPECS], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024
+  })
     .split('\0')
-    .filter((file) => file && existsSync(path.join(root, file)))
+    .filter(Boolean)
 }
 
-async function readFacts(root, files) {
+/**
+ * file -> Git blob id, or null when only the file itself says what it holds.
+ * Untracked files count too: an import may sit in a file that is not staged yet.
+ */
+function listSourceFiles(root) {
+  const blobs = new Map()
+  for (const entry of lsFiles(root, ['--stage'])) {
+    const [, mode, blob, stage, file] = /^(\d+) ([0-9a-f]+) (\d)\t([^]*)$/.exec(entry)
+    // A link's blob holds its target's path, and an unmerged file has several blobs.
+    blobs.set(file, mode.startsWith('100') && stage === '0' ? blob : null)
+  }
+  for (const file of lsFiles(root, ['--modified', '--others', '--exclude-standard'])) {
+    if (existsSync(path.join(root, file))) {
+      blobs.set(file, null)
+    } else {
+      blobs.delete(file)
+    }
+  }
+  return blobs
+}
+
+async function parseFacts(sources) {
   const facts = new Map()
   let next = 0
   const run = () =>
     new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./module-export-facts-worker.mjs', import.meta.url), {
-        workerData: { root }
-      })
+      const worker = new Worker(new URL('./module-export-facts-worker.mjs', import.meta.url))
       const send = () => {
-        if (next >= files.length) {
+        if (next >= sources.length) {
           resolve(worker.terminate())
           return
         }
-        worker.postMessage(files.slice(next, (next += BATCH)))
+        worker.postMessage(sources.slice(next, (next += BATCH)))
       }
       worker.on('error', reject)
       worker.on('message', (entries) => {
@@ -72,20 +96,50 @@ async function readFacts(root, files) {
       })
       send()
     })
-  await Promise.all(Array.from({ length: Math.min(WORKERS, availableParallelism()) }, run))
+  const workers = Math.min(WORKERS, availableParallelism(), Math.ceil(sources.length / BATCH))
+  await Promise.all(Array.from({ length: workers }, run))
+  return facts
+}
+
+/** Facts by file. Opens and parses only content no worktree of this clone has scanned yet. */
+async function readFacts(root, blobs) {
+  const cache = openModuleFactsCache(root)
+  const facts = new Map()
+  const misses = []
+  const keys = new Map()
+  for (const [file, blob] of blobs) {
+    let text = blob === null ? readFileSync(path.join(root, file), 'utf8') : null
+    const key = factsKey(file, blob ?? blobId(text))
+    const known = cache.get(key)
+    if (known) {
+      facts.set(file, unpackFacts(known))
+      continue
+    }
+    text ??= readFileSync(path.join(root, file), 'utf8')
+    keys.set(file, key)
+    misses.push([file, text])
+  }
+  for (const [file, value] of await parseFacts(misses)) {
+    facts.set(file, value)
+    cache.set(keys.get(file), packFacts(value))
+  }
+  cache.save()
   return facts
 }
 
 /** Every JavaScript and TypeScript file: its exports, and the files its reads resolve to. */
 export async function readModuleGraph(root) {
-  const listed = listSourceFiles(root)
-  const files = listed.filter((file) => SOURCE.test(file))
-  const manifests = listed
+  const blobs = listSourceFiles(root)
+  const files = [...blobs.keys()].filter((file) => SOURCE.test(file))
+  const manifests = [...blobs.keys()]
     .filter((file) => !SOURCE.test(file))
     .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
   const resolve = createSourceModuleResolver(new Set(files), manifests)
   const modules = new Map()
-  for (const [file, { exports, uses, stars }] of await readFacts(root, files)) {
+  for (const [file, { exports, uses, stars }] of await readFacts(
+    root,
+    files.map((file) => [file, blobs.get(file)])
+  )) {
     modules.set(file, {
       exports,
       uses: uses.map(([specifier, name]) => [resolve(file, specifier), name]),
