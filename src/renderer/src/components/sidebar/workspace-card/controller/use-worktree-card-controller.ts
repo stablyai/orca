@@ -62,7 +62,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     (open: boolean) => setOpenReferenceHovers((count) => Math.max(0, count + (open ? 1 : -1))),
     []
   )
-  const hoverDetailsOpen = detailsHoverControl.hoverOpen || openReferenceHovers > 0
+  const hoverDetailsOpen = detailsHoverControl.detailsWanted || openReferenceHovers > 0
   const { closeHover } = detailsHoverControl
   const { setTitleRenaming: setFoundationTitleRenaming } = foundation
   // The details hover stays mounted (held shut) while renaming; close it so it can't reopen when the rename ends.

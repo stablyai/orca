@@ -39,27 +39,11 @@ import {
 import { localFileUriPath, resolveOwnedPathTarget } from './shell-owned-path-target'
 import { inspectLinkedFile } from './linked-file-inspection'
 import { registerShellPathExistenceHandlers } from './shell-path-existence-handlers'
+import { openInFileManager } from './shell-file-manager-open'
 import { registerShellUncConfirmationHandler } from './shell-unc-confirmation-handler'
 
 const REPO_ICON_IMAGE_MIME_TYPES: Record<string, string> = {
   '.png': 'image/png'
-}
-
-async function openInFileManager(
-  store: ShellHandlerStore,
-  pathValue: string,
-  ownerHostId: unknown
-): Promise<ShellOpenLocalPathResult> {
-  const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
-  if (!target.ok) {
-    return target
-  }
-  try {
-    shell.showItemInFolder(target.path)
-    return { ok: true }
-  } catch {
-    return { ok: false, reason: 'launch-failed' }
-  }
 }
 
 type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
@@ -109,7 +93,8 @@ async function openInExternalEditor(
   }
   try {
     // VS Code and Cursor derive --remote wsl+<distro> from UNC paths.
-    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, target.path))
+    const { path, sharePath: wslSharePath } = target
+    await launchExternalEditor(resolveExternalEditorLaunchSpec(command, path, { wslSharePath }))
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }
@@ -129,7 +114,7 @@ async function openWithSystemDefault(
   textInEditor: boolean,
   location?: RuntimeFileOpenPosition
 ): Promise<ShellOpenFileResult> {
-  // Why owned resolution: a WSL host's file opens in place through its `\\wsl.localhost` share (D5).
+  // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, store)
   if (!target.ok) {
     return 'failed'
@@ -145,8 +130,7 @@ async function openWithSystemDefault(
       }
     }
     if (action !== 'open') {
-      shell.showItemInFolder(target.path)
-      return 'revealed'
+      return (await openInFileManager(store, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0 ? 'opened' : 'failed'

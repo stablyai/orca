@@ -206,6 +206,11 @@ export function spawnBackendChild(args: {
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
     recordUnexpectedAotStartupFailure('exit_before_ready', bridge ? bridge.rawExitCode : code)
+    if (!expected) {
+      healthProbe.markExited(
+        bridge ? { code: bridge.rawExitCode, signal: bridge.rawExitSignal } : { code, signal: null }
+      )
+    }
     recordDurableCrashBreadcrumb('backend_process_exited', {
       pid: childPid ?? null,
       incarnation: incarnation ?? null,
@@ -244,7 +249,7 @@ export function spawnBackendChild(args: {
         incarnation = message.incarnation
         settled = true
         startupTimer.clear()
-        healthProbe.markReady(childPid ?? child.pid)
+        healthProbe.markReady(childPid ?? child.pid, () => !exitHandled)
         control.notePeerActivity()
         args.onReady(child, incarnation)
         resolve()

@@ -1,14 +1,18 @@
 /* Shared markdown also renders sidebar comments, so chat styling stays opt-in. */
-/* Bold and headings stand out by weight alone, in the text color around them (body text in
-   replies, the bubble's color in user messages); a theme may still color bold. :where keeps this
-   below the link-label rule, so bold link text takes the link color. */
 .native-chat-markdown :where(strong) {
   color: var(--chat-bold-foreground, currentColor);
 }
 
-/* Match chat headings' semibold; inherited `bolder` resolved to 700 and outweighed them. */
 .native-chat-markdown :is(strong, b) {
   font-weight: 600;
+}
+
+/* Only reply prose gets stronger emphasis. Keep headings semibold and let link colors win. */
+:where([data-native-chat-message-author='agent'])
+  > .native-chat-markdown
+  :is(strong, b):not(:where(h1, h2, h3, h4, h5, h6, [role='heading']) *) {
+  font-weight: 700;
+  color: var(--chat-bold-foreground, var(--chat-foreground-strong));
 }
 
 .native-chat-markdown h1 {
@@ -21,6 +25,17 @@
 
 .native-chat-markdown h3 {
   font-size: 1.0714285714em;
+}
+
+/* Agents structure a subagent's prompt with headings; at document size they shout over the chat. */
+.native-chat-markdown.native-chat-subagent-prompt :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: calc(var(--spacing) * 3) var(--spacing);
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.native-chat-markdown.native-chat-subagent-prompt > :first-child {
+  margin-top: 0;
 }
 
 /* A step under body text; em follows Text size the way headings do. */
@@ -38,7 +53,7 @@
 }
 
 /* File links wrap inline code, so formatted labels follow the link color. */
-.native-chat-markdown a :is(code, strong) {
+.native-chat-markdown a :is(code, strong, b) {
   color: inherit;
 }
 
@@ -60,6 +75,18 @@
   color: var(--chat-inline-code-foreground, inherit);
   font-size: var(--chat-inline-code-size, 0.9em);
   line-height: 1; /* Keeps lines with code as tall as the rest. */
+}
+
+/* Sent desktop user-bubble bot mentions only; replies, item comments, @everyone and Slack mentions keep baseline styling. */
+[data-native-chat-message-author='user'] [data-native-chat-user-bubble] [data-orca-mention='bot'] {
+  outline: 1px solid transparent; /* Forced colors hide the fill and restore the outline. */
+  border-radius: 4px;
+  background: var(--chat-mention-surface);
+  padding: 1px 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  color: var(--chat-mention-foreground);
+  font-weight: 500;
 }
 
 .native-chat-markdown pre:not([data-native-chat-code-content]) {

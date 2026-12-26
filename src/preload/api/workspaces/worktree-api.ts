@@ -59,7 +59,7 @@ import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type {
   DetectedWorktreeListResult,
   GitHubPrStartPoint,
-  GitPushTarget,
+  GitLabMrStartPoint,
   GitStatusMetadataChangedEvent,
   GitWorktreeInfo,
   Worktree,
@@ -112,9 +112,7 @@ export type WorktreeApi = {
     isCrossRepository?: boolean
     /** The user creating from the MR: it may start a stopped WSL distro. */
     wakeWslDistro?: boolean
-  }) => Promise<
-    { baseBranch: string; compareBaseRef?: string; pushTarget?: GitPushTarget } | { error: string }
-  >
+  }) => Promise<GitLabMrStartPoint | { error: string }>
   previewNestedRemoval?: (args: {
     worktreeId: string
     hostId?: ExecutionHostId
@@ -123,9 +121,9 @@ export type WorktreeApi = {
   sleepReopened: (worktreeId: string) => Promise<void>
   /** True once running, so the renderer's subsequent spawn reattaches. */
   resumeSleptPane: (
-    pane: { worktreeId: string; tabId: string; leafId: string },
+    pane: { worktreeId: string; tabId: string; leafId: string; passive?: true },
     automatic?: boolean
-  ) => Promise<boolean>
+  ) => Promise<boolean | 'removing'>
   /** Drops main's workspace-sleep record only while no tab holds its pane. */
   retireStrandedSleepRecord: (args: { worktreeId: string; paneKey: string }) => Promise<void>
   remove: (args: {
@@ -147,12 +145,16 @@ export type WorktreeApi = {
     hostId?: ExecutionHostId
     snapshotPruneBatchId?: string
   }) => Promise<RemoveWorktreeResult>
-  forceDeletePreservedBranch: (args: {
-    worktreeId: string
-    branchName: string
-    expectedHead: string
-    hostId?: ExecutionHostId
-  }) => Promise<ForceDeleteWorktreeBranchResult>
+  forceDeletePreservedBranch: (
+    args: {
+      worktreeId: string
+      branchName: string
+      expectedHead: string
+      hostId?: ExecutionHostId
+      runtimeOwner?: { runtimeId: string; cleanupId?: string }
+    },
+    beforeSend?: () => void
+  ) => Promise<ForceDeleteWorktreeBranchResult>
   updateMeta: (args: {
     worktreeId: string
     executionHostId?: ExecutionHostId

@@ -6,7 +6,7 @@ import {
   botGoogleAccess,
   botMayUseGoogleAccount
 } from '../../../../../shared/google/google-bot-accounts'
-import { botErrorMessage, botFailureOf } from '../bot-presentation'
+import { botErrorMessage, botFailureOf } from '../core/bot-presentation'
 import { withGoogleAccount } from './google-account-choice'
 import { googleBotRead, setBotGoogle, type GoogleBotRead } from './set-bot-google'
 
@@ -57,7 +57,7 @@ export async function giveBotGoogleAccount<
 
 /** The bot as its host lists it right now: a read of its own, never the last list shown. */
 export async function readFreshBot(bot: BotRef): Promise<Bot> {
-  const { bots } = await callRuntimeRpc<{ bots: Bot[] }>(botHostTarget(bot.hostId), 'bots.list')
+  const { bots } = await callRuntimeRpc(botHostTarget(bot.hostId), 'bots.list')
   const fresh = bots.find((entry) => entry.id === bot.id)
   if (!fresh) {
     // Not shown as is: the card says its usual Try again.

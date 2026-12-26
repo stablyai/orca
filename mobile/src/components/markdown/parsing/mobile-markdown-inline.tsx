@@ -1,7 +1,7 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
-import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import {
   detectFilePathSegments,

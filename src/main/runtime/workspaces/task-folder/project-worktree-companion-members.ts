@@ -23,6 +23,7 @@ import {
   type TaskFolderRollbackItem
 } from './task-folder-git'
 import { linkNestedCompanion } from './link-nested-companion'
+import { assignUniqueSegments } from './member-folder-names'
 
 export type ResolvedWorktreeMember = {
   memberId: string
@@ -39,33 +40,6 @@ export type ProjectMultiMemberWorktreePlan = {
   projectId: string
   anchor: ResolvedWorktreeMember
   companions: ResolvedWorktreeMember[]
-}
-
-function sanitizeSegment(name: string, fallback: string): string {
-  const cleaned = name
-    .trim()
-    .replaceAll(/[\\/]+/g, '-')
-    .replaceAll(/[^a-zA-Z0-9._-]+/g, '-')
-    .replace(/^\.+/, '')
-    .replace(/^-+|-+$/g, '')
-  return !cleaned || cleaned === '.git' ? fallback : cleaned
-}
-
-function assignUniqueSegments(
-  members: Omit<ResolvedWorktreeMember, 'segment'>[]
-): ResolvedWorktreeMember[] {
-  const used = new Set<string>()
-  return members.map((member, index) => {
-    const base = sanitizeSegment(member.displayName, `member-${index + 1}`)
-    let candidate = base
-    let suffix = 2
-    while (used.has(candidate.toLowerCase())) {
-      candidate = `${base}-${suffix}`
-      suffix += 1
-    }
-    used.add(candidate.toLowerCase())
-    return { ...member, segment: candidate }
-  })
 }
 
 /** Returns a multi-member plan for Git-rooted projects with 2+ members, or plain-folder projects with 1+ Git member. */
@@ -165,6 +139,11 @@ export function resolveProjectPrimaryMembersForWorktree(
   }
 
   return { projectId: project.id, anchor, companions }
+}
+
+/** Git companions check out the anchor's branch name, so one repo's stored spelling must not shape it. */
+export function hasGitCompanion(plan: ProjectMultiMemberWorktreePlan | null): boolean {
+  return plan?.companions.some((companion) => companion.kind === 'git') === true
 }
 
 export async function materializeCompanionMembersForWorktree(args: {

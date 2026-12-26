@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight, CircleAlert, CircleCheck, Clock } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { AutomationResultNote } from '../../../../../../src/shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
 import { nativeChatBotUpdateLine } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
@@ -145,7 +145,7 @@ export function MobileBotRunsSheet({
   const [openedId, setOpenedId] = useState<string | null>(null)
   // The list keeps the height it opened at, so the filter never jumps the sheet.
   const [listHeight, setListHeight] = useState(0)
-  const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, true)
+  const since = useMobileNativeChatMessageTimeLabel(group.updates[0]?.timestamp, 'since')
   const runs: Run[] = group.updates.toReversed().map((row) => {
     const result = mobileBotAutomationResult(row)
     return { row, result, at: result?.at ?? row.timestamp ?? 0 }
