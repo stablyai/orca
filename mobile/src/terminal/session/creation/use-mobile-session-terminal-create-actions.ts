@@ -170,7 +170,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         agent,
         options,
         shell: options?.shell,
-        ...(sourceFork ? { sourceChatFork: { sessionId: sourceFork.sessionId } } : {}),
+        sourceChatFork: sourceFork,
         viewMode:
           sourceFork || options?.terminalView ? undefined : await hostViewModeForNewAgentTab(agent)
       })

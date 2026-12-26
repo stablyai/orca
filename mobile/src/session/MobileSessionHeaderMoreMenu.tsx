@@ -4,8 +4,10 @@ import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
 import {
   Columns2,
+  Bot,
   Copy,
   FileText,
+  GitBranchPlus,
   Pencil,
   RefreshCw,
   RotateCw,
@@ -18,6 +20,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileBrowserProfiles } from '../browser/tab-navigation/use-mobile-browser-profiles'
 import { browserSessionProfileLabel } from '../../../src/shared/browser/profiles/browser-session-profile-label'
+import { mobileWorktreeForkAction } from './native-chat/mobile-native-chat-worktree-fork-action'
 import { getMobileNativeChatCliForkActions } from './native-chat/history/mobile-native-chat-cli-fork'
 import {
   getMobileTerminalChatContinuationActions,
@@ -183,8 +186,19 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     if (!tab) {
       return []
     }
+    // A terminal's transcript loads only in chat view, and only a Claude terminal's replies fork.
+    const forkTab =
+      tab.type === 'terminal' &&
+      (!controller.nativeChat.nativeChatController.isTabChatView(tab.id) ||
+        controller.nativeChat.nativeChatController.nativeChatAgent !== 'claude')
+        ? null
+        : tab
     // Open a copy in terminal for a chat, resume in new chat for a terminal: [] for any other tab.
+    const worktreeFork = mobileWorktreeForkAction(controller, forkTab, t)
+    const subagentFork = mobileWorktreeForkAction(controller, forkTab, t, undefined, 'subagent')
     const continueIn: ActionSheetAction[] = [
+      ...(worktreeFork ? [{ ...worktreeFork, icon: GitBranchPlus }] : []),
+      ...(subagentFork ? [{ ...subagentFork, icon: Bot }] : []),
       ...getMobileNativeChatCliForkActions({
         controller,
         tab: tab.type === 'agent-session' ? tab : null,

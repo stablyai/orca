@@ -12,6 +12,7 @@ import {
   prepareStructuredChatCliFork,
   isStructuredChatCliForkSourceCurrent
 } from '../../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import { prepareTerminalChatForkForWorkspace } from '../../../ai-vault/terminal-chat-fork-cut'
 import { buildMobileTerminalChatFork } from './mobile-terminal-chat-fork'
 import type { AiVaultSessionResumePreparation } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -103,17 +104,39 @@ export class MobileChatForkCreation {
     }
     const preflight = await (async () => {
       try {
-        await this.host.ensureStructuredAgentSessionHost()
-        const prepared = await prepareStructuredChatCliFork(
-          { sourceChat: { sessionId: sourceId, workspaceId: worktreeId }, fork: true },
-          (prepareArgs) => this.host.prepareSessionResume(prepareArgs)
-        )
-        this.host.assertStableReadyGraph(graphEpoch)
+        const throughEntryId = opts.sourceChatFork?.throughEntryId
+        // Finding the transcript only proves the cut is possible; a teammate's source must be its own tab.
         if (
-          !isStructuredChatCliForkSourceCurrent(sourceId, worktreeId) ||
+          throughEntryId &&
+          opts.teammateCaller &&
           !this.host
             .readMobileTabs(list)
-            ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sourceId)
+            ?.tabs.some(
+              (tab) =>
+                tab.type === 'terminal' &&
+                tab.agentStatus?.agentType === 'claude' &&
+                tab.agentStatus.providerSession?.id === sourceId
+            )
+        ) {
+          throw new Error('chat_fork_source_unavailable')
+        }
+        // A terminal Claude chat: cut its own transcript; the copy lands in this worktree's project.
+        const prepared = throughEntryId
+          ? await prepareTerminalChatForkForWorkspace(sourceId, throughEntryId, workspace.path)
+          : await (async () => {
+              await this.host.ensureStructuredAgentSessionHost()
+              return prepareStructuredChatCliFork(
+                { sourceChat: { sessionId: sourceId, workspaceId: worktreeId }, fork: true },
+                (prepareArgs) => this.host.prepareSessionResume(prepareArgs)
+              )
+            })()
+        this.host.assertStableReadyGraph(graphEpoch)
+        if (
+          !throughEntryId &&
+          (!isStructuredChatCliForkSourceCurrent(sourceId, worktreeId) ||
+            !this.host
+              .readMobileTabs(list)
+              ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sourceId))
         ) {
           throw new Error('chat_fork_source_unavailable')
         }

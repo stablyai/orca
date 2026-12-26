@@ -7,7 +7,7 @@ import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
 import { useNativeChatLaunchDraftSignal } from './drafts/use-native-chat-launch-draft-adoption'
 import { useNativeChatRetainedSession } from './session/terminal/read/use-native-chat-retained-session'
 import { selectNativeChatViewState } from './session/status/native-chat-view-state'
-import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
+import { NativeChatForkableTranscripts } from './messages/actions/NativeChatTerminalForkProvider'
 import { NativeChatSubagentSheetLayer } from './subagents/NativeChatSubagentSheetLayer'
 import { NativeChatDock, NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import {
@@ -312,7 +312,14 @@ export function NativeChatResolvedView({
           ) : viewState.kind === 'empty' ? (
             <NativeChatEmptyState kind="empty" agent={agent} />
           ) : (
-            <NativeChatSubagentTranscripts
+            <NativeChatForkableTranscripts
+              fork={{
+                agent,
+                sessionId,
+                transcriptPath,
+                terminalTabId,
+                messages: sessionAfterCommandBoundaries.messages
+              }}
               find={surface.find}
               paneKey={paneKey}
               ref={messageListRef}

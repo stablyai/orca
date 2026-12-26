@@ -8,6 +8,7 @@ import { DropdownMenuPointAnchor } from '@/components/ui/dropdown-menu-point-anc
 import { Bell, BellOff, Pencil, Pin, PinOff, Unlink } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { WorktreeRowOpenInSubMenu } from '../open/WorktreeRowOpenInSubMenu'
+import { WorktreeChatForkMenuItems } from './WorktreeChatForkMenuItems'
 import { WorktreeDeveloperMenu } from '../open/WorktreeDeveloperMenu'
 import { WorkspaceSleepMenuItems } from '../sleep/WorkspaceSleepMenuItems'
 import { WorkspaceVmLifecycleMenuItems } from '../sleep/WorkspaceVmLifecycleMenuItems'
@@ -248,6 +249,7 @@ export function WorktreeContextMenuPopup({
                     connectionId={repo?.connectionId ?? null}
                     disabled={isDeleting}
                   />
+                  <WorktreeChatForkMenuItems worktree={worktree} disabled={isDeleting} />
                   <WorktreeCopySubMenu model={model} />
                   <WorktreeLineageSubMenu model={model} />
                   <WorktreeProjectGroupSubMenu model={model} />
