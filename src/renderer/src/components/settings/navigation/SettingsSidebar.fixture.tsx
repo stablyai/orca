@@ -313,7 +313,7 @@ export const onboardingRest = defineFixture({
     }
     const asideLeft = frame.querySelector('aside')!.getBoundingClientRect().left
     const ring = onboardingBtn.querySelector('svg') ?? onboardingBtn.firstElementChild
-    const label = onboardingBtn.querySelector('span.truncate')
+    const label = onboardingBtn.querySelector('span.wrap-anywhere')
     if (ring && Math.abs(ring.getBoundingClientRect().left - asideLeft - 24) > 1) {
       throw new Error(
         `Onboarding icon rail mismatch: ${ring.getBoundingClientRect().left - asideLeft}`

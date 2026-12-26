@@ -73,7 +73,7 @@ export function OrcaAccountHeader({
         {initials || <CircleUserRound className="size-5" />}
       </div>
       <div className="min-w-0 grow basis-48 space-y-1">
-        <p className="text-sm font-medium">
+        <p className="text-sm font-medium wrap-anywhere">
           {name?.trim() || t('auto.components.settings.orcaAccount.account', 'Orca account')}
         </p>
         <p className="text-xs text-muted-foreground wrap-anywhere">{line}</p>
