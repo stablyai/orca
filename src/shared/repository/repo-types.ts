@@ -53,6 +53,8 @@ export type Repo = {
   kind?: RepoKind
   /** Older clients may still hold workspaces from this registration's Git catalog. */
   hadGitWorktreeCatalog?: true
+  /** The user asked for a folder project here, so the Git upgrade poller leaves it alone. */
+  keepFolderKind?: true
   /** Git root proven during folder upgrade; keeps the original checkout locator stable. */
   folderUpgradeGitRootPath?: string
   gitUsername?: string
