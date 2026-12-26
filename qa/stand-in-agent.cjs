@@ -27,6 +27,7 @@ const qaCfg = process.env.CLAUDE_CONFIG_DIR || qaP.join(require('node:os').homed
 const qaDir = qaP.join(qaCfg, 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'))
 let qaFile = qaP.join(qaDir, `${sessionId}.jsonl`), qaParent = null
 const qaSeen = []
+setImmediate(() => turnLog(`START config=${process.env.CLAUDE_CONFIG_DIR ?? 'unset'} args=${args.filter((a, i) => /^--(resume|session-id)/.test(a) || /^--(resume|session-id)$/.test(args[i - 1] ?? '')).join(' ')}`))
 if (argValue('--session-id')) setImmediate(() => turnLog(`FRESH ${sessionId.slice(0, 8)} remembers=[]`))
 const qaResume = argValue('--resume')
 if (qaResume) {
@@ -38,7 +39,7 @@ if (qaResume) {
 function qaText(m) { const c = m?.content; return (typeof c === 'string' ? c : (c || []).map((b) => b.text || '').join('')).trim().slice(0, 60) }
 function qaRow(type, uuid, message) { fs.mkdirSync(qaP.dirname(qaFile), { recursive: true }); fs.appendFileSync(qaFile, JSON.stringify({ parentUuid: qaParent, isSidechain: false, type, message, uuid, timestamp: new Date().toISOString(), userType: 'external', entrypoint: 'cli', cwd: process.cwd(), sessionId, version: '2.1.280', gitBranch: 'main' }) + '\n'); qaParent = uuid }
 function qaUser(frame) {
-  const t = qaText(frame.message); qaRow('user', frame.uuid || randomUUID(), frame.message); qaSeen.push(t)
+  const t = qaText(frame.message); turnLog(`PROMPT ${t} config=${process.env.CLAUDE_CONFIG_DIR ?? 'unset'}`); qaRow('user', frame.uuid || randomUUID(), frame.message); qaSeen.push(t)
   const m = t.match(/edit-(\w+)/); if (m) { fs.appendFileSync('a.txt', `edited ${m[1]}\n`); fs.writeFileSync(`new-${m[1]}.txt`, `${m[1]}\n`); turnLog(`EDIT ${m[1]} in ${process.cwd()}`) }
 }
 // QA: while the file no-init exists nothing that names the conversation is sent, so Orca can save no handle
