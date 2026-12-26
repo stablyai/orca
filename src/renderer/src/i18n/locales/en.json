@@ -34366,6 +34366,12 @@
         "linksBelongElsewhere": "{{name}}’s connectors belong to another Orca account."
       }
     },
+    "chatFollow": {
+      "allChats": "All chats",
+      "chat": "Chat",
+      "unavailable": "This chat can't be shown here.",
+      "open": "Open"
+    },
     "chats": {
       "replying": "Replying…",
       "replyingState": "Replying",

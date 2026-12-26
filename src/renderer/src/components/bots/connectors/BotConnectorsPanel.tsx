@@ -2,6 +2,7 @@ import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useOwnedBot } from '../chats/use-bot-chat-follow'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
@@ -12,7 +13,9 @@ import type { Bot } from '../../../../../shared/bot-types'
 /** The bot page's Connectors tab: the same list as Settings › Bots › Connectors. */
 export default function BotConnectorsPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
-  const bot = useBotForWorkspace(workspaceId)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const ownedBot = useOwnedBot()
+  const bot = useBotForWorkspace(workspaceId, hostId) ?? ownedBot
   return bot ? <BotConnectorsPanelBody key={botRefKey(bot)} bot={bot} /> : null
 }
 

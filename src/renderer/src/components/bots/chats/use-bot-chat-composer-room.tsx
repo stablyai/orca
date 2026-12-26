@@ -1,4 +1,4 @@
-import { useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { botRefKey, isSameBot } from '@/lib/bot-hosts'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -151,6 +151,13 @@ export function useBotChatComposerRoom(
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
 
 /** `@` lists the owner's bots, which render as chips, as in a group room. */
+/** The bot's Home and host for a chat shown without a tab, such as a followed chat in the right
+ *  sidebar: no tab names a workspace or a visual owner for it. */
+export const BotChatRoomHomeContext = createContext<{
+  workspaceId: string
+  hostId: ExecutionHostId
+} | null>(null)
+
 export function BotChatRoom({
   tabId,
   sessionId,
@@ -161,10 +168,11 @@ export function BotChatRoom({
   sessionId?: string
   children: ReactNode
 }): React.JSX.Element {
-  const workspaceId = useNativeChatTabOwnerWorktreeId(tabId)
+  const home = useContext(BotChatRoomHomeContext)
+  const workspaceId = useNativeChatTabOwnerWorktreeId(tabId) ?? home?.workspaceId ?? null
   // The visual owner names the host the chat's agent runs on; only that host's bots can be asked.
   const target = useContext(NativeChatVisualOwnerContext)?.target
-  const hostId = target ? getRuntimeTargetHostId(target) : null
+  const hostId = target ? getRuntimeTargetHostId(target) : (home?.hostId ?? null)
   return (
     <BotWorkspaceChatRoom
       workspaceId={workspaceId ?? undefined}

@@ -58,6 +58,11 @@ import {
 } from './layout/right-sidebar-titlebar-drag-regions'
 import { useRightSidebarBotActivityItems } from './activity-bar/use-right-sidebar-bot-activity-items'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
+import {
+  BotChatFollowProvider,
+  useBotChatFollow,
+  useBotChatFollowTab
+} from '@/components/bots/chats/use-bot-chat-follow'
 import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { appStoreActions } from '@/store/actions'
@@ -99,7 +104,13 @@ function RightSidebarInner(): React.JSX.Element {
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const items = useRightSidebarBotActivityItems({ rightSidebarOpen })
   const { visibleItems: availableItems, botBadgeSource, groupMembers, showsHomeTab } = items
-  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting(items)
+  const follow = useBotChatFollow()
+  const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
+    ...items,
+    // A worker keeps Files selectable. Only a bot's or group's own home leads with Home.
+    leadWithFirstTab: follow.onBotHome || items.isGroupHome
+  })
+  useBotChatFollowTab()
 
   const { order, botOrder, hidden } = useAppStoreFields(
     ['activityBarOrder', 'activityBarBotOrder', 'activityBarHidden'],
@@ -416,4 +427,12 @@ function RightSidebarInner(): React.JSX.Element {
   )
 }
 
-export default React.memo(RightSidebarInner)
+const RightSidebarInnerMemo = React.memo(RightSidebarInner)
+
+export default function RightSidebar(): React.JSX.Element {
+  return (
+    <BotChatFollowProvider>
+      <RightSidebarInnerMemo />
+    </BotChatFollowProvider>
+  )
+}

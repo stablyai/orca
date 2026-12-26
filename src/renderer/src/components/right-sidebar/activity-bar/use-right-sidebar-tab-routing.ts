@@ -22,6 +22,11 @@ export type RightSidebarTabRouting = {
   selectActivityTab: (tab: ActiveRightSidebarTab, fromKeyboard: boolean) => void
 }
 
+type RightSidebarTabRoutingItems = RightSidebarActivityItems & {
+  /** A bot home opens on Home until a tab is picked. A worker keeps the tab the user chose. */
+  leadWithFirstTab?: boolean
+}
+
 // Read the route without consuming a request or starting panel watchers while the shell loads.
 export function useRightSidebarTabSelection(
   {
@@ -31,8 +36,9 @@ export function useRightSidebarTabSelection(
     pluginFetchStatus,
     installedPluginTabKeys,
     showsHomeTab,
-    isGroupHome
-  }: RightSidebarActivityItems,
+    isGroupHome,
+    leadWithFirstTab = showsHomeTab
+  }: RightSidebarTabRoutingItems,
   lastRequestId = seenRouteRequestId,
   folderFallback?: ActiveRightSidebarTab
 ) {
@@ -58,7 +64,7 @@ export function useRightSidebarTabSelection(
     activeFolderWorkspaceKey,
     // A slow group catalog can first show the folder's stored plugin as a plain folder tab.
     rememberedFolderTab: choice ?? (isGroupHome ? undefined : folderFallback),
-    leadWithFirstTab: showsHomeTab
+    leadWithFirstTab
   })
 
   return {
@@ -71,7 +77,7 @@ export function useRightSidebarTabSelection(
 }
 
 export function useRightSidebarTabRouting(
-  items: RightSidebarActivityItems
+  items: RightSidebarTabRoutingItems
 ): RightSidebarTabRouting {
   const { activeFolderWorkspaceKey, pluginSystemEnabled, pluginFetchStatus } = items
   // The last shown tab per folder for this mount, used when the folder has no explicit choice.

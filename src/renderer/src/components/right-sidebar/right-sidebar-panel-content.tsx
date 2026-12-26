@@ -7,6 +7,7 @@ import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chro
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
+import { useBotChatFollow } from '@/components/bots/chats/use-bot-chat-follow'
 
 const LinkedFolderList = lazy(() => import('./file-explorer/panel/LinkedFolderList'))
 const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
@@ -19,6 +20,7 @@ const FolderWorkspacePrChecksPanel = lazy(rightSidebarPanelLoaders.prChecks)
 const BotActivityPanel = lazy(rightSidebarPanelLoaders.botActivity)
 const BotConnectorsPanel = lazy(rightSidebarPanelLoaders.botConnectors)
 const BotChatsPanel = lazy(rightSidebarPanelLoaders.botChats)
+const BotChatFollowPanel = lazy(() => import('@/components/bots/chats/BotChatFollowPanel'))
 const BotPeoplePanel = lazy(rightSidebarPanelLoaders.botPeople)
 
 function ExplorerPanel({
@@ -130,9 +132,21 @@ export function RightSidebarPanelContent({
       )}
       {effectiveTab === 'bot-activity' && <BotActivityPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-connectors' && <BotConnectorsPanel.WithFallback {...loading} />}
-      {effectiveTab === 'bot-chats' && <BotChatsPanel.WithFallback {...loading} />}
+      {effectiveTab === 'bot-chats' && <BotChatsSidebarPanel {...loading} />}
       {effectiveTab === 'bot-people' && <BotPeoplePanel.WithFallback {...loading} />}
       {/* Plugin panels render in RetainedPluginPanels, which can keep one alive while hidden. */}
     </div>
   )
+}
+
+/** The Chats tab. A worker's chat is not on screen, so this tab shows that conversation; otherwise the list. */
+function BotChatsSidebarPanel(loading: {
+  fallback: React.ReactNode
+  recoveryEnabled: boolean
+}): React.JSX.Element {
+  const follow = useBotChatFollow()
+  if (follow.showsCompanion) {
+    return <BotChatFollowPanel.WithFallback {...loading} />
+  }
+  return <BotChatsPanel.WithFallback {...loading} />
 }

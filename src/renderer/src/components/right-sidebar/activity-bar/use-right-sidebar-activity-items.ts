@@ -36,6 +36,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { useOwnedBot } from '@/components/bots/chats/use-bot-chat-follow'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
 import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
@@ -68,13 +69,18 @@ const OWNER_FIELDS = [
 const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>): string | null =>
   selectWorktreeCreationSurfaceShown(s) ? null : s.activeWorktreeId
 
-/** The bot whose page the right sidebar shows; null while the sidebar is closed. */
+/** The bot whose page the right sidebar shows; null while the sidebar is closed.
+ *  A workspace whose middle selection belongs to one of a bot's chats shows that bot's page too. */
 export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | null {
   const ownerId = useAppStoreFields(OWNER_FIELDS, selectOwnerWorktreeId)
   const shownOwnerId = rightSidebarOpen ? ownerId : null
   const physicalOwnerId = shownOwnerId ? physicalWorkspaceOf(shownOwnerId) : null
   const isFolderWorkspace = parseWorkspaceKey(physicalOwnerId ?? '')?.type === 'folder'
-  return useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null)
+  const folderId = isFolderWorkspace ? physicalOwnerId : null
+  const homeBot = useBotForWorkspace(folderId)
+  const ownedBot = useOwnedBot()
+  const isGroupHome = useBotGroupForWorkspace(folderId) !== null
+  return homeBot ?? (shownOwnerId && !isGroupHome ? ownedBot : null)
 }
 
 export function useRightSidebarActivityItems({

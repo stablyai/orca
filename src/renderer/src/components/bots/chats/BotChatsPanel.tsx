@@ -43,6 +43,7 @@ import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-settin
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
 import { botPersonPickName, useBotPeoplePick } from '../access/BotPersonPickItems'
+import { useOwnedBot } from './use-bot-chat-follow'
 import {
   botChatPickParam,
   botPersonPick,
@@ -81,7 +82,8 @@ function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
 export default function BotChatsPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
   const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
-  const bot = useBotForWorkspace(workspaceId, hostId)
+  const ownedBot = useOwnedBot()
+  const bot = useBotForWorkspace(workspaceId, hostId) ?? ownedBot
   return bot ? (
     <BotChatsTab key={botRefKey(bot)} bot={bot} workspaceId={workspaceId ?? undefined} />
   ) : null
