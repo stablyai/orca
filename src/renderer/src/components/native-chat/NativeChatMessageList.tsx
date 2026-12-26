@@ -97,8 +97,6 @@ export function NativeChatMessageList({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
-  const [expandedTurnIds, toggleExpandedTurn, expandTurn] =
-    useNativeChatExpandedTurns(transcriptKey)
 
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
   const historyRetention = useNativeChatHistoryRetention({
@@ -151,6 +149,10 @@ export function NativeChatMessageList({
     settledTurns,
     thinking: useNativeChatTranscriptThinking(journalItems, latestTurn, subagentId !== null)
   })
+  const [expandedTurnIds, toggleExpandedTurn, expandTurn] = useNativeChatExpandedTurns(
+    transcriptKey,
+    turnStatuses.completedByTurn
+  )
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
   const { tailRow, waitingFor, delivering } = useNativeChatTranscriptTail(working, awaitingInput, {
     shown,
@@ -293,14 +295,7 @@ export function NativeChatMessageList({
     readerLeavesEnd,
     readerAtEnd,
     scrollToBottom,
-    expandFoldedItem: (itemId) => {
-      const turnKey = foldedTurnOf(itemId)
-      if (turnKey === undefined) {
-        return false
-      }
-      expandTurn(turnKey)
-      return true
-    }
+    expandFoldedItem: (itemId) => expandTurn(foldedTurnOf(itemId))
   })
   const onReaderScroll = useCallback(() => {
     navigation.beginNavigation()

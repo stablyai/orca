@@ -35,6 +35,7 @@ export type NativeChatGlobalSettings = {
   nativeChatProviders?: NativeChatProviderChoices
   /** Own sends bring the latest into view; off keeps a reader who scrolled up in place. Absent means on. */
   nativeChatScrollToLatestOnSend?: boolean
+  nativeChatExpandFinishedTurns?: boolean
   /** With `mod-enter` or `shift-enter`, that chord sends and Enter adds a line. Absent means `enter`. */
   nativeChatSendShortcut?: NativeChatSendShortcut
   /** The changed-files card under each turn that edited files. Absent means on. */

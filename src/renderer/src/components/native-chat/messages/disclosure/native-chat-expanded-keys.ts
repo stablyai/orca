@@ -1,22 +1,23 @@
-/** How many turns or sections a reader can hold open; past it the oldest closes. */
+/** How many open choices are remembered; past it the oldest is dropped and that turn goes back to its default. */
 const MAX_EXPANDED_KEYS = 128
 
-/** Opens or closes `key`, dropping the oldest open one when the set is full. */
-export function toggleNativeChatExpandedKey(
-  current: ReadonlySet<string>,
-  key: string
-): ReadonlySet<string> {
-  const next = new Set(current)
-  if (next.has(key)) {
-    next.delete(key)
-  } else {
-    if (next.size >= MAX_EXPANDED_KEYS) {
-      const oldest = next.values().next().value
-      if (oldest) {
-        next.delete(oldest)
-      }
+/** Remembers the reader's choice for `key`. Only open choices count toward the limit, so a closed turn stays closed. */
+export function chooseNativeChatExpanded(
+  current: ReadonlyMap<string, boolean>,
+  key: string,
+  open: boolean
+): ReadonlyMap<string, boolean> {
+  if (current.get(key) === open) {
+    return current
+  }
+  const next = new Map(current)
+  next.delete(key)
+  next.set(key, open)
+  if (open) {
+    const openKeys = [...next].filter(([, isOpen]) => isOpen).map(([openKey]) => openKey)
+    if (openKeys.length > MAX_EXPANDED_KEYS) {
+      next.delete(openKeys[0])
     }
-    next.add(key)
   }
   return next
 }
