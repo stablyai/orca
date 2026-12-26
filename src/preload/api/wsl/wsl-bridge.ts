@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import type { PreloadApi } from '../../api-types'
-import { WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
+import { WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-installed-refusal'
 
 export const wslApi = {
   isAvailable: (): Promise<boolean> => ipcRenderer.invoke('wsl:isAvailable'),
