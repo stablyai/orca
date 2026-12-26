@@ -1,4 +1,5 @@
 // Invariant tests for project-window ownership (re-created worktrees, bounded row wait, stable window numbers, closing-window guard).
+import { tmpdir } from 'node:os'
 import { describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import {
@@ -7,7 +8,11 @@ import {
   projectIdentityOf,
   workspaceIdentityOf
 } from '../../../shared/window-ownership/window-claims'
-import type { WorktreeLineage } from '../../../shared/worktree/lineage-types'
+import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type {
+  CrossStoreWorkspaceLineage,
+  WorktreeLineage
+} from '../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { RuntimeHostStatusSnapshot } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
@@ -15,6 +20,8 @@ import {
   LAYOUT_REMOTE_CLIENT_CAPABILITY
 } from '../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
+import { createProjectCatalogTestHosts } from '../mobile-desktop-relay/mobile-relay-server-project-catalogs.test-fixture'
+import { PairedServerRelay } from '../rpc/server/paired-server-relay'
 import type { RemoteLayoutUpstreamCallbacks } from '../workspace-layout/remote-server-layout-client'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { WindowOwnershipService, type WindowOwnershipServiceOptions } from './window-ownership'
@@ -28,6 +35,7 @@ const WS_2 = 'repo-a::/tmp/ws-2'
 const WS_B = 'repo-b::/tmp/ws-b'
 const ID_1 = workspaceIdentityOf(HOST, WS_1)
 const ID_2 = workspaceIdentityOf(HOST, WS_2)
+const ID_B = workspaceIdentityOf(HOST, WS_B)
 
 function row(id: string, repoId = REPO_A, overrides: Partial<Worktree> = {}): Worktree {
   return {
@@ -199,6 +207,154 @@ describe('WindowOwnershipService project-window invariants', () => {
     send({ type: 'workspace', seq: 2, ...entry(WS_2) })
     await vi.waitFor(() => expect(owner(WS_2)).toBe(windowKey))
     expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
+  })
+
+  it('transfers paired project rows and their local children without taking unrelated twins', async () => {
+    const parentId = '00000000-0000-4000-8000-000000000001'
+    let installationId = parentId
+    const childKey = worktreeWorkspaceKey(WS_B)
+    const store = partialRuntimeStore({
+      getAllCrossStoreWorkspaceLineage: () => ({
+        [childKey]: {
+          childWorkspaceKey: childKey,
+          childInstanceId: 'child',
+          parent: {
+            installationId: parentId,
+            workspaceKey: worktreeWorkspaceKey(WS_1),
+            instanceId: 'root'
+          },
+          origin: 'manual',
+          capture: { source: 'manual-action', confidence: 'explicit' },
+          createdAt: 1
+        } satisfies CrossStoreWorkspaceLineage
+      })
+    })
+    const runtime = new OrcaRuntimeService(store)
+    vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue('desktop')
+    const { windowOwnership } = runtime
+    windowOwnership.setPorts({ windows: makeHarness([]).windows })
+    const relay = new PairedServerRelay({
+      runtime,
+      userDataPath: tmpdir(),
+      identity: { deviceRegistry: null },
+      nativeChatDefault: () => false,
+      savedSessionOf: (hostId) => runtime.parts.sessions.getWorkspaceSessionForHost(hostId)
+    })
+    const { hosts, pairingRevisions, watches } = createProjectCatalogTestHosts(['box', 'other'])
+    let runtimeId = 'rt-box'
+    let rowsReply = Promise.withResolvers<void>()
+    rowsReply.resolve()
+    const worktrees = [
+      { worktreeId: WS_1, repoId: REPO_A, worktreeInstanceId: 'root' },
+      { worktreeId: WS_B, repoId: REPO_B }
+    ]
+    relay.setHosts({
+      ...hosts,
+      list: async () => {
+        const listing = await hosts.list()
+        const box = listing.statusByEnvironmentId.get('box')
+        if (box?.status) {
+          box.status = { ...box.status, runtimeId, hostDescriptor: { installationId } }
+        }
+        return {
+          ...listing,
+          environments: listing.environments.map((environment) =>
+            environment.id === 'box' ? { ...environment, runtimeId } : environment
+          )
+        }
+      },
+      resolve: async () => null,
+      hostsBrowserPage: () => false,
+      call: async (host, method, params, options) => {
+        if (method !== 'rpc.callInParts' && method !== 'worktree.ps') {
+          return hosts.call(host, method, params, options)
+        }
+        await rowsReply.promise
+        return { id: method, ok: true, _meta: { runtimeId }, result: { worktrees: [...worktrees] } }
+      },
+      watchChanges: (host, expected, callbacks) => {
+        const watch = hosts.watchChanges(host, expected, callbacks)
+        callbacks.onChange({ catalog: false })
+        return watch
+      }
+    })
+    const hostId = 'runtime:box'
+    const owner = (id: string) => windowOwnership.ownerOf(workspaceIdentityOf(hostId, id))
+    try {
+      const claim = await windowOwnership.claim(
+        { kind: 'project', hostId, repoId: REPO_A },
+        'new-window',
+        { cause: 'user' }
+      )
+      if (!claim.ok) {
+        throw new Error(claim.code)
+      }
+      await vi.waitFor(() => expect(owner(WS_1)).toBe(claim.windowKey))
+      const box = () =>
+        runtime.ownershipRows.peekSnapshot().servers.find((s) => s.hostId === hostId)
+      const listedId = () => box()?.host?.installationId
+      expect(listedId()).toBe(parentId)
+      await runtime.noteWorkspaceCreated(row(WS_B, REPO_B, { instanceId: 'child' }))
+      await vi.waitFor(() => expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey))
+      worktrees.push({ worktreeId: WS_2, repoId: REPO_A })
+      watches.get('box')?.callbacks.onChange({ catalog: false })
+      await vi.waitFor(() => expect(owner(WS_2)).toBe(claim.windowKey))
+      expect(owner(WS_B)).toBe(MAIN_WINDOW_KEY)
+      expect(windowOwnership.ownerOf(workspaceIdentityOf('runtime:other', WS_1))).toBe(
+        MAIN_WINDOW_KEY
+      )
+      expect(windowOwnership.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+
+      const relist = async () => {
+        rowsReply = Promise.withResolvers()
+        await runtime.ownershipRows.sync()
+        await windowOwnership.reconcileMembershipNow()
+      }
+      const answer = async () => {
+        rowsReply.resolve()
+        await runtime.ownershipRows.refresh('box')
+        await windowOwnership.reconcileMembershipNow()
+      }
+      const childOwners: string[] = []
+      const stopOwners = windowOwnership.onStateChanged(() =>
+        childOwners.push(windowOwnership.ownerOf(ID_B))
+      )
+      for (runtimeId of ['rt-restarted', 'rt-restarted-before-answering']) {
+        await relist()
+        expect(box()?.freshness).toBe('unverifiable')
+        expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+      }
+      await answer()
+      stopOwners()
+      expect(box()?.freshness).toBe('live')
+      expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+      expect(childOwners).not.toContain(MAIN_WINDOW_KEY)
+
+      pairingRevisions.set('box', 2)
+      await relist()
+      expect(box()?.rows).toEqual([])
+      expect(windowOwnership.ownerOf(ID_B)).toBe(MAIN_WINDOW_KEY)
+      await answer()
+      expect(windowOwnership.ownerOf(ID_B)).toBe(claim.windowKey)
+
+      installationId = '00000000-0000-4000-8000-000000000002'
+      const notifiedIds: (string | null | undefined)[] = []
+      const stop = runtime.ownershipRows.revision.onChange(() => notifiedIds.push(listedId()))
+      await runtime.ownershipRows.sync()
+      stop()
+      expect(notifiedIds[0]).toBe(installationId)
+      expect(listedId()).toBe(installationId)
+      await vi.waitFor(() => expect(windowOwnership.ownerOf(ID_B)).toBe(MAIN_WINDOW_KEY))
+      expect(owner(WS_1)).toBe(claim.windowKey)
+      await windowOwnership.handleWindowClosing(claim.windowKey, null)
+      expect(owner(WS_1)).toBe(MAIN_WINDOW_KEY)
+      expect(owner(WS_2)).toBe(MAIN_WINDOW_KEY)
+      expect(runtime.ownershipRows.peekSnapshot().servers).toEqual([])
+      expect(watches.has('other')).toBe(false)
+      expect(watches.get('box')?.closed).toBe(true)
+    } finally {
+      relay.setHosts(null)
+    }
   })
 
   it('post-scan restore membership refresh serializes behind queued releases and in-flight claim transfers without overwriting applied owners mid-transfer', async () => {

@@ -71,7 +71,7 @@ function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['
 function stopForMainRestart(
   runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']
 ): ReturnType<typeof vi.fn> {
-  vi.mocked(runtime['ptyController']!.kill).mockReturnValue(true)
+  vi.mocked(runtime.parts.ptyHost.ptyController!.kill).mockReturnValue(true)
   const deps = runtime.restartResume['deps']
   vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
   const sendPrompt = vi.fn(async () => true)
@@ -81,7 +81,7 @@ function stopForMainRestart(
 }
 
 function mainRestartRun(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']) {
-  return runtime['layoutCommandRun']({
+  return runtime.parts.layout['commandWrites']['runs'].runFor({
     type: 'restartPane',
     workspace: WORKTREE_ID,
     tabId: TAB_ID,
@@ -112,7 +112,7 @@ async function expectContinuedInNewProcess(
       `${dispatchId}:restart-continue`
     )
   )
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   expect(dispatch?.status).toBe('dispatched')
   expect(dispatch?.process_incarnation).toBe('pty-restarted:incarnation-restarted')
 }
@@ -131,7 +131,8 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     try {
       const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
       const dispatchId = seedReadyWorker(db, { retained: true })
-      const initialGeneration = db.getDispatchContextById(dispatchId)!.consumer_generation
+      const initialGeneration =
+        db.dispatches.getDispatchContextById(dispatchId)!.consumer_generation
 
       // First replacement: SessionEnd arrives before PTY exit, then the new process binds.
       const settleFirst = runtime.intentionalPtyStops.mark(
@@ -140,30 +141,34 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         'mailbox-incarnation'
       )
       runtime.observeWorkerAgentExit(PANE_KEY)
-      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
       await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
       settleFirst(true)
-      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
-      expect(db.getWorkerDispatch(dispatchId)?.stage).not.toBe('restart_resumed')
-      expect(db.getWorkerDispatch(dispatchId)?.stage).not.toBe('restart_offered')
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.stage).not.toBe('restart_resumed')
+      expect(db.workerDispatches.getWorkerDispatch(dispatchId)?.stage).not.toBe('restart_offered')
 
       await replacePaneWithNewProcess(runtime, 'pty-replacement-1', 'incarnation-1')
       // A late agent-exit hook while still held must not fail the Dispatch.
       runtime.observeWorkerAgentExit(PANE_KEY)
-      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
       reportResumedAgent(runtime)
       await vi.waitFor(() =>
-        expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe(
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.process_incarnation).toBe(
           'pty-replacement-1:incarnation-1'
         )
       )
-      expect(db.getDispatchContextById(dispatchId)?.consumer_generation).toBe(initialGeneration + 1)
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('retained')
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.process_incarnation).toBe(
-        'pty-replacement-1:incarnation-1'
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.consumer_generation).toBe(
+        initialGeneration + 1
       )
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+        'retained'
+      )
+      expect(
+        db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.process_incarnation
+      ).toBe('pty-replacement-1:incarnation-1')
 
       // Second replacement binds again without being blocked by a restart stage.
       const settleSecond = runtime.intentionalPtyStops.mark(
@@ -173,17 +178,21 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       )
       await runtime.onPtyExit('pty-replacement-1', 0, 'incarnation-1', { hostExitConfirmed: true })
       settleSecond(true)
-      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
       await replacePaneWithNewProcess(runtime, 'pty-replacement-2', 'incarnation-2')
       reportResumedAgent(runtime)
       await vi.waitFor(() =>
-        expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe(
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.process_incarnation).toBe(
           'pty-replacement-2:incarnation-2'
         )
       )
-      expect(db.getDispatchContextById(dispatchId)?.consumer_generation).toBe(initialGeneration + 2)
-      expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe('retained')
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.consumer_generation).toBe(
+        initialGeneration + 2
+      )
+      expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
+        'retained'
+      )
       // In-place replacements must not accumulate in startup-recovery's resumed set.
       expect(runtime.restartResume.isResumingThisStart(dispatchId)).toBe(false)
     } finally {
@@ -208,7 +217,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
         }
         await runtime.onPtyExit(PTY_ID, -1, 'mailbox-incarnation')
-        expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
         reportResumedAgent(runtime)
         await expectContinuedInNewProcess(db, dispatchId, sendPrompt)
@@ -241,13 +250,13 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
             .prepare('UPDATE dispatch_contexts SET process_incarnation = ? WHERE id = ?')
             .run(movedTo, dispatchId)
         }
-        runtime['terminalIdentity'].setPtyIncarnationId(
-          runtime['ptysById'].get(PTY_ID)!,
+        runtime.parts.records.terminalIdentity.setPtyIncarnationId(
+          runtime.parts.records.ptysById.get(PTY_ID)!,
           incarnationId
         )
         takeOverPaneHandle(runtime)
         await runtime.onPtyExit(PTY_ID, 0, incarnationId ?? undefined, { hostExitConfirmed: true })
-        expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
+        expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('failed')
       } finally {
         db.close()
       }
@@ -267,12 +276,12 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
       settle(true)
 
-      db.completeDispatch(dispatchId)
+      db.dispatchCompletion.completeDispatch(dispatchId)
       await replacePaneWithNewProcess(runtime, 'pty-replacement-late', 'incarnation-late')
       reportResumedAgent(runtime)
       await new Promise((resolve) => setTimeout(resolve, 0))
 
-      const ctx = db.getDispatchContextById(dispatchId)!
+      const ctx = db.dispatches.getDispatchContextById(dispatchId)!
       expect(ctx.status).toBe('completed')
       expect(ctx.process_incarnation).toBe(`${PTY_ID}:mailbox-incarnation`)
     } finally {
@@ -293,10 +302,10 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       )
       await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
       settle(true)
-      expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
       await vi.advanceTimersByTimeAsync(IN_PLACE_RESTART_RESUME_WAIT_MS)
-      expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
+      expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('failed')
     } finally {
       db.close()
     }
@@ -306,7 +315,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     const db = new OrchestrationDb(':memory:')
     try {
       const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
-      db.createRemoteDispatchAttachment({
+      db.remoteAttachments.createRemoteDispatchAttachment({
         runId: 'run-home',
         dispatchId: 'ctx_paired',
         taskId: 'task_paired',
@@ -320,7 +329,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           payloadHash: 'h'
         }
       })
-      db.prepareRemoteAttachmentAuthority({
+      db.remoteAuthority.prepareRemoteAttachmentAuthority({
         dispatchId: 'ctx_paired',
         paneKey: PANE_KEY,
         processIncarnation: `${PTY_ID}:mailbox-incarnation`,
@@ -329,14 +338,14 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         setupState: 'ready',
         effects: []
       })
-      db.recordRemoteAttachmentStage({
+      db.remoteAttachments.recordRemoteAttachmentStage({
         dispatchId: 'ctx_paired',
         stage: 'input_accepted',
         state: 'ready'
       })
-      const worker = runtime.capturePaneRestartWorker({
+      const worker = runtime.parts.recovery.capturePaneRestartWorker({
         agent: 'claude',
-        pty: runtime['ptysById'].get(PTY_ID)!,
+        pty: runtime.parts.records.ptysById.get(PTY_ID)!,
         paneKey: PANE_KEY,
         session: { key: 'session_id', id: SESSION_ID }
       })

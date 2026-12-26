@@ -102,7 +102,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
   )
   const selectedCreateRepo =
     createSource !== 'linear'
-      ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? hostedRepos[0] ?? null)
+      ? (hostedRepos.find((repo) => repo.id === createRepoId) ?? null)
       : null
   const selectedCreateTeam =
     createSource !== 'linear'

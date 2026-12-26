@@ -7,6 +7,8 @@ import { OPENCODE_WSL_TEXT_TASK_FILENAME } from '../../../../shared/remote-runti
 import { SearchSubprocessLineAccumulator } from '../../../../shared/process-streams/search-subprocess-lines'
 import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths'
 import { ensureWslPinnedRuntime } from '../../../wsl/execution/wsl-pinned-runtime'
+import { startGuestTask, type GuestTaskLaunch } from '../../../wsl/guest-program/guest-program-task'
+import { wslGuestHelpersHost } from '../../../wsl/guest-program/wsl-guest-program-host'
 import { runWslProcess, type WslSpec } from '../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../wsl/execution/wsl-process-failure'
 import { resolveWslGuestPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
@@ -50,6 +52,7 @@ export type OpenCodeWslGuestRuntime = { node: string; helper: string }
 
 export type OpenCodeWslTextTaskDeps = {
   prepare?: (distro: string) => Promise<OpenCodeWslGuestRuntime>
+  startTask?: (distro: string) => Promise<GuestTaskLaunch> | null
   spawnAgent?: SpawnSourceControlAgent
   stop?: (child: SpawnedSourceControlAgentProcess) => Promise<void>
   resolveGuestPaths?: typeof resolveWslGuestPaths
@@ -154,8 +157,84 @@ export async function runOpenCodeWslTextTask(
 ): Promise<string> {
   const startedAt = Date.now()
   const { signal } = input
+  const launch = await (deps.startTask ?? startTextTask)(input.distro)
+  const guest = launch && (await runOnGuestHelpers(input, startedAt, deps, launch))
+  if (guest) {
+    return taskText(guest, signal)
+  }
   const runtime = await prepareOpenCodeWslTextTask(input.distro, signal, deps)
   signal.throwIfAborted()
+  const currentStartedAt = performance.now()
+  // The helper Node starts without the user's startup options; OpenCode's login shell restores them.
+  const run = await runGuestTextTask(input, startedAt, deps, {
+    binary: '/usr/bin/env',
+    args: ['-u', 'NODE_OPTIONS', runtime.node, runtime.helper]
+  })
+  launch?.usedCurrent({
+    ok: isBlameless(run, signal),
+    durationMs: performance.now() - currentStartedAt
+  })
+  if (!run.result && !signal.aborted) {
+    // The guest never answered; its prepared runtime may be gone.
+    prepared.delete(input.distro.toLowerCase())
+  }
+  return taskText(run, signal)
+}
+
+const startTextTask = (distro: string): Promise<GuestTaskLaunch> | null =>
+  startGuestTask(wslGuestHelpersHost(distro), 'opencode-text-task')
+
+type GuestTextTaskRun = { result: OpenCodeWslTextTaskResult | undefined; code: number | null }
+
+function isBlameless({ result }: GuestTextTaskRun, signal: AbortSignal): boolean {
+  return result?.ok === true || signal.aborted
+}
+
+/** Null when the task never began, so running it on Node cannot ask the model twice. */
+async function runOnGuestHelpers(
+  input: OpenCodeWslTextTask,
+  startedAt: number,
+  deps: OpenCodeWslTextTaskDeps,
+  launch: GuestTaskLaunch
+): Promise<GuestTextTaskRun | null> {
+  const hang = new AbortController()
+  const attempt = launch.attempt(() => hang.abort())
+  if (!attempt) {
+    return null
+  }
+  const run = await runGuestTextTask(
+    input,
+    startedAt,
+    deps,
+    { binary: 'sh', args: ['-c', attempt.script] },
+    { read: attempt.read, signal: hang.signal }
+  )
+  const outcome = await attempt.end({ code: run.code, ok: isBlameless(run, input.signal) })
+  if (outcome !== 'untouched' || run.result) {
+    return run
+  }
+  input.signal.throwIfAborted()
+  return null
+}
+
+function taskText({ result }: GuestTextTaskRun, signal: AbortSignal): string {
+  if (result?.ok) {
+    return result.text
+  }
+  if (signal.aborted) {
+    throw signal.reason
+  }
+  throw new OpenCodeTextTaskError(result && result.stage !== 'aborted' ? result.stage : 'startup')
+}
+
+async function runGuestTextTask(
+  input: OpenCodeWslTextTask,
+  startedAt: number,
+  deps: OpenCodeWslTextTaskDeps,
+  command: { binary: string; args: string[] },
+  start?: { read: (chunk: Buffer) => void; signal: AbortSignal }
+): Promise<GuestTextTaskRun> {
+  const { signal } = input
   // Existing WSL launches translate Windows paths in every argument, e.g. `--file C:\x`.
   const [prefixArgs, runArgs] = await guestArgs(input, signal, deps)
   if (input.shouldExecute?.() === false) {
@@ -165,9 +244,7 @@ export async function runOpenCodeWslTextTask(
   let child: SpawnedSourceControlAgentProcess
   try {
     child = (deps.spawnAgent ?? spawnSourceControlAgent)({
-      // The helper Node starts without the user's startup options; OpenCode's login shell restores them.
-      binary: '/usr/bin/env',
-      args: ['-u', 'NODE_OPTIONS', runtime.node, runtime.helper],
+      ...command,
       cwd: input.cwd,
       env: input.env,
       wslDistro: input.distro,
@@ -179,12 +256,14 @@ export async function runOpenCodeWslTextTask(
   }
   const exited = new Promise<void>((resolve) => child.once('close', () => resolve()))
   let result: OpenCodeWslTextTaskResult | undefined
+  let stopped = false
   // Login-shell rc output shares stdout; only the nonce-prefixed line is the guest's result.
   const lines = new SearchSubprocessLineAccumulator(
     MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES,
     'discard'
   )
   child.stdout?.on('data', (chunk: Buffer) => {
+    start?.read(chunk)
     if (result) {
       return
     }
@@ -226,8 +305,12 @@ export async function runOpenCodeWslTextTask(
     }
     // Wait for the guest's own exit; force-stop the launcher only past the guest's cleanup bound.
     const bound = startedAt + input.timeoutMs + OPENCODE_WSL_TEXT_TASK_CLEANUP_MS - Date.now()
-    await waitForProcessExitUntil(exited, Math.max(0, bound))
+    const hung = new Promise<void>((resolve) =>
+      start?.signal.addEventListener('abort', () => resolve(), { once: true })
+    )
+    await waitForProcessExitUntil(Promise.race([exited, hung]), Math.max(0, bound))
     if (child.exitCode === null && child.signalCode === null) {
+      stopped = true
       await (deps.stop ?? killSourceControlAgentProcess)(child)
       await exited
     }
@@ -235,15 +318,5 @@ export async function runOpenCodeWslTextTask(
     signal.removeEventListener('abort', cancel)
     child.stdin?.end()
   }
-  if (result?.ok) {
-    return result.text
-  }
-  if (signal.aborted) {
-    throw signal.reason
-  }
-  if (!result) {
-    // The guest never answered; its prepared runtime may be gone.
-    prepared.delete(input.distro.toLowerCase())
-  }
-  throw new OpenCodeTextTaskError(result && result.stage !== 'aborted' ? result.stage : 'startup')
+  return { result, code: stopped ? null : child.exitCode }
 }

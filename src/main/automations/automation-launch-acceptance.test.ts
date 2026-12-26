@@ -22,7 +22,7 @@ vi.mock('electron', () => ({
   }
 }))
 // A group room run's one turn, the member session the automation names.
-vi.mock('../bots/bot-group-turn-reservation', () => ({
+vi.mock('../bots/groups/bot-group-turn-reservation', () => ({
   reserveGroupTurns: async (
     ...[, , , , botIds]: [unknown, unknown, unknown, unknown, string[]]
   ) => ({
@@ -71,7 +71,7 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
       await afterCommit
       return { ok: true }
     },
-    revealSession: () => new Promise(() => {})
+    reads: { revealSession: () => new Promise(() => {}) }
   } as unknown as Parameters<typeof setStructuredAgentSessionHost>[0]
   setStructuredAgentSessionHost(host)
   return committed
@@ -83,7 +83,11 @@ async function reusedChatService() {
     reuseSession: true
   })
   const previous: AutomationRun = {
-    ...store.createAutomationRun(automation, Date.parse('2026-11-30T09:00:00Z'), 'scheduled'),
+    ...store.parts.automations.createAutomationRun(
+      automation,
+      Date.parse('2026-11-30T09:00:00Z'),
+      'scheduled'
+    ),
     sessionKind: 'chat',
     chatSessionId: 'chat-1'
   }

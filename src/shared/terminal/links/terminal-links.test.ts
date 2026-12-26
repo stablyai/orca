@@ -103,7 +103,8 @@ describe('terminal path helpers', () => {
   it.each([
     ['file://Dev-Mac.local/private/tmp/demo/a.txt', '/private/tmp/demo/a.txt', null],
     ['file://dev-mac.local/tmp/mod.py:12', '/tmp/mod.py', 12],
-    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3]
+    ['file://Dev-Mac.local/C:/work/a.ts#L3', 'C:/work/a.ts', 3],
+    ['file://Dev-Mac.local/tmp/a.log?time=12:34:56', '/tmp/a.log', null]
   ])('reads OSC file URL %s that names this machine as local', (target, filePath, line) => {
     expect(
       classifyTerminalOscLinkTarget(target, {

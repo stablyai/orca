@@ -106,7 +106,9 @@ export function readFreebuffScreenStatus(
   if (status === '' && text.includes('Your first message starts the session.')) {
     return { state: 'done', sessionBoundary: true }
   }
-  if (/^(?:\d+[hms]\s*)+left\b|^unlimited\b/.test(status) && /End session/.test(status)) {
+  // Freebuff ends the bar with this control only while idle; a narrow pane lifts it to its own row.
+  const idleControl = '\u2715 End session'
+  if (status.endsWith(idleControl) || lines[composerTop - 2]?.trim() === idleControl) {
     return { state: 'done' }
   }
   return null
