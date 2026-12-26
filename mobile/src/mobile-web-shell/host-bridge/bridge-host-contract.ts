@@ -1,4 +1,4 @@
-import type { DesktopBound } from './bridge-host-verdict-hold'
+import type { DesktopBound, HomeChatWriteCheck } from './bridge-host-verdict-hold'
 import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed'
 import type {
   ConnectorLinkDeepLink,
@@ -169,6 +169,8 @@ export type BridgeHost = {
   publishStorage: () => void
   /** Re-sends `init` when the verdict opens or closes, so the page reads `connected` and the proven status. */
   publishHostStatus: () => void
+  /** Holds what would write to a Home Chat the host hasn't confirmed; call before the verdict opens. */
+  checkHomeChat: (check: HomeChatWriteCheck) => void
   receive: (json: string) => void
   // Hold same-screen param updates even when posting fails; repair from the next ready without delivery tracking. Different pathnames require remount; the page clears consumed params.
   publishRoute: (next: BridgeInitRoute) => void

@@ -163,6 +163,7 @@ export type NativeSessionReturn = NativeStackReturn &
       expectedBotRuntimeId?: string
       expectedBotSourceId?: string
       openIntent?: string
+      homeChat?: undefined
     }
   }>
 
@@ -217,6 +218,7 @@ export function nativeSessionReturn(
         parseMobileSessionItemTarget(botItem) || parseMobileSessionAccessTarget(botItem)
           ? botItem
           : undefined,
+      homeChat: undefined,
       paneIntent
     }
   }

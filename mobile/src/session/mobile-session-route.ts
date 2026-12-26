@@ -15,6 +15,8 @@ export type MobileSessionRouteParams = {
   botItem?: string
   /** Added once to the bot's Home Chat draft, as its Ask in chat does. */
   homeDraft?: string
+  /** `paneKey` is this bot's Home Chat as last listed: its page sends nothing until the host confirms it. */
+  homeChat?: { botId: string; sessionId: string }
   name?: string
   /** The server a `runtime:` workspace runs on; absent for the desktop's own workspaces. */
   executionHost?: ExecutionHostId
@@ -40,6 +42,7 @@ export function mobileSessionRouteTarget({
   paneKey,
   botItem,
   homeDraft,
+  homeChat,
   executionHost,
   expectedPeerFingerprint,
   expectedBotRuntimeId,
@@ -60,6 +63,7 @@ export function mobileSessionRouteTarget({
       ...(guard || paneKey ? { [SESSION_PANE_INTENT_PARAM]: guard ?? nextPaneIntent() } : {}),
       ...(botItem ? { botItem } : {}),
       ...(homeDraft ? { homeDraft } : {}),
+      ...(homeChat ? { homeChat: `${homeChat.botId}/${homeChat.sessionId}` } : {}),
       ...(executionHost ? { executionHost } : {}),
       ...(expectedPeerFingerprint ? { expectedPeerFingerprint } : {}),
       ...(expectedBotRuntimeId ? { expectedBotRuntimeId } : {}),

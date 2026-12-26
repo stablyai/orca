@@ -12,6 +12,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import { createBridgeHost } from './bridge-host'
+import { createBridgeVerdictHold } from './bridge-host-verdict-hold'
 import type { BridgeHostOptions } from './bridge-host-contract'
 import {
   bridgeId,
@@ -27,6 +28,32 @@ const VALID_STATUS: HostStatusReply = {
   appVersion: '1.2.3',
   capabilities: ['worktree.ps']
 }
+
+it('refuses a shared agent write parked by an older page when the Home Chat changes', () => {
+  const errors: unknown[] = []
+  const hold = createBridgeVerdictHold(
+    () => null,
+    (id, error) => errors.push({ id, error }),
+    () => true
+  )
+  const dispatch = () => {
+    throw new Error('delivered a write to the replaced Home Chat')
+  }
+  hold.checkHomeChat({ pending: 'listed', confirmed: null }, dispatch)
+  expect(
+    hold.admit({
+      v: 1,
+      type: 'request',
+      id: '0000000000000000000001',
+      method: 'agentSession.send',
+      params: { envelope: { sessionId: 'listed' } }
+    })
+  ).toBe(false)
+  hold.checkHomeChat({ pending: null, confirmed: 'replacement' }, dispatch)
+  expect(errors).toMatchObject([
+    { id: '0000000000000000000001', error: { code: 'bridge_chat_replaced' } }
+  ])
+})
 
 function makeHost(
   args: Pick<BridgeHostOptions, 'client' | 'sessionEstablished' | 'sessionBack'> &

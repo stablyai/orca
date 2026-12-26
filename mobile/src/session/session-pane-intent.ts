@@ -16,6 +16,7 @@ export const SESSION_REQUEST_PARAMS = [
   'paneKey',
   'botItem',
   'homeDraft',
+  'homeChat',
   'expectedBotRuntimeId',
   'expectedBotSourceId',
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
@@ -32,8 +33,10 @@ export function sessionScreenIdentity(
 
 /** Same-screen taps merge params. A new target must never inherit a refused bot request or its pane. */
 export function replaceBotRequest(previous: unknown, params: Readonly<Record<string, string>>) {
+  // A pane or link request ends an earlier Home Chat check, unless it names its own.
+  const next = params.paneKey || params.expectedBotRuntimeId ? { homeChat: '', ...params } : params
   if (!previous && !params.expectedBotRuntimeId) {
-    return params
+    return next
   }
   // The page ignores an echo of its initial open, often '1'.
   const openIntent =
@@ -43,7 +46,7 @@ export function replaceBotRequest(previous: unknown, params: Readonly<Record<str
     expectedBotSourceId: '',
     paneKey: '',
     paneIntent: params.paneKey || params.expectedBotRuntimeId ? openIntent : '',
-    ...params,
+    ...next,
     openIntent
   }
 }

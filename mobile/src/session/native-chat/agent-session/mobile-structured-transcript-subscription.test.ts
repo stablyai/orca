@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { recordRuntimeStatusProbe } from '../../../transport/connection/runtime-status-probe'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { setHomeChatCheck } from '../home-chat-confirmation-store'
+import { callAgentSession } from './mobile-structured-agent-session-rpc'
 import { cachedHostSubscribeCapabilities } from './mobile-structured-subscribe-capabilities'
 import {
   startMobileTranscriptHold,
@@ -52,6 +54,21 @@ function makeClient(opts: {
   }
   return { client, calls, subscribed }
 }
+
+it('holds writes to a listed Home Chat while its transcript is readable', async () => {
+  const { client } = makeClient({})
+  const params = { envelope: { sessionId: 'listed' } }
+  setHomeChatCheck('listed', { status: 'checking' })
+  try {
+    await expect(callAgentSession(client, 'agentSession.send', params)).rejects.toThrow(
+      'Home Chat not confirmed: agentSession.send'
+    )
+    await callAgentSession(client, 'agentSession.liveTextShown', { sessionId: 'listed' })
+  } finally {
+    setHomeChatCheck('listed', null)
+  }
+  await callAgentSession(client, 'agentSession.send', params)
+})
 
 describe('mobile skip-hold-RTT lifecycle', () => {
   it('orders legacy hold -> subscribe -> release and avoids re-probing recorded null status', async () => {

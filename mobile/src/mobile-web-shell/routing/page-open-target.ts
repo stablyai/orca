@@ -9,9 +9,12 @@ import {
   MOBILE_WEB_PAGE_VERSION_CLEARS_PANE_INTENT,
   MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
 } from '../../transport/web-bundle/mobile-web-bundle-compat'
+import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
+import { useOlderPageHomeChat } from './use-older-page-home-chat'
+import type { HomeChatWriteCheck } from '../host-bridge/bridge-host-verdict-hold'
 import {
   BRIDGE_OPEN_INTENT_ROUTE_PARAM,
   BRIDGE_OPEN_ROUTE_PARAM,
@@ -20,10 +23,10 @@ import {
 
 type PageLocation = Readonly<{ sessionId: string; href: string; trail?: string[] }>
 
-// A tap for the document's own screen, not taken yet; `paneIntent` outlives the tap it names.
+// The pane intent and a pending Home Chat check can outlive the tap that opened the pane.
 function asksOwnScreen(route: BridgeInitRoute): boolean {
   return SESSION_REQUEST_PARAMS.some(
-    (param) => param !== SESSION_PANE_INTENT_PARAM && route.params?.[param]
+    (param) => param !== SESSION_PANE_INTENT_PARAM && param !== 'homeChat' && route.params?.[param]
   )
 }
 
@@ -45,13 +48,19 @@ function stripOpenIntentParam(href: string): string {
 // to rebuild, so Back still returns through it, and reopens where that page last was when it can't.
 export function usePageOpenTarget(args: {
   route: BridgeInitRoute
+  hostId: string
   sessionId: string | null
   pageVersion: number | null
+  hostStatus: HostStatusReply | null
   isFocused: () => boolean
   openNatively: (href: string) => void
   onRouteParamClear?: (param: BridgeClearableRouteParam, value: string) => void
 }): {
   pageRoute: BridgeInitRoute
+  /** The shell is confirming the Home Chat for an older page: nobody may use the page until then. */
+  held: boolean
+  hostStatus: HostStatusReply | null
+  homeChatCheck: HomeChatWriteCheck
   /** Keeps where the page is, and returns it without its spent open intent. */
   recordLocation: (href: string, trail?: string[]) => string
   /** Lost on screen, a page may have been failed by a screen on its stack, so the next one starts without it. */
@@ -126,21 +135,11 @@ export function usePageOpenTarget(args: {
     }
   }, [dropOpenIntent, requestedOpenIntent])
 
-  return {
-    pageRoute,
-    recordLocation: (rawHref, reportedTrail) => {
-      const href = stripOpenIntentParam(rawHref)
-      recordPageSession(href)
-      if (sessionId !== null) {
-        setLocated({ sessionId, href, trail: reportedTrail })
-      }
-      return href
-    },
-    pageLost: (offScreen) => {
-      if (!offScreen) {
-        setLocated((current) => current && { ...current, trail: undefined })
-      }
-    },
+  const homeChat = useOlderPageHomeChat({
+    route: pageRoute,
+    hostId: args.hostId,
+    pageVersion,
+    hostStatus: args.hostStatus,
     onRouteParamClear: (param, value) => {
       // Any `open` the page took, restored or tapped since, is newer than the place to restore.
       if (param === BRIDGE_OPEN_ROUTE_PARAM) {
@@ -160,5 +159,26 @@ export function usePageOpenTarget(args: {
       }
       args.onRouteParamClear?.(param, value)
     }
+  })
+
+  return {
+    pageRoute: homeChat.route,
+    held: homeChat.held,
+    homeChatCheck: homeChat.check,
+    hostStatus: homeChat.hostStatus,
+    recordLocation: (rawHref, reportedTrail) => {
+      const href = stripOpenIntentParam(rawHref)
+      recordPageSession(href)
+      if (sessionId !== null) {
+        setLocated({ sessionId, href, trail: reportedTrail })
+      }
+      return href
+    },
+    pageLost: (offScreen) => {
+      if (!offScreen) {
+        setLocated((current) => current && { ...current, trail: undefined })
+      }
+    },
+    onRouteParamClear: homeChat.onRouteParamClear
   }
 }

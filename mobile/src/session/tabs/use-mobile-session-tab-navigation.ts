@@ -1,4 +1,5 @@
 import type { MobileSessionGroups } from '../mobile-session-groups'
+import { useHomeChatConfirmation } from '../use-home-chat-confirmation'
 import { useMobileStructuredSessionOpening } from '../use-mobile-structured-session-opening'
 import { useMarkViewedAgentRead } from './use-mark-viewed-agent-read'
 import { useMobileSessionTabSwitching } from './use-mobile-session-tab-switching'
@@ -64,7 +65,17 @@ export function useMobileSessionTabNavigation(
     feedback,
     tabSwitching
   })
+  const replacementRequest = useHomeChatConfirmation({
+    client: connection.client,
+    connState: connection.connState,
+    hostId: route.hostId,
+    worktreeId: route.worktreeId,
+    sessionTabs: tabState.sessionTabs,
+    activeSessionTabId: tabState.activeSessionTabId,
+    pendingSelectionRef: selection.pendingSelectionRef
+  })
   useNotificationPaneNavigation({
+    replacementRequest,
     sessionTabs: tabState.sessionTabs,
     terminalsLoaded: terminalState.terminalsLoaded,
     connState: connection.connState,

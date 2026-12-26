@@ -18,6 +18,9 @@ export const MOBILE_WEB_PAGE_VERSION_TASK_FILES = 7
 
 export const MOBILE_WEB_PAGE_VERSION_CLEARS_PANE_INTENT = 8
 
+// The first page that holds a listed Home Chat's sends until the host confirms it.
+export const MOBILE_WEB_PAGE_VERSION_CONFIRMS_HOME_CHAT = 9
+
 // Widen supported schemas only with a shell release; the writer’s current schema may be newer than this shell.
 export const SUPPORTED_MOBILE_WEB_BUNDLE_SCHEMA_VERSIONS = [1] as const
 

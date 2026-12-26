@@ -24,6 +24,11 @@ import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { isLogicalClientCutoverError } from '../../../transport/connection/logical-client-cutover-error'
 import { MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS } from '../composer/delivery/mobile-native-chat-send'
 import { translate } from '../../../i18n/mobile-i18n'
+import {
+  chatWrittenBy,
+  isHomeChatUnconfirmed,
+  TRACKED_AGENT_SESSION_READS
+} from '../home-chat-confirmation-store'
 import { queueBatchBlockText } from '../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { QUEUE_BATCH_METHOD } from '../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 
@@ -76,14 +81,6 @@ export function agentSessionReadRefusalText(
   )
 }
 
-const TRACKED_AGENT_SESSION_READS = new Set([
-  'agentSession.history',
-  'agentSession.options',
-  'agentSession.currentRequests',
-  'agentSession.modelCatalog',
-  'agentSession.accountUsage'
-])
-
 export async function callAgentSession<TResult>(
   client: RpcClient,
   method: string,
@@ -91,6 +88,9 @@ export async function callAgentSession<TResult>(
   timeoutMs = STRUCTURED_SEND_TIMEOUT_MS,
   options?: { failWhenDisconnected?: boolean }
 ): Promise<TResult> {
+  if (isHomeChatUnconfirmed(chatWrittenBy(method, params))) {
+    throw new Error(`Home Chat not confirmed: ${method}`)
+  }
   const pending = client.sendRequest(method, params, {
     timeoutMs,
     budgetSpansConnect: true,

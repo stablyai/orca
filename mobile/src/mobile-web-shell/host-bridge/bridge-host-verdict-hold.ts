@@ -8,7 +8,12 @@ import {
 import { bridgePendingRequestCap } from '../bridge/protocol/bridge-caps'
 import { isPhoneOnlyNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
 import type { BridgeClientMessage } from '../bridge/protocol/bridge-envelope'
-import { BridgeCapExceededError, BridgeHostDisposedError } from './bridge-host-errors'
+import { chatWrittenBy } from '../../session/native-chat/home-chat-confirmation-store'
+import {
+  BridgeCapExceededError,
+  BridgeChatReplacedError,
+  BridgeHostDisposedError
+} from './bridge-host-errors'
 
 export type DesktopBound = Extract<BridgeClientMessage, { type: 'request' | 'subscribe' }>
 
@@ -16,6 +21,9 @@ export type DesktopBound = Extract<BridgeClientMessage, { type: 'request' | 'sub
 export function isDesktopBound(message: BridgeClientMessage): message is DesktopBound {
   return message.type === 'request' || message.type === 'subscribe'
 }
+
+/** The Home Chat the shell is asking the host about, and the one the host last confirmed. */
+export type HomeChatWriteCheck = { pending: string | null; confirmed: string | null }
 
 export type BridgeVerdictHold = {
   // A connection whose verdict has not opened is still handshaking to the page.
@@ -28,6 +36,9 @@ export type BridgeVerdictHold = {
   publish: (resendInit: () => void, dispatch: (message: DesktopBound) => void) => void
   // Sends the waiting frames `bypassesVerdict` now names (it names more once it has loaded).
   releaseBypassing: (dispatch: (message: DesktopBound) => void) => void
+  // Once a chat's check ends without confirming it (another chat, no answer, a newer request), its
+  // waiting writes fail, so none is sent late.
+  checkHomeChat: (check: HomeChatWriteCheck, dispatch: (message: DesktopBound) => void) => void
   // The document ended; parked frames never left the phone, so a disposal fails them definitely.
   settle: (notify: boolean) => void
   noteInit: () => void
@@ -45,6 +56,13 @@ export function createBridgeVerdictHold(
   const open = (): boolean => readHostStatus === undefined || readHostStatus() !== null
   let openAtInit: boolean | null = null
   let parked: DesktopBound[] = []
+  let checking: string | null = null
+  const writesToChecked = (message: DesktopBound): boolean =>
+    checking !== null &&
+    message.type === 'request' &&
+    chatWrittenBy(message.method, message.params) === checking
+  const bypasses = (message: DesktopBound): boolean =>
+    bypassesVerdict(message) && !writesToChecked(message)
   // Keyed by page stream id: a later connection's re-send replaces the one it superseded.
   const replays = new Map<string, () => void>()
   // While anything waits, later frames wait behind it so the verdict's flush keeps page order.
@@ -53,6 +71,11 @@ export function createBridgeVerdictHold(
     const taken = parked
     parked = []
     return taken
+  }
+  const releaseBypassing = (dispatch: (message: DesktopBound) => void): void => {
+    const leaving = parked.filter(bypasses)
+    parked = parked.filter((message) => !leaving.includes(message))
+    leaving.forEach(dispatch)
   }
   return {
     snapshot: (client, state) => {
@@ -70,7 +93,7 @@ export function createBridgeVerdictHold(
         passes() ||
         message.method === 'status.get' ||
         isPhoneOnlyNativeVerb(message.method) ||
-        bypassesVerdict(message)
+        bypasses(message)
       ) {
         return true
       }
@@ -100,10 +123,17 @@ export function createBridgeVerdictHold(
         take().forEach(dispatch)
       }
     },
-    releaseBypassing: (dispatch) => {
-      const leaving = parked.filter(bypassesVerdict)
-      parked = parked.filter((message) => !leaving.includes(message))
-      leaving.forEach(dispatch)
+    releaseBypassing,
+    checkHomeChat: ({ pending, confirmed }, dispatch) => {
+      if (checking !== null && checking !== pending && checking !== confirmed) {
+        const refused = parked.filter(writesToChecked)
+        parked = parked.filter((message) => !refused.includes(message))
+        for (const message of refused) {
+          sendError(message.id, new BridgeChatReplacedError())
+        }
+      }
+      checking = pending
+      releaseBypassing(dispatch)
     },
     settle: (notify) => {
       replays.clear()

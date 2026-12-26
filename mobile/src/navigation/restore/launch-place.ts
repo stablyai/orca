@@ -21,7 +21,8 @@ const MAX_UNSETTLED_LAUNCHES = 2
 
 // One-shot requests and arrival notices: replaying one would repeat a tap, a draft or a toast.
 const SPENT_PARAMS: ReadonlySet<string> = new Set([
-  ...SESSION_REQUEST_PARAMS,
+  // A pending Home Chat check must still hold sends when Back restores its screen.
+  ...SESSION_REQUEST_PARAMS.filter((param) => param !== 'homeChat'),
   ITEM_ONLY_PARAM,
   BRIDGE_OPEN_ROUTE_PARAM,
   'created',

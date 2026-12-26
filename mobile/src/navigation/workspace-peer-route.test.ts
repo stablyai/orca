@@ -3,6 +3,19 @@ import { nativeSessionReturn } from '../mobile-web-shell/routing/native-stack-re
 import { isSameScreen } from './host-stack-route-match'
 import { workspacePeerHref } from './workspace-peer-route'
 import { HOST_SESSION_ROUTE } from './host-stack-navigation'
+import { trailOf } from './restore/route-trail'
+
+it('restores a peer session with its pending Home Chat check without replaying the tap', () => {
+  const params = { hostId: 'mac', worktreeId: 'w1', expectedPeerFingerprint: 'original' }
+  const trail = trailOf([
+    { name: HOST_SESSION_ROUTE, params: { ...params, homeChat: 'bot/chat', paneKey: 'chat:chat' } },
+    { name: HOST_SESSION_ROUTE, params: { hostId: 'mac', worktreeId: 'w2' } }
+  ])
+  expect(trail).toEqual([
+    '/h/mac/session/w1?expectedPeerFingerprint=original&homeChat=bot%2Fchat',
+    '/h/mac/session/w2'
+  ])
+})
 
 it('only reuses a session with the same peer identity', () => {
   const params = { hostId: 'seed', worktreeId: 'folder:/seed', executionHost: 'runtime:box' }

@@ -20,6 +20,8 @@ function routeRequest(param: BridgeClearableRouteParam, value: string, params?: 
   const runtime = guarded && firstParam(params?.expectedBotRuntimeId)
   return {
     value,
+    // Left in the route until its consumer is done, so a replacement document still has it.
+    kept: Boolean(runtime) || param === 'homeChat',
     guard: runtime ? firstParam(params?.paneIntent) || runtime : undefined,
     waitForPane: Boolean(runtime && firstParam(params?.paneKey)),
     sourceId: runtime ? firstParam(params?.expectedBotSourceId) : undefined
@@ -29,7 +31,8 @@ function routeRequest(param: BridgeClearableRouteParam, value: string, params?: 
 /** Keep an arrival after its route acknowledgement, until the consumer applies it. With
  *  `intentParam`, each new intent delivers its own `param`, or an empty request when it has none,
  *  ending an earlier one; acknowledgements and echoes carry the same intent and change nothing. A
- *  shell update without an intent counts as new when its `paneParam` request changed. */
+ *  shell update without an intent counts as new when its `paneParam` request changed.
+ *  `homeChat` stays in place until its consumer forgets it. */
 export function useSessionRouteRequest(
   param: BridgeClearableRouteParam,
   intentParam?: string,
@@ -95,7 +98,7 @@ export function useSessionRouteRequest(
       mountUrlValue.current = urlValue
       record(next, true)
     }
-    if (!next.guard) {
+    if (!next.kept) {
       navigation.setParams({ [param]: undefined })
     }
   }, [navigation, param, record, startsIntent, urlIntent, urlValue])
@@ -103,7 +106,7 @@ export function useSessionRouteRequest(
   useEffect(() => {
     const initialParams = ownsShellRequest ? client.getShellSession()?.route?.params : undefined
     const initial = initialParams?.[param]
-    if (initial && !routeRequest(param, initial, initialParams).guard) {
+    if (initial && !routeRequest(param, initial, initialParams).kept) {
       client.clearRouteParam(param, initial)
     }
     return client.onRouteUpdate((route) => {
@@ -121,7 +124,7 @@ export function useSessionRouteRequest(
         return
       }
       const next = routeRequest(param, value, route?.params)
-      if (!next.guard) {
+      if (!next.kept) {
         client.clearRouteParam(param, value)
       }
       if (fresh) {
@@ -165,4 +168,16 @@ export function useSessionRouteRequest(
     }
     return request.guard === admitted ? { ...request, acknowledge: () => complete(request) } : null
   }, [admitted, param, request])
+}
+
+/** Ends a request kept in place, once its consumer is done with it. */
+export function useForgetSessionRouteRequest(
+  param: BridgeClearableRouteParam
+): (value: string) => void {
+  const client = usePageBridgeClient()
+  const navigation = useNavigation<{ setParams: (params: Record<string, undefined>) => void }>()
+  return (value) => {
+    navigation.setParams({ [param]: undefined })
+    client.clearRouteParam(param, value)
+  }
 }
