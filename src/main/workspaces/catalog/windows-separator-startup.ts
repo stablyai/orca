@@ -106,14 +106,17 @@ async function prependShellHistory(from: string, to: string): Promise<void> {
     if (!newer.subarray(0, older.length).equals(older)) {
       const newline = older.length > 0 && older.at(-1) !== 0x0a ? '\n' : ''
       const temp = durableWriteTempPath(target)
-      await writeTempFileDurable(temp, Buffer.concat([older, Buffer.from(newline), newer]), 0o600)
-      const now = await stat(target)
-      if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) {
-        // A live shell wrote meanwhile; the next start tries again.
-        await rm(temp, { force: true })
-        continue
+      try {
+        await writeTempFileDurable(temp, Buffer.concat([older, Buffer.from(newline), newer]), 0o600)
+        const now = await stat(target)
+        if (now.size !== before.size || now.mtimeMs !== before.mtimeMs) {
+          // A live shell wrote meanwhile; the next start tries again.
+          continue
+        }
+        await rename(temp, target)
+      } finally {
+        await rm(temp, { force: true }).catch(() => {})
       }
-      await rename(temp, target)
     }
     await rm(source, { force: true })
   }

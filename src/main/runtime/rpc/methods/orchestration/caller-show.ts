@@ -76,7 +76,8 @@ function closedWorkerHandle(
     return null
   }
   return address.startsWith('dispatch:')
-    ? (db.getDispatchContextById(address.slice('dispatch:'.length))?.assignee_handle ?? null)
+    ? (db.dispatches.getDispatchContextById(address.slice('dispatch:'.length))?.assignee_handle ??
+        null)
     : address
 }
 
@@ -136,7 +137,7 @@ export const ORCHESTRATION_CALLER_METHODS = [
     params: SessionAddressParams,
     handler: (params, { runtime }): OrchestrationSessionActiveRunsResult => {
       const db = runtime.getOrchestrationDb()
-      const bound = db.runsBoundToCoordinator(sessionParty(params.sessionId, db))
+      const bound = db.runs.runsBoundToCoordinator(sessionParty(params.sessionId, db))
       return {
         runIds: activeRunIds(
           db,

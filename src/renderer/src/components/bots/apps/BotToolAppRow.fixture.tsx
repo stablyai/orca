@@ -7,7 +7,7 @@ import {
   settle,
   stub
 } from '../connectors/bot-connectors-host-fixture'
-import { openBotConnectorPage } from '../connectors/bot-connector-page'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import type { BotOwnTool } from '../../../../../shared/bot-tools'
 
 const tool: BotOwnTool = {

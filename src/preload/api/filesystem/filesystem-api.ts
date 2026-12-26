@@ -26,6 +26,7 @@ import type {
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
@@ -86,17 +87,11 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
       /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
       rangePreview?: boolean
+      /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+      decodeUtf16Bom?: boolean
       /** The editor's notebook view: a local .ipynb may read up to the notebook limit. */
       notebookLimit?: boolean
-    }) => Promise<{
-      content: string
-      isBinary: boolean
-      mediaUrl?: string
-      size?: number
-      isImage?: boolean
-      mimeType?: string
-      fileIdentity?: string
-    }>
+    }) => Promise<LocalFileContent>
     /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
     readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{

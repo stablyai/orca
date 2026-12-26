@@ -735,6 +735,9 @@
     "**/dist",
     "**/out",
     ".github/actions/cloud-sql-rollout-lease/**",
-    "tests/e2e/.cross-version-checkouts"
+    "tests/e2e/.cross-version-checkouts",
+    "**/src/packages/xterm/src/**",
+    "**/src/packages/xterm/addons/**",
+    "**/src/packages/xterm/typings/**"
   ]
 }
