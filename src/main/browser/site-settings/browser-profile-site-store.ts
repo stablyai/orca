@@ -31,7 +31,7 @@ export function createBrowserProfileSiteStore<Entry>({
   parseEntry: (value: unknown, site: string) => Entry | null
 }): BrowserProfileSiteStore<Entry> {
   let filePathOverride: string | null = null
-  let cached: { path: string; sites: StoredSites<Entry> } | null = null
+  let cached: { path: string; sites: StoredSites<Entry>; unsaved?: true } | null = null
   // Changes made while the file could not be read, for the saved sites once it can.
   let waiting: { path: string; sites: StoredSites<Entry>; changes: SitesChange<Entry>[] } | null =
     null
@@ -101,13 +101,14 @@ export function createBrowserProfileSiteStore<Entry>({
   const persist = (sites: StoredSites<Entry>): void => {
     try {
       const path = storePath()
-      cached = { path, sites }
+      cached = { path, sites, unsaved: true }
       mkdirSync(dirname(path), { recursive: true })
       writeFileDurableSync(
         durableWriteTempPath(path),
         path,
         `${JSON.stringify({ version: 1, profiles: sites }, null, 2)}\n`
       )
+      cached = { path, sites }
     } catch (error) {
       // Keep cached site preferences usable when a disk write fails.
       console.error(`[browser] Could not save ${description}:`, error)
@@ -121,7 +122,7 @@ export function createBrowserProfileSiteStore<Entry>({
       waiting.sites = next
       // Kept even when nothing changed: the saved sites can still hold what it removes.
       waiting.changes.push(change)
-    } else if (next !== sites) {
+    } else if (next !== sites || cached?.unsaved) {
       persist(next)
     }
   }

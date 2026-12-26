@@ -1,5 +1,5 @@
 import type * as NodeFs from 'node:fs'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -114,6 +114,19 @@ describe('site settings whose file cannot be read', () => {
     readFailure.code = null
     expect(getBrowserSiteDisplay('work', MEET)).toEqual({ fitWidth: true, colorScheme: 'dark' })
   })
+})
+
+it('saves an answer again when it is repeated after a failed save', () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  expect(listBrowserSitePermissions('work')).toHaveLength(2)
+  rmSync(file)
+  // A folder in the file's place makes the save fail.
+  mkdirSync(file)
+  setBrowserSitePermissionDecisions('work', NEW_SITE, ['camera'], 'block')
+  rmSync(file, { recursive: true })
+
+  setBrowserSitePermissionDecisions('work', NEW_SITE, ['camera'], 'block')
+  expect(onDisk()).toEqual({ ...saved, work: { ...saved.work, [NEW_SITE]: { camera: 'block' } } })
 })
 
 it('starts empty when the file is missing', () => {
