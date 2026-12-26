@@ -58,10 +58,15 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive?.() === true
   let ctrlTabSwitching = false
   const doubleTapDetector = new ModifierDoubleTapDetector()
-  const resetDoubleTapDetector = (): void => doubleTapDetector.reset()
+  const heldBotRowCodes = new Set<string>()
+  const resetGestures = (): void => {
+    doubleTapDetector.reset()
+    heldBotRowCodes.clear()
+  }
 
   const makeForwardContext = (browserTabId: string): GuestShortcutForwardContext => ({
     browserTabId,
+    heldBotRowCodes,
     resolveRenderer,
     isLocalRenderer,
     shouldForwardDictationShortcut,
@@ -95,12 +100,19 @@ export function setupGuestShortcutForwarding(args: {
   }
 
   const handler = (event: Electron.Event, input: Electron.Input): void => {
+    if (heldBotRowCodes.size && (input.type === 'keyUp' || !input.isAutoRepeat)) {
+      heldBotRowCodes.delete(input.code)
+    }
     if (event.defaultPrevented) {
       doubleTapDetector.reset()
       return
     }
     // Agent-injected keys must not trigger Orca actions (#20595).
     if (isAgentInjectingInput(guest)) {
+      return
+    }
+    if (input.isAutoRepeat && heldBotRowCodes.has(input.code)) {
+      event.preventDefault()
       return
     }
     const forwardContext = currentContext()
@@ -192,12 +204,12 @@ export function setupGuestShortcutForwarding(args: {
 
   guest.on('before-input-event', handler)
   guest.on('zoom-changed', zoomCommandHandler)
-  guest.on('blur', resetDoubleTapDetector)
+  guest.on('blur', resetGestures)
   return () => {
     try {
       guest.off('before-input-event', handler)
       guest.off('zoom-changed', zoomCommandHandler)
-      guest.off('blur', resetDoubleTapDetector)
+      guest.off('blur', resetGestures)
     } catch {
       // The guest may already be destroyed.
     }
