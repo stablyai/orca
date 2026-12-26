@@ -82,7 +82,7 @@ export class PaneRestartsPart implements PaneRestarts {
     }
     const [hostId] = sessions.sessionHostIdsOfTab(command.workspace, tabId)
     const sharing = () => isCodexHistorySharedAcrossAccounts(store.getSettings())
-    if (!hostId || executionHostOfPartition(hostId) !== LOCAL_EXECUTION_HOST_ID || !sharing()) {
+    if (!hostId || executionHostOfPartition(hostId) !== LOCAL_EXECUTION_HOST_ID) {
       return null
     }
     const ref = { worktreeId: command.workspace, ...pane }
@@ -97,6 +97,7 @@ export class PaneRestartsPart implements PaneRestarts {
     const start = () => {
       const { paneKey } = command
       if (
+        !sharing() ||
         !isLocalLivePty(pty) ||
         isRemoteRuntimePtyId(ptyId) ||
         pty.worktreeId !== command.workspace ||

@@ -105,16 +105,13 @@ function adoptMainReplacement(
     if (!pane.ptyId || pane.ptyId === replacedPtyId || pane.status) {
       return false
     }
-    if (outcome.ptyId && pane.ptyId !== outcome.ptyId) {
-      return true
-    }
     const store = useAppStore.getState()
     if ((store.ptyIdsByTabId[tabId] ?? []).includes(replacedPtyId)) {
       store.updateTabPtyId(tabId, pane.ptyId, replacedPtyId)
     }
     // Rebinding migrates the old notice onto the replacement.
     useAppStore.getState().clearCodexRestartNotice(pane.ptyId)
-    if (outcome.keptOldAccount) {
+    if (outcome.keptOldAccount && pane.ptyId === outcome.ptyId) {
       void notifyWindowsCodexRestartKeptOldAccount(pane.ptyId)
     }
     return true

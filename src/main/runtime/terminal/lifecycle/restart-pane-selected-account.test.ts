@@ -678,21 +678,22 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
     expect(env.boundPtyId()).toBe(OLD_PTY)
   })
 
-  it.each(['linux', 'darwin'])(
-    'allows the usual layout stop during %s preflight',
-    async (platform) => {
-      const env = await windowsCodexPane(false)
-      Object.defineProperty(process, 'platform', { value: platform })
-      const move = env.runtime.parts.restarts.restartAgentPaneInPlace(
-        OLD_PTY,
-        { agent: 'codex', providerSession: env.saved().providerSession },
-        () => false
-      )
-      expect(
-        env.runtime.parts.stops.stopLayoutCommandTerminals(env.restartCommand, [OLD_PTY])
-      ).toBe(true)
-      expect(env.killed).toEqual([OLD_PTY])
-      await move
-    }
-  )
+  it.each([
+    ['linux', 'codex'],
+    ['darwin', 'codex'],
+    ['win32', 'claude']
+  ] as const)('allows the usual layout stop during %s %s preflight', async (platform, agent) => {
+    const env = await windowsCodexPane(false)
+    Object.defineProperty(process, 'platform', { value: platform })
+    const move = env.runtime.parts.restarts.restartAgentPaneInPlace(
+      OLD_PTY,
+      { agent, providerSession: env.saved().providerSession },
+      () => false
+    )
+    expect(env.runtime.parts.stops.stopLayoutCommandTerminals(env.restartCommand, [OLD_PTY])).toBe(
+      true
+    )
+    expect(env.killed).toEqual([OLD_PTY])
+    await move
+  })
 })
