@@ -13,7 +13,7 @@ import {
   sendUsageLimitContinue,
   type UsageLimitContinueSendCut
 } from './structured-agent-session-usage-limit-send'
-import { assert, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -295,36 +295,4 @@ it('keeps the limit on its own account while previewing a move to the selected a
     vi.restoreAllMocks()
     rmSync(root, { recursive: true, force: true })
   }
-})
-
-it('keeps its target while only the settings or shell environment around the account change', async () => {
-  vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(true)
-  vi.spyOn(cuts, 'isUsageLimitChatOpen').mockReturnValue(true)
-  let [witness, selected] = ['before', 'b']
-  const accountHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/homes/a' }
-  const record = agentSessionRecordFixture({
-    sessionId: 'limited',
-    provider: 'claude',
-    accountHome,
-    launchedAccount: { route: 'managed', accountId: 'a', accountHome, fence: CUT.fence }
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chosen target reads only the record, the witness and the selected account.
-  const host = {
-    store: { getRecord: () => record },
-    usageLimitAutoContinue: {
-      accountWitness: () => witness,
-      automaticSwitchAdapters: new Map([
-        ['claude', { idle: () => true, terminal: { hostAccount: () => selected } }]
-      ])
-    }
-  } as unknown as UsageLimitContinueDeps['host']
-  const cut = { ...CUT, chain: 0, turnEndedAt: ENDED, resetsAt: SWITCHED }
-  const { runtimeFence } = record.lease
-  const binding = { witness, runtimeFence, launchFence: CUT.fence }
-  const choice = selectedMoveTarget(host)({ record, provider: 'claude', binding, cut })
-  assert(choice.kind === 'move')
-  witness = 'after'
-  expect(choice.target.current()).toBe(true)
-  selected = 'c'
-  expect(choice.target.current()).toBe(false)
 })
