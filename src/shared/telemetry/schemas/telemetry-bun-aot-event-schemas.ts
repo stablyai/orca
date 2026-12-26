@@ -81,7 +81,7 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       fallback_reason: z.string().max(120).optional(),
       exit_code: z.number().int().optional(),
       // Absent on start and failed-start rows.
-      phase: z.enum(['adopted', 'exited', 'memory']).optional(),
+      phase: z.enum(['adopted', 'exited', 'memory', 'busy']).optional(),
       daemon_kind: z.enum(['terminal', 'provider_relay']).optional(),
       // Which Bun build a daemon row is about; `jit` is the fast one. Absent on plain Node rows.
       daemon_build: z.enum(['jit', 'aot']).optional(),
@@ -89,6 +89,8 @@ export const bunAotRuntimeHealthSchema = lazyZodSchema(() =>
       helper_switch: z.enum(BUN_AOT_HELPER_SWITCH_STATES).optional(),
       uptime_bucket: z.enum(BUN_AOT_HELPER_UPTIME_BUCKETS).optional(),
       exit_signal: z.enum(BUN_AOT_HELPER_EXIT_SIGNALS).optional(),
+      busy_reply_ms: z.number().int().nonnegative().optional(),
+      busy_reply_max_ms: z.number().int().nonnegative().optional(),
       memory_mb: z.number().int().nonnegative().optional(),
       memory_metric: z.enum(['pss', 'footprint', 'rss']).optional(),
       sample_rate: z.literal(BUN_AOT_NODE_SAMPLE_RATE).optional()

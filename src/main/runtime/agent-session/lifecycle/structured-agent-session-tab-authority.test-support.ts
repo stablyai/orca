@@ -30,7 +30,7 @@ import { collectSavedStructuredAgentSessionIds } from './saved-structured-agent-
 import { chatTabCommandsSettled } from '../../terminal/layout/session-layout-apply.test-fixture'
 import { stopStructuredAgentSessionRuntime } from '../installation/structured-agent-session-runtime'
 import { closeBotsDbStores } from '../../../bots/db-worker/bots-db-worker-entry'
-import { inProcessBotsDbWorkerClient } from '../../../bots/bot-work-worker.test-fixture'
+import { inProcessBotsDbWorkerClient } from '../../../bots/work/bot-work-worker.test-fixture'
 
 export const B = 'chat-b-0002',
   C = 'chat-c-0003',
@@ -50,6 +50,7 @@ beforeEach(async () => {
   // An agent launch marks its folder trusted in the home's agent config.
   vi.stubEnv('HOME', join(root, 'home'))
   vi.stubEnv('USERPROFILE', join(root, 'home'))
+  vi.stubEnv('CODEX_HOME', join(root, 'home', '.codex'))
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 })
 // Every runtime a test opened, a reloaded one's predecessor too: each holds `root`'s orchestration
@@ -113,7 +114,7 @@ export class AuthorityRuntime extends OrcaRuntimeService {
     return this.legacyStructuredSessionTabIds
   }
   live(id: string) {
-    return this.hasCurrentLocalStructuredSessionTab(id)
+    return this.localChatTabs.isPresented(id)
   }
 }
 
@@ -180,7 +181,7 @@ export async function authorityProfile(
     }))
   )
   if (saved) {
-    profile.setWorkspaceSession(saved)
+    profile.parts.sessionSnapshots.setWorkspaceSession(saved)
   }
   await profile.flushPendingOrThrowAsync()
   return { profile, workspace, groupId: group.id, folderId: folder.id }

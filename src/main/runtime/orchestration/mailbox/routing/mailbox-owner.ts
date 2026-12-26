@@ -94,7 +94,7 @@ export class OrchestrationMailboxOwner {
     }
 
     const dispatch = firstDefined(paneKeys, (paneKey) =>
-      db.getActiveDispatchForIdentity?.(terminalHandle, paneKey)
+      db.dispatchLookup.getActiveDispatchForIdentity(terminalHandle, paneKey)
     )
     if (dispatch) {
       return this.resolveDispatchMailbox(
@@ -108,7 +108,7 @@ export class OrchestrationMailboxOwner {
     }
 
     const attached = firstDefined(paneKeys, (paneKey) =>
-      db.findActiveRemoteAttachmentForPane?.(paneKey)
+      db.remoteStops.findActiveRemoteAttachmentForPane(paneKey)
     )
     if (attached) {
       const [remoteMailbox] = liveRemoteDispatchMailboxes(db, terminal, processOf)
@@ -134,7 +134,7 @@ export class OrchestrationMailboxOwner {
     // One indexed query for the bound Runs that have mail; a Run without mail has nothing to deliver.
     const runsWithMail = db
       ? terminal.paneKeys
-          .flatMap((paneKey) => db.runIdsWithPointerWorkBoundToPane?.(paneKey) ?? [])
+          .flatMap((paneKey) => db.runs.runIdsWithPointerWorkBoundToPane(paneKey))
           .map((id) => `run:${id}`)
       : []
     // A Dispatch this terminal works is a second live inbox beside a helper Run it coordinates.
@@ -145,12 +145,12 @@ export class OrchestrationMailboxOwner {
         ].filter((handle) => handle !== mailboxHandle)
       : []
     const dispatchesWithMail =
-      db && dispatches.length > 0 ? db.getMailboxesWithPointerWork(dispatches) : []
+      db && dispatches.length > 0 ? db.mailboxPointers.getMailboxesWithPointerWork(dispatches) : []
     return [...new Set([mailboxHandle, ...runsWithMail, ...dispatchesWithMail])]
   }
 
   private runsBoundToTerminal(db: OrchestrationDb, terminal: OrchestrationMailboxTerminal) {
-    return terminal.paneKeys.flatMap((paneKey) => db.runsBoundToPane?.(paneKey) ?? [])
+    return terminal.paneKeys.flatMap((paneKey) => db.runs.runsBoundToPane(paneKey))
   }
 
   /** The first Run `runsBoundToTerminal` would return, without loading the older ones. */
@@ -158,7 +158,7 @@ export class OrchestrationMailboxOwner {
     db: OrchestrationDb,
     terminal: OrchestrationMailboxTerminal
   ): RunRow | undefined {
-    return firstDefined(terminal.paneKeys, (paneKey) => db.firstRunBoundToPane?.(paneKey))
+    return firstDefined(terminal.paneKeys, (paneKey) => db.runs.firstRunBoundToPane(paneKey))
   }
 
   private requestedRunBoundToTerminal(
@@ -179,24 +179,28 @@ export class OrchestrationMailboxOwner {
     const ownerRunId = ownerMailbox?.startsWith('run:')
       ? ownerMailbox.slice('run:'.length)
       : ownerMailbox?.startsWith('dispatch:')
-        ? db.getDispatchContextById?.(ownerMailbox.slice('dispatch:'.length))?.run_id
+        ? db.dispatches.getDispatchContextById(ownerMailbox.slice('dispatch:'.length))?.run_id
         : undefined
     if (!ownerRunId) {
       return []
     }
+    const { foreignDirectMail: mail } = db
     const pages = terminal.paneKeys.map((paneKey) =>
-      db.routeForeignDirectMessagesToOwnedMailboxes?.(terminal.handle, ownerRunId, paneKey)
+      mail.routeForeignDirectMessagesToOwnedMailboxes(terminal.handle, ownerRunId, paneKey)
     )
-    if (pages.some((routed) => routed?.hasMore)) {
+    if (pages.some((routed) => routed.hasMore)) {
       this.scheduleDirectReconciliation(terminal)
     }
     return pages.flatMap((routed) => routed?.mailboxes ?? [])
   }
 
   routeDetachedDirectMessages(directHandle: string, paneKey?: string): DetachedMailboxRoutingPage {
-    const routed = this.deps
-      .getDb()
-      ?.routeForeignDirectMessagesToOwnedMailboxes?.(directHandle, undefined, paneKey)
+    const mail = this.deps.getDb()?.foreignDirectMail
+    const routed = mail?.routeForeignDirectMessagesToOwnedMailboxes(
+      directHandle,
+      undefined,
+      paneKey
+    )
     if (routed?.hasMore) {
       this.scheduleDetachedDirectReconciliation(directHandle, paneKey)
     }
@@ -222,12 +226,12 @@ export class OrchestrationMailboxOwner {
     const hasDirectMail =
       options.routeDirectMail === false
         ? false
-        : (db.hasUndeliveredDirectMessageForRun?.(runId, terminalHandle) ?? false)
+        : db.directMail.hasUndeliveredDirectMessageForRun(runId, terminalHandle)
     if (options.requireRequestedMail && requestedMailbox === terminalHandle && !hasDirectMail) {
       return null
     }
     if (hasDirectMail) {
-      const routed = db.routeUnreadDirectMessagesToRunMailbox?.(runId, terminalHandle)
+      const routed = db.directMail.routeUnreadDirectMessagesToRunMailbox(runId, terminalHandle)
       this.deps.onRoutedMessageTypes(runMailbox, routed?.types ?? [])
       if (routed?.hasMore) {
         this.scheduleDirectReconciliation(terminal)
@@ -256,12 +260,12 @@ export class OrchestrationMailboxOwner {
     const hasDirectMail =
       options.routeDirectMail === false
         ? false
-        : (db.hasUndeliveredDirectMessageForRun?.(runId, terminalHandle) ?? false)
+        : db.directMail.hasUndeliveredDirectMessageForRun(runId, terminalHandle)
     if (options.requireRequestedMail && requestedMailbox === terminalHandle && !hasDirectMail) {
       return null
     }
     if (hasDirectMail) {
-      const routed = db.routeUnreadDirectMessagesToDispatchMailbox?.(
+      const routed = db.directMail.routeUnreadDirectMessagesToDispatchMailbox(
         dispatchId,
         runId,
         terminalHandle
@@ -309,8 +313,8 @@ export class OrchestrationMailboxOwner {
         }
       }
       if (!routed.hasMore) {
-        for (const messageType of this.deps.getDb()?.getUnreadDirectMessageTypes(directHandle) ??
-          []) {
+        const mail = this.deps.getDb()?.foreignDirectMail
+        for (const messageType of mail?.getUnreadDirectMessageTypes(directHandle) ?? []) {
           this.deps.onForeignMailboxRouted(directHandle, messageType)
         }
       }

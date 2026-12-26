@@ -18,7 +18,7 @@ export function NativeChatStructuredComposerTrayStack(props: {
   runtimeContext: NativeChatImageRuntimeContext
   controller: Pick<
     Parameters<typeof NativeChatStructuredComposerTabStrips>[0],
-    'threadGoal' | 'isWorking' | 'turnId' | 'workingStartedAt'
+    'threadGoal' | 'sendsWait' | 'turnId' | 'workingStartedAt'
   >
   pane: Pick<
     Parameters<typeof NativeChatStructuredComposerTabStrips>[0],
@@ -48,7 +48,7 @@ export function NativeChatStructuredComposerTrayStack(props: {
             runtimeContext={props.runtimeContext}
             threadGoal={props.controller.threadGoal}
             transport={props.transport}
-            isWorking={props.controller.isWorking}
+            sendsWait={props.controller.sendsWait}
             isVisible={props.pane.isVisible}
             turnId={props.controller.turnId}
             workingStartedAt={props.controller.workingStartedAt}
@@ -69,7 +69,7 @@ export function NativeChatStructuredComposerTabStrips(props: {
   runtimeContext: NativeChatImageRuntimeContext
   threadGoal: StructuredAgentSessionThreadGoal | null | undefined
   transport: NativeChatStructuredComposerTransport
-  isWorking: boolean
+  sendsWait: boolean
   isVisible: boolean
   turnId: string | null
   workingStartedAt: number | null | undefined
@@ -100,7 +100,7 @@ function NativeChatStructuredGoalStrip(props: {
   runtimeContext: NativeChatImageRuntimeContext
   threadGoal: StructuredAgentSessionThreadGoal | null | undefined
   transport: NativeChatStructuredComposerTransport
-  isWorking: boolean
+  sendsWait: boolean
   isVisible: boolean
   turnId: string | null
   workingStartedAt: number | null | undefined
@@ -126,7 +126,7 @@ function NativeChatStructuredGoalStrip(props: {
       pending={threadGoal.pending}
       hostChanges={threadGoal.hostChanges}
       agentResumes={threadGoal.agentResumes}
-      sendUnavailable={transport.sendOut === true || props.isWorking}
+      sendUnavailable={transport.sendOut === true || props.sendsWait}
       startsHeld={startsHeld}
       isVisible={props.isVisible}
       runningTurn={props.turnId === null ? null : { startedAt: props.workingStartedAt ?? null }}

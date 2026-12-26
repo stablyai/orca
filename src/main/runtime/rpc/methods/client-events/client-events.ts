@@ -24,7 +24,7 @@ import {
   workspaceTeammateOf
 } from '../../../../bots/team-share/agent-workspace-tracker'
 import { callerTakesTabList } from '../../../session-tabs/person/person-workspace-target'
-import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/journal-legacy-retirement-relay'
+import { getLegacyJournalRetirementRelay } from '../../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-relay'
 import {
   LEGACY_JOURNAL_DELETE_DIAGNOSTICS_CAPABILITY,
   LEGACY_JOURNAL_HOST_VERSION_CAPABILITY,
@@ -32,7 +32,7 @@ import {
   LEGACY_JOURNAL_RETIREMENT_CLIENT_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/legacy-journal-retirement-relay'
 import type { RpcContext } from '../../core'
-import type { BotNeedsYouCounts } from '../../../../../shared/bots/bot-change-scope'
+import type { BotNeedsYouCounts } from '../../../../../shared/bots/core/bot-change-scope'
 import { needsLegacyBotCounts } from '../bots-list-facts'
 
 function legacyJournalRetirementDevice(ctx: RpcContext): string | undefined {

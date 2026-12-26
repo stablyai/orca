@@ -23,6 +23,7 @@ import {
   getAccountUsageReadings,
   type ProviderKey
 } from '../../../../accounts/usage/usage-selectors'
+import { usageAfterReset } from '../../../../../../src/shared/agent-usage/display/usage-after-reset'
 import { spentLimitWindowsUntil } from '../../../../../../src/shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
@@ -233,7 +234,7 @@ function MobileChatProviderAccountSheet({
 /** The account's fullest account-wide window as a small meter, then "Out until 3:40 PM" while
  *  it blocks every turn, else "38% used". Model-only windows and usable extra usage never read as out. */
 function AccountUsageLine({
-  limits,
+  limits: reading,
   now
 }: {
   limits: ProviderRateLimits | null
@@ -244,6 +245,7 @@ function AccountUsageLine({
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const display = useUsagePercentageDisplay()
+  const limits = reading && usageAfterReset(reading, now)
   const used = limits
     ? Math.max(
         ...[limits.session, limits.weekly, limits.monthly].map(

@@ -14,9 +14,10 @@ import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-mode
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
 import { useSidebarSectionRows } from './use-section-rows'
+import { useFolderWorkspaceOrder } from './use-folder-workspace-order'
 import { useSidebarWorktreeSortOrder } from './use-sort-order'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
-import { getWindowSidebarFilters } from '../controls/sidebar-filter-actions'
+import { getWindowSidebarFilters } from '@/lib/workspace/sidebar-visibility/sidebar-filter-actions'
 import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
 import { indexWorktreesByIdentity, overlayWindowSectionRows } from './window-record-overlay'
 
@@ -27,9 +28,10 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     repoMap,
     repos,
     defaultHostId,
-    folderWorkspaces,
+    folderWorkspaces: unsortedFolderWorkspaces,
     projectWindowScope
   } = args
+  const folderWorkspaces = useFolderWorkspaceOrder(unsortedFolderWorkspaces, sortBy)
   const isTabScope = projectWindowScope?.kind === 'tab'
   const skipBotHiddenFilter = shouldSkipBotHiddenFilter(projectWindowScope)
   const effectiveFilterState = useMemo(

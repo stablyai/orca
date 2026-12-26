@@ -67,6 +67,7 @@ jobs:
                           number updatedAt isDraft baseRefName
                           author { login __typename }
                           closingIssuesReferences(first: 1) { totalCount }
+                          userContentEdits(first: 10) { nodes { editor { login __typename } } }
                           comments(first: 100) { totalCount nodes { databaseId body author { login } } }
                         }
                       }
@@ -115,6 +116,16 @@ jobs:
                 if (all.some((comment) => isReminder(comment.user?.login, comment.body, author))) continue;
               }
 
+              // A maintainer who edited the description may have unlinked the issue on purpose.
+              const editors = new Set(
+                (pr.userContentEdits?.nodes ?? []).flatMap(({ editor }) =>
+                  editor?.__typename === 'User' && editor.login !== author ? [editor.login] : [],
+                ),
+              );
+              let teamEdited = false;
+              for (const login of editors) teamEdited ||= await isTeam(login);
+              if (teamEdited) continue;
+
               core.info(`#${pr.number} by ${author}: no linked issue; reminding`);
               reminded += 1;
               if (dryRun) continue;
@@ -135,4 +146,4 @@ jobs:
               await new Promise((resolve) => setTimeout(resolve, 2_000));
             }
             const team = [...teamByLogin].filter(([, value]) => value).map(([login]) => login);
-            core.info(`${dryRun ? '[dry run] ' : ''}Checked ${seen.size} PRs: ${reminded} reminded, ${removed} reminders removed. Team authors skipped: ${team.join(', ') || 'none'}.`);
+            core.info(`${dryRun ? '[dry run] ' : ''}Checked ${seen.size} PRs: ${reminded} reminded, ${removed} reminders removed. Team members seen: ${team.join(', ') || 'none'}.`);

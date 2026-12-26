@@ -56,7 +56,7 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
             !resolvedArgs.id ||
             holders.isHoldingOrUnheldFullWindowEvent(event, resolvedArgs.id)))
       if (!mayStop()) {
-        return
+        return false
       }
       return stopRendererOwnedPty(deps, resolvedArgs, () => {
         if (!mayStop()) {

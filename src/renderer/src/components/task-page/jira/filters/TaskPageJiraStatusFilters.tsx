@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -8,33 +9,42 @@ import {
   includeSelectedJiraStatuses
 } from './task-page-jira-status-catalog'
 import { restrictJiraQueryToProject } from '../../../../../../shared/jira/jira-project-reference'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 
 export function TaskPageJiraStatusFilters({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'accountScope'
+    | 'sourceHosts'
+    | 'jiraSavedFilterState'
+    | 'jiraFavouriteState'
+    | 'jiraQuickFilterState'
+    | 'jiraSearch'
+    | 'jiraProjectPick'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { selectedJiraSiteId } = groups.accountScope
+  const { jiraTaskSourceScopeKey } = groups.sourceHosts
+  const { clearJiraSavedFilterSelection, jiraSavedFiltersPending } = groups.jiraSavedFilterState
+  const { jiraFavouriteFilter } = groups.jiraFavouriteState
   const {
-    jiraHasWorkspace,
     selectedJiraStatuses,
     selectJiraStatuses,
     jiraQuickFiltersReady,
     jiraQuickFiltersPending,
     jiraQuickFiltersLoading,
-    jiraStatusCatalog,
-    jiraTaskSourceScopeKey,
-    selectedJiraSiteId,
+    jiraStatusCatalog
+  } = groups.jiraQuickFilterState
+  const {
+    jiraHasWorkspace,
     activeJiraPreset,
     jiraCurrentSprint,
-    jiraFavouriteFilter,
     jiraSearchInput,
     setJiraSearchInput,
-    setAppliedJiraSearch,
-    clearJiraSavedFilterSelection,
-    jiraSavedFiltersPending
-  } = model
+    setAppliedJiraSearch
+  } = groups.jiraSearch
   if (jiraHasWorkspace) {
     return null
   }
@@ -42,7 +52,7 @@ export function TaskPageJiraStatusFilters({
     jiraTaskSourceScopeKey,
     selectedJiraSiteId,
     activeJiraPreset,
-    model.jiraProjectFilter
+    groups.jiraProjectPick.jiraProjectFilter
   )
   const statuses = includeSelectedJiraStatuses(
     jiraStatusCatalog?.scopeKey === scopeKey ? jiraStatusCatalog.items : [],
@@ -52,8 +62,8 @@ export function TaskPageJiraStatusFilters({
     statuses: selectedJiraStatuses,
     currentSprint: jiraCurrentSprint
   })
-  const preview = model.jiraProjectFilter
-    ? restrictJiraQueryToProject(presetJql, model.jiraProjectFilter)
+  const preview = groups.jiraProjectPick.jiraProjectFilter
+    ? restrictJiraQueryToProject(presetJql, groups.jiraProjectPick.jiraProjectFilter)
     : presetJql
   const disabled =
     !jiraQuickFiltersReady ||

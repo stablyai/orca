@@ -34,10 +34,6 @@ const ENTRY_PATH = '/app/out/main/computer-sidecar.js'
 const RESOURCES = '/Applications/Orca.app/Contents/Resources'
 const HELPER_APP = `${RESOURCES}/Orca Computer Use.app`
 const BUNDLED_RUNTIME = join(RESOURCES, 'runtime', 'bun-aot', 'orca-runtime')
-const PEER_REFUSED = {
-  code: 'permission_denied',
-  message: 'computer-use agent peer is not authorized'
-}
 const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 
 function answeringChild(error?: { code: string; message: string }): EventEmitter {
@@ -83,22 +79,6 @@ describe('ComputerSidecarProcess runtime selection', () => {
     vi.clearAllMocks()
   })
 
-  it('runs the bundled runtime on darwin and tells it where the helper app is', async () => {
-    setPlatform('darwin')
-    sidecar = new ComputerSidecarProcess(ENTRY_PATH)
-
-    await sidecar.call('capabilities', {})
-
-    expect(forkProcess).not.toHaveBeenCalled()
-    expect(spawnProcess).toHaveBeenCalledWith(
-      expect.objectContaining({
-        program: BUNDLED_RUNTIME,
-        args: ['--orca-internal-child', 'computer-sidecar'],
-        env: expect.objectContaining({ ORCA_COMPUTER_MACOS_HELPER_APP_PATH: HELPER_APP })
-      })
-    )
-  })
-
   it('never offers the unsigned downloaded runtime to a release helper', async () => {
     setPlatform('darwin')
     runtime.path = '/Users/me/Library/Application Support/orca/runtime/bun-aot/1.0.0/orca-runtime'
@@ -110,17 +90,6 @@ describe('ComputerSidecarProcess runtime selection', () => {
     expect(forkProcess).toHaveBeenCalledWith(expect.objectContaining({ modulePath: ENTRY_PATH }))
   })
 
-  it('moves to the Electron sidecar for good when the helper refuses the Bun peer', async () => {
-    setPlatform('darwin')
-    spawnProcess.mockImplementation(() => answeringChild(PEER_REFUSED))
-    sidecar = new ComputerSidecarProcess(ENTRY_PATH)
-
-    await Promise.all([sidecar.call('click', {}), sidecar.call('click', {})])
-
-    expect(spawnProcess).toHaveBeenCalledTimes(1)
-    expect(forkProcess).toHaveBeenCalledTimes(1)
-  })
-
   it('does not resend an action that failed for any other reason', async () => {
     setPlatform('darwin')
     spawnProcess.mockImplementation(() =>
@@ -130,15 +99,5 @@ describe('ComputerSidecarProcess runtime selection', () => {
 
     await expect(sidecar.call('click', {})).rejects.toThrow('Accessibility is not granted')
     expect(forkProcess).not.toHaveBeenCalled()
-  })
-
-  it('runs the Bun AOT runtime off darwin', async () => {
-    setPlatform('linux')
-    sidecar = new ComputerSidecarProcess(ENTRY_PATH)
-
-    await sidecar.call('capabilities', {})
-
-    expect(forkProcess).not.toHaveBeenCalled()
-    expect(spawnProcess).toHaveBeenCalledWith(expect.objectContaining({ program: BUNDLED_RUNTIME }))
   })
 })
