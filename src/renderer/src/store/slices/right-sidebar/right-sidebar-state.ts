@@ -2,6 +2,7 @@ import { replaceRecordEntries } from '../../record-transitions/keyed-record-tran
 import type {
   ActiveRightSidebarTab,
   ActivityBarPosition,
+  RightSidebarPlacement,
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { escapeRegex } from '../../../../../shared/text/regex-escaping'
@@ -17,6 +18,8 @@ export type RightSidebarState = {
   /** In memory, set only on a bot page: the workspace choice its panel stands in for, which is what persists. */
   rightSidebarOpenBeforeBots: boolean | null
   rightSidebarWidth: number
+  rightSidebarPlacement: RightSidebarPlacement
+  rightSidebarTopShare: number
   rightSidebarTab: ActiveRightSidebarTab
   /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
@@ -44,6 +47,8 @@ export type RightSidebarState = {
   toggleRightSidebar: () => void
   setRightSidebarOpen: (open: boolean) => void
   setRightSidebarWidth: (width: number) => void
+  setRightSidebarPlacement: (placement: RightSidebarPlacement) => void
+  setRightSidebarTopShare: (share: number) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   reconcileRightSidebarTab: (previous: ActiveRightSidebarTab, tab: ActiveRightSidebarTab) => void
   rememberRightSidebarTab: (workspaceKey: string, tab: ActiveRightSidebarTab | null) => void
@@ -63,6 +68,8 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
     rightSidebarWidth: 280,
+    rightSidebarPlacement: 'auto',
+    rightSidebarTopShare: 0.5,
     rightSidebarTab: 'explorer',
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
@@ -83,6 +90,8 @@ export function createRightSidebarState(set: AppStoreSet, _get: AppStoreGet): Ri
     toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
+    setRightSidebarPlacement: (placement) => set({ rightSidebarPlacement: placement }),
+    setRightSidebarTopShare: (share) => set({ rightSidebarTopShare: share }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({
         rightSidebarTab: tab,

@@ -25,7 +25,8 @@ export function RightSidebarGutterResizeProvider({
   value,
   children
 }: {
-  value: GutterResize
+  /** Null while no left seam exists to grab. */
+  value: GutterResize | null
   children: ReactNode
 }): React.JSX.Element {
   return <GutterResizeContext.Provider value={value}>{children}</GutterResizeContext.Provider>

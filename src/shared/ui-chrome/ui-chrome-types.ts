@@ -118,6 +118,10 @@ export type RightSidebarTab =
 export type ActiveRightSidebarTab = Exclude<RightSidebarTab, 'search'>
 export type RightSidebarExplorerView = 'files' | 'search'
 export type ActivityBarPosition = 'top' | 'side'
+/** Auto puts the right sidebar above the workspace while the window is taller than it is wide. */
+export type RightSidebarPlacement = 'auto' | 'right' | 'top'
+/** The most of the shell's height a stacked right sidebar takes, so the workspace keeps a strip. */
+export const RIGHT_SIDEBAR_TOP_SHARE_MAX = 0.95
 
 export type ProjectOrderBy = 'manual' | 'recent'
 export type WorkspaceHostScope = 'all' | 'local' | `ssh:${string}` | `runtime:${string}`

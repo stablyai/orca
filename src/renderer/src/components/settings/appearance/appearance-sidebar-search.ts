@@ -36,6 +36,22 @@ export const getLeftSidebarAppearanceEntry = createLocalizedCatalog((): Settings
   ])
 }))
 
+export const getRightSidebarPlacementEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate(
+    'auto.components.settings.appearance.search.rightSidebarPlacement.title',
+    'Right sidebar placement'
+  ),
+  description: translate(
+    'auto.components.settings.appearance.search.rightSidebarPlacement.description',
+    'Auto moves the right sidebar above the workspace when the window is taller than it is wide.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['auto.components.settings.appearance.search.rightSidebarPlacement.portrait', 'portrait'],
+    ['auto.components.settings.appearance.search.rightSidebarPlacement.layout', 'layout']
+  ])
+}))
+
 export const getWorkspaceCardLayoutEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.appearance.search.workspaceCardLayout.fc7c945fd9',
@@ -158,5 +174,6 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
     ])
   },
   getSidebarSectionsEntry(),
+  getRightSidebarPlacementEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

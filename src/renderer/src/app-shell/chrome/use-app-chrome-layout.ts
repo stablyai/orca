@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from
 import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { useShallow } from '@/store/shallow'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
+import { useRightSidebarOnTop } from '@/components/right-sidebar/layout/right-sidebar-placement'
 import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-left-chrome'
@@ -135,10 +136,14 @@ export function useAppChromeLayout() {
     [workspaceChromeActive, stackedSidebarOpen, creationLayoutActive, sidebarOpen]
   )
 
+  const showRightSidebarControls = canShowRightSidebarForView(activeView)
+  const rightSidebarOnTop = useRightSidebarOnTop()
+  const rightSidebarStacked = rightSidebarOnTop && rightSidebarOpen && showRightSidebarControls
+
   // Fit terminals before paint in the width-change frame to avoid transient wrong sizes.
   useLayoutEffect(() => {
     window.dispatchEvent(new CustomEvent(SYNC_FIT_PANES_EVENT))
-  }, [sidebarOpen, rightSidebarOpen, appRailWidth])
+  }, [sidebarOpen, rightSidebarOpen, rightSidebarStacked, appRailWidth])
 
   const titlebarLeftControlsRef = useRef<HTMLDivElement | null>(null)
   const [collapsedSidebarHeaderWidth, setCollapsedSidebarHeaderWidth] = useState(0)
@@ -170,7 +175,6 @@ export function useAppChromeLayout() {
     0,
     collapsedSidebarHeaderWidth - appRailWidth
   )
-  const showRightSidebarControls = canShowRightSidebarForView(activeView)
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
   const statusBarShown = statusBarVisible && supportsStatusBar
 
@@ -198,6 +202,7 @@ export function useAppChromeLayout() {
       leftTitlebarChromeLayout,
       rightSidebarExplorerView,
       rightSidebarOpen,
+      rightSidebarStacked,
       rightSidebarTab,
       shouldMountTerminalWorkbench,
       showSidebar,
@@ -235,6 +240,7 @@ export function useAppChromeLayout() {
       listHiddenByRailPage,
       rightSidebarExplorerView,
       rightSidebarOpen,
+      rightSidebarStacked,
       rightSidebarTab,
       savedSidebarOpen,
       secondarySidebarMode,

@@ -13143,7 +13143,13 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "rightSidebarPlacement": {
+              "title": "Right sidebar placement",
+              "description": "Auto moves the right sidebar above the workspace when the window is taller than it is wide.",
+              "portrait": "portrait",
+              "layout": "layout"
+            }
           }
         },
         "auto": {
@@ -17088,6 +17094,11 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "RightSidebarPlacementSetting": {
+          "auto": "Auto",
+          "right": "Right",
+          "top": "Top"
         }
       },
       "right": {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
 
 type UseSidebarResizeOptions<T extends HTMLElement> = {
   isOpen: boolean
@@ -211,20 +211,22 @@ export function useSidebarResize<T extends HTMLElement>({
     dragHandlersRef.current = { move: handleMouseMove, stop: stopResize }
   })
 
-  useEffect(() => {
+  // Unmounting, or a layout change that turns the axis mid-drag, drops the drag: a height must not be saved as a width.
+  useLayoutEffect(() => {
     return () => {
       if (!dragRef.current) {
         return
       }
       dragRef.current.abort()
       dragRef.current = null
+      setIsResizing(false)
       if (frameRef.current !== null) {
         cancelAnimationFrame(frameRef.current)
         frameRef.current = null
       }
       resetDocumentStyles()
     }
-  }, [resetDocumentStyles])
+  }, [axis, resetDocumentStyles])
 
   const onResizeStart = useCallback(
     (event: React.MouseEvent) => {

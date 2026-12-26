@@ -8,6 +8,7 @@ import { usePluginShotReplayStore } from '@/store/plugins/capture/plugin-shot-re
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import {
   clampRightSidebarPanelWidth,
+  selectRightSidebarActivityBarWidth,
   selectRightSidebarOccupiedWidth
 } from '../../right-sidebar/layout/right-sidebar-width'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
@@ -41,6 +42,12 @@ export function measurePluginShotReplay(): {
 /** What the right sidebar draws its panel at now, so a replay matches the person's own width. */
 function currentPanelWidth(): number {
   const state = useAppStore.getState()
+  const stacked = document.querySelector('[data-right-sidebar-stacked] [data-right-sidebar-open]')
+  // A stacked panel hidden or not laid out yet has no width to read, so it falls back below.
+  const stackedWidth = stacked ? stacked.clientWidth - selectRightSidebarActivityBarWidth(state) : 0
+  if (stackedWidth > 0) {
+    return stackedWidth
+  }
   return clampRightSidebarPanelWidth(
     state.rightSidebarWidth,
     window.innerWidth,

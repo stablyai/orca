@@ -2142,6 +2142,68 @@ body[data-modal-overlay-open]
   margin-right: calc(-1 * var(--shell-card-inset));
 }
 
+/* Right sidebar above the workspace: the shell lays the left column, panel and workspace card out as a grid. */
+[data-shell-card][data-right-sidebar-stacked] {
+  display: grid;
+  position: relative;
+  grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+  padding-right: 0;
+}
+
+[data-shell-card][data-right-sidebar-stacked] [data-app-left-column] {
+  grid-area: 1 / 1 / -1 / 2;
+}
+
+[data-shell-card][data-right-sidebar-stacked] [data-right-sidebar-open] {
+  grid-area: 1 / 2;
+  margin-right: 0;
+}
+
+/* The seam runs the panel's full width: under its column and, when the activity bar sits beside it, that strip. */
+[data-shell-card][data-right-sidebar-stacked]
+  [data-right-sidebar-open]
+  > :is(:first-child, .side-activity-bar-windows-inset) {
+  border-bottom: 1px solid var(--worktree-sidebar-section-divider);
+}
+
+/* With no left column the window header floats over the panel's own header, as the collapsed left controls do. */
+[data-shell-card][data-right-sidebar-stacked] .titlebar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  width: max-content;
+}
+
+[data-shell-card][data-right-sidebar-stacked] .titlebar > .window-controls-titlebar-spacer {
+  display: none;
+}
+
+[data-shell-card][data-right-sidebar-stacked] .titlebar + * > [data-app-left-column] {
+  margin-top: var(--app-header-height);
+}
+
+[data-shell-card][data-right-sidebar-stacked] [data-shell-card-slot] {
+  grid-area: 2 / 2;
+}
+
+/* The card's tab row is below the window header here, so it keeps no room for the collapsed left controls.
+   The panel's bottom border is the seam, so a non-workspace page's top hairline would draw it twice. */
+[data-shell-card][data-right-sidebar-stacked] [data-workspace-shell-content] {
+  --collapsed-sidebar-header-width: 0px;
+  border-top: none;
+  border-right: none;
+  /* Continues the panel column's left edge, so it takes that line's color. */
+  border-left-color: var(--worktree-sidebar-section-divider);
+  border-radius: 0;
+}
+
+/* Why margin: app regions apply in DOM order, so the panel's drag header must not run under the floating controls. */
+[data-shell-card][data-right-sidebar-stacked][data-left-header-floating]
+  .right-sidebar-header-drag {
+  margin-left: var(--collapsed-sidebar-header-width);
+}
+
 /* Settings: the nav sidebar sits on the frame and the page body is the floating rounded card, so unframe the
    outer wrapper around the sidebar and give [data-settings-card] the matching hairline border and radius. */
 [data-shell-card] [data-workspace-shell-content][data-shell-card-settings] {
@@ -2212,6 +2274,12 @@ body[data-modal-overlay-open]
   box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 var(--shell-frame);
 }
 
+/* Stacked, the frame has no right padding to fill: the workspace reaches the edge, and the shadow would show through it. */
+:root:is([data-window-material], [data-theme-background])
+  .app-shell-frame[data-shell-card][data-right-sidebar-stacked] {
+  box-shadow: none;
+}
+
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
   [data-workspace-shell-content]:not([data-shell-card-page]),
@@ -2269,6 +2337,17 @@ body[data-modal-overlay-open]
 
     &::after {
       border-right: none;
+    }
+  }
+
+  /* Last, so it also beats the .titlebar hairline: the stacked panel draws the seam above the card. */
+  [data-right-sidebar-stacked] & {
+    border-radius: 0;
+
+    &::after {
+      border-top: none;
+      border-right: none;
+      border-left-color: var(--worktree-sidebar-section-divider);
     }
   }
 }
@@ -2634,6 +2713,10 @@ html.native-shell body > .status-bar-change-notice-card {
   transform: translateX(-50%);
 }
 
+.panel-drag-handle.is-horizontal.is-edge-bottom > .panel-drag-handle-band {
+  top: 100%;
+}
+
 .panel-drag-handle.is-horizontal > .panel-drag-handle-band::before {
   left: 0;
   right: 0;
@@ -2657,7 +2740,7 @@ html.native-shell body > .status-bar-change-notice-card {
   }
 }
 
-.panel-drag-handle.is-edge-left > .panel-drag-handle-band::before {
+.panel-drag-handle:is(.is-edge-left, .is-edge-bottom) > .panel-drag-handle-band::before {
   opacity: 0;
 }
 
@@ -2959,8 +3042,9 @@ html.native-shell body > .status-bar-change-notice-card {
   right: var(--window-controls-width, 0px);
 }
 
+/* Offset the side activity strip below the header. A border, since scrolled icons pass under padding. */
 .side-activity-bar-windows-inset {
-  padding-top: max(var(--app-header-height), var(--window-controls-height, 0px));
+  border-top: max(var(--app-header-height), var(--window-controls-height, 0px)) solid transparent;
 }
 
 .sidebar-toggle {

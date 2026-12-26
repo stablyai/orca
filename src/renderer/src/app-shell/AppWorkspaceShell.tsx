@@ -142,6 +142,24 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
   )
 }
 
+function stackedShellProps(
+  layout: AppChromeLayout
+): React.HTMLAttributes<HTMLDivElement> & Record<`data-${string}`, string | undefined> {
+  if (!layout.rightSidebarStacked) {
+    return {}
+  }
+  const { isFloating, shouldMount } = layout.leftTitlebarChromeLayout
+  // Why: the right panel's header sits outside the workspace subtree, so it reads the measured width from the shell.
+  const style: React.CSSProperties & Record<'--collapsed-sidebar-header-width', string> = {
+    '--collapsed-sidebar-header-width': `${layout.collapsedSidebarHeaderWidth}px`
+  }
+  return {
+    'data-right-sidebar-stacked': '',
+    'data-left-header-floating': isFloating || !shouldMount ? '' : undefined,
+    style
+  }
+}
+
 export function AppWorkspaceShell(props: {
   layout: AppChromeLayout
   floatingWorkspace: FloatingWorkspacePanelState
@@ -164,19 +182,22 @@ export function AppWorkspaceShell(props: {
     [setOpenWithFocus]
   )
 
+  const stacked = layout.rightSidebarStacked
   const leftListOpen = layout.showSidebar && layout.sidebarOpen
   // Without a docked left rail or open sidebar, inset the card's left edge so its rounded corners stay framed.
   const insetCardLeft =
-    layout.appRailWidth === 0 && !leftListOpen && layout.activeView !== 'settings'
+    !stacked && layout.appRailWidth === 0 && !leftListOpen && layout.activeView !== 'settings'
   const cardLeftTint: LeftSidebarStyleVariables | undefined =
     leftListOpen && layout.leftSidebarStyle
       ? { '--shell-card-left-tint': layout.leftSidebarStyle['--worktree-sidebar'] }
       : undefined
   // With a docked rail and collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
   // never cross the card edge; the rounded card starts cleanly below the header row.
-  const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
+  const cardBelowHeader =
+    !stacked && layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
-  const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
+  const connectedToRightSidebar =
+    !stacked && layout.showRightSidebarControls && layout.rightSidebarOpen
   // Defer fetching RightSidebar until opened, then retain it when closed so plugin panels survive toggles.
   const [hasOpenedRightSidebar, setHasOpenedRightSidebar] = useState(layout.rightSidebarOpen)
   if (layout.rightSidebarOpen && !hasOpenedRightSidebar) {
@@ -202,12 +223,14 @@ export function AppWorkspaceShell(props: {
       <div
         className="app-shell-frame flex flex-row flex-1 min-h-0 overflow-hidden"
         data-shell-card=""
+        {...stackedShellProps(layout)}
         data-shell-card-no-status-bar={layout.statusBarShown === false ? '' : undefined}
         data-workspace-window={layout.workspaceWindowMode ? '' : undefined}
         data-bot-window={layout.botWindowMode ? '' : undefined}
       >
         {/* Keep the non-workspace titlebar from spanning the right sidebar. */}
-        <div className="flex flex-col flex-1 min-w-0 min-h-0">
+        {/* Why `contents`: stacking lays this same DOM out as a grid, so no pane or panel remounts. */}
+        <div className={stacked ? 'contents' : 'flex flex-col flex-1 min-w-0 min-h-0'}>
           {/* Workspace tab groups reach the top; other pages retain the titlebar. */}
           {!layout.leftTitlebarChromeLayout.shouldMount ? (
             <div className="titlebar">
@@ -230,7 +253,7 @@ export function AppWorkspaceShell(props: {
               {titlebarMainStrip}
             </div>
           ) : null}
-          <div className="flex flex-row flex-1 min-h-0 overflow-hidden">
+          <div className={stacked ? 'contents' : 'flex flex-row flex-1 min-h-0 overflow-hidden'}>
             <AppShellLeftColumn
               layout={layout}
               titlebarLeftControls={titlebarLeftControls}
@@ -250,7 +273,7 @@ export function AppWorkspaceShell(props: {
                 style={cardLeftTint}
               >
                 {/* Every page sits under the top bar; window controls and board sheets rely on it. */}
-                {layout.stackedSidebarOpen ? (
+                {layout.stackedSidebarOpen && !stacked ? (
                   <div className="titlebar">{titlebarMainStrip}</div>
                 ) : null}
                 {/* Why: overflow-clip (not hidden) so focus or scrollIntoView can't scroll the frame and expose a strip below the page. */}
@@ -333,7 +356,7 @@ export function AppWorkspaceShell(props: {
                 'Retry the sidebar or switch tabs to reload this surface.'
               )}
             >
-              <RightSidebar />
+              <RightSidebar stacked={stacked} />
             </RecoverableRenderErrorBoundary>
           </RightSidebarLazyHost>
         ) : null}
