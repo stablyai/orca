@@ -1,5 +1,5 @@
-import { readTerminalStartFailure } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import type { RuntimeTerminalWait } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { readTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   reportNeverReadyWorkerStart,
   readWorkerStartScreen
