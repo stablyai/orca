@@ -79,6 +79,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     name: 'browser.clientHost.fileChannel.read',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelReadParams,
     handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
@@ -110,6 +111,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     name: 'browser.clientHost.fileChannel.begin',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelBeginParams,
     handler: (params, context) => {
       const page = requireFileChannelPage(params, context)
@@ -148,6 +150,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     name: 'browser.clientHost.fileChannel.write',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelWriteParams,
     handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
@@ -182,6 +185,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     name: 'browser.clientHost.fileChannel.abort',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
     params: BrowserClientFileChannelAbortParams,
     handler: async (params, context) => {
       requireFileChannelPage(params, context)

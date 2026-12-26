@@ -11,6 +11,7 @@ export const antigravityAccountRenameMethod = defineMethod({
   name: 'accounts.antigravityRename',
   permission: 'accounts-admin',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: AntigravityAccountRenameParams,
   handler: async (
     { target, accountId, displayName },

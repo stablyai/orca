@@ -21,6 +21,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
     name: 'terminal.runCodeBlock',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: TerminalRunCodeBlock,
     handler: async (params, { runtime }) => {
       const store = runtime.requireStore()
@@ -97,6 +98,7 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
     name: 'terminal.codeBlockRunStarted',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: TerminalCodeBlockRunStarted,
     handler: async (params, { runtime }) => {
       // Resolved as terminal.read resolves it: an unknown handle is not started, a stale one throws.

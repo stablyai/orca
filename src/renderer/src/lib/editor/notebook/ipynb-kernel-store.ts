@@ -4,6 +4,7 @@ import { createStore } from 'zustand/vanilla'
 import type { PythonEnvironment } from '../../../../../shared/editor/notebooks/notebook-kernel-types'
 import type { CommittedDisplays } from './ipynb-display-updates'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type QueuedCell = { key: string; code: string }
@@ -43,6 +44,9 @@ export type NotebookKernelSession = {
   setup: KernelSetup | null
 }
 
+/** The notebook a kernel belongs to; a rename moves `filePath`, so awaiting code reads it again. */
+export type NotebookBinding = { readonly kernelId: string; filePath: string }
+
 const IDLE_SESSION: NotebookKernelSession = {
   trusted: false,
   status: 'off',
@@ -80,17 +84,17 @@ function loadEnvironments(): Record<string, PythonEnvironment> {
 export const store = createStore<{
   /** The interpreter chosen per notebook, remembered in Orca rather than in the .ipynb. */
   environments: Record<string, PythonEnvironment>
-  sessions: Record<string, NotebookKernelSession>
+  sessions: Record<string, NotebookKernelSession & { binding: NotebookBinding }>
 }>(() => ({ environments: loadEnvironments(), sessions: {} }))
 
 export function getSession(filePath: string): NotebookKernelSession {
   return store.getState().sessions[filePath] ?? IDLE_SESSION
 }
 
-export function forEachReadySession(fn: (filePath: string) => void): void {
-  for (const [filePath, session] of Object.entries(store.getState().sessions)) {
+export function forEachReadySession(fn: (binding: NotebookBinding) => void): void {
+  for (const session of Object.values(store.getState().sessions)) {
     if (session.status === 'ready') {
-      fn(filePath)
+      fn(session.binding)
     }
   }
 }
@@ -100,9 +104,38 @@ export function updateSession(
   update: (session: NotebookKernelSession) => Partial<NotebookKernelSession>
 ): void {
   store.setState(({ sessions }) => {
-    const session = sessions[filePath] ?? IDLE_SESSION
+    const session = sessions[filePath] ?? {
+      ...IDLE_SESSION,
+      binding: { kernelId: createNonSecureContextUuid(), filePath }
+    }
     return { sessions: { ...sessions, [filePath]: { ...session, ...update(session) } } }
   })
+}
+
+export function notebookBinding(filePath: string): NotebookBinding | undefined {
+  return store.getState().sessions[filePath]?.binding
+}
+
+export function notebookPathOfKernel(kernelId: string): string | undefined {
+  return Object.values(store.getState().sessions).find(
+    ({ binding }) => binding.kernelId === kernelId
+  )?.binding.filePath
+}
+
+/** Moves a renamed notebook's session and chosen Python to its new path. */
+export function renameNotebookSession(from: string, to: string): void {
+  const { sessions, environments } = store.getState()
+  const { [from]: moved, ...rest } = sessions
+  if (!moved || from === to || Object.hasOwn(sessions, to)) {
+    return
+  }
+  moved.binding.filePath = to
+  store.setState({ sessions: { ...rest, [to]: moved } })
+  const { [from]: environment, ...others } = environments
+  if (environment) {
+    store.setState({ environments: { ...others, [to]: environment } })
+    saveEnvironments()
+  }
 }
 
 /** Kernel-level state; excludes run outputs so streaming output re-renders only its own cell. */

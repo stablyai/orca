@@ -24339,6 +24339,7 @@
         "startFailed": "{{distro}} başlatılamadı. Ayarlar → Uzak Orca sunucuları bölümünden dağıtımı kontrol edin.",
         "unverifiable": "Orca, {{distro}} öğesinin çalışıp çalışmadığını denetleyemedi",
         "startToSend": "Göndermek için {{distro}} dağıtımını başlatın.",
+        "startToLoad": "Yüklemek için {{distro}} dağıtımını başlat",
         "startDistro": "{{distro}} dağıtımını başlat"
       },
       "interruptedContinue": {
@@ -30288,7 +30289,8 @@
       "gitUnreadable": "Orca, Git bilgilerini denetlemek için zamanında okuyamadı. Proje bu bilgisayarda kaldı. Biraz sonra yeniden kontrol edin.",
       "mappedDriveUnverifiable": "Orca sürücü harfinin hangi konuma karşılık geldiğini denetleyemedi. Windows’un sürücüye yeniden bağlanması için sürücüyü File Explorer’da açın ve ardından “Yeniden kontrol et” düğmesini seçin.",
       "hostPathConflict": "Klasörü WSL ana bilgisayarında zaten başka bir projeye ait olduğu için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın.",
-      "movePathDuplicate": "Bu taşımadaki başka bir proje aynı klasörü kullandığı için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın."
+      "movePathDuplicate": "Bu taşımadaki başka bir proje aynı klasörü kullandığı için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın.",
+      "folderNotInDistro": "Klasörü bu dağıtımda olmadığı için bu bilgisayarda kalır."
     },
     "reloadToast": {
       "title": "Taşımayı tamamlamak için yeniden yükleyin"
@@ -36153,6 +36155,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Pencere açmak için Orca’yı yeniden başlatın. “Daha sonra”yı seçerseniz Orca pencere açmadan çalışmaya devam eder.",
     "title": "Orca diskte güncellendi",
     "message": "Orca çalışırken bu bilgisayarda güncellendi.",
     "detailWithVersions": "Şu anda {{installedVersion}} sürümü yüklü ancak bu pencere hâlâ {{runningVersion}} sürümünü çalıştırıyor. Orca yeniden başlatılana kadar bazı paneller ve dosyalar açılmayabilir.",

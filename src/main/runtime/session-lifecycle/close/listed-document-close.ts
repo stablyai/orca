@@ -68,10 +68,10 @@ export class ListedDocumentClose {
     tab: MobileEditorSessionTab,
     force: boolean | undefined
   ): Promise<true> {
-    const { mainSurfaces, window, host, layout } = this.deps
+    const { mainSurfaces, window, layout } = this.deps
     const { notifier } = window
     await closeMobileEditorSessionTab(
-      host.service,
+      this.deps,
       {
         ...(notifier?.closeSessionTab
           ? {

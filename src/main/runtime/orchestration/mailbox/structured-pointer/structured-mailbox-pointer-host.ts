@@ -55,7 +55,7 @@ export async function readStructuredSessionGateFacts(
     return null
   }
   try {
-    const work = await host.currentWorkAtRest(sessionId)
+    const work = await host.reads.currentWorkAtRest(sessionId)
     return work
       ? { turnRunning: work.activeTurnId() !== null, awaitingHuman: work.hasActionablePrompt() }
       : null
@@ -78,7 +78,7 @@ export async function readStructuredMailAdmitFacts(
   }
   let work
   try {
-    work = await host.currentWorkAtRest(sessionId)
+    work = await host.reads.currentWorkAtRest(sessionId)
   } catch (error) {
     return (error as Error)?.message === AGENT_SESSION_NOT_ATTACHED.code
       ? { attached: false }
@@ -143,7 +143,7 @@ export function createStructuredMailboxPointerHost(
     mailHeld: owner?.mailHeld,
     agentReady(sessionId) {
       const host = getStructuredAgentSessionHost()
-      return !!host && host.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
+      return !!host && host.reads.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
     },
     agentStartedFor: (id) => getStructuredAgentSessionHost()?.reads.agentStartedFor(id),
     takesRestoredMail: (sessionId, mailboxHandle) =>
@@ -152,7 +152,7 @@ export function createStructuredMailboxPointerHost(
       const host = getStructuredAgentSessionHost()
       return (
         !!host &&
-        !host.agentRunning(sessionId) &&
+        !host.reads.agentRunning(sessionId) &&
         mailStartBlock(host, sessionId) === 'launchFolderMissing'
       )
     },
@@ -160,7 +160,7 @@ export function createStructuredMailboxPointerHost(
       const host = getStructuredAgentSessionHost()
       try {
         if (host) {
-          return await host.mailObservation(attempt)
+          return await host.reads.mailObservation(attempt)
         }
       } catch {
         // An unreadable source never proves acceptance or a person's deletion.
@@ -198,7 +198,7 @@ export function createStructuredMailboxPointerHost(
         return { kind: 'unreadable' }
       }
       const fields = { messageId: operationId }
-      const result = await host
+      const result = await host.queued
         .queuedMessageDelete(
           { callerKey: structuredSessionPointerCallerKey(sessionId) },
           {

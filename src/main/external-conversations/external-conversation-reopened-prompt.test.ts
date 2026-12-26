@@ -196,7 +196,9 @@ async function reopenedChat({
     readStatusSummary: delivery.readStatusSummary,
     willAskAgain: delivery.turnCompletionFeed.reopened.willAsk,
     subscribeTurnCompletions: delivery.subscribeTurnCompletions,
-    respondToPrompt: async () => ({ ok: false, refusal: { code: 'agent_session_not_attached' } })
+    mutations: {
+      respondToPrompt: async () => ({ ok: false, refusal: { code: 'agent_session_not_attached' } })
+    }
   } as unknown as ConversationChat
   const paneKey = chatPaneKey(SESSION_ID)
   const link: ExternalConversationLink = {

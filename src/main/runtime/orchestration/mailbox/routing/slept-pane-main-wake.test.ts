@@ -7,13 +7,13 @@ import {
   bindPaneFirst,
   closeTabFirst,
   committingSpawn,
-  registerBoundPty
+  registerBoundPty,
+  storeOf
 } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { eraseRpcMethods, isStreamingMethod } from '../../../rpc/core'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import { TERMINAL_SEND_METHODS } from '../../../rpc/methods/terminal/terminal-send-method'
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
-import { storeOf } from '../../../terminal/layout/profile-session-store.test-fixture'
 import type { RestoredPaneTrigger } from '../../../terminal/recovery/restored-pane-start'
 import {
   createDatabase,
@@ -85,8 +85,12 @@ describe('main wakes a slept pane it owns', () => {
     })
 
     const pane = { worktreeId: WORKTREE_ID, tabId: TAB_ID, leafId: LEAF_ID }
-    const window1Wake = slept.runtime.ensureRestoredPaneStarted(pane, { targetsHost: true })
-    const window2Wake = slept.runtime.ensureRestoredPaneStarted(pane, { targetsHost: true })
+    const window1Wake = slept.runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, {
+      targetsHost: true
+    })
+    const window2Wake = slept.runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, {
+      targetsHost: true
+    })
     // Wait until the single spawn is dispatched before resolving it so both callers genuinely race.
     for (let i = 0; i < 20 && spawned.length === 0; i += 1) {
       await new Promise((resolve) => setImmediate(resolve))
@@ -282,7 +286,7 @@ function persistSleepRecord(
   tabTitle?: string
 ): void {
   const store = storeOf(runtime)!
-  const session = store.getWorkspaceSession!('local')!
+  const session = store.getWorkspaceSession('local')
   const record: SleepingAgentSessionRecord = {
     paneKey: PANE_KEY,
     tabId: TAB_ID,
@@ -296,7 +300,7 @@ function persistSleepRecord(
     updatedAt: 1,
     ...fields
   }
-  store.parts!.sessionSnapshots!.setWorkspaceSession!(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     {
       ...session,
       ...(tabTitle === undefined

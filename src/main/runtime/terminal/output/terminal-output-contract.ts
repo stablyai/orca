@@ -57,6 +57,8 @@ export type TerminalOutput = {
   observeClaudeTerminalEvidence(ptyId: string, evidence: ClaudeTerminalEvidence): void
   classifyPtyTitleStatus(ptyId: string, rawTitle: string): AgentStatus | null
   getPtyOutputSequence(ptyId: string): number
+  /** How much output a snapshot from the provider covers that has not arrived here; 0 before the numberings match. */
+  getProviderSnapshotLead(ptyId: string, snapshotSequence: number): number
   /** Ends resume onto output published so far: the phone's next subscribe gets a snapshot. */
   resetPublishedCoverage(ptyId: string): void
   /** Whether the quit ledger proves the reattached frame is this agent's own last paint. */
@@ -87,9 +89,11 @@ export type TerminalOutputDeps = {
 export const TERMINAL_OUTPUT_API = [
   'codeBlockRuns',
   'consumeLastPtyEscapeBoundary',
+  'getProviderSnapshotLead',
   'getPtyOutputSequence',
   'getTerminalSideEffectSnapshot',
   'getTrackedPtyTitle',
+  'isMode2031Subscribed',
   'observeClaudeTerminalEvidence',
   'readExitedLaunchOutput',
   'readRecentTerminalOutput',

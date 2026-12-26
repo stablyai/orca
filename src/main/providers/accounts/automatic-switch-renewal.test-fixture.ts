@@ -215,7 +215,7 @@ export async function createRenewalRig(
     await eventually(() =>
       expect(host.collaboratorsForTests().sessions.get(id)?.child?.phase).toBe('ready')
     )
-    await host.setSessionTabVisibility(id, true)
+    await host.tabs.setSessionTabVisibility(id, true)
     attachingOn = undefined
   }
   await ready(SESSION)
@@ -279,7 +279,7 @@ export async function createRenewalRig(
       const { clientMessageId } = sent(sessionId).at(-1)![0]
       const [threadId, turnId] = [thread(sessionId), `turn-${clientMessageId}`]
       const providerIdentity = { provider: 'codex' as const, threadId, turnId, ordinal: 0 }
-      await host.settleLateDispatch({ sessionId, clientMessageId, providerIdentity })
+      await host.mutations.settleLateDispatch({ sessionId, clientMessageId, providerIdentity })
     },
     setOpenWork: (openWork: (id: string) => boolean) =>
       Object.assign(host.usageLimitContinue['holds'], {

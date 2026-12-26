@@ -17,6 +17,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     name: 'terminal.setDisplayMode',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSetDisplayMode,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before changing the wrong PTY's display mode or viewport (#7718).
@@ -41,6 +42,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     name: 'terminal.restoreFit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
       // Reject stale handles before reclaiming the wrong PTY to desktop size (#7718).
@@ -55,6 +57,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     name: 'terminal.getDisplayMode',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
       const leaf = runtime.resolveLeafForHandle(params.terminal)
@@ -67,6 +70,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     name: 'terminal.updateViewport',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalUpdateViewport,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before writing the wrong PTY's viewport (#7718).
@@ -96,6 +100,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
     name: 'terminal.unsubscribe',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: TerminalUnsubscribe,
     handler: async (params, { runtime, connectionId, subscriptionRegistrationVersion }) => {
       if (params.requestId !== undefined) {
@@ -128,6 +133,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
     name: 'terminal.getAutoRestoreFit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: TerminalGetAutoRestoreFitParams,
     handler: async (_params, { runtime }) => ({
       ms: runtime.getMobileAutoRestoreFitMs()
@@ -137,6 +143,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
     name: 'terminal.setAutoRestoreFit',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: TerminalSetAutoRestoreFit,
     handler: async (params, { runtime }) => ({
       ms: runtime.setMobileAutoRestoreFitMs(params.ms)
@@ -146,6 +153,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
     name: 'terminal.ackOutput',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: TerminalAckOutput,
     // Late acks for an ended stream are normal; report them instead of failing the request.
     handler: async (params, { pairedDeviceId }) => ({

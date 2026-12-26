@@ -148,6 +148,10 @@ export class TerminalOutputPart implements TerminalOutput {
     return this.terminalSideEffects.titleSnapshot(ptyId)
   }
 
+  isMode2031Subscribed(ptyId: string): boolean {
+    return this.terminalSideEffects.isMode2031Subscribed(ptyId)
+  }
+
   /** The raw title, for main's synthetic title producer, which must see its own frames. */
   getTrackedPtyTitle(ptyId: string): string | null {
     return this.deps.records.terminalTitles.raw(ptyId)
@@ -189,6 +193,12 @@ export class TerminalOutputPart implements TerminalOutput {
 
   getPtyOutputSequence(ptyId: string): number {
     return this.outputSequences.of(ptyId)
+  }
+
+  getProviderSnapshotLead(ptyId: string, snapshotSequence: number): number {
+    return this.outputSequences.reconciled().has(ptyId)
+      ? Math.max(0, snapshotSequence - this.outputSequences.of(ptyId))
+      : 0
   }
 
   subscribeToTerminalData(

@@ -135,6 +135,36 @@ describe('reuseSavedCloneTarget', () => {
     await expect(result).rejects.not.toThrow(project.gitRemoteIdentity?.remoteUrl ?? '')
   })
 
+  it('keeps missing IPv6 clone settings when the saved key predates bracketed host parsing', async () => {
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-absent'), {
+      gitRemoteIdentity: {
+        canonicalKey: '[2001/db8::1]:team/repo',
+        remoteName: 'origin',
+        remoteUrl: 'git@[2001:db8::1]:team/repo.git'
+      }
+    })
+    await expect(decide(project, 'ssh://git@[2001:db8::1]/team/repo.git')).resolves.toBeNull()
+    await expect(decide(project, 'ssh://git@[2001:db8::2]/team/repo.git')).rejects.toThrow(
+      'recorded as a different repository'
+    )
+    await expect(decide(project, 'ssh://git@[2001:db8::1]/other/repo.git')).rejects.toThrow(
+      'recorded as a different repository'
+    )
+  })
+
+  it('matches the bracketed SCP port form Git accepts with its ssh:// URL', async () => {
+    const project = saved(join(tmpdir(), 'orca-saved-clone-target-absent'), {
+      gitRemoteIdentity: {
+        canonicalKey: '[git.example.com/2222]:team/repo',
+        remoteName: 'origin',
+        remoteUrl: 'git@[git.example.com:2222]:team/repo.git'
+      }
+    })
+    await expect(
+      decide(project, 'ssh://git@git.example.com:2222/team/repo.git')
+    ).resolves.toBeNull()
+  })
+
   it('does not reuse a clone that was killed before it finished', async () => {
     const identity = {
       canonicalKey: 'github.com/stablyai/orca',

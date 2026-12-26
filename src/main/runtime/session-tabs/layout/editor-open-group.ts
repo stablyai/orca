@@ -11,7 +11,7 @@ export function editorOpenGroup(
     graphAuthority.hasHostWindow(),
     () => {
       const hostId = sessions.findSessionHostId(worktreeId)
-      const saved = hostId ? host.store?.getWorkspaceSession?.(hostId) : undefined
+      const saved = hostId ? host.store?.getWorkspaceSession(hostId) : undefined
       return saved?.activeGroupIdByWorktree?.[worktreeId]
     }
   )

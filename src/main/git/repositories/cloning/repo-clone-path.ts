@@ -7,7 +7,7 @@ import {
   normalizeRuntimePathSeparators
 } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
-import { withoutWin32Namespace } from '../../../runtime/repositories/win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../../filesystem/win32-namespaced-project-path'
 import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type ClaimedCloneTarget = {

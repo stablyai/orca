@@ -101,16 +101,16 @@ it.each([
     const mover = new AutomaticPaneMover({
       isSwitchingEnabled: () => false,
       phaseOf: () => phase,
-      paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
-      capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+      paneRestartDispatchId: (key) => runtime.parts.recovery.paneRestartDispatchId(key),
+      capturePaneRestartWorker: (p) => runtime.parts.recovery.capturePaneRestartWorker(p),
       restartRefusalBeforeStop: (p) =>
         runtime.parts.restarts.paneRestartAdmission.refusalBeforeStop(p),
-      restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+      restartAgentPaneInPlace: (...args) => runtime.parts.restarts.restartAgentPaneInPlace(...args)
     })
     const prompts: string[] = []
     const saved = () =>
-      store.getWorkspaceSession?.('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
-        ?.providerSession.id
+      store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]?.providerSession
+        .id
     let checkpoint: string | undefined
     const controller = runtime.parts.ptyHost.ptyController!
     controller.prepareCodexAccountRestart = async ({ stop }) => {
@@ -248,7 +248,7 @@ it.each([
     }
     if (scenario === 'drag' || scenario === 'stop failed') {
       const key = scenario === 'drag' ? dragged : PANE_KEY
-      expect(store.getWorkspaceSession!('local').sleepingAgentSessionsByPaneKey).toMatchObject({
+      expect(store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey).toMatchObject({
         [key]: { paneKey: key, origin: 'live', capturedAt: 1 }
       })
       if (stage === 'stop_failed') {
@@ -256,7 +256,7 @@ it.each([
       }
     } else if (scenario === 'idle' || scenario === 'failed create') {
       expect(
-        store.getWorkspaceSession!('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
+        store.getWorkspaceSession('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
       ).toMatchObject({
         origin: stage === 'stopped' ? 'worktree-sleep' : 'live',
         launchConfig
@@ -281,7 +281,7 @@ it.each([
     if (scenario === 'failed create') {
       const claims = runtime.parts.resume.agentSessionResumeClaims
       expect(claims.claim({ agent, providerSession: pane.session }, SECOND_PANE_KEY)).toBeNull()
-      await runtime.ensureRestoredPaneStarted({
+      await runtime.parts.restoredPanes.ensureRestoredPaneStarted({
         worktreeId: WORKTREE_ID,
         tabId: TAB_ID,
         leafId: LEAF_ID

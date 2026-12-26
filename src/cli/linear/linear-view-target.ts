@@ -1,10 +1,7 @@
-import { parseLinearCustomViewInput } from '../../shared/linear/links'
-import type {
-  LinearCustomViewModel,
-  LinearCustomViewSummary
-} from '../../shared/linear/project-types'
-import { isLinearUuid } from '../../shared/linear/uuid'
-import type { LinearConnectionStatus } from '../../shared/linear/workspace-types'
+import { parseLinearCustomViewInput } from '#shared/linear/links'
+import type { LinearCustomViewModel, LinearCustomViewSummary } from '#shared/linear/project-types'
+import { isLinearUuid } from '#shared/linear/uuid'
+import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
 import { getOptionalStringFlag } from '../arguments/flags'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'

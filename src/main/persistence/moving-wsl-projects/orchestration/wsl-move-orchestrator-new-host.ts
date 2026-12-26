@@ -10,6 +10,7 @@ import {
   applyWslMoveNewHostRefused,
   applyWslMoveNewHostReleased
 } from './wsl-move-orchestrator-external-transitions'
+import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 import type { WslMoveFinishedMove } from '../quiescence/wsl-move-moved-distro-check'
 import type { WslMoveOrchestratorStepContext } from './wsl-move-orchestrator-step'
 
@@ -43,14 +44,40 @@ export async function releaseOldMovesForNewHost(
       return record
     }
     const { distroGuid, left } = release
-    commit(applyWslMoveNewHostAccepted(record, finished, distroGuid, left, ports.now()))
-    return null
+    const { migrationId } = finished
+    // A copy with the old projects: the same click moves those still on Windows. A distro that
+    // lacks their folders may lack the others' too, so there each move is the user's own.
+    const goesOn = !left.some(({ folder }) => folder === 'missing')
+    // Still the user's ask while it goes on, so a move that must wait for busy work starts later.
+    const accepted = commit(
+      applyWslMoveNewHostAccepted(
+        record,
+        { migrationId, distroGuid },
+        left,
+        goesOn ? { kind: 'pending' } : { kind: 'done', migrationId },
+        ports.now()
+      )
+    )
+    return goesOn ? accepted : null
   }
   if (release.kind !== 'released') {
     commit(applyWslMoveNewHostRefused(record, newHostRefusal(release), ports.now()))
     return null
   }
   return commit(applyWslMoveNewHostReleased(record, release, ports.now()))
+}
+
+/** An accepted host with nothing more to take: its finished move is done, as before the click. */
+export function settledOnNewHost(
+  record: WslMoveOrchestratorRecord,
+  finished: WslMoveFinishedMove | null,
+  now: number
+): WslMoveOrchestratorRecord {
+  return finished &&
+    record.state.kind === 'idle' &&
+    record.acceptedDistro?.migrationId === finished.migrationId
+    ? withWslMoveOrchestratorState(record, { kind: 'done', migrationId: finished.migrationId }, now)
+    : record
 }
 
 const FAILURES: Record<string, WslMoveNewHostFailure> = {

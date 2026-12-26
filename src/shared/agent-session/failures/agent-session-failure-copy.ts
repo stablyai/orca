@@ -5,6 +5,7 @@ import {
 import type { AgentSessionRefusalReference } from './agent-session-wire-refusals'
 import { agentSessionRefusalAgentInstallation } from './agent-session-write-failure'
 import type { AgentCliInstallationProblem } from '../../agent-launch/catalog/agent-cli-installation-problem'
+import { LAUNCH_PREPARATION_COPY } from './agent-session-wsl-offline'
 import { tuiAgentDisplayName } from '../../agent-launch/catalog/tui-agent-display-names'
 // Share whole English sentence pieces: the host interpolates them; desktop translates each with the same fallback.
 
@@ -110,8 +111,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
   botToolsGatewayOutdated:
     "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
-  launchPreparationFailed:
-    "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
+  ...LAUNCH_PREPARATION_COPY,
   conversationOpenElsewhere:
     'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
   conversationHeldByOrcaServer:

@@ -160,7 +160,7 @@ describe('RichMarkdownParagraph block-marker escaping', () => {
         content: indented.slice(0, 1)
       })
       expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
-        'Title\n=====\n\n- one\n- total = w * h * 2\n\nend\n\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n'
+        'Title\n=====\n\n* one\n* total = w * h * 2\n\nend\n\ntotal = w * h * 2\n\n\n\n\\- return my_sum\n'
       )
     })
   })

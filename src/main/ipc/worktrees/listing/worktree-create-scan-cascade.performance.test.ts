@@ -322,25 +322,29 @@ it('projects accepted background removal without rescanning Git and holds mid-re
       stopTerminalsForWorktree: async () => ({ stopped: 0 }),
       clearOptimisticReconcileToken: () => {},
       releaseRemovedWorktreeHostSessions: () => {},
-      publishWorktreeRemovalChange: (changedRepoId: string) => {
-        const scansBeforePublish = worktreeListRuns.count
-        removalPublisher.publishWorktreeRemovalChange(changedRepoId)
-        if (!acceptanceCheck) {
-          // Runs synchronously on acceptance before Git removal starts; must hit cache with removing marker.
-          const pendingAtAcceptance = snapshotPendingWorktreeRemovals()
-          acceptanceCheck = listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
-            const projected = projectPendingWorktreeRemovals(
-              gitWorktrees.map((row) => ({ ...row, id: `${repo.id}::${row.path}` })),
-              (row) => row.id,
-              true,
-              pendingAtAcceptance
-            )
-            expect(projected.find((row) => row.id === worktreeId)).toMatchObject({
-              removing: true,
-              removalRecorded: true
-            })
-            expect(worktreeListRuns.count).toBe(scansBeforePublish)
-          })
+      parts: {
+        workspaceRemoval: {
+          publishWorktreeRemovalChange: (changedRepoId: string) => {
+            const scansBeforePublish = worktreeListRuns.count
+            removalPublisher.publishWorktreeRemovalChange(changedRepoId)
+            if (!acceptanceCheck) {
+              // Runs synchronously on acceptance before Git removal starts; must hit cache with removing marker.
+              const pendingAtAcceptance = snapshotPendingWorktreeRemovals()
+              acceptanceCheck = listDetectedGitWorktrees(store, repo).then(({ gitWorktrees }) => {
+                const projected = projectPendingWorktreeRemovals(
+                  gitWorktrees.map((row) => ({ ...row, id: `${repo.id}::${row.path}` })),
+                  (row) => row.id,
+                  true,
+                  pendingAtAcceptance
+                )
+                expect(projected.find((row) => row.id === worktreeId)).toMatchObject({
+                  removing: true,
+                  removalRecorded: true
+                })
+                expect(worktreeListRuns.count).toBe(scansBeforePublish)
+              })
+            }
+          }
         }
       }
     },
