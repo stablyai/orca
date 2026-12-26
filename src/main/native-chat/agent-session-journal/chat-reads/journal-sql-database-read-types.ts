@@ -34,6 +34,7 @@ export type JournalRetiredHead = { sessionId: string; epoch: string | null; gene
 
 export type JournalSqlDatabaseRead =
   | { kind: 'turn-overlaps'; chats: { sessionId: string; openedAt: number | null }[] }
+  | { kind: 'conversation-activity'; sessionIds: string[] }
   | { kind: 'pr-watch'; operation: PRWatchRead }
   | { kind: 'rewind-checkpoints'; operation: RewindCheckpointRead }
   | { kind: 'records'; unreconciled?: true }
@@ -87,6 +88,14 @@ export type JournalSqlDatabaseRead =
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'turn-overlaps'; ran: (boolean | null)[] }
+  | {
+      kind: 'conversation-activity'
+      rows: {
+        sessionId: string
+        lastMessageAt: number | null
+        latestReplyRevision: string | null
+      }[]
+    }
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
   | RewindCheckpointReadResult
   | { kind: 'records'; records: JournalSqlStoredRecords }

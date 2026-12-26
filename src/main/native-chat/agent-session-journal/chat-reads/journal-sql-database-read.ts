@@ -1,3 +1,4 @@
+import { readJournalChatCopyState } from './journal-chat-copy-state'
 import { journalChatEpoch } from '../sql-reader/journal-sql-read-transaction'
 import type Database from '../../../sqlite/sync-database'
 import { readPRWatchStorage } from '../../../github/pr-watch/pr-watch-storage'
@@ -5,6 +6,7 @@ import { readRewindCheckpointStorage } from '../../checkpoints/rewind-checkpoint
 import { loadAgentSessionStoreRows } from '../../../runtime/agent-session/records/agent-session-record-rows'
 import { storedAgentSessionBackground } from '../../../runtime/agent-session/records/agent-session-tab-table'
 import { readCommandReceipt } from '../writing/command-receipt-table'
+import { readJournalConversationActivity } from '../journal-conversation-activity'
 import {
   journalLegacyCopySourceKey,
   journalLegacyFailureKey
@@ -70,6 +72,11 @@ function read(
   operation: JournalSqlDatabaseRead
 ): JournalSqlDatabaseReadResult {
   switch (operation.kind) {
+    case 'conversation-activity':
+      return {
+        kind: operation.kind,
+        rows: operation.sessionIds.map((id) => readJournalConversationActivity(db, id))
+      }
     case 'pr-watch':
       return { kind: 'pr-watch', value: readPRWatchStorage(db, operation.operation) }
     case 'rewind-checkpoints':
@@ -272,16 +279,4 @@ function readJournalDomainChatBytes(
     }
   }
   return [...totals]
-}
-
-/**
- * Whether a cleanup may delete the chat now: its rows are in this store (`copied`), it never had
- * any (`absent`), or an older Orca's copy of it is still being converted (`pending`).
- */
-function readJournalChatCopyState(
-  db: Database.Database,
-  sessionId: string
-): 'copied' | 'absent' | 'pending' {
-  const row = db.prepare('SELECT epoch FROM journal_chat_state WHERE session_id=?').get(sessionId)
-  return !row ? 'absent' : row.epoch === null ? 'pending' : 'copied'
 }

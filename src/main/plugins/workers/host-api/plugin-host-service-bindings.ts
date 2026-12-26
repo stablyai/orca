@@ -21,6 +21,8 @@ import type { PluginAppearanceService } from '../../appearance/plugin-appearance
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 
 export type PluginRuntimeDelegate = {
+  ownsConversation?(sessionId: string): boolean
+  readConversationUnread?(sessionId: string): boolean | null
   resolveActiveWorktreeContext(): Promise<{
     worktreeId: string
     identityKey?: string
@@ -77,6 +79,8 @@ export function bindPluginHostServices(input: {
     statusBar: input.statusBar
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
       : null,
+    ownsConversation: delegate.ownsConversation,
+    readConversationUnread: delegate.readConversationUnread,
     runtimeRpc: delegate.callRuntime ?? null,
     renderer: input.renderer ?? null,
     resolveActiveWorktreeContext: async () => {

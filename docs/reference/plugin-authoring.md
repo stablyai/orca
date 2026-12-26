@@ -332,6 +332,22 @@ Panels hear workspace and agent events the same way workers do, with the same ca
 `on('agent.status.changed', handler)` needs `agent:read`, the workspace events `workspace:read`.
 A panel needs no `contributes.events` entry for that; it subscribes while it is open.
 
+For badges on native chats, a worker can request the separate `conversation:activity` capability
+and call `agent.listConversationActivity({ sessionIds })` with up to 32 exact native Orca session
+IDs from the answering host. These are **not** provider IDs or the root ID shared across a
+`/clear`. Join by the returned ID; a query is not an inventory of workspaces or Bots. Chat, Bot
+Home and side chats are handled alike only when Orca can verify the chat belongs to the local
+host's owner. Private teammate chats and other hosts (including WSL) have unknown values.
+
+`createdAt` is record creation; `lastMessageAt` is the timestamp on the latest visible root
+user message or assistant prose in journal order. `latestReplyRevision` is opaque: compare for
+equality, not recency. It is **not** a proof the user saw a reply or a token for clearing it.
+A bounded lookup may have no recent message evidence (e.g. after many tool items); that field
+is then null. `unread` is the desktop's native mark; null means unknown, including when no
+desktop publication is available. Never treat null as read. Subscribe to
+`agent.conversationActivity.changed` before the initial read. Its IDs invalidate cached rows;
+null means reread all **known** IDs. Invalidation alone is not evidence of a new message.
+
 To show the workspace's agents, call `agents.list` (`agent:read`) again on each
 `agent.status.changed`. Don't merge events into the list: they come from every workspace, and a
 native chat has no terminal, so its `terminalId` is `null` in the list and missing from the event.

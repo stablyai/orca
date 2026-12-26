@@ -29,6 +29,7 @@ import { PLUGIN_WORKSPACE_ACTION_HANDLERS } from './plugin-host-workspace-method
 import { PLUGIN_TERMINAL_ACTION_HANDLERS } from './plugin-host-terminal-method-bindings'
 import { PLUGIN_WORKSPACE_CREATE_HANDLERS } from './plugin-host-workspace-create-bindings'
 import { PLUGIN_AUTOMATION_HANDLERS } from './plugin-host-automation-bindings'
+import { PLUGIN_CONVERSATION_ACTIVITY_HANDLERS } from './plugin-host-conversation-activity'
 import { PLUGIN_AGENT_HISTORY_HANDLERS } from './plugin-host-agent-history-bindings'
 import { PLUGIN_PROJECT_VISIBILITY_HANDLERS } from './plugin-host-project-visibility-binding'
 import {
@@ -74,6 +75,8 @@ export type PluginDesktopFrameServices = {
 }
 
 export type PluginHostServices = {
+  ownsConversation?(sessionId: string): boolean
+  readConversationUnread?(sessionId: string): boolean | null
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
@@ -278,6 +281,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   ...PLUGIN_TERMINAL_ACTION_HANDLERS,
   ...PLUGIN_WORKSPACE_CREATE_HANDLERS,
   ...PLUGIN_AUTOMATION_HANDLERS,
+  ...PLUGIN_CONVERSATION_ACTIVITY_HANDLERS,
   ...PLUGIN_AGENT_HISTORY_HANDLERS
 }
 
