@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
+import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
 import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { prepareBotShare, settleBotShare, type BotShareSelection } from './bot-share-rpc'

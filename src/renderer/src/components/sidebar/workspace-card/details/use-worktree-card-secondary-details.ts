@@ -4,8 +4,8 @@ import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { buildWorkspaceAttachmentEdits } from '../metadata/worktree-attachment-editing'
-import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
+import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   getReadonlyWorkspaceAttachments,
   getWorkspaceAttachments,
@@ -15,14 +15,13 @@ import { toast } from 'sonner'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
-import './WorktreeCardMeta'
 import { hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
-import { useWorktreeBot } from '@/components/bots/use-worktree-bot'
+import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { selectBotsListed } from '@/components/sidebar/sidebar-section-visibility'
 

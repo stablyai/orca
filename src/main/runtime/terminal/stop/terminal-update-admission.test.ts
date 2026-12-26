@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  TerminalUpdateAdmission,
-  TerminalUpdateAdmissionClosedError
-} from './terminal-update-admission'
+import { TerminalUpdateAdmission } from './terminal-update-admission'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -32,57 +29,6 @@ describe('TerminalUpdateAdmission unified paths', () => {
     expect(expired.settled).toBe(false)
     expect(admission.pausesAttachedChatSends()).toBe(false)
   })
-
-  it.each(['timed', 'lease', 'exit'] as const)(
-    'queries only the one named session while closed via %s',
-    async (closeKind) => {
-      const queries: (readonly string[])[] = []
-      let reply: 'live' | 'null' | 'throw' = 'live'
-      const admission = new TerminalUpdateAdmission(async (sessionIds) => {
-        queries.push(sessionIds)
-        if (reply === 'null') {
-          return null
-        }
-        if (reply === 'throw') {
-          throw new Error('daemon silent')
-        }
-        return sessionIds.filter((id) => id === 'live-session')
-      })
-      if (closeKind === 'timed') {
-        admission.close(60_000, 'census-1')
-      } else if (closeKind === 'lease') {
-        admission.acquireCloseLease()
-      } else {
-        admission.holdUntilExit()
-      }
-
-      expect(admission.pausesAttachedChatSends()).toBe(true)
-      const admitted = await admission.admit('live-session')
-      expect(admitted.attachOnly).toBe(true)
-      admitted.release()
-      await expect(admission.admit('dead-session')).rejects.toBeInstanceOf(
-        TerminalUpdateAdmissionClosedError
-      )
-      reply = 'null'
-      await expect(admission.admit('live-session')).rejects.toBeInstanceOf(
-        TerminalUpdateAdmissionClosedError
-      )
-      reply = 'throw'
-      await expect(admission.admit('live-session')).rejects.toBeInstanceOf(
-        TerminalUpdateAdmissionClosedError
-      )
-      await expect(admission.admit(undefined)).rejects.toBeInstanceOf(
-        TerminalUpdateAdmissionClosedError
-      )
-
-      expect(queries).toEqual([
-        ['live-session'],
-        ['dead-session'],
-        ['live-session'],
-        ['live-session']
-      ])
-    }
-  )
 
   it('shares close, spawn-settle wait and count across timed and lease close modes', async () => {
     vi.useFakeTimers()

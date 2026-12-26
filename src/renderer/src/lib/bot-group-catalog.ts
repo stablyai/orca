@@ -1,4 +1,4 @@
-import { findBotGroupRoom, type BotGroup } from '../../../shared/bots/bot-group'
+import { findBotGroupRoom, type BotGroup } from '../../../shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { botGroupRoomLabel } from './bot-group-room-label'

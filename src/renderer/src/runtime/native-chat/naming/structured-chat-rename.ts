@@ -239,7 +239,7 @@ export async function uploadLegacyStructuredChatRename(
     return false
   }
   try {
-    await callRuntimeRpc<RenameResult>(target, 'agentSession.rename', {
+    await callRuntimeRpc(target, 'agentSession.rename', {
       sessionId: tab.entityId,
       name,
       legacyAlias: true

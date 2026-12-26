@@ -159,6 +159,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       botSidebarView: BotSidebarViewParam.optional(),
       botsVisibleHostIds: z.array(z.string()).nullable().optional(),
       botChatFolds: z.record(z.string(), z.enum(['open', 'folded'])).optional(),
+      botGroupItemsEverywhere: StringArray.optional(),
       botItemActivityMarks: BotItemActivityMarksParam.optional(),
       activityMarkSeeds: StringArray.optional(),
       agentsShowChildAgents: z.boolean().optional(),
@@ -166,6 +167,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       agentsShowSearch: z.boolean().optional(),
       agentsReadFilter: z.enum(THREAD_READ_FILTER_VALUES).optional(),
       agentsGroupBy: z.enum(ACTIVITY_GROUP_BY_VALUES).optional(),
+      agentsCollapsedGroups: StringArray.optional(),
       activityInboxStatusFilter: z.enum(ACTIVITY_INBOX_STATUS_FILTER_VALUES).optional(),
       workspaceHostOrder: z.array(z.string()).optional(),
       automationHostFilter: z
@@ -249,6 +251,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
         .optional(),
       windowMaximized: z.boolean().optional(),
       _sortBySmartMigrated: z.boolean().optional(),
+      _agentsReadFilterDefaultedToUnread: z.boolean().optional(),
       _inlineAgentsDefaultedForExperiment: z.boolean().optional(),
       _inlineAgentsDefaultedForAllUsers: z.boolean().optional(),
       trustedOrcaHooks: z.record(z.string(), z.unknown()).optional(),

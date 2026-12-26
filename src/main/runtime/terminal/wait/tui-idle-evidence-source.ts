@@ -74,7 +74,7 @@ export type TuiIdleEvidenceSource = {
    *  such read, and once output has moved on. Only the idle polls supply it. */
   getQuietForegroundProcess?(ptyId: string | null | undefined): string | null
   /** The settled screen when it proves the tail's blocked text a dialog erased in place; null keeps the tail. */
-  readScreenClearingBlockedTail?(ptyId: string): string | null
+  readScreenClearingBlockedTail?(ptyId: string, tailText: string): string | null
 }
 
 /** One clock per terminal, read by ptyId. */
@@ -260,10 +260,10 @@ export function ptyTuiIdleEvidence(
       const tail = tailText()
       const reason = detectTerminalWaitBlockedReason(tail)
       if (reason !== null) {
-        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId) ?? null
+        clearingScreenText = source.readScreenClearingBlockedTail?.(pty.ptyId, tail) ?? null
         if (clearingScreenText === null && !source.readScreenClearingBlockedTail) {
           const caughtUp = readCaughtUp()
-          if (caughtUp && screenClearsBlockedTail(agent, caughtUp.lines)) {
+          if (caughtUp && screenClearsBlockedTail(agent, caughtUp, tail)) {
             clearingScreenText = caughtUp.lines.join('\n')
           }
         }
