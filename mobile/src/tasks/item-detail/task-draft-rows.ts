@@ -1,13 +1,8 @@
 import { durableDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useDurableDraftField } from '../../drafts/durable-draft-fields'
-import { githubTaskKey } from './github-task-identity'
+import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
-
-/** The item a status edit or refresh hands over as a new object is still the same item. */
-export function taskItemIdentity(item: ActionableTaskItem): string {
-  return item.provider === 'github' ? `github:${githubTaskKey(item.source)}` : item.key
-}
 
 // Tasks rows are host-scoped (`''` worktree part); the shell binds the host.
 function taskCommentDraftKey(id: string | null): string | null {
@@ -32,4 +27,18 @@ export function useTaskCreateDraft(open: boolean) {
   const [createTitle, setCreateTitle] = useDurableDraftField(key, 'title')
   const [createBody, setCreateBody] = useDurableDraftField(key, 'body')
   return { createTitle, setCreateTitle, createBody, setCreateBody }
+}
+
+/** Deletes a keyed draft only if it still holds the trimmed text that was sent. */
+export function deleteDraftIfUnchanged(
+  current: Record<string, string>,
+  key: string,
+  sentTrimmedBody: string
+): Record<string, string> {
+  if ((current[key] ?? '').trim() !== sentTrimmedBody) {
+    return current
+  }
+  const next = { ...current }
+  delete next[key]
+  return next
 }

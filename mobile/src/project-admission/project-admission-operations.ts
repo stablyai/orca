@@ -65,20 +65,28 @@ const repoCancellableCloneRun = bindDeferredRpcOperation(
   })
 )
 
+export type CancelHostProjectCloneOutcome = 'cancelled' | 'finished' | 'unconfirmed'
+
 const repoCloneCancelRun = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'repo.clone-cancel',
     method: 'repo.cloneCancel',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('clone-cancellation', z.looseObject({ cancelled: z.boolean() }))
+    read: rpcResultVariant(
+      'clone-cancellation',
+      z.looseObject({
+        cancelled: z.boolean(),
+        outcome: z.enum(['cancelled', 'finished', 'unconfirmed']).optional()
+      })
+    )
   })
 )
 
 export async function cancelHostProjectClone(
   client: RpcClient,
   operationId: string
-): Promise<boolean> {
+): Promise<CancelHostProjectCloneOutcome> {
   const result = repoCloneCancelRun.interpret(
     await repoCloneCancelRun.request(
       client,
@@ -86,7 +94,10 @@ export async function cancelHostProjectClone(
       { timeoutMs: CANCEL_CLONE_TIMEOUT_MS }
     )
   )
-  return result.cancelled
+  if (result.outcome) {
+    return result.outcome
+  }
+  return result.cancelled ? 'cancelled' : 'unconfirmed'
 }
 
 export type CloneTarget = { url: string; destination: string; folderName?: string }
@@ -207,9 +218,4 @@ export async function readHostPlaces(host: { client: RpcClient }): Promise<HostP
     readHostDefaultCreateParent(host.client)
   ])
   return { home: home.resolvedPath, pathFlavor: home.pathFlavor, defaultParent }
-}
-
-/** The host's own words for a refused add, clone or create. */
-export function admissionErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

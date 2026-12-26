@@ -40,6 +40,10 @@ export type CommandPaintMarks = { finishHeld: boolean; heldFinishStarted: boolea
 /** OSC 133;C follows the prompt/echo; only visible bytes after it prove the running command painted. */
 export class TerminalCommandPaint {
   private awaitingPaint = false
+  /** Whether this process ever printed visible text, or lost output that may have held some. */
+  private everPainted = false
+  /** A fresh explicit-command launch whose command start has not painted yet. */
+  private launchPaintArmed = false
   private repaintRequestable = false
   /** Between OSC 133;D and the next 133;C the shell owns the pane: no command is there to paint. */
   private betweenCommands = false
@@ -63,14 +67,22 @@ export class TerminalCommandPaint {
   /** When a report restored across the reattach was admitted for the process now running. */
   private restoredReportAt: number | null = null
   private markerEndInChunk = -1
+  private paintStartInChunk = 0
+  private nextStartBeginsPaintSpan = true
   /** A finish mark in a pane with an agent, held until the foreground read says whose it was: the
    *  reports it would retire. */
   private heldFinish: FinishedReports | null = null
   /** Armed at each command start; absent before the first marker, where no command is attributable. */
   private composers: DraftPasteReadyScannerGroup | null = null
   private readonly scanner = createOsc133CommandFinishedScanner(
-    () => {},
+    () => {
+      this.nextStartBeginsPaintSpan = true
+    },
     (endInChunk) => {
+      if (this.nextStartBeginsPaintSpan) {
+        this.paintStartInChunk = endInChunk
+      }
+      this.nextStartBeginsPaintSpan = false
       this.markerEndInChunk = endInChunk
     }
   )
@@ -83,6 +95,7 @@ export class TerminalCommandPaint {
     at: number,
     reports: TerminalReportHolder
   ): CommandPaintMarks {
+    this.everPainted ||= hasVisibleText(normalizedText)
     if (this.startFollowsFinishInRead) {
       this.startFollowsFinishInRead = false
       this.startedAt = at
@@ -90,6 +103,8 @@ export class TerminalCommandPaint {
       this.retiredStatus = reports.lastExplicitAgentStatus ?? null
     }
     this.markerEndInChunk = -1
+    this.paintStartInChunk = 0
+    this.nextStartBeginsPaintSpan = !this.startSeen
     let finishEnd = this.scanner.scan(data)
     const marks: CommandPaintMarks = { finishHeld: false, heldFinishStarted: false }
     // A command start before the read answers: the held finish counts, as before.
@@ -108,9 +123,13 @@ export class TerminalCommandPaint {
       // background launch) is at rest; but no agent's composer, nor its ready screen (the evidence
       // source closes screen lanes here), speaks for whatever starts next.
       if (this.markerEndInChunk !== -1) {
-        this.awaitingPaint = !hasVisibleText(
-          normalizeTerminalChunk(data.slice(this.markerEndInChunk)).text
+        this.settlePaint(
+          !hasVisibleText(normalizeTerminalChunk(data.slice(this.markerEndInChunk)).text),
+          true
         )
+      } else {
+        // Its last output and the prompt after the finish, however the reads split.
+        this.notePaint(normalizedText)
       }
       this.finishCommand(finishedReports(reports))
       return marks
@@ -130,19 +149,31 @@ export class TerminalCommandPaint {
           this.retiredStatus = reports.lastExplicitAgentStatus ?? null
         }
       }
-      // Why the rest of this chunk counts: a fast binary can paint in the same read as the marker.
-      this.runCommand(data.slice(this.markerEndInChunk))
+      // A later start in the same command can come from the app. Preserve earlier paint in this
+      // read, but keep the latest start as the composer's boundary.
+      this.runCommand(data, normalizedText)
       return marks
     }
+    // Between commands too: a prompt after the finish paints, as it does in the finish's read.
+    this.notePaint(normalizedText)
     if (this.betweenCommands) {
       return marks
     }
-    if (this.awaitingPaint && hasVisibleText(normalizedText)) {
-      this.awaitingPaint = false
-      this.repaintRequestable = false
-    }
     this.observeComposers(data)
     return marks
+  }
+
+  private notePaint(normalizedText: string): void {
+    if (this.awaitingPaint && hasVisibleText(normalizedText)) {
+      this.settlePaint(false, this.startedAt !== null)
+      this.repaintRequestable = false
+    }
+  }
+
+  /** `started`: a command start is known, so the paint is no shell banner or echoed line. */
+  private settlePaint(awaiting: boolean, started: boolean): void {
+    this.awaitingPaint = awaiting
+    this.launchPaintArmed &&= awaiting || !started
   }
 
   private finishCommand({ titleAt, status }: FinishedReports): void {
@@ -158,10 +189,16 @@ export class TerminalCommandPaint {
     this.composers = EMPTY_COMPOSER_GROUP
   }
 
-  private runCommand(commandOutput: string): void {
+  /** A span from the read's start uses the carry-normalized read, so a split escape is no paint. */
+  private runCommand(data: string, normalizedText: string): void {
+    const commandOutput = data.slice(this.markerEndInChunk)
+    const paintText =
+      this.paintStartInChunk === 0
+        ? normalizedText
+        : normalizeTerminalChunk(data.slice(this.paintStartInChunk)).text
     this.betweenCommands = false
     this.repaintRequestable = false
-    this.awaitingPaint = !hasVisibleText(normalizeTerminalChunk(commandOutput).text)
+    this.settlePaint(!hasVisibleText(paintText), true)
     this.composers = createDraftPasteReadyScannerGroup(AGENT_PAINT_SIGNALS)
     this.observeComposers(commandOutput)
   }
@@ -191,6 +228,19 @@ export class TerminalCommandPaint {
     }
   }
 
+  /** A fresh explicit-command launch: until its command paints, quiet alone does not make it idle. */
+  awaitLaunchPaint(): void {
+    if (this.startedAt === null && !this.betweenCommands) {
+      this.awaitingPaint = true
+    }
+    this.launchPaintArmed = this.awaitingPaint
+  }
+
+  /** Armed and not painted: the open quiet lane must wait for paint. */
+  awaitsLaunchPaint(): boolean {
+    return this.launchPaintArmed && this.awaitingPaint
+  }
+
   /** The foreground read for a held finish: the shell's ends the command; the agent's own changes nothing. */
   settleHeldFinish(shellFinished: boolean): void {
     const held = this.heldFinish
@@ -200,13 +250,19 @@ export class TerminalCommandPaint {
     }
   }
 
-  /** This run saw the process start: drop a fence a racing inventory armed before any command start. */
+  /** This run saw the process start: drop a fence a racing inventory armed before any command start.
+   *  Until its first paint, the pane's text is an earlier process's. */
   vouchSpawn(): void {
     if (this.reattach === 'armed' && !this.startSeen) {
       this.startedAt = null
       this.awaitingPaint = this.repaintRequestable = false
     }
+    this.awaitingPaint ||= !this.everPainted
     this.reattach = 'vouched'
+  }
+
+  sawSpawn(): boolean {
+    return this.reattach === 'vouched'
   }
 
   /** Output was lost: paint and boundaries since are unknown. A reattached process's retained frame
@@ -214,6 +270,7 @@ export class TerminalCommandPaint {
    *  otherwise every report and any paint count, as with no markers, except the reports a seen
    *  boundary already retired. */
   noteGap(): void {
+    this.everPainted = true
     this.scanner.reset()
     this.heldFinish = null
     this.gapSinceReattach ||= this.reattach !== 'vouched'
@@ -226,7 +283,7 @@ export class TerminalCommandPaint {
     this.startSeen = false
     this.startFollowsFinishInRead = false
     this.betweenCommands = false
-    this.awaitingPaint = this.repaintRequestable = false
+    this.awaitingPaint = this.repaintRequestable = this.launchPaintArmed = false
     this.composers = null
     this.restoredReportAt = null
   }

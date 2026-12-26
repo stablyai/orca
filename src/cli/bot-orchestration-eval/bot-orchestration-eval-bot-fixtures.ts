@@ -1,6 +1,6 @@
 // The worlds the bot-to-bot scenarios play out in: Ranger (the bot under test, which triages bugs)
 // and Docs (which keeps the docs site), the people who ask them, and the mail one sends the other.
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import {
   botAnswerMail,

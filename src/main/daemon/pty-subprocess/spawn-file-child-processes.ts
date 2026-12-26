@@ -11,7 +11,7 @@ import { hasControllingTty } from '../../../shared/terminal/pty/native-process/p
 import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
 import type { PtyChildProcessVerdict } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { getPaneOccupancy } from '../../providers/foreground/agent-process-batch'
-import { readWindowsPtyJobProcessIds } from '../../providers/foreground/windows/pty-job-membership'
+import { readWindowsPtyJobProcessIdsAsync } from '../../providers/foreground/windows/pty-job-membership'
 import { readWindowsConsoleAttachedProcessIds } from '../../providers/foreground/windows/console-attached-processes'
 import { isWindowsShellAloneInJob } from '../../providers/foreground/windows/shell-alone-in-job'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
@@ -96,7 +96,7 @@ export async function inspectSpawnFileWindowsChildProcesses(
   signal?: AbortSignal
 ): Promise<PtyChildProcessVerdict> {
   try {
-    const members = readWindowsPtyJobProcessIds(proc)
+    const members = await readWindowsPtyJobProcessIdsAsync(proc)
     const shellPid = ptyShellProcessId(proc)
     if (!shellPid || !members?.has(shellPid)) {
       return 'unverifiable'
@@ -124,7 +124,7 @@ export async function inspectSpawnFileWindowsChildProcesses(
     }
     if (afterMs !== undefined) {
       // A child can join the job while the identity table is being captured.
-      const current = readWindowsPtyJobProcessIds(proc)
+      const current = await readWindowsPtyJobProcessIdsAsync(proc)
       if (
         !current ||
         current.size !== members.size ||

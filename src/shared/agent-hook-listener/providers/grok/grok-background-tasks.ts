@@ -3,18 +3,18 @@ import {
   agentChildWorkLiveness,
   type AgentChildWorkLiveness
 } from '../../../agent-status/child-work/agent-status-child-work-liveness'
-import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
 import type { HookListenerState } from '../../listener-state'
 import { isGrokEvent } from '../../provider-event-names'
 import { readString } from '../../tool-input-preview'
 import { getGrokNotificationType } from './grok-tool-fields'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 // Grok's own task ids per pane, since StopCancelled carries no inventory. A child session's id is its
 // subagent's task id; a finished shell is named only inside its task_complete message.
 
 /** Grok lists only in-flight finite tasks; exclude indefinite monitors so they cannot suppress completion forever. */
 export function grokFiniteTaskKind(task: unknown): AgentChildWorkKind | null {
-  if (!isRecord(task)) {
+  if (!isPlainRecord(task)) {
     return null
   }
   return task.type === 'subagent' ? 'agent' : task.type === 'shell' ? 'command' : null
@@ -30,7 +30,7 @@ export function readGrokInventory(hookPayload: Record<string, unknown>): unknown
 
 function startedShellTaskId(hookPayload: Record<string, unknown>): string | undefined {
   const result = hookPayload.toolResult ?? hookPayload.tool_response
-  return isRecord(result) && result.type === 'BackgroundTaskStarted'
+  return isPlainRecord(result) && result.type === 'BackgroundTaskStarted'
     ? readString(result, 'task_id')
     : undefined
 }
@@ -78,7 +78,7 @@ export function trackGrokMainTasks(
     state.grokBackgroundTasksByPaneKey.delete(paneKey)
     for (const task of inventory) {
       const kind = grokFiniteTaskKind(task)
-      const id = isRecord(task) ? readString(task, 'id') : undefined
+      const id = isPlainRecord(task) ? readString(task, 'id') : undefined
       if (kind && id) {
         addTask(state, paneKey, id, kind)
       }

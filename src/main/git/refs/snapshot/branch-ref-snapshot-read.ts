@@ -1,5 +1,9 @@
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
+import {
+  readSignedCachedRemoteNames,
+  rememberSignedRemoteNames
+} from '../../remotes/remote-name-listing'
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import { gitOptionsForWorktree as gitExecOptions } from '../../command-runner/git-runtime-options'
 import {
@@ -64,24 +68,58 @@ export async function readBranchRefSnapshot(
   return { snapshot: refs ? { refs } : null, oversized }
 }
 
+// The page is already complete, so neither a full Git queue nor a stuck lookup may hold it.
+const EXACT_BRANCH_LOOKUP_TIMEOUT_MS = 5_000
+
+export async function readExactBranchRefs(
+  args: string[],
+  path: string,
+  git: LocalGitExecOptions
+): Promise<BranchRef[]> {
+  const refs: BranchRef[] = []
+  const collect = (line: string): void => {
+    const ref = parseBranchRef(line)
+    if (ref) {
+      refs.push(ref)
+    }
+  }
+  const signal = AbortSignal.timeout(EXACT_BRANCH_LOOKUP_TIMEOUT_MS)
+  // The user waits on this one small read, so background Git must not hold it in the queue.
+  await readRefLines(args, path, { ...git, signal, admissionTier: 'interactive' }, collect)
+  return refs
+}
+
 export async function readBranchRemoteNames(
   path: string,
   git: LocalGitExecOptions
 ): Promise<string[]> {
+  const listingOptions = {
+    ...(git?.wslDistro ? { wslDistro: git.wslDistro } : {}),
+    ...(git?.admissionTier ? { admissionTier: git.admissionTier } : {})
+  }
+  const { remotes: cached, configSignature } = await readSignedCachedRemoteNames(
+    path,
+    listingOptions
+  )
+  if (cached !== null) {
+    return cached
+  }
   const { stdout } = await gitExecFileAsync(['remote'], {
     ...gitExecOptions(path, git),
     maxBuffer: 1024 * 1024
   })
-  return stdout
+  const remotes = stdout
     .split(/\r?\n/)
     .map((name) => name.trim())
     .filter(Boolean)
+  await rememberSignedRemoteNames(path, remotes, configSignature, listingOptions)
+  return remotes
 }
 
 async function readRefLines(
   args: string[],
   path: string,
-  git: LocalGitExecOptions,
+  git: LocalGitExecOptions & { signal?: AbortSignal },
   onLine: (line: string) => boolean | void
 ): Promise<void> {
   let carry = ''

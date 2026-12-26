@@ -1,10 +1,12 @@
-import { shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
+import { useMemo } from 'react'
+import { Platform } from 'react-native'
+import { saveImageToPhotos, shareFile } from '../../../modules/orca-mobile-web-shell/src/index'
+import { mobileFileMediaMime } from '../../files/media/mobile-file-media'
 import { fileShareParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { videoSaveParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-video-save-verb'
+import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import {
-  createNativeHostFileHandoff,
-  useNativeHostFileHandoff
-} from '../host-file-handoff/native-host-file-handoff'
+import { createNativeHostFileHandoff } from '../host-file-handoff/native-host-file-handoff'
 
 // Android's share intent needs a type; iOS reads it from the file's extension.
 const UNKNOWN_FILE_MIME = 'application/octet-stream'
@@ -38,9 +40,84 @@ export function createNativeFileSharer(
   }
 }
 
-export function useNativeFileSharer(
-  hostId: string,
-  sessionId: string | null
-): (params: unknown) => Promise<unknown> {
-  return useNativeHostFileHandoff(hostId, sessionId, createNativeFileSharer).serve
+// From Android 10 the gallery takes a video without storage access, which Orca does not ask for.
+function phoneSavesVideos(): boolean {
+  return Platform.OS === 'android' && Number(Platform.Version) >= 29
+}
+
+type ShellGrants = {
+  readonly routeGrants: readonly string[]
+  readonly pageRouteGrants: readonly { pathname: string; grants: readonly string[] }[]
+}
+
+/** Drops Save where the phone lacks it. Both lists change together: a page hands a route to the shell when it lacks any grant listed for it. */
+export function withSupportedVideoSave(grants: ShellGrants): ShellGrants {
+  if (phoneSavesVideos()) {
+    return grants
+  }
+  const supported = (names: readonly string[]) =>
+    names.filter((name) => name !== 'native.video.save')
+  return {
+    routeGrants: supported(grants.routeGrants),
+    pageRouteGrants: grants.pageRouteGrants.map((route) => ({
+      ...route,
+      grants: supported(route.grants)
+    }))
+  }
+}
+
+export function useSupportedVideoSave({ routeGrants, pageRouteGrants }: ShellGrants): ShellGrants {
+  return useMemo(
+    () => withSupportedVideoSave({ routeGrants, pageRouteGrants }),
+    [routeGrants, pageRouteGrants]
+  )
+}
+
+// Held app-wide until a save settles: cancelling cannot stop its copy, and another save would clear its staged file or add a duplicate.
+let savingVideo = false
+
+// Serves native.video.save: copies a workspace video into the phone's gallery.
+export function createNativeVideoSaver(
+  readClient: () => RpcClient | null,
+  isFocused: () => boolean
+) {
+  const handoff = createNativeHostFileHandoff({
+    folder: 'orca-video-save',
+    noun: 'video',
+    outdatedHostCode: 'native_file_host_outdated',
+    allowEmpty: false,
+    readClient,
+    isFocused,
+    // The image save's native code picks the video gallery from the type.
+    present: (uri, file) => saveImageToPhotos(uri, mobileFileMediaMime(file.name) ?? file.type)
+  })
+  return {
+    serve: async (params: unknown): Promise<Record<string, never>> => {
+      const request = videoSaveParamsSchema.parse(params)
+      if (request.action === 'cancel') {
+        handoff.cancel()
+        return {}
+      }
+      if (!phoneSavesVideos()) {
+        throw new BridgeNativeVerbRefusedError(
+          'native_verb_ungranted',
+          'this phone cannot save videos'
+        )
+      }
+      if (savingVideo) {
+        throw new BridgeNativeVerbRefusedError(
+          'native_verb_failed',
+          'another video is still being saved'
+        )
+      }
+      savingVideo = true
+      try {
+        await handoff.open(request)
+      } finally {
+        savingVideo = false
+      }
+      return {}
+    },
+    dispose: handoff.cancel
+  }
 }

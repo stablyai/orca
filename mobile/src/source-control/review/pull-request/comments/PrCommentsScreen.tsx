@@ -17,7 +17,7 @@ import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-
 import { useHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { AgentLaunchNotice } from '../../../../agents/presentation/AgentLaunchNotice'
 import { useNow } from '../../../../hooks/use-now'
-import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
+import { useWindowBottomKeyboardHeight } from '../../../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
@@ -28,12 +28,14 @@ import {
   MobileStateView
 } from '../../../../components/feedback/MobileStateView'
 import { PrThreadRow, type PrAskToFix } from './PrThreadRow'
+import { useIsFoldedComment } from './use-is-folded-comment'
 import { usePrThreadActions } from './use-mobile-pr-comment-actions'
 import { PrThreadScreen } from './PrThreadScreen'
 import { PRCommentComposer } from './PRCommentComposer'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
-import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+import { shownRowCount, visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
 
 type CommentsFilter = 'unresolved' | 'all'
 // Each row parses Markdown; page so a long timeline cannot stall the JS thread.
@@ -47,6 +49,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const details = livePrDetails(data?.details ?? null)
   const now = useNow(60_000)
   const groups = useMemo(() => groupPRComments(details?.comments ?? []), [details])
+  const isFolded = useIsFoldedComment(groups)
   const unresolved = groups.filter(isUnresolvedThread)
   const [defaultFilter] = useState<CommentsFilter>(() =>
     unresolved.length > 0 ? 'unresolved' : 'all'
@@ -61,7 +64,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const threadPager = useOptionPager<'thread'>()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [focusReply, setFocusReply] = useState(false)
-  const keyboardHeight = useKeyboardOcclusion()
+  const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
   const [limit, setLimit] = useState(COMMENT_PAGE)
   const threadShown = threadPager.page !== null && openThreadId !== null
   // A failed refresh leaves no details: drop the thread before paint so the list's error and Retry show.
@@ -83,16 +86,22 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
   const notBot = (group: PRCommentGroup) =>
     !hideBots || !isBotPRComment(getPRCommentGroupRoot(group), tab.botAuthorOverrides)
-  const open = (filter === 'unresolved' ? unresolved : groups.filter((g) => !isResolvedGroup(g)))
+  const open = (filter === 'unresolved' ? unresolved : groups.filter((g) => !isFolded(g)))
     .filter(notBot)
     // Unresolved threads lead; conversation comments follow in timeline order.
     .sort((a, b) => Number(isUnresolvedThread(b)) - Number(isUnresolvedThread(a)))
-  const resolved = filter === 'all' ? groups.filter(isResolvedGroup).filter(notBot) : []
+  const resolved = filter === 'all' ? groups.filter(isFolded).filter(notBot) : []
   const openPage = visibleWithOverflow(open, limit)
   const resolvedPage = visibleWithOverflow(resolved, resolvedLimit)
   const { commentActions } = tab
+  const provider = data?.provider ?? tab.provider ?? 'github'
+  const isGitLab = provider === 'gitlab'
   const isPr = details?.item.type === 'pr'
-  const rowActions = usePrThreadActions(isPr ? commentActions : undefined, data?.pr.prRepo)
+  const rowActions = usePrThreadActions(
+    isPr ? commentActions : undefined,
+    data?.pr.prRepo,
+    provider
+  )
   const canComment = isPr && canAddRootComment(data?.pr.state ?? null)
   const { hostCapabilities } = useHostProtocolGates()
   const hasBotFindings = unresolved.some((group) =>
@@ -120,7 +129,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           onPress: () =>
             void tab.triage.launch('resolve-comments', () =>
               buildPRCommentsResolutionPrompt({
-                reviewKind: 'PR',
+                reviewKind: isGitLab ? 'MR' : 'PR',
                 reviewNumber: data.pr.number,
                 reviewTitle: data.pr.title,
                 reviewUrl: data.pr.url,
@@ -153,22 +162,41 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     setLimit(COMMENT_PAGE)
     setFilter(value)
   }
+  const refLabel = data ? formatReviewNumber(provider, data.pr.number) : ''
   const subtitle = data
     ? filter === 'unresolved'
-      ? t('pullRequest.screens.commentsSubtitleUnresolved', '#{{number}} · {{count}} unresolved', {
-          number: data.pr.number,
-          count: unresolved.length
-        })
-      : t('pullRequest.screens.commentsSubtitleAll', '#{{number}} · {{count}} in all', {
-          number: data.pr.number,
-          count: groups.length
-        })
+      ? isGitLab
+        ? t(
+            'pullRequest.screens.commentsSubtitleUnresolvedMr',
+            '!{{number}} · {{count}} unresolved',
+            {
+              number: data.pr.number,
+              count: unresolved.length
+            }
+          )
+        : t(
+            'pullRequest.screens.commentsSubtitleUnresolved',
+            '#{{number}} · {{count}} unresolved',
+            {
+              number: data.pr.number,
+              count: unresolved.length
+            }
+          )
+      : isGitLab
+        ? t('pullRequest.screens.commentsSubtitleAllMr', '!{{number}} · {{count}} in all', {
+            number: data.pr.number,
+            count: groups.length
+          })
+        : t('pullRequest.screens.commentsSubtitleAll', '#{{number}} · {{count}} in all', {
+            number: data.pr.number,
+            count: groups.length
+          })
     : undefined
 
   const list = (
     <ScreenFrame
       title={t('pullRequest.commentsSection.title', 'Comments')}
-      subtitle={details ? subtitle : data ? `#${data.pr.number}` : undefined}
+      subtitle={details ? subtitle : data ? refLabel : undefined}
       onBack={onBack}
       trailing={
         <NavBarButton
@@ -194,9 +222,15 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             {commentActions.error ? <Text style={styles.error}>{commentActions.error}</Text> : null}
             {canComment && data ? (
               <PRCommentComposer
-                placeholder={t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
-                  number: data.pr.number
-                })}
+                placeholder={
+                  isGitLab
+                    ? t('pullRequest.screens.commentOnMr', 'Comment on !{{number}}…', {
+                        number: data.pr.number
+                      })
+                    : t('pullRequest.screens.commentOnPr', 'Comment on #{{number}}…', {
+                        number: data.pr.number
+                      })
+                }
                 submitLabel={t('pullRequest.commentsSection.comment', 'Comment')}
                 submitting={commentActions.isRootBusy}
                 draftKey={commentActions.draftKey(null)}
@@ -215,7 +249,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           loading
           title={t('components.prSidebar.loading', 'Loading pull request…')}
         />
-      ) : !details ? (
+      ) : !details || (details.commentsLoaded === false && groups.length === 0) ? (
         <MobileLoadErrorState
           error={t(
             'pullRequest.commentsSection.commentsLoadFailedRetry',
@@ -249,7 +283,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           {openPage.visible.map(row)}
           {openPage.hiddenCount > 0 ? (
             <ShowMore
-              count={Math.min(openPage.hiddenCount, COMMENT_PAGE)}
+              count={shownRowCount(openPage.hiddenCount, COMMENT_PAGE)}
               onPress={() => setLimit((value) => value + COMMENT_PAGE)}
             />
           ) : null}
@@ -264,7 +298,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
               {showResolved ? resolvedPage.visible.map(row) : null}
               {showResolved && resolvedPage.hiddenCount > 0 ? (
                 <ShowMore
-                  count={Math.min(resolvedPage.hiddenCount, COMMENT_PAGE)}
+                  count={shownRowCount(resolvedPage.hiddenCount, COMMENT_PAGE)}
                   onPress={() => setResolvedLimit((value) => value + COMMENT_PAGE)}
                 />
               ) : null}
@@ -361,10 +395,6 @@ function ShowMore({ count, onPress }: { count: number; onPress: () => void }) {
 
 function isUnresolvedThread(group: PRCommentGroup): boolean {
   return group.kind === 'thread' && group.root.isResolved !== true
-}
-
-function isResolvedGroup(group: PRCommentGroup): boolean {
-  return getPRCommentGroupRoot(group).isResolved === true
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

@@ -1,3 +1,12 @@
+import {
+  nativeChatReplyTargetFromSentText,
+  readNativeChatReplyTarget,
+  releaseNativeChatReplyScope,
+  restoreNativeChatReplyTarget,
+  setNativeChatReplyTarget
+} from '@/store/native-chat/replies/native-chat-reply-target'
+import { withNativeChatReplyContext } from '@/store/native-chat/replies/native-chat-reply-quote'
+import { nativeChatQuotedPromptDocument } from './native-chat-queued-edit-quote'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { withoutImageReference } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import {
@@ -16,26 +25,26 @@ import {
   promptTextContent,
   seedPromptSkillReferences,
   withoutImageReferenceNodes
-} from '../../composer/editor/native-chat-prompt-document-text'
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   appendToNativeChatComposerDraft,
   openNativeChatEditDraft,
   readNativeChatComposerDraft
-} from '../../drafts/native-chat-composer-draft-store'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   redirectNativeChatEditDraft,
   closeNativeChatEditDraft
-} from '../../drafts/native-chat-composer-draft-memory'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   clearNativeChatPendingAttachments,
   moveNativeChatPendingAttachments,
   nativeChatPendingAttachmentSnapshot
-} from '../../attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import {
   nativeChatPastedTextOperations,
   NATIVE_CHAT_PASTED_TEXT_TOKEN,
   nativeChatPastedTextId
-} from '../../paste/native-chat-pasted-text-reference'
+} from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 import {
   nativeChatPastedTextAdmission,
   resolveNativeChatPastedText
@@ -44,7 +53,7 @@ import { nativeChatQueuedEditValueKey, sameQueuedEditImage } from './native-chat
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
-} from '../../drafts/native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export type NativeChatQueuedEditDraft = {
   scopeKey: string
@@ -63,8 +72,15 @@ export function createNativeChatQueuedEditDraft(
 ): NativeChatQueuedEditDraft {
   const scopeKey = `queued-edit:${createUuidV4()}`
   const kept = queuedEditKeptImages(body)
+  // The card's reply quote is edited as a reply strip on this scope and put back on save.
+  const { rest, target: reply } = nativeChatReplyTargetFromSentText(
+    queuedMessageEditableText(body) ?? ''
+  )
+  if (reply) {
+    setNativeChatReplyTarget(scopeKey, reply, { ephemeral: true })
+  }
   const text = promptMarkersToImageReferences(
-    queuedMessageEditableText(body) ?? '',
+    rest,
     kept.map(({ id }) => id)
   )
   const initial: NativeChatComposerDraft = {
@@ -89,10 +105,12 @@ export function nativeChatQueuedEditInput(
   skillsCapable: boolean
 ): QueuedMessageEdit {
   const draft = readNativeChatComposerDraft(edit.scopeKey)
-  const text = imageReferencesToPromptMarkers(
+  const words = imageReferencesToPromptMarkers(
     resolveNativeChatPastedText(edit.scopeKey, draft.text),
     draft.images.map(({ id }) => id)
   )
+  const reply = readNativeChatReplyTarget(edit.scopeKey)
+  const text = withNativeChatReplyContext(words, reply, 'the agent')
   const images = draft.images.map(
     (image) =>
       edit.kept.find((entry) => sameQueuedEditImage(entry.image, image))?.block ?? {
@@ -151,6 +169,16 @@ export function handBackNativeChatQueuedEdit(
   const images = draft.images.filter(
     (image) => !kept.some((entry) => sameQueuedEditImage(entry.image, image))
   )
+  // The edited words still answer the same message: the main box takes the reply, or the quote if
+  // it already answers another.
+  const reply = dirty ? readNativeChatReplyTarget(edit.scopeKey) : null
+  if (reply && !restoreNativeChatReplyTarget(edit.destination, reply)) {
+    // The editor shows the rich document, so the quote goes into both or typing would drop it.
+    const quoted = withNativeChatReplyContext(text, reply, 'the agent')
+    document = nativeChatQuotedPromptDocument(document, text, quoted)
+    text = quoted
+  }
+  releaseNativeChatReplyScope(edit.scopeKey)
   const pending = nativeChatPendingAttachmentSnapshot(edit.scopeKey)
   appendToNativeChatComposerDraft(edit.destination, {
     text,
@@ -171,6 +199,7 @@ export function handBackNativeChatQueuedEdit(
 }
 
 export function discardNativeChatQueuedEdit(edit: NativeChatQueuedEditDraft): void {
+  releaseNativeChatReplyScope(edit.scopeKey)
   clearNativeChatPendingAttachments(edit.scopeKey)
   closeNativeChatEditDraft(edit.scopeKey)
 }

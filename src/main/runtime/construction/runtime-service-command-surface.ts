@@ -11,6 +11,9 @@ import type { RuntimeNativeChatDraftResolutions } from '../agent-session/launch/
 import type { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
 import type { RuntimeSubscriptionRegistry } from '../client/runtime-subscription-registry'
 import type { NotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
+import { ownsHostReadMarks } from '../../bots/team-share/teammate-rules'
+import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
+import type { StructuredPromptSettlements } from '../events/structured-prompt-settlements'
 
 export type RuntimeServiceCommandSurface = {
   listAiVaultSessions: RuntimeAiVaultCommands['list']
@@ -41,8 +44,15 @@ export type RuntimeServiceCommandSurface = {
   getMobileNotificationEpoch: RuntimeMobileNotificationController['getEpoch']
   dismissMobileNotification: RuntimeMobileNotificationController['dismiss']
   retireNotificationAttention: RuntimeMobileNotificationController['acknowledgeAttention']
-  acknowledgeNotificationAttention(acknowledgement: NotificationAttentionAcknowledgement): void
-  reconcileStructuredPromptAttention: RuntimeMobileNotificationController['reconcileStructuredPromptAttention']
+  /** A teammate's read leaves the owner's attention (rule 6). */
+  acknowledgeNotificationAttention(
+    acknowledgement: NotificationAttentionAcknowledgement,
+    reader: RpcCallerScope | undefined
+  ): void
+  reconcileStructuredPromptAttention: StructuredPromptSettlements['settle']
+  reconcileStructuredQuestionAttention: RuntimeMobileNotificationController['reconcileStructuredQuestionAttention']
+  /** Hears each prompt settlement: the local host's pending prompts, or a remote session's settle. */
+  onStructuredPromptsSettled: StructuredPromptSettlements['onSettled']
   dispatchPluginNotification: RuntimeMobileNotificationController['dispatchPlugin']
   dispatchOwnerNotice: RuntimeMobileNotificationController['dispatchOwnerNotice']
   setMobilePushRegistrar: RuntimeMobileNotificationController['setPushRegistrar']
@@ -104,6 +114,7 @@ type RuntimeServiceCommandOwners = {
   nativeChatDraftResolutions: RuntimeNativeChatDraftResolutions
   subscriptions: RuntimeSubscriptionRegistry
   mobileNotifications: RuntimeMobileNotificationController
+  promptSettlements: StructuredPromptSettlements
   accounts: RuntimeAccountController
   mobileSpeechOwners: LazyMobileSpeechOwners
   browserDrivers: RuntimeBrowserDriverController
@@ -124,6 +135,7 @@ export function installRuntimeServiceCommandSurface(
   const speechOwners = owners.mobileSpeechOwners
   const browsers = owners.browserDrivers
   const waiters = owners.messageWaiters
+  const promptSettlements = owners.promptSettlements
   Object.assign(target, {
     listAiVaultSessions: vault.list.bind(vault),
     resolveAiVaultSessionTitles: vault.resolveTitles.bind(vault),
@@ -154,12 +166,20 @@ export function installRuntimeServiceCommandSurface(
     getMobileNotificationEpoch: notifications.getEpoch.bind(notifications),
     dismissMobileNotification: notifications.dismiss.bind(notifications),
     retireNotificationAttention: notifications.acknowledgeAttention.bind(notifications),
-    acknowledgeNotificationAttention: (acknowledgement: NotificationAttentionAcknowledgement) => {
+    acknowledgeNotificationAttention: (
+      acknowledgement: NotificationAttentionAcknowledgement,
+      reader: RpcCallerScope | undefined
+    ) => {
+      if (!ownsHostReadMarks(reader)) {
+        return
+      }
       notifications.acknowledgeAttention(acknowledgement)
       events.emit({ type: 'notificationAttentionAcknowledged', acknowledgement })
     },
-    reconcileStructuredPromptAttention:
-      notifications.reconcileStructuredPromptAttention.bind(notifications),
+    reconcileStructuredQuestionAttention:
+      notifications.reconcileStructuredQuestionAttention.bind(notifications),
+    reconcileStructuredPromptAttention: promptSettlements.settle.bind(promptSettlements),
+    onStructuredPromptsSettled: promptSettlements.onSettled.bind(promptSettlements),
     dispatchPluginNotification: notifications.dispatchPlugin.bind(notifications),
     dispatchOwnerNotice: notifications.dispatchOwnerNotice.bind(notifications),
     setMobilePushRegistrar: notifications.setPushRegistrar.bind(notifications),
@@ -231,5 +251,5 @@ export function installRuntimeServiceCommandSurface(
     waitForMessage: waiters.wait.bind(waiters),
     notifyMessageWaiters: waiters.notify.bind(waiters),
     cancelMessageWaiters: waiters.cancel.bind(waiters)
-  })
+  } satisfies Partial<RuntimeServiceCommandSurface>)
 }

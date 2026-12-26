@@ -1,4 +1,4 @@
-import type { TaskPageWorkspaceActionsModel } from '../../use-task-page-workspace-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useCallback } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
@@ -6,37 +6,14 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-type TaskPageGitHubIssueCreationInput = Pick<
-  TaskPageWorkspaceActionsModel,
-  | 'setTaskRefreshNonce'
-  | 'setDialogWorkItem'
-  | 'openGitHubDetailPage'
-  | 'setNewIssueOpen'
-  | 'newIssueTitle'
-  | 'setNewIssueTitle'
-  | 'newIssueBody'
-  | 'setNewIssueBody'
-  | 'newIssueLabels'
-  | 'setNewIssueLabels'
-  | 'newIssueAssignees'
-  | 'setNewIssueAssignees'
-  | 'newIssueSubmitting'
-  | 'setNewIssueSubmitting'
-  | 'setNewIssueDraft'
-  | 'clearNewIssueDraft'
-  | 'newIssueTargetRepo'
-  | 'newIssueSourceContext'
-  | 'newIssueRuntimeTarget'
->
-
-export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssueCreationInput>(
-  model: Model
+export function useTaskPageGitHubIssueCreation(
+  groups: Pick<TaskPageGroups, 'githubLoad' | 'codeHostDetail' | 'newGitHubIssue'>
 ) {
+  const { setTaskRefreshNonce } = groups.githubLoad
+  const { setDialogWorkItem, openGitHubDetailPage } = groups.codeHostDetail
   const {
-    setTaskRefreshNonce,
-    setDialogWorkItem,
-    openGitHubDetailPage,
     setNewIssueOpen,
     newIssueTitle,
     setNewIssueTitle,
@@ -53,7 +30,7 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
     newIssueTargetRepo,
     newIssueSourceContext,
     newIssueRuntimeTarget
-  } = model
+  } = groups.newGitHubIssue
   const handleCreateNewIssue = useCallback(async (): Promise<void> => {
     if (!newIssueTargetRepo) {
       return
@@ -75,8 +52,8 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
         toast.error(translate('auto.components.TaskPage.7437e340b4', 'Failed to create issue.'))
         return
       }
-      const result = newIssueRuntimeTarget
-        ? await callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.createIssue>>>(
+      const request = newIssueRuntimeTarget
+        ? callRuntimeRpc(
             newIssueRuntimeTarget,
             'github.createIssue',
             {
@@ -94,7 +71,7 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
               timeoutMs: 65_000
             }
           )
-        : await window.api.gh.createIssue({
+        : window.api.gh.createIssue({
             repoPath: newIssueTargetRepo.path,
             repoId: newIssueTargetRepo.id,
             sourceContext: newIssueSourceContext,
@@ -103,6 +80,10 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
             labels: newIssueLabels,
             assignees: newIssueAssignees.map((assignee) => assignee.login)
           })
+      const result = await request.catch((error: unknown) => ({
+        ok: false as const,
+        error: extractIpcErrorMessage(error, '')
+      }))
       if (!result.ok) {
         toast.error(
           codeHostErrorText(result) ||
@@ -167,7 +148,7 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
       setDialogWorkItem(stub)
       const stubRepoId = newIssueTargetRepo.id
       const fullIssuePromise = newIssueRuntimeTarget
-        ? callRuntimeRpc<Awaited<ReturnType<typeof window.api.gh.workItem>>>(
+        ? callRuntimeRpc(
             newIssueRuntimeTarget,
             'github.workItem',
             {
@@ -187,7 +168,8 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
             repoId: newIssueTargetRepo.id,
             sourceContext: newIssueSourceContext,
             number: result.number,
-            type: 'issue'
+            type: 'issue',
+            wakeWslDistro: true
           })
       void fullIssuePromise
         .then((full) => {
@@ -230,12 +212,5 @@ export function useTaskPageGitHubIssueCreation<Model extends TaskPageGitHubIssue
     setNewIssueLabels,
     setNewIssueAssignees
   ])
-  const nextModel = model as typeof model & {
-    handleCreateNewIssue: typeof handleCreateNewIssue
-  }
-  nextModel.handleCreateNewIssue = handleCreateNewIssue
-  return nextModel
+  return { handleCreateNewIssue }
 }
-export type TaskPageGitHubIssueCreationModel = ReturnType<
-  typeof useTaskPageGitHubIssueCreation<TaskPageWorkspaceActionsModel>
->

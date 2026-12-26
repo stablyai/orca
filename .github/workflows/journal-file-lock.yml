@@ -5,7 +5,7 @@ on:
     paths:
       - 'native/journal-file-lock/**'
       - 'config/scripts/native-build/build-journal-file-lock.mjs'
-      - 'src/main/native-chat/agent-session-journal/journal-legacy*'
+      - 'src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy*'
       - 'src/main/native-chat/agent-session-journal/database/journal-legacy*'
       - '.github/workflows/journal-file-lock.yml'
   workflow_dispatch:
@@ -23,16 +23,60 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
+    env:
+      ORCA_INSTALL_PATHS: |
+        /*
+        !/*/
+        /.github/actions/
+        /config/
+        /mobile/pnpm-lock.yaml
+        /native/
+        /resources/build/icon.ico
+        /src/packages/
+        /src/shared/archives/
+        /src/shared/filesystem/
+        /src/shared/node-runtime/
+        /src/shared/remote-runtime/orcad-distribution/
     steps:
-      - uses: actions/checkout@v6
+      - name: Parallelize Windows checkout
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global checkout.workers 0
+      - name: Checkout
+        uses: actions/checkout@v6
         with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_INSTALL_PATHS || '' }}
           persist-credentials: false
+
+      - name: Complete checkout during dependency setup
+        id: full-source
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
+
       - uses: ./.github/actions/install-node-dependencies
         with:
           native-runtime: node
           node-version: '24'
+      - wait: full-source
       - run: node config/scripts/native-build/build-journal-file-lock.mjs
-      - run: node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts src/main/native-chat/agent-session-journal/journal-legacy-file-lock.test.ts src/main/native-chat/agent-session-journal/journal-legacy-retirement.test.ts
+      - name: Verify retirement against a successor SQLite writer
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process'
+          import { initializeWindowsNativeToolchain, mergeWindowsCompilerEnvironment } from './config/scripts/native-build/windows/initialize-windows-native-toolchain.mjs'
+          const compiler = initializeWindowsNativeToolchain()
+          execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['native/journal-file-lock/test_retirement.py'], {
+            env: compiler ? mergeWindowsCompilerEnvironment(process.env, compiler) : process.env,
+            stdio: 'inherit'
+          })
+          NODE
+      - run: node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-file-lock.test.ts src/main/native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement.test.ts
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
           ORCA_JOURNAL_NATIVE_LOCK_TEST: '1'
+          # These two files can use separate workers without classifying the entire unit suite.
+          ORCA_VITEST_ISOLATE_EVERY_FILE: '1'

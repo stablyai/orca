@@ -1,5 +1,6 @@
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { PathStat } from '../../../shared/file-access/path-stat'
 import type { RuntimeFileReadChunkResult } from '../../../shared/file-content/runtime-file-read'
 import type { SearchOptions, SearchResult } from '../../../shared/file-search/code-search-types'
 import type { PdfExportResult } from '../../../shared/document-preview/pdf-export-failure-copy'
@@ -17,6 +18,7 @@ import type {
   StagedRuntimeUploadSource as StagedExternalImportSource,
   RuntimeUploadFileStreamRequest
 } from '../../../shared/file-import/runtime-upload-staging-contract'
+import type { FileWatchApi } from '../../../shared/file-watch/file-watch-types'
 import type {
   LocalLogTailChangedPayload,
   LocalLogTailReadArgs,
@@ -24,12 +26,14 @@ import type {
   LocalLogTailWatchArgs
 } from '../../../shared/file-content/local-log-tail-types'
 import type { SshMutationExpectation } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileContent } from '../../../shared/file-content/local-file-content'
 import type { LocalFileAccess } from '../../../shared/file-access/local-file-access'
 import type { RemoteFilePreviewAddress } from '../../../shared/file-preview/remote-file-preview-address'
 import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
 import type {
   FileWriteDiskPrecondition,
-  FileWriteResult
+  FileWriteResult,
+  LocalFileRenameResult
 } from '../../../shared/file-write/file-write-disk-precondition'
 import type {
   CreateVenvResult,
@@ -40,11 +44,14 @@ import type {
 } from '../../../shared/editor/notebooks/notebook-kernel-types'
 import type {
   AgentSessionAttachmentPathUploadResult,
+  AgentSessionAttachmentUploadProgressEvent,
   AgentSessionAttachmentUploadTarget
 } from '../../../shared/agent-session/agent-session-attachments'
+import type { ConvertedImageDestination } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import type {
   PrepareDroppedPathsRequest,
-  PreparedDroppedPaths
+  PreparedDroppedPaths,
+  StoreLocalChatImageResult as LocalChatImageResult
 } from '../../../shared/file-import/native-file-drop-preparation'
 
 export type ExportApi = {
@@ -52,7 +59,7 @@ export type ExportApi = {
 }
 
 export type FilesystemApi = {
-  fs: {
+  fs: FileWatchApi & {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
     readFileChunk: (args: {
@@ -80,15 +87,11 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
       /** A viewer that reads images and PDFs by URL; other readers keep their base64. */
       rangePreview?: boolean
-    }) => Promise<{
-      content: string
-      isBinary: boolean
-      mediaUrl?: string
-      size?: number
-      isImage?: boolean
-      mimeType?: string
-      fileIdentity?: string
-    }>
+      /** Only the text editor sets this: decode BOM-marked UTF-16, which it refuses to save lossily. */
+      decodeUtf16Bom?: boolean
+      /** The editor's notebook view: a local .ipynb may read up to the notebook limit. */
+      notebookLimit?: boolean
+    }) => Promise<LocalFileContent>
     /** A PDF preview's bytes, for the renderer that minted its orca-media URL only. */
     readPreviewRange: (args: { url: string; offset: number; length: number }) => Promise<Uint8Array>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
@@ -105,10 +108,6 @@ export type FilesystemApi = {
     onLocalLogTailChanged: (callback: (payload: LocalLogTailChangedPayload) => void) => () => void
     downloadFile: (args: {
       filePath: string
-      connectionId: string
-    }) => Promise<{ canceled: true } | { canceled: false; destinationPath: string }>
-    downloadFolder: (args: {
-      dirPath: string
       connectionId: string
     }) => Promise<{ canceled: true } | { canceled: false; destinationPath: string }>
     saveDownloadedFile: (args: {
@@ -172,7 +171,7 @@ export type FilesystemApi = {
         connectionId?: string
         access?: LocalFileAccess
       } & SshMutationExpectation
-    ) => Promise<void>
+    ) => Promise<LocalFileRenameResult>
     copy: (
       args: {
         sourcePath: string
@@ -193,13 +192,28 @@ export type FilesystemApi = {
       connectionId?: string
       access?: LocalFileAccess
       wakeWslDistro?: boolean
-    }) => Promise<{ size: number; isDirectory: boolean; mtime: number }>
+      includeFileIdentity?: boolean
+    }) => Promise<PathStat & { fileIdentity?: string }>
+    storeLocalChatImage: (filePath: string, remainingMs: number) => Promise<LocalChatImageResult>
+    /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
+    saveConvertedImage: (args: {
+      name: string
+      bytes: Uint8Array
+      destination: ConvertedImageDestination
+    }) => Promise<string>
+    /** Removes temp copies once their upload or staging settled. */
+    discardConvertedImages: (paths: string[]) => Promise<void>
     /** Local only: the first or deepest symlink below `rootPath` on the way to `path`, or null (the root watch can't see past one). */
     findSymlinkBelowRoot: (args: {
       rootPath: string
       path: string
       which: 'first' | 'deepest'
     }) => Promise<string | null>
+    /** Local only, per file: where a symlinked file below `rootPath` points when its target is inside the root, in the root's spelling; else null. */
+    resolveSymlinkedFiles: (args: {
+      rootPath: string
+      filePaths: string[]
+    }) => Promise<(string | null)[]>
     pathsExist?: (args: {
       filePaths: string[]
       connectionId?: string
@@ -252,8 +266,12 @@ export type FilesystemApi = {
     ) => Promise<ResolveDroppedPathsResult>
     /** Uploads client-local files to the paired server owning the chat. */
     uploadPathsToAgentSessionAttachments: (
-      args: AgentSessionAttachmentUploadTarget & { paths: string[] }
+      args: AgentSessionAttachmentUploadTarget & { paths: string[]; requestId?: string }
     ) => Promise<AgentSessionAttachmentPathUploadResult>
+    abortAgentSessionAttachmentUpload: (args: { requestId: string }) => Promise<void>
+    onAgentSessionAttachmentUploadProgress: (
+      callback: (payload: AgentSessionAttachmentUploadProgressEvent) => void
+    ) => () => void
     /** Local roots resolve with the outcome; remote roots resolve undefined. */
     watchWorktree: (args: {
       worktreePath: string
@@ -288,6 +306,8 @@ export type FilesystemApi = {
     interrupt: (args: { filePath: string }) => Promise<void>
     shutdownKernel: (args: { filePath: string }) => Promise<void>
     onKernelFrame: (callback: (event: KernelFrameEvent) => void) => () => void
+    /** Fires in desktop backend mode when the backend disconnects and running kernels are lost. */
+    onBackendDisconnected?: (callback: () => void) => () => void
   }
   export: ExportApi
 }

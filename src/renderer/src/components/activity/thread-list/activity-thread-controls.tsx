@@ -4,7 +4,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useNow } from '@/lib/window-activity/use-now'
 import { cn } from '@/lib/class-names'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import {
   formatAbsoluteDate,
   activityThreadStatusId,
@@ -13,8 +13,6 @@ import {
 } from '../threads/activity-thread-presentation'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-
-import './activity-thread-options-menu'
 
 export function EventTime({
   timestamp,
@@ -43,7 +41,7 @@ export function EventTime({
           onClick={(event) => event.stopPropagation()}
         >
           {compact
-            ? formatShortTimeAgo(timestamp, now)
+            ? formatUiShortTimeAgo(timestamp, intlLocale, now)
             : formatRelativeTime(timestamp, now, intlLocale)}
         </button>
       </TooltipTrigger>
@@ -66,7 +64,7 @@ export function ThreadAgentStateIndicator({
     <Tooltip>
       <TooltipTrigger asChild>
         <span className="inline-flex size-4 shrink-0 items-center justify-center">
-          <AgentStateDot state={state} size="md" title={null} />
+          <AgentStateDot state={state} size="md" title={null} unread={thread.unread} />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>

@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import type { OrchestrationEntryCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationCompatibilityCallerAuthority } from '../../../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -16,12 +17,13 @@ import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
+import { receivePeerQuestionNotice } from './receive-peer-question-notice'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
 import {
   BOT_REQUEST_UNREAD_NOTE_PAIRED,
   sentRequestAwaitsWord
-} from '../../../../../bots/bot-request-pending-view'
+} from '../../../../../bots/requests/bot-request-pending-view'
 import type { SendRecipientWarning } from './recipient-routing'
 import { uploadPeerMailFiles } from './peer-mail-files'
 import { PeerMailMessageType } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -67,6 +69,7 @@ export async function sendPeerMail(args: {
     )
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
+  const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
@@ -74,7 +77,7 @@ export async function sendPeerMail(args: {
     ...params,
     to
   })
-  const conversation = runtime.getOrchestrationDb().openHomePeerMailConversation({
+  const conversation = runtime.getOrchestrationDb().peerMail.openHomePeerMailConversation({
     environmentId: server.environmentId,
     peerFingerprint: peerMailPairing(server),
     localParty: caller.address,
@@ -95,6 +98,8 @@ export async function sendPeerMail(args: {
         ]
       : []
   const db = runtime.getOrchestrationDb()
+  const bindGroupMail = await groupMailBinding
+  bindGroupMail(id)
   if (type === 'question') {
     // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
     // recorded first, so an answer pulled before delivery returns still settles it.
@@ -151,6 +156,10 @@ export function withPeerMailSend<R>(
   send: (params: SendInput, ctx: RpcContext) => Promise<R>
 ): (params: SendInput, ctx: RpcContext) => Promise<unknown> {
   return async (params, ctx) => {
+    const notice = receivePeerQuestionNotice(params, ctx)
+    if (notice) {
+      return notice
+    }
     const { on, onClient } = params
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
       return await send(params, ctx)

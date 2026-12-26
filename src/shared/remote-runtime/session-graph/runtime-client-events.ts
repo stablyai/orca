@@ -1,4 +1,4 @@
-import type { BotChangeScope } from '../../bots/bot-change-scope'
+import type { BotChangeScope } from '../../bots/core/bot-change-scope'
 import type { NotificationAttentionAcknowledgement } from '../../notifications/notification-settings-types'
 import type { CreateWorktreeResult } from '../../worktree/create-types'
 import type {
@@ -22,6 +22,7 @@ export type RuntimeClientEvent =
       acknowledgement: NotificationAttentionAcknowledgement
     }
   | { type: 'reposChanged' }
+  | { type: 'botQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatQueueFollowUpsChanged'; queueFollowUps: boolean }
   | { type: 'nativeChatCiResultLinesChanged'; ciResultLines: boolean }
   /** The Workspace options UI state changed; a mirroring phone re-reads it. */
@@ -30,8 +31,10 @@ export type RuntimeClientEvent =
   | { type: 'gitStatusChanged'; repoId: string; worktreeIds?: string[] }
   /** Top-level settings whose values changed; a phone re-reads only the settings it shows. */
   | { type: 'settingsChanged'; keys: string[] }
-  /** The desktop Agents list's verdicts changed; worktree.ps carries them. */
-  | { type: 'agentListChanged' }
+  /** The desktop Agents list's verdicts changed; worktree.ps carries them.
+   *  `botIds`: bots whose chats' unread marks may have moved (empty when no bot chat changed;
+   *  absent from older hosts or on a whole-list reset, meaning any bot). */
+  | { type: 'agentListChanged'; botIds?: string[] }
   | {
       type: 'worktreesChanged'
       repoId: string
@@ -53,6 +56,9 @@ export type RuntimeClientEvent =
   | { type: 'pullRequestChanged'; worktreeId: string; repoId: string; branch: string }
   | ({ type: 'nativeChatLaunchDraftResolved' } & RuntimeNativeChatLaunchDraftResolution)
   | { type: 'terminalSideEffects'; batch: TerminalSideEffectBatch }
+  /** A terminal agent in this workspace finished or needs input. A desktop whose hidden window parked
+   *  its session mirrors resumes them so the notification is not held until it is shown. Old clients drop it. */
+  | { type: 'terminalAgentAttention'; worktreeId: string }
   /** Only while this host's own phone reads the sidebar feed; every other reader drops it. */
   | SidebarInputsChangedEvent
   // Paired clients lack ssh:state-changed IPC; publish host SSH transitions so their reconnect overlays update (STA-1468).
@@ -82,11 +88,14 @@ export type RuntimeClientEvent =
   /** Any Dispatch was written, by a chat or a terminal; desktops re-read this host's worker lineage. Old clients drop it. */
   | { type: 'agentOrchestrationChanged' }
   /** Activity's read / clear / unread marks changed on this host; clients read what changed since their revision. Old clients drop it. */
-  | { type: 'activityMarksChanged' }
+  /** `accountId`: a workspace teammate's own marks moved, delivered to that teammate alone. */
+  | { type: 'activityMarksChanged'; accountId?: string }
   /** A paired computer handed back replies to this host's agents' asks; their cards re-read. Old clients drop it. */
   | { type: 'peerMailReturned' }
   /** This host's MCP server list changed; clients showing it re-read. Old clients drop it. */
   | { type: 'mcpServersChanged' }
+  /** This host freed Codex history outside a cleanup run; a client showing its size re-reads. Old clients drop it. */
+  | { type: 'codexHistorySizeChanged' }
   // Old clients drop the unknown type; the report RPC has the same run.
   | WorkspaceCleanupRunFinishedEvent
   | {
@@ -110,6 +119,7 @@ export type RuntimeClientEvent =
 export type RuntimeClientEventStreamMessage =
   | ({ type: 'ready'; subscriptionId: string } & {
       snapshot?: {
+        botQueueFollowUps?: boolean
         nativeChatQueueFollowUps?: boolean
         nativeChatCiResultLines?: boolean
         repos?: unknown[]

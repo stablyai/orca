@@ -15,6 +15,7 @@ import {
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
 import { ensureUnpackagedProviderExec } from '../posix/unpackaged-provider-exec.mjs'
+import { buildHostProcessQueryMacos } from '../macos/build-process-query-macos.mjs'
 import {
   nativeRuntimeModules,
   isSharedNativePackage,
@@ -34,6 +35,7 @@ const { assertNodePtyJobOwnership, nodePtyAddonPath } = require('./node-pty-job-
 const {
   assertWindowsProcessTreeCreationTime
 } = require('../windows/windows-process-tree-creation-time.cjs')
+const { probeWindowsRegistryModule } = require('../windows/windows-registry-contract.cjs')
 const scriptPath = import.meta.filename
 const projectDir = resolve(import.meta.dirname, '../../../..')
 const runtime = readRuntimeArg()
@@ -57,14 +59,17 @@ if (process.argv.includes(CHILD_CHECK_FLAG)) {
 
 if ((runtime === 'node' || runtime === 'electron') && process.platform !== 'win32') {
   ensureUnpackagedProviderExec()
+  buildHostProcessQueryMacos()
 }
 
 if (runtime === 'node') {
   ensureNodeRuntime()
 } else if (runtime === 'electron') {
   ensureElectronRuntime()
-  if (process.platform === 'darwin') {
-    ensureMacMenuDeadKeyAddon()
+  // Packaging excludes out/native and builds both addons directly into the app's Resources.
+  if (process.platform === 'darwin' && process.env.ORCA_REUSE_PREPARED_NATIVE_RUNTIME !== '1') {
+    ensureMacNativeAddon('macos-menu-dead-key', 'menu-dead-key.m', 'orca_menu_dead_key.node')
+    ensureMacNativeAddon('macos-history-swipe', 'history-swipe-lift.m', 'orca_history_swipe.node')
   }
 } else {
   console.error(
@@ -75,12 +80,12 @@ if (runtime === 'node') {
 
 // Why: `pnpm dev` runs this on every launch; skip the multi-second node-gyp rebuild while the
 // addon is current, and keep dev usable without it because the app only warns when it is missing.
-function ensureMacMenuDeadKeyAddon() {
-  const sourceDir = resolve(projectDir, 'native/macos-menu-dead-key')
-  const addon = resolve(projectDir, 'out/native/orca_menu_dead_key.node')
+function ensureMacNativeAddon(nativeDir, source, addonName) {
+  const sourceDir = resolve(projectDir, 'native', nativeDir)
+  const addon = resolve(projectDir, 'out/native', addonName)
   const expectedArch = process.arch === 'x64' ? 'x86_64' : process.arch
   const sourcesChangedAt = Math.max(
-    ...['binding.gyp', 'menu-dead-key.m'].map((file) => statSync(resolve(sourceDir, file)).mtimeMs)
+    ...['binding.gyp', source].map((file) => statSync(resolve(sourceDir, file)).mtimeMs)
   )
   const current =
     existsSync(addon) &&
@@ -93,9 +98,9 @@ function ensureMacMenuDeadKeyAddon() {
     const {
       buildMacNativeAddon
     } = require('../../desktop-distribution/macos/build-macos-native-addon.cjs')
-    buildMacNativeAddon(dirname(addon), process.arch, 'macos-menu-dead-key', basename(addon))
+    buildMacNativeAddon(dirname(addon), process.arch, nativeDir, basename(addon))
   } catch (error) {
-    console.warn('[native-runtime] Could not build the macOS menu dead-key guard:', error)
+    console.warn(`[native-runtime] Could not build ${addonName}:`, error)
   }
 }
 
@@ -319,7 +324,8 @@ function loadNativeModule(moduleName) {
     if (
       typeof windowsProcessTree.createKillOnCloseJob !== 'function' ||
       typeof windowsProcessTree.releaseJob !== 'function' ||
-      typeof windowsProcessTree.spawnSuspendedInJob !== 'function'
+      typeof windowsProcessTree.spawnSuspendedInJob !== 'function' ||
+      typeof windowsProcessTree.spawnSuspendedWithJobList !== 'function'
     ) {
       throw new Error('stale build without the kill-on-close job exports; rebuild it')
     }
@@ -335,16 +341,24 @@ function loadNativeModule(moduleName) {
     require(moduleName).getFocusAssistState()
     return
   }
+  if (moduleName === '@orca/windows-power') {
+    require(moduleName).isModernStandbyCapable()
+    return
+  }
   if (moduleName === '@orca/windows-registry') {
-    const registry = require(moduleName)
-    // Why: the package defers loading its .node addon until the first registry call.
-    registry.getRegistryKey(registry.HK.CU, 'Environment')
+    probeWindowsRegistryModule(require, moduleName)
     return
   }
   if (moduleName === '@orca/windows-security') {
     const security = require(moduleName)
     // currentUserSid loads the addon; a stale build that still loads lacks the newest export.
-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync')) {
+    if (
+      !security.currentUserSid() ||
+      !security.hasNativeExport('tcpClientOwnerAsync') ||
+      !security.hasNativeExport('driveConnectionsAsync') ||
+      !security.hasNativeExport('compareAndWriteGenericCredential') ||
+      !security.hasNativeExport('dpapiUnprotectData')
+    ) {
       throw new Error('stale build without the newest export; rebuild it')
     }
     return

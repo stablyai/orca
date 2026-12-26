@@ -26,8 +26,20 @@
   },
   "agents": {
     "list": {
+      "showMoreAgents_one": "Show {{count}} more agent",
+      "showMoreAgents_other": "Show {{count}} more agents",
+      "showMoreComputers_one": "Show {{count}} more computer",
+      "showMoreComputers_other": "Show {{count}} more computers",
+      "showMoreProjects_one": "Show {{count}} more project",
+      "showMoreProjects_other": "Show {{count}} more projects",
+      "showMoreWorkspaces_one": "Show {{count}} more workspace",
+      "showMoreWorkspaces_other": "Show {{count}} more workspaces",
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers"
+    },
+    "sections": {
+      "needYouCount_one": "{{count}} needs you",
+      "needYouCount_other": "{{count}} need you"
     }
   },
   "app": {
@@ -44,6 +56,25 @@
     "lib": {
       "rateLimits": {
         "errors": {
+          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
+          "antigravityAgyReported": "Antigravity usage is not available. agy reported: {{detail}}",
+          "antigravityAgyReportedExit": "Antigravity usage is not available. agy reported (exit {{code}}): {{detail}}",
+          "antigravityCliStartFailed": "Antigravity usage is not available. The Antigravity CLI could not be started: {{error}}.",
+          "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
+          "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
+          "antigravityConflictingSystemProxy": "Antigravity usage is not available. The OS PAC proxy routes Antigravity’s quota and OAuth endpoints through different proxies, which `agy` cannot represent at once. Configure a single proxy under Settings → Advanced → Network.",
+          "antigravityNoQuotaReported": "Antigravity usage is not available. The Antigravity CLI did not report a quota.",
+          "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
+          "antigravityNotEntitled": "Antigravity usage is not available. This account is signed in but not entitled to Antigravity quota.",
+          "antigravityProxyAuthRequired": "Antigravity usage is not available. The network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.",
+          "antigravityQuotaUnreadable": "Antigravity usage is not available. The CLI could not read this account’s quota.",
+          "antigravityRateLimited": "Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.",
+          "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
+          "antigravityServerError": "Antigravity usage is not available right now. The Antigravity API returned a server error.",
+          "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
+          "antigravityUnifiedSessionCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.",
+          "antigravityUnsupportedSystemProxy": "Antigravity usage is not available. The OS system proxy uses a protocol (SOCKS4/QUIC) that `agy` does not support. Configure an HTTP, HTTPS, or SOCKS5 proxy under Settings → Advanced → Network.",
+          "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update `agy` and restart Orca.",
           "chatgptAuthRequired": "ChatGPT authentication required to read rate limits",
           "claudeKeychainUnavailable": "Claude Keychain credentials unavailable",
           "claudeOauthTokenUnavailable": "Claude OAuth access token unavailable",
@@ -63,21 +94,40 @@
           "codexResetUnknownOutcome": "Unknown Codex reset outcome",
           "codexSignInCheckTimeout": "Timed out while checking Codex sign-in status",
           "codexSignInStatusUnavailable": "Codex sign-in status is unavailable",
+          "codexTemporarilyRateLimited": "Codex usage is temporarily rate limited.",
+          "copilotCachedGhMismatch": "Showing Copilot CLI's cached usage for @{{copilotLogin}}. GitHub CLI is signed in as @{{ghLogin}}.",
+          "copilotCachedGhMissing": "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh.",
+          "copilotCachedGhSignedOut": "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh.",
+          "copilotCachedRefreshFailed": "GitHub CLI could not refresh Copilot CLI's cached usage.",
+          "copilotCachedWslGhSetup": "Showing Copilot CLI's cached usage from WSL ({{distro}}). Sign in the Windows GitHub CLI as @{{login}} to refresh.",
+          "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
+          "copilotNoLocalSignIn": "No GitHub Copilot CLI sign-in found on this computer — run `copilot login` in a terminal.",
+          "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
+          "copilotUnexpectedUsageResponse": "Unexpected response from GitHub Copilot usage API.",
           "couldNotParseUsageAnyWorkspace": "Could not parse usage data from any available workspace",
           "couldNotParseUsagePage": "Could not parse usage data from page",
           "failedToLoadUsage": "Failed to load usage data",
           "failedToParseCliOutput": "Failed to parse CLI output",
           "fetchAborted": "Rate-limit fetch aborted",
+          "geminiCredentialsNotFound": "Gemini CLI credentials not found",
+          "geminiOauthDisabled": "Gemini CLI OAuth is disabled in settings",
+          "geminiProjectIdLoadFailed": "Failed to load Gemini project ID (HTTP {{status}})",
+          "geminiProjectIdMissingInResponse": "Gemini project ID not found in API response",
+          "geminiProjectIdNotFound": "Gemini project ID not found",
           "grokAuthInvalid": "Grok auth file is invalid",
           "grokAuthUnreadable": "Unable to read Grok auth file",
           "grokBillingConfigMissing": "Grok billing response did not include config",
           "grokBillingUsageMissing": "Grok billing response did not include credit usage",
           "grokBuild2UsageUnsupported": "Grok usage is not available yet for Grok Build 2.0 sign-ins",
+          "grokCapabilityCheckFailed": "Grok CLI capability check failed",
           "grokNotSignedIn": "Not signed in to Grok — run grok login",
+          "grokRefreshCancelled": "Grok usage refresh was cancelled.",
           "grokSignInExpired": "Grok sign-in expired — run grok on the computer running Orca; sign in if prompted. No chat message is needed.",
           "grokUsageFailedHttp": "Grok usage request failed (HTTP {{status}})",
           "grokUsageRequestFailed": "Grok usage request failed",
+          "grokUsageTimedOut": "Grok usage request timed out",
           "grokUsageUnauthorizedHttp": "Grok usage request unauthorized (HTTP {{status}})",
+          "grokUsageUnparseable": "Grok usage response could not be parsed",
           "kimiCredentialsInvalid": "Kimi credentials file is invalid",
           "kimiCredentialsMissingToken": "Kimi credentials file is missing an access token",
           "kimiCredentialsUnreadable": "Unable to read Kimi credentials",
@@ -98,25 +148,41 @@
           "minimaxSessionExpired": "MiniMax session expired. Replace the MiniMax cookie in Settings.",
           "minimaxUnknownUsageError": "Unknown MiniMax usage error",
           "minimaxUsageFetchFailed": "MiniMax usage fetch failed ({{status}})",
+          "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
+          "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "noCredentials": "No credentials",
           "noSubscriptionApiKeyBilling": "No subscription plan — API key billing",
+          "opencodeConsoleSignInRejected": "OpenCode Console rejected the saved sign-in. Open OpenCode and run /connect, or add an OpenCode Go key in Settings.",
+          "opencodeCredentialDatabaseUnreadable": "Could not read OpenCode's credential database, so OPENCODE_API_KEY was not used; it may be a Zen key. Add your OpenCode Go key in Settings, or retry.",
+          "opencodeGoApiKeyRejected": "The OpenCode Go API key was rejected. Run /connect in OpenCode, or replace the key in Settings.",
+          "opencodeGoCancelled": "OpenCode Go usage request cancelled",
+          "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
+          "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
+          "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
+          "opencodeGoNoCredentials": "No OpenCode Go API key or session cookie configured",
+          "opencodeGoNoSubscription": "This OpenCode account has no OpenCode Go subscription. Subscribe at opencode.ai to see Go usage.",
+          "opencodeGoUnparseable": "Could not parse OpenCode Go usage response",
           "opencodeNoAuthCookie": "No auth cookie found — paste the full Cookie header from opencode.ai DevTools",
           "opencodeNoWorkspaceId": "No workspace ID found — set a Workspace ID override in settings",
           "opencodeNoWorkspaceIdShort": "No workspace ID found",
           "ptyTimeout": "PTY timeout",
           "ptyUsageTimeout": "PTY timeout — /usage panel did not render",
+          "quotaFetchFailed": "Quota fetch failed ({{status}})",
           "rpcFailed": "RPC failed",
           "rpcProcessExited": "RPC process exited unexpectedly",
           "rpcTimeout": "RPC timeout",
           "sessionCookieNotConfigured": "Session cookie not configured",
           "signInWithChatgpt": "Sign in with ChatGPT",
-          "unknown": "Unknown error",
+          "tokenRefreshFailed": "Token refresh failed",
           "usagePageFetchFailed": "Usage page fetch failed ({{status}})",
           "waitingForClaudeSession": "Waiting for Claude session",
           "workspacesFetchFailed": "Workspaces fetch failed ({{status}})",
           "wslClaudeConfigUnavailable": "WSL Claude config unavailable for {{distro}}",
           "wslCodexHomeUnavailable": "WSL Codex home unavailable for {{distro}}",
-          "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}"
+          "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}",
+          "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh"
         }
       }
     }
@@ -139,9 +205,22 @@
       "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner."
     },
     "runFailures": {
+      "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
+      "agentCouldNotConfirmPromptOpenChat": "{{agent}} could not confirm this run's prompt. Open the chat before running again.",
+      "agentCouldNotConfirmPromptOpenChatRunningItAgain": "{{agent}} could not confirm this run's prompt. Open the chat before running it again.",
+      "agentCouldNotConfirmPromptOpenRun": "{{agent}} could not confirm this run's prompt. Open the run before trying again.",
+      "agentDidNotComplete": "{{agent}} did not complete this run. Open the chat and try again.",
+      "agentDidNotReceiveQueuedPrompt": "{{agent}} did not receive this queued prompt. Open the chat before running again.",
+      "agentDidNotStartSlept": "{{agent}} did not start (the machine may have slept or startup timed out), so it never received this run's prompt. Run the automation again.",
       "agentInterrupted": "The agent was interrupted before it finished this run.",
+      "agentInterruptedOpenChat": "{{agent}} was Interrupted. Open the chat or run the automation again.",
       "agentNeverStarted": "Automation agent never started after the prompt was submitted.",
       "agentNoCompletion": "Automation agent did not report completion.",
+      "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
+      "agentResultNotRecorded": "Orca restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
+      "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again.",
+      "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
       "automationChanged": "The automation changed before this run could launch.",
       "botFolderMissing": "The bot's folder is no longer available.",
       "botMissing": "The bot this automation runs as no longer exists.",
@@ -165,6 +244,7 @@
       "repoDetached": "Repository is no longer attached to the selected automation host.",
       "repoUnavailable": "Repository for the selected automation host is no longer available.",
       "runCancelled": "Cancelled before Orca saw it finish.",
+      "sessionBusy": "Session busy",
       "targetMissing": "The automation host is no longer registered, so this automation has nowhere to run.",
       "targetReplaced": "The automation host was removed and re-registered, so this automation must be re-adopted before it can run.",
       "targetSetupMismatch": "Automation run target no longer matches the selected project host setup.",
@@ -185,15 +265,20 @@
       "codexAsk": "Codex sandbox: read-only until a request is approved.",
       "codexNoSandbox": "No Codex sandbox.",
       "codexOwnSandbox": "Codex uses its configured sandbox.",
-      "confirm": "Give access",
       "confirmApproveMany": "They can approve its prompts",
       "confirmApproveOne": "{{person}} can approve its prompts",
+      "confirmApproveOnlyInvited": "Only you and invited people can approve its prompts",
+      "confirmApproveOnlyOne": "Only you and {{person}} can approve its prompts",
+      "confirmApproveOwnerOnly": "Only you can approve its prompts",
       "confirmComputer": "Run commands and change files",
       "confirmGitHub": "Comment and push on GitHub as you",
       "confirmGoogle": "Use your Google account",
+      "confirmGroupScopeMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups, not in DMs.",
+      "confirmGroupScopeOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group, not in DMs.",
       "confirmLinear": "Update Linear issues as you",
       "confirmMaySkipApprovals": "May act without asking first",
       "confirmNoApprovals": "Acts without asking first",
+      "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
       "confirmWarning": "They’ll act as you on {{computer}}.",
       "controlBrief": "They can act as you here.",
       "controlBriefIfAdded": "Anyone you add can act as you here.",
@@ -203,7 +288,6 @@
       "controlNone": "Anyone you add can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "controlOne": "{{person}} can use {{name}} to work on {{computer}} as you: run commands, open and change files, and use your connected accounts.",
       "decideFailed": "Couldn’t save your answer. Try again.",
-      "decline": "Decline",
       "descriptionOne": "{{person}} will be able to ask {{name}} from {{place}} and, through it, work on {{computer}} as you: run commands, open and change files, use your connected accounts, and approve its requests.",
       "executionComputer": "the computer this agent runs on",
       "fixAsk": "Start new conversations in Ask for approval",
@@ -230,6 +314,7 @@
       "place": "{{connector}} ({{workspace}})",
       "reachComputer": "Your files, commands and accounts on {{computer}}",
       "reachComputerDetail": "As you, as far as the permission below allows.",
+      "reachDiscord": "Post in Discord as {{name}}",
       "reachGitHub": "Comment, review and push on GitHub as you",
       "reachGoogleCalendar": "Use your calendar",
       "reachGoogleDocs": "Read and edit your Docs",
@@ -238,10 +323,12 @@
       "reachGoogleSheets": "Read and edit your Sheets",
       "reachGoogleUnknown": "Your Google account, as far as you allowed it when you signed in",
       "reachHeading": "What {{name}} can reach",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachPermission": "New conversations start in {{mode}}",
       "reachPermissionUnknown": "New conversations start from your chat permission setting",
       "reachSlack": "Post in Slack as {{name}}",
+      "reachTelegram": "Post in Telegram as {{name}}",
       "reject": "Reject",
       "removeAnyTime": "You can remove them from Who can ask at any time.",
       "review": "Review…",
@@ -254,9 +341,11 @@
       "thisComputer": "this computer",
       "thisServer": "this server",
       "titleMany": "Give {{count}} people access to {{name}}?",
+      "titleManyGroups": "Give {{count}} groups access to {{name}}?",
+      "titleManyRoles": "Give {{count}} roles access to {{name}}?",
+      "titleMixed": "Give access to {{name}}?",
       "titleOne": "Give {{person}} access to {{name}}?",
       "trust": "Add only people you’d trust at your keyboard.",
-      "undo": "Undo",
       "whatTheyCanDo": "What {{person}} can do",
       "whoCanAsk": "Who can ask {{name}}",
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
@@ -315,6 +404,8 @@
     "chats": {
       "moreMatches_one": "{{count}} more match. Search for more of a name to narrow it.",
       "moreMatches_other": "{{count}} more matches. Search for more of a name to narrow it.",
+      "moreRuns_one": "{{count}} more run",
+      "moreRuns_other": "{{count}} more runs",
       "showMoreWorkers_one": "Show {{count}} more worker",
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
@@ -356,10 +447,12 @@
       "groupNeedsLocalBot": "This group needs at least one bot on this computer.",
       "groupPeerTooOld": "Update Orca on {{host}} to add its bots to a group.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",
+      "groupRelayedWslHost": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
+      "groupRemoteCompact": "{{name}} runs on {{host}}, so it can't be compacted from here.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "groupReplierGone": "Choose a current member in Room replies.",
-      "groupReplierNotMember": "Choose a current room member in Room replies.",
+      "groupReplierNotMember": "Choose a room member under Replies: first.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
@@ -399,7 +492,7 @@
       "toolGone": "This bot no longer has that tool.",
       "toolNameTaken": "This bot already has a tool named {{name}}.",
       "toolNameTakenByAgent": "Your {{agent}} already has a tool named {{name}}, which this bot gets too. Pick another name with --name.",
-      "toolNameTakenByCodexStdio": "Your Codex already has a local tool named {{name}}, so this bot's {{name}} can't run. Rename this bot's tool.",
+      "toolNameTakenByCodexStdio": "Codex already has a tool named {{name}}. Rename this bot's {{name}} tool.",
       "toolNeedsNoSignIn": "{{name}} uses its saved values and needs no sign-in.",
       "toolNotFound": "This bot has no tool named {{name}}.",
       "toolNotUpdated": "The tool was not updated.",
@@ -437,6 +530,19 @@
       "folderItems_other": "{{count}} items"
     },
     "items": {
+      "activity": {
+        "startedAfterActor": "started:"
+      },
+      "chat": {
+        "card": {
+          "itemsAdded_one": "{{count}} item added",
+          "itemsAdded_other": "{{count}} items added",
+          "itemsDone_one": "{{count}} item done",
+          "itemsDone_other": "{{count}} items done",
+          "itemsUpdated_one": "{{count}} item updated",
+          "itemsUpdated_other": "{{count}} items updated"
+        }
+      },
       "needYouCount_one": "{{count}} item needs you",
       "needYouCount_other": "{{count}} items need you",
       "pill": {
@@ -474,419 +580,19 @@
       "requests_one": "{{count}} request",
       "requests_other": "{{count}} requests"
     },
+    "share": {
+      "review": {
+        "files": "{{count}} files",
+        "files_one": "{{count}} file",
+        "files_other": "{{count}} files"
+      }
+    },
     "skills": {
       "count_one": "{{count}} skill",
       "count_other": "{{count}} skills"
     },
-    "templateSkills": {
-      "lines": {
-        "bug-reproduction": "Write down the exact steps that show the bug before looking for its cause.",
-        "ci-failure-triage": "Tell a flaky check from a real failure or broken infrastructure, and find the commit that started it.",
-        "dependency-upgrade": "Upgrade one group at a time, read the changelog, run the tests, one pull request each.",
-        "feedback-themes": "Group feedback into themes with counts and short quotes; link existing issues.",
-        "incident-timeline": "Keep a timestamped timeline, then draft a blameless write-up.",
-        "issue-triage": "Label, find duplicates, ask for missing repro details in one comment.",
-        "pr-review-checklist": "Read a diff for behaviour changes, missing tests and risky edits; cite each finding.",
-        "release-notes-style": "Notes for users: new, fixed, changed; leave out refactors and code names.",
-        "release-readiness": "What blocks a release and how to list it: checks, reviews, open blockers.",
-        "security-checklist": "Secrets, injection, auth checks and unsafe defaults to look for in a change.",
-        "spec-format": "A one-page spec: problem, decision, scope, open questions.",
-        "status-brief": "Changed, blocked, needs a decision: a brief in under ten lines.",
-        "workspace-hygiene": "When a workspace is done or abandoned, and what to check before removing it."
-      }
-    },
     "templates": {
-      "backlog-cleanup": {
-        "does": "Lists stale issues, likely duplicates and issues with no owner.",
-        "example1": "14 issues untouched since August.",
-        "example2": "ORC-511 and ORC-688 look like the same bug.",
-        "firstChat": "Lists issues untouched for 60 days, likely duplicates and issues with no owner, for a team you pick.",
-        "line": "Finds stale, duplicate and unowned issues.",
-        "name": "Backlog cleanup",
-        "reports": "Here, on the 1st of each month",
-        "schedules": {
-          "monthly-list": {
-            "what": "Cleanup list",
-            "when": "1st of each month at 9 AM"
-          }
-        },
-        "watches": "Linear issues for the team you pick"
-      },
-      "briefing": {
-        "does": "Writes what changed, what’s blocked and what needs a decision.",
-        "example1": "Mobile v2: 6 issues closed, 2 waiting on design.",
-        "example2": "Needs a decision: ORC-902, push permission copy.",
-        "firstChat": "Writes what changed, what’s blocked and what needs a decision for the projects you pick.",
-        "line": "A weekly brief on the projects you pick.",
-        "name": "Project briefing",
-        "reports": "Here, Fridays at 3 PM",
-        "schedules": {
-          "weekly-brief": {
-            "what": "The brief",
-            "when": "Fridays at 3 PM"
-          }
-        },
-        "watches": "Linear projects and GitHub repos"
-      },
-      "bug-intake": {
-        "does": "Drafts a Linear issue with repro steps for each bug report; files it once approved.",
-        "events": {
-          "bug-posted": {
-            "action": "Draft an issue",
-            "trigger": "When someone posts in your bugs channel"
-          }
-        },
-        "example1": "Drafted: “Terminal freezes after sleep on macOS 27”, steps from the thread.",
-        "example2": "Possible duplicate of ORC-702.",
-        "firstChat": "Reads the channel you pick and drafts an issue for each new bug report. It files them only after you approve.",
-        "line": "Turns bug reports in Slack into tracked issues with repro steps.",
-        "name": "Bug report intake",
-        "reports": "Here, when a bug is reported",
-        "watches": "The Slack channel where bugs are reported"
-      },
-      "bug-investigation": {
-        "does": "Reproduces the bug in a new workspace, finds where it starts, and proposes a fix.",
-        "events": {
-          "linear-assigned": {
-            "action": "Investigate it",
-            "trigger": "When a Linear issue is assigned to you"
-          }
-        },
-        "example1": "Reproduced ORC-640 on Windows: paste drops the last line when it has no newline.",
-        "example2": "Cause: the paste end marker goes out before the final chunk. Start a fix?",
-        "firstChat": "Give it a bug report or an issue link. It starts an agent in a new workspace that writes down how to reproduce it, then reports the cause. It writes a fix only after you agree.",
-        "line": "Reproduces a reported bug and finds where it starts.",
-        "name": "Bug investigation",
-        "reports": "Here, when it has a repro and a cause",
-        "watches": "Bug reports you hand it, and Linear issues assigned to you"
-      },
-      "ci-failures": {
-        "does": "Tells flaky checks from real failures, explains each failure, and keeps a list of flaky checks.",
-        "events": {
-          "check-failed": {
-            "action": "Say whether it’s flaky or real",
-            "trigger": "When a check fails"
-          }
-        },
-        "example1": "#4130 typecheck: a renamed export, two call sites missed. Fix is one commit.",
-        "example2": "Flakiest this week: terminal-resize test, 4 of 30 runs.",
-        "firstChat": "Reads the last two weeks of check runs and lists the flaky ones, then explains each failing check on your open pull requests. It starts a fix only after you agree.",
-        "line": "Explains failed checks and keeps a list of flaky ones.",
-        "name": "CI failures",
-        "needsSetup": "GitHub can’t filter failures by branch yet, so the bot looks at every failure in the repo and skips the ones that don’t matter. Each one costs a turn.",
-        "reports": "Here, Mondays at 9 AM and when a check fails",
-        "schedules": {
-          "flaky-list": {
-            "what": "Flaky checks",
-            "when": "Mondays at 9 AM"
-          }
-        },
-        "watches": "Check runs in the repos you pick"
-      },
-      "dependency-updates": {
-        "does": "Lists advisories and outdated packages, most urgent first; upgrades one group per pull request once agreed.",
-        "example1": "1 advisory: http-client 6.19 has a high-severity fix in 6.21.",
-        "example2": "4 minor upgrades can go in one pull request.",
-        "firstChat": "Lists outdated and vulnerable packages in a repo you pick, most urgent first. After you agree, an agent opens one pull request per group.",
-        "line": "Checks for outdated and vulnerable packages and proposes upgrades.",
-        "name": "Dependency updates",
-        "reports": "Here, Mondays at 9 AM",
-        "schedules": {
-          "weekly-check": {
-            "what": "New advisories and major versions",
-            "when": "Mondays at 9 AM"
-          }
-        },
-        "watches": "Packages in the repos you pick"
-      },
-      "deploy-watch": {
-        "does": "Summarizes each deploy from the pull requests it shipped, and flags failed ones.",
-        "events": {
-          "deploy-called": {
-            "action": "Summarize the deploy",
-            "trigger": "When your deploy tool calls"
-          }
-        },
-        "example1": "Production deploy 14:02: 5 pull requests, including the relay retry fix.",
-        "example2": "Staging deploy failed at migrate: column already exists.",
-        "firstChat": "Gives you an automation address for your deploy tool to call, then summarizes each deploy from the pull requests it shipped.",
-        "line": "Posts what changed in each deploy and flags failed ones.",
-        "name": "Deploy watch",
-        "needsSetup": "No deploy-tool connector: you add the automation’s address to your deploy tool by hand.",
-        "reports": "Here, after each deploy",
-        "watches": "Calls from your deploy tool"
-      },
-      "docs-upkeep": {
-        "does": "Lists docs pages that no longer match what merged, with the line that is now wrong.",
-        "example1": "docs/remote.md still says SSH needs a restart; #4108 removed that.",
-        "example2": "1 more page mentions the old setting name.",
-        "firstChat": "Reads last week’s merged pull requests and lists docs pages that now say something wrong.",
-        "line": "Flags docs that no longer match merged code.",
-        "name": "Docs upkeep",
-        "reports": "Here, Wednesdays at 10 AM",
-        "schedules": {
-          "weekly-docs": {
-            "what": "Docs to update",
-            "when": "Wednesdays at 10 AM"
-          }
-        },
-        "watches": "Merged pull requests and the docs in the repos you pick"
-      },
-      "email-digest": {
-        "does": "Lists emails that need a reply from you, newest first. Never sends email.",
-        "example1": "2 need a reply: the security review date, and an invoice question.",
-        "example2": "14 newsletters skipped.",
-        "firstChat": "Reads today’s inbox and lists emails that need your reply, newest first. It never sends email.",
-        "line": "Twice a day, the emails that need a reply from you.",
-        "name": "Email digest",
-        "reports": "Here, weekdays at 9 AM and 2 PM",
-        "schedules": {
-          "afternoon": {
-            "what": "Emails that need you",
-            "when": "Weekdays at 2 PM"
-          },
-          "morning": {
-            "what": "Emails that need you",
-            "when": "Weekdays at 9 AM"
-          }
-        },
-        "watches": "Your inbox"
-      },
-      "feedback": {
-        "does": "Groups feedback into themes with quotes and counts, and links existing Linear issues.",
-        "example1": "Top theme: pasting in the Windows terminal, 7 people, linked ORC-640.",
-        "example2": "New this week: 3 people asked to export a bot.",
-        "firstChat": "Groups the last month of feedback in the channels you pick into themes, with counts and quotes.",
-        "line": "Turns feedback into a weekly list of themes.",
-        "name": "Feedback digest",
-        "reports": "Here, Mondays at 9 AM",
-        "schedules": {
-          "weekly-themes": {
-            "what": "Themes of the week",
-            "when": "Mondays at 9 AM"
-          }
-        },
-        "watches": "Slack feedback channels"
-      },
-      "followup": {
-        "does": "Finds questions to you with no reply, and things you said you’d do.",
-        "example1": "You told a teammate “I’ll check tomorrow” in #design, 2 days ago.",
-        "example2": "ORC-881 has a question for you from yesterday.",
-        "firstChat": "Finds questions to you with no reply, and things you said you’d do, in Slack threads and issue comments.",
-        "line": "Reminds you of replies you still owe.",
-        "name": "Replies you owe",
-        "reports": "Here, daily at 4 PM",
-        "schedules": {
-          "daily-owed": {
-            "what": "What you still owe",
-            "when": "Daily at 4 PM"
-          }
-        },
-        "watches": "Slack threads and Linear comments"
-      },
-      "incident-notes": {
-        "does": "Keeps a timestamped timeline, then drafts a blameless write-up.",
-        "events": {
-          "incident-posted": {
-            "action": "Add it to the timeline",
-            "trigger": "When someone posts in an incident channel"
-          }
-        },
-        "example1": "14:02 alert fired; 14:09 rollback started; 14:21 errors back to normal.",
-        "example2": "Write-up draft ready.",
-        "firstChat": "Follows the incident channel you pick and its threads, keeps a timestamped timeline, and drafts a blameless write-up when it’s over.",
-        "line": "Keeps a timeline in an incident channel and drafts the write-up.",
-        "name": "Incident notes",
-        "reports": "Here, during and after an incident",
-        "watches": "The incident channel you pick, and its threads"
-      },
-      "issue-triage": {
-        "does": "Proposes labels and duplicates, and lists missing details, for each new issue.",
-        "events": {
-          "issue-opened": {
-            "action": "Propose labels and duplicates",
-            "trigger": "When an issue is opened"
-          }
-        },
-        "example1": "#2210: bug, windows, duplicate of #2188.",
-        "example2": "#2214 has no version or steps. Ask for them?",
-        "firstChat": "Goes through the last week of new issues in a repo you pick and proposes labels and duplicates here.",
-        "line": "Labels new issues, finds duplicates and asks for missing details.",
-        "name": "GitHub issue triage",
-        "reports": "Here, when an issue is opened",
-        "watches": "New issues in the repos you pick"
-      },
-      "meeting-prep": {
-        "does": "Before each meeting, lists the issues, pull requests and docs it is about.",
-        "events": {
-          "meeting-soon": {
-            "action": "Prep note",
-            "trigger": "15 minutes before a meeting"
-          }
-        },
-        "example1": "Mobile sync at 11: ORC-902 needs a decision; #4130 is waiting on you.",
-        "example2": "Doc: “Push permission copy”.",
-        "firstChat": "Looks at today’s calendar and writes a short prep note for each meeting.",
-        "line": "Before each meeting, the issues, pull requests and docs it’s about.",
-        "name": "Meeting prep",
-        "reports": "Here, before each meeting",
-        "watches": "Your calendar"
-      },
-      "oncall-handoff": {
-        "does": "Summarizes the week’s alerts and incidents, and lists open follow-ups.",
-        "example1": "12 alerts, 2 incidents. Disk alert on cell-3 fired 5 times.",
-        "example2": "3 follow-ups still open.",
-        "firstChat": "Reads your alert channel and incident issues from the past week and writes the handoff.",
-        "line": "A weekly summary of alerts, incidents and open follow-ups.",
-        "name": "On-call handoff",
-        "needsSetup": "No paging-tool connector: it reads alerts only where they’re posted in Slack.",
-        "reports": "Here, Fridays at 4 PM",
-        "schedules": {
-          "weekly-handoff": {
-            "what": "Handoff",
-            "when": "Fridays at 4 PM"
-          }
-        },
-        "watches": "Your alert channel and incident issues"
-      },
-      "pr-review": {
-        "does": "Reviews each one and lists risky changes and missing tests, with file and line.",
-        "events": {
-          "review-requested": {
-            "action": "Review it and post here",
-            "trigger": "When you’re asked to review a pull request"
-          }
-        },
-        "example1": "#4121: the retry counter is never reset, so a second outage stops retries.",
-        "example2": "No test covers the new timeout path.",
-        "firstChat": "Asks which repos to cover, then reviews the open pull requests waiting on your review and posts its findings here, with file and line. It doesn’t comment on GitHub until you say it can.",
-        "line": "Reviews pull requests you’re asked to review and lists risky changes.",
-        "name": "Pull request review",
-        "reports": "Here, when a review is requested",
-        "watches": "Pull requests waiting on your review, in the repos you pick"
-      },
-      "release-notes": {
-        "does": "Drafts release notes for users in three groups: new, fixed, changed.",
-        "example1": "Draft for 1.5: 4 new, 9 fixed, 2 changed.",
-        "example2": "Biggest change: bots can share skills.",
-        "firstChat": "Finds the last release tag and drafts notes in three groups: new, fixed, changed. You edit them here.",
-        "line": "Drafts the next release’s notes from merged pull requests.",
-        "name": "Release notes",
-        "reports": "Here, when you ask",
-        "watches": "Pull requests merged since the last release"
-      },
-      "release": {
-        "does": "Keeps a short readiness list: failing checks, pull requests waiting for review, open blockers.",
-        "example1": "1.5 is blocked by one failing check: typecheck on #4121.",
-        "example2": "Two pull requests still need a review: #4108, #4130.",
-        "firstChat": "Keeps a short readiness list: failing checks, pull requests waiting for review, open blockers.",
-        "line": "Tracks what’s blocking the next release.",
-        "name": "Release readiness",
-        "reports": "Here, weekday mornings",
-        "schedules": {
-          "readiness-list": {
-            "what": "Readiness list",
-            "when": "Weekdays at 9 AM"
-          }
-        },
-        "watches": "Pull requests, checks and workspaces"
-      },
-      "security-check": {
-        "does": "Checks them for leaked secrets, injection, missing auth and unsafe defaults.",
-        "events": {
-          "pr-merged": {
-            "action": "Check it",
-            "trigger": "When a pull request merges"
-          }
-        },
-        "example1": "#4133 logs the full request headers, including the auth token.",
-        "example2": "Nothing else this week.",
-        "firstChat": "Reviews last week’s merged pull requests in a repo you pick and lists anything that needs a second look, with file and line.",
-        "line": "Looks at merged changes for leaked secrets and risky code.",
-        "name": "Security check",
-        "reports": "Here, Mondays at 9 AM and when a pull request merges",
-        "schedules": {
-          "weekly-review": {
-            "what": "The week’s merged changes",
-            "when": "Mondays at 9 AM"
-          }
-        },
-        "watches": "Merged pull requests in the repos you pick"
-      },
-      "spec-drafts": {
-        "does": "Drafts a one-page spec: problem, decision, scope, open questions.",
-        "example1": "Draft: “Bot sharing v2”. 3 decisions, 2 open questions.",
-        "example2": "Saved to your Drive as a doc.",
-        "firstChat": "Give it a Slack thread or a doc. It drafts a one-page spec and asks about anything left open.",
-        "line": "Turns a discussion into a short spec you can share.",
-        "name": "Spec drafting",
-        "reports": "Here, when you ask",
-        "watches": "Slack threads and docs you hand it"
-      },
-      "standup": {
-        "does": "Writes yesterday’s notes and today’s plan.",
-        "example1": "Yesterday: merged #4121, relay retry. Agents finished 2 workspaces.",
-        "example2": "Today: ORC-702, review #4130.",
-        "firstChat": "Writes yesterday’s notes from your workspaces, merged pull requests and moved issues. You copy them where your team reads them.",
-        "line": "What you and your agents did yesterday, and what’s next.",
-        "name": "Daily standup notes",
-        "reports": "Here, weekdays at 9 AM",
-        "schedules": {
-          "daily-notes": {
-            "what": "Standup notes",
-            "when": "Weekdays at 9 AM"
-          }
-        },
-        "watches": "Your workspaces, pull requests and issues"
-      },
-      "support": {
-        "does": "Lists unanswered questions with links, and notes which already have a Linear issue.",
-        "example1": "3 new questions in #help since 11 AM. Oldest: SSH remote keeps disconnecting, 2 hours.",
-        "example2": "“Can I export a bot?” already has SUP-212.",
-        "firstChat": "Lists unanswered questions in the Slack channels you pick, with links, and notes which already have an issue.",
-        "line": "Keeps a list of questions nobody has answered.",
-        "name": "Support triage",
-        "reports": "Here, every 2 hours on weekdays",
-        "schedules": {
-          "unanswered": {
-            "what": "Unanswered questions",
-            "when": "Weekdays, every 2 hours from 9 AM to 5 PM"
-          }
-        },
-        "watches": "Slack channels you pick"
-      },
-      "unreviewed-work": {
-        "does": "Lists workspaces whose agent finished with changes nobody reviewed or opened a pull request for.",
-        "example1": "mobile-pairing finished yesterday with a 340-line diff, no pull request.",
-        "example2": "2 more finished this week.",
-        "firstChat": "Lists workspaces whose agent finished with changes you haven’t reviewed or turned into a pull request. Orca already tells you when an agent is waiting on you; this covers what’s done.",
-        "line": "A daily list of finished agent work nobody has looked at yet.",
-        "name": "Unreviewed agent work",
-        "reports": "Here, weekdays at 9 AM",
-        "schedules": {
-          "daily-list": {
-            "what": "Finished work waiting for review",
-            "when": "Weekdays at 9 AM"
-          }
-        },
-        "watches": "Your Orca workspaces"
-      },
-      "workspace-cleanup": {
-        "does": "Lists workspaces that are done or abandoned, with uncommitted changes; removes only the ones you pick.",
-        "example1": "6 workspaces are done: their pull requests merged this week.",
-        "example2": "2 folders haven’t changed since Oct 20.",
-        "firstChat": "Lists workspaces whose pull request merged or that haven’t changed in two weeks, with any uncommitted changes. It removes only the ones you pick.",
-        "line": "Finds finished or abandoned workspaces and offers to remove them.",
-        "name": "Workspace cleanup",
-        "reports": "Here, Fridays at 4 PM",
-        "schedules": {
-          "weekly-list": {
-            "what": "Workspaces ready to remove",
-            "when": "Fridays at 4 PM"
-          }
-        },
-        "watches": "Your Orca workspaces and their pull requests"
-      }
+      "originTemplateNamed": "From the {{template}} template"
     },
     "tidyUp": {
       "filed_one": "Filed {{count}} line into memory/{{topic}}.md",
@@ -908,7 +614,28 @@
     }
   },
   "chat": {
+    "approval": {
+      "allow": "Allow",
+      "allowForSession": "Allow for this session",
+      "allowToolCallTitle": "Allow this tool call?",
+      "applyFileChangesTitle": "Apply file changes?",
+      "approveActionTitle": "Approve this action?",
+      "approvePlan": "Approve plan",
+      "deny": "Deny",
+      "keepPlanning": "Keep planning",
+      "no": "No",
+      "planReviewTitle": "Review proposed plan",
+      "runCommandTitle": "Run a command?",
+      "stop": "Stop",
+      "title": "Allow {{value0}}?",
+      "writeAccess": "Write access: {{value0}}",
+      "yes": "Yes"
+    },
     "botCards": {
+      "importDone": {
+        "automations_one": "{{count}} automation",
+        "automations_other": "{{count}} automations"
+      },
       "memory": {
         "added": "Added",
         "indexChanged": "MEMORY.md changed",
@@ -976,6 +703,28 @@
       "checks_one": "{{count}} check",
       "checks_other": "{{count}} checks"
     },
+    "liveLine": {
+      "waitingOnCommands_one": "Waiting on {{count}} command",
+      "waitingOnCommands_other": "Waiting on {{count}} commands",
+      "waitingOnTasks_one": "Waiting on {{count}} background task",
+      "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+    },
+    "liveRail": {
+      "commandCount_one": "{{count}} command",
+      "commandCount_other": "{{count}} commands",
+      "taskCount_one": "{{count}} task",
+      "taskCount_other": "{{count}} tasks",
+      "workerCount_one": "{{count}} worker",
+      "workerCount_other": "{{count}} workers",
+      "workflowCount_one": "{{count}} workflow",
+      "workflowCount_other": "{{count}} workflows"
+    },
+    "lookAroundOff": {
+      "meta_one": "The last look failed",
+      "meta_other": "The last {{count}} looks failed",
+      "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
+      "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
+    },
     "mcp": {
       "status": {
         "tools_one": "{{count}} tool",
@@ -988,8 +737,16 @@
     },
     "notice": {
       "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
+      "accountNotMovedToUnknown": "Couldn't move this chat to the selected account: {{reason}}",
       "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
-      "modelFallback": "Claude switched models: {{from}} → {{to}}."
+      "accountSwitchBothUnknown": "Finishing this turn on the previous account. Your next message uses the selected account.",
+      "accountSwitchFromUnknown": "Finishing this turn on the previous account. Your next message uses {{to}}.",
+      "accountSwitchToUnknown": "Finishing this turn on {{from}}. Your next message uses the selected account.",
+      "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
+      "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
+      "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+      "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
+      "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now."
     },
     "queuedMessages": {
       "queuedCount_one": "{{count}} queued message",
@@ -1000,7 +757,7 @@
       "answeredCount_other": "You answered <answer>{{count}} questions</answer>"
     },
     "restartNote": {
-      "continued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
+      "continued": "Orca asked the agent to continue after the restart.",
       "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
       "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
       "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message."
@@ -1020,6 +777,16 @@
       "stateUnverifiableCount_other": "{{count}} with status unavailable",
       "stateWorkingCount_one": "{{count}} working",
       "stateWorkingCount_other": "{{count}} working"
+    },
+    "tidyUp": {
+      "changes_one": "{{count}} change",
+      "changes_other": "{{count}} changes"
+    },
+    "tidyUpOff": {
+      "meta_one": "The last tidy-up failed",
+      "meta_other": "The last {{count}} tidy-ups failed",
+      "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
+      "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
     },
     "toolActivity": {
       "count_one": "{{count}} tool call",
@@ -1067,6 +834,10 @@
       "settledWebSearch_one": "Searched the web {{count}} time",
       "settledWebSearch_other": "Searched the web {{count}} times"
     },
+    "turnEffects": {
+      "remembered_one": "{{count}} thing remembered",
+      "remembered_other": "{{count}} things remembered"
+    },
     "turnStatus": {
       "seconds_one": "{{count}}s",
       "seconds_other": "{{count}}s"
@@ -1084,7 +855,7 @@
     "diffReviewDrawers": {
       "notes_one": "{{count}} note",
       "notes_other": "{{count}} notes",
-      "unsentNotes_one": "{{count}} unsent notes",
+      "unsentNotes_one": "{{count}} unsent note",
       "unsentNotes_other": "{{count}} unsent notes",
       "viewedFiles_one": "{{count}} file viewed",
       "viewedFiles_other": "{{count}} files viewed"
@@ -1098,19 +869,70 @@
       "needsYou_other": "{{count}} need you"
     },
     "native-chat": {
+      "botContext": {
+        "memory": "Memory edited outside this chat",
+        "soul": "Updated soul applied"
+      },
+      "botRequest": {
+        "asked": "Asked",
+        "handedTo": "Handed to"
+      },
+      "botRuns": {
+        "count_one": "{{count}} run",
+        "count_other": "{{count}} runs"
+      },
       "connectorAsker": {
         "earlierMessages_one": "{{count}} earlier message in the thread",
         "earlierMessages_other": "{{count}} earlier messages in the thread"
       },
+      "memoryUpdated": {
+        "summaryAdded_one": "{{count}} added",
+        "summaryAdded_other": "{{count}} added",
+        "summaryChanges_one": "{{count}} change",
+        "summaryChanges_other": "{{count}} changes",
+        "summaryNotesChanged_one": "{{count}} note changed",
+        "summaryNotesChanged_other": "{{count}} notes changed",
+        "summaryRemoved_one": "{{count}} removed",
+        "summaryRemoved_other": "{{count}} removed"
+      },
+      "slackMirror": {
+        "channel": "Also posts to {{channel}} thread",
+        "detailChannel": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them. Tool calls and workers stay in Orca.",
+        "detailExternal": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them, including people outside your workspace. Tool calls and workers stay in Orca.",
+        "detailFallback": "Posts as {{bot}} with your name. Update in Slack to post under your name.",
+        "detailOwnDm": "Your messages and {{bot}}'s replies. Only you see this DM. Tool calls and workers stay in Orca.",
+        "detailRemoved": "{{bot}} was removed from the channel.",
+        "detailRemovedFrom": "{{bot}} was removed from {{channel}}.",
+        "detailSomeonesDm": "Your messages and {{bot}}'s replies. The person in this DM sees them. Tool calls and workers stay in Orca.",
+        "detailTheirDm": "Your messages and {{bot}}'s replies. {{name}} sees them in their DM. Tool calls and workers stay in Orca.",
+        "detailThread": "Your messages and {{bot}}'s replies. Everyone in the channel can see them. Tool calls and workers stay in Orca.",
+        "detailUnavailable": "This Slack thread was deleted or its channel archived.",
+        "failed": "Not posted to Slack",
+        "failedEmpty": "Not posted to Slack · nothing to post",
+        "failedFile": "Not posted to Slack · file too large",
+        "failedTooLong": "Not posted to Slack · message too long",
+        "headingChannel": "Slack thread in {{channel}}",
+        "headingDm": "Slack DM",
+        "headingThread": "Slack thread",
+        "off": "Only in Orca",
+        "offNotInChannel": "Only in Orca · not in channel",
+        "offUnavailable": "Only in Orca · thread unavailable",
+        "ownDm": "Also posts to your DM with {{bot}}",
+        "posting": "Posting to Slack…",
+        "shortChannel": "{{channel}} thread",
+        "shortDm": "Slack DM",
+        "shortThread": "Slack thread",
+        "someonesDm": "Also posts to a DM with {{bot}}",
+        "theirDm": "Also posts to {{name}}'s DM with {{bot}}",
+        "thread": "Also posts to the Slack thread"
+      },
+      "tidyUp": {
+        "changes_one": "{{count}} change",
+        "changes_other": "{{count}} changes"
+      },
       "turnDiff": {
         "changed_one": "Changed {{count}} file",
         "changed_other": "Changed {{count}} files"
-      },
-      "workerDock": {
-        "taskCount_one": "{{count}} task",
-        "taskCount_other": "{{count}} tasks",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers"
       }
     },
     "worktreeAgentList": {
@@ -1167,13 +989,70 @@
         "workers_one": "{{count}} worker",
         "workers_other": "{{count}} workers"
       }
+    },
+    "hostCard": {
+      "workspaceCount_one": "{{count}} workspace",
+      "workspaceCount_other": "{{count}} workspaces"
+    }
+  },
+  "homeWorkspaces": {
+    "simple": {
+      "children_one": "{{count}} child workspace",
+      "children_other": "{{count}} child workspaces"
     }
   },
   "host": {
     "updates": {
+      "failure": {
+        "installerStartFailed": "Could not start the update installer. Orca remains open.",
+        "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
+        "runningInstancesCheckFailed": "Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.",
+        "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.",
+        "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Orca remains running.",
+        "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
+      },
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminals"
     }
+  },
+  "hostCopy": {
+    "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
+    "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
+    "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
+    "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
+    "commandNotStarted": "The command has not started yet.",
+    "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
+    "gitAmInProgress": "Finish or abort the git am in progress before committing.",
+    "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
+    "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
+    "googleClientFileNotClient": "This isn't a Google client file. {{steps}}",
+    "googleClientFileNotJson": "This isn't a Google client file (it isn't JSON). {{steps}}",
+    "googleClientFileNotOAuth": "This isn't a Google OAuth client file. {{steps}}",
+    "googleClientFileSavedSignIn": "This is a saved Google sign-in, not a client file. Don't share it; Orca signs you in itself. {{steps}}",
+    "googleClientFileServiceAccount": "This is a service-account key, which can't sign a person in. Choose a Desktop app client instead. {{steps}}",
+    "googleClientFileTooLarge": "This file is too large to be a Google client file. {{steps}}",
+    "googleClientFileWebClient": "This is a Web app client. Choose a Desktop app client. {{steps}}",
+    "googleReadinessUnreachable": "Couldn't reach Google.",
+    "googleSignInCancelled": "The Google sign-in was cancelled.",
+    "googleSignInExpired": "The Google sign-in expired. Start again in Orca.",
+    "googleSignInFailed": "The Google sign-in failed. Start again in Orca.",
+    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Orca.",
+    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Orca.",
+    "googleSignInNetwork": "Orca couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
+    "googleSignInNoAccount": "Google didn’t say which account signed in. Try again.",
+    "googleSignInNoRefreshToken": "Google didn’t return a lasting sign-in. Try again.",
+    "googleSignInNotStarted": "The Google sign-in did not start.",
+    "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
+    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
+    "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
+    "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
+    "noMergeInProgress": "There is no merge in progress.",
+    "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
+    "transcriptUnavailable": "Transcript unavailable"
   },
   "hostScreen": {
     "deleteConfirm": {
@@ -1188,9 +1067,6 @@
   "mcpServers": {
     "appliesBusy_one": "Applies to new sessions · {{count}} busy session",
     "appliesBusy_other": "Applies to new sessions · {{count}} busy sessions",
-    "restartSessions": "Restart {{count}} sessions",
-    "restartSessions_one": "Restart {{count}} session",
-    "restartSessions_other": "Restart {{count}} sessions",
     "restartSkippedOnly_one": "Couldn’t restart {{count}} session (busy or closed)",
     "restartSkippedOnly_other": "Couldn’t restart {{count}} sessions (busy or closed)",
     "restarted": "Restarted {{count}} sessions",
@@ -1278,34 +1154,6 @@
       "minutes_one": "{{count}}m",
       "minutes_other": "{{count}}m"
     },
-    "backgroundTask": {
-      "countAgents_one": "{{count}} agent",
-      "countAgents_other": "{{count}} agents",
-      "countMonitors_one": "{{count}} monitor",
-      "countMonitors_other": "{{count}} monitors",
-      "countShell_one": "{{count}} shell",
-      "countShell_other": "{{count}} shells",
-      "countTasks_one": "{{count}} task",
-      "countTasks_other": "{{count}} tasks",
-      "countWorkflows_one": "{{count}} workflow",
-      "countWorkflows_other": "{{count}} workflows",
-      "headerTotalCount_one": "{{count}} background task",
-      "headerTotalCount_other": "{{count}} background tasks",
-      "stateBlockedCount_one": "{{value0}} blocked",
-      "stateBlockedCount_other": "{{value0}} blocked",
-      "stateDoneCount_one": "{{value0}} done",
-      "stateDoneCount_other": "{{value0}} done",
-      "stateIdleCount_one": "{{value0}} stopped",
-      "stateIdleCount_other": "{{value0}} stopped",
-      "stateMonitoringCount_one": "{{value0}} monitoring",
-      "stateMonitoringCount_other": "{{value0}} monitoring",
-      "stateUnverifiableCount_one": "{{value0}} with status unavailable",
-      "stateUnverifiableCount_other": "{{value0}} with status unavailable",
-      "stateWaitingCount_one": "{{value0}} waiting",
-      "stateWaitingCount_other": "{{value0}} waiting",
-      "stateWorkingCount_one": "{{value0}} working",
-      "stateWorkingCount_other": "{{value0}} working"
-    },
     "bulkTabClose": {
       "confirm_one": "Close {{count}} tab",
       "confirm_other": "Close {{count}} tabs",
@@ -1319,15 +1167,27 @@
       "uncommittedFiles_other": "{{count}} uncommitted"
     },
     "failure": {
+      "agentSwitchDropsApprovals": "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
+      "agentSwitchFailed": "Couldn't switch agents, so this chat stays on {{agent}}.",
+      "agentSwitchNoAccount": "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
+      "antigravityAccountTypeUnsupported": "Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.",
+      "antigravityApiKeyMissing": "No Gemini API key is saved for Antigravity, and GEMINI_API_KEY isn't set. Add a key under Settings → Accounts → Antigravity.",
+      "antigravityApiKeyUnreadable": "The Gemini API key saved for Antigravity can't be read on this computer. Save it again under Settings → Accounts → Antigravity.",
+      "antigravityCloudProjectMissing": "Google Agent Platform needs a Google Cloud project. Run `gcloud config set project <id>` or enter one in Settings.",
       "autoPermissionUnavailable": "{{agent}} doesn't offer Approve for me on this computer or account. Choose another permission, then retry your message.",
       "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Orca's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
       "botToolsNeedStatusHooks": "{{agent}} bots need Agent status hooks: they are how a bot's tools act as the bot. Turn them on for {{agent}} in Settings → Agents, then start a new chat.",
+      "claudeBackgroundSessionOwned": "Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.",
+      "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+      "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
       "forkOriginalLatestOnly": "{{agent}} can only fork the latest response in the original chat. Open that chat and fork its latest response once it has finished.",
       "forkOriginalLatestOnlyNamed": "{{agent}} can only fork the latest response in \"{{detail}}\". Open that chat and fork its latest response once it has finished.",
       "forkOriginalMissing": "{{agent}} could not find this response in the original chat. Open it and fork from there.",
       "forkOriginalMissingNamed": "{{agent}} could not find this response in \"{{detail}}\". Open that chat and fork from there.",
       "forkOriginalUnavailable": "{{agent}} cannot fork this response in the original chat. Open it and fork from there.",
       "forkOriginalUnavailableNamed": "{{agent}} cannot fork this response in \"{{detail}}\". Open that chat and fork from there.",
+      "mcpServerFailed": "The {{server}} MCP server failed to connect. Reconnect it or remove it.",
+      "permissionCheckUnavailable": "{{agent}} couldn't check tool permissions. Some actions did not run. You can continue in this chat.",
       "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
       "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
       "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
@@ -1364,6 +1224,12 @@
       "lastCheckedHours_other": "Last checked {{count}}h ago",
       "lastCheckedMinutes_one": "Last checked {{count}}m ago",
       "lastCheckedMinutes_other": "Last checked {{count}}m ago"
+    },
+    "bots": {
+      "memoryHistory": {
+        "tidied_one": "Tidied {{count}} line",
+        "tidied_other": "Tidied {{count}} lines"
+      }
     },
     "pendingCredentialCleanupCard": {
       "cleanupUnconfirmed_one": "Couldn't confirm cleanup for {{count}} credential on this device.",
@@ -1462,6 +1328,12 @@
     "providerViewProjection": {
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams"
+    },
+    "repositories": {
+      "count_one": "{{count}} repository",
+      "count_other": "{{count}} repositories",
+      "partialLoadFailed_one": "{{failed}} of {{count}} repository failed to load.",
+      "partialLoadFailed_other": "{{failed}} of {{count}} repositories failed to load."
     },
     "workspaceTrustDrawers": {
       "directories_one": "{{count}} directory",

@@ -15,10 +15,10 @@ import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getTerminalWindowsAdministratorSearchEntry } from './terminal-windows-search'
 import { MANAGE_SESSIONS_SECTION_ID } from '../session-management/open-terminal-manage-sessions'
-import { useAppStore } from '../../../../store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { appStoreActions } from '@/store/actions'
 
 export function TerminalWindowsAdministratorSection(): React.JSX.Element {
   const t = useTranslate()
@@ -28,8 +28,8 @@ export function TerminalWindowsAdministratorSection(): React.JSX.Element {
   const [manualInstructions, setManualInstructions] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const [restartError, setRestartError] = useState(false)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const setSettingsSearchQuery = useAppStore((state) => state.setSettingsSearchQuery)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const setSettingsSearchQuery = appStoreActions.setSettingsSearchQuery
   useEffect(() => {
     let active = true
     void Promise.all([

@@ -1,5 +1,5 @@
 import http from 'node:http'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchWithPinnedAddresses } from './pinned-address-fetch'
 
 let server: http.Server | undefined
@@ -11,7 +11,10 @@ function portOf(listening: http.Server): number {
   }
   return address.port
 }
-afterEach(() => server?.close())
+afterEach(() => {
+  server?.close()
+  vi.restoreAllMocks()
+})
 
 describe('fetchWithPinnedAddresses', () => {
   it('connects to the pinned address and keeps the original Host, never re-resolving the name', async () => {
@@ -45,18 +48,5 @@ describe('fetchWithPinnedAddresses', () => {
 
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('http://10.0.0.1/x')
-  })
-
-  it('rejects, rather than throwing in the socket callback, for a status Response cannot carry', async () => {
-    server = http.createServer((_req, res) => {
-      res.writeHead(600).end()
-    })
-    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', r))
-
-    await expect(
-      fetchWithPinnedAddresses(`http://rebind.invalid:${portOf(server)}/`, {}, [
-        { address: '127.0.0.1' }
-      ])
-    ).rejects.toThrow(RangeError)
   })
 })

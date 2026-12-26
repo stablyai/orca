@@ -1,228 +1,36 @@
+import { spawn, type ChildProcess } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
-import type { OrcadActivationRecord } from '../../../../main/managed-server/activation/orcad-activation-record'
-import { execOrcadStateMutationOr } from '../../../../main/managed-server/host-state/orcad-state-mutation-exec'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import {
-  captureOrcadStateSnapshotCommand,
-  parseOrcadSnapshotCapture
-} from '../../../../main/managed-server/host-state/orcad-state-snapshot'
-import type { OrcadHostTransport } from '../../../../main/managed-server/install/orcad-host-transport'
-import { createLocalOrcadHostTransport } from '../../../../main/managed-server/install/orcad-local-host-transport'
-import { orcadRemoteBaseDir } from '../../../../main/managed-server/install/orcad-remote-windows-node'
-import { getRemoteHostPlatform } from '../../../../main/ssh/remote-host/ssh-remote-platform'
-import { RELAY_INSTALL_LOCK_NAME } from '../../../../shared/remote-runtime/relay/relay-install-lock-name'
-import {
-  ORCAD_TARBALL_CORE_ARTIFACTS,
-  parseOrcadServerTarballManifest
-} from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+  currentServeChild,
+  requestSupervisedServeStop,
+  resetSupervisedServeStop
+} from '../supervision/serve-supervised-stop'
+import { launchForegroundCandidate, stopServeChildAndWait } from './serve-orcad-candidate-launch'
 import { reexecSupervisorIntoSlot } from './serve-orcad-slot-reexec'
-import { selectSupervisedOrcadBoot } from './serve-orcad-slot-selection'
-
-const tempDirs: string[] = []
-afterEach(async () => {
-  await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
-})
-
-const HOST = getRemoteHostPlatform('linux-x64')
-const NODE_SHA = 'a'.repeat(64)
-const ACTIVE = '0.1.0+bbbbbbbbbbbb'
-const PREVIOUS = '0.1.0+aaaaaaaaaaaa'
-const SNAPSHOT = 'before-0.1.0-bbbbbbbbbbbb'
-const PROFILE_MEMBER = 'orca-data.json'
-
-/** Records every host command so a test can prove which work a boot did. */
-function recordingTransport(commands: string[], fail?: (command: string) => boolean) {
-  type Exec = OrcadHostTransport['exec']
-  const record =
-    (run: Exec): Exec =>
-    (command, options) => {
-      commands.push(command)
-      return fail?.(command)
-        ? Promise.reject(new Error('injected host command failure'))
-        : run(command, options)
-    }
-  const wrap = (conn: OrcadHostTransport): OrcadHostTransport => ({
-    ...conn,
-    exec: record((command, options) => conn.exec(command, options)),
-    ...(conn.execWithClosedStdin
-      ? {
-          execWithClosedStdin: record((command, options) =>
-            conn.execWithClosedStdin!(command, options)
-          )
-        }
-      : {}),
-    ...(conn.withCommandFence
-      ? { withCommandFence: (fence: string) => wrap(conn.withCommandFence!(fence)) }
-      : {})
-  })
-  return wrap(createLocalOrcadHostTransport())
-}
-
-async function installSlot(userDataPath: string, version: string): Promise<string> {
-  const slotDir = join(userDataPath, '.orca-remote', `orcad-${version}`)
-  await mkdir(join(slotDir, 'out', 'cli'), { recursive: true })
-  for (const artifact of ORCAD_TARBALL_CORE_ARTIFACTS) {
-    await writeFile(
-      join(slotDir, artifact),
-      artifact === '.runtime-node' ? `${NODE_SHA}\n` : `// ${version} ${artifact}\n`
-    )
-  }
-  await writeFile(join(slotDir, '.install-complete'), '')
-  return slotDir
-}
-
-async function createProfile(options: { baseAppVersion?: string; versionFile?: string } = {}) {
-  const root = await mkdtemp(join(tmpdir(), 'orca-boot-selection-'))
-  tempDirs.push(root)
-  const appRoot = join(root, 'orca-server')
-  const userDataPath = join(root, 'profile')
-  await mkdir(join(appRoot, 'orcad'), { recursive: true })
-  await mkdir(join(appRoot, 'bin'), { recursive: true })
-  await writeFile(
-    join(appRoot, 'VERSION'),
-    options.versionFile ??
-      `orca ${options.baseAppVersion ?? '1.4.290'}\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n`
-  )
-  await writeFile(join(appRoot, 'bin', 'orca-ide'), '#!/bin/sh\n')
-  // A whole base build: every file it needs to run, its launcher, and its own pinned Node.
-  for (const artifact of ORCAD_TARBALL_CORE_ARTIFACTS) {
-    await mkdir(join(appRoot, 'orcad', artifact, '..'), { recursive: true })
-    await writeFile(
-      join(appRoot, 'orcad', artifact),
-      artifact === '.runtime-node' ? `${NODE_SHA}\n` : '// base launcher\n'
-    )
-  }
-  const baseRuntime = join(appRoot, 'runtimes', `node-${NODE_SHA}`, 'bin', 'node')
-  await mkdir(join(baseRuntime, '..'), { recursive: true })
-  await writeFile(baseRuntime, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} "$@"\n`)
-  await chmod(baseRuntime, 0o755)
-  const runtime = join(userDataPath, '.orca-remote', 'runtimes', `node-${NODE_SHA}`, 'bin', 'node')
-  await mkdir(join(runtime, '..'), { recursive: true })
-  // The owner probe runs real JavaScript through the slot's pinned runtime.
-  await writeFile(runtime, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} "$@"\n`)
-  await chmod(runtime, 0o755)
-  await writeFile(join(userDataPath, PROFILE_MEMBER), '{"state":"before-update"}\n')
-  const commands: string[] = []
-  const conn = recordingTransport(commands)
-  const target = { conn, host: HOST, remoteHome: userDataPath }
-  const snapshotDir = join(userDataPath, '.orca-remote', 'orcad-state-snapshots', SNAPSHOT)
-  const captured = await execOrcadStateMutationOr(
-    target,
-    captureOrcadStateSnapshotCommand(
-      HOST,
-      userDataPath,
-      snapshotDir,
-      orcadRemoteBaseDir(HOST, userDataPath)
-    )
-  )
-  expect(parseOrcadSnapshotCapture(captured)).toBe('captured')
-  const activeDir = await installSlot(userDataPath, ACTIVE)
-  const previousDir = await installSlot(userDataPath, PREVIOUS)
-  const recordPath = join(userDataPath, '.orca-remote', 'orcad-active.json')
-  const writeRecord = (record: Partial<OrcadActivationRecord>): Promise<void> =>
-    writeFile(
-      recordPath,
-      JSON.stringify({
-        schemaVersion: 1,
-        active: ACTIVE,
-        previous: PREVIOUS,
-        activatedAt: '2026-11-30T00:00:00.000Z',
-        snapshot: {
-          dirName: SNAPSHOT,
-          takenBeforeVersion: ACTIVE,
-          readableByVersion: PREVIOUS,
-          takenAt: '2026-11-30T00:00:00.000Z'
-        },
-        activeAppVersion: '1.4.300',
-        previousAppVersion: '1.4.295',
-        ...record
-      })
-    )
-  await writeRecord({})
-  commands.length = 0
-  return {
-    appRoot,
-    userDataPath,
-    conn,
-    commands,
-    runtime,
-    activeDir,
-    previousDir,
-    snapshotDir,
-    recordPath,
-    writeRecord,
-    select: (transport: OrcadHostTransport = conn) =>
-      selectSupervisedOrcadBoot({ appRoot, userDataPath, conn: transport, host: HOST }),
-    baseHashCommands: () =>
-      commands.filter((command) => command.includes(join(appRoot, 'orcad', 'orcad.js')))
-  }
-}
-
-describe('standalone server tarball manifest', () => {
-  it('classifies Node and standalone Bun tarballs and rejects ambiguous files', () => {
-    expect(
-      parseOrcadServerTarballManifest(
-        'orca 1.4.300\norcad 0.1.0+abcdef123456\nnode 22.14.0\ntarget linux-x64-glibc\n'
-      )
-    ).toEqual({
-      runtime: 'node',
-      appVersion: '1.4.300',
-      orcadVersion: '0.1.0+abcdef123456',
-      nodeVersion: '22.14.0',
-      target: 'linux-x64-glibc'
-    })
-    expect(
-      parseOrcadServerTarballManifest(
-        'orca 1.4.300\norcad 0.1.0+abcdef123456\nruntime standalone-bun\ntarget linux-arm64-glibc\n'
-      )
-    ).toEqual({
-      runtime: 'standalone-bun',
-      appVersion: '1.4.300',
-      orcadVersion: '0.1.0+abcdef123456',
-      target: 'linux-arm64-glibc'
-    })
-    expect(parseOrcadServerTarballManifest('orca 1.4.300\norcad 0.1.0+abcdef123456\n')).toBeNull()
-    expect(
-      parseOrcadServerTarballManifest(
-        'orca 1.4.300\norca 1.4.200\norcad 0.1.0+abcdef123456\nnode 22.14.0\ntarget linux-x64-glibc\n'
-      )
-    ).toBeNull()
-    expect(
-      parseOrcadServerTarballManifest(
-        'orca 1.4.300\norcad 0.1.0+abcdef123456\nruntime something-else\ntarget linux-x64-glibc\n'
-      )
-    ).toBeNull()
-  })
-})
+import {
+  ACTIVE,
+  createProfile,
+  PREVIOUS,
+  PROFILE_MEMBER,
+  SNAPSHOT
+} from './testing/supervised-orcad-profile-fixture'
 
 describe.skipIf(process.platform === 'win32')('supervised standalone boot selection', () => {
-  it('boots the committed slot without hashing the base launcher', async () => {
-    const profile = await createProfile()
-    const boot = await profile.select()
-    expect(boot).toMatchObject({
-      kind: 'active',
-      slot: { version: ACTIVE, runtime: profile.runtime, appVersion: '1.4.300' }
-    })
-    expect(profile.baseHashCommands()).toEqual([])
-  })
-
-  it('keeps a standalone Bun tarball on its manual path', async () => {
-    const profile = await createProfile({
-      versionFile:
-        'orca 1.4.290\norcad 0.1.0+111111111111\nruntime standalone-bun\ntarget linux-x64-glibc\n'
-    })
-    expect(await profile.select()).toEqual({ kind: 'base', reason: 'standalone-bun' })
-    expect(profile.commands).toEqual([])
-  })
-
   it('lets a strictly newer manual base tarball outrank the committed slot', async () => {
     const profile = await createProfile({ baseAppVersion: '1.4.301' })
     expect(await profile.select()).toEqual({ kind: 'base', reason: 'newer-base' })
     const equal = await createProfile({ baseAppVersion: '1.4.300' })
     expect(await equal.select()).toMatchObject({ kind: 'active' })
+    const logs: string[] = []
+    const older = await createProfile({ baseAppVersion: '1.4.290' })
+    expect(await older.select(older.conn, (line) => void logs.push(line))).toMatchObject({
+      kind: 'active'
+    })
+    expect(logs).toContainEqual(expect.stringContaining('outranks older base tarball 1.4.290'))
   })
 
   it('rolls back to the exact previous slot when the pinned Node is gone and state is unchanged', async () => {
@@ -384,38 +192,6 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     expect(await readFile(profile.recordPath, 'utf8')).toBe(recordBefore)
   })
 
-  it('retries a rollback whose record write was interrupted', async () => {
-    const profile = await createProfile()
-    await rm(join(profile.activeDir, 'orcad-server.js'))
-    const recordBefore = await readFile(profile.recordPath, 'utf8')
-    let compared = false
-    const interrupted = recordingTransport([], (command) => {
-      // The record write is the first command naming the record after the state comparison.
-      compared ||= command.includes(SNAPSHOT)
-      return compared && command.includes('orcad-active.json') && /\bmv\b/u.test(command)
-    })
-    expect(await profile.select(interrupted)).toMatchObject({ kind: 'blocked', slot: ACTIVE })
-    expect(await readFile(profile.recordPath, 'utf8')).toBe(recordBefore)
-    expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: PREVIOUS } })
-  })
-
-  it('reports a held activation fence as retryable without hashing the base launcher', async () => {
-    const profile = await createProfile()
-    await mkdir(
-      join(
-        profile.userDataPath,
-        '.orca-remote',
-        '.orcad-activation-transaction',
-        RELAY_INSTALL_LOCK_NAME
-      ),
-      { recursive: true }
-    )
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      expect(await profile.select()).toMatchObject({ kind: 'blocked', retry: true })
-    }
-    expect(profile.baseHashCommands()).toEqual([])
-  })
-
   it('blocks instead of booting the base tarball when re-exec into the slot fails', async () => {
     const profile = await createProfile()
     const boot = await profile.select()
@@ -456,5 +232,189 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
         }
       })
     ).toMatchObject({ kind: 'blocked', code: 'orcad_boot_reexec_failed', slot: ACTIVE })
+  })
+})
+
+const CUTOVER = '0b6f1c57-51b3-4b7e-8f0e-3f1c2d9a7e55'
+const EXPECTED = { buildHash: 'feedfacefeedface', fullVersion: ACTIVE }
+
+/** A real child speaking the supervisor protocol; `behavior` runs in it with `send` and the cutover id. */
+function candidateSpec(behavior: string): ProcessSpec {
+  const health = {
+    buildHash: EXPECTED.buildHash,
+    buildVersion: ACTIVE,
+    terminalDaemon: {
+      state: 'live',
+      ownsFreshSessions: true,
+      selfTest: { ok: true, coverage: 'pty-spawn', verdict: 'healthy', durationMs: 1 }
+    }
+  }
+  const script = `
+    const txn = ${JSON.stringify(CUTOVER)};
+    const send = (body) => process.send({ type: 'orca:serve-supervisor', txn, ...body });
+    const bound = (extra = {}) => send({ kind: 'bound', bound: {
+      pid: process.pid, runtimeId: 'candidate', boundEndpoint: 'ws://127.0.0.1:1',
+      health: ${JSON.stringify(health)}, ...extra } });
+    const on = (kind, run) => process.on('message', (m) => m.txn === txn && m.kind === kind && run());
+    process.on('disconnect', () => process.exit(0));
+    setInterval(() => {}, 1000);
+    ${behavior}
+  `
+  return {
+    program: process.execPath,
+    args: ['-e', script],
+    stdio: ['ignore', 'ignore', 'inherit', 'ipc']
+  }
+}
+
+function launchCandidate(
+  behavior: string,
+  overrides: Partial<Parameters<typeof launchForegroundCandidate>[0]> = {}
+) {
+  const notes: string[] = []
+  let child: ChildProcess | undefined
+  const result = launchForegroundCandidate({
+    spec: candidateSpec(behavior),
+    transactionId: CUTOVER,
+    spawnChild: (spec) => {
+      child = spawn(spec.program, spec.args ?? [], { stdio: spec.stdio })
+      child.on('message', (message: { note?: string }) => message.note && notes.push(message.note))
+      return child
+    },
+    expected: EXPECTED,
+    timeoutMs: 5_000,
+    commit: async () => {},
+    ...overrides
+  })
+  return { result, notes, child: () => child! }
+}
+
+/** Lets a test child outlive SIGTERM briefly, so a message wrongly sent after a stop is still seen. */
+const LINGER = `process.on('SIGTERM', () => { send({ note: 'stopping' }); setTimeout(() => process.exit(0), 400); });`
+
+const exitedChild = (child: ChildProcess): boolean =>
+  child.exitCode !== null || child.signalCode !== null
+
+describe.skipIf(process.platform === 'win32')('foreground update candidate', () => {
+  afterEach(() => resetSupervisedServeStop())
+
+  it('arms after the pre-arm step and tells the candidate to serve only after the durable commit', async () => {
+    const preArm = Promise.withResolvers<void>()
+    const durable = Promise.withResolvers<void>()
+    const reached: string[] = []
+    const launch = launchCandidate(
+      `process.on('message', (m) => m.ping && send({ note: 'pong' }));
+       on('arm', () => { send({ note: 'armed' }); bound(); });
+       on('commit', () => send({ note: 'serving' }));`,
+      {
+        beforeArm: async () => {
+          reached.push('pre-arm')
+          await preArm.promise
+        },
+        commit: async (bound) => {
+          reached.push(bound.pid === launch.child().pid ? 'commit for this child' : 'commit')
+          await durable.promise
+        }
+      }
+    )
+    // The child answers messages in order, so a pong proves what it had been sent before the ping.
+    const pingPong = async (expected: string[]): Promise<void> => {
+      launch.child().send({ ping: true })
+      await vi.waitFor(() => expect(launch.notes).toEqual(expected))
+    }
+    await vi.waitFor(() => expect(reached).toEqual(['pre-arm']))
+    await pingPong(['pong'])
+    preArm.resolve()
+    await vi.waitFor(() => expect(reached).toEqual(['pre-arm', 'commit for this child']))
+    // Healthy and bound, but the supervisor's commit is not durable yet.
+    await pingPong(['pong', 'armed', 'pong'])
+    durable.resolve()
+    const result = await launch.result
+    expect(result.outcome).toBe('activated')
+    await vi.waitFor(() => expect(launch.notes).toEqual(['pong', 'armed', 'pong', 'serving']))
+    if (result.outcome === 'activated') {
+      expect(result.handoff.observedExit()).toBeNull()
+      expect(currentServeChild()?.pid).toBe(result.child.pid)
+      result.handoff.release()
+      await stopServeChildAndWait(result.child)
+    }
+  })
+
+  it('rejects an unhealthy candidate, stops it, and never commits', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(
+      `on('arm', () => bound({ health: { buildHash: ${JSON.stringify(EXPECTED.buildHash)},
+         terminalDaemon: { state: 'absent' } } }));`,
+      { commit }
+    )
+    expect(await launch.result).toMatchObject({ outcome: 'rejected' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(currentServeChild()).toBeNull()
+  })
+
+  it('ignores a report for another process or another cutover', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(
+      `on('arm', () => { bound({ pid: process.pid + 1 });
+         process.send({ type: 'orca:serve-supervisor', txn: 'another-cutover', kind: 'bound',
+           bound: { pid: process.pid, runtimeId: 'x', boundEndpoint: 'ws://x', health: {} } }); });`,
+      { commit, timeoutMs: 400 }
+    )
+    const result = await launch.result
+    expect(result).toMatchObject({ outcome: 'rejected' })
+    expect(result.outcome === 'rejected' && result.reason).toContain('did not report')
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+  })
+
+  it('hands an unfinished commit back when the candidate dies during it', async () => {
+    const durable = Promise.withResolvers<void>()
+    const launch = launchCandidate(`on('arm', () => bound());`, {
+      commit: () => {
+        launch.child().kill('SIGKILL')
+        return durable.promise
+      }
+    })
+    const result = await launch.result
+    // The launcher is not held by the commit step; the caller learns its fate from the journal.
+    expect(result.outcome).toBe('commit-pending')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(currentServeChild()).toBeNull()
+    durable.resolve()
+    await expect(result.outcome === 'commit-pending' && result.committed).resolves.toBeUndefined()
+  })
+
+  it('stops an undecided candidate when the supervisor is asked to stop', async () => {
+    const commit = vi.fn(async () => {})
+    const launch = launchCandidate(`on('arm', () => send({ note: 'armed' }));`, { commit })
+    await vi.waitFor(() => expect(launch.notes).toEqual(['armed']))
+    requestSupervisedServeStop()
+    expect(await launch.result).toEqual({ outcome: 'interrupted' })
+    expect(commit).not.toHaveBeenCalled()
+    expect(exitedChild(launch.child())).toBe(true)
+  })
+
+  it('stops the candidate during a held commit and never tells it to serve', async () => {
+    const durable = Promise.withResolvers<void>()
+    const reached = Promise.withResolvers<void>()
+    const launch = launchCandidate(
+      `${LINGER} on('arm', () => bound()); on('commit', () => send({ note: 'serving' }));`,
+      {
+        commit: async () => {
+          reached.resolve()
+          await durable.promise
+        }
+      }
+    )
+    await reached.promise
+    requestSupervisedServeStop()
+    await vi.waitFor(() => expect(launch.notes).toEqual(['stopping']))
+    // The stop does not wait for the held commit step, and the child is never told to serve.
+    const result = await launch.result
+    expect(result.outcome).toBe('commit-pending')
+    expect(exitedChild(launch.child())).toBe(true)
+    expect(launch.notes).toEqual(['stopping'])
+    durable.resolve()
   })
 })

@@ -11,19 +11,21 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
-import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
+import { refuseWindowsDriveProject } from './windows-drive-folder-exemption'
 import {
   WslHostWindowsDriveRefusalError,
   type WslHostWindowsDriveRefusal
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
-import { runAsWslUserAct, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
+import { withoutWin32Namespace } from './win32-namespaced-project-path'
 
 type RuntimeRepositoryRegistrationDependencies = {
   getStore: () => RuntimeStore | null
@@ -36,41 +38,22 @@ export class RuntimeRepositoryRegistrationController {
   constructor(private readonly deps: RuntimeRepositoryRegistrationDependencies) {}
 
   async add(
-    path: string,
+    requestedPath: string,
     kind: 'git' | 'folder' = 'git',
     executionHostId?: ExecutionHostId | null,
     displayName?: string,
-    options?: { preserveExistingKind?: boolean }
-  ): Promise<Repo> {
+    options?: { preserveExistingKind?: boolean; allowWindowsDrive?: boolean }
+  ): Promise<{ repo: Repo; created: boolean }> {
     const store = this.requireStore()
+    const path = withoutWin32Namespace(requestedPath)
     if (!isAbsolute(path)) {
       throw new Error('Project path must be an absolute path')
     }
-    await refuseWslHostWindowsDrivePath(path)
+    await refuseWindowsDriveProject(path, { kind, allowWindowsDrive: options?.allowWindowsDrive })
     if (kind === 'folder') {
-      const [{ getResolvedFolderWorkspacePathStatus }, { describeWslUncAccessDenied }] =
-        await Promise.all([
-          import('../../project-groups/folder-workspace-path-status'),
-          import('../../wsl/filesystem/wsl-unc-access-denied')
-        ])
-      await runAsWslUserAct(wslDistroForPath(path), async () => {
-        // This controller serves this filesystem even when a paired client names it runtime:.
-        const status = await getResolvedFolderWorkspacePathStatus(
-          { folderPath: path },
-          LOCAL_EXECUTION_HOST_ID
-        )
-        if (!status.exists) {
-          const accessDenied = await describeWslUncAccessDenied(path, store.getSettings())
-          throw new Error(
-            accessDenied ??
-              (status.reason === 'missing'
-                ? `Folder does not exist: ${path}. Choose an existing folder.`
-                : status.reason === 'not-directory'
-                  ? `Path is not a folder: ${path}. Choose a folder instead.`
-                  : `Cannot access folder: ${path}. Check its permissions and try again.`)
-          )
-        }
-      })
+      const { assertExistingLocalFolder } =
+        await import('../../workspaces/catalog/existing-local-folder')
+      await assertExistingLocalFolder(path, store)
     }
     if (kind === 'git') {
       await awaitWindowsHostGitEnvironmentReady({ cwd: path })
@@ -140,7 +123,7 @@ export class RuntimeRepositoryRegistrationController {
       await import('../../workspaces/creation/worktree-root-preparation')
     await prepareLocalWorktreeRootForRepo(store, repo)
     this.invalidate(repo.id)
-    return store.getRepo(repo.id) ?? repo
+    return { repo: store.getRepo(repo.id) ?? repo, created: true }
   }
 
   private async reuseExisting(
@@ -148,7 +131,7 @@ export class RuntimeRepositoryRegistrationController {
     existing: Repo,
     reopen: boolean,
     executionHostId: ExecutionHostId | null | undefined
-  ): Promise<Repo> {
+  ): Promise<{ repo: Repo; created: boolean }> {
     const previousKind = existing.kind
     let repo = existing
     if (reopen && !isFolderRepo(existing)) {
@@ -167,12 +150,12 @@ export class RuntimeRepositoryRegistrationController {
         executionHostId: host.id
       }
       this.invalidate(repo.id)
-      return adopted
+      return { repo: adopted, created: false }
     }
     if (kindChanged) {
       this.deps.notifyReposChanged()
     }
-    return repo
+    return { repo, created: false }
   }
 
   async create(
@@ -186,7 +169,7 @@ export class RuntimeRepositoryRegistrationController {
     const { repoCreateFailure } =
       await import('../../../shared/repository/creation/repo-create-failure-copy')
     const trimmedName = name.trim()
-    const trimmedParentPath = parentPath.trim()
+    const trimmedParentPath = withoutWin32Namespace(parentPath.trim())
     const repoKind: 'git' | 'folder' = kind === 'folder' ? 'folder' : 'git'
     if (!trimmedName) {
       return repoCreateFailure('nameEmpty')
@@ -201,14 +184,14 @@ export class RuntimeRepositoryRegistrationController {
       return repoCreateFailure('parentNotAbsolute')
     }
     try {
-      await refuseWslHostWindowsDrivePath(trimmedParentPath)
+      await refuseWindowsDriveProject(trimmedParentPath)
     } catch (error) {
       // An optional field: older clients read only `error`.
       return error instanceof WslHostWindowsDriveRefusalError
         ? { error: error.message, windowsDriveRefusal: error.data }
-        : { error: error instanceof Error ? error.message : String(error) }
+        : { error: errorMessage(error) }
     }
-    const { ensureCloneDestination, getClonePathComparisonKey, getSavedProjectPathKeys } =
+    const { getClonePathComparisonKey, getSavedProjectPathKeys } =
       await import('../../git/repositories/cloning/repo-clone-path')
     const targetPath = join(trimmedParentPath, trimmedName)
     let targetPathKeys = await getSavedProjectPathKeys(targetPath)
@@ -228,7 +211,7 @@ export class RuntimeRepositoryRegistrationController {
 
     let createdDir = false
     try {
-      await ensureCloneDestination(trimmedParentPath)
+      await ensureDirectory(trimmedParentPath)
       const existingStat = await stat(targetPath).catch((error: unknown) => {
         if (isENOENT(error)) {
           return null
@@ -247,7 +230,7 @@ export class RuntimeRepositoryRegistrationController {
         createdDir = true
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       return repoCreateFailure('prepareDirectoryFailed', { detail: message })
     }
 
@@ -296,6 +279,19 @@ export class RuntimeRepositoryRegistrationController {
     invalidateAuthorizedRootsCache()
     this.invalidate(repo.id)
     return { repo: store.getRepo(repo.id) ?? repo }
+  }
+
+  /** Root of the repository that `folderPath` is the root or a tracked folder of, by Add project's rule. */
+  async findGitRepoRoot(folderPath: string): Promise<string | null> {
+    const path = withoutWin32Namespace(folderPath.trim())
+    const folder = isAbsolute(path) ? await stat(path).catch(() => null) : null
+    if (!folder?.isDirectory()) {
+      return null
+    }
+    await awaitWindowsHostGitEnvironmentReady({ cwd: path })
+    const { findEnclosingGitRepoRootAsync } =
+      await import('../../git/repositories/discovery/enclosing-git-repo')
+    return findEnclosingGitRepoRootAsync(path)
   }
 
   /** Read on this host so a paired client suggests this host's Workspace Directory, not its own. */

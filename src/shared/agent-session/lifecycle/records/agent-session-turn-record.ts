@@ -50,6 +50,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     state,
     outcome,
     steered,
+    endInferred,
     userItemId,
     startedAt,
     requestedAt,
@@ -57,6 +58,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     durationMs,
     contextUsage: savedContextUsage,
     providerTurnId,
+    originTurnItemId,
     ...extensions
   } = turn
   return {
@@ -66,6 +68,7 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     state,
     ...(nonemptyString(outcome) ? { outcome } : {}),
     ...(steered === true ? { steered } : {}),
+    ...(endInferred === true ? { endInferred } : {}),
     ...(nonemptyString(userItemId) ? { userItemId } : {}),
     ...(positiveTime(startedAt) ? { startedAt } : {}),
     ...(positiveTime(requestedAt) ? { requestedAt } : {}),
@@ -76,7 +79,8 @@ export function agentJournalTurnBody(turn: AgentJournalTurnLifecycle): AgentJour
     ...(isAdmissibleAgentSessionContextUsage(savedContextUsage)
       ? { contextUsage: savedContextUsage }
       : {}),
-    ...(nonemptyString(providerTurnId) ? { providerTurnId } : {})
+    ...(nonemptyString(providerTurnId) ? { providerTurnId } : {}),
+    ...(nonemptyString(originTurnItemId) ? { originTurnItemId } : {})
   }
 }
 

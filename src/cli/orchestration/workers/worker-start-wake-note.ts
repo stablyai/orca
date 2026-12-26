@@ -1,6 +1,6 @@
 // A worker start's note on where it came from, for the later turn Orca starts when the command
 // finishes after this one; that turn posts nothing by itself. The bot decides whether to post.
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { RuntimeClient } from '../../runtime/client'
 import { orchestrationCliName } from '../agent-view'
 
@@ -29,5 +29,5 @@ export async function readWorkerStartWakeNote(client: RuntimeClient): Promise<st
 }
 
 export function formatWorkerStartWakeNote(place: string, cli = orchestrationCliName()): string {
-  return `[Orca: this start came from ${place}. If this command finishes after this turn, Orca starts a later turn for it. That turn stays in Orca; ${cli} bot reply --text "..." posts to ${place}.]`
+  return `[Orca: this start came from ${place}. If this command finishes after this turn, Orca starts a later turn for it. That turn stays in Orca; ${cli} bot reply --text '...' posts to ${place}.]`
 }

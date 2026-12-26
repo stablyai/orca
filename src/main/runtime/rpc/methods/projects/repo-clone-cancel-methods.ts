@@ -1,4 +1,4 @@
-import { defineMethod } from '../../core'
+import { defineMethod, notShared } from '../../core'
 import { RepositoryCloneCancelled } from '../../../repositories/repository-clone-operations'
 import {
   RepoCloneCancel,
@@ -9,7 +9,9 @@ import { projectRepoVisibilityForClient } from '../../workspace-client-views/rep
 export const REPO_CLONE_CANCEL_METHODS = [
   defineMethod({
     name: 'repo.cloneCancellable',
-    permission: 'workspace',
+    ...notShared('workspace'),
+    // Add project from the phone (mobile.project-admission.v1): the host's own clone rules.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoCloneCancellable,
     handler: async (params, context) => {
       if (!context.pairedDeviceId) {
@@ -34,17 +36,20 @@ export const REPO_CLONE_CANCEL_METHODS = [
   }),
   defineMethod({
     name: 'repo.cloneCancel',
-    permission: 'workspace',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: RepoCloneCancel,
     handler: async (params, context) => {
       if (!context.pairedDeviceId) {
         throw new Error('authenticated_device_identity_missing')
       }
+      const outcome = await context.runtime.cancelRepoCloneForDeviceWithOutcome(
+        context.pairedDeviceId,
+        params.operationId
+      )
       return {
-        cancelled: await context.runtime.cancelRepoCloneForDevice(
-          context.pairedDeviceId,
-          params.operationId
-        )
+        cancelled: outcome === 'cancelled',
+        outcome
       }
     }
   })

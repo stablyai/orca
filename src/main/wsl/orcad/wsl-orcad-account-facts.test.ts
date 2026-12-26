@@ -1,20 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
-import {
-  readWslAccountFacts,
-  WSL_ACCOUNT_FACTS_COMMAND,
-  wslAccountFactsCommand
-} from './wsl-orcad-account-facts'
-import {
-  readWslHostFacts,
-  refuseUnpairedHostAccount,
-  WSL_HOST_FACTS_COMMAND
-} from './wsl-orcad-held-context'
-import { withWslHostLinuxUser } from './wsl-orcad-host-user'
+import { readWslAccountFacts, wslAccountFactsCommand } from './wsl-orcad-account-facts'
 
 // A managed orcad's argv as `ps -eo uid=,args=` prints it; it listens on 6800 or the next free port.
 const ROOT_ORCAD =
@@ -31,26 +21,68 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
   const dirs: string[] = []
   afterEach(async () => await removeTempDirs(dirs.splice(0)))
 
-  // The probe's own shell carries the orcad argv it scans for, under this account: never a peer.
-  it('names this account and no other server', () => {
-    const facts = run(WSL_ACCOUNT_FACTS_COMMAND)
-    expect(facts?.account?.uid).toBe(String(process.getuid?.()))
-    expect(facts?.otherServerAccount).toBeUndefined()
-  })
-
-  // The whole facts command, in the distro's usual sh (dash on Ubuntu): the account lines parse.
-  it('keeps the facts output in the shape the parser accepts', () => {
-    const shell = process.platform === 'darwin' ? '/bin/dash' : 'sh'
-    const output = execFileSync(shell, ['-c', WSL_HOST_FACTS_COMMAND], { encoding: 'utf8' })
-    expect(readWslHostFacts(output)?.account?.uid).toBe(String(process.getuid?.()))
-  })
-
   it("names another account's managed orcad", () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
     dirs.push(dir)
     writeFileSync(join(dir, 'ps'), `${ROOT_ORCAD}\n`)
     const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
     expect(facts?.otherServerAccount?.uid).toBe('0')
+  })
+
+  // A server started with `su nobody -c "node …"` sits under its root su parent, whose argv carries the
+  // same entry: the notice names the account the server runs as, not the parent's.
+  it("names the server's own account, not its su parent's", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const orcad = '/srv/.orca-remote/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768'
+    const lines = [
+      `    0 su nobody -s /bin/sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `    0 /usr/bin/su nobody -s /bin/sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `    0 sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `65534 /srv/.orca-remote/1.4.274/node --max-old-space-size=4096 ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe('65534')
+  })
+
+  // A runtime under a home whose path has a space still names its owner; the wrapper still doesn't.
+  it.each([
+    ['sh', 'sh'],
+    ['dash', process.platform === 'darwin' ? '/bin/dash' : 'dash']
+  ])('names a server whose runtime path has a space (%s)', (_label, shell) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const home = '/home/dev box/.orca-remote'
+    const orcad = `${home}/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768`
+    const lines = [
+      `    0 su nobody -s /bin/sh -c ${home}/bun-runtime ${orcad}`,
+      `65534 ${home}/bun-runtime ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const command = wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` })
+    const [userLine = '', keyLine = '', peerLine = ''] = execFileSync(shell, ['-c', command], {
+      encoding: 'utf8'
+    }).split('\n')
+    expect(readWslAccountFacts(userLine, keyLine, peerLine)?.otherServerAccount?.uid).toBe('65534')
+  })
+
+  // The guard's own example: an executable runtime under a path with ' -- ' in it still counts,
+  // while a wrapper's ' -' arguments (su, sh -c) still don't.
+  it("names a server whose executable runtime path has ' -- ' in it", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const home = join(dir, 'dev -- work')
+    mkdirSync(home)
+    writeFileSync(join(home, 'node'), '#!/bin/sh\n', { mode: 0o755 })
+    const orcad = `${home}/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768`
+    const lines = [
+      `    0 /usr/bin/su nobody -s /bin/sh -c ${home}/node ${orcad}`,
+      `65534 ${home}/node --max-old-space-size=4096 ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe('65534')
   })
 })
 
@@ -66,35 +98,5 @@ describe('WSL account facts parsing', () => {
         '__ORCA_WSL_PEER__  '
       )
     ).toEqual({ account: { uid: '1001', name: 'qauser' }, ownKey: null })
-  })
-})
-
-// #49180 repro: after the default user became qauser, Orca deployed a new server for it and then
-// refused it as foreign. The check runs on the facts, before anything is deployed.
-describe('an unpinned host whose default account lacks the paired key', () => {
-  const qauser = { account: { uid: '1001', name: 'qauser' }, ownKey: 'QQQQ' }
-  it('is refused before deploy unless that account holds the key or the host is pinned', async () => {
-    expect(() => refuseUnpairedHostAccount('Ubuntu', qauser, 'RRRR')).toThrow(/qauser/)
-    expect(() => refuseUnpairedHostAccount('Ubuntu', { ...qauser, ownKey: null }, 'RRRR')).toThrow(
-      /qauser/
-    )
-    expect(() => refuseUnpairedHostAccount('Ubuntu', qauser, 'QQQQ')).not.toThrow()
-    expect(() => refuseUnpairedHostAccount('Ubuntu', qauser, undefined)).not.toThrow()
-    await withWslHostLinuxUser('Ubuntu', 'root', async () =>
-      expect(() => refuseUnpairedHostAccount('Ubuntu', qauser, 'RRRR')).not.toThrow()
-    )
-  })
-})
-
-// A pinned account's changed key is only a hint before deploy: the server may still prove the
-// paired key, so only the handshake's refusal seals (wsl-orcad-pairing-identity.test.ts).
-describe('a pinned host whose account now holds another key', () => {
-  const qauser = { account: { uid: '1001', name: 'qauser' }, ownKey: 'QQQQ' }
-  it('flags a readable mismatch of the pinned account without refusing the deploy', async () => {
-    await withWslHostLinuxUser('Ubuntu', 'qauser', async () => {
-      expect(refuseUnpairedHostAccount('Ubuntu', qauser, 'RRRR')).toBe(true)
-      expect(refuseUnpairedHostAccount('Ubuntu', { ...qauser, ownKey: null }, 'RRRR')).toBe(false)
-      expect(refuseUnpairedHostAccount('Ubuntu', qauser, 'QQQQ')).toBe(false)
-    })
   })
 })

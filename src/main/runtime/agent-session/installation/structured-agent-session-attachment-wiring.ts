@@ -31,7 +31,7 @@ export function installAgentSessionAttachments(deps: {
 }): void {
   stopAgentSessionAttachments()
   const root = agentSessionAttachmentStoreRoot(deps.stateDirectory)
-  // Before any Claude starts: Claude drops an added directory that does not exist yet, for good.
+  // Create the store root up front so attachment writes and reads always find it.
   try {
     mkdirSync(root, { recursive: true })
   } catch (error) {
@@ -41,7 +41,21 @@ export function installAgentSessionAttachments(deps: {
     })
   }
   const attachments = new AgentSessionAttachmentStore(root, {
-    hasSession: (sessionId) => deps.store.getRecord(sessionId) !== null
+    hasSession: (sessionId) => deps.store.getRecord(sessionId) !== null,
+    claimingSessions: async (uploadId) => {
+      const read = await deps.journalDatabase.readers.database({
+        kind: 'attachment-sessions',
+        uploadId
+      })
+      return read.kind === 'attachment-sessions' ? read.sessionIds : []
+    },
+    claimedUploads: async (sessionId) => {
+      const read = await deps.journalDatabase.readers.database({
+        kind: 'session-attachments',
+        sessionId
+      })
+      return read.kind === 'session-attachments' ? read.uploadIds : []
+    }
   })
   setAgentSessionAttachmentStore(attachments, async (sessionId, body) => {
     if (deps.journalDatabase.readOnly || deps.journalDatabase.isClosed) {

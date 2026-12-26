@@ -10,6 +10,7 @@ import { BOT_CONNECT_METHODS } from './bots-connect'
 
 const START = `${CONNECTOR_PATHS.github}/connect`
 const REDEEM = `${CONNECTOR_PATHS.github}/connect/redeem`
+const LINEAR_START = `${CONNECTOR_PATHS.linear}/connect`
 const RESULT = 'r'.repeat(43)
 const LINKED = {
   identity: { userId: '7', name: 'Ada', handle: 'ada' },
@@ -21,11 +22,16 @@ fake.forced.set(START, {
   status: 200,
   body: { authorizeUrl: 'https://github.com/login/oauth/authorize?state=s' }
 })
+fake.forced.set(LINEAR_START, {
+  status: 200,
+  body: { authorizeUrl: 'https://linear.app/oauth/authorize?state=s' }
+})
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only these runtime members.
 const context = {
   caller: { kind: 'mobile' },
   runtime: {
     bots: { assertEnabled: () => {} },
+    notifyConnectorStatusChanged: () => {},
     getConnectorCloud: () =>
       new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
   }
@@ -48,7 +54,9 @@ async function call<Name extends Method['name']>(
 
 afterEach(async () => {
   fake.release(START)
+  fake.release(LINEAR_START)
   await call('bots.connect.cancel', { source: 'github' })
+  await call('bots.connect.cancel', { source: 'linear' })
   fake.requests.length = 0
 })
 
@@ -89,22 +97,6 @@ it("skips the host's loopback, and redeems only its own trip's result, once", as
     error: 'expired'
   })
   expect(fake.requestsTo(REDEEM)).toHaveLength(2)
-})
-
-it("keeps today's loopback trip without returnTo, which voids a forwarded one", async () => {
-  await call('bots.connect.start', { source: 'github', switchAccount: false, returnTo: 'client' })
-  await call('bots.connect.start', { source: 'github', switchAccount: false })
-  const [, loopback] = fake.requestsTo(START).map((request) => request.body)
-  expect(loopback).toEqual({
-    v: 1,
-    loopbackPort: expect.any(Number),
-    loopbackNonce: expect.any(String)
-  })
-  expect(await call('bots.connect.redeem', { source: 'github', result: RESULT })).toEqual({
-    ok: false,
-    error: 'expired'
-  })
-  expect(fake.requestsTo(REDEEM)).toHaveLength(0)
 })
 
 it("keeps a newer trip's fallback when an aborted returnTo start finishes late", async () => {

@@ -3,7 +3,8 @@
  * must stay self-contained): webNavigation's events.UrlFilter lists and webRequest's RequestFilter.
  */
 
-import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '#shared/browser/extensions/browser-extension-match-pattern'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 type Fields = Record<string, unknown>
 
@@ -23,7 +24,11 @@ const withTrailingDot = (value: string): string => {
 // not filtered on rather than dropping events Chromium delivers.
 const re2OnlySyntax = /(?<!\\)(?:\\\\)*(?:\\[ACPQpz]|\\x\{|\(\?P<)|\[:[a-z]+:\]/
 type CompiledPattern = RegExp | 'unsupported' | 'invalid'
-const compiledPatterns = new Map<string, CompiledPattern>()
+const compiledPatterns = new BoundedMap<string, CompiledPattern>({
+  maxEntries: 4096,
+  maxBytes: 1024 * 1024,
+  sizeOf: (_compiled, pattern) => pattern.length * 2
+})
 const compilePattern = (pattern: string): CompiledPattern => {
   if (re2OnlySyntax.test(pattern)) {
     return 'unsupported'
@@ -138,10 +143,14 @@ const passesRequestFilter = (args: unknown[], filter: unknown): boolean => {
   if (Array.isArray(filter.types) && !filter.types.includes(details.type)) {
     return false
   }
-  if (typeof filter.tabId === 'number' && filter.tabId !== details.tabId) {
+  if (typeof filter.tabId === 'number' && filter.tabId !== -1 && filter.tabId !== details.tabId) {
     return false
   }
-  return typeof filter.windowId !== 'number' || filter.windowId === details.windowId
+  return (
+    typeof filter.windowId !== 'number' ||
+    filter.windowId === -1 ||
+    filter.windowId === details.windowId
+  )
 }
 export const passesBrowserExtensionEventFilter = (
   namespace: string,

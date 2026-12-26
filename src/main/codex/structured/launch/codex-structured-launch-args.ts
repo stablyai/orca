@@ -1,3 +1,5 @@
+import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
@@ -24,12 +26,17 @@ const DROPPED_VALUE_OPTIONS = new Set([
   '--cd',
   '--add-dir',
   '-i',
-  '--image'
+  '--image',
+  // Native chat starts its own app-server without a Cloud environment or remote endpoint.
+  '--env',
+  '--remote',
+  '--remote-auth-token-env'
 ])
 
 const DROPPED_SWITCHES = new Set([
   '--dangerously-bypass-approvals-and-sandbox',
   '--yolo',
+  '--full-auto',
   '--approve-for-me',
   '--not-so-yolo',
   '--dangerously-bypass-hook-trust',
@@ -57,7 +64,8 @@ function inlineValue(token: string, option: string): string | undefined {
   if (token === option) {
     return undefined
   }
-  return token.startsWith('--') ? token.slice(option.length + 1) : token.slice(2)
+  // Why: clap drops one `=` after a short flag, so `-c=k=v` carries `k=v`.
+  return token.slice(option.length + (token[option.length] === '=' ? 1 : 0))
 }
 
 function isPermissionConfig(value: string): boolean {
@@ -74,10 +82,8 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
       break
     }
     const option = optionName(token)
-    if (option === '--remote' || option === '--remote-auth-token-env') {
-      throw new StructuredAgentArgumentsError('Codex', option, 'unsupportedOption')
-    }
-    if (DROPPED_SWITCHES.has(option)) {
+    // Matching --cloud by option name would also accept --cloud=false.
+    if (token === '--cloud' || DROPPED_SWITCHES.has(option)) {
       continue
     }
     if (PASSTHROUGH_SWITCHES.has(option) && token === option) {
@@ -109,6 +115,22 @@ export function codexStructuredLaunchArgs(tokens: readonly string[]): string[] {
   return args
 }
 
+/** Builds the app-server argv: hooks-off precedes user args so user hooks.state wins, while read-only disables plugins last so initialize cannot clone marketplaces before thread/start. */
+export function codexAppServerArgs(
+  prefixArgs: readonly string[],
+  codexHome: string,
+  userArgs: readonly string[],
+  readOnly: boolean
+): string[] {
+  return [
+    ...prefixArgs,
+    ...codexOrcaHooksOffArgs(codexHome),
+    ...userArgs,
+    ...(readOnly ? CODEX_DISABLE_PLUGINS_ARGS : []),
+    'app-server'
+  ]
+}
+
 /**
  * The MCP server names the user's own `-c`/`--config` overrides set (`mcp_servers.<name>.…`, or a
  * whole `mcp_servers={…}` table, which replaces the ones before it), applied in order as Codex
@@ -126,8 +148,7 @@ export function codexArgsMcpServerNames(tokens: readonly string[]): string[] {
     if (option !== '-c' && option !== '--config') {
       continue
     }
-    // Codex also takes `-c=key=value`.
-    const value = (inlineValue(token, option) ?? tokens[++index] ?? '').replace(/^=(?=.*=)/, '')
+    const value = inlineValue(token, option) ?? tokens[++index] ?? ''
     const set = configMcpServerNames(value)
     if (set.table) {
       names = new Set()

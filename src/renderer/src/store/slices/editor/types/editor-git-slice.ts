@@ -1,4 +1,4 @@
-import type { RemoteOpKind } from '@/components/right-sidebar/source-control/review/source-control-primary-action-types'
+import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { WorkspaceSessionHydrationOptions } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import type {
   GitBranchChangeEntry,
@@ -8,6 +8,7 @@ import type {
   GitBranchLineTotal,
   GitConflictKind,
   GitConflictOperation,
+  GitPullResult,
   GitStatusEntry,
   GitStatusResult,
   GitUpstreamStatus,
@@ -15,7 +16,11 @@ import type {
 } from '../../../../../../shared/git/status/git-status-types'
 import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
-import type { PendingEditorFocusRequest, PendingEditorReveal } from './pending-editor-reveal'
+import type {
+  PendingEditorFocusRequest,
+  PendingEditorReveal,
+  PendingMarkdownAnchor
+} from './pending-editor-reveal'
 import type { FileSearchWorktreeState } from './file-search-worktree-state'
 import type { GitRuntimeOperationOptions } from './git-runtime-operation'
 
@@ -25,6 +30,8 @@ export type EditorGitSlice = {
 
   gitStatusByWorktree: Record<string, GitStatusEntry[]>
   gitStatusHeadByWorktree: Record<string, string>
+  /** True when the last successful Git status reported `core.ignorecase=true` for this checkout. */
+  gitStatusIgnoreCaseByWorktree: Record<string, true>
   gitRebaseIndexObservationByWorktree: Record<string, string | undefined>
   /** The paused operation's run identity from the last status read; Abort is bound to it. */
   gitOperationRunIdentityByWorktree: Record<string, string | null | undefined>
@@ -74,13 +81,13 @@ export type EditorGitSlice = {
     connectionId?: string,
     pushTarget?: GitPushTarget,
     options?: GitRuntimeOperationOptions
-  ) => Promise<void>
+  ) => Promise<GitPullResult>
   syncBranch: (
     worktreeId: string,
     worktreePath: string,
     connectionId?: string,
     pushTarget?: GitPushTarget,
-    options?: GitRuntimeOperationOptions
+    options?: GitRuntimeOperationOptions & { reviewedPush?: () => Promise<void> }
   ) => Promise<void>
   rebaseFromBase: (
     worktreeId: string,
@@ -116,14 +123,18 @@ export type EditorGitSlice = {
 
   fileSearchStateByWorktree: Record<string, FileSearchWorktreeState>
   updateFileSearchState: (worktreeId: string, updates: Partial<FileSearchWorktreeState>) => void
-  seedFileSearchQuery: (worktreeId: string, query: string) => void
-  seedFileSearchIncludePattern: (worktreeId: string, includePattern: string) => void
   consumeFileSearchSeedRequest: (worktreeId: string, seedRequestId: number) => void
+  consumeFileSearchFocusRequest: (worktreeId: string, focusRequestId: number) => void
   toggleFileSearchCollapsedFile: (worktreeId: string, filePath: string) => void
   clearFileSearch: (worktreeId: string) => void
 
   pendingEditorReveal: PendingEditorReveal | null
   setPendingEditorReveal: (reveal: PendingEditorReveal | null) => void
+  /** A heading for the next rich or preview render of `fileId`; the line reveal reaches only Monaco. */
+  pendingMarkdownAnchor: PendingMarkdownAnchor | null
+  setPendingMarkdownAnchor: (pending: PendingMarkdownAnchor) => void
+  /** Clear `pending` once a surface used it, unless a newer link already replaced it. */
+  consumePendingMarkdownAnchor: (pending: PendingMarkdownAnchor) => void
   pendingEditorFocusRequest: PendingEditorFocusRequest | null
   consumeEditorFocusRequest: (token: number) => void
 

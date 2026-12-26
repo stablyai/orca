@@ -11,10 +11,14 @@ export type RemoteRuntimeTransportSubscription = {
   requestId: string
   close: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
+  /** Bytes the socket has received, counting messages still arriving. */
+  bytesReceived?: () => number | undefined
   sendRequest?: (
     method: string,
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    /** Background traffic: a host whose socket is passive doesn't count it as use. */
+    idlePassive?: boolean
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 
@@ -22,7 +26,8 @@ export type RemoteRuntimeTransportSubscriptionCallbacks<TResult = unknown> = {
   onResponse: (response: RuntimeRpcResponse<TResult>) => void
   onBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void
   onError: (error: RemoteRuntimeClientError) => void
-  onClose?: () => void
+  /** `closeCode` and `closeReason`: the socket's close frame, when the server closed it. */
+  onClose?: (closeCode?: number, closeReason?: string) => void
 }
 
 export type RemoteRuntimeSubscriptionOptions = RemoteRuntimeSocketLivenessOptions & {

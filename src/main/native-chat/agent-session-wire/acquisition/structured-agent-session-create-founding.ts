@@ -49,6 +49,7 @@ import {
   hostCanStartRecord
 } from '../providers/structured-agent-session-provider-support'
 
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import { performSend } from '../operations/structured-agent-session-turns'
 
 import { observedReceipt } from '../operations/structured-agent-session-operation-settlement'
@@ -56,6 +57,7 @@ import { observedReceipt } from '../operations/structured-agent-session-operatio
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
+import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
@@ -103,7 +105,6 @@ export async function foundConversation(
   if (!prior && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
     throw new Error('floating_agent_session_launch_directory_unavailable')
   }
-  options.assertActive?.()
   const request = reserveRequestFor({
     sessionId,
     params,
@@ -120,11 +121,10 @@ export async function foundConversation(
       claimKeyId: deps.claimKeyId,
       handoffOperationId: null,
       probe: { outcome: 'pid-absent' },
-      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params, options.assertActive)),
-      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params, options.assertActive))
+      ...(await pinnedAgentSessionLaunchArgs(deps.resolveLaunchArgs, params)),
+      ...(await pinnedAgentSessionLaunchEnv(deps.resolveLaunchEnv, params))
     }
   })
-  options.assertActive?.()
   const candidate = store.founding.prepare(request)
   if (!hostCanStartRecord(deps, candidate.record)) {
     return {
@@ -167,10 +167,9 @@ export async function foundConversation(
         : refusal
     }
   }
-  if (!replayed && params.fork) {
-    await params.fork.revalidate()
+  if (!replayed) {
+    await params.fork?.revalidate()
   }
-  options.assertActive?.()
   const existing = context.sessions.get(sessionId)
   const opened = existing
     ? { session: existing }
@@ -196,7 +195,6 @@ export async function foundConversation(
     settleOpeningThenRegister(session.journal, replayed ? {} : options, fence, unsaved, keep)
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {
-    options.assertActive?.()
     if (!replayed) {
       installation = await importAdoptedTranscript(
         params,
@@ -209,9 +207,9 @@ export async function foundConversation(
       const first = options.firstMessage
       if (first) {
         await options.beforeFirstMessage?.()
-        options.assertActive?.()
-        const send = () =>
-          performSend(
+        const send = () => {
+          assertUpdateAllowsSend(context, sessionId, true)
+          return performSend(
             {
               sessionId,
               forkInstall: installation,
@@ -234,8 +232,9 @@ export async function foundConversation(
             {
               ...first,
               payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, first.body),
-              origin: 'client',
-              source: { kind: 'user' },
+              ...(callerKey.startsWith('bot:')
+                ? { origin: 'host' as const }
+                : { origin: 'client' as const, source: { kind: 'user' as const } }),
               ...(first.selection === undefined
                 ? openingMessageOptions(candidate.record.options)
                 : {})
@@ -251,25 +250,24 @@ export async function foundConversation(
               refusal: openingMessageReceiptRefusal(error, first.clientMessageId, params.envelope)
             }
           })
+        }
         const sent = await (params.fork ? params.fork.withAdmission(send) : send())
         if (!sent.ok) {
           return sent
         }
+      } else if (params.fork && installation) {
+        const preparedFork = installation
+        await params.fork.withAdmission(() =>
+          session.journal.write({ kind: 'fork-install' }, () => ({
+            receipt: store.founding.receipt(request),
+            forkInstall: preparedFork
+          }))
+        )
       } else {
-        options.assertActive?.()
-        if (params.fork && installation) {
-          const preparedFork = installation
-          await params.fork.withAdmission(() =>
-            session.journal.write({ kind: 'fork-install' }, () => ({
-              receipt: store.founding.receipt(request),
-              forkInstall: preparedFork
-            }))
-          )
-        } else {
-          await store.founding.commit(request)
-        }
+        await store.founding.commit(request)
       }
       committed = true
+      await copyForkedChatScratch(deps, params.fork, sessionId)
     }
     try {
       await options.publishTab?.()

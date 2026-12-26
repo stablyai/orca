@@ -5,14 +5,57 @@ import type {
   ClaudeTranscriptApplication
 } from './claude-transcript-cursor'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../agent-session/journal/harness-injected-user-turns'
+import { readClaudeTaskNotification } from '../background-tasks/claude-task-notification-text'
+import {
+  recordClaudeEndedTask,
+  type ClaudeEndedTasks
+} from '../background-tasks/claude-ended-shell-notices'
+import { isPlainRecord } from '../../../../validation/plain-record'
 
 export type ClaudeHelperTranscriptEvidence = {
   observedAt: number
   killedAt?: number
   resumedAt: Map<string, number>
   launches: Map<string, number>
+  /** When the lead was notified that each task stopped, by task id (an agent's id). */
+  stoppedAt: Map<string, number>
+  /** Kept across polls: a Stop hook that still lists a shell can arrive after its notice was read. */
+  endedTasks: ClaudeEndedTasks
 }
+
+export function createClaudeHelperEvidence(observedAt: number): ClaudeHelperTranscriptEvidence {
+  return {
+    observedAt,
+    killedAt: undefined,
+    resumedAt: new Map(),
+    launches: new Map(),
+    stoppedAt: new Map(),
+    endedTasks: new Map()
+  }
+}
+
 export type ClaudeChildTranscript = { cursor: ClaudeTranscriptCursor; promptedAt?: number }
+
+const CLAUDE_TASK_STOP_STATUSES = new Set(['completed', 'failed', 'killed'])
+
+/** Claude Code (2.1.332-2.1.337 checked) fires no SubagentStop when a subagent stops at its
+ *  `maxTurns` limit or is killed by the lead's TaskStop; the lead transcript still enqueues
+ *  that stop's task notification at once. */
+function readClaudeTaskStop(
+  record: Record<string, unknown>
+): { id: string; status: string } | undefined {
+  if (
+    record.type !== 'queue-operation' ||
+    record.operation !== 'enqueue' ||
+    typeof record.content !== 'string'
+  ) {
+    return undefined
+  }
+  const notification = readClaudeTaskNotification(record.content)
+  return notification?.status && CLAUDE_TASK_STOP_STATUSES.has(notification.status)
+    ? { id: notification.taskId, status: notification.status }
+    : undefined
+}
 
 function helperOperation(
   evidence: ClaudeHelperTranscriptEvidence,
@@ -27,8 +70,14 @@ function helperOperation(
       record.type === 'system' && record.subtype === 'agents_killed' && at >= evidence.observedAt
         ? Math.max(evidence.killedAt ?? 0, at)
         : evidence.killedAt
+    const stopped = Number.isFinite(at) ? readClaudeTaskStop(record) : undefined
     return () => {
       evidence.killedAt = killedAt
+      if (stopped) {
+        const { id, status } = stopped
+        evidence.stoppedAt.set(id, Math.max(evidence.stoppedAt.get(id) ?? 0, at))
+        recordClaudeEndedTask(evidence.endedTasks, id, status)
+      }
     }
   }
   const content = messageContent(record)
@@ -36,7 +85,7 @@ function helperOperation(
     return undefined
   }
   const item = content[index - 1]
-  if (isRecord(item)) {
+  if (isPlainRecord(item)) {
     if (
       record.type === 'assistant' &&
       Number.isFinite(at) &&
@@ -60,7 +109,7 @@ function helperOperation(
       const agentId =
         started !== undefined &&
         item.is_error !== true &&
-        isRecord(result) &&
+        isPlainRecord(result) &&
         result.isAsync === true &&
         typeof result.agentId === 'string'
           ? result.agentId
@@ -99,7 +148,7 @@ function childOperation(
     const result = progress.result || isClaudeToolResultContent(item)
     const text =
       progress.text ||
-      (isRecord(item) &&
+      (isPlainRecord(item) &&
         item.type === 'text' &&
         typeof item.text === 'string' &&
         item.text.trim() !== '' &&
@@ -157,28 +206,6 @@ async function applySteps(
   return true
 }
 
-export function readClaudeHelperEvidence(
-  evidence: ClaudeHelperTranscriptEvidence,
-  records: Record<string, unknown>[]
-): void {
-  for (const record of records) {
-    const progress: ClaudeTranscriptApplication = { index: 0 }
-    while (!progress.complete) {
-      step(progress, () => helperOperation(evidence, record, progress))
-    }
-  }
-}
-export function readClaudeChildPrompts(
-  child: ClaudeChildTranscript,
-  records: Record<string, unknown>[]
-): void {
-  for (const record of records) {
-    const progress: ClaudeTranscriptApplication = { index: 0 }
-    while (!progress.complete) {
-      step(progress, () => childOperation(child, record, progress))
-    }
-  }
-}
 export async function applyClaudeHelperEvidence(
   evidence: ClaudeHelperTranscriptEvidence,
   record: Record<string, unknown>,
@@ -196,8 +223,5 @@ export async function applyClaudeChildPrompt(
   return applySteps(progress, () => childOperation(child, record, progress), current)
 }
 function messageContent(record: Record<string, unknown>): unknown {
-  return isRecord(record.message) ? record.message.content : undefined
-}
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+  return isPlainRecord(record.message) ? record.message.content : undefined
 }

@@ -1,3 +1,12 @@
+import { snapshotTools, writeKeptSnapshotItem } from './codex-kept-replay'
+import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { hasAppData, mcpAppReferenceBytes } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
+import type { JournalRetainedOutput } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
+import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
+import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
+import { appResourceUri, type CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
+import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
+import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import type {
   AgentJournalItemBody,
   AgentJournalRowAttribution
@@ -9,14 +18,17 @@ import type {
   StructuredAgentSessionEventSink,
   StructuredAgentSessionSinkAdmission
 } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
-import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
+import { requiresTerminalSettlement } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-terminal-settlement'
 import {
   journalLifecycleItemMutation,
   type JournalLifecycleIdentityMutationInput
 } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { CodexPendingJournalPrompt } from './codex-structured-journal-settlement'
 import type { CodexGoalRowChoice } from './codex-goal-journal-identity'
-import type { CodexJournalTranslationAdmission } from './codex-structured-journal-contracts'
+import type {
+  CodexJournalTranslationAdmission,
+  CodexJournalItemNotification
+} from './codex-structured-journal-contracts'
 import { CODEX_JOURNAL_ADMITTED } from './codex-structured-journal-contracts'
 import { CODEX_TURN_ROW_KEPT_BYTES } from './codex-structured-journal-translation-turns'
 
@@ -123,6 +135,17 @@ export function appendCodexLifecycleItem(
   return CODEX_JOURNAL_ADMITTED
 }
 
+export function appendCodexLifecycleTombstone(
+  sink: StructuredAgentSessionEventSink,
+  identity: AgentJournalItemIdentity
+): CodexJournalTranslationAdmission {
+  if (sink.tryAppendTombstone) {
+    return criticalAdmission(sink.tryAppendTombstone(identity, { lifecycle: true }))
+  }
+  sink.appendTombstone(identity, { lifecycle: true })
+  return CODEX_JOURNAL_ADMITTED
+}
+
 export function appendCodexLifecycleTransition(
   sink: StructuredAgentSessionEventSink,
   identitySizeBound: AgentJournalItemIdentity,
@@ -178,4 +201,116 @@ export function admitCodexLifecycleItems(
     }
   }
   return publishCodexLifecycle(sink)
+}
+
+export function appendCodexTranslatedItem(
+  sink: StructuredAgentSessionEventSink,
+  event: CodexJournalItemNotification,
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalItemBody,
+  attribution: AgentJournalRowAttribution & { observedAt?: number },
+  turnId: string | null,
+  item: CodexThreadItem,
+  live?: { mcpApps?: CodexMcpAppCapture; attributionFor: CodexRowAttribution }
+): CodexJournalTranslationAdmission {
+  const { threadId, method, helperSnapshot, helperRevision } = event
+  const attach = (mcpApp: AgentJournalMcpApp, retainedOutput?: JournalRetainedOutput) => {
+    if (live && identity.provider === 'orca' && body.kind === 'tool-call') {
+      return writeMcpAppRow(
+        sink,
+        identity,
+        { ...body, mcpApp },
+        typeof helperSnapshot === 'string'
+          ? { turnScope: attribution.turnScope }
+          : live.attributionFor(threadId, turnId),
+        attribution.agentId ? 'codex-kept-tool' : 'literal-if-present',
+        retainedOutput
+      )
+    }
+  }
+  if (method === 'item/completed' && body.kind === 'tool-call' && attribution.agentId) {
+    body.codexHelperTurnId = turnId
+    if (
+      turnId &&
+      helperSnapshot &&
+      sink.tryReviseResolvedItemAndPublish &&
+      snapshotTools.includes(item.type)
+    ) {
+      if (
+        helperSnapshot !== true &&
+        item.type !== 'commandExecution' &&
+        item.arguments === undefined
+      ) {
+        body.input = undefined
+      }
+      const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
+      const options = { ...attribution, lifecycle: true as const }
+      const revise = sink.tryReviseResolvedItemAndPublish
+      const withdraw = (app: AgentJournalMcpApp, extra: number) =>
+        revise(bytes + extra + 32, { kind: 'missing-mcp-app', identity, app }, options)
+      const apps = live?.mcpApps
+      const onOutcome = apps?.afterSnapshot(threadId, turnId, item, bytes, attach, withdraw)
+      const fillText = item.type === 'mcpToolCall' && !!body.output
+      const request = {
+        kind: 'codex-kept-tool' as const,
+        identity,
+        body,
+        hasArguments: item.arguments !== undefined,
+        guarded: helperSnapshot === true ? undefined : helperSnapshot,
+        appData: !!onOutcome && hasAppData(item.result),
+        capture: !!onOutcome && (appResourceUri(item) || true)
+      }
+      return revise(
+        bytes + (fillText ? mcpAppReferenceBytes(body.mcpIdentity) : 4 * 1024),
+        request,
+        options,
+        // Reserve retained text on demand. A worst-case reservation can reject the whole replay.
+        (result) => {
+          const held = result.retainedOutput
+          if (held && result.kind === 'dropped' && !result.reason) {
+            const retry = { ...request, retainedRevision: held.revision }
+            if (revise(held.bytes, retry, options, onOutcome).accepted) {
+              return
+            }
+          }
+          onOutcome?.(result)
+        }
+      )
+    }
+  }
+  if (typeof helperSnapshot === 'string') {
+    return helperSnapshot === 'recover'
+      ? writeKeptSnapshotItem(sink, identity, body, turnId, attribution, helperRevision)
+      : { accepted: false, reason: 'untranslated' }
+  }
+  const admission = appendTranslatedItem(sink, method, identity, body, attribution)
+  if (admission.accepted && identity.provider === 'orca') {
+    void live?.mcpApps?.observe(threadId, turnId, item, attach, helperSnapshot)
+  }
+  return admission
+}
+
+/** A completed item settles its row's lifecycle; a running one appends and publishes. */
+function appendTranslatedItem(
+  sink: StructuredAgentSessionEventSink,
+  method: string,
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalItemBody,
+  attribution: AgentJournalRowAttribution & { observedAt?: number }
+): CodexJournalTranslationAdmission {
+  if (method === 'item/completed') {
+    const admission = appendCodexLifecycleItem(sink, identity, body, attribution)
+    return admission.accepted ? publishCodexLifecycle(sink) : admission
+  }
+  const options = requiresTerminalSettlement(body) ? { lifecycle: true } : {}
+  const appendOptions = { ...options, ...attribution }
+  const admission = sink.tryAppendItem
+    ? sink.tryAppendItem(identity, body, appendOptions)
+    : (sink.appendItem(identity, body, appendOptions), CODEX_JOURNAL_ADMITTED)
+  if (!admission.accepted) {
+    return admission
+  }
+  return sink.tryPublish
+    ? sink.tryPublish(options)
+    : (sink.publish(options), CODEX_JOURNAL_ADMITTED)
 }

@@ -1,6 +1,7 @@
 // Claim writes and sweep marks share the journal transaction connection so only one can win.
 
 import { lstatSync, readdirSync } from 'node:fs'
+import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type Database from '../../sqlite/sync-database'
@@ -9,6 +10,7 @@ import {
   AGENT_SESSION_EXPIRED_ATTACHMENTS_MAX,
   type AgentSessionExpiredAttachment
 } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isAgentSessionAttachmentPartFile,
   agentSessionAttachmentReferenceNames,
@@ -51,14 +53,23 @@ export function isAgentSessionAttachmentExpiredError(
   return error instanceof AgentSessionAttachmentExpiredError
 }
 
+const holdsUpload = (entries: readonly string[]): boolean =>
+  entries.some((entry) => !isAgentSessionAttachmentPartFile(entry))
+
 function uploadIsStored(root: string, uploadId: string): boolean {
   try {
-    return readdirSync(join(root, uploadId)).some(
-      (entry) => !isAgentSessionAttachmentPartFile(entry)
-    )
+    return holdsUpload(readdirSync(join(root, uploadId)))
   } catch {
     return false
   }
+}
+
+/** Whether a claim would find the upload on disk, read without blocking the event loop. */
+export async function isAgentSessionAttachmentUploadStored(
+  root: string,
+  uploadId: string
+): Promise<boolean> {
+  return holdsUpload(await readdir(join(root, uploadId)).catch(() => []))
 }
 
 function isBeingSwept(db: Database.Database, uploadId: string): boolean {
@@ -139,7 +150,7 @@ export function claimAgentSessionAttachmentsInTransaction(
     db.exec(`RELEASE ${CLAIM_SAVEPOINT}`)
     console.warn('[agent-session-attachments] claim skipped:', {
       sessionId: claim.sessionId,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     })
   }
   return { referenced: uploadIds, inserted }

@@ -8,6 +8,7 @@ export const FILE_SEARCH_METHODS = [
   defineMethod({
     name: 'files.search',
     permission: 'workspace',
+    share: 'not-shared',
     params: FileSearch,
     handler: async (
       params,
@@ -26,6 +27,7 @@ export const FILE_SEARCH_METHODS = [
               useRegex: params.useRegex,
               includePattern: params.includePattern,
               excludePattern: params.excludePattern,
+              includeSkipsIgnored: params.includeSkipsIgnored,
               maxResults: params.maxResults
             },
             { signal: phoneSearch?.signal ?? signal }
