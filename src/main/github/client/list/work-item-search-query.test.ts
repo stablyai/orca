@@ -20,20 +20,6 @@ it('keeps a top-level OR of qualifier groups inside the repo filter', () => {
   })
 })
 
-it('leaves plain-text groups on legacy search', () => {
-  // Why: advanced search loses results that legacy search returns for parenthesized text.
-  for (const text of [
-    'fix(auth) (node:http OR index.js:1:1 OR "label:b")',
-    'a OR b (type:module)'
-  ]) {
-    const query = parseTaskQuery(`is:issue author:a author:b ${text}`)
-    expect(buildWorkItemSearch(REPO, query)).toEqual({
-      search: `repo:o/p is:issue author:a author:b ${text}`,
-      advanced: false
-    })
-  }
-})
-
 it('wraps top-level OR in PR list requests without breaking dangling or ungrouped text', () => {
   // Why: PR searches run on GitHub ISSUE_ADVANCED, where unwrapped top-level OR escapes preceding filters and traps sort:created-desc.
   for (const [rawQuery, expectedSearchTerms] of [

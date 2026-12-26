@@ -27,7 +27,7 @@ import { collectActiveWorkspaceSshTargetIds } from '../../startup/active-workspa
 import { publishTerminalViewAttributesAtAppStart } from '../../components/terminal-pane/appearance/terminal-view-attributes-startup'
 import { getSystemPrefersDark } from '../../lib/terminal/appearance/terminal-theme'
 import { refreshTerminalProviderSnapshotCapabilities } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
-import { collectTerminalProviderSnapshotPtyIds } from '../../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
+import { collectTerminalProviderSnapshotPtyIds } from '@/store/terminals/pty/terminal-provider-snapshot-pty-inventory'
 import { probeTerminalProviderGoneSessions } from '../../components/terminal/provider-snapshots/terminal-provider-gone-sessions'
 import {
   getRepoExecutionHostId,

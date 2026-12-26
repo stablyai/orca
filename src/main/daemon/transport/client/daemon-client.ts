@@ -10,7 +10,6 @@ import * as writeSettlement from '../../../../shared/terminal/pty/lifecycle/pty-
 import * as sock from './daemon-client-socket-connect'
 import { DaemonClientListeners } from './daemon-client-listener-registry'
 import * as helloHandshake from './daemon-client-hello-handshake'
-export type { DaemonClientOptions } from './daemon-client-hello-handshake'
 import { DaemonPendingRequests } from './daemon-client-pending-requests'
 import * as ndjson from './daemon-client-ndjson-readers'
 import { writeNotifyWithSettlement } from './daemon-client-notify-settlement'
@@ -247,7 +246,8 @@ export class DaemonClient {
         this.request<{ canceled: boolean }>(
           'cancelCreateOrAttach',
           { sessionId, requestId },
-          NOTIFY_SETTLEMENT_TIMEOUT_MS
+          // Outlasts the caller's two waits, so a late answer still counts.
+          NOTIFY_SETTLEMENT_TIMEOUT_MS * 3
         )
     })
   }

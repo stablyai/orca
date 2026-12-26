@@ -12,7 +12,7 @@ import {
   botChatOlderRunsLabel,
   botChatRunKeys,
   type BotChatSearchHit
-} from '../../../../src/shared/bots/bot-chat-tree-view'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree-view'
 
 export function MobileBotChatRunRows({
   hits,

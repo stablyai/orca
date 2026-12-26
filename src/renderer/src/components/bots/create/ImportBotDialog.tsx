@@ -25,12 +25,12 @@ import {
   botNameFromExportFolder,
   type BotImportCandidate,
   type BotImportSource
-} from '../../../../../shared/bots/bot-import'
+} from '../../../../../shared/bots/create/bot-import'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { useBotNameError } from './use-bot-name-error'
 import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
-import { BotRunsOnPicker } from '../BotRunsOnPicker'
+import { BotRunsOnPicker } from '../chats/BotRunsOnPicker'
 import { openCreatedBot } from './bot-create-open'
 import { useBotImportSources } from './bot-import-sources'
 import {
@@ -40,10 +40,9 @@ import {
 } from './ImportBotExportFields'
 import { importPickKey, ImportBotSourceTitle } from './ImportBotSourceTitle'
 import { NewBotPictureButton } from '../avatars/NewBotPictureButton'
-import { useBotAgentMenu } from '../use-bot-agent-choices'
+import { useBotAgentMenu } from '../settings-view/use-bot-agent-choices'
 import { useBotCreateHost } from './bot-create-hosts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { useBotAgentSetup } from '../use-bot-agent-setup'
+import { useBotAgentSetup } from '../settings-view/use-bot-agent-setup'
 import { useNewBotHostLooks, useNewBotPicture } from '../avatars/use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from '../avatars/use-new-bot-generate-face'
 
@@ -55,12 +54,14 @@ export function ImportBotDialog({
   dismissRef,
   open,
   onOpenChange,
-  onCreated
+  onCreated,
+  onOpened
 }: {
   dismissRef?: BotDialogDismissRef
   open: boolean
   onOpenChange: (open: boolean) => void
   onCreated?: (bot: Bot) => void
+  onOpened?: (bot: Bot) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const hostChoice = useBotCreateHost(open)
@@ -111,7 +112,7 @@ export function ImportBotDialog({
 
   // The export's folder is picked on this computer, which a server can't read.
   const notOnServer =
-    exporting && hostId !== LOCAL_EXECUTION_HOST_ID
+    exporting && !hostChoice.host.own
       ? t(
           'bots.import.exportNotOnServer',
           'Export folders on this computer can’t go to {{host}} yet. Copy the folder to {{host}}, or create the bot here.',
@@ -207,10 +208,11 @@ export function ImportBotDialog({
           importFrom
         }).then(picture.saveUpload)
       )
+      onCreated?.(bot)
       const opened = await openCreatedBot(bot)
       close()
       if (opened) {
-        onCreated?.(bot)
+        onOpened?.(bot)
       }
     } catch (error) {
       if (!nameField.report(error)) {

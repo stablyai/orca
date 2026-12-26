@@ -17,6 +17,7 @@ import type {
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { ClaudeCommandStart } from '../turns/claude-command-turn'
+import type { ClaudeUnansweredResults } from '../turns/claude-unanswered-results'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
@@ -56,6 +57,7 @@ export type ClaudeJournalTranslatorDeps = {
 
 export type ClaudeJournalTranslator = {
   readonly taskInvocations: ClaudeTaskInvocations
+  readonly taskAnswers: Pick<ClaudeUnansweredResults, 'takeChange' | 'expiry'>
   handle: (event: ClaudeStructuredSessionEvent) => void
   journalPrompts: Pick<
     ClaudeJournalPrompts,
@@ -70,7 +72,11 @@ export type ClaudeJournalTranslator = {
   commandInterruptRequested: (turnId: string) => void
   readonly turnCycle: Pick<
     ClaudeOpenTurn,
-    'openedInLiveProviderCycle' | 'ownsLiveProviderCycle' | 'confirmProviderCycle' | 'identity'
+    | 'openedInLiveProviderCycle'
+    | 'ownsLiveProviderCycle'
+    | 'confirmProviderCycle'
+    | 'identity'
+    | 'userItemId'
   >
   readonly openTurnHasInputWork: boolean
   flush: () => void

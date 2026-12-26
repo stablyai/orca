@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import {
@@ -64,13 +65,17 @@ export function resolveDeliverableLocalDispatch(
   dispatchId: string,
   sender: OrchestrationPartyIdentity,
   explicitRunId?: string
-): { to: string; runId?: string; warnings: SendRecipientWarning[] } {
+): { to: string; runId: string; warnings: SendRecipientWarning[] } {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  if (!dispatch) {
+    throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
+  }
   assertDispatchMailboxDeliverable(runtime, db, dispatchId)
   const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatchId, explicitRunId)
   const warnings = pendingAskWarnings(db, dispatchId, sender)
   return runBound
     ? { to: runBound.to, runId: runBound.runId, warnings: [runBound.warning, ...warnings] }
-    : { to: `dispatch:${dispatchId}`, warnings }
+    : { to: `dispatch:${dispatchId}`, runId: dispatch.run_id, warnings }
 }
 
 /** `send` never answers a question, so its success receipt must not read as an answer. */
@@ -79,11 +84,11 @@ function pendingAskWarnings(
   dispatchId: string,
   sender: OrchestrationPartyIdentity
 ): SendRecipientWarning[] {
-  const questionIds = db.listPendingQuestionIdsForDispatch(dispatchId)
+  const questionIds = db.questions.listPendingQuestionIdsForDispatch(dispatchId)
   // A helper reporting to its creator cannot answer the creator's question.
   if (
     questionIds.length === 0 ||
-    db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+    db.dispatchLookup.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
       ?.creator_dispatch_id === dispatchId
   ) {
     return []

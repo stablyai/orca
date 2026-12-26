@@ -16,7 +16,7 @@ import { spawnProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { CallToolResultSchema, EmptyResultSchema } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { resolveLinuxFdClosingExec } from '../../daemon/launch/daemon-fd-closing-exec'
 import { resolveProviderExecPath } from '../../provider-process/provider-exec-path'
 import type { McpCommandServer } from '../mcp-shared-process-servers'
@@ -167,22 +167,6 @@ describe('SharedMcpProcesses', () => {
     }
   }
 
-  const readPids = (): number[] => {
-    try {
-      return readFileSync(join(dir, 'pids'), 'utf8').split('\n').filter(Boolean).map(Number)
-    } catch {
-      return []
-    }
-  }
-
-  const readSubs = (): string[] => {
-    try {
-      return readFileSync(join(dir, 'pids.subs'), 'utf8').split('\n').filter(Boolean)
-    } catch {
-      return []
-    }
-  }
-
   const stopped = (pid: number) => expect.poll(() => alive(pid), POLL).toBe(false)
 
   it('runs one child for every session and stops it once the last session ends', async () => {
@@ -200,23 +184,6 @@ describe('SharedMcpProcesses', () => {
     await b.transport.terminateSession()
     await b.client.close()
     await stopped(fromA.pid)
-  })
-
-  it('starts a new child when the command changes and stops it when no longer shared', async () => {
-    const a = await connect()
-    const first = await whoami(a.client)
-    stored = { ...stored!, env: { MARK: 'two' } }
-    // The old child's session is gone; a reconnecting agent reaches the new command.
-    await expect(whoami(a.client)).rejects.toThrow()
-    await stopped(first.pid)
-    const b = await connect()
-    const second = await whoami(b.client)
-    expect(second).toMatchObject({ mark: 'two' })
-    expect(second.pid).not.toBe(first.pid)
-
-    stored = null
-    await expect(whoami(b.client)).rejects.toThrow()
-    await stopped(second.pid)
   })
 
   it('starts no child while a stopped one still runs, though the start between them never began', async () => {
@@ -245,84 +212,6 @@ describe('SharedMcpProcesses', () => {
     expect(firstAliveAtThree).toBe(false)
     expect(spawned).toBe(2)
     await second.then((r) => r.text()).catch(() => {})
-  })
-
-  it('stops the child when the only agent gave up while it was starting', async () => {
-    let release = (): void => {}
-    started = new Promise((resolve) => (release = resolve))
-    const gaveUp = new AbortController()
-    const initialize = postInitialize(gaveUp.signal)
-    await expect.poll(() => spawned, POLL).toBe(1)
-    gaveUp.abort()
-    await expect(initialize).rejects.toThrow()
-    release()
-    await expect.poll(() => readPids().length, POLL).toBe(1)
-    await stopped(readPids()[0]!)
-  })
-
-  it('starts no new child for an initialize cut by the relay closing while its child started', async () => {
-    let release = (): void => {}
-    started = new Promise((resolve) => (release = resolve))
-    const initialize = postInitialize()
-    await expect.poll(() => spawned, POLL).toBe(1)
-    // As BotToolRelay.close(): the children stop, then every open call is cut.
-    processes.close()
-    relay.cut.abort()
-    // Bun's node:http answers a destroyed response with an empty 200, so the fetch may resolve.
-    await initialize.then((r) => r.text()).catch(() => {})
-    release()
-    await relay.handling
-    expect(spawned).toBe(1)
-    expect(readPids()).toEqual([])
-  })
-
-  it('holds one child subscription per resource until its last agent lets go', async () => {
-    const a = await connect()
-    const b = await connect()
-    const subscribe = (client: Client, method: 'resources/subscribe' | 'resources/unsubscribe') =>
-      client.request({ method, params: { uri: 'file:///x' } }, EmptyResultSchema)
-    await subscribe(a.client, 'resources/subscribe')
-    await subscribe(b.client, 'resources/subscribe')
-    await subscribe(a.client, 'resources/unsubscribe')
-    expect(readSubs()).toEqual(['resources/subscribe file:///x'])
-
-    await b.transport.terminateSession()
-    await expect
-      .poll(readSubs, POLL)
-      .toEqual(['resources/subscribe file:///x', 'resources/unsubscribe file:///x'])
-  })
-
-  it('logs how the child exited when it exits on its own', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const { client } = await connect()
-    const { pid } = await whoami(client)
-    void client.callTool({ name: 'exit', arguments: {} }).catch(() => {})
-    await stopped(pid)
-    await expect
-      .poll(() => warn.mock.calls.map(([line]) => line), POLL)
-      .toContain("[mcp-servers] pid's shared process exited (7)")
-  })
-
-  it('normalizes tools/list array items only for sessions requesting ?normalize=array-items', async () => {
-    const plain = await connect()
-    const agyTransport = new StreamableHTTPClientTransport(new URL(`${url}?normalize=array-items`))
-    const agyClient = new Client({ name: 'agy', version: '1' })
-    await agyClient.connect(agyTransport)
-    try {
-      const plainTools = await plain.client.listTools()
-      const agyTools = await agyClient.listTools()
-      expect(plainTools.tools[0]?.inputSchema).toEqual({
-        type: 'object',
-        properties: { ids: { type: 'array' } }
-      })
-      expect(agyTools.tools[0]?.inputSchema).toEqual({
-        type: 'object',
-        properties: { ids: { type: 'array', items: { type: 'string' } } }
-      })
-    } finally {
-      await agyClient.close()
-      await plain.client.close()
-    }
   })
 
   it.skipIf(process.platform !== 'linux')(

@@ -1,4 +1,9 @@
-import { readRecord, settle, type GuestSessionCdpSender } from './guest-frame-input-sessions'
+import {
+  readRecord,
+  settle,
+  type GuestSessionCdpSender,
+  type ProbeWait
+} from './guest-frame-input-sessions'
 
 // Maps viewport points into a cross-site frame through its owner element's box and transform.
 
@@ -110,9 +115,10 @@ function frameMapping(model: Record<string, unknown> | null): FrameMapping | nul
 export async function frameOwnerMapping(
   send: GuestSessionCdpSender,
   sessionId: string | undefined,
-  backendNodeId: number
+  backendNodeId: number,
+  wait?: ProbeWait
 ): Promise<{ timedOut: boolean; mapping: FrameMapping | null }> {
-  const box = await settle(send('DOM.getBoxModel', { backendNodeId }, sessionId))
+  const box = await settle(send('DOM.getBoxModel', { backendNodeId }, sessionId), wait)
   return {
     timedOut: box.outcome === 'timeout',
     mapping: frameMapping(readRecord(box.outcome === 'ok' ? box.value : null, 'model'))

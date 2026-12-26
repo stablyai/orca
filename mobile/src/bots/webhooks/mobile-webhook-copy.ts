@@ -4,7 +4,7 @@ import type { AutomationBotResultsTo } from '../../../../src/shared/automation-b
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName
-} from '../../../../src/shared/bots/webhook-card-view'
+} from '../../../../src/shared/bots/connectors/webhook-card-view'
 import type {
   WebhookAdapterId,
   WebhookFilters,

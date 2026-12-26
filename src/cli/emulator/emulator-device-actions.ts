@@ -12,9 +12,9 @@ import {
   EMULATOR_CAPTURE_CHUNK_BYTES,
   type EmulatorCaptureChunk,
   type EmulatorCaptureHandle
-} from '../../shared/emulator/emulator-capture'
-import { parseEmulatorUrl } from '../../shared/emulator/emulator-url'
-import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+} from '#shared/emulator/emulator-capture'
+import { parseEmulatorUrl } from '#shared/emulator/emulator-url'
+import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import { getEmulatorCommandTarget } from './emulator-command-target'
 
 const EMULATOR_SCREENSHOT_TEMP_DIR = {

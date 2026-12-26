@@ -1,4 +1,8 @@
 import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import {
+  SESSION_PANE_INTENT_PARAM,
+  SESSION_REQUEST_PARAMS
+} from '../../session/session-pane-intent'
 import { useRecordedPageSession } from '../../navigation/restore/launch-place-session'
 import {
   MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT,
@@ -14,9 +18,16 @@ import {
   type BridgeClearableRouteParam
 } from '../bridge/page-lifecycle/bridge-route-update'
 
-type PageLocation = Readonly<{ sessionId: string; href: string }>
+type PageLocation = Readonly<{ sessionId: string; href: string; trail?: string[] }>
 
-export function stripOpenIntentParam(href: string): string {
+// A tap for the document's own screen, not taken yet; `paneIntent` outlives the tap it names.
+function asksOwnScreen(route: BridgeInitRoute): boolean {
+  return SESSION_REQUEST_PARAMS.some(
+    (param) => param !== SESSION_PANE_INTENT_PARAM && route.params?.[param]
+  )
+}
+
+function stripOpenIntentParam(href: string): string {
   if (!href.includes(BRIDGE_OPEN_INTENT_ROUTE_PARAM)) {
     return href
   }
@@ -30,7 +41,8 @@ export function stripOpenIntentParam(href: string): string {
 }
 
 // What `open` the shown page gets. It waits for the build the shell activates: a page older than `open` gets the target pushed natively,
-// as it would hand back a route it doesn't serve. A document that replaces a lost one (renderer loss, retry) reopens where its page last was.
+// as it would hand back a route it doesn't serve. A document that replaces a lost one (renderer loss, retry) gets the stack its page last reported
+// to rebuild, so Back still returns through it, and reopens where that page last was when it can't.
 export function usePageOpenTarget(args: {
   route: BridgeInitRoute
   sessionId: string | null
@@ -40,7 +52,10 @@ export function usePageOpenTarget(args: {
   onRouteParamClear?: (param: BridgeClearableRouteParam, value: string) => void
 }): {
   pageRoute: BridgeInitRoute
-  recordLocation: (href: string) => void
+  /** Keeps where the page is, and returns it without its spent open intent. */
+  recordLocation: (href: string, trail?: string[]) => string
+  /** Lost on screen, a page may have been failed by a screen on its stack, so the next one starts without it. */
+  pageLost: (offScreen: boolean) => void
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
 } {
   const { route, sessionId, pageVersion } = args
@@ -49,7 +64,7 @@ export function usePageOpenTarget(args: {
   const [restore, setRestore] = useState<string | null>(null)
   const [openIntentOwner, setOpenIntentOwner] = useState<string | null>(null)
   if (sessionId !== null && located !== null && located.sessionId !== sessionId) {
-    setLocated({ sessionId, href: located.href })
+    setLocated({ ...located, sessionId })
     // Only a place inside this screen, like a session its host list opened, that fits the param.
     const restorable =
       located.href.startsWith(`${route.pathname}/`) &&
@@ -72,19 +87,22 @@ export function usePageOpenTarget(args: {
     ? undefined
     : (requested ?? (opensTargets ? (restore ?? undefined) : undefined))
 
+  const trail = located?.trail
   const pageRoute = useMemo(() => {
+    const withTrail = (next: BridgeInitRoute): BridgeInitRoute =>
+      trail && !asksOwnScreen(next) ? { ...next, trail } : next
     if (open === requested && !dropOpenIntent) {
-      return route
+      return withTrail(route)
     }
     const { [BRIDGE_OPEN_ROUTE_PARAM]: _requested, ...params } = route.params ?? {}
     if (dropOpenIntent) {
       delete params[BRIDGE_OPEN_INTENT_ROUTE_PARAM]
     }
-    return {
+    return withTrail({
       ...route,
       params: open === undefined ? params : { ...params, [BRIDGE_OPEN_ROUTE_PARAM]: open }
-    }
-  }, [dropOpenIntent, open, requested, route])
+    })
+  }, [dropOpenIntent, open, requested, route, trail])
 
   const pushNatively = useEffectEvent((target: string) => {
     args.onRouteParamClear?.(BRIDGE_OPEN_ROUTE_PARAM, target)
@@ -110,13 +128,17 @@ export function usePageOpenTarget(args: {
 
   return {
     pageRoute,
-    recordLocation: (rawHref) => {
+    recordLocation: (rawHref, reportedTrail) => {
       const href = stripOpenIntentParam(rawHref)
       recordPageSession(href)
       if (sessionId !== null) {
-        setLocated((current) =>
-          current?.sessionId === sessionId && current.href === href ? current : { sessionId, href }
-        )
+        setLocated({ sessionId, href, trail: reportedTrail })
+      }
+      return href
+    },
+    pageLost: (offScreen) => {
+      if (!offScreen) {
+        setLocated((current) => current && { ...current, trail: undefined })
       }
     },
     onRouteParamClear: (param, value) => {

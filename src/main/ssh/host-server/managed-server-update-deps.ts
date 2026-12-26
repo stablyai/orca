@@ -1,6 +1,11 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { ManagedServerUpdateDeps } from './managed-server-update-check'
-import { requireManagedOrcadTargetStore } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
+import { followLinuxServerSelection } from '../../managed-server/lifecycle/orcad-bun-after-connect'
+import {
+  requireManagedOrcadEnvironment,
+  requireManagedOrcadTargetStore,
+  resolveLinkedOrcadContext
+} from '../../managed-server/lifecycle/orcad-managed-runtime-context'
 import {
   orcadUpdateFailedThisLaunch,
   recordOrcadUpdateFailedThisLaunch
@@ -14,11 +19,22 @@ export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpda
     autoUpdate: async (environmentId, options) => {
       const { autoUpdateManagedOrcadEnvironment } =
         await import('../../managed-server/lifecycle/orcad-managed-auto-update')
-      return await autoUpdateManagedOrcadEnvironment(userDataPath, {
+      const outcome = await autoUpdateManagedOrcadEnvironment(userDataPath, {
         environmentId,
         appVersion,
         ...options
       })
+      await followLinuxServerSelection({
+        environmentId,
+        withContext: async (run) => {
+          const { environment, deployment } = await requireManagedOrcadEnvironment(
+            userDataPath,
+            environmentId
+          )
+          await run(await resolveLinkedOrcadContext(environment, deployment))
+        }
+      })
+      return outcome
     },
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {

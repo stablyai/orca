@@ -69,7 +69,7 @@ Open **Connectors → Add → Telegram**. Scan the QR code or choose **Open in T
 
 Send the bot a direct message, or add it to a group and mention it. In a group, replies in the same chain continue the conversation. In a forum topic, mention the bot to start a conversation in that topic. By default, only the bot's Telegram owner can ask it questions or approve actions. Use **Who can ask** on the connector to add people who have messaged the bot. People you add can also answer prompts, approve actions and stop turns.
 
-New Telegram connections enable topics in private chats, so you can keep conversations separate. Bots can send workspace images and files in replies through Telegram, Feishu/Lark and iMessage; service size limits and permissions apply.
+New Telegram connections enable topics in private chats, so you can keep conversations separate. If you connected your bot before Orca v1.4.313, your messages stay in one chat unless the bot owner turned topics on. Reconnecting the same Telegram bot does not change this, unless you remove it from Orca first. See the [Telegram guide](https://github.com/stablyai/orca/blob/main/docs/connectors/telegram.md#using-your-bot-in-telegram) for how to turn topics on or off. Bots can send workspace images and files in replies through Telegram, Feishu/Lark and iMessage; service size limits and permissions apply.
 
 If group privacy is still on, turn it off in `@BotFather` with `/setprivacy` or make the bot a group admin. Remove and re-add the bot to groups it joined before privacy was disabled, then select **Check** on the connector card. If another app is polling the same bot, stop it and select **Retry**.
 

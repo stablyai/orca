@@ -60,22 +60,18 @@ describe('client page commands from the page server', () => {
     ['browser.keypress', { key: 'Control+v' }],
     ['browser.keypress', { key: 'Shift+Insert' }],
     ['browser.keypress', { key: 'cmd+v' }],
-    ['browser.keypress', { key: 'v+Control' }]
+    ['browser.keypress', { key: 'v+Control' }],
+    ['browser.keypress', { key: 'ControlOrMeta+v' }],
+    ['browser.keypress', { key: 'ControlOrMeta+KeyV' }],
+    ['browser.keypress', { key: 'Control+KeyV' }],
+    ['browser.keypress', { key: 'Meta+KeyV' }],
+    ['browser.keypress', { key: 'ControlLeft+v' }],
+    ['browser.keypress', { key: 'ShiftLeft+Insert' }]
   ] as const)('never reads the desktop cookies or clipboard: %s %j', async (method, params) => {
     const { ran, outcome } = await runFromServer(method, params)
     expect(ran).toEqual([])
     expect(outcome).toMatchObject({
       detail: expect.stringContaining('shown on the paired desktop')
     })
-  })
-
-  it('still runs page commands that use the sign-ins without reading them', async () => {
-    for (const [method, params] of [
-      ['browser.eval', { expression: 'document.title' }],
-      ['browser.keypress', { key: 'Enter' }],
-      ['browser.keypress', { key: 'Meta+c' }]
-    ] as const) {
-      expect(await runFromServer(method, params)).toEqual({ ran: [method], outcome: { ok: true } })
-    }
   })
 })

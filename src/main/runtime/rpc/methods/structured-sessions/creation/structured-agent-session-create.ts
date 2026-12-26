@@ -277,7 +277,7 @@ export async function commitStructuredAgentSessionCreate(args: {
     }
   }
   // Read after publishing, which is what gives the chat its tab.
-  const tabId = prepared.host.getSessionTabId?.(result.value.sessionId)
+  const tabId = prepared.host.tabs.getSessionTabId?.(result.value.sessionId)
   return tabId ? { ...result, value: { ...result.value, tabId } } : result
 }
 

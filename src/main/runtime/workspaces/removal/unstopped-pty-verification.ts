@@ -3,9 +3,11 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 
 type UnstoppedPtyRuntime = Pick<OrcaRuntimeService, 'getPtyLivenessVerdict'>
 import {
+  isUnstoppedPtyRemovalError,
   UNSTOPPED_PTY_DETAIL_SEPARATOR,
   STILL_LIVE_DETAIL_PREFIX,
-  UNSTOPPED_PTY_REMOVAL_PREFIX
+  UNSTOPPED_PTY_REMOVAL_PREFIX,
+  WORKTREE_TEARDOWN_FORCE_HINT
 } from '../../../../shared/worktree/removal/removal'
 import {
   NO_OBSERVING_PROVIDER_REASON,
@@ -98,6 +100,12 @@ export function describeUnstoppedPtys(
 }
 
 /** Keep the provider error inside the recognizable unstopped-PTY shape so the force-removal escape hatch is offered (#11960). */
-export function describeFailedPtySweep(worktreeId: string, error: unknown): string {
-  return `${UNSTOPPED_PTY_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}the terminal sweep failed: ${errorMessage(error)}`
+export function toPtySweepRefusal(worktreeId: string, error: unknown): unknown {
+  const message = errorMessage(error)
+  return isUnstoppedPtyRemovalError(message)
+    ? error
+    : new Error(
+        `${UNSTOPPED_PTY_REMOVAL_PREFIX} ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}the terminal sweep failed: ${message}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
+        { cause: error }
+      )
 }

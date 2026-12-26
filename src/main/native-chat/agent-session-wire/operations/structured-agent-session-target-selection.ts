@@ -13,7 +13,7 @@ import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-co
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
-import type { AgentSessionJournal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type * as hostTypes from '../host/structured-agent-session-host-types'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {

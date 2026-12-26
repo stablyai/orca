@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { defineFixture, type ComponentFixture } from '../../../component-fixtures/component-fixture'
 import type { BotMascotId } from '../../../../../shared/bot-avatar'
-import type { BotAvatarOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
+import type { BotAvatarOutfit } from '../../../../../shared/bots/avatars/bot-avatar-outfit'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BOT_MASCOT_URLS } from '../avatars/bot-mascots'
 import { drawBotSlackIcon } from './bot-slack-icon-raster'

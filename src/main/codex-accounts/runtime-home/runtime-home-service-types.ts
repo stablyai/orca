@@ -8,6 +8,8 @@ export type CodexHomeLaunchOptions = {
   unavailableManagedHomePath?: string
   /** Hands the launch the config mirror it owes, as data, so it can run on the Codex trust worker. */
   deferConfigSync?: (homes: CodexSettingsPromotionHomes) => void
+  /** Background work in a distro: throws once it stopped, before a step would start it again. */
+  requireRunning?: () => Promise<void>
 }
 
 export type CodexSystemDefaultSnapshot = {
@@ -51,7 +53,6 @@ export type CodexReadBackMatch =
   | {
       kind: 'matched'
       account: CodexManagedAccount
-      managedAuthPath: string
       managedAuthContents: string
     }
   | { kind: 'none' | 'ambiguous' }

@@ -19,7 +19,7 @@ import {
   type WorkspaceIdentity
 } from './window-claims'
 import { promoteNonFloatingPrimary } from './window-claim-mutations'
-import { remapLocalWorkspacePayload } from './window-claim-workspace-migration'
+import { localWorkspaceIdRemap, remapWindowPayload } from './window-claim-workspace-migration'
 
 export type RestorableWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 
@@ -229,7 +229,7 @@ export function pruneRestoredWindowClaims(
   for (const { record, kind: recordKind, decoded } of ordered) {
     const remapped =
       catalog.migratedLocalWorktreeIds && catalog.migratedLocalWorktreeIds.size > 0
-        ? remapLocalWorkspacePayload(decoded, catalog.migratedLocalWorktreeIds)
+        ? remapWindowPayload(decoded, localWorkspaceIdRemap(catalog.migratedLocalWorktreeIds))
         : { payload: decoded, changed: false }
     const payload = remapped.payload
 

@@ -65,14 +65,14 @@ export async function runApprovedCreatedWorktreeSetup(
   }
   const setupScript = getEffectiveHooksFromConfig(repo, yamlHooks)?.scripts.setup
   const settings = store.getSettings()
-  await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)
+  const gitBashProbe = await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)
   const setup = setupScript
     ? await createSetupRunnerScript(
         repo,
         hooksRoot,
         setupScript,
         storedRepo ? getLocalProjectWorktreeGitOptions(store, storedRepo) : undefined,
-        await resolveSetupRunnerShellAsync(settings),
+        await resolveSetupRunnerShellAsync(settings, process.platform, { gitBashProbe }),
         yamlHooks?.setupAgentStartupPolicy,
         { worktreeId: worktree.id, displayName: worktree.displayName, workspacePath: worktree.path }
       )

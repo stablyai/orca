@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { checkReadingOuterKey } from './check-details-reading-cache'
+import { checkReadingOuterKey } from '@/lib/editor/view-state/check-details-reading-cache'
 import { createCheckDetailsReadingOwner } from './check-details-reading-owner'
 import { attachCheckReadingViewport } from './check-details-reading-viewport'
 

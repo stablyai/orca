@@ -1,6 +1,6 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useBundledSkillInstallAction } from '@/hooks/skills/installation/use-bundled-skill-install-action'
-import { bundledSkillSetupActionLabel } from '../../../skills/setup/bundled-skill-setup-copy'
+import { bundledSkillSetupActionLabel } from '@/lib/skills/presentation/bundled-skill-setup-copy'
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding-skill-runtime'
 import { FeatureSetupInlineTerminal } from '../../../onboarding/FeatureSetupInlineTerminal'

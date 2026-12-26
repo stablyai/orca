@@ -42,7 +42,7 @@ export type MarkdownRichModeEligibilityDecision = {
   unsupportedReason: MarkdownRichModeUnsupportedReason | null
 }
 
-const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
+export const KNOWN_MARKDOWN_HTML_TAG_NAMES = new Set(defaultSchema.tagNames ?? [])
 
 const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
   {
@@ -215,7 +215,7 @@ function isHtmlOrJsxFragment(fragment: string): boolean {
   return suffix.length > 0 || KNOWN_MARKDOWN_HTML_TAG_NAMES.has(tagName.toLowerCase())
 }
 
-function stripMarkdownCode(content: string): string {
+export function stripMarkdownCode(content: string): string {
   if (!content.includes('`') && !content.includes('~')) {
     return content
   }

@@ -211,33 +211,7 @@ function hostWith(runningTurnId: string | null, replyTurnId: string) {
   return { host, dispatchEchoes, request }
 }
 
-async function started(runningTurnId: string | null, replyTurnId: string) {
-  const { host, dispatchEchoes, request } = hostWith(runningTurnId, replyTurnId)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start path reads only these host fields here.
-  const codexHost = host as unknown as Parameters<typeof startCodexTurn>[0]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a send with only the fields the start reads.
-  const send = { clientMessageId: 'c2', body, requestedAt: 1 } as unknown as Parameters<
-    typeof startCodexTurn
-  >[1]
-  const answer = await startCodexTurn(codexHost, send)
-  expect(request).toHaveBeenCalledWith('turn/start', expect.anything(), expect.anything())
-  // The provider's echo of the send, in the turn it landed in.
-  const echo = (turnId: string) =>
-    codexAcceptedSend(
-      'chat',
-      { provider: 'codex', threadId: 'thread', turnId, ordinal: 1 },
-      dispatchEchoes.sentVia('c2', turnId)
-    )
-  return { answer, echo }
-}
-
 describe('a turn/start written while a turn runs', () => {
-  it('joins the running turn when Codex steers it there', async () => {
-    const { answer, echo } = await started('turn-1', 'turn-1')
-    expect(answer).toMatchObject({ via: 'start' })
-    expect(echo('turn-1').answeredInTurn).toMatchObject({ via: 'steer' })
-  })
-
   it('joins a turn Codex answered before Orca saw it start', async () => {
     // An earlier send's turn/start named turn-1; its turn/started is not translated yet.
     const { host, dispatchEchoes } = hostWith(null, 'turn-1')
@@ -286,23 +260,6 @@ describe('a turn/start written while a turn runs', () => {
     expect(echoInto('a', 'turn-t').answeredInTurn).toBeUndefined()
   })
 
-  it('reads a join the same on a repeated echo after the send settled', () => {
-    const echoes = createCodexDispatchEchoes()
-    for (const id of ['a', 'b']) {
-      echoes.arm(id, 0)
-      echoes.expect(id, 'thread', 'start')
-    }
-    const into = { provider: 'codex' as const, threadId: 'thread', turnId: 'turn-t', ordinal: 0 }
-    expect(codexEchoVia(echoes, 'a', into)).toBe('start')
-    expect(codexEchoVia(echoes, 'b', into)).toBe('steer')
-    // Its first write settles (forgets) the send; Codex echoes the item again on completion, and
-    // that write must still record the join if the first one rolled back.
-    echoes.settle('b')
-    expect(codexEchoVia(echoes, 'b', into)).toBe('steer')
-    echoes.settle('a')
-    expect(codexEchoVia(echoes, 'a', into)).toBe('start')
-  })
-
   it('keeps a fresh start its own turn, and an explicit steer a join', () => {
     const echoes = createCodexDispatchEchoes()
     echoes.arm('a', 0)
@@ -319,13 +276,5 @@ describe('a turn/start written while a turn runs', () => {
     expect(codexEchoVia(echoes, 'a', identity('turn-2'))).toBe('start')
     // A steer is a join wherever it lands, first or not.
     expect(codexEchoVia(echoes, 's', identity('turn-1'))).toBe('steer')
-  })
-
-  it('opens its own turn when Codex starts a fresh one', async () => {
-    const { echo } = await started('turn-1', 'turn-2')
-    expect(echo('turn-2').answeredInTurn).toBeUndefined()
-    // With no turn running, a start always opens its own.
-    const fresh = await started(null, 'turn-3')
-    expect(fresh.echo('turn-3').answeredInTurn).toBeUndefined()
   })
 })

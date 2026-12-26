@@ -13,9 +13,10 @@ import {
   queuePanePtyResizeIfHeld,
   type PanePtyResizeHoldFlushDetail
 } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
-import { installForegroundGridDriftProbe } from './foreground-grid-drift-probe'
+import { ForegroundGridDriftProbe } from './foreground-grid-drift-probe'
 import { initializePaneGeometry, readPaneSize } from './read-pane-size'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PtySizing, PaneSessionBase } from '../pane-session-field-groups'
 
 export type PtyResizeForward = {
   shouldSuppressDesktopPtyResize: () => boolean
@@ -32,7 +33,19 @@ export type PtyResizeForward = {
   readPaneSize: () => { width: number; height: number } | null
 }
 
-export function installPtyResizeForward(session: ConnectPanePtySession): void {
+type PtyResizeForwardSession = PaneSessionBase &
+  PtySizing &
+  Pick<
+    ConnectPanePtySession,
+    | 'predictiveEcho'
+    | 'suppressStructuralReplayPtyResize'
+    | 'runtimeEnvironmentId'
+    | 'transportOptions'
+    | 'transportStreamGeneration'
+    | 'terminalSelectionFitGuard'
+  >
+
+export function installPtyResizeForward(session: PtyResizeForwardSession): void {
   session.shouldSuppressDesktopPtyResize = (): boolean => {
     const currentPtyId = session.transport.getPtyId()
     return Boolean(
@@ -75,8 +88,9 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
     session.onHeldPtyResizeFlush
   )
 
+  session.gridDriftProbe = new ForegroundGridDriftProbe(session)
   const gridResize = session.pane.terminal.onResize(({ cols, rows }) => {
-    session.foregroundGridDriftProbeSettled = false
+    session.gridDriftProbe.noteGeometryChange()
     session.predictiveEcho?.onResize()
     if (session.suppressStructuralReplayPtyResize || session.suppressViewportClaimTerminalResize) {
       return
@@ -162,7 +176,6 @@ export function installPtyResizeForward(session: ConnectPanePtySession): void {
       }
     }
   }
-  installForegroundGridDriftProbe(session)
   session.readPaneSize = () => readPaneSize(session)
   initializePaneGeometry(session)
 }

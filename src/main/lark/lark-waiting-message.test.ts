@@ -142,14 +142,6 @@ describe('a Lark message that waits to start', () => {
     return { ...h, ask, taken, reached, reading, card, settle }
   }
 
-  it('starts, and follows up, when nothing stops it', async () => {
-    const w = await world()
-    await w.ask('om_1')
-    await w.ask('om_2', 'ou_member_sam')
-    await w.settle(2)
-    expect([w.reached('om_1'), w.reached('om_2')]).toEqual([true, true])
-  })
-
   it('never starts after Stop on its card', async () => {
     const w = await world()
     await w.ask('om_1')

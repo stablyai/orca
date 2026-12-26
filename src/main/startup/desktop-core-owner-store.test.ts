@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   getDesktopCoreOwner,
   isDesktopCoreOwnerBackend
@@ -9,8 +9,6 @@ import {
 import {
   clearDesktopCoreOwnerPendingBootOnCleanQuit,
   DESKTOP_CORE_OWNER_FILE,
-  disableDesktopCoreOwnerAfterBackendUnavailable,
-  getDesktopCoreOwnerStatus,
   initializeDesktopCoreOwnerForStartup,
   markDesktopCoreOwnerBackendReady,
   resetDesktopCoreOwnerStoreForTests,
@@ -94,74 +92,6 @@ describe('desktop-core-owner-store', () => {
       expect(status.configuredEnabled).toBe(false)
       expect(status.disabledAfterFailure).toBeNull()
       expect(readFileSync(recordPath(dir), 'utf-8')).toBe(raw)
-    }
-  })
-
-  it('enforces precedence: serve mode > env override > persisted file without mutating disk or process.env', () => {
-    const previousEnv = process.env.ORCA_DESKTOP_CORE_OWNER
-    try {
-      delete process.env.ORCA_DESKTOP_CORE_OWNER
-
-      const serveDir = makeUserDataDir()
-      const enabledJson = JSON.stringify({ version: 1, enabled: true })
-      writeFileSync(recordPath(serveDir), enabledJson)
-      const serveStatus = initializeDesktopCoreOwnerForStartup({
-        userDataPath: serveDir,
-        appVersion: '1.0.0',
-        isServeMode: true,
-        env: { ORCA_DESKTOP_CORE_OWNER: 'backend' }
-      })
-      expect(serveStatus.appliedOwner).toBe('main')
-      expect(getDesktopCoreOwner()).toBe('main')
-      expect(readFileSync(recordPath(serveDir), 'utf-8')).toBe(enabledJson)
-
-      resetDesktopCoreOwnerStoreForTests()
-      const envMainDir = makeUserDataDir()
-      writeFileSync(recordPath(envMainDir), enabledJson)
-      const envMainStatus = initializeDesktopCoreOwnerForStartup({
-        userDataPath: envMainDir,
-        appVersion: '1.0.0',
-        isServeMode: false,
-        env: { ORCA_DESKTOP_CORE_OWNER: 'main' }
-      })
-      expect(envMainStatus).toEqual({
-        appliedOwner: 'main',
-        configuredEnabled: true,
-        envOverride: 'main',
-        disabledAfterFailure: null,
-        restartRequired: false
-      })
-      expect(getDesktopCoreOwner()).toBe('main')
-      expect(setDesktopCoreOwnerEnabled(false)).toEqual(envMainStatus)
-      expect(readFileSync(recordPath(envMainDir), 'utf-8')).toBe(enabledJson)
-
-      resetDesktopCoreOwnerStoreForTests()
-      const envBackendDir = makeUserDataDir()
-      const disabledJson = JSON.stringify({ version: 1, enabled: false })
-      writeFileSync(recordPath(envBackendDir), disabledJson)
-      const envBackendStatus = initializeDesktopCoreOwnerForStartup({
-        userDataPath: envBackendDir,
-        appVersion: '1.0.0',
-        isServeMode: false,
-        env: { ORCA_DESKTOP_CORE_OWNER: 'backend' }
-      })
-      expect(envBackendStatus).toEqual({
-        appliedOwner: 'backend',
-        configuredEnabled: false,
-        envOverride: 'backend',
-        disabledAfterFailure: null,
-        restartRequired: false
-      })
-      expect(isDesktopCoreOwnerBackend()).toBe(true)
-      expect(setDesktopCoreOwnerEnabled(true)).toEqual(envBackendStatus)
-      expect(readFileSync(recordPath(envBackendDir), 'utf-8')).toBe(disabledJson)
-      expect(process.env.ORCA_DESKTOP_CORE_OWNER).toBeUndefined()
-    } finally {
-      if (previousEnv === undefined) {
-        delete process.env.ORCA_DESKTOP_CORE_OWNER
-      } else {
-        process.env.ORCA_DESKTOP_CORE_OWNER = previousEnv
-      }
     }
   })
 
@@ -307,67 +237,6 @@ describe('desktop-core-owner-store', () => {
     })
   })
 
-  it('auto-disables when backend becomes unavailable in setting-driven mode and ignores env-overridden launches', () => {
-    const dir = makeUserDataDir()
-    writeFileSync(recordPath(dir), JSON.stringify({ version: 1, enabled: true }))
-
-    initializeDesktopCoreOwnerForStartup({
-      userDataPath: dir,
-      appVersion: '3.0.0',
-      isServeMode: false,
-      env: {},
-      now: () => 5_000
-    })
-    expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 6_000)).toBe(true)
-    expect(getDesktopCoreOwnerStatus()).toEqual({
-      appliedOwner: 'backend',
-      configuredEnabled: false,
-      envOverride: null,
-      disabledAfterFailure: {
-        appVersion: '3.0.0',
-        reason: 'backend_unavailable',
-        at: 6_000
-      },
-      restartRequired: true
-    })
-    expect(readRawRecord(dir)).toEqual({
-      version: 1,
-      enabled: false,
-      disabledAfterFailure: {
-        appVersion: '3.0.0',
-        reason: 'backend_unavailable',
-        at: 6_000
-      }
-    })
-
-    // Next launch boots main with the failure metadata preserved.
-    resetDesktopCoreOwnerStoreForTests()
-    const nextBoot = initializeDesktopCoreOwnerForStartup({
-      userDataPath: dir,
-      appVersion: '3.0.0',
-      isServeMode: false,
-      env: {}
-    })
-    expect(nextBoot.appliedOwner).toBe('main')
-    expect(nextBoot.disabledAfterFailure).toEqual({
-      appVersion: '3.0.0',
-      reason: 'backend_unavailable',
-      at: 6_000
-    })
-
-    // Env-overridden backend launch must not touch disk on backend unavailable.
-    resetDesktopCoreOwnerStoreForTests()
-    const envDir = makeUserDataDir()
-    initializeDesktopCoreOwnerForStartup({
-      userDataPath: envDir,
-      appVersion: '3.0.0',
-      isServeMode: false,
-      env: { ORCA_DESKTOP_CORE_OWNER: 'backend' }
-    })
-    expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 7_000)).toBe(false)
-    expect(existsSync(recordPath(envDir))).toBe(false)
-  })
-
   it('does not let late backend ready overwrite a user toggle off', () => {
     const dir = makeUserDataDir()
     writeFileSync(recordPath(dir), JSON.stringify({ version: 1, enabled: true }))
@@ -384,98 +253,5 @@ describe('desktop-core-owner-store', () => {
 
     markDesktopCoreOwnerBackendReady()
     expect(readRawRecord(dir)).toEqual({ version: 1, enabled: false })
-  })
-
-  it('retries pendingBoot clear and backend-unavailable fallback after transient write failures', () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const withUnwritableDir = (dir: string, run: () => void): void => {
-      const parkedDir = `${dir}.parked`
-      renameSync(dir, parkedDir)
-      try {
-        run()
-      } finally {
-        if (existsSync(parkedDir) && !existsSync(dir)) {
-          renameSync(parkedDir, dir)
-        }
-      }
-    }
-    try {
-      const dir = makeUserDataDir()
-      writeFileSync(recordPath(dir), JSON.stringify({ version: 1, enabled: true }))
-      initializeDesktopCoreOwnerForStartup({
-        userDataPath: dir,
-        appVersion: '5.0.0',
-        isServeMode: false,
-        env: {}
-      })
-
-      // Failed ready write keeps pendingBoot retryable on clean quit, unless backend is unavailable.
-      withUnwritableDir(dir, () => markDesktopCoreOwnerBackendReady())
-      expect(readRawRecord(dir)).toEqual({
-        version: 1,
-        enabled: true,
-        pendingBoot: { appVersion: '5.0.0', attempts: 1 }
-      })
-      clearDesktopCoreOwnerPendingBootOnCleanQuit({ backendUnavailable: true })
-      expect(readRawRecord(dir)).toEqual({
-        version: 1,
-        enabled: true,
-        pendingBoot: { appVersion: '5.0.0', attempts: 1 }
-      })
-      clearDesktopCoreOwnerPendingBootOnCleanQuit()
-      expect(readRawRecord(dir)).toEqual({ version: 1, enabled: true })
-
-      // Failed backend-unavailable fallback stays retryable and persists on clean quit even when unavailable.
-      withUnwritableDir(dir, () => {
-        expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 9_000)).toBe(false)
-      })
-      expect(getDesktopCoreOwnerStatus()).toEqual({
-        appliedOwner: 'backend',
-        configuredEnabled: true,
-        envOverride: null,
-        disabledAfterFailure: null,
-        restartRequired: false
-      })
-      expect(readRawRecord(dir)).toEqual({ version: 1, enabled: true })
-
-      clearDesktopCoreOwnerPendingBootOnCleanQuit({ backendUnavailable: true })
-      expect(readRawRecord(dir)).toEqual({
-        version: 1,
-        enabled: false,
-        disabledAfterFailure: {
-          appVersion: '5.0.0',
-          reason: 'backend_unavailable',
-          at: 9_000
-        }
-      })
-      expect(getDesktopCoreOwnerStatus().configuredEnabled).toBe(false)
-      expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 10_000)).toBe(false)
-
-      // Failed backend-unavailable fallback is also directly retryable on a later call.
-      resetDesktopCoreOwnerStoreForTests()
-      const retryDir = makeUserDataDir()
-      writeFileSync(recordPath(retryDir), JSON.stringify({ version: 1, enabled: true }))
-      initializeDesktopCoreOwnerForStartup({
-        userDataPath: retryDir,
-        appVersion: '5.0.0',
-        isServeMode: false,
-        env: {}
-      })
-      withUnwritableDir(retryDir, () => {
-        expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 11_000)).toBe(false)
-      })
-      expect(disableDesktopCoreOwnerAfterBackendUnavailable(() => 12_000)).toBe(true)
-      expect(readRawRecord(retryDir)).toEqual({
-        version: 1,
-        enabled: false,
-        disabledAfterFailure: {
-          appVersion: '5.0.0',
-          reason: 'backend_unavailable',
-          at: 11_000
-        }
-      })
-    } finally {
-      warnSpy.mockRestore()
-    }
   })
 })

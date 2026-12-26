@@ -57,6 +57,19 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'ripgrep/licenses/UNLICENSE',
   'native-chat-visuals/.claude-plugin/plugin.json',
   'native-chat-visuals/skills/orca-chat-visuals/SKILL.md',
+  'resources/plugins/declarative/orca-components-data.d.ts',
+  'resources/plugins/declarative/orca-components-layout.d.ts',
+  'resources/plugins/declarative/orca-components.d.ts',
+  'resources/plugins/declarative/orca-runtime.mjs',
+  'resources/plugins/declarative/orca-test-hooks.mjs',
+  'resources/plugins/declarative/orca-test-register.mjs',
+  'resources/plugins/declarative/orca-testing.mjs',
+  'resources/plugins/declarative/orca.d.ts',
+  'resources/plugins/types/orca-frame.d.ts',
+  'resources/plugins/types/orca-host.d.ts',
+  'resources/plugins/types/orca-services.d.ts',
+  'resources/plugins/types/orca-testing.d.ts',
+  'resources/plugins/types/orca-worker.d.ts',
   'out/mobile-web/manifest.json'
 ]
 

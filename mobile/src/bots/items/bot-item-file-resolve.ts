@@ -2,6 +2,7 @@ import {
   terminalArtifactPathResolve,
   type MobileFilePreviewRpcSender
 } from '../../files/preview/mobile-file-preview-operations'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 export type BotFolderFile =
   | { kind: 'file'; worktreeId: string; relativePath: string }
@@ -48,8 +49,4 @@ export async function resolveBotFolderFile(
   return botFolders.has(worktree)
     ? { kind: 'file', worktreeId: worktree, relativePath }
     : { kind: 'otherWorkspace' }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

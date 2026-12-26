@@ -12,10 +12,11 @@ import {
   type BunAotHelper,
   type BunAotHelperHealthProbe,
   type HelperExit
-} from '../../runtime/bun-aot-helper-session-health'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+} from '../../bun-runtime/bun-aot-helper-session-health'
+import { startBunAotHelperHealthProbe } from '../../bun-runtime/bun-aot-runtime-health'
 import { readWindowsProcessTable } from '../../windows/windows-process-table'
 import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
+import { isNodeXtermFastPathOn } from '../emulation/xterm-fast-path-switch'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 
 const MAX_KNOWN_DAEMONS = 16
@@ -28,15 +29,20 @@ function noteDaemonRuntime(launchNonce: string, helper: BunAotHelper): void {
   }
 }
 
+export const helperForDaemon = (launchNonce: string): BunAotHelper | undefined =>
+  helperByNonce.get(launchNonce)
+
 export const startDaemonHealthProbe = (
   { forkEntryPath }: { forkEntryPath: string },
   bunRole: 'daemon' | 'jit_daemon' | null
-): BunAotHelperHealthProbe =>
-  startBunAotHelperHealthProbe(
-    bunRole ?? 'daemon',
-    bunRole !== null,
-    bunAotDaemonKind(forkEntryPath)
-  )
+): BunAotHelperHealthProbe => {
+  const kind = bunAotDaemonKind(forkEntryPath)
+  const probe = startBunAotHelperHealthProbe(bunRole ?? 'daemon', bunRole !== null, kind)
+  if (bunRole === null && kind === 'terminal') {
+    probe.helper.xterm_fast_path = isNodeXtermFastPathOn()
+  }
+  return probe
+}
 
 /** launchd owns its daemon, so without a child the authenticated PID says whether it still runs. */
 export function markDaemonReady(
@@ -78,15 +84,17 @@ export async function reportAdoptedDaemonRuntimes(
       if (!commandLine) {
         continue
       }
+      const isBun = commandLine.includes(ORCA_INTERNAL_CHILD_FLAG)
+      // The macOS launchd helper is named after its bundle instead.
+      const isJit =
+        commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ||
+        (isBun && commandLine.includes('Orca Agents.app/'))
       const helper: BunAotHelper = {
         child_role: 'daemon',
         daemon_kind: 'terminal',
-        ...(commandLine.includes(ORCA_INTERNAL_CHILD_FLAG)
-          ? {
-              runtime_mode: 'bun_aot',
-              daemon_build: commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ? 'jit' : 'aot'
-            }
-          : { runtime_mode: 'electron_node' })
+        ...(isBun
+          ? { runtime_mode: 'bun_aot', daemon_build: isJit ? 'jit' : 'aot' }
+          : { runtime_mode: 'electron_node', xterm_fast_path: isNodeXtermFastPathOn() })
       }
       noteDaemonRuntime(launchNonce, helper)
       trackAdoptedDaemon(

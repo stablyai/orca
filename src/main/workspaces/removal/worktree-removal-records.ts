@@ -1,16 +1,20 @@
 // The sidecar persists before deletion without waiting for batched profile writes or entering profile exports.
+import { readFile } from 'node:fs/promises'
+import { renameDurable } from '../../filesystem/durable-file-write'
 import {
-  readSidecarSnapshot,
   sidecarSnapshotFile,
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { isWorktreeTrashPath } from './worktree-trash-rename'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1
+// An unreadable journal may hold accepted removals, so the next write moves it aside instead of replacing it.
+const unreadableJournals = new Set<string>()
 
 /** Accepted choices needed to resume this host's removal after a restart. */
 export type WorktreeRemovalRecord = {
@@ -98,15 +102,39 @@ export function worktreeRemovalRecordsFile(directory: string): string {
 export async function readWorktreeRemovalRecords(
   directory: string
 ): Promise<WorktreeRemovalRecord[]> {
-  const parsed = await readSidecarSnapshot(worktreeRemovalRecordsFile(directory))
-  if (
-    !isPlainRecord(parsed) ||
-    parsed.version !== RECORDS_VERSION ||
-    !Array.isArray(parsed.removals)
-  ) {
+  const file = worktreeRemovalRecordsFile(directory)
+  unreadableJournals.delete(file)
+  try {
+    const parsed: unknown = JSON.parse(await readFile(file, 'utf-8'))
+    if (
+      !isPlainRecord(parsed) ||
+      parsed.version !== RECORDS_VERSION ||
+      !Array.isArray(parsed.removals)
+    ) {
+      throw new Error('Unsupported worktree removal journal format')
+    }
+    return parsed.removals.flatMap((entry) => parseRecord(entry) ?? [])
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      unreadableJournals.add(file)
+      console.warn(`[worktrees] could not read removal journal ${file}`, error)
+    }
     return []
   }
-  return parsed.removals.flatMap((entry) => parseRecord(entry) ?? [])
+}
+
+async function moveUnreadableJournalAside(file: string): Promise<void> {
+  if (!unreadableJournals.has(file)) {
+    return
+  }
+  try {
+    await renameDurable(file, `${file}.corrupt-${Date.now()}`)
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
+  unreadableJournals.delete(file)
 }
 
 /** Read current records when the queued write runs so newer state wins; returning null skips a redundant write. */
@@ -121,10 +149,11 @@ export function writeWorktreeRemovalRecords(
     if (removals === null) {
       return
     }
-    await writeSidecarSnapshot(file, {
-      version: RECORDS_VERSION,
-      removals
-    } satisfies PersistedWorktreeRemovalRecords)
+    await writeSidecarSnapshot(
+      file,
+      { version: RECORDS_VERSION, removals } satisfies PersistedWorktreeRemovalRecords,
+      () => moveUnreadableJournalAside(file)
+    )
     committed?.()
   })
 }

@@ -2,7 +2,7 @@ import {
   isAgentConvertibleImagePath,
   isAgentInlineImagePath
 } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { isMacPlatform } from '../pane/routing/native-chat-shortcut'
+import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import {
   clipboardEventPromptText,
   textOnlyLabelsCopiedFiles

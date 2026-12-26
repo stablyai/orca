@@ -27,7 +27,7 @@ import type { BridgeClearableRouteParam } from '../../../../src/mobile-web-shell
 import { PageRouteUnavailableScreen } from '../../../../src/mobile-web-shell/presentation/PageRouteUnavailableScreen'
 
 // paneKey selects a tab within the current session, not a new identity; remounting on it reloads the page and loses repeated taps.
-// Deliver it as a route update via repeated init only to supporting pages, then clear the native param so later init cannot replay it (ruling 33.1).
+// Deliver it as a route update via repeated init only to supporting pages, then clear the native param so later init cannot replay it.
 // The desktop serves the bundle. The web session scopes workspace calls to the execution host.
 export default function MobileSessionScreen() {
   // Use firstParam for every query key; encoding String(array) could create a valid segment naming a nonexistent workspace.

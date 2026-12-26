@@ -1,8 +1,10 @@
-// Cache the name to replace repeated resolution chains with one rev-list revalidation per poll.
+import type { EffectiveGitUpstream } from '#shared/git/remotes/git-effective-upstream'
+
+// Keep the resolved upstream so each poll needs just one rev-list, even for ambiguous names.
 export const RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS = 60_000
 
 type ResolvedUpstreamNameCacheEntry = {
-  upstreamName: string
+  upstream: EffectiveGitUpstream
   expiresAt: number
 }
 

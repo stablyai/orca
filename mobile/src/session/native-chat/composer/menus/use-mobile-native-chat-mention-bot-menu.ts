@@ -14,8 +14,8 @@ import {
 import {
   botMentionChatsMatching,
   botMentionToken
-} from '../../../../../../src/shared/bots/bot-mention-context'
-import { crossHostBotMentionToken } from '../../../../../../src/shared/bots/bot-mention-targets'
+} from '../../../../../../src/shared/bots/turns/bot-mention-context'
+import { crossHostBotMentionToken } from '../../../../../../src/shared/bots/chats/bot-mention-targets'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MENU_ROWS_PER_GROUP } from './mobile-native-chat-composer-menu'

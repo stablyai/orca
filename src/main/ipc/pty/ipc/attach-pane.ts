@@ -8,7 +8,7 @@ import {
   type PaneAttachReply
 } from '../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { resolvePtyExecutionHost } from '../provider/registry'
+import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
 import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
@@ -82,7 +82,7 @@ export async function attachPaneView(
   // Waits for any start of the pane in main, so the attach is ordered after it, never a frame.
   const pane = { worktreeId, tabId, leafId }
   const mayAttach = (id: string) => mayAttachPty(deps, event, id, pane)
-  let found = await deps.runtime.settledPaneForAttach(pane)
+  let found = await deps.runtime.parts.mobileTerminals.settledPaneForAttach(pane)
   if (found.ptyId === null || (found.ptyId && !mayAttach(found.ptyId))) {
     return { state: 'unknown' }
   }
@@ -91,7 +91,7 @@ export async function attachPaneView(
     const ready = deps.getLocalPtyStartupPromise(resolvePtyExecutionHost(sessionId))
     if (ready) {
       await ready
-      found = await deps.runtime.settledPaneForAttach(pane)
+      found = await deps.runtime.parts.mobileTerminals.settledPaneForAttach(pane)
       if (found.ptyId !== sessionId || !mayAttach(sessionId)) {
         return { state: 'unknown' }
       }

@@ -4,7 +4,7 @@ import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboar
 import {
   buildAgentRowLineageTree,
   type AgentRowLineageTree
-} from '@/components/dashboard/rows/agent-row-lineage-model'
+} from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { classifySlotLine, slotLineAt, type SlotLineSignal } from './worktree-card-slot-signal'

@@ -1,6 +1,6 @@
 // Cross-host redirect resolution when a paired server points to one of its own pairings (2-host boomerang or 3-host).
 import { toast } from 'sonner'
-import { showAgentPaneUnavailable } from '@/components/terminal-pane/agent-status/stale-agent-row'
+import { showAgentPaneUnavailable } from '@/lib/agent-status/presentation/stale-agent-row'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
 import type { StructuredSessionOpenResult } from '../../../../../shared/agent-session/view/open-structured-agent-session'

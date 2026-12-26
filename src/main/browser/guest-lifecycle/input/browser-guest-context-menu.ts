@@ -4,17 +4,23 @@ import {
   isContextMenuFromInjectedPress,
   readGuestContextMenuTarget
 } from './browser-guest-context-menu-target'
+import type { BrowserExtensionContextMenuPayload } from '../../../../shared/browser/extensions/browser-extension-context-menu-types'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
 import { isCurrentLinuxWaylandSession } from '../../../startup/linux-display/current-linux-wayland-session'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
-import { buildBrowserExtensionPageContextMenu } from '../../extensions/context-menus/browser-extension-context-menu-host'
+
+export type BuildExtensionPageContextMenu = (
+  guest: Electron.WebContents,
+  params: Electron.ContextMenuParams
+) => BrowserExtensionContextMenuPayload | null
 
 export function setupGuestContextMenu(args: {
   browserTabId: string
   guest: Electron.WebContents
   resolveRenderer: ResolveRenderer
+  /** The items extensions add to the page's menu, or null for none. */
+  buildExtensionMenu: BuildExtensionPageContextMenu
 }): () => void {
-  const { browserTabId, guest, resolveRenderer } = args
+  const { browserTabId, guest, resolveRenderer, buildExtensionMenu } = args
   const handler = (_event: Electron.Event, params: Electron.ContextMenuParams): void => {
     const renderer = resolveRenderer(browserTabId)
     if (!renderer) {
@@ -26,7 +32,7 @@ export function setupGuestContextMenu(args: {
       browserPageId: browserTabId,
       screenX: cursor?.x,
       screenY: cursor?.y,
-      extensionMenu: buildBrowserExtensionPageContextMenu(guest, params) ?? undefined
+      extensionMenu: buildExtensionMenu(guest, params) ?? undefined
     } satisfies BrowserContextMenuRequestedEvent)
   }
 

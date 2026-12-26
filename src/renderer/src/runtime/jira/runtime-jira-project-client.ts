@@ -146,7 +146,7 @@ export async function jiraListProjectsForTarget(
   const params = siteId ? { siteId } : undefined
   const read = (
     target.kind === 'environment'
-      ? callRuntimeRpc<JiraProject[]>(target, 'jira.listProjects', params, { timeoutMs: 30_000 })
+      ? callRuntimeRpc(target, 'jira.listProjects', params, { timeoutMs: 30_000 })
       : window.api.jira.listProjects(params)
   ).finally(() => {
     siteReads.delete(siteKey)

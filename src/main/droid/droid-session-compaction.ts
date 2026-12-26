@@ -16,6 +16,7 @@ import {
 } from '../provider-process/provider-child'
 import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
 import { providerStderrDetail } from '../provider-process/provider-stderr-tail'
+import { isRecord } from '#shared/validation/record'
 
 // Droid's ACP has no compaction; its stream-jsonrpc mode compacts a saved session, and the live ACP
 // process reads the compacted history on its next turn.
@@ -265,8 +266,4 @@ function droidRequest(id: string, method: string, params: Record<string, unknown
     method,
     params
   })}\n`
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

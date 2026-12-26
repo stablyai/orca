@@ -1,5 +1,5 @@
 import { getReviewBranchSource } from '../../github/client/lookup/tracked-upstream-branch'
-import { createGitLabBranchDiscovery } from './branch-review-discovery'
+import { createGitLabBranchDiscovery, type GitLabBranchReview } from './branch-review-discovery'
 import { resolveReviewSourceProject } from './branch-review-source'
 import { forgetReviewProjectIdentity } from './review-project-identity'
 import { forgetMergedMRCommitMembership } from './merged-mr-commit-membership'
@@ -11,6 +11,7 @@ import {
 } from '../../source-control/repo-default-branch'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { classifyGlabError } from '../requests/glab-error-classification'
+import type { GitReviewBranchSource } from '../../../shared/git/remotes/git-review-branch-source'
 import type { MRInfo } from '../../../shared/gitlab/gitlab-types'
 import { derivePipelineStatus, mapMRInfo } from '../requests/gitlab-response-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
@@ -18,9 +19,10 @@ import { getGlabKnownHosts } from '../projects/gitlab-known-host-probe'
 import {
   getProjectRef,
   glabHostnameArgs,
-  glabRepoExecOptions
+  glabProjectExecOptions
 } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
+import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import {
   hasHostedReviewLocalGitOptions,
@@ -60,10 +62,11 @@ export async function getMergeRequest(
           ...glabHostnameArgs(projectRef, connectionId),
           `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
         ]
-      : ['mr', 'view', String(iid), '--output', 'json']
+      : // `mr view --output json` needs glab 1.37; :fullpath reads the same cwd project.
+        ['api', `projects/:fullpath/merge_requests/${iid}`]
     const { stdout } = await glabExecFileAsync(
       args,
-      glabRepoExecOptions(repoPath, connectionId, localGitOptions)
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     const data = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0] & {
       head_pipeline?: { status?: string } | null
@@ -103,153 +106,23 @@ export async function getMergeRequestForBranch(
   if (!projectRef) {
     return null
   }
+  const lookup: BranchMergeRequestLookup = {
+    repoPath,
+    branchName,
+    projectRef,
+    connectionId,
+    localGitOptions,
+    options
+  }
   await acquire()
-  let membershipTargetId: number | undefined
   try {
-    const fetchByIid = async (iid: number) => {
-      const { stdout } = await glabExecFileAsync(
-        [
-          'api',
-          ...glabHostnameArgs(projectRef, connectionId),
-          `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}?with_merge_status_recheck=true`
-        ],
-        glabRepoExecOptions(repoPath, connectionId, localGitOptions)
-      )
-      const raw: Parameters<typeof mapMRInfo>[0] & {
-        target_project_id?: number
-        project_id?: number
-        source_project_id?: number
-        source_branch?: string
-        diff_refs?: unknown
-      } = JSON.parse(stdout)
-      const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
-      return { raw, info: { ...mapMRInfo(raw, pipelineStatus), projectRef } }
-    }
-    if (typeof linkedMRIid === 'number') {
-      return (await fetchByIid(linkedMRIid)).info
-    }
-    const source = await getReviewBranchSource(
-      repoPath,
-      branchName,
-      connectionId,
-      localGitOptions,
-      options.userRefresh
-    )
-    const readDefaultBranch = () =>
-      source.remoteName === 'origin'
-        ? getRepoDefaultBranchName(repoPath, connectionId, localGitOptions)
-        : getRemoteHeadBranchName(repoPath, source.remoteName, connectionId, localGitOptions)
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const identityArgs = {
-        repoPath,
-        target: projectRef,
-        urls: source.urls,
-        connectionId,
-        localGitOptions,
-        force: options.userRefresh || attempt > 0
-      }
-      const sourceProject = await resolveReviewSourceProject(identityArgs)
-      try {
-        const discover = createGitLabBranchDiscovery({
-          repoPath,
-          project: projectRef,
-          sourceProjectId: sourceProject.id,
-          connectionId,
-          localGitOptions
-        })
-        let candidate = await discover(source.branchName)
-        let usedTrackedName = false
-        if (!candidate && source.trackedBranchName && source.trackedUrls) {
-          const trackedSource = await resolveReviewSourceProject({
-            ...identityArgs,
-            urls: source.trackedUrls
-          })
-          const defaultBranch = await readDefaultBranch()
-          const provenDefault =
-            trackedSource.project.path === projectRef.path &&
-            source.trackedBranchName === defaultBranch
-          if (trackedSource.id === sourceProject.id && !provenDefault) {
-            candidate = await discover(source.trackedBranchName)
-            usedTrackedName = true
-          }
-        }
-        if (!candidate) {
-          return null
-        }
-        if (usedTrackedName && candidate.source_project_id === candidate.target_project_id) {
-          const defaultBranch = await readDefaultBranch()
-          if (candidate.source_branch === defaultBranch) {
-            return null
-          }
-        }
-        membershipTargetId = candidate.target_project_id
-        const { info, raw } = await fetchByIid(candidate.iid)
-        if (
-          info.number !== candidate.iid ||
-          raw.source_project_id !== candidate.source_project_id ||
-          raw.target_project_id !== candidate.target_project_id ||
-          raw.source_branch !== candidate.source_branch
-        ) {
-          throw new Error('GitLab merge request identity changed during lookup')
-        }
-        // Why: the default-branch guard hides every non-open MR from its cached branch name, so it
-        // runs before the stale check, which costs glab reads while holding an admission slot.
-        if (
-          await shouldHideNonOpenReviewOnDefaultBranch({
-            state: info.state,
-            reviewNumber: info.number,
-            branchName,
-            repoPath,
-            connectionId,
-            localGitOptions
-          })
-        ) {
-          return null
-        }
-        if (
-          !(await isStaleCompletedImplicitMR({
-            repoPath,
-            project: projectRef,
-            info,
-            raw,
-            currentHeadOid: options.currentHeadOid,
-            connectionId,
-            localGitOptions,
-            userRefresh: options.userRefresh
-          }))
-        ) {
-          return info
-        }
-        return null
-      } catch (error) {
-        const detail = extractExecError(error)
-        if (
-          attempt > 0 ||
-          classifyGlabError(
-            [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
-          ).type !== 'not_found'
-        ) {
-          throw error
-        }
-        forgetReviewProjectIdentity(repoPath, sourceProject.project, connectionId, localGitOptions)
-      }
-    }
-    return null
+    return typeof linkedMRIid === 'number'
+      ? (await fetchMergeRequest(lookup, linkedMRIid)).info
+      : await findMergeRequestOfBranch(lookup)
   } catch (error) {
-    const detail = extractExecError(error)
-    const kind = classifyGlabError(
-      [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
-    ).type
-    if (
-      (kind === 'not_found' ||
-        kind === 'permission_denied' ||
-        /HTTP\s+401|unauthorized/i.test(
-          [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
-        )) &&
-      membershipTargetId !== undefined
-    ) {
+    if (lookup.foundTargetProjectId !== undefined && mayMeanProjectAccessChanged(error)) {
       forgetMergedMRCommitMembership({
-        targetProjectId: membershipTargetId,
+        targetProjectId: lookup.foundTargetProjectId,
         repoPath,
         project: projectRef,
         connectionId,
@@ -263,6 +136,170 @@ export async function getMergeRequestForBranch(
   } finally {
     release()
   }
+}
+
+type BranchMergeRequestLookup = {
+  repoPath: string
+  branchName: string
+  projectRef: ProjectRef
+  connectionId: string | null | undefined
+  localGitOptions: HostedReviewLocalGitOptions
+  options: BranchReviewOptions
+  /** Set once a merge request is found, so a later failure can drop what was cached about its project. */
+  foundTargetProjectId?: number
+}
+
+type SourceProject = Awaited<ReturnType<typeof resolveReviewSourceProject>>
+
+function glabErrorText(error: unknown): string {
+  const detail = extractExecError(error)
+  return [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
+}
+
+function mayMeanProjectAccessChanged(error: unknown): boolean {
+  const text = glabErrorText(error)
+  const { type } = classifyGlabError(text)
+  return (
+    type === 'not_found' || type === 'permission_denied' || /HTTP\s+401|unauthorized/i.test(text)
+  )
+}
+
+async function fetchMergeRequest(lookup: BranchMergeRequestLookup, iid: number) {
+  const { repoPath, projectRef, connectionId, localGitOptions } = lookup
+  const { stdout } = await glabExecFileAsync(
+    [
+      'api',
+      ...glabHostnameArgs(projectRef, connectionId),
+      `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}?with_merge_status_recheck=true`
+    ],
+    glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+  )
+  const raw: Parameters<typeof mapMRInfo>[0] & {
+    target_project_id?: number
+    project_id?: number
+    source_project_id?: number
+    source_branch?: string
+    diff_refs?: unknown
+  } = JSON.parse(stdout)
+  const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
+  return { raw, info: { ...mapMRInfo(raw, pipelineStatus), projectRef } }
+}
+
+/** Finds the merge request by where the branch pushes, retrying once if a cached project id went stale. */
+async function findMergeRequestOfBranch(lookup: BranchMergeRequestLookup): Promise<MRInfo | null> {
+  const { repoPath, projectRef, connectionId, localGitOptions, options } = lookup
+  const source = await getReviewBranchSource(
+    repoPath,
+    lookup.branchName,
+    connectionId,
+    localGitOptions,
+    options.userRefresh
+  )
+  const readSourceProject = (urls: string[], isRetry: boolean): Promise<SourceProject> =>
+    resolveReviewSourceProject({
+      repoPath,
+      target: projectRef,
+      urls,
+      connectionId,
+      localGitOptions,
+      force: options.userRefresh || isRetry
+    })
+  for (const isRetry of [false, true]) {
+    const sourceProject = await readSourceProject(source.urls, isRetry)
+    try {
+      const candidate = await discoverBranchReview(lookup, source, sourceProject, (urls) =>
+        readSourceProject(urls, isRetry)
+      )
+      return candidate && (await readVisibleMergeRequest(lookup, candidate))
+    } catch (error) {
+      if (isRetry || classifyGlabError(glabErrorText(error)).type !== 'not_found') {
+        throw error
+      }
+      forgetReviewProjectIdentity(repoPath, sourceProject.project, connectionId, localGitOptions)
+    }
+  }
+  return null
+}
+
+/** Looks under the branch's push name, then under the differently named branch it tracks. */
+async function discoverBranchReview(
+  { repoPath, projectRef, connectionId, localGitOptions }: BranchMergeRequestLookup,
+  source: GitReviewBranchSource,
+  sourceProject: SourceProject,
+  readSourceProject: (urls: string[]) => Promise<SourceProject>
+): Promise<GitLabBranchReview | null> {
+  const discover = createGitLabBranchDiscovery({
+    repoPath,
+    project: projectRef,
+    sourceProjectId: sourceProject.id,
+    connectionId,
+    localGitOptions
+  })
+  const candidate = await discover(source.branchName)
+  if (candidate || !source.trackedBranchName || !source.trackedUrls) {
+    return candidate
+  }
+  const readDefaultBranch = () =>
+    source.remoteName === 'origin'
+      ? getRepoDefaultBranchName(repoPath, connectionId, localGitOptions)
+      : getRemoteHeadBranchName(repoPath, source.remoteName, connectionId, localGitOptions)
+  const trackedProject = await readSourceProject(source.trackedUrls)
+  // A branch that only tracks the default branch does not own that branch's merge requests.
+  const tracksDefaultBranch =
+    source.trackedBranchName === (await readDefaultBranch()) &&
+    trackedProject.project.path === projectRef.path
+  if (trackedProject.id !== sourceProject.id || tracksDefaultBranch) {
+    return null
+  }
+  const tracked = await discover(source.trackedBranchName)
+  if (
+    tracked &&
+    tracked.source_project_id === tracked.target_project_id &&
+    tracked.source_branch === (await readDefaultBranch())
+  ) {
+    return null
+  }
+  return tracked
+}
+
+/** Reads the found merge request in full; null when it no longer describes this branch. */
+async function readVisibleMergeRequest(
+  lookup: BranchMergeRequestLookup,
+  candidate: GitLabBranchReview
+): Promise<MRInfo | null> {
+  const { repoPath, branchName, projectRef, connectionId, localGitOptions, options } = lookup
+  lookup.foundTargetProjectId = candidate.target_project_id
+  const { info, raw } = await fetchMergeRequest(lookup, candidate.iid)
+  if (
+    info.number !== candidate.iid ||
+    raw.source_project_id !== candidate.source_project_id ||
+    raw.target_project_id !== candidate.target_project_id ||
+    raw.source_branch !== candidate.source_branch
+  ) {
+    throw new Error('GitLab merge request identity changed during lookup')
+  }
+  // Why: the default-branch guard hides every non-open MR from its cached branch name, so it
+  // runs before the stale check, which costs glab reads while holding an admission slot.
+  const isHidden =
+    (await shouldHideNonOpenReviewOnDefaultBranch({
+      state: info.state,
+      reviewNumber: info.number,
+      branchName,
+      repoPath,
+      connectionId,
+      localGitOptions
+    })) ||
+    (await isStaleCompletedImplicitMR({
+      repoPath,
+      project: projectRef,
+      info,
+      raw,
+      currentHeadOid: options.currentHeadOid,
+      connectionId,
+      localGitOptions,
+      userRefresh: options.userRefresh
+    }))
+  return isHidden ? null : info
 }
 
 /** Preserve lookup failures as unavailable rather than confirmed missing reviews. */

@@ -45,7 +45,7 @@ function useFocusEffect(effect: () => (() => void) | void): void {
   useEffect(effect, [effect])
 }
 
-// Pin the route like panel props; its current reader sends only parameterless repo.list.
+// Pin the route like panel props; its current reader sends only repo.list, which names no route.
 const ROUTE = { hostId: 'host-1' }
 function constantRoute(): typeof ROUTE {
   return ROUTE

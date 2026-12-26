@@ -169,6 +169,7 @@
         "alreadyAdded": "{{distro}} zaten ana makine olarak ekli.",
         "distroStopped": "Liste okunduktan sonra {{distro}} durdu. Başlatmak için “Başlat ve ekle” seçeneğini seçin.",
         "distroUnverifiable": "WSL, {{distro}} dağıtımının çalışıp çalışmadığını yanıtlamadı. Listeyi yenileyin veya iletişim kutusundan ekleyin; gerekirse başlatılır.",
+        "distroListUnavailable": "Windows, yüklü WSL dağıtımlarının listesini Orca’ya vermedi. Biraz sonra yeniden deneyin.",
         "wsl1": "{{distro}}, Orca'nın artık desteklemediği WSL 1'i kullanıyor. Windows terminalinde şu komutla WSL 2'ye dönüştürün: {{command}}",
         "notRegistered": "{{distro}} yüklü bir WSL dağıtımı değil. Yüklü dağıtımları görmek için Windows terminalinde {{command}} komutunu çalıştırın veya dağıtımı yeniden yükleyip tekrar deneyin.",
         "sshManaged": "{{distro}} içinde zaten “{{server}}” için Orca sunucusu çalışıyor ve bu bilgisayar ona SSH üzerinden bağlanıyor. Önce bu sunucuyu kaldırın; WSL ana makinesine taşıma henüz desteklenmiyor."
@@ -188,7 +189,28 @@
         "installLockWait_other": "Bu dağıtımdaki başka bir Orca kurulumunun bitmesi bekleniyor. Bitmezse Orca yaklaşık {{count}} dakika içinde devralır.",
         "installLockWaitGivesUp_one": "Bu dağıtımdaki başka bir Orca kurulumunun bitmesi bekleniyor. Bitmezse Orca yaklaşık {{count}} dakika içinde beklemeyi bırakır.",
         "installLockWaitGivesUp_other": "Bu dağıtımdaki başka bir Orca kurulumunun bitmesi bekleniyor. Bitmezse Orca yaklaşık {{count}} dakika içinde beklemeyi bırakır.",
-        "installLockWaitHolderGone": "Bu dağıtımdaki diğer Orca kurulumu durdu. Orca birkaç saniye içinde devralır."
+        "installLockWaitHolderGone": "Bu dağıtımdaki diğer Orca kurulumu durdu. Orca birkaç saniye içinde devralır.",
+        "setAsideServerRunning": "{{distro}} içinde bir Orca sunucusu hâlâ çalışıyor (işlem {{pid}}). Orca’yı {{distro}} ile bağlantılı olduğu diğer her yerde kapatın. Sunucu çalışmaya devam ederse {{distro}} içinde `kill {{pid}}` ile durdurun. Bu, açık terminallerini ve ajanlarını da sonlandırır. Ardından yeniden deneyin.",
+        "setAsidePortHere": "{{distro}} içindeki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
+        "setAsidePortOtherDistro": "Başka bir WSL dağıtımındaki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
+        "setAsidePortInUse": "{{distro}} veya başka bir WSL dağıtımındaki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
+        "setAsideHolderUnproven": "Orca, bu verileri kullanan son sunucunun durduğunu doğrulayamıyor. Orca’yı {{distro}} ile bağlantılı olduğu diğer her yerde kapatıp yeniden deneyin.",
+        "setAsideOtherDisk": "Orca’nın {{distro}} verileri, başka bir dağıtımın kullanıyor olabileceği ayrı bir diskte. {{folder}} klasörünü dağıtımın kendi diskine taşıyıp yeniden deneyin.",
+        "setAsideNoNetworkList": "Orca {{distro}} dağıtımını denetleyemedi: ağ bağlantıları okunamadı. Hiçbir şey değiştirilmedi. Sorun sürerse Windows’ta `wsl --shutdown` komutunu deneyip yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideNoProcessList": "Orca {{distro}} dağıtımını denetleyemedi: çalışan programları okunamadı. Hiçbir şey değiştirilmedi. Sorun sürerse Windows’ta `wsl --shutdown` komutunu deneyip yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideContainer": "Orca {{distro}} dağıtımını denetleyemedi: Orca orada bir kapsayıcıda da çalışıyor. Hiçbir şey değiştirilmedi. Orca’yı kapsayıcıda kapatıp yeniden deneyin.",
+        "setAsideUnanswered": "Orca {{distro}} dağıtımını denetleyemedi: önceki sunucu net bir yanıt vermedi. Hiçbir şey değiştirilmedi. Orca’yı {{distro}} dağıtımına bağlı olduğu diğer her yerde kapatıp yeniden deneyin. Sorun sürerse Windows’ta `wsl --shutdown` komutunu çalıştırıp yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideMoveFailed": "Orca {{distro}} dağıtımını denetleyemedi: eski dosyalar taşınamadı. Hiçbir şey değiştirilmedi. Diskin dolu veya salt okunur olmadığından emin olup yeniden deneyin.",
+        "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin."
+      },
+      "setAside": {
+        "button": "Eski sunucu dosyalarını kenara al…",
+        "accessibleLabel": "{{distro}} içindeki eski sunucu dosyalarını kenara al…",
+        "needed": "Orca, {{distro}} içindeki önceki bir sunucunun durup durmadığını anlayamıyor.",
+        "title": "Eski sunucu dosyaları kenara alınsın mı?",
+        "description": "Orca, {{distro}} içindeki önceki bir sunucunun durup durmadığını anlayamıyor. Durduysa Orca o sunucudan kalan dosyaları kenara alır ve bağlanır. Hiçbir şey silinmez ve çalışan hiçbir şey durdurulmaz.",
+        "cancel": "İptal",
+        "action": "Kenara al ve bağlan"
       }
     },
     "agentSummary": {
@@ -1050,6 +1072,15 @@
     }
   },
   "editor": {
+    "recoveredText": {
+      "openedTitle": "{{workspace}} çalışma alanındaki kaydedilmemiş metin kurtarıldı",
+      "openedIn": "{{target}} içinde açıldı: {{files}}",
+      "show": "Göster",
+      "waitingTitle": "{{project}} projesindeki kaydedilmemiş metin {{host}} için bekliyor",
+      "opensWhenBack": "{{host}} geri geldiğinde kendiliğinden açılır.",
+      "openHere": "Burada aç",
+      "openHereFailed": "Bazı dosyalar burada açılamadı. Metin saklanmaya devam ediyor."
+    },
     "richMarkdown": {
       "tooLarge": "Dosya, {{limit}} zengin düzenleme sınırından daha büyük. Bunun yerine kaynak modu gösteriliyor.",
       "openAnyway": "Yine de aç"
@@ -1158,8 +1189,7 @@
       "appearance": "Görünüm",
       "notifications": "Bildirimler",
       "keyboardShortcuts": "Klavye kısayolları",
-      "privacySecurity": "Gizlilik ve güvenlik",
-      "usageAccounts": "Kullanım ve hesaplar"
+      "privacySecurity": "Gizlilik ve güvenlik"
     },
     "chat": {
       "permissionsAgentsLink": "Ayarlar → Ajanlar",
@@ -2380,8 +2410,6 @@
         "undoTip": "MEMORY.md dosyasını bu temizlikten önceki hâline döndürür. Konu dosyalarındaki ve arşivdeki kopyalar kalır.",
         "undoAction": "Geri al",
         "showAll": "Tümünü göster ({{count}})",
-        "everyDayAfterLine": "Her gün {{time}} sonrası",
-        "everySevenDaysAfterLine": "Her 7 günde bir {{time}} sonrası",
         "everyDay": "Her gün",
         "everySevenDays": "Her 7 günde bir",
         "subtitle": "Yeni sohbetler olduğunda belleği düzenler.",
@@ -3113,7 +3141,11 @@
       "hostReadFailed": "{{host}} üzerindeki beceri yayımlama ayarları yüklenemedi.",
       "hostUnsupported": "{{host}} üzerinde beceri paylaşmak için daha yeni bir Orca gerekiyor. {{host}} üzerinde Orca’yı güncelleyin."
     },
+    "orcaAccount": {
+      "optional": "(isteğe bağlı)"
+    },
     "linkedAccounts": {
+      "description": "Sizinle paylaşılan botların her hizmette sizi tanımasını sağlar.",
       "unlink": "Bağlantıyı kes",
       "linkAccount": "Hesabı bağla",
       "anotherAccount": "Başka bir hesap",
@@ -4048,7 +4080,8 @@
       "ensure": {
         "simulator": {
           "tab": {
-            "372d21d428": "Mobil Emülatör"
+            "372d21d428": "Mobil Emülatör",
+            "shuttingDown": "Kapatılıyor…"
           }
         }
       },
@@ -4797,20 +4830,15 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "PR tabanı belirlenemedi.",
-        "3db83fc58a": "Bu sunucuda ekler için kullanılabilir bir proje yolu yok.",
         "ba6cb77082": "Projeye bağlanılamadı.",
         "chooseOrAddProjectBeforeWorkspace": "Çalışma alanı oluşturmadan önce bir proje seçin veya ekleyin.",
         "folderWorkspaceCreateFailedTitle": "Klasör çalışma alanı oluşturma başarısız oldu",
         "folderWorkspaceCreateFailedMessage": "Klasör çalışma alanı oluşturulamadı. Yukarıdaki hata ayrıntılarını kontrol edip tekrar deneyin.",
         "setupAgentStartupPolicySaveFailed": "Kurulum başlangıç davranışı kaydedilemedi.",
         "5f3d2c8a1b": "MR tabanı belirlenemedi.",
-        "dropPartiallyAttached_one": "{{count}} öğeden {{failureCount}} tanesi eklenemedi.",
-        "dropPartiallyAttached_other": "{{count}} öğeden {{failureCount}} tanesi eklenemedi.",
         "githubLinkUnresolvedForProject": "{{repository}}#{{number}} yüklenemedi. Kaydın var olduğunu, erişiminiz olduğunu ve seçili projenin origin ya da upstream repository'sine ait olduğunu kontrol edin.",
         "githubItemUnresolved": "Çalışma alanı oluşturulmadan önce GitHub kaydı bulunamadı.",
-        "dropPartiallyAttached": "{{count}} öğeden {{failureCount}} tanesi eklenemedi.",
         "folderSetupSupportCheckFailed": "Bu cihazın klasör kurulum betiklerini çalıştırıp çalıştırmadığı doğrulanamadı. Yeniden deneyin.",
-        "addAttachmentFailed": "Ek eklenemedi.",
         "sparseError": {
           "emptyDirectories": "Depoya göreli en az bir dizin girin.",
           "invalidDirectories": "Kök veya üst yollar yerine depoya göreli dizinler kullanın.",
@@ -4942,9 +4970,9 @@
       },
       "useMacosTccPromptNotice": {
         "dismiss": "Bir daha gösterme",
-        "titleOne": "macOS az önce dosya erişimi için izin istedi",
+        "fileAccessTitle": "macOS dosya erişimi istedi",
         "titleMany": "macOS dosya erişimi için {{count}} kez izin istedi",
-        "subtitle": "Tam Disk Erişimi verirseniz bu izin istekleri gösterilmez.",
+        "subtitle": "Tam Disk Erişimi bu izin isteklerini azaltabilir.",
         "enable": "Tam Disk Erişimini aç",
         "close": "Kapat"
       },
@@ -5504,6 +5532,7 @@
         "createWorkspace": "Çalışma alanı oluştur"
       },
       "PullRequestConfirmation": {
+        "addedToMergeQueue": "Pull request merge queue'suna eklendi",
         "closeTitle": "PR #{{number}} kapatılsın mı?",
         "mergeLabel": "Merge commit'i oluştur",
         "mergeTitle": "PR #{{number}} merge commit'i oluşturularak merge edilsin mi?",
@@ -6602,6 +6631,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "{{agent}} terminalde açılıyor",
+            "queueInChat": "Beklerken mesajları kuyruğa alın.",
+            "switchToChat": "Sohbete geç",
             "dabd226118": "Kapat",
             "34dd5ee38b": "Yeniden dene",
             "ed2a664f8b": "Worktree oluşturulamadı",
@@ -6804,8 +6836,6 @@
             "8c17d6786d": "Bölmeyi kapat",
             "copyTerminalId": "Terminal Kimliğini Kopyala",
             "2cf85a6a55": "Bölme kimliğini kopyala",
-            "39809d152f": "Başlık Belirle…",
-            "clearPaneTitle": "Bölme başlığını temizle",
             "06c2b0f043": "Bölme boyutlarını eşitle",
             "98bccf4fa2": "Terminali Aşağı Böl",
             "20e565d865": "Terminali Sağa Böl",
@@ -6829,6 +6859,7 @@
             "e4aa243f8c": "Arka plan sürecini yeniden başlat",
             "retry": "Yeniden dene",
             "retrying": "Yeniden deneniyor…",
+            "wslStartRetryHint": "WSL'nin yanıt vermesi çok uzun sürdü. WSL hazır olduğunda, Yeniden dene bu terminali yeniden başlatır ve hâlâ bekleyen komutu çalıştırır.",
             "retryUnavailable": "Yeniden deneme henüz bağlanamadı. Kısa süre sonra tekrar deneyin.",
             "ownerUnaskedDaemon": "Eski bir terminal hizmeti bu terminali hâlâ çalıştırıyor olabilir, bu yüzden Orca ikinci bir kopya başlatmadı. Yeniden bağlanmayı denemek için Orca'dan çıkıp yeniden açın.",
             "retryStillHeld": "Hâlâ bekletiliyor. Orca'dan çıkıp yeniden açın.",
@@ -6857,7 +6888,8 @@
             "failedTitle": "Terminal sonlandı",
             "endedDetail": "Terminal artık çalışmıyor.",
             "close": "Kapat",
-            "restart": "Yeniden Başlat"
+            "restart": "Yeniden Başlat",
+            "inputClosedRestart": "Yeniden Başlat"
           },
           "TerminalPane": {
             "ac112e9036": "Başlığı kaldır",
@@ -7012,12 +7044,10 @@
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Sabitlenmiş sekme kapatılsın mı?",
-            "0d1963f4a6": "Bu sekme sabitlenmiş. Kapatmak istediğinizden emin misiniz?",
-            "dont_ask_again": "Sabitlenmiş sekmeler için tekrar sorma",
             "0b38ee2f86": "İptal",
             "c337c9d75c": "Kapat",
             "unsent_notes_title": "Gönderilmemiş notlar silinsin mi?",
-            "unsent_notes_description": "Bu sekmede göndermediğiniz notlar var. Sekmeyi kapatırsanız notlar silinir."
+            "unsent_notes_discard": "Sil"
           },
           "TerminalSshReconnectOverlay": {
             "authFailed": "{{value0}} için kimlik doğrulama başarısız oldu. Bu terminal oturumuna devam etmek için tekrar bağlanın.",
@@ -7866,7 +7896,7 @@
             "earlierReading": "Önceki veri: {{time}}",
             "modelWeeklyLimit": "{{model}} haftalık sınırı: {{usage}}",
             "resetsIn": "{{duration}} içinde sıfırlanır",
-            "resetsNow": "Şimdi sıfırlanır",
+            "resetAt": "Sıfırlandı: {{time}}",
             "wslUsageNotShown": "WSL kullanımı henüz gösterilmiyor",
             "refreshProvider": "{{provider}} kullanımını yenile",
             "refreshing": "Yenileniyor…",
@@ -8037,8 +8067,7 @@
             "accounts": "Hesaplar"
           },
           "InlineUsageBars": {
-            "now": "şimdi",
-            "resetsNow": "şimdi sıfırlanır",
+            "resetAt": "sıfırlandı: {{time}}",
             "resetsIn": "{{duration}} içinde sıfırlanır"
           },
           "UsageDisplayToggle": {
@@ -8484,7 +8513,7 @@
           "updateAction_one": "{{count}} beceriyi güncelle"
         },
         "SkillUpdateRow": {
-          "replaceWithOrca": "Orca'nın kopyasıyla değiştir (yedek saklanır)"
+          "replaceWithOrca": "Bu Orca sürümünün kopyasıyla değiştir (yedek saklanır)"
         },
         "SkillFreshnessStatusPill": {
           "updateAvailable": "Güncelleme mevcut",
@@ -8773,7 +8802,8 @@
           "deleteFailed": "Orca bunu Cloud'dan silemedi.",
           "deleted": "Cloud'dan silindi",
           "moreActions": "{{name}} için diğer işlemler",
-          "deletePackage": "Cloud'dan sil"
+          "deletePackage": "Cloud'dan sil",
+          "deleteWithLinks": "Tüm bağlantılarla birlikte sil"
         },
         "SkillSharedLinksView": {
           "loading": "Paylaşılan bağlantılar yükleniyor…",
@@ -9211,10 +9241,7 @@
           "0e0e6764af": "İçerdiği projeler",
           "55f75628c0": "Diskteki proje klasörleri silinmez.",
           "removeContainedProjects_other": "İçerdiği {{count}} projeyi kaldır",
-          "removeContainedProjects_one": "İçerdiği {{count}} projeyi kaldır",
-          "deleteGroupDescription": "<name>{{name}}</name> silinecek.",
-          "moreProjects_other": "+{{count}} tane daha",
-          "moreProjects_one": "+{{count}} tane daha"
+          "removeContainedProjects_one": "İçerdiği {{count}} projeyi kaldır"
         },
         "ProjectGroupNameDialog": {
           "d99a034073": "İptal",
@@ -9976,7 +10003,9 @@
           "hostKeepsWorkspaces_other": "{{host}} sunucusunu ve kimlik bilgilerini bu bilgisayardan kaldırır. Sunucudaki {{count}} çalışma alanı Orca'da kalır — uzak dosyalara dokunulmaz.",
           "hostKeepsWorkspaces_one": "{{host}} sunucusunu ve kimlik bilgilerini bu bilgisayardan kaldırır. Sunucudaki {{count}} çalışma alanı Orca'da kalır — uzak dosyalara dokunulmaz.",
           "alsoRemoveWorkspaces_other": "Bu {{count}} çalışma alanını da Orca'dan kaldır",
-          "alsoRemoveWorkspaces_one": "Bu çalışma alanını da Orca'dan kaldır"
+          "alsoRemoveWorkspaces_one": "Bu çalışma alanını da Orca'dan kaldır",
+          "automationsStop_one": "{{count}} otomasyon artık çalışmayacak.",
+          "automationsStop_other": "{{count}} otomasyon artık çalışmayacak."
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "Host'u yeniden adlandır",
@@ -10346,6 +10375,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Bu klasör {{value1}} içinde değil, {{value0}} içinde.",
           "outsideDistro": "{{value0}} içinde bir klasör seçin.",
+          "typedPath": "Bir Linux yolu veya \\\\wsl.localhost\\{{value0}} altında bir yol girin.",
           "underDistro": "Bu ana makineye yalnızca \\\\wsl.localhost\\{{value0}} altındaki klasörler eklenebilir."
         },
         "RemoteFileBrowserEntryList": {
@@ -10559,6 +10589,7 @@
           "dbdb0b0bd8": "Çalışma alanı kimliği geçersiz kılma",
           "d70a5287a4": "Otomatik arama başarısız olursa isteğe bağlı çalışma alanı kimliği geçersiz kılma.",
           "62ab430f94": "Tarayıcınızın DevTools → Network → herhangi bir opencode.ai isteğinden, __Host-console_session dahil tam Cookie başlığını yapıştırın (örn.",
+          "d5267cce63": "). Eski kimlik doğrulama çerezi tek başına yeterli değildir. OpenCode Go kimlik doğrulaması web tabanlıdır ve Windows ile WSL terminalleri arasında paylaşılır.",
           "67e3c33670": "OpenCode Go oturum çerezi",
           "0335bd31d5": "Oran sınırı verilerini almak için __Host-console_session dahil tam opencode.ai Cookie başlığını yapıştırın.",
           "ea631977b5": "OpenCode Go sağlayıcı ayarlarını yapılandırın.",
@@ -11788,7 +11819,6 @@
           "hostSetupCheckingCapability": "Sunucu yetenekleri kontrol ediliyor",
           "cloneFromUrl": "URL'den klonla",
           "existingFolder": "Mevcut klasör",
-          "projectRuntimeDescription": "Bu projenin Windows'ta mı yoksa WSL'de mi çalışacağını seçin.",
           "nestedHostLabel": "{{value1}} üzerinden {{value0}}",
           "externalWorktrees": "Harici worktree'ler",
           "externalWorktreesDescription": "Orca dışında oluşturulan worktree'lerin bu proje için görünüp görünmeyeceğini geçersiz kılın.",
@@ -12777,7 +12807,6 @@
             "8a17fd6026": "kararlı",
             "a79d266f71": "oturum",
             "afbf35be68": "kararlı oturum",
-            "agentRuntimeDescription": "Ajanları algılayıp başlatmak için Windows veya WSL seçin.",
             "runtime": "çalışma ortamı",
             "agentLocation": "ajan konumu",
             "installedAgentsWsl": "wsl'de kurulu ajanlar",
@@ -13987,7 +14016,6 @@
             "883aad2801": "Kenar çubuğu ve sekmeler için projeye özel görüntüleme ayrıntıları.",
             "keepForkUpToDate": "Fork'u Güncel Tut",
             "keepForkUpToDateDescription": "Bu fork'u upstream'den güvenli bir şekilde fast-forward yapın.",
-            "projectRuntimeDescription": "Bu projenin Windows'ta mı yoksa WSL'de mi çalışacağını seçin.",
             "githubAccountDescription": "Bu projenin GitHub API çağrıları için keyring'deki bir gh oturumunu bağlayın.",
             "githubAccountKeyword": "github hesabı",
             "ghAccount": "gh hesabı",
@@ -15183,6 +15211,7 @@
           "gitRefInvalid": "# işaretinden sonraki sürüm geçerli bir etiket, dal veya commit adı değil.",
           "gitRefNotFound": "Bu depoda {{value0}} adında bir etiket veya dal yok.",
           "gitUnreachable": "Bu depo okunamadı. URL'yi ve Git hesabınızın erişimi olup olmadığını denetleyin.",
+          "gitConnectionFailed": "Bağlanılamadı. URL'yi ve bağlantınızı kontrol edin.",
           "resolvedLatestTag": "En son sürüm olan {{value0}}, {{value1}} commit'inde yüklenir.",
           "resolvedTag": "{{value0}}, {{value1}} commit'inde yüklenir.",
           "resolvedBranch": "{{value0}} dalı şu anki hâliyle, {{value1}} commit'inde yüklenir.",
@@ -15508,11 +15537,11 @@
           "reportingDisclosure": "Cihazlar görünümü; Orca sürümünüzü, yayın kanalını, cihaz adını, platformu, güncelleme durumunu, Orca'nın yükleyemediği gerekli eklentileri ve cihazın en son ne zaman rapor verdiğini gösterir.",
           "benefitsTitle": "Hesabınıza dahil",
           "artifactsTitle": "Artifact paylaşımı",
-          "artifactsDescription": "HTML ve Markdown dosyalarını yayınlayın, ardından paylaşılan her bağlantıyı Orca'dan yönetin.",
+          "artifactsDescription": "HTML ve Markdown dosyalarını herkesin açabileceği bağlantılar olarak yayınlayın.",
           "relayTitle": "Orca Relay",
-          "relayDescription": "Orca Mobile'ı mobil veri veya herhangi bir Wi-Fi üzerinden bu masaüstüne bağlayın.",
+          "relayDescription": "Bu masaüstüne telefonunuzdan, herhangi bir ağ üzerinden erişin.",
           "skillsTitle": "Beceri paylaşımı",
-          "skillsDescription": "Becerileri listelenmeyen bir bağlantıyla paylaşın ve diğer cihazlara yükleyin.",
+          "skillsDescription": "Becerileri bağlantıyla gönderin ve diğer cihazlara yükleyin.",
           "keywordAccount": "hesap",
           "keywordLogin": "giriş",
           "keywordLogout": "çıkış",
@@ -15659,8 +15688,8 @@
           "updateServerDefaults": "Görünürlük varsayılanlarını yapılandırmak için bu sunucuyu güncelleyin."
         },
         "EphemeralVmCleanupStopDialog": {
-          "title": "Temizleme durdurulsun mu?",
-          "description": "VM çalışır durumda kalabilir ve ücret oluşturabilir. Temizlemeyi daha sonra tekrar deneyebilirsiniz.",
+          "title": "{{name}} için temizleme durdurulsun mu?",
+          "description": "VM çalışmaya devam edip ücret oluşturabilir. Daha sonra tekrar deneyebilirsiniz.",
           "cancel": "Temizlemeye devam et",
           "stopping": "Durduruluyor…",
           "confirm": "Temizlemeyi durdur"
@@ -15900,6 +15929,7 @@
           "linkedProjectsNoAutomations": "Bu ana makinenin Orca sunucusunda {{paths}} zaten bulunduğu için bu masaüstü artık sunucudaki kopyayı kullanıyor. Bu masaüstünün oradaki sekmeleri taşınmadı; orada oluşturduğu worktree'ler ise harici worktree olarak görünüyor.",
           "automationsLeftDisabled_one": "Bu sunucunun Orca sunucusuna devredilen {{count}} otomasyon yeniden etkinleştirilemedi. Otomasyonlar bölümünden etkinleştirin.",
           "automationsLeftDisabled_other": "Bu sunucunun Orca sunucusuna devredilen {{count}} otomasyon yeniden etkinleştirilemedi. Otomasyonlar bölümünden etkinleştirin.",
+          "unsavedEditsAfterRestart": "Taşınan projelerdeki kaydedilmemiş değişiklikleriniz Orca’yı yeniden başlattıktan sonra görünecek.",
           "launchSessionEnded": "Bu ana makinenin Orca sunucusunu başlatan SSH oturumu sona erdiği için bu Mac'teki terminaller yerel ağ erişimini kaybetmiş olabilir. Erişimi geri getirmek için Orca sunucusunu yeniden başlatın.",
           "behindRolledBack": "Bu uygulamadakinden daha eski bir Orca sunucusu sürümü çalışıyor; son güncelleme geri alındı. Yeniden denemek için Sunucuyu güncelle seçeneğini kullanın.",
           "behindNoTemplate": "Bu uygulamanın güncelleyemediği bir Orca sunucusu sürümü çalışıyor; bu derlemede bu ana makine için sunucu bulunmuyor.",
@@ -15993,6 +16023,7 @@
           "nothingNew": "Eklenecek yeni bir şey yok.",
           "notReflected": "Eski sürümde değiştirildi veya kaldırıldı; sunucu kendi kopyasını korur",
           "cancel": "İptal",
+          "pathConflict": "Hiçbir şey taşınmadı: {{path}} bu ana makinenin Orca sunucusunda zaten farklı bir proje olarak bulunuyor. Sunucudaki projeyi kullanmak için bu pencereyi kapatın ve ana makinenin menüsünden “Sunucudaki sürümü koru…” seçeneğini seçin.",
           "confirm": "Yeni projeleri taşı",
           "kind": {
             "repository": "Repo {{name}}",
@@ -16040,6 +16071,7 @@
           "forceUpdate": "Güncellemeyi zorla",
           "chip": "WSL",
           "notStartedAsWslHost": "Bu sunucuyu bir SSH cihazı başlattığı için projeler buraya taşınamaz. Düzeltmek için WSL cihazı olarak yeniden başlatın.",
+          "distroIdUnproven": "Bu sunucu, Windows'un bu dağıtıma verdiği kimlik olmadan başladığı için projeler buraya taşınamaz. Düzeltmek için yeniden başlatın.",
           "restartAsWslHost": {
             "button": "WSL cihazı olarak yeniden başlat",
             "title": "WSL cihazı olarak yeniden başlatılsın mı?",
@@ -16144,7 +16176,10 @@
           "title": "Kaldırılan ana makineler geri getirilsin mi?",
           "description": "Kaldırılmış ~/.ssh/config ana makinelerini Ayarlar'a ve tüm ana makine seçicilerine geri getirin.",
           "none": "~/.ssh/config kaynaklı kaldırılmış ana makine yok.",
-          "confirm": "Geri getir"
+          "confirm": "Geri getir",
+          "showHosts": "Ana makineleri göster",
+          "titleCount_one": "Kaldırılan {{count}} ana makine geri getirilsin mi?",
+          "titleCount_other": "Kaldırılan {{count}} ana makine geri getirilsin mi?"
         },
         "SshTargetList": {
           "addedInOrca": "Orca'da eklendi",
@@ -16814,8 +16849,10 @@
           "kitty_not_found": "Bu bilgisayarda kitty.conf bulunamadı. Başka bir konumdan içe aktarmak için bir yapılandırma dosyası seçin."
         },
         "accountsPaneActionErrors": {
+          "codexSignInClosedEarly": "Codex oturumu tamamlanmadı",
           "codexSignInTimedOut": "Codex oturumu açılırken zaman aşımına uğrandı. Yeniden deneyin.",
           "codexSignInUnavailable": "Codex’te şu anda oturum açılamıyor. Bir dakika sonra yeniden deneyin.",
+          "claudeSignInClosedEarly": "Claude oturumu tamamlanmadı",
           "claudeSignInFailed": "Claude oturumu açılamadı. Yeniden deneyin.",
           "claudeCliNotFound": "Claude Code CLI bulunamadı. Claude Code'u yükleyin ve `{{command}}` komutunun {{pathVariable}} üzerinde bulunduğundan emin olun (yeni yüklediyseniz Orca'yı yeniden başlatın), ardından yeniden deneyin."
         },
@@ -17178,11 +17215,11 @@
             "a1f2c8d901": "Görüntüle"
           },
           "SourceControl": {
+            "1406954883": "Tüm notları temizle...",
             "memberPushSkipped": "Yerel commit oluşturuldu. Başka bir işlem sürüyor. İşlem bitince push yapın.",
             "memberReviewChanged": "Repo değişti. Yeniden denemeden önce görünümü yenileyip değişiklikleri gözden geçirin.",
             "incompleteTaskIndex": "Kaynak Kontrolü tüm değişiklikleri gösteremiyor. Commit yapmadan önce değişikliklerin kapsamını daraltıp görünümü yenileyin.",
             "createPrIntentReviewStaged": "Stage edilen değişiklikleri gözden geçirin, ardından “PR Oluştur” seçeneğini yeniden deneyin.",
-            "1406954883": "Tüm notları temizle...",
             "conflictsSection": "Conflict'ler",
             "cc05b2d088": "Dosya Gezgini'nde Aç",
             "03194cfff4": "Burada açtığınız bir conflict'ten türetilen yerel oturum durumu.",
@@ -18056,9 +18093,13 @@
                 "line": {
                   "total": {
                     "chip": {
-                      "daa8e8e59b": "{{value0}} satır eklendi, {{value1}} satır silindi",
                       "8a9b97b666": "{{value0}} satır eklendi",
                       "52c366d88d": "{{value0}} satır silindi",
+                      "additions_one": "{{count}} ekleme",
+                      "additions_other": "{{count}} ekleme",
+                      "deletions_one": "{{count}} silme",
+                      "deletions_other": "{{count}} silme",
+                      "countsJoin": "{{value0}}, {{value1}}",
                       "4c1f70ba92": "{{value0}} - test kodu: {{value1}} satır eklendi, {{value2}} satır silindi",
                       "6b2d0f14a7": "Testler",
                       "9e4a3c5081": "Test olmayan",
@@ -18218,6 +18259,8 @@
             "allScope": "Tümü",
             "viewOptionsAriaLabel": "Oturum Geçmişi görünüm seçenekleri",
             "viewOptions": "Görünüm seçenekleri",
+            "viewOptionsChangedAriaLabel": "Oturum Geçmişi görünüm seçenekleri (varsayılana göre {{count}} değişiklik)",
+            "viewOptionsChanged": "Görünüm seçenekleri ({{count}} değişiklik)",
             "agents": "Ajanlar",
             "selectAllAgents": "Tümünü seç",
             "clearAgents": "Temizle",
@@ -18839,6 +18882,7 @@
             "listLabel": "Projeler",
             "noProjects": "Henüz proje yok.",
             "projectDetail": "Proje",
+            "hostsConfigured": "{{count}} ana makine yapılandırıldı",
             "manageProjects": "Projeleri yönet"
           },
           "RunTargetCombobox": {
@@ -19087,6 +19131,7 @@
           "description": "Orca oturumu kapatılacak ve artık bilgisayarlarınızı açamayacak.",
           "remove": "Kaldır",
           "removedHere": "Bu bilgisayardan kaldırıldı",
+          "signOutUnsaved": "Orca telefonun oturumunu henüz kapatamadı, bu nedenle telefon diğer bilgisayarlarınızı hâlâ açabilir. Orca denemeye devam edecek, ancak yalnızca siz Orca’dan çıkana kadar.",
           "stillSignedIn": "Orca telefonun oturumunu henüz kapatamadı, bu nedenle telefon diğer bilgisayarlarınızı hâlâ açabilir. Orca denemeye devam edecek.",
           "pairedDescription": "Yeniden eşleştirene kadar bağlanamaz.",
           "removed": "Telefon kaldırıldı",
@@ -19834,6 +19879,8 @@
           "94756f08ba": "Satır içi diff'e geç",
           "c98ce191da": "Bu diff'in açılacak değiştirilmiş taraf dosyası yok",
           "9b80bbe1de": "Dosya sekmesini aç",
+          "executableAdded": "Çalıştırma biti eklendi",
+          "executableRemoved": "Çalıştırma biti kaldırıldı",
           "f0fd4174b5": "Zengin markdown düzenlemeyi kullanmak için dosya sekmesini açın",
           "a10d9b8337": "Dosyayı aç",
           "2076ecfc9c": "Önceki değişiklik",
@@ -21318,7 +21365,6 @@
           "2faecab10b": "Şimdi Çalıştır",
           "13118faadf": "Bilinmeyen proje",
           "73f630b49d": "İptal",
-          "1e2e41392f": "Bir daha sorma",
           "19a6e30eae": "Otomasyonları yenile",
           "77c2778945": "Otomasyonlar",
           "e1bf9b1512": "Çalışma alanı kullanılamıyor.",
@@ -21341,8 +21387,6 @@
           "2430fecf53": "Kaydetmeden önce bir çalıştırma konumu seçin ve bir istem girin.",
           "376631ef2b": "Sürdür",
           "b457436d6a": "Duraklat",
-          "8500baacb4": "harici kaynak",
-          "36f71740a7": "Seçilen çalışma alanı",
           "cd8397cc32": "Her çalıştırmada yeni çalışma alanı",
           "paused": "Duraklatıldı",
           "missingWorkspace": "Eksik çalışma alanı",
@@ -21360,8 +21404,8 @@
           "rowActions": "Otomasyon işlemleri",
           "tableLastRun": "Son çalıştırma",
           "ownerChanged": "Bu otomasyonun sunucusu değişti. Yenileyin ve tekrar deneyin.",
-          "deleteAutomationDescription": "<name/> ve çalıştırma geçmişini sil. Önceki çalıştırmaların oluşturduğu çalışma alanları silinmez.",
-          "deleteExternalAutomationDescription": "<host/> üzerindeki <provider/> içinden <name/> otomasyonunu sil.",
+          "deleteAutomationDescription": "Çalıştırma geçmişi de silinir. Çalışma alanları kalır.",
+          "deleteExternalAutomationDescription": "{{host}} üzerindeki {{provider}} · {{schedule}}",
           "runUsageSummaryTokens_other": "Tahmini {{cost}} · {{tokens}} token",
           "runUsageSummaryTokens_one": "Tahmini {{cost}} · {{tokens}} token",
           "setupSkippedChanged": "Kurulum çalıştırılmadı: Bu çalıştırmanın branch'indeki orca.yaml kurulum komutları, otomasyon kaydedilirken onaylanan komutlardan farklı. Güncel komutları incelemek için otomasyonu yeniden kaydedin."
@@ -21722,7 +21766,14 @@
         },
         "automationTargetAvailability": {
           "hostMismatch": "Kaydedilen çalıştırma ana makinesi artık bu proje kurulumuyla eşleşmiyor.",
-          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}."
+          "projectSetupNotReady": "Seçilen otomasyon ana bilgisayarındaki proje kurulumu {{setupState}}.",
+          "missingProject": "Hedef proje artık kullanılamıyor.",
+          "missingWorkspace": "Hedef çalışma alanı artık kullanılamıyor.",
+          "connectSshHost": "Elle çalıştırmadan önce bu SSH sunucusuna bağlanın.",
+          "sshHostConnecting": "Bu SSH sunucusuna hâlâ bağlanılıyor.",
+          "checkingRemoteServer": "Elle çalıştırmadan önce seçilen uzak sunucu kontrol ediliyor.",
+          "reconnectRemoteServer": "Elle çalıştırmadan önce bu uzak sunucuya yeniden bağlanın.",
+          "remoteServerNotReady": "Seçilen uzak sunucu henüz otomasyonları çalıştırmaya hazır değil."
         },
         "launchSettings": {
           "needsFreshSession": "Aracı başlatma ayarları her çalıştırmada yeni bir oturum gerektirir."
@@ -22717,47 +22768,27 @@
       "NativeChatResumeToast": {
         "resuming_one": "Devam ettiriliyor: {{count}} ajan…",
         "resuming_other": "Devam ettiriliyor: {{count}} ajan…",
-        "stoppedOn_one": "{{machine}} üzerinde {{count}} ajan durdu.",
-        "stoppedOn_other": "{{machine}} üzerinde {{count}} ajan durdu.",
-        "stoppedUpdate_one": "Orca güncellenirken {{count}} ajan durdu.",
-        "stoppedUpdate_other": "Orca güncellenirken {{count}} ajan durdu.",
-        "stoppedRestart_one": "Orca kapanırken {{count}} ajan durdu.",
-        "stoppedRestart_other": "Orca kapanırken {{count}} ajan durdu.",
-        "promptsNotResent": "Devam ettirmek istemlerinizi yeniden göndermez.",
         "resume": "Devam ettir",
-        "details": "Ayrıntılar",
         "close": "Kapat",
         "listLabel": "Ajanlar",
         "untitled": "Başlıksız ajan",
-        "resumedAutomatically": "Otomatik olarak devam ettirildi.",
-        "changeInSettings": "Ayarlardan değiştir",
         "dismissAll": "Tümünü kaldır",
-        "open": "Aç",
-        "dismiss": "Kaldır",
         "retry": "Yeniden dene",
-        "stateResumed": "Devam ettirildi",
-        "stateNeedsYou": "Sizi bekliyor",
-        "stateResuming": "Devam ettiriliyor",
         "stateStopped": "Durdu",
         "resumingOne": "Devam ettiriliyor: {{name}}…",
         "failedOne": "Devam ettirilemedi: {{name}}",
-        "failedSome_one": "Hata: {{count}}/{{total}}",
-        "failedSome_other": "Hata: {{count}}/{{total}}",
         "resumedOne": "Devam ettirildi: {{name}}",
-        "resumedMany_one": "Devam ettirildi: {{count}} ajan",
-        "resumedMany_other": "Devam ettirildi: {{count}} ajan",
         "needYou_one": "{{count}} sizi bekliyor",
         "needYou_other": "{{count}} sizi bekliyor",
-        "resumedCount_one": "Sürdürüldü: {{count}}",
-        "resumedCount_other": "Sürdürüldü: {{count}}",
-        "groupNeedsYou_one": "Sizi bekliyor · {{count}}",
-        "groupNeedsYou_other": "Sizi bekliyor · {{count}}",
-        "groupResuming_one": "Devam ettiriliyor · {{count}}",
-        "groupResuming_other": "Devam ettiriliyor · {{count}}",
-        "groupStopped_one": "Durdu · {{count}}",
-        "groupStopped_other": "Durdu · {{count}}",
-        "didntResumeOn_one": "{{machine}} üzerinde {{count}} ajan devam etmedi.",
-        "didntResumeOn_other": "{{machine}} üzerinde {{count}} ajan devam etmedi."
+        "stopped_one": "{{count}} ajan durdu",
+        "stopped_other": "{{count}} ajan durdu",
+        "agentsResumed_one": "{{count}} ajan devam ettirildi",
+        "agentsResumed_other": "{{count}} ajan devam ettirildi",
+        "showAll": "Tümünü göster ({{total}})",
+        "waitingApproval_one": "{{count}} onay bekliyor",
+        "waitingApproval_other": "{{count}} onay bekliyor",
+        "failedCount_one": "{{count}} ajan devam etmedi",
+        "failedCount_other": "{{count}} ajan devam etmedi"
       },
       "RunTargetCombobox": {
         "noWslDistros": "WSL dağıtımı bulunamadı",
@@ -23434,6 +23465,7 @@
         "accountNotMovedToUnknown": "Bu sohbet seçilen hesaba taşınamadı: {{reason}}",
         "forkedFrom": "Çatallandığı kaynak",
         "forkedFromUnknown": "Başka bir sohbetten çatallandı",
+        "forkedFromSchedules": "Zamanlanmış görevler asıl sohbette kaldı.",
         "restartContinued": "Orca, yeniden başlatmanın ardından ajandan devam etmesini istedi.",
         "restartContinueRefused": "Orca yeniden başlatmanın ardından bu sohbeti sürdüremedi. Devam etmek için bir mesaj gönderin.",
         "restartContinueUnconfirmed": "Orca yeniden başlatmanın ardından ajandan devam etmesini istedi ancak devam ettiğini doğrulayamadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
@@ -23810,10 +23842,8 @@
         "retryReasonNetworkError": "Ağ hatası"
       },
       "backgroundTasks": {
-        "monitoring": "Arka plan görevleri izleniyor",
         "stop": "Durdur",
         "stopTask": "{{value0}} durdur",
-        "stopAll": "Arka plan görevlerini durdur",
         "agent": "Arka plan ajanı",
         "workflow": "Arka plan iş akışı",
         "command": "Arka plan komutu",
@@ -23821,7 +23851,6 @@
         "task": "Arka plan görevi",
         "outputFile": "Çıktı: {{value0}}",
         "detailsUnavailable": "Bu oturum için görev ayrıntıları kullanılamıyor.",
-        "countShellCommandOne": "1 kabuk komutu",
         "stateWorking": "çalışıyor",
         "stateMonitoring": "izleniyor",
         "stateWaiting": "bekliyor",
@@ -23836,40 +23865,6 @@
         "groupMonitors": "İzleyiciler",
         "groupWorkflows": "İş akışları",
         "groupTasks": "Görevler",
-        "countAgents_one": "{{count}} ajan",
-        "countAgents_other": "{{count}} ajan",
-        "countShell_one": "{{count}} kabuk",
-        "countShell_other": "{{count}} kabuk",
-        "countMonitors_one": "{{count}} izleyici",
-        "countMonitors_other": "{{count}} izleyici",
-        "countWorkflows_one": "{{count}} iş akışı",
-        "countWorkflows_other": "{{count}} iş akışı",
-        "countTasks_one": "{{count}} görev",
-        "countTasks_other": "{{count}} görev",
-        "headerTotal_one": "{{count}} arka plan görevi",
-        "headerTotal_other": "{{count}} arka plan görevi",
-        "stateWorkingCount_one": "{{value0}} çalışıyor",
-        "stateWorkingCount_other": "{{value0}} çalışıyor",
-        "stateMonitoringCount_one": "{{value0}} izliyor",
-        "stateMonitoringCount_other": "{{value0}} izliyor",
-        "stateWaitingCount_one": "{{value0}} bekliyor",
-        "stateWaitingCount_other": "{{value0}} bekliyor",
-        "stateBlockedCount_one": "{{value0}} engellendi",
-        "stateBlockedCount_other": "{{value0}} engellendi",
-        "stateDoneCount_one": "{{value0}} tamamlandı",
-        "stateDoneCount_other": "{{value0}} tamamlandı",
-        "stateIdleCount_one": "{{value0}} durduruldu",
-        "stateIdleCount_other": "{{value0}} durduruldu",
-        "stateUnverifiableCount_one": "Durum bilgisi alınamıyor: {{value0}}",
-        "stateUnverifiableCount_other": "Durum bilgisi alınamıyor: {{value0}}",
-        "headerTotal": "{{value0}} arka plan görevi",
-        "stateBlockedCount": "{{value0}} engellendi",
-        "stateDoneCount": "{{value0}} tamamlandı",
-        "stateIdleCount": "{{value0}} durduruldu",
-        "stateMonitoringCount": "{{value0}} izliyor",
-        "stateUnverifiableCount": "Durum bilgisi alınamıyor: {{value0}}",
-        "stateWaitingCount": "{{value0}} bekliyor",
-        "stateWorkingCount": "{{value0}} çalışıyor",
         "openAgent": "Aç: {{value0}}"
       },
       "jumpToLatest": "En son öğeye git",
@@ -23948,9 +23943,6 @@
         "openTerminal": "Terminalde yanıtla",
         "recommended": "Önerilen",
         "stepOf": "{{value0}} / {{value1}}",
-        "answered": "Yanıtlandı",
-        "previous": "Önceki soru",
-        "nextQuestion": "Sonraki soru",
         "back": "Geri",
         "skipAndSubmit": "Atla ve gönder",
         "questionStepLabel": "{{value0}}, {{value1}} / {{value2}}",
@@ -24093,13 +24085,17 @@
         "prompt": "İstem",
         "result": "Sonuç",
         "close": "Kapat",
-        "needsYou": "Yanıtınız gerekiyor",
         "agentNeedsYou": "{{name}} yanıtınızı bekliyor",
         "mainNeedsYou": "Ana ajan yanıtınızı bekliyor",
         "show": "Göster",
         "role": {
           "generalPurpose": "Genel amaçlı"
-        }
+        },
+        "loadingSteps": "Adımları yükleniyor…",
+        "earlierSteps": "Önceki adımlar gösterilmiyor",
+        "stepsUnread": "Adımları okunamadı",
+        "readOnly": "Salt okunur",
+        "readOnlyReason": "Bir alt ajana mesaj gönderemezsiniz"
       },
       "rewind": {
         "unsupported": "Bu sohbette önceki bir mesaja dönülemiyor.",
@@ -24224,7 +24220,8 @@
         "unverifiable": "{{value0}} kontrol edilemedi: {{value1}}",
         "unresolved": "{{value0}} bu çalışma alanında çözümlenemedi",
         "folderUnavailable": "Bu bilgisayar {{value0}} klasörünü açamıyor",
-        "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı"
+        "orcaBrowserFailed": "{{value0}} Orca Tarayıcısında açılamadı",
+        "movedProjectUnavailable": "{{project}}, {{distro}} konumuna taşındı ancak Orca onu orada bulamıyor."
       },
       "contextUsage": {
         "label": "Bağlam: {{used}} / {{window}} token kullanıldı (%{{percent}})",
@@ -24342,6 +24339,7 @@
         "startFailed": "{{distro}} başlatılamadı. Ayarlar → Uzak Orca sunucuları bölümünden dağıtımı kontrol edin.",
         "unverifiable": "Orca, {{distro}} öğesinin çalışıp çalışmadığını denetleyemedi",
         "startToSend": "Göndermek için {{distro}} dağıtımını başlatın.",
+        "startToLoad": "Yüklemek için {{distro}} dağıtımını başlat",
         "startDistro": "{{distro}} dağıtımını başlat"
       },
       "interruptedContinue": {
@@ -25200,7 +25198,13 @@
         "subagentCount_other": "{{count}} alt ajan",
         "subagentsAndCommandsRegion": "Alt ajanlar ve arka plan komutları",
         "allMixedRegion": "Çalışanlar, alt ajanlar ve arka plan komutları",
-        "unknownAgent": "Ajan"
+        "unknownAgent": "Ajan",
+        "workflowCount_one": "{{count}} iş akışı",
+        "workflowCount_other": "{{count}} iş akışı",
+        "workflowsRegion": "İş akışları",
+        "tasksRegion": "Arka plan görevleri",
+        "doneCount": "{{count}} tamamlandı",
+        "workflowAgentCount": "{{done}}/{{total}} ajan"
       },
       "webhookSetup": {
         "heading": "Webhook kur",
@@ -25264,7 +25268,7 @@
         "statusCanContinueNow": "{{agent}} şimdi devam edebilir.",
         "titleCanContinueNow": "{{agent}} şimdi devam edebilir",
         "turnOnAutoContinue": "Sınır sıfırlandığında otomatik olarak devam et",
-        "titleLimitHit": "{{agent}} kullanım sınırına ulaştı",
+        "titleLimitHit": "Hesap kullanım sınırına ulaşıldı",
         "titleIsBack": "{{agent}} yeniden kullanılabilir",
         "backAt": "Yeniden kullanılabilir: {{time}}",
         "backOn": "Yeniden kullanılabilir: {{time}}",
@@ -25546,6 +25550,23 @@
       },
       "groupMember": {
         "sendInRoom": "Mesajları grup sohbetinde gönderin."
+      },
+      "workflowRun": {
+        "failed": "Başarısız",
+        "running": "Çalışıyor",
+        "queued": "Sırada",
+        "stopped": "Durduruldu",
+        "unknown": "Durum bilinmiyor",
+        "notRun": "Çalıştırılmadı",
+        "done": "Tamamlandı",
+        "failedCount": "{{count}} başarısız",
+        "runFailed": "Çalıştırma başarısız oldu",
+        "progress": "Görevlendirilen {{total}} ajandan {{done}} tanesi tamamlandı",
+        "unphased": "Ajanlar",
+        "more": "+{{count}} tane daha",
+        "phaseTitle": "Aşama {{index}}",
+        "phasePosition": "Aşama {{position}}/{{phases}}",
+        "notListed": "{{count}} tanesi daha listelenmiyor"
       }
     },
     "tab": {
@@ -25686,6 +25707,7 @@
           "uncommittedFiles_other": "{{count}} commit edilmemiş dosya",
           "couldntCheck": "Değişiklikler kontrol edilemedi",
           "unreachableReconnectOnly": "{{host}} ile bağlantı kurulamıyor. Silmek için yeniden bağlanın.",
+          "wslNotRunning": "{{distro}} çalışmadığı için Git durumu kontrol edilmedi.",
           "wslStopped": "WSL dağıtımı kullanılamadığı sürece Git durumu kontrol edilemez."
         },
         "group": {
@@ -25759,6 +25781,8 @@
           "closedToast_other": "{{workspace}} çalışma alanında kaydedilmemiş değişiklikler içeren {{count}} dosya kapatıldı",
           "reopen": "Yeniden aç",
           "reopenFailed": "Bazı dosyalar yeniden açılamadı. Bir çalışma alanı açıp Yeniden aç seçeneğini tekrar deneyin.",
+          "tooLargeToKeep_one": "{{count}} dosya, bu mesaj kapandıktan sonra saklanamayacak kadar büyük. Şimdi yeniden açın.",
+          "tooLargeToKeep_other": "{{count}} dosya, bu mesaj kapandıktan sonra saklanamayacak kadar büyük. Şimdi yeniden açın.",
           "line_one": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}",
           "line_other": "{{count}} dosyadaki kaydedilmemiş düzenlemeler silinecek: {{files}}"
         },
@@ -26379,6 +26403,7 @@
           "unpushedCommits": "Push edilmemiş commit'ler",
           "ignoredFiles": "Yok sayılan dosyalar",
           "gitUnknown": "Git durumu okunamadı",
+          "wslStopped": "WSL dağıtımı çalışmıyor",
           "archiveUnavailable": "Arşivleme kullanılamıyor",
           "archiveScript": "Arşivleme betiği var",
           "removing": "Kaldırma işlemi zaten sürüyor",
@@ -26560,6 +26585,8 @@
         }
       },
       "hostScope": {
+        "usageDataThisComputer": "Bu anahtar yalnızca bu bilgisayar için geçerlidir. Orca'nın WSL veya SSH üzerinden kurduğu sunucular anonim kullanım verilerini kendileri göndermez. Orca uygulamasını çalıştıran başka bir bilgisayarın kendi anahtarı vardır.",
+        "diagnosticsThisComputer": "Dosya, {{host}} üzerindeki değil, bu bilgisayardaki Orca'yı kapsar.",
         "loadFailed": "Bu ana makinenin ayarları yüklenemedi.",
         "updateHostToChange": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "updateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
@@ -27076,6 +27103,23 @@
       "web": {
         "pairFromTerminal": "Bu sunucuyla bir telefon eşleştirmek için bir terminal açın ve `orca pair --mobile` komutunu çalıştırın."
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} yüklendi",
+        "addedToPhotos": "{{name}} Fotoğraflar'a eklendi",
+        "savedToDownloads": "{{name}} İndirilenler'e kaydedildi",
+        "adding": "{{device}} cihazına ekleniyor…",
+        "addingFile": "{{name}} ekleniyor…",
+        "addingFileOfMany": "{{name}} ekleniyor… ({{position}}/{{total}})",
+        "unknownSource": "Bu dosyaları eklemek için dosya gezgininden sürükleyin.",
+        "serverCannotReceive": "Dosyalar bu cihazı çalıştıran bilgisayara kopyalanamadı. SSH ana makinesindeki çalışma alanları desteklenmiyor.",
+        "otherComputer": "Bu dosyalar bu cihazdan farklı bir bilgisayarda olduğu için eklenemez.",
+        "addedCount": "{{count}} dosya eklendi",
+        "addedCount_one": "{{count}} dosya eklendi",
+        "addedCount_other": "{{count}} dosya eklendi",
+        "moreFailures": "…ve {{count}} tane daha"
+      }
     }
   },
   "dashboardPopout": {
@@ -27093,6 +27137,8 @@
     "title": "Ajanlar",
     "total": "toplam {{count}}",
     "close": "Panoyu kapat",
+    "overWorkspace": "Çalışma alanınızın üzerinde",
+    "escClose": "Kapat",
     "settings": {
       "showIdle": "Boştaki ajanları göster",
       "showIdleCopy": "İşlerini tamamladıklarını bildirmeden 30 dakikadır sessiz kalan ajanları dahil edin. Varsayılan olarak gizlidir."
@@ -27956,7 +28002,8 @@
     "copy": "Kopyala",
     "close": "Kapat",
     "save": "Kaydet",
-    "undo": "Geri al"
+    "undo": "Geri al",
+    "deleteNamed": "“{{name}}” silinsin mi?"
   },
   "terminal": {
     "codexRestart": {
@@ -28320,7 +28367,7 @@
       "chatBillingDetail": "kullandıkça öde",
       "chatBillingShort": "GCP",
       "loginNow": "agy'nin şu anki oturumu",
-      "signedInUnread": "agy'de oturum açık",
+      "signedInUnread": "Oturum açıldı",
       "unreadDetail": "Hangisi olduğunu görmek için hesabı gösterin. macOS anahtar zinciri erişimine izin vermenizi isteyebilir.",
       "showAccount": "Hesabı göster",
       "agyCli": "agy CLI",
@@ -29267,6 +29314,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "klasör",
     "table": {
       "lastActive": "Son etkinlik",
       "actions": "İşlemler"
@@ -29298,7 +29346,8 @@
       "moreErrors": "{{value0}} tarama hatası daha"
     },
     "status": {
-      "notManaged": "Yönetilmiyor"
+      "notManaged": "Yönetilmiyor",
+      "keepFolder": "Koru: klasör"
     },
     "chart": {
       "folderSizes": "Klasör boyutları",
@@ -29325,6 +29374,7 @@
     "delete": {
       "pending": "Silme işlemi devam ediyor.",
       "main": "Ana worktree korunuyor.",
+      "folder": "Klasör projeleri korunuyor.",
       "unmanaged": "Bu çalışma alanı artık Orca tarafından yönetilmiyor.",
       "unavailable": "Bu çalışma alanı korunuyor veya kullanılamıyor."
     },
@@ -30115,6 +30165,7 @@
       "automationsPendingMany": "{{n}} otomasyon şimdilik ana makinede kapalı. Orca, ana makineden bunları yeniden açmasını istemeye devam ediyor.",
       "reset": "Taşıma durdu ve her şey eski hâline getirildi. Projeler bu bilgisayarda eskisi gibi çalışır; duraklatılan terminaller onları açtığınızda yeniden başlar.",
       "resetReason": "Durma nedeni: {{detail}}",
+      "resetHostNotProven": "{{distro}} içindeki Orca sunucusu bu dağıtımda çalıştığını doğrulayamadı. Orca’yı kapatıp yeniden açın, ardından Ayarlar’da {{distro}} cihazına bağlanın. “WSL cihazı olarak yeniden başlat” seçeneği görünürse seçin. Sonra yeniden deneyin.",
       "waiting": "Taşıma {{distro}} ana makinesine ulaşmış olabilir, ancak ana makine yanıt vermiyor. Bu projeler, ana makine yanıt verene kadar burada salt okunur kalır. Ana makineyi Ayarlar'dan bağlayın, ardından bu iletişim kutusunu yeniden açıp bir taşıma başlatın: Orca önce bu taşımayı tamamlar veya geri alır.",
       "reloading": "Yeniden yükleniyor…",
       "reload": "Şimdi yeniden yükle",
@@ -30163,11 +30214,17 @@
       "unknownTerminalService": "Orca, terminal hizmetinin başka bir sürümünün hâlâ çalışıp çalışmadığını belirleyemediği için hiçbir şey taşınmadı. Bir dakika sonra yeniden deneyin. Sorun devam ederse bilgisayarınızı yeniden başlatın.",
       "scopeChanged": "Taşıma hazırlanırken bir proje değiştiği için hiçbir şey taşınmadı. Projeleri kontrol edip tekrar deneyin.",
       "cancelled": "Taşıma iptal edildi. Hiçbir şey taşınmadı.",
+      "earlierMoveWaitsForText": "Bu taşıma başlamadı. Orca, {{distro}} konumuna yapılan önceki bir taşımayı hâlâ tamamlıyor ve aşağıdaki dosyalardaki kaydedilmemiş değişiklikleri bekliyor. Bu değişiklikleri kaydedin veya geri alın, ardından tekrar deneyin. Bir dosya açık değilse onu düzenlediğiniz değişiklikler görünümünü (örneğin Tüm değişiklikler) yeniden açın. Orca'yı yeniden başlatmak da önceki taşımayı tamamlar ancak bu değişiklikler kaybolabilir.",
+      "cancelledAfterPause": "Taşıma iptal edildi. Hiçbir şey taşınmadı. Duraklatılan terminaller onları açtığınızda yeniden başlar.",
       "finishedEarlierMove": "Orca önce {{distro}} içine yapılan önceki bir taşımayı tamamladı. Pencereyi yeniden yükleyin, ardından bu taşımayı yeniden başlatın.",
       "hostLaunchUnproven": "{{distro}} içindeki Orca sunucusu uygulamayla aynı sürümde ancak bu projeleri devralamıyor; güncelleme sorunu çözmez. Sunucuyu WSL dışında bir ana bilgisayar, örneğin bir SSH ana bilgisayarı başlatmış olabilir. Ayarlar’dan {{distro}} ana bilgisayarını kaldırıp yeniden ekleyin.",
       "hostNotWslLaunched": "{{distro}} içindeki Orca sunucusu WSL ana bilgisayarı olarak başlatılmadığı için bu projeleri devralamıyor. Genellikle sunucuyu bu dağıtıma ait bir SSH ana bilgisayarı başlatmıştır. Güncelleme sorunu çözmez. Ayarlar’da {{distro}} için “WSL ana bilgisayarı olarak yeniden başlat”ı seçip yeniden deneyin.",
+      "hostDistroIdUnproven": "{{distro}} içindeki Orca sunucusu, Windows'un bu dağıtıma verdiği kimlik olmadan başladığı için bu projeleri devralamıyor. Ayarlar’da {{distro}} için “WSL cihazı olarak yeniden başlat”ı seçip yeniden deneyin.",
       "mappedDriveUnverifiable": "Orca bazı projelerin kayıtlı olduğu sürücünün harfini denetleyemedi. Sürücünün bağlı olduğundan emin olup yeniden deneyin.",
-      "nothingMovable": "Henüz hiçbir proje {{distro}} ana bilgisayarına taşınamıyor. Her projenin gerekçesi ayrı gösterilir."
+      "nothingMovable": "Henüz hiçbir proje {{distro}} ana bilgisayarına taşınamıyor. Her projenin gerekçesi ayrı gösterilir.",
+      "unsavedTextNotKept": "Taşıma aşağıdaki dosyalardaki kaydedilmemiş değişiklikleri koruyamayacağı için hiçbir şey taşınmadı. Bu değişiklikleri kaydedin veya geri alın, ardından tekrar deneyin. Bir dosya açık değilse onu düzenlediğiniz değişiklikler görünümünü (örneğin Tüm değişiklikler) yeniden açın. Orca'yı yeniden başlatmak da taşımayı mümkün kılar ancak bu değişiklikler kaybolabilir.",
+      "windowNotSaved": "Bir Orca penceresi kaydedilmemiş metnini zamanında kaydedemediği için hiçbir şey taşınmadı. Tekrar deneyin.",
+      "windowNotPaused": "Orca “{{window}}” penceresini duraklatamadığı için hiçbir şey taşınmadı. Tekrar deneyin. Bu sorun devam ederse önce o pencereyi kapatın."
     },
     "step": {
       "preparing": "Hazırlanıyor",
@@ -30216,7 +30273,8 @@
       "gitUnreadable": "Orca, Git bilgilerini denetlemek için zamanında okuyamadı. Proje bu bilgisayarda kaldı. Biraz sonra yeniden kontrol edin.",
       "mappedDriveUnverifiable": "Orca sürücü harfinin hangi konuma karşılık geldiğini denetleyemedi. Windows’un sürücüye yeniden bağlanması için sürücüyü File Explorer’da açın ve ardından “Yeniden kontrol et” düğmesini seçin.",
       "hostPathConflict": "Klasörü WSL ana bilgisayarında zaten başka bir projeye ait olduğu için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın.",
-      "movePathDuplicate": "Bu taşımadaki başka bir proje aynı klasörü kullandığı için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın."
+      "movePathDuplicate": "Bu taşımadaki başka bir proje aynı klasörü kullandığı için bu bilgisayarda kalır. Birini kaldırıp Yeniden kontrol et seçeneğini kullanın.",
+      "folderNotInDistro": "Klasörü bu dağıtımda olmadığı için bu bilgisayarda kalır."
     },
     "reloadToast": {
       "title": "Taşımayı tamamlamak için yeniden yükleyin"
@@ -30231,7 +30289,6 @@
       "moveToHost": "Ana makineye taşı",
       "removeHost": "Ana makineyi kaldır…",
       "distroGone": "{{distro}} artık kurulu değil, bu yüzden ana makinesine taşınan projeler açılamıyor. Orca'dan kaldırmak için ana makineyi kaldırın ya da yeni ana makinesine taşımak için {{distro}} dağıtımını yeniden kurun.",
-      "distroReplaced": "Projeleriniz taşındıktan sonra {{distro}} değiştirildi veya geri yüklendi. Onları ana makinesine taşıyın ya da ana makineyi Orca'dan kaldırın. Dağıtımdaki hiçbir şey silinmez.",
       "distroReplacedConnectFailed": "{{distro}} ana makinesine bağlanılamadı: {{error}}",
       "distroReplacedUnreachable": "{{distro}} dağıtımına ulaşılamadı. Başlatın, ardından yeniden \"Ana makineye taşı\" seçeneğini seçin.",
       "notFoundOne": "Yeni {{distro}} içinde 1 proje bulunamadı: {{names}}",
@@ -30247,6 +30304,9 @@
       "distroReplacedRegistryUnreadable": "Windows'un WSL dağıtımları listesi okunamadı, bu yüzden hiçbir şey taşınmadı. Ana makineye taşı'yı yeniden seçin.",
       "distroReplacedMoveRunning": "{{distro}} ana makinesine bir taşıma zaten sürüyor. Bittiğinde Ana makineye taşı'yı yeniden seçin.",
       "deferred": "{{distro}} ana makinesine taşıma tamamlanıyor: bazı terminaller veya sohbetler hâlâ meşgul.",
+      "waitingConnectFailed": "Orca bağlanamadığı için {{distro}} ana makinesine taşıma bekliyor.",
+      "waitingConnectOnLaunchOff": "Başlangıçta bağlan kapalı olduğu için {{distro}} ana makinesine taşıma bekliyor. Devam etmek için Yeniden kontrol et'i seçin.",
+      "waitingTryFailed": "{{distro}} ana makinesine son taşıma denemesi başarısız oldu. Tekrar denemek için Yeniden kontrol et'i seçin.",
       "stuck": "{{distro}} ana makinesine yapılan önceki bir taşıma henüz tamamen sonuçlanmadı.",
       "declined": "Bu projeleri bu bilgisayara geri getirdiğiniz için taşıma duraklatıldı.",
       "stateLost": "Orca, {{distro}} için önceki seçiminizi kaybettiğinden bu projeleri kendiliğinden taşımayacak.",
@@ -30314,7 +30374,9 @@
       "move": "{{distro}} ana bilgisayarına taşı…",
       "openOnDrive": "{{drivePath}} konumundan aç…",
       "remove": "Orca'dan kaldır…",
-      "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "noLongerOpens": "Orca artık WSL projelerini Windows'tan açmıyor. Dosyalarınız olduğu yerde kalır.",
+      "finishRemoval": "Orca, {{distro}} ana bilgisayarını kaldırmayı tamamlayamadı. WSL ana bilgisayarı ayarlarından yeniden kaldırın, ardından bu projeyi taşıyın.",
+      "refusal": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu dönüştürün: {{command}}",
       "driveRefusal": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "driveProjectRefusal": "Bu çalışma alanı {{distro}} içinde ve Orca onu artık Windows'tan açmıyor. Onu Orca'dan kaldırın (dosyaları {{distro}} içinde kalır) veya bir WSL terminalinden açın.",
       "hostRefusal": "{{distro}} ana bilgisayarda çevrimdışıyken oradaki Orca bu çalışma alanını açamaz. Onu o bilgisayardaki Orca'dan kaldırın.",
@@ -30332,6 +30394,26 @@
       "openSettings": "WSL ana bilgisayarı ayarlarını aç",
       "driveNoPathWhy": "Orca artık Windows sürücüsündeki projeleri WSL üzerinden açmıyor ve bu projenin Orca'nın açabileceği bir Windows sürücü yolu yok. Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır.",
       "folderDriveNoPathWhy": "Orca artık Windows sürücüsündeki klasörleri WSL üzerinden açmıyor ve bunların Orca'nın açabileceği bir Windows sürücü yolu yok. Bu klasör çalışma alanlarını Orca'dan kaldırabilirsiniz. Dosyalarınız olduğu yerde kalır."
+    },
+    "typingLock": {
+      "title": "Proje taşıma işlemi tamamlanıyor…",
+      "giveBackTitle": "Projeleriniz yeniden taşınmaya hazırlanıyor…",
+      "description": "Kaydedilmemiş metniniz korunur. Birazdan yeniden yazabilirsiniz. Terminaller ve sohbetler çalışmaya devam eder."
+    },
+    "keptEdits": {
+      "answerNotSaved": "Orca seçiminizi kaydedemedi, bu yüzden bu bildirim kalıyor. Tekrar deneyin.",
+      "openFailed": "Bazı düzenlemeler açılamadı. Bir çalışma alanı açıp tekrar deneyin.",
+      "label": "WSL’ye taşımadan önceki kaydedilmemiş düzenlemeler",
+      "title_one": "{{count}} kaydedilmemiş düzenleme bulundu",
+      "title_other": "{{count}} kaydedilmemiş düzenleme bulundu",
+      "fromProjects": "WSL’ye taşımadan önceden kalma: {{projects}}. Aç, her birini kendi çalışma alanına, bu kullanılamıyorsa geçerli çalışma alanına, özgün dosyanın adını taşıyan yeni bir dosya olarak ekler. Kaydedilmiş dosyalarınız değişmez.",
+      "fromMove": "WSL’ye taşımadan önceden kalma. Aç, her birini kendi çalışma alanına, bu kullanılamıyorsa geçerli çalışma alanına, özgün dosyanın adını taşıyan yeni bir dosya olarak ekler. Kaydedilmiş dosyalarınız değişmez.",
+      "openSome": "{{n}} tanesini aç",
+      "open": "Aç",
+      "later": "Daha sonra",
+      "hide": "Bir daha gösterme",
+      "handedOver_one": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın.",
+      "handedOver_other": "{{count}} düzenleme artık WSL ana makinesindeki kendi çalışma alanında. Orada görmüyorsanız Orca’yı yeniden başlatın."
     }
   },
   "automations": {
@@ -30364,7 +30446,7 @@
       "agentInterrupted": "Ajan bu çalıştırmayı tamamlayamadan kesintiye uğradı.",
       "watchTimedOut": "Orca, 6 saat boyunca tamamlanma sinyali gelmeyince bu çalıştırmayı izlemeyi durdurdu.",
       "wslDistroStopped": "WSL dağıtımı {{distro}} durdurulmuş, bu yüzden bu zamanlanmış çalıştırma onu başlatmadı. Dağıtımı başlatın veya Şimdi çalıştır'ı kullanın; dağıtım çalıştığı sürece sonraki çalıştırmalar devam eder.",
-      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın.",
+      "wslBridgeOffline": "{{distro}} içinde Windows'tan açılan projeler çevrimdışı. Bunları {{distro}} ana bilgisayarına taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce onu dönüştürün: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. Bunları Windows sürücü yolundan açın veya Orca'dan kaldırın.",
       "projectSetupState": {
         "notSetUp": "Proje seçili otomasyon sunucusunda kurulu değil.",
@@ -30741,7 +30823,7 @@
       "serveSimUnavailable": "serve-sim kullanılamıyor.",
       "serveSimNoEndpoints": "serve-sim, akış uç noktalarını döndürmedi.",
       "serveSimEndpointUnreachable": "serve-sim başladı ancak akış uç noktasına erişilemiyor.",
-      "deviceHubInputBlocked": "Xcode'un Device Hub uygulaması bu simülatörün girişini devraldığı için dokunmalar ve yazılanlar ona ulaşmıyor. Device Hub'dan çıkın, ardından simülatörü yeniden bağlayın.",
+      "deviceHubInputBlocked": "Xcode'un Device Hub uygulaması veya başka bir otomasyon aracı bu simülatörün girişini devraldığı için dokunmalar ve yazılanlar ona ulaşmayabilir. O araçtan çıkıp simülatörü yeniden bağlayın veya emülatör panelindeki Girişi onar seçeneğini kullanın.",
       "androidSdkMissing": "Android SDK bulunamadı. Android Studio'yu yükleyin ve ANDROID_HOME değişkenini ayarlayın.",
       "adbUnavailable": "adb kullanılamıyor.",
       "noAndroidDevices": "Android cihazı veya AVD bulunamadı. Android Studio'da bir tane oluşturun.",
@@ -30752,7 +30834,15 @@
       "scrcpyDownloadFailed": "scrcpy sunucusu indirilemedi: {{detail}}",
       "scrcpyServerInvalid": "İndirilen scrcpy sunucusu geçersizdi veya eksikti.",
       "simulatorNotResponding": "Simülatör yanıt vermeyi durdurdu (simctl {{command}} zaman aşımına uğradı). Simülatörü yeniden başlatıp tekrar deneyin.",
-      "noAppForUrl": "Bu cihazdaki hiçbir uygulama bu bağlantıyı açamıyor."
+      "simulatorChanged": "Bu çalışma alanı artık o simülatörü kullanmıyor, bu nedenle hiçbir şey değiştirilmedi. Geçerli simülatörde yeniden deneyin.",
+      "noAppForUrl": "Bu cihazdaki hiçbir uygulama bu bağlantıyı açamıyor.",
+      "foldersUnsupported": "Klasörler bir cihaza eklenemez.",
+      "uninstallableFile": "{{extension}} dosyaları buraya yüklenemez.",
+      "androidAppOnIos": "Android uygulamaları iOS Simulator'da çalışmaz.",
+      "iosAppOnAndroid": "iOS uygulamaları Android emülatöründe çalışmaz.",
+      "droppedFileMissing": "Dosya bulunamadı.",
+      "noFilesStorage": "Bu simülatörde Dosyalar depolama alanı yok.",
+      "mediaScanFailed": "{{name}} kaydedildi ancak medya taraması başarısız olduğundan Fotoğraflar'da görünmeyebilir."
     },
     "pane": {
       "listDevicesFailed": "Emülatör cihazları listelenemedi.",
@@ -30804,6 +30894,22 @@
       "keywordCopy": "kopyala",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android grafikleri",
+      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. “AVD ayarı” her zaman cihazın kendi grafik modunu izler. “Otomatik” de öyle yapar; ancak macOS'ta, modu otomatik olan veya ayarlanmamış cihazlar için ana makine GPU'sunu kullanır.",
+      "gpuAuto": "Otomatik",
+      "gpuHost": "Ana makine GPU'su",
+      "gpuAvd": "AVD ayarı",
+      "androidGpuSearch": "Android sanal cihazlarının ana makine GPU'sunda işlenip işlenmeyeceğini seçin.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "işleyici"
+    },
+    "iosClipboard": {
+      "label": "iOS Simulator'dan bu bilgisayara kopyala",
+      "description": "Bundan sonra açılan simülatörlerde kopyalanan metni bu bilgisayarla eşitler.",
+      "searchDescription": "iOS simülatöründe kopyalanan metni bu bilgisayarın panosuna koyar.",
+      "keywordIos": "ios simülatörü"
+    },
     "control": {
       "updateServer": "Bunu kullanmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "updateOrca": "Bunu kullanmak için Orca'yı yeniden başlatın."
@@ -30831,6 +30937,31 @@
       "recent": "Son bağlantılar",
       "clearRecent": "Temizle",
       "invalid": "https://example.com veya myapp://path gibi boşluksuz tam bir bağlantı girin."
+    },
+    "keyboard": {
+      "menu": "Klavye",
+      "failed": "Simülatörün klavyesi değiştirilemedi.",
+      "sendEscape": "Escape gönder",
+      "toggleSoftware": "Ekran klavyesini aç/kapat",
+      "simulateHardware": "Donanım klavyesini simüle et",
+      "capture": "Klavye yakalama"
+    },
+    "frame": {
+      "label": "Cihaz çerçevesi",
+      "match": "Cihaza uygun",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Çerçeve yok"
+    },
+    "repair": {
+      "title": "{{device}} girişi onarılsın mı?",
+      "description": "Bu işlem simülatörün sistem arayüzünü yeniden başlatır ve çalışan uygulamaları kapatır; kaydedilmemiş uygulama durumu kaybolabilir. Simülatör açık kalır.",
+      "action": "Girişi onar",
+      "shared": "Bu simülatörü başka çalışma alanları da kullanıyor. Onların bağlantısı kesilecek.",
+      "restarted": "Simülatörün giriş hizmetleri yeniden başlatıldı. Girişin çalıştığını görmek için ekrana dokunun.",
+      "failed": "Simülatörün girişi onarılamadı.",
+      "working": "Giriş onarılıyor ve yeniden bağlanılıyor…",
+      "open": "Girişi onar…"
     }
   },
   "ephemeralVm": {
@@ -31806,6 +31937,9 @@
         "showLess": "Daha az göster",
         "showMore": "Daha fazla göster",
         "showEarlier": "Öncekileri göster",
+        "earlierFailed": "Öncekiler gösterilemedi.",
+        "readFailed": "Bu öğe okunamadı.",
+        "activityFailed": "Okunamadı.",
         "place": "{{index}} / {{total}}",
         "deleted": "Bu öğe silindi.",
         "loading": "Öğe yükleniyor…",
@@ -32388,7 +32522,7 @@
       "pausedCount": "{{count}} tanesi duraklatıldı",
       "deleting": "Siliniyor…",
       "deleteFailed": "{{name}} silinemedi",
-      "deleteDescription": "<name/> ve çalıştırma geçmişini sil."
+      "deleteDescription": "Çalıştırma geçmişi de silinir."
     },
     "cloudSignIn": {
       "eventsHostChat": "{{source}} olayları için {{host}} üzerinde Orca Cloud oturumu açılması gerekiyor. Oturum açıldığında bu kuralı kaydedeceğim.",
@@ -34246,6 +34380,7 @@
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
       "manualSortSwitchDescription": "“Elle” sıralamada botlar bıraktığınız yerde kalır.",
       "hidePaused": "Duraklatılan botları gizle",
+      "workerDisplay": "Alt ajan görünümü",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
       "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
       "hideShared": "Paylaşılan ajanları gizle",
@@ -34493,6 +34628,7 @@
         "step2Title": "Discord'a ekle",
         "step2Desc": "Orca uygulamasını bir sunucuya yükleyin veya bir sunucu yöneticisiyle tek kullanımlık davet paylaşın.",
         "existingServers": "Zaten yüklü olduğu sunucular",
+        "newServers": "Davetinizden sonra eklenen sunucular",
         "addToServer": "Ekle",
         "step2InviteHint": "Yalnızca Orca uygulamasını yükler — hiç kimsenin Discord hesabını bağlamaz. Kendiniz onaylayın veya bu tek kullanımlık daveti bir sunucu yöneticisine gönderin.",
         "preparingLink": "Davet bağlantısı hazırlanıyor…",
@@ -34935,6 +35071,7 @@
     },
     "homeAgentSwitch": {
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
+      "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
       "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
@@ -34964,7 +35101,6 @@
       "add": "Bot veya grup sohbeti ekle",
       "delete": "Klasörü sil",
       "keep": "“{{name}}” silinsin mi? Botlar ve grup sohbetleri en üst düzeye döner. Tüm konuşmalar korunur.",
-      "destination": "Şuraya taşı",
       "moveInto": "Seçili öğeleri “{{name}}” klasörüne taşıyın.",
       "moveCount": "Seçimi yeni bir klasöre taşıyın ({{count}}).",
       "explain": "İlgili botları ve grup sohbetlerini kenar çubuğunda bir arada tutun.",
@@ -34984,7 +35120,6 @@
       "imageError": "Bu görsel yüklenemedi. Farklı bir dosya deneyin.",
       "formats": "PNG, JPEG veya WebP, en fazla 10 MB",
       "local": "Bu bilgisayar",
-      "find": "Bot ve grup sohbeti ara",
       "noMore": "Kullanılabilir başka bot veya grup sohbeti yok.",
       "move": "Klasöre taşı",
       "up": "Yukarı taşı",
@@ -35397,6 +35532,7 @@
     "toolsLabel": "Uygulama araçları",
     "workspaces": "Çalışma Alanları",
     "more": "Daha fazla",
+    "resources": "Kaynaklar",
     "customize": "Özelleştir",
     "pageRegion": "Sayfa",
     "account": "Hesap",
@@ -35638,7 +35774,6 @@
     "global": {
       "title": "Windows sürücülerindeki yeni projeleri Windows'ta çalıştır",
       "why": "Bir Windows sürücüsüne (C:\\ gibi) eklediğiniz yeni projeler varsayılan olarak WSL'de çalışır. Orca bu desteği sonlandırıyor; bu yüzden Windows'u kullan, Windows sürücülerindeki yeni projelerin Windows'ta çalışmasını sağlar. Windows'ta ajanlar için yeniden oturum açmanız gerekebilir.",
-      "unaffected": "Mevcut projeler şu anki çalışma ortamlarını korur. WSL içindeki (\\\\wsl.localhost) projeler etkilenmez.",
       "useWindows": "Windows kullan",
       "dontAskAgain": "Bir daha sorma",
       "movedWorkspace": "{{name}} projesinin {{from}} içindeki çalışma alanındaki ajanlar {{to}} kurulumuyla başlatılacak; terminalleri {{from}} içinde başlamaya devam eder.",
@@ -35661,7 +35796,12 @@
     }
   },
   "wslHostWindowsDriveFolder": {
+    "added": "{{name}}, {{distro}} içine eklendi",
+    "addedNext": "Ajanları ve terminalleri yeni girişten başlatın. Kaynak denetimi, worktree'ler ve branch'ler Windows girişinde kalır.",
+    "back": "Geri",
     "choice": "{{drive}} üzerinde tut, ajanları {{distro}} içinde çalıştır",
+    "confirm": "Onayla",
+    "done": "Bitti",
     "updateHost": "Bir Windows sürücüsündeki klasörde ajan çalıştırmak için {{distro}} içindeki Orca'yı güncelleyin.",
     "warning": "Yalnızca ajanlar ve terminaller için. Kaynak denetimi, worktree'ler ve branch'ler Windows girişinde kalır. Windows'ta yapılan düzenlemeler yenilemede görünür. Büyük klasörlerde arama ve hızlı açma yavaş olabilir veya zaman aşımına uğrayabilir. Ajanların orada kendilerinin çalıştırdığı Git, yanlış satır sonu değişiklikleri bildirebilir ve yavaş olabilir."
   },
@@ -35709,7 +35849,7 @@
     "accessRequest": "{{name}} erişim istedi",
     "accessContext": "Erişim isteği · {{source}}",
     "caughtUp": "Her şey güncel",
-    "caughtUpDetail": "Sizi bekleyen ajanlar, sizin için görevi olan botlar ve tamamlanan işler burada görünür. Çalışan ajanlar çalışma alanı kartlarında kalır.",
+    "caughtUpDetail": "Ajan bildirimleri burada görünür.",
     "itemNeedsYou": "Sizi bekliyor",
     "itemNoLongerNeedsYou": "Artık sizi beklemiyor",
     "accessContextExpires": "Erişim isteği · {{source}} · {{left}} içinde sona erer",
@@ -35999,6 +36139,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Pencere açmak için Orca’yı yeniden başlatın. “Daha sonra”yı seçerseniz Orca pencere açmadan çalışmaya devam eder.",
     "title": "Orca diskte güncellendi",
     "message": "Orca çalışırken bu bilgisayarda güncellendi.",
     "detailWithVersions": "Şu anda {{installedVersion}} sürümü yüklü ancak bu pencere hâlâ {{runningVersion}} sürümünü çalıştırıyor. Orca yeniden başlatılana kadar bazı paneller ve dosyalar açılmayabilir.",
@@ -36251,5 +36392,13 @@
     "noticeSettingsLink": "Ayarlar › Ajanlar",
     "turnOff": "Kapat",
     "gotIt": "Anladım"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "Klonlama, deponun saklanacağı makinede etkileşimsiz olarak (BatchMode=yes) çalışır ve bu bilgisayardakiler yerine o makinedeki SSH anahtarlarını ve aracısını kullanır.",
+      "sshPassphrase": "Parola ile korunan bir anahtar orada parola girmenizi isteyemez. Bu nedenle anahtarı o makinedeki bir aracıya yükleyin (ssh-add) ve yeniden deneyin.",
+      "untrustedHostKey": "O makine bu sunucu anahtarına henüz güvenmiyor — anahtarı o makinenin known_hosts dosyasına kaydetmek için o makinedeki bir kabuktan bir kez bağlanın.",
+      "httpsSignIn": "Bu klonlama işlemi oturum açmanızı isteyemez. Bu nedenle Git, klonlamayı yapan makinede bu sunucu için kayıtlı kimlik bilgilerine ihtiyaç duyar (GitHub için gh auth login ile oturum açın, ardından gh auth setup-git komutunu çalıştırın). Birden fazla hesap kayıtlıysa kullanılacak hesabı URL'de belirtin: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }

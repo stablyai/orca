@@ -17,7 +17,10 @@ import {
   type ReplyDrainers
 } from '../external-conversations/connector-replies-filled'
 import { queueLocalReply } from '../external-conversations/local-connector-replies'
-import { ConnectorActError, localTextOnlyRefusal } from '../runtime/rpc/methods/connector-act-error'
+import {
+  ConnectorActError,
+  localTextOnlyRefusal
+} from '../runtime/rpc/methods/connectors/connector-act-error'
 import type { LocalConnectorSource } from './admission'
 
 export type OutboundFileItem = {

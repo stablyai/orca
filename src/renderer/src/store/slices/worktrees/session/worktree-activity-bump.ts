@@ -17,12 +17,11 @@ export function createBumpWorktreeActivity(
   set: AppStoreSet,
   get: AppStoreGet
 ): WorktreeSlice['bumpWorktreeActivity'] {
-  return (worktreeId) => {
+  return (worktreeId, now = Date.now()) => {
     // Switch point: the owning host writes Recent stamps; terminal start and exit are not events.
     if (ORCA_SIDEBAR_INPUTS_IS_MAIN) {
       return
     }
-    const now = Date.now()
     const workspaceScope = parseWorkspaceKey(worktreeId)
     if (workspaceScope?.type === 'folder') {
       // FolderWorkspace owns folder metadata; worktreeMeta folder keys are write-only to folder listings (#10251).

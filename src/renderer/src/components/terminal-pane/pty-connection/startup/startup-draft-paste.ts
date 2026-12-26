@@ -13,6 +13,7 @@ import {
 } from '../../input/paste/terminal-pty-paste-writer'
 import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneStartupDraft, PaneSessionBase } from '../pane-session-field-groups'
 
 const STARTUP_DRAFT_PASTE_QUIET_MS = 1500
 
@@ -23,7 +24,18 @@ export type StartupDraftPaste = {
   observeStartupDraftPasteReadiness: (data: string) => void
 }
 
-export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
+type StartupDraftPasteSession = PaneSessionBase &
+  PaneStartupDraft &
+  StartupDraftPaste &
+  Pick<
+    ConnectPanePtySession,
+    | 'shouldDeliverStartupViaTerminalPaste'
+    | 'startupDraftAgentConfig'
+    | 'recordTerminalInputForHibernation'
+    | 'unservedSshTargetId'
+  >
+
+export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
   // Providers own startup delivery across renderer replacement; only explicit terminal paste stays renderer-owned.
   session.pendingStartupCommand = session.shouldDeliverStartupViaTerminalPaste
     ? session.paneStartup?.command

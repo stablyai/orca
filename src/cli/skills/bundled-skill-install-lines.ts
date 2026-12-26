@@ -3,17 +3,17 @@ import type {
   BundledSkillOp,
   BundledSkillOpOutcome,
   BundledSkillPlan
-} from '../../shared/skills/bundled/bundled-skill-plan'
-import { isBundledSkillLeaveReason } from '../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
+import { isBundledSkillLeaveReason } from '#shared/skills/bundled/bundled-skill-plan'
 import {
   bundledSkillOpBackupPaths,
   bundledSkillOpRefusalNotice,
   type BundledSkillRefusalNotice
-} from '../../shared/skills/bundled/bundled-skill-backup-refusal'
+} from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import {
   BUNDLED_SKILL_LEAVE_REASON_TEXT,
   BUNDLED_SKILL_PLAN_OP_TEXT
-} from '../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-summary'
 
 function leaveText(reason: string | undefined): string {
   const text =

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { isAllowedPluginGitUrl } from '../installation/plugin-install-lockfile'
+import { parsePluginGitUrl } from '../installation/plugin-git-url'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
 import { pluginCatalogReleaseSchema } from './plugin-catalog-release'
 import { pluginFieldDoc, PLUGIN_MANIFEST_V2_SINCE } from '../manifest/plugin-schema-field-docs'
@@ -9,7 +10,6 @@ import {
   PLUGIN_REPOSITORY_PATH_RE
 } from '../installation/plugin-path-safety'
 import { isReservedPluginPublisher } from './plugin-publisher-reservation'
-import { parseGitRepositoryIdentity } from './plugin-git-repository-identity'
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
@@ -255,15 +255,39 @@ export {
   pluginSourceLabel
 } from './plugin-git-repository-identity'
 
+function parseOfficialGitHubSource(url: string): { owner: string; repository: string } | null {
+  const parsed = parsePluginGitUrl(url)
+  if (
+    !parsed ||
+    parsed.host !== 'github.com' ||
+    parsed.rawPath.includes('//') ||
+    parsed.segments.length !== 2
+  ) {
+    return null
+  }
+  const canonicalAuth =
+    (parsed.protocol === 'https' && parsed.username === '') ||
+    (parsed.protocol === 'ssh' && parsed.username === 'git')
+  const defaultPort = parsed.port === '' || (parsed.protocol === 'ssh' && parsed.port === '22')
+  if (!canonicalAuth || !defaultPort) {
+    return null
+  }
+  const repository = parsed.segments[1]!.replace(/\.git$/i, '')
+  if (!repository) {
+    return null
+  }
+  return { owner: parsed.segments[0]!, repository }
+}
+
 export function isOfficialOrganizationGitSource(url: string): boolean {
-  const source = parseGitRepositoryIdentity(url)
-  return source?.host === 'github.com' && source.owner.toLowerCase() === OFFICIAL_PLUGIN_PUBLISHER
+  const source = parseOfficialGitHubSource(url)
+  return source !== null && source.owner.toLowerCase() === OFFICIAL_PLUGIN_PUBLISHER
 }
 
 export function isOfficialMarketplaceGitSource(url: string): boolean {
-  const source = parseGitRepositoryIdentity(url)
+  const source = parseOfficialGitHubSource(url)
   return (
-    source?.host === 'github.com' &&
+    source !== null &&
     source.owner.toLowerCase() === OFFICIAL_MARKETPLACE_OWNER &&
     source.repository.toLowerCase() === OFFICIAL_MARKETPLACE_REPOSITORY
   )

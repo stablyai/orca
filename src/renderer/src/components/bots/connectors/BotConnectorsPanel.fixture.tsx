@@ -2,7 +2,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
-import { openBotConnectorPage } from './bot-connector-page'
+import { openBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 import {
   base,
   botsChanged,

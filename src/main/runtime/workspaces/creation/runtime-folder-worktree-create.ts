@@ -98,6 +98,7 @@ export async function createRuntimeFolderWorktree(args: {
         request.refreshLocalBaseRefOnWorktreeCreate ?? settings.refreshLocalBaseRefOnWorktreeCreate
     },
     requestedName: request.branchNameOverride || resolvedFolderDisplayName || request.name,
+    branchNameOverride: request.branchNameOverride,
     baseBranch: request.baseBranch,
     memberBaseBranches: request.memberBaseBranches,
     selectedGitMemberIds: request.selectedGitMemberIds,

@@ -57,4 +57,12 @@ export class ElectronAppEnvironment implements AppEnvironment {
       (candidate) => candidate !== session.defaultSession && classify(candidate)
     )
   }
+
+  getPreferredSystemLanguages(): readonly string[] {
+    return app.getPreferredSystemLanguages()
+  }
+
+  isAppReady(): boolean {
+    return app.isReady()
+  }
 }

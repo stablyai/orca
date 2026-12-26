@@ -1,9 +1,11 @@
 import {
   getTerminalNoticeLifetime,
   retireTerminalNoticeLifetime
-} from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
+import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { useAppStore } from '@/store'
+import { isPaneSleepingInView } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import {
   consumeCommittedPtyShutdownExit,
   deferPtyShutdownExit,
@@ -13,6 +15,7 @@ import { POST_REPLAY_MODE_RESET } from '../../../../../../shared/terminal/protoc
 import { isProvenProcessExit } from '../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { noteArmsHibernatedPaneWake } from './hibernated-pane-wake'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PanePtyExitSession, PanePtyExitStateSession } from './pane-pty-exit-session'
 import {
   isPtyExitHostLost,
   isPtyExitReplacedByRestart
@@ -28,7 +31,7 @@ export type PanePtyExit = {
   focusSurvivingPtyPaneAfterKeptExit: () => void
 }
 
-export function initializePanePtyExit(session: ConnectPanePtySession): void {
+export function initializePanePtyExit(session: PanePtyExitStateSession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
     if (session.manager.getActivePane()?.id !== session.pane.id) {
       return
@@ -52,7 +55,10 @@ export function initializePanePtyExit(session: ConnectPanePtySession): void {
     if (targetPaneId !== null) {
       // Retain newborn split failures for diagnostics, moving focus to a sibling with a live PTY.
       session.manager.setActivePane(targetPaneId, {
-        focus: session.deps.isActiveRef.current && session.deps.isVisibleRef.current
+        focus:
+          session.deps.isActiveRef.current &&
+          session.deps.isVisibleRef.current &&
+          isFocusInsideOrUnclaimed(session.pane.container)
       })
     }
   }
@@ -64,14 +70,17 @@ export function initializePanePtyExit(session: ConnectPanePtySession): void {
 }
 
 /** A tab's sole pane keeps a dead terminal it freshly spawned and the user never typed into. */
-function keepsUntouchedFreshPane(session: ConnectPanePtySession, ptyId: string): boolean {
+function keepsUntouchedFreshPane(
+  session: Pick<ConnectPanePtySession, 'spawnedFreshPtyId' | 'lastTerminalInputAt'>,
+  ptyId: string
+): boolean {
   return session.spawnedFreshPtyId === ptyId && !Number.isFinite(session.lastTerminalInputAt)
 }
 
 /** Bound consecutive host-loss respawns so a crash-looping PTY host cannot spin a visible pane. */
 const HOST_LOST_REPLACEMENT_COOLDOWN_MS = 10_000
 
-export function bindPanePtyExit(session: ConnectPanePtySession): void {
+export function bindPanePtyExit(session: PanePtyExitSession): void {
   let lastHostLostReplacementAt = -Infinity
   session.onExit = (
     ptyId: string,
@@ -207,7 +216,9 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
         if (session.pendingHibernatedWakeTarget && !pendingWakeMatches) {
           session.pendingHibernatedWakeTarget = null
         }
-        if (session.deps.isVisibleRef.current || pendingWakeMatches) {
+        const isRevealed =
+          session.deps.isVisibleRef.current && !isPaneSleepingInView(session.cacheKey)
+        if (isRevealed || pendingWakeMatches) {
           // Consume wake after exit if reveal/mobile activation already raced arming; a second user event must not be required.
           queueMicrotask(() => {
             session.consumeHibernatedAgentWake()

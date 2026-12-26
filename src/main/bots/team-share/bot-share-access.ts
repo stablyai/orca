@@ -1,21 +1,21 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
 import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
-import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
+import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   botAccountDisplayName,
   botHome,
   botHomeStartedAt,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,
   BotShareProvisionPhoneParams
-} from '../../../shared/bots/bot-share-phone'
+} from '../../../shared/bots/sharing/bot-share-phone'
 import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
-import type { BotShareOfferMint } from '../bot-team-share-deliveries'
+import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
 import type { AccountPhone } from '../../runtime/rpc/server/pairing/device-entry'
 import type { MobilePairingOffer } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import type {
@@ -49,6 +49,8 @@ export type BotShareDevices = {
   discardPendingMobilePairingDevice: (deviceId: string) => void
   /** One of the owner's own paired computers, as known now: not a teammate's, not revoked or unknown. */
   isOwnerDevice: (deviceId: string) => boolean
+  /** No pairing or share here has this device any more; false while the saved ones can't be read whole. */
+  isPairingGone: (deviceId: string) => boolean
   /** The share a teammate's device (their desktop or its phone) calls as, by the scope admission
    *  stamps on it; null for anyone else's. */
   teammateOfDevice: (deviceId: string) => { botId: string; accountId: string } | null

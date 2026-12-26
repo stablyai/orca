@@ -1,5 +1,5 @@
 // Each listed host's last group list, held apart from bot-group-catalog so store code can read it without importing the store.
-import type { BotGroup } from '../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../shared/bots/groups/bot-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

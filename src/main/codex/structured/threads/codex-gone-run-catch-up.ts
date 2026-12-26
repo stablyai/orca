@@ -43,7 +43,7 @@ import {
 
 const CATCH_UPS = new PrioritySemaphore(4)
 
-type MatchedCodexLimitEnd = { at: number; resetsAt?: number; message?: string }
+type MatchedCodexLimitEnd = Parameters<typeof codexLimitProof>[2]
 
 export async function proveCodexGoneRunUsageLimit(
   input: pending.StructuredAgentSessionPendingGoneRunProofInput
@@ -231,7 +231,7 @@ export function findMatchedUsageLimitEnd(
       end.end === 'failed' && end.failure?.error === 'usage_limit_exceeded' && at !== undefined
         ? {
             at,
-            ...(end.failure.resetsAt !== undefined ? { resetsAt: end.failure.resetsAt } : {}),
+            ...(end.failure.usageLimit ? { usageLimit: end.failure.usageLimit } : {}),
             ...(end.failure.message ? { message: end.failure.message } : {})
           }
         : null

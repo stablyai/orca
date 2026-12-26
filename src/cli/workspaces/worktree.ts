@@ -149,7 +149,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         if (
           needsCwdRepoInference &&
           error instanceof RuntimeClientError &&
-          error.code === 'selector_ambiguous'
+          /^(selector_ambiguous|runtime_(unavailable|timeout|access_denied))$/.test(error.code)
         ) {
           throw error
         }

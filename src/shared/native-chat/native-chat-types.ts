@@ -1,5 +1,5 @@
-import type { BotTidyUpNote } from '../bots/bot-tidy-up'
-import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
+import type { BotTidyUpNote } from '../bots/soul-memory/bot-tidy-up'
+import type { LookAroundOffNote, TidyUpOffNote } from '../bots/look-around/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type { NativeChatJournalRowFields } from './native-chat-steer-marks'
 import type {
@@ -35,15 +35,15 @@ import type {
   AutomationRunNotStartedRow
 } from '../agent-journal-orca-card-items'
 import type { AutomationRunMessage } from '../automations/automation-run-message'
-import type { BotItemOwner } from '../bots/bot-item-owner'
+import type { BotItemOwner } from '../bots/items/bot-item-owner'
 import type { WaitEnding } from '../automation-once'
-import type { BotAutomationFacts } from '../bots/bot-automation-rows'
+import type { BotAutomationFacts } from '../bots/automations/bot-automation-rows'
 import type { AgentMessageSource } from '../agent-session/journal/agent-session-message-source'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import type { PersonTypist } from '../agent-session/journal/agent-journal-typed-by'
-import type { BotItemNoteItem, BotItemNoteView } from '../bots/bot-item-note'
-import type { BotContextNote } from '../bots/bot-context-note'
-import type { AutomationResultNote } from '../bots/bot-automation-result-note'
+import type { BotItemNoteItem, BotItemNoteView } from '../bots/items/bot-item-note'
+import type { BotContextNote } from '../bots/turns/bot-context-note'
+import type { AutomationResultNote } from '../bots/automations/bot-automation-result-note'
 
 export const NATIVE_CHAT_SOURCES = ['transcript', 'hook', 'scrape'] as const
 export type NativeChatSource = (typeof NATIVE_CHAT_SOURCES)[number]
@@ -127,6 +127,8 @@ export type NativeChatEditPatchHunk = {
 export type NativeChatEditPatch = {
   filePath?: string
   hunks: NativeChatEditPatchHunk[]
+  /** Set when later rows were dropped: the line counts of the whole edit. */
+  cut?: { added: number; removed: number }
 }
 
 /** The result returned to the agent for a prior tool call. */
@@ -140,6 +142,7 @@ export type NativeChatToolResultBlock = {
   editPatch?: NativeChatEditPatch
   /** The journal item to fetch when `output` is only a head of what the tool returned. */
   fullOutputItemId?: string
+  incompletePrEvidence?: true
 }
 
 /** Local path or remote URL, exactly one populated; optional alt text. */

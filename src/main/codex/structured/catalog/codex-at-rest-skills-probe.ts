@@ -43,7 +43,7 @@ export type CodexAtRestSkillsDeps = CodexStructuredInvocationDeps & {
   resolveLaunchArgs: () => Promise<string[]> | string[]
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   /** Apply launch-time home sync so the probe sees the same configuration. */
-  prepareHome?: (home: string) => void | Promise<void>
+  prepareHome?: (home: string) => boolean | void | Promise<boolean | void>
   /** The skill roots a chat's launch would give Codex (`codexSkillRoots`); none for most chats. */
   skillRoots?: (record: AgentSessionRecord) => Promise<string[]>
   now?: () => number

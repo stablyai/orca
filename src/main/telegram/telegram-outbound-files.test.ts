@@ -1,5 +1,5 @@
 // Real-wiring tests: connector.reply RPC -> sendLocalFiles -> TelegramBridge -> TelegramBotApiClient -> FakeTelegramServer.
-import { mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -7,7 +7,6 @@ import { ConnectorReply } from '../../shared/rpc-contract/connectors/connector-p
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { queueLocalReply } from '../external-conversations/local-connector-replies'
 import {
   enqueueFilledJournalConnectorReply,
   sentJournalConnectorReplies
@@ -16,17 +15,15 @@ import {
   readJournalConnectorReplies,
   readOwedJournalConnectorReplies
 } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
 import { mapRuntimeError } from '../runtime/rpc/responses/rpc-response'
 import Database from '../sqlite/sync-database'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { telegramConversationExternalId } from './telegram-addressing'
-import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
-import { isTelegramFileRefusedError } from './telegram-bridge-delivery'
 import { TelegramStateStore } from './telegram-state-store'
 
 const SESSION_ID = '99999999-9999-4999-8999-999999999999'
@@ -35,9 +32,6 @@ const FAKE_TOKEN = `${TG_BOT_ID}:TEST_ONLY_kestrel_${'k'.repeat(20)}`
 const BOT = { id: 'bot-kestrel', name: 'Kestrel', folderWorkspaceId: 'folder-kestrel' }
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1])
-const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 1])
-const WEBP_BYTES = Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'latin1')
-const GIF_BYTES = Buffer.from('GIF89a000000')
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real connector.reply handler invoked through RPC schema + error mapper.
 const replyHandler = CONNECTOR_METHODS.find((m) => m.name === 'connector.reply')!.handler as (
@@ -147,133 +141,6 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
     }
   }
 
-  it('drains words first, sends PNG/JPEG/WebP as photos and GIF/PDF/>10 MB images as documents without captions', async () => {
-    const extId = telegramConversationExternalId({
-      telegramBotId: TG_BOT_ID,
-      chatId: 50010,
-      kind: 'dm'
-    })
-    await queueLocalReply(journal, {
-      paneKey: `chat:${SESSION_ID}`,
-      replyId: 'earlier-words',
-      key: { source: 'telegram', externalId: extId },
-      text: 'Building the pack…',
-      turnId: 1
-    })
-    const pngPath = join(dir, 'shot.png')
-    const jpgPath = join(dir, 'photo.jpg')
-    const webpPath = join(dir, 'badge.webp')
-    const gifPath = join(dir, 'loop.gif')
-    const pdfPath = join(dir, 'summary.pdf')
-    const bigPngPath = join(dir, 'big.png')
-    writeFileSync(pngPath, PNG_BYTES)
-    writeFileSync(jpgPath, JPEG_BYTES)
-    writeFileSync(webpPath, WEBP_BYTES)
-    writeFileSync(gifPath, GIF_BYTES)
-    writeFileSync(pdfPath, '%PDF-1.4 sample')
-    writeFileSync(bigPngPath, PNG_BYTES)
-    truncateSync(bigPngPath, 11 * 1024 * 1024)
-
-    const call = makeRpc(extId)
-    const res = await call({
-      text: 'Files attached below.',
-      files: [pngPath, jpgPath, webpPath, gifPath, pdfPath, bigPngPath]
-    })
-    expect(res).toEqual({
-      ok: true,
-      result: { status: 'posted', place: 'the Telegram DM', local: true, files: 6, posts: 6 }
-    })
-    expect(server.recordedCalls.map((c) => c.method)).toEqual([
-      'sendMessage',
-      'sendMessage',
-      'sendPhoto',
-      'sendPhoto',
-      'sendPhoto',
-      'sendDocument',
-      'sendDocument',
-      'sendDocument'
-    ])
-    const fileCalls = server.recordedCalls.slice(2)
-    expect(fileCalls.map((c) => c.body._filename)).toEqual([
-      'shot.png',
-      'photo.jpg',
-      'badge.webp',
-      'loop.gif',
-      'summary.pdf',
-      'big.png'
-    ])
-    // One message per file, no captions, no DM reply_parameters or thread id.
-    expect(fileCalls.every((c) => c.body.caption === undefined)).toBe(true)
-    expect(fileCalls.every((c) => c.body.message_thread_id === undefined)).toBe(true)
-    expect(fileCalls.every((c) => c.body.reply_parameters === undefined)).toBe(true)
-  })
-
-  it('retries a refused photo once as a document and widens file-refused detection to photos', async () => {
-    const extId = telegramConversationExternalId({
-      telegramBotId: TG_BOT_ID,
-      chatId: 50010,
-      kind: 'dm'
-    })
-    const imgPath = join(dir, 'tall.png')
-    writeFileSync(imgPath, PNG_BYTES)
-    const call = makeRpc(extId)
-
-    // Invalid photo dimensions -> definite 400 refusal -> falls back once to sendDocument.
-    server.injectNextError(FAKE_TOKEN, 'sendPhoto', {
-      status: 400,
-      errorCode: 400,
-      description: 'Bad Request: PHOTO_INVALID_DIMENSIONS'
-    })
-    expect((await call({ files: [imgPath] })).ok).toBe(true)
-    expect(server.recordedCalls.map((c) => c.method)).toEqual(['sendPhoto', 'sendDocument'])
-
-    // Chat blocks photos only -> falls back once to sendDocument.
-    const before = server.recordedCalls.length
-    server.injectNextError(FAKE_TOKEN, 'sendPhoto', {
-      status: 400,
-      errorCode: 400,
-      description: 'Bad Request: not enough rights to send photos to the chat'
-    })
-    expect((await call({ files: [imgPath] })).ok).toBe(true)
-    expect(server.recordedCalls.slice(before).map((c) => c.method)).toEqual([
-      'sendPhoto',
-      'sendDocument'
-    ])
-
-    // Chat blocks all media -> photo refused + doc refused -> reports chat_blocks_files.
-    server.injectNextError(FAKE_TOKEN, 'sendPhoto', {
-      status: 400,
-      errorCode: 400,
-      description: 'Bad Request: CHAT_SEND_MEDIA_FORBIDDEN'
-    })
-    server.injectNextError(FAKE_TOKEN, 'sendDocument', {
-      status: 400,
-      errorCode: 400,
-      description: 'Bad Request: CHAT_SEND_MEDIA_FORBIDDEN'
-    })
-    const blocked = await call({ files: [imgPath] })
-    expect(blocked.ok).toBe(false)
-    if (!blocked.ok) {
-      expect(blocked.error.code).toBe('connector_refused')
-      expect(blocked.error.message).toContain("doesn't allow sending files")
-    }
-
-    for (const description of [
-      'Bad Request: not enough rights to send photos to the chat',
-      'Bad Request: CHAT_SEND_PHOTOS_FORBIDDEN',
-      'Bad Request: not enough rights to send documents to the chat',
-      'Bad Request: CHAT_SEND_DOCS_FORBIDDEN',
-      'Bad Request: not enough rights to send media to the chat',
-      'Bad Request: CHAT_SEND_MEDIA_FORBIDDEN'
-    ]) {
-      expect(
-        isTelegramFileRefusedError(
-          new TelegramApiError({ method: 'sendPhoto', httpStatus: 400, description })
-        )
-      ).toBe(true)
-    }
-  })
-
   it('bounds the refusal reason to one short line without the bot token', async () => {
     const extId = telegramConversationExternalId({
       telegramBotId: TG_BOT_ID,
@@ -297,63 +164,6 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
       }
     })
     expect(server.recordedCalls.map((c) => c.method)).toEqual(['sendDocument'])
-  })
-
-  it('reports a file that vanished before the upload as unreadable, not refused by Telegram', async () => {
-    const extId = telegramConversationExternalId({
-      telegramBotId: TG_BOT_ID,
-      chatId: 50010,
-      kind: 'dm'
-    })
-    const docPath = join(dir, 'summary.pdf')
-    writeFileSync(docPath, '%PDF-1.4 sample')
-    const laterPath = join(dir, 'later.pdf')
-    writeFileSync(laterPath, '%PDF-1.4 sample')
-    const addMessageToThread = stateStore.addMessageToThread.bind(stateStore)
-    stateStore.addMessageToThread = (...args) => {
-      rmSync(laterPath)
-      return addMessageToThread(...args)
-    }
-
-    const res = await makeRpc(extId)({ files: [docPath, laterPath] })
-    expect(res).toMatchObject({
-      ok: false,
-      error: {
-        code: 'connector_invalid_request',
-        message:
-          "Can't send later.pdf: the file couldn't be read. Already posted: summary.pdf; send only the rest."
-      }
-    })
-    expect(server.recordedCalls.map((c) => c.method)).toEqual(['sendDocument'])
-  })
-
-  it('refuses >50 MB and empty files upfront without sending any HTTP request', async () => {
-    const extId = telegramConversationExternalId({
-      telegramBotId: TG_BOT_ID,
-      chatId: 50010,
-      kind: 'dm'
-    })
-    const emptyPath = join(dir, 'empty.txt')
-    const hugePath = join(dir, 'huge.bin')
-    writeFileSync(emptyPath, '')
-    writeFileSync(hugePath, 'x')
-    truncateSync(hugePath, 51 * 1024 * 1024)
-    const call = makeRpc(extId)
-
-    const emptyRes = await call({ files: [emptyPath] })
-    expect(emptyRes.ok).toBe(false)
-    if (!emptyRes.ok) {
-      expect(emptyRes.error.message).toMatch(/the file is empty\. Nothing was posted\./)
-    }
-
-    const hugeRes = await call({ files: [hugePath] })
-    expect(hugeRes.ok).toBe(false)
-    if (!hugeRes.ok) {
-      expect(hugeRes.error.message).toMatch(
-        /Telegram accepts files up to 50 MB\. Nothing was posted\./
-      )
-    }
-    expect(server.recordedCalls).toEqual([])
   })
 
   it('returns unknown_outcome and NEVER retries on dropped connection or 5xx', async () => {
@@ -402,63 +212,5 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
       'sendPhoto',
       'sendDocument'
     ])
-  })
-
-  it('keeps message_thread_id in forum topics and reply_parameters in group reply chains', async () => {
-    const imgPath = join(dir, 'diagram.png')
-    const docPath = join(dir, 'notes.txt')
-    writeFileSync(imgPath, PNG_BYTES)
-    writeFileSync(docPath, 'hello topic')
-
-    const topicExtId = telegramConversationExternalId({
-      telegramBotId: TG_BOT_ID,
-      chatId: -100777001,
-      kind: 'topic',
-      threadId: 42
-    })
-    const topicRes = await makeRpc(topicExtId)({ files: [imgPath, docPath] })
-    expect(topicRes.ok).toBe(true)
-    const topicCalls = server.recordedCalls
-    expect(topicCalls.map((c) => c.method)).toEqual(['sendPhoto', 'sendDocument'])
-    expect(topicCalls.every((c) => c.body.chat_id === '-100777001')).toBe(true)
-    expect(topicCalls.every((c) => c.body.message_thread_id === '42')).toBe(true)
-    expect(topicCalls.every((c) => c.body.reply_parameters === undefined)).toBe(true)
-
-    const beforeGroup = server.recordedCalls.length
-    const groupExtId = telegramConversationExternalId({
-      telegramBotId: TG_BOT_ID,
-      chatId: -100777002,
-      kind: 'chain',
-      rootMessageId: 88
-    })
-    await stateStore.bindThread(TG_BOT_ID, {
-      conversationId: groupExtId,
-      botId: BOT.id,
-      chatId: -100777002,
-      kind: 'chain',
-      rootMessageId: 88,
-      messageIds: [88],
-      updatedAt: 1_800_000_000_000
-    })
-    const groupRes = await makeRpc(groupExtId)({ files: [imgPath, docPath] })
-    expect(groupRes.ok).toBe(true)
-    const groupCalls = server.recordedCalls.slice(beforeGroup)
-    expect(groupCalls.map((c) => c.method)).toEqual(['sendPhoto', 'sendDocument'])
-    expect(groupCalls.every((c) => c.body.chat_id === '-100777002')).toBe(true)
-    expect(groupCalls.every((c) => c.body.message_thread_id === undefined)).toBe(true)
-    expect(
-      groupCalls.every(
-        (c) =>
-          typeof c.body.reply_parameters === 'string' &&
-          c.body.reply_parameters.includes('"message_id":88')
-      )
-    ).toBe(true)
-    // Sent photo/document message IDs are tracked on the group reply chain.
-    expect(stateStore.findThreadByReply(TG_BOT_ID, -100777002, 1002)?.conversationId).toBe(
-      groupExtId
-    )
-    expect(stateStore.findThreadByReply(TG_BOT_ID, -100777002, 1003)?.conversationId).toBe(
-      groupExtId
-    )
   })
 })

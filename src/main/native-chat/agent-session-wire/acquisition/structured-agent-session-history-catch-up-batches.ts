@@ -27,9 +27,9 @@ const tooLarge = (error: unknown): boolean =>
  * An import past one commit's bound, split into commits that each stay inside it and land in
  * order. `seed` stages what every commit needs first (the items the import's rows depend on).
  */
-export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
+export function createHistoryCatchUpBatches(seed: (batch: Batch) => void, revisions?: 'latest') {
   const open = (): Batch => {
-    const batch = createHistoryCatchUpBatch()
+    const batch = createHistoryCatchUpBatch(revisions)
     seed(batch)
     return batch
   }
@@ -101,15 +101,25 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
     },
     /** `head` names the import (not its rows: each commit's own staged content does), so a retry of
      *  the same rows reuses each settlement. One commit is finished per turn. */
-    finish: async (settlementPrefix: string, head: unknown): Promise<HistoryCatchUpPlan[]> => {
+    finish: async (
+      settlementPrefix: string,
+      head: unknown,
+      finalPrefix?: string,
+      toolTurns?: HistoryCatchUpPlan['toolTurns']
+    ): Promise<HistoryCatchUpPlan[]> => {
       const digest = createHash('sha256').update(JSON.stringify(head)).digest('hex')
       const plans: HistoryCatchUpPlan[] = []
       for (const [index, batch] of batches.entries()) {
         if (index > 0) {
           await setImmediate()
         }
+        const prefix = finalPrefix && index === batches.length - 1 ? finalPrefix : settlementPrefix
         plans.push(
-          batch.finish(`${settlementPrefix}:${index}`, [digest, index, batch.contentDigest()])
+          batch.finish(
+            `${prefix}:${index}`,
+            [digest, index, batch.contentDigest()],
+            index === batches.length - 1 ? toolTurns : undefined
+          )
         )
       }
       return plans

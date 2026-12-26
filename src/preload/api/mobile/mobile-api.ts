@@ -91,10 +91,14 @@ export type MobileApi = {
       keyFingerprint?: string
     }[]
   }>
-  /** `stillSignedIn`: a phone signed in to Orca is off this computer, but not signed out yet. */
-  revokeDevice: (args: {
-    deviceId: string
-  }) => Promise<{ revoked: boolean; alreadyRevoked?: boolean; stillSignedIn?: true }>
+  /** `stillSignedIn`: a phone signed in to Orca is off this computer, but not signed out yet.
+   *  `signOutUnsaved`: nor could that be saved, so Orca forgets it on quitting. */
+  revokeDevice: (args: { deviceId: string }) => Promise<{
+    revoked: boolean
+    alreadyRevoked?: boolean
+    stillSignedIn?: true
+    signOutUnsaved?: true
+  }>
   listRuntimeAccessGrants: () => Promise<{ grants: RuntimeAccessGrant[] }>
   revokeRuntimeAccess: (args: {
     deviceId: string

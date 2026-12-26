@@ -2,12 +2,17 @@ import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { setConfiguredAndroidSdkPath } from '../../emulator/android/android-sdk-host-discovery'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import type {
   EmulatorCaptureChunk,
   EmulatorCaptureHandle
 } from '../../../shared/emulator/emulator-capture'
 import { EmulatorCaptureStore } from './emulator-capture-store'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
+import {
+  runSimulatorKeyboardAction,
+  type SimulatorKeyboardParams
+} from './runtime-simulator-keyboard'
 
 export type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
 
@@ -27,6 +32,24 @@ export class RuntimeEmulatorDeviceActions {
 
   protected async resolveWorktreeId(worktree?: string): Promise<string | undefined> {
     return worktree ? await this.host.resolveEmulatorWorkspaceId(worktree) : undefined
+  }
+
+  async emulatorKeyboard(
+    params: SimulatorKeyboardParams
+  ): Promise<{ hardwareKeyboard: boolean | null }> {
+    const bridge = this.requireEmulatorBridge()
+    return runSimulatorKeyboardAction(bridge, await this.resolveWorktreeId(params.worktree), params)
+  }
+
+  async emulatorAddFile(
+    params: EmulatorTargetParams & { path: string }
+  ): Promise<EmulatorAddedFile> {
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    return this.requireEmulatorBridge().runCapability(
+      'install',
+      { device: params.device ?? params.emulator, worktreeId },
+      (backend, device) => backend.addFile(device, params.path)
+    )
   }
 
   async emulatorOpenUrl(params: EmulatorTargetParams & { url: string }): Promise<{ ok: true }> {

@@ -3,14 +3,19 @@ title: Review an AI diff line-by-line
 description: 'Follow a tight line-by-line review loop in Orca: inspect changed hunks, annotate issues inline, send one batched prompt to the agent, and verify fixes.'
 ---
 
-Reviewing an AI diff well is the difference between shipping fast and shipping bugs. Here's the loop.
+Use this loop to inspect AI-generated changes hunk by hunk, batch your feedback into a single revision prompt, and verify every fix before committing.
 
 ## Steps
 
-1. Open the worktree's diff view.
-1. Review each changed file. For each hunk, ask: is the change necessary? is it minimal? does it match the rest of the file?
-1. Use **Annotate AI Diff** to leave comments on anything you want changed — full sentences work best.
-1. When you've been through the whole diff, click **Send to agent**. Orca batches all comments into one prompt.
-1. Watch the agent revise. The state dot will go yellow (waiting for more input) or green (working).
-1. When it's idle, re-open the diff. Your comments are pinned; resolve the ones that are fixed and leave follow-ups on the rest.
-1. Repeat until clean, then commit.
+1. Open the worktree's [diff viewer](/docs/review/diff-viewer).
+1. Review each changed file. For each hunk, check: Is the change necessary? Is it minimal? Does it match the surrounding code?
+1. Use [Annotate AI Diff](/docs/review/annotate-ai-diff) (hover a line and click **+**, or press `c`) to leave inline comments on anything you want revised.
+1. When you've finished scanning the diff, click **Send to agent** at the top of the diff, then choose the target agent in the **Send notes to** menu (or start a new agent from the same menu). Orca batches every unresolved comment into one line-anchored prompt.
+1. Watch the agent revise. Its [status indicator](/docs/model/agents-sessions#state-indicators) shows a **spinner** while working, an **amber question mark** if it needs your input, and an **emerald dot** when done.
+1. When it finishes, re-open the diff. Your comments stay pinned to their lines — resolve the ones that are fixed and leave follow-ups on anything still open.
+1. Repeat until the diff is clean, then [commit and push](/docs/review/commit-push).
+
+## Next steps
+
+- [Annotate AI Diff](/docs/review/annotate-ai-diff) — multi-line range comments, keyboard shortcuts, and thread resolution.
+- [Attribution](/docs/review/attribution) — see which lines in the diff were written by an agent versus edited by hand.

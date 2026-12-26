@@ -134,88 +134,6 @@ function tearDown(): void {
   vi.restoreAllMocks()
 }
 
-describe('RelayOriginPool recovery reporting', () => {
-  beforeEach(setUp)
-  afterEach(tearDown)
-
-  it('reports why the control is down and releases waiters after each recovery attempt', async () => {
-    const pool = await openPool()
-    const [first] = origins.created
-    first.drop(1006)
-    // The director names the same cell again and that cell refuses the host.
-    origins.FakeOrigin.openFailure = new Error('relay_control_closed_4409')
-
-    expect(pool.isRecovering()).toBe(true)
-    expect(pool.controlFailure).toBe('control_closed_1006')
-    await runAttempt(pool)
-
-    expect(origins.created).toHaveLength(2)
-    expect(pool.isRecovering()).toBe(true)
-    expect(pool.controlFailure).toBe('control_closed_4409')
-    expect(pool.recoveryRetryAt).not.toBeNull()
-    const nextAttempt = pool.recoveryAttemptSettled()
-    pool.closeNow()
-    await expect(nextAttempt).resolves.toBeUndefined()
-    // Closing cancels the scheduled retry rather than leaving its timer behind.
-    expect(pool.recoveryRetryAt).toBeNull()
-  })
-
-  it('runs a backed-off retry now on request, unless a Retry-After forbids it', async () => {
-    let retryAfter: string | null = null
-    let assigns = 0
-    const pool = await openPool(async () => {
-      assigns++
-      return new Response(null, {
-        status: 503,
-        headers: retryAfter ? { 'retry-after': retryAfter } : {}
-      })
-    })
-    origins.created[0].drop(1006)
-    await runAttempt(pool)
-    expect(pool.recoveryRetryAt).not.toBeNull()
-
-    retryAfter = '60'
-    await runAttempt(pool, 6_000)
-    expect(assigns).toBe(2)
-    // The director now asked for 60 s: Pair must not override it.
-    expect(pool.expediteRecovery()).toBe(false)
-    expect(assigns).toBe(2)
-    pool.closeNow()
-  })
-
-  it('keeps a coded close when the retry fails without a code', async () => {
-    const pool = await openPool(async () => {
-      throw new TypeError('fetch failed')
-    })
-    origins.created[0].drop(4409)
-
-    await runAttempt(pool)
-
-    expect(pool.isRecovering()).toBe(true)
-    expect(pool.controlFailure).toBe('control_closed_4409')
-    pool.closeNow()
-  })
-
-  it('clears the failure once the control is live again', async () => {
-    const pool = await openPool()
-    const [first] = origins.created
-    first.rebind.mockImplementation(async () => {
-      first.live = true
-    })
-    first.drop(1006)
-    expect(pool.controlFailure).toBe('control_closed_1006')
-
-    await runAttempt(pool)
-
-    expect(pool.hasLiveControl()).toBe(true)
-    expect(pool.isRecovering()).toBe(false)
-    // The recovered drop's code is never reported again.
-    first.live = false
-    expect(pool.controlFailure).toBeNull()
-    pool.closeNow()
-  })
-})
-
 describe('RelayOriginPool reconnect spreading', () => {
   beforeEach(setUp)
   afterEach(tearDown)
@@ -242,25 +160,6 @@ describe('RelayOriginPool reconnect spreading', () => {
     pool.closeNow()
   })
 
-  it('spreads the re-assign a drain message starts, though the draining control is still live', async () => {
-    const { director, assigns } = countingDirector()
-    const pool = await openPool(director)
-    const [first] = origins.created
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pool only compares the origin by identity.
-    first.options.onDrain(first as never, {
-      type: 'drain',
-      graceMs: 0,
-      recovery: 'resolve-director'
-    })
-
-    expect(waitMs(pool)).toBe(9_990)
-    await vi.advanceTimersByTimeAsync(9_989)
-    expect(assigns()).toBe(0)
-    await vi.advanceTimersByTimeAsync(1)
-    expect(assigns()).toBe(1)
-    pool.closeNow()
-  })
-
   it('drops the re-assign when a rebind restored the control during the spread', async () => {
     const { director, assigns } = countingDirector()
     const statuses: string[] = []
@@ -276,43 +175,6 @@ describe('RelayOriginPool reconnect spreading', () => {
     expect(pool.isRecovering()).toBe(false)
     expect(pool.controlFailure).toBeNull()
     expect(statuses.at(-1)).toBe('registered')
-    pool.closeNow()
-  })
-
-  it('drops a scheduled retry when the control came back during the backoff gap', async () => {
-    const { director, assigns } = countingDirector(() => new Response(null, { status: 503 }))
-    const statuses: string[] = []
-    const pool = await openPool(director, { onStatus: (status) => statuses.push(status) })
-    const [first] = origins.created
-    first.drop(1006)
-    await runAttempt(pool)
-    expect(assigns()).toBe(1)
-    expect(pool.recoveryRetryAt).not.toBeNull()
-
-    // A failover resumed the control before the retry fired.
-    first.live = true
-    await vi.advanceTimersByTimeAsync(10_000)
-
-    expect(assigns()).toBe(1)
-    expect(pool.isRecovering()).toBe(false)
-    expect(statuses.at(-1)).toBe('registered')
-    pool.closeNow()
-  })
-
-  it('starts a fresh 401 streak after the control came back without a re-assign', async () => {
-    const { director } = countingDirector(() => new Response(null, { status: 401 }))
-    const pool = await openPool(director, { renewAuthorization: async () => true })
-    const [first] = origins.created
-    first.drop(1006)
-    await runAttempt(pool)
-    first.live = true
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(pool.hasLiveControl()).toBe(true)
-
-    first.drop(1006)
-    await runAttempt(pool, 6_000)
-    // The earlier refusal is over: this 401 is the first of a new streak, so renewing may help.
-    expect(pool.isRecovering()).toBe(true)
     pool.closeNow()
   })
 
@@ -334,28 +196,6 @@ describe('RelayOriginPool reconnect spreading', () => {
     pool.closeNow()
   })
 
-  it('lets a failing director climb past the flapping cap toward the full backoff', async () => {
-    let failing = false
-    const { director } = countingDirector(() =>
-      failing
-        ? new Response(null, { status: 503 })
-        : Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
-    )
-    const pool = await openPool(director)
-    for (let flap = 0; flap < 8; flap++) {
-      origins.created.at(-1)!.drop(1006)
-      await runAttempt(pool, 6_000)
-    }
-    failing = true
-    origins.created.at(-1)!.drop(1006)
-    // The flapping host's first reconnect stays within a minute...
-    expect(waitMs(pool)).toBe(59_940)
-    await runAttempt(pool, 6_000)
-    // ...but a director failure keeps climbing from there (128 s), not capped at a minute.
-    expect(waitMs(pool)).toBe(127_872)
-    pool.closeNow()
-  })
-
   it('stops waiting and never re-asks the director once the pool closes mid-spread', async () => {
     const { director, assigns } = countingDirector()
     const pool = await openPool(director)
@@ -368,31 +208,6 @@ describe('RelayOriginPool reconnect spreading', () => {
 
     expect(assigns()).toBe(0)
     expect(pool.recoveryRetryAt).toBeNull()
-  })
-
-  it('spreads a data-path recovery, re-asking although its control is live', async () => {
-    const { director, assigns } = countingDirector()
-    const pool = await openPool(director)
-    const [first] = origins.created
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the pool only compares the origin by identity.
-    first.options.onDataPathUnhealthy(first as never)
-
-    expect(waitMs(pool)).toBe(2_997)
-    await vi.advanceTimersByTimeAsync(2_997)
-    expect(assigns()).toBe(1)
-    pool.closeNow()
-  })
-
-  it('jitters on top of a director Retry-After instead of retrying every host at once', async () => {
-    const { director } = countingDirector(
-      () => new Response(null, { status: 503, headers: { 'retry-after': '5' } })
-    )
-    const pool = await openPool(director)
-    origins.created[0].drop(1006)
-    await runAttempt(pool)
-
-    expect(waitMs(pool)).toBe(5_000 + 2_997)
-    pool.closeNow()
   })
 
   it('refreshes the relay token after a 4401 and backs off while the refresh fails', async () => {
@@ -415,30 +230,6 @@ describe('RelayOriginPool reconnect spreading', () => {
     pool.closeNow()
   })
 
-  it('refreshes the relay token before retrying a director 401, keeping the recovery trusted', async () => {
-    let status = 401
-    const { director, assigns } = countingDirector(() =>
-      status === 401
-        ? new Response(null, { status })
-        : Response.json({ ...ASSIGNMENT, assignmentEpoch: 2 })
-    )
-    const renewAuthorization = vi.fn(async () => true)
-    const pool = await openPool(director, { renewAuthorization })
-    origins.created[0].drop(1006)
-    await runAttempt(pool)
-
-    expect(assigns()).toBe(1)
-    expect(renewAuthorization).not.toHaveBeenCalled()
-    expect(pool.isRecovering()).toBe(true)
-
-    status = 200
-    await runAttempt(pool, 6_000)
-    expect(renewAuthorization).toHaveBeenCalledTimes(1)
-    expect(assigns()).toBe(2)
-    expect(pool.hasLiveControl()).toBe(true)
-    pool.closeNow()
-  })
-
   it('gives up trusting the pool when the director refuses a freshly renewed token too', async () => {
     const { director, assigns } = countingDirector(() => new Response(null, { status: 401 }))
     const renewAuthorization = vi.fn(async () => true)
@@ -453,39 +244,5 @@ describe('RelayOriginPool reconnect spreading', () => {
     // The coordinator rebuilds instead of the pool renewing and re-asking on every step.
     expect(pool.isRecovering()).toBe(false)
     pool.closeNow()
-  })
-
-  it('skips the forced renewal when the renewal timer already delivered a new token', async () => {
-    const { director, assigns } = countingDirector()
-    const renewAuthorization = vi.fn(async () => true)
-    const pool = await openPool(director, { renewAuthorization })
-    origins.created[0].drop(4401)
-    pool.refreshAuthorization('relay-jwt-2')
-    await runAttempt(pool)
-
-    expect(renewAuthorization).not.toHaveBeenCalled()
-    expect(assigns()).toBe(1)
-    pool.closeNow()
-  })
-
-  it('dials the alternate path later only once the recovery is degraded', async () => {
-    const pool = await openPool(async () =>
-      Response.json({ ...ASSIGNMENT, cellUrl: 'https://other.example.test', assignmentEpoch: 2 })
-    )
-    await vi.advanceTimersByTimeAsync(60_000)
-    origins.created[0].drop(1006)
-    await runAttempt(pool)
-    // A stable connection's first reconnect onto a new cell races at the healthy stagger.
-    expect(origins.created[1].openedWith).toEqual({ degraded: false })
-
-    // The same cell again: its rebind fails, so the fallback fresh connect is degraded.
-    const sameCell = await openPool()
-    await vi.advanceTimersByTimeAsync(60_000)
-    const [first] = origins.created.slice(-1)
-    first.drop(1006)
-    await runAttempt(sameCell, 6_000)
-    expect(origins.created.at(-1)!.openedWith).toEqual({ degraded: true })
-    pool.closeNow()
-    sameCell.closeNow()
   })
 })

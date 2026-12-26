@@ -1,4 +1,4 @@
-import { unwatchBunAotHelperMemory } from '../../runtime/bun-aot-helper-session-health'
+import { unwatchBunAotHelperMemory } from '../../bun-runtime/bun-aot-helper-session-health'
 import { recordRelayedSpan } from '../../observability/tracer'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ChildProcess } from 'node:child_process'
@@ -34,6 +34,8 @@ export type AiVaultServiceClientOptions = {
   resolveSessionSearchRoots?: () => Promise<SessionSearchScanRoots>
   idleTimeoutMs?: number
   backgroundReconcileMs?: number
+  /** Asked at each background wake; false leaves the scanner retired until a request needs it. */
+  canWakeInBackground?: () => boolean
   onStderr?: (text: string) => void
 }
 

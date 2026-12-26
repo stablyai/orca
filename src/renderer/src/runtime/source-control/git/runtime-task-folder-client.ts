@@ -65,7 +65,7 @@ export function getTaskFolderStatus(
       ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   }
-  return callRuntimeRpc<MultiRepoWorkspaceStatusSnapshot>(
+  return callRuntimeRpc(
     route.target,
     'git.taskFolderStatus',
     {
@@ -93,7 +93,7 @@ export function commitTaskFolderMember(
   if (route.target.kind === 'local') {
     return window.api.projects.commitCompanionMember({ worktreeId: route.worktreeId, ...args })
   }
-  return callRuntimeRpc<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }>(
+  return callRuntimeRpc(
     route.target,
     'git.taskFolderCommitMember',
     { worktree: toRuntimeWorktreeSelector(route.worktreeId), ...args },
@@ -123,7 +123,7 @@ export function pushTaskFolderMember(
     })
   }
   const needsOptions = options.pushTarget || options.forceWithLease || options.setUpstream
-  return callRuntimeRpc<{ branch: string; remote: string; compareUrl: string | null }>(
+  return callRuntimeRpc(
     route.target,
     needsOptions ? 'git.taskFolderPushReviewedMember' : 'git.taskFolderPushMember',
     {
@@ -134,20 +134,5 @@ export function pushTaskFolderMember(
     },
     // Pushes wait on the network and credential helpers.
     { timeoutMs: 120_000 }
-  )
-}
-
-export function getTaskFolderMemberDiff(
-  route: TaskFolderSourceControlRoute,
-  args: { memberRootPath: string; filePath: string; untracked: boolean; wakeWslDistro: boolean }
-): Promise<{ diff: string }> {
-  if (route.target.kind === 'local') {
-    return window.api.projects.getCompanionFileDiff({ worktreeId: route.worktreeId, ...args })
-  }
-  return callRuntimeRpc<{ diff: string }>(
-    route.target,
-    'git.taskFolderMemberDiff',
-    { worktree: toRuntimeWorktreeSelector(route.worktreeId), ...args },
-    { timeoutMs: 30_000 }
   )
 }

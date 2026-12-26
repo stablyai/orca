@@ -2,10 +2,6 @@
 
 export {
   createDesktopEditorEntityIdResolver,
-  desktopEditorEntityId,
-  desktopEditorFile,
-  desktopEditorViewFile,
-  serverEditorEntityId,
   serverEditorFileId,
   serverEditorViewFile
 } from '../../../../../shared/workspace-layout/published-layout/server-layout-ids'

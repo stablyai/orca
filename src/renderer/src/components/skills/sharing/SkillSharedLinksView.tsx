@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
@@ -11,7 +12,7 @@ function matchesQuery(name: string, query: string): boolean {
 
 export function SkillSharedLinksView({
   query,
-  shares: { shares, loading, error, busyShareId, revoke, refresh },
+  shares: { shares, loading, error, busyShareIds, revoke, refresh },
   bounded = false
 }: {
   query: string
@@ -27,9 +28,14 @@ export function SkillSharedLinksView({
 
   if (error) {
     return (
-      <p className="rounded-md border border-border p-3 text-xs text-destructive" role="alert">
-        {error}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border p-3">
+        <p className="min-w-0 flex-1 text-xs text-destructive" role="alert">
+          {error}
+        </p>
+        <Button type="button" variant="outline" size="xs" disabled={loading} onClick={refresh}>
+          {t('auto.components.skills.SkillsPage.retry', 'Retry')}
+        </Button>
+      </div>
     )
   }
 
@@ -81,7 +87,7 @@ export function SkillSharedLinksView({
           <SkillSharedLinkRow
             key={share.id}
             share={share}
-            busy={busyShareId === share.id}
+            busy={busyShareIds.has(share.id)}
             onRevoke={() => void revoke(share)}
             onDeleted={refresh}
           />

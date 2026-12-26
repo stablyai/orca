@@ -1,3 +1,4 @@
+import { repositoryRootHref } from '@/lib/editor/markdown/markdown-internal-links'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getRemoteFileArgs } from '@/runtime/files/runtime-file-routing'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -74,7 +75,8 @@ export function getLocalImageCacheKey(
   absolutePath: string,
   connectionId?: string | null,
   runtimeContext?: LocalImageRuntimeContext,
-  access?: LocalFileAccess
+  access?: LocalFileAccess,
+  rootPath?: string | null
 ): string {
   const runtimeEnvironmentId = runtimeContext
     ? (runtimeTargetEnvironmentId(runtimeContext.target) ?? 'client')
@@ -105,8 +107,23 @@ export function getLocalImageCacheKey(
     runtimeContext?.worktreePath ?? '',
     accessKind,
     documentPath,
+    rootPath ?? '',
     absolutePath
   ].join('\0')
+}
+
+/** The file an image names, and the repository copy that wins over it when the source is root-relative. */
+export function resolveLocalImagePaths(
+  rawSrc: string,
+  filePath: string,
+  runtimeContext?: LocalImageRuntimeContext
+): { absolutePath: string; rootPath: string | null } | null {
+  const absolutePath = resolveImageAbsolutePath(rawSrc, filePath)
+  if (!absolutePath) {
+    return null
+  }
+  const rootSrc = repositoryRootHref(rawSrc, filePath, runtimeContext?.worktreePath)
+  return { absolutePath, rootPath: rootSrc ? resolveImageAbsolutePath(rootSrc, filePath) : null }
 }
 
 /** The cache identity of a local image, or null when it is external or has no owner yet. */
@@ -123,8 +140,14 @@ export function getLocalImageSrcCacheKey(
   if (!rawSrc || isExternalUrl(rawSrc) || runtimeContext === null) {
     return null
   }
-  const absolutePath = resolveImageAbsolutePath(rawSrc, filePath)
-  return absolutePath
-    ? getLocalImageCacheKey(absolutePath, connectionId, runtimeContext, access)
+  const paths = resolveLocalImagePaths(rawSrc, filePath, runtimeContext)
+  return paths
+    ? getLocalImageCacheKey(
+        paths.absolutePath,
+        connectionId,
+        runtimeContext,
+        access,
+        paths.rootPath
+      )
     : null
 }

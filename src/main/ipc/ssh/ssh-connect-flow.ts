@@ -36,7 +36,7 @@ import {
 } from './ssh-connect-attempt-registry'
 import { connectionManager } from './ssh-ipc-context'
 import { abandonDecisionTransport } from './ssh-session-teardown'
-import { awaitTargetLifecycle } from './ssh-target-lifecycle-queue'
+import { awaitTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import {
   hasLegacyRelayBridgedLeases,
   isLegacyRelayBridgeRunning,

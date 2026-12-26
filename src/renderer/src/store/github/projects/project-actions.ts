@@ -72,12 +72,7 @@ export const createProjectActions = (
       try {
         const envelope =
           target.kind === 'environment'
-            ? await callRuntimeRpc<GetProjectViewTableResult>(
-                target,
-                'github.project.viewTable',
-                args,
-                { timeoutMs: 60_000 }
-              )
+            ? await callRuntimeRpc(target, 'github.project.viewTable', args, { timeoutMs: 60_000 })
             : await window.api.gh.getProjectViewTable(args)
         if (envelope.ok) {
           // Board rows are partial and unversioned: they can only ask task records to verify.

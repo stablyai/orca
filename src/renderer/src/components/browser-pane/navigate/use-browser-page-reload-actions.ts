@@ -13,7 +13,7 @@ import type { BrowserTabPageState } from '../describe-page/browser-page-types'
 import {
   stopDeferredAttach,
   restartStoppedAttach
-} from '../host-guest/lifecycle/browser-page-deferred-attach'
+} from '@/lib/browser/guest/browser-page-deferred-attach'
 
 export function useBrowserPageReloadActions({
   browserTab,

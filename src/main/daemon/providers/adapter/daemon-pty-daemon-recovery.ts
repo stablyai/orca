@@ -1,92 +1,73 @@
 import * as restart from '../lifecycle/daemon-restart-state'
-import * as host from '../../../startup/quit/host-shutdown-state'
+import * as host from '../../../host/host-shutdown-state'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
-import { emitPtyListeners } from './daemon-pty-listener-emission'
-import { existsSync } from 'node:fs'
-import { getMacDaemonSystemResolverHealth } from '../../health/daemon-health'
-import { getMacDaemonTccAttributionHealth } from '../../permissions/daemon-tcc-attribution'
-import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
-import { isDaemonStaleForCurrentBundle } from '../../launch/daemon-bundle-staleness'
-import {
-  isDaemonGoneError,
-  isUnknownRequestTypeError
-} from '../../endpoint/identity/daemon-endpoint-errors'
-import { DaemonPtyCheckpointPersistence } from '../checkpointing/daemon-pty-checkpoint-persistence'
-import type { DaemonRespawnReason } from './daemon-pty-adapter-options'
-import {
-  countLiveDaemonSessions,
-  type ListSessionsResult
-} from '../../protocol/daemon-rpc-contract'
-import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
-import type {
-  TerminalLimitStatus,
-  TerminalLimitUpdate
-} from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
-import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import type { DaemonPtyClosure } from './daemon-pty-closure'
+import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
+import type { DaemonPtyEventSubscriptions } from './daemon-pty-event-subscriptions'
+import type { DaemonPtySessions } from './daemon-pty-sessions'
+import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
+import type { DaemonClient } from '../../transport/client/daemon-client'
 
-export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersistence {
-  private crashLoopThrottled = false
-  abstract getDaemonIdentity(): DaemonEndpointIdentity | null
+type DaemonRecoveryParts = {
+  client: DaemonClient
+  closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
+  sessions: Pick<DaemonPtySessions, 'active' | 'incarnations'>
+  events: Pick<DaemonPtyEventSubscriptions, 'emitWriteUnavailable'>
+  respawn: Pick<
+    DaemonPtyDaemonRespawn,
+    'canRespawn' | 'releasePendingRespawnAdoptionLease' | 'withDaemonRetry'
+  >
+  ensureConnected: () => Promise<void>
+  endSessionsAsHostLoss: (ids: string[]) => void
+}
 
-  async terminalLimit(update?: TerminalLimitUpdate): Promise<TerminalLimitStatus | null> {
-    await this.ensureConnected()
-    const identity = this.getDaemonIdentity()
-    if (update && identity?.launchNonce !== update.daemonNonce) {
-      throw new Error('Terminal host changed. Refresh the setting and try again.')
-    }
-    try {
-      const type = update ? 'setTerminalLimit' : 'terminalLimitStatus'
-      const status = await this.client.request<TerminalLimitStatus>(type, update)
-      if (
-        !identity ||
-        this.getDaemonIdentity()?.launchNonce !== identity.launchNonce ||
-        status.daemonNonce !== identity.launchNonce
-      ) {
-        throw new Error('Terminal host changed. Refresh the setting and try again.')
-      }
-      return status
-    } catch (error) {
-      if (isUnknownRequestTypeError(error)) {
-        return null
-      }
-      throw error
+/** Brings sessions back after their daemon was lost: reconnects, then ends those it no longer has. */
+export class DaemonPtyDaemonRecovery {
+  private readonly awaitingSessionIds = new Set<string>()
+  private writeRecoveryPromise: Promise<void> | null = null
+  private writeRecoveryAttempted = false
+
+  constructor(private readonly parts: DaemonRecoveryParts) {}
+
+  get awaiting(): readonly string[] {
+    return [...this.awaitingSessionIds]
+  }
+
+  get isAwaitingAny(): boolean {
+    return this.awaitingSessionIds.size > 0
+  }
+
+  isAwaitingRecovery(sessionId: string): boolean {
+    return this.awaitingSessionIds.has(sessionId)
+  }
+
+  /** Each lost connection earns one new attempt. */
+  awaitActiveSessions(): void {
+    this.writeRecoveryAttempted = false
+    for (const id of this.parts.sessions.active) {
+      this.awaitingSessionIds.add(id)
     }
   }
 
-  // Token reads no longer throw; check absence explicitly after an authenticated disconnect.
-  protected isRetiredEndpointTokenMissing(): boolean {
-    return this.client.hasObservedAuthenticatedDisconnect() && !existsSync(this.tokenPath)
+  reset(): void {
+    this.awaitingSessionIds.clear()
+    this.writeRecoveryAttempted = false
   }
 
-  protected async withDaemonRetry<T>(fn: () => Promise<T>): Promise<T> {
-    try {
-      return await fn()
-    } catch (err) {
-      if (this.isRetiredEndpointTokenMissing()) {
-        this.observeAuditFailure(
-          'token_missing_after_authenticated_disconnect',
-          this.exactDaemonIncarnation,
-          ['token_file']
-        )
-      }
-      if (this.respawnAdoptionClosed || !this.respawnFn || !isDaemonGoneError(err)) {
-        throw err
-      }
-      await this.respawnOnce()
-      try {
-        return await fn()
-      } finally {
-        // A tombstone can reject retry before connect; release its temporary adoption lease anyway.
-        this.releasePendingRespawnAdoptionLease()
-      }
-    }
+  armWriteRecovery(id: string): void {
+    this.awaitingSessionIds.add(id)
+    this.reconnectAfterWriteFailure()
   }
 
-  protected reconnectAfterWriteFailure(): void {
+  private reconnectAfterWriteFailure(): void {
     if (this.writeRecoveryPromise || this.writeRecoveryAttempted) {
       return
     }
-    if (this.respawnAdoptionClosed || !this.respawnFn || host.isHostShuttingDown()) {
+    if (
+      this.parts.closure.adoptionClosed ||
+      !this.parts.respawn.canRespawn ||
+      host.isHostShuttingDown()
+    ) {
       return
     }
     // Recheck surviving sessions and all fences after each reversible operation settles.
@@ -100,7 +81,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
       // A restart or validation may have settled before the respawn rejection arrives.
       if (pending || signal.aborted || error instanceof restart.LocalPtyProviderChangedError) {
         this.writeRecoveryAttempted = false
-        if (this.sessionsAwaitingDaemonRecovery.size > 0) {
+        if (this.awaitingSessionIds.size > 0) {
           this.recoverAfterEndpointLoss()
         }
       } else if (error) {
@@ -117,214 +98,68 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     this.writeRecoveryAttempted = true
     // Notify every pane before clearing active IDs so sibling recovery passes the renderer's liveness gate.
     this.notifyActiveSessionsWriteUnavailable()
-    this.writeRecoveryPromise = this.withDaemonRetry(() => this.ensureConnected())
-      .finally(() => this.releasePendingRespawnAdoptionLease())
+    this.writeRecoveryPromise = this.parts.respawn
+      .withDaemonRetry(() => this.parts.ensureConnected())
+      .finally(() => this.parts.respawn.releasePendingRespawnAdoptionLease())
       .then(finish, finish)
   }
 
   // Reconnect on endpoint loss without waiting for input; only daemon-gone errors permit respawn.
-  protected recoverAfterEndpointLoss(): void {
-    if (this.activeSessionIds.size > 0) {
+  recoverAfterEndpointLoss(): void {
+    if (this.parts.sessions.active.size > 0) {
       this.reconnectAfterWriteFailure()
     }
   }
 
-  protected notifyActiveSessionsWriteUnavailable(): void {
+  private notifyActiveSessionsWriteUnavailable(): void {
     // Snapshot IDs before callbacks mutate the set so no sibling misses recovery.
-    const ids = [...this.activeSessionIds]
+    const ids = [...this.parts.sessions.active]
     // A live connection that refused input lost no stream, so only a dropped one is named.
-    const lostConnection = this.client.isConnected()
+    const lostConnection = this.parts.client.isConnected()
       ? undefined
-      : daemonConnectionOrdinal(this.client)
+      : daemonConnectionOrdinal(this.parts.client)
     for (const id of ids) {
-      this.sessionsAwaitingDaemonRecovery.add(id)
-      this.emitWriteUnavailable({ id, lostConnection })
+      this.awaitingSessionIds.add(id)
+      this.parts.events.emitWriteUnavailable({ id, lostConnection })
     }
   }
 
-  protected clearSessionAwaitingDaemonRecovery(sessionId: string): void {
-    this.sessionsAwaitingDaemonRecovery.delete(sessionId)
-    if (this.sessionsAwaitingDaemonRecovery.size === 0) {
+  clearSessionAwaitingRecovery(sessionId: string): void {
+    this.awaitingSessionIds.delete(sessionId)
+    if (this.awaitingSessionIds.size === 0) {
       this.writeRecoveryAttempted = false
     }
   }
 
-  protected async withHistorySpawnLock<T>(
-    sessionId: string,
-    operation: () => Promise<T>
-  ): Promise<T> {
-    if (!this.historyManager) {
-      return await operation()
-    }
-    const previous = this.historySpawnLocks.get(sessionId) ?? Promise.resolve()
-    const { promise: current, resolve: release } = Promise.withResolvers<void>()
-    const tail = previous.then(
-      () => current,
-      () => current
+  // A replacement can inherit running PTYs. Only missing panes need a cold restore.
+  async reconcileReplacementSessions(): Promise<void> {
+    const connection = daemonConnectionOrdinal(this.parts.client)
+    const pending = [...this.awaitingSessionIds].map(
+      (id) => [id, this.parts.sessions.incarnations.get(id)] as const
     )
-    this.historySpawnLocks.set(sessionId, tail)
-    await previous.catch(() => {})
-    try {
-      return await operation()
-    } finally {
-      release()
-      if (this.historySpawnLocks.get(sessionId) === tail) {
-        this.historySpawnLocks.delete(sessionId)
-      }
-    }
-  }
-
-  protected async replaceIdleDaemon(
-    prefix: string,
-    respawnMessage: string,
-    reason: DaemonRespawnReason,
-    liveSuffix = ''
-  ): Promise<boolean> {
-    const count = this.respawnAdoptionClosed ? null : await this.getDaemonLiveSessionCount()
-    if (this.respawnAdoptionClosed) {
-      return false
-    }
-    const live = Math.max(this.activeSessionIds.size, count ?? 0)
-    if (count === null || live > 0) {
-      const detail =
-        count === null
-          ? 'live session state could not be verified'
-          : `it owns ${live} live session${live === 1 ? '' : 's'}${liveSuffix}`
-      console.warn(`${prefix} - preserving daemon because ${detail}`)
-      return false
-    }
-    this.fanoutSyntheticExits(-1)
-    await this.respawnOnce(respawnMessage, reason)
-    return true
-  }
-
-  protected async replaceUnhealthyMacResolverDaemonBeforeNewPty(): Promise<void> {
-    const args = [this.socketPath, this.tokenPath, this.protocolVersion] as const
-    if (!this.respawnFn || (await getMacDaemonSystemResolverHealth(...args)) !== 'unhealthy') {
-      return
-    }
-    const prefix = '[daemon] macOS system resolver unavailable'
-    await this.replaceIdleDaemon(prefix, `${prefix} - respawning daemon`, 'unhealthy_resolver')
-  }
-
-  /** Re-checks a stale daemon kept for its sessions until it drains (DaemonPtyPreservedHostLoss). */
-  abstract watchStaleBundleDaemon(): void
-
-  /** Replace a stale packaged daemon only after its live sessions drain. */
-  protected async replaceStaleBundleDaemonBeforeNewPty(): Promise<void> {
-    if (!this.respawnFn || !this.runtimeDir || !this.packagedAppVersion) {
-      return
-    }
-    this.staleBundleReplacementPromise ??= this.replaceStaleBundleDaemonOnce(
-      this.runtimeDir,
-      this.packagedAppVersion
-    ).finally(() => {
-      this.staleBundleReplacementPromise = null
-    })
-    await this.staleBundleReplacementPromise
-  }
-
-  protected async replaceStaleBundleDaemonOnce(dir: string, version: string): Promise<void> {
-    const args = [dir, this.socketPath, this.tokenPath, version, this.protocolVersion] as const
-    if (!(await isDaemonStaleForCurrentBundle(...args))) {
-      return
-    }
-    const prefix = '[daemon] Packaged daemon is stale'
-    const msg = `${prefix} - respawning from the current app bundle`
+    const { sessions } = await this.parts.client.request<ListSessionsResult>(
+      'listSessions',
+      undefined
+    )
     if (
-      !(await this.replaceIdleDaemon(prefix, msg, 'stale_bundle')) &&
-      !this.respawnAdoptionClosed
+      this.parts.closure.adoptionClosed ||
+      !this.parts.client.isConnected() ||
+      daemonConnectionOrdinal(this.parts.client) !== connection
     ) {
-      this.watchStaleBundleDaemon()
-    }
-  }
-
-  /** Replace a TCC-severed daemon only after its live sessions drain. */
-  protected async replaceSeveredMacTccDaemonBeforeNewPty(): Promise<void> {
-    if (!this.respawnFn || !this.runtimeDir) {
       return
     }
-    const args = [this.runtimeDir, this.socketPath, this.tokenPath, this.protocolVersion] as const
-    if ((await getMacDaemonTccAttributionHealth(...args)) !== 'severed') {
-      return
-    }
-    const prefix = '[daemon] macOS TCC attribution severed'
-    await this.replaceIdleDaemon(
-      prefix,
-      `${prefix} - respawning daemon under the current app binary`,
-      'severed_tcc_attribution',
-      '; restart from Manage Sessions when ready'
+    const alive = new Set(
+      sessions.filter((session) => session.isAlive).map((session) => session.sessionId)
     )
-  }
-
-  protected async getDaemonLiveSessionCount(): Promise<number | null> {
-    if (this.respawnAdoptionClosed || this.clientDisconnectedForTeardown) {
-      return null
-    }
-    try {
-      await this.client.ensureConnected()
-      this.releasePendingRespawnAdoptionLease()
-      const result =
-        this.clientDisconnectedForTeardown || this.respawnAdoptionClosed
-          ? null
-          : await this.client.request<ListSessionsResult>('listSessions', undefined)
-      if (this.clientDisconnectedForTeardown) {
-        this.client.disconnect()
-        return null
-      }
-      return this.respawnAdoptionClosed || !result ? null : countLiveDaemonSessions(result)
-    } catch {
-      return null
-    }
-  }
-
-  protected emitBackgroundStreamEvent(payload: PtyBackgroundStreamEvent): void {
-    emitPtyListeners(this.backgroundStreamListeners, (listener) => listener(payload))
-  }
-
-  private respawnOnce(message?: string, reason?: DaemonRespawnReason): Promise<void> {
-    return (this.respawnPromise ??= this.doRespawn(message, reason).finally(() => {
-      this.respawnPromise = null
-    }))
-  }
-
-  protected async doRespawn(
-    message = '[daemon] Daemon died — respawning',
-    reason: DaemonRespawnReason = 'daemon_died'
-  ): Promise<void> {
-    if (this.respawnAdoptionClosed) {
-      throw new Error('Daemon adapter closed before respawn')
-    }
-    if (reason !== 'daemon_died' || !this.crashLoopThrottled) {
-      try {
-        console.warn(message)
-      } catch {
-        // Broken stderr must never block daemon recovery.
-      }
-    }
-    this.removeEventListener?.()
-    this.removeEventListener = null
-    this.client.disconnect()
-    this.releasePendingRespawnAdoptionLease()
-    let lease: (() => void) | void
-    try {
-      lease = await this.respawnFn!(reason)
-      this.crashLoopThrottled = false
-    } catch (error) {
-      this.crashLoopThrottled = error instanceof DaemonCrashLoopError
-      throw error
-    }
-    const release = typeof lease === 'function' ? lease : null
-    if (this.respawnAdoptionClosed) {
-      release?.()
-      throw new Error('Daemon adapter closed during respawn')
-    }
-    this.releasePendingRespawnAdoptionLease(release)
-  }
-
-  protected releasePendingRespawnAdoptionLease(nextRelease: (() => void) | null = null): void {
-    const release = this.pendingRespawnAdoptionRelease
-    this.pendingRespawnAdoptionRelease = nextRelease
-    release?.()
+    this.parts.endSessionsAsHostLoss(
+      pending
+        .filter(
+          ([id, incarnation]) =>
+            !alive.has(id) &&
+            this.awaitingSessionIds.has(id) &&
+            this.parts.sessions.incarnations.get(id) === incarnation
+        )
+        .map(([id]) => id)
+    )
   }
 }

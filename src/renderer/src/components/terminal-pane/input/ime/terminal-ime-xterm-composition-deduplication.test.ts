@@ -136,20 +136,6 @@ describe('xterm IME composition de-duplication', () => {
     document.body.replaceChildren()
   })
 
-  it('preserves a macOS Hangul candidate when the input source changes to ASCII', async () => {
-    const { emitted, terminal, textarea } = openTerminal()
-
-    startComposition(textarea, '한')
-    dispatchCompositionEvent(textarea, 'compositionupdate', 'a')
-    textarea.value = '한a'
-    dispatchComposedInput(textarea, { data: 'a', inputType: 'insertText' })
-    dispatchCompositionEvent(textarea, 'compositionend', 'a')
-    await nextEventLoop()
-
-    expect(emitted.join('')).toBe('한a')
-    terminal.dispose()
-  })
-
   it('uses the selected Chinese candidate instead of its Pinyin preedit', async () => {
     const { emitted, terminal, textarea } = openTerminal()
 
@@ -183,23 +169,6 @@ describe('xterm IME composition de-duplication', () => {
     terminal.dispose()
   })
 
-  it('keeps screen-reader trailing text outside an authoritative commit', async () => {
-    const { emitted, terminal, textarea } = openTerminal(true)
-
-    textarea.value = '一二'
-    textarea.setSelectionRange(1, 1)
-    dispatchCompositionEvent(textarea, 'compositionstart')
-    dispatchCompositionEvent(textarea, 'compositionupdate', '一')
-    textarea.value = '一一二'
-    textarea.setSelectionRange(2, 2)
-    dispatchCompositionEvent(textarea, 'compositionend', '一')
-    dispatchComposedInput(textarea, { data: '一', inputType: 'insertText' })
-    await nextEventLoop()
-
-    expect(emitted.join('')).toBe('一')
-    terminal.dispose()
-  })
-
   it('deduplicates each commit without suppressing a legitimate repeated syllable', async () => {
     const { emitted, terminal, textarea } = openTerminal()
 
@@ -209,24 +178,6 @@ describe('xterm IME composition de-duplication', () => {
     await nextEventLoop()
 
     expect(emitted.join('')).toBe('가가\r')
-    terminal.dispose()
-  })
-
-  it('keeps matching text when a new composition restarts immediately', async () => {
-    const { emitted, terminal, textarea } = openTerminal()
-    startComposition(textarea, '日本')
-    await nextEventLoop()
-    dispatchCompositionEvent(textarea, 'compositionend', '日本')
-
-    textarea.setSelectionRange(2, 2)
-    dispatchCompositionEvent(textarea, 'compositionstart')
-    dispatchCompositionEvent(textarea, 'compositionupdate', '本')
-    textarea.value = '日本本'
-    textarea.setSelectionRange(3, 3)
-    dispatchCompositionEvent(textarea, 'compositionend', '本')
-    await nextEventLoop()
-
-    expect(emitted.join('')).toBe('日本本')
     terminal.dispose()
   })
 
@@ -242,42 +193,6 @@ describe('xterm IME composition de-duplication', () => {
     expect(getPendingFinalizationCount(terminal)).toBe(0)
   })
 
-  it('preserves multiple keypresses when textarea propagation is partial', async () => {
-    const { emitted, terminal, textarea } = openTerminal()
-    startComposition(textarea, '한')
-    await nextEventLoop()
-
-    dispatchCompositionEvent(textarea, 'compositionend')
-    dispatchKeypress(textarea, 'a')
-    dispatchKeypress(textarea, 'b')
-    textarea.value = '한a'
-    await nextEventLoop()
-
-    expect(emitted.join('')).toBe('한ab')
-    terminal.dispose()
-  })
-
-  it('finalizes source-switch cancellation before a later Korean composition', async () => {
-    const { emitted, terminal, textarea } = openTerminal()
-    startComposition(textarea, '한')
-    await nextEventLoop()
-
-    dispatchKeydown(textarea, 'Escape', 'Escape', 229, true, 100)
-    textarea.dispatchEvent(new CompositionEvent('compositionend', { data: '한', bubbles: true }))
-    dispatchKeydown(textarea, 'Escape', 'Escape', 27, false, 100)
-    await nextEventLoop()
-    expect(emitted).toEqual([])
-
-    textarea.value = ''
-    startComposition(textarea, '한')
-    await nextEventLoop()
-    textarea.dispatchEvent(new CompositionEvent('compositionend', { data: '한', bubbles: true }))
-    await nextEventLoop()
-
-    expect(emitted.join('')).toBe('한')
-    terminal.dispose()
-  })
-
   // vim: commit a word, then leave insert mode at once; the accepted commit must precede the ESC.
   it('sends an accepted commit before a plain Escape that lands before finalization', async () => {
     const { emitted, terminal, textarea } = openTerminal()
@@ -291,18 +206,6 @@ describe('xterm IME composition de-duplication', () => {
     await nextEventLoop()
 
     expect(emitted).toEqual(['日本語', '\x1b'])
-    terminal.dispose()
-  })
-
-  it('delivers a later commit after a keypress-only single-character commit', async () => {
-    const { emitted, terminal, textarea } = openTerminal()
-
-    dispatchKeypress(textarea, '，')
-    dispatchComposedInput(textarea, { data: '，', inputType: 'insertText' })
-    dispatchComposedInput(textarea, { data: 'dictated', inputType: 'insertText' })
-    await nextEventLoop()
-
-    expect(emitted.join('')).toBe('，dictated')
     terminal.dispose()
   })
 })

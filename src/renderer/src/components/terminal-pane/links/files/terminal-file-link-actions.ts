@@ -18,11 +18,14 @@ import {
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
-import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
+import {
+  isHtmlFilePath,
+  localHtmlFileDestinations
+} from '@/lib/files/open/local-html-file-destinations'
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
-import { findPathFromTerminalCwd } from '../../host-files/terminal-host-workspace-file'
+import { findPathFromTerminalCwd } from '@/lib/files/open/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
 import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
@@ -38,7 +41,7 @@ import {
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
-import type { FileOpenFailure } from './terminal-file-open-failure'
+import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { Translate } from '@/i18n/use-translate'
@@ -64,6 +67,7 @@ export type TerminalFileLinkActionDeps = {
   confineTo?: TerminalFileOpenDeps['confineTo']
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
+  wakeHost?: TerminalFileOpenDeps['wakeHost']
 }
 
 export type FileLinkActions = Pick<

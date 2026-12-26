@@ -1,11 +1,11 @@
 import { AlertCircle, FileCode2, LoaderCircle, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { McpConfigFileRow } from './McpConfigFileRow'
-import { McpMissingConfigList } from './McpMissingConfigList'
-import { formatMcpConfigSummary } from './mcp-config-summary'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useRepoMcpConfigs } from './use-repo-mcp-configs'
+import type { LoadedMcpConfigInspection } from '../../../../runtime/mcp/configuration/mcp-config-inspection'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 type McpConfigSectionProps = {
   repo: Repo
@@ -119,5 +119,44 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
 
       {!inspectionUnavailable ? <McpMissingConfigList missingConfigs={missingConfigs} /> : null}
     </SettingsGroup>
+  )
+}
+
+function McpMissingConfigList({
+  missingConfigs
+}: {
+  missingConfigs: LoadedMcpConfigInspection[]
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (missingConfigs.length === 0) {
+    return null
+  }
+
+  return (
+    <div data-settings-row="" className="space-y-1.5 py-3">
+      <p className="text-[11px] text-muted-foreground">
+        {t('auto.components.settings.McpConfigSection.4d16a0d9ac', 'Checked')}
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {missingConfigs.map((config) => (
+          <span
+            key={config.candidate.relativePath}
+            className="rounded-md border border-border/50 bg-background/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+          >
+            {config.candidate.relativePath}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function formatMcpConfigSummary(configs: LoadedMcpConfigInspection[], t: Translate): string {
+  const detected = configs.filter((config) => config.exists).length
+  const count = configs.reduce((sum, config) => sum + config.servers.length, 0)
+  return t(
+    'auto.components.settings.McpConfigSection.detectedServers',
+    '{{detected}} detected · {{count}} servers',
+    { detected, count, defaultValue_one: '{{detected}} detected · {{count}} server' }
   )
 }

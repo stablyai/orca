@@ -61,7 +61,8 @@ runs:
         ORCA_HOOK_BUILD_VERSION: 0.0.0
         CARGO_INCREMENTAL: '0'
         CARGO_PROFILE_TEST_DEBUG: '0'
-      run: cargo test --locked --manifest-path native/windows-agent-hook/Cargo.toml
+      working-directory: native
+      run: cargo test --locked --manifest-path windows-agent-hook/Cargo.toml
 
     - name: Build the Windows CLI launcher
       shell: bash
@@ -83,10 +84,12 @@ runs:
         CARGO_INCREMENTAL: '0'
         CARGO_PROFILE_TEST_DEBUG: '0'
       run: |
-        cargo test --locked --no-run --manifest-path native/windows-agent-hook/Cargo.toml
+        Push-Location native
+        cargo test --locked --no-run --manifest-path windows-agent-hook/Cargo.toml
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        cargo clean --locked --manifest-path native/windows-agent-hook/Cargo.toml --package orca-agent-hook
+        cargo clean --locked --manifest-path windows-agent-hook/Cargo.toml --package orca-agent-hook
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        Pop-Location
         $paths = $env:CACHE_PATHS.Trim() -split '\r?\n'
         $bytes = (Get-ChildItem -Path $paths -File -Recurse -Force | Measure-Object Length -Sum).Sum
         Write-Host "Windows package Rust cache inputs: $bytes bytes"

@@ -1,10 +1,8 @@
+import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
 import { initializeNewRootProjectGroupOrder } from './project-group-update-persistence'
 import { toast } from 'sonner'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type {
-  NestedRepoScanResult,
-  ProjectGroupImportResult
-} from '../../../../shared/project/groups/project-group-types'
+import type { NestedRepoScanResult } from '../../../../shared/project/groups/project-group-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
@@ -53,7 +51,7 @@ export function createNestedRepositoryActions(
           }
         }
         return normalizeNestedRepoScanResult(
-          await callRuntimeRpc<NestedRepoScanResult>(
+          await callRuntimeRpc(
             target,
             'projectGroup.scanNested',
             { path },
@@ -87,7 +85,7 @@ export function createNestedRepositoryActions(
         const result =
           target.kind === 'local'
             ? await window.api.projectGroups.importNested(args)
-            : await callRuntimeRpc<ProjectGroupImportResult>(
+            : await callRuntimeRpc<RpcResultByMethod['projectGroup.importNested']>(
                 target,
                 'projectGroup.importNested',
                 {

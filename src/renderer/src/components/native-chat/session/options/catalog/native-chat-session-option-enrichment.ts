@@ -23,7 +23,7 @@ type CatalogEnrichmentEntry = {
 }
 
 const enrichmentByAgentHost = new Map<string, CatalogEnrichmentEntry>()
-export const NATIVE_CHAT_MODEL_ENRICHMENT_MAX_ENTRIES = 256
+const NATIVE_CHAT_MODEL_ENRICHMENT_MAX_ENTRIES = 256
 
 function retainEnrichmentEntry(key: string, entry: CatalogEnrichmentEntry): void {
   enrichmentByAgentHost.delete(key)
@@ -183,14 +183,4 @@ export function ensureNativeChatModelEnrichment(args: {
   if (entry.activeRun === run) {
     entry.cancel = cancel
   }
-}
-
-export function resetNativeChatModelEnrichmentForTests(): void {
-  for (const entry of enrichmentByAgentHost.values()) {
-    entry.activeRun = null
-    const cancel = entry.cancel
-    entry.cancel = null
-    cancel?.()
-  }
-  enrichmentByAgentHost.clear()
 }

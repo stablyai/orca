@@ -71,13 +71,14 @@ async function requestRemoteAttachmentRelease(
   | { resource: WorkerTerminalResourceRow; storedArchive: WorkerTerminalArchiveRow | null }
 > {
   const { runtime, attachment } = args
+  const { dispatch_id: dispatchId } = attachment
   const db = runtime.getOrchestrationDb()
   let storedArchive
   try {
-    storedArchive = db.getWorkerTerminalArchive(attachment.dispatch_id)
+    storedArchive = db.terminalArchives.getWorkerTerminalArchive(dispatchId)
   } catch (error) {
     return {
-      dispatchId: attachment.dispatch_id,
+      dispatchId,
       state: 'retained',
       processAction: 'none',
       archive: null,
@@ -86,14 +87,14 @@ async function requestRemoteAttachmentRelease(
   }
   if (attachment.stage === 'released') {
     // Finishes a bound-terminal cleanup an earlier release call left undone.
-    await closeStoppedWorkerTerminals(runtime, db, attachment.dispatch_id)
+    await closeStoppedWorkerTerminals(runtime, db, dispatchId)
     const archived = await readRemoteAttachmentOutputIfAvailable({
       runtime,
       attachment,
       liveness: 'exited'
     })
     return {
-      dispatchId: attachment.dispatch_id,
+      dispatchId,
       state: 'already_released',
       processAction: 'none',
       archive: storedArchive ? summarizeWorkerOutputArchive(storedArchive) : null,
@@ -110,13 +111,13 @@ async function requestRemoteAttachmentRelease(
       return settledExited
     }
   }
-  const requested = db.requestRemoteAttachmentTerminalRelease(attachment.dispatch_id, args.mode)
+  const requested = db.remoteReleases.requestRemoteAttachmentTerminalRelease(dispatchId, args.mode)
   if (requested.disposition === 'released' || requested.disposition === 'already_released') {
     if (!requested.resource) {
-      await closeWorkerBoundTerminals(runtime, db, attachment.dispatch_id)
+      await closeWorkerBoundTerminals(runtime, db, dispatchId)
     }
     return {
-      dispatchId: attachment.dispatch_id,
+      dispatchId,
       state: requested.disposition,
       processAction: 'none',
       archive: requested.resource
@@ -145,7 +146,9 @@ async function completeRemoteAttachmentRelease(
   storedArchive: WorkerTerminalArchiveRow | null
 ): Promise<RemoteReleaseReceipt> {
   const { runtime, attachment, observation } = args
+  const { dispatch_id: dispatchId } = attachment
   const db = runtime.getOrchestrationDb()
+  const { terminalArchives: archives } = db
   if (!observation.exact || !observation.terminal) {
     if (args.mode !== 'recovery') {
       const settledExited = await settleProvenExitedRemoteAttachmentRelease({
@@ -162,7 +165,7 @@ async function completeRemoteAttachmentRelease(
       (observation.status === 'missing' || observation.status === 'unattached')
     ) {
       return {
-        dispatchId: attachment.dispatch_id,
+        dispatchId,
         state: 'release_pending',
         processAction: 'none',
         archive: archiveSummary(resource),
@@ -170,7 +173,10 @@ async function completeRemoteAttachmentRelease(
           'The recorded terminal has not been rediscovered yet; recovery will retry after the next terminal inventory.'
       }
     }
-    const retained = db.revertWorkerTerminalReleaseToRetained(resource.id, 'identity_unproven')
+    const retained = archives.revertWorkerTerminalReleaseToRetained(
+      resource.id,
+      'identity_unproven'
+    )
     const output = storedArchive
       ? await readRemoteAttachmentOutputIfAvailable({
           runtime,
@@ -179,7 +185,7 @@ async function completeRemoteAttachmentRelease(
         })
       : null
     return {
-      dispatchId: attachment.dispatch_id,
+      dispatchId,
       state: 'retained',
       reason: 'identity_unproven',
       processAction: 'none',
@@ -207,8 +213,8 @@ async function completeRemoteAttachmentRelease(
           })
         )
     // Publish the archive only if the request still stands; a retain during capture keeps live output readable.
-    committed = db.commitWorkerTerminalArchiveForRelease({
-      dispatchId: attachment.dispatch_id,
+    committed = archives.commitWorkerTerminalArchiveForRelease({
+      dispatchId,
       resourceId: resource.id,
       ...archive
     })
@@ -217,9 +223,12 @@ async function completeRemoteAttachmentRelease(
       output = await readRemoteAttachmentOutputIfAvailable({ runtime, attachment, liveness })
     }
   } catch (error) {
-    const retained = db.revertWorkerTerminalReleaseToRetained(resource.id, 'identity_unproven')
+    const retained = archives.revertWorkerTerminalReleaseToRetained(
+      resource.id,
+      'identity_unproven'
+    )
     return {
-      dispatchId: attachment.dispatch_id,
+      dispatchId,
       state: 'retained',
       reason: 'identity_unproven',
       processAction: 'none',
@@ -228,15 +237,15 @@ async function completeRemoteAttachmentRelease(
     }
   }
   // Decide on the current row: a release that joined during the archive read may have cleared the deadline.
-  const current = db.getWorkerTerminalResource(resource.id) ?? committed
+  const current = db.workerTerminals.getWorkerTerminalResource(resource.id) ?? committed
   const releasing = !isStillReleasing(current)
     ? current
     : !remoteAttachmentLeaseIsCurrent(runtime, attachment, observation, current)
-      ? db.revertWorkerTerminalReleaseToRetained(resource.id, 'identity_unproven')
+      ? archives.revertWorkerTerminalReleaseToRetained(resource.id, 'identity_unproven')
       : yieldAutoReleaseToWorkingAgent(runtime, current)
   if (!isStillReleasing(releasing)) {
     return {
-      dispatchId: attachment.dispatch_id,
+      dispatchId,
       state: 'retained',
       reason: retainedReason(releasing),
       processAction: 'none',
@@ -250,12 +259,12 @@ async function completeRemoteAttachmentRelease(
     if (!close.ptyKilled && observation.status !== 'exited') {
       const reason = describeUnconfirmedAgentStop(close)
       return {
-        dispatchId: attachment.dispatch_id,
+        dispatchId,
         state: 'release_unknown',
         processAction: 'closed_agent_terminal',
         lastError: reason,
-        recovery: releaseUnknownRecovery(attachment.dispatch_id),
-        archive: archiveSummary(db.markWorkerTerminalReleaseUnknown(resource.id, reason)),
+        recovery: releaseUnknownRecovery(dispatchId),
+        archive: archiveSummary(archives.markWorkerTerminalReleaseUnknown(resource.id, reason)),
         ...(output
           ? {
               output: projectArchivedOutputLiveness(
@@ -271,30 +280,27 @@ async function completeRemoteAttachmentRelease(
     // After certified exit, nothing-left-to-close is success; release_unknown would wedge retries on a stale handle.
     if (!(closeError.alreadyGone && observation.status === 'exited')) {
       return {
-        dispatchId: attachment.dispatch_id,
+        dispatchId,
         state: closeError.transient ? 'release_pending' : 'release_unknown',
         processAction: 'none',
         lastError: closeError.reason,
         recovery: closeError.transient
           ? TRANSIENT_WORKER_RELEASE_RECOVERY
-          : releaseUnknownRecovery(attachment.dispatch_id),
+          : releaseUnknownRecovery(dispatchId),
         archive: archiveSummary(
           closeError.transient
             ? releasing
-            : db.markWorkerTerminalReleaseUnknown(resource.id, closeError.reason)
+            : archives.markWorkerTerminalReleaseUnknown(resource.id, closeError.reason)
         ),
         ...(output ? { output: projectArchivedOutputLiveness(output, 'unverifiable') } : {})
       }
     }
   }
-  const released = db.settleWorkerTerminalRelease(resource.id)
-  db.recordRemoteAttachmentStage({
-    dispatchId: attachment.dispatch_id,
-    stage: 'released'
-  })
+  const released = archives.settleWorkerTerminalRelease(resource.id)
+  db.remoteAttachments.recordRemoteAttachmentStage({ dispatchId, stage: 'released' })
   await closeWorkerBoundTerminals(runtime, db, resource.origin_dispatch_id)
   return {
-    dispatchId: attachment.dispatch_id,
+    dispatchId,
     state: 'released',
     processAction:
       observation.status === 'exited' ? 'closed_exited_terminal' : 'closed_agent_terminal',

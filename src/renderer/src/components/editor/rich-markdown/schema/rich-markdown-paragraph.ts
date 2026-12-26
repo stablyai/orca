@@ -6,7 +6,9 @@ import type {
   MarkdownToken
 } from '@tiptap/core'
 import { Paragraph } from '@tiptap/extension-paragraph'
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { encodeEdgeSpaces } from './rich-markdown-prose-entities'
+import { RichMarkdownSoftBreak } from './rich-markdown-soft-break'
 
 type ParagraphMarkdownParser = (
   token: MarkdownToken,
@@ -23,6 +25,8 @@ const baseRenderMarkdown =
 const TABLE_PARENT_TYPES = new Set(['table', 'tableCell', 'tableHeader'])
 // Their parsers trim every Unicode space around the content.
 const TRIMMING_PARENT_TYPES = new Set([...TABLE_PARENT_TYPES, 'taskItem'])
+// Four columns, which Markdown reads as a code block.
+const CODE_INDENT = /^(?: {4}| {0,3}\t)[ \t]*/
 const MAY_START_BLOCK = /^ {0,3}[-+#=\d|:]/m
 const FIRST_LINE_BULLET = /^( {0,3})([-+])(?=[ \t]|$)/
 const CONTINUATION_BULLET = /^( {0,3})([-+])(?=[ \t])/
@@ -33,12 +37,15 @@ const FIRST_LINE_THEMATIC_BREAK = /^( {0,3})((?:-[ \t]*){3,})$/
 const CONTINUATION_UNDERLINE_OR_BREAK =
   /^( {0,3})((?:-[ \t]*){3,}|=+[ \t]*|(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?)$/
 
-function escapeBlockStartLine(line: string, first: boolean): string {
+// Why: inside a list item any `N.` line opens a new item, not only `1.`, so `15. März` after a hard break became a step.
+const LIST_PARENT_TYPES = new Set(['listItem', 'taskItem'])
+
+function escapeBlockStartLine(line: string, first: boolean, inList: boolean): string {
   // Trailing spaces are kept inside capture groups so hard-break markers survive escaping.
   return line
     .replace(first ? FIRST_LINE_BULLET : CONTINUATION_BULLET, '$1\\$2')
     .replace(ATX_HEADING, '$1\\$2')
-    .replace(first ? FIRST_LINE_ORDERED : CONTINUATION_ORDERED, '$1\\$2')
+    .replace(first || inList ? FIRST_LINE_ORDERED : CONTINUATION_ORDERED, '$1\\$2')
     .replace(first ? FIRST_LINE_THEMATIC_BREAK : CONTINUATION_UNDERLINE_OR_BREAK, '$1\\$2')
 }
 
@@ -101,21 +108,23 @@ function getEscapableLines(
 function escapeParagraphBlockStarts(
   markdown: string,
   content: JSONContent[] | undefined,
-  helpers: MarkdownRendererHelpers
+  helpers: MarkdownRendererHelpers,
+  inList: boolean
 ): string {
   if (!markdown.includes('\n')) {
-    return escapeBlockStartLine(markdown, true)
+    return escapeBlockStartLine(markdown, true, inList)
   }
   const lines = markdown.split('\n')
   const escapable = getEscapableLines(content, helpers, lines.length)
   return lines
     .map((line, index) =>
-      escapable && !escapable[index] ? line : escapeBlockStartLine(line, index === 0)
+      escapable && !escapable[index] ? line : escapeBlockStartLine(line, index === 0, inList)
     )
     .join('\n')
 }
 
 export const RichMarkdownParagraph = Paragraph.extend({
+  addExtensions: () => [RichMarkdownSoftBreak],
   parseMarkdown: (token, helpers) => {
     const tokens = token.tokens ?? []
     // Keep lone inline images inside paragraphs; use the same safe parser if an upstream upgrade removes baseParseMarkdown.
@@ -141,6 +150,33 @@ export const RichMarkdownParagraph = Paragraph.extend({
     ) {
       return rendered
     }
-    return escapeParagraphBlockStarts(rendered, node.content, helpers)
+    return escapeParagraphBlockStarts(
+      rendered,
+      node.content,
+      helpers,
+      LIST_PARENT_TYPES.has(ctx?.parentType ?? '')
+    )
   }
 })
+
+/** For an editor that hides indentation: saved, it would reopen as a code block. */
+export const RichMarkdownUnindentedParagraph = RichMarkdownParagraph.extend({
+  renderMarkdown: (node, helpers, ctx) => {
+    const [first, ...rest] = node.content ?? []
+    const text = first?.text?.replace(CODE_INDENT, '')
+    const content = text === first?.text ? node.content : [{ ...first, text }, ...rest]
+    return RichMarkdownParagraph.config.renderMarkdown!({ ...node, content }, helpers, ctx)
+  }
+})
+
+function withoutCodeIndents(node: ProseMirrorNode): ProseMirrorNode {
+  if (node.type.name === 'paragraph') {
+    return node.cut(CODE_INDENT.exec(node.firstChild?.text ?? '')?.[0].length ?? 0)
+  }
+  return node.isTextblock ? node : node.copy(Fragment.from(node.children.map(withoutCodeIndents)))
+}
+
+/** Whether nothing but the indentation that is not saved got lost. */
+export function reopensAsShown(reopened: ProseMirrorNode, shown: ProseMirrorNode): boolean {
+  return reopened.eq(shown) || reopened.eq(withoutCodeIndents(shown))
+}

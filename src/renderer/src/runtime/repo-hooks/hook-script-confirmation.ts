@@ -28,7 +28,6 @@ import {
   readPairedTrustSnapshot
 } from './hook-trust-prompt-queue'
 export {
-  HOOK_SKIPPED_WARNING_TOAST_MS,
   HOOK_TRUST_ABORTED,
   raceHookTrustAbort,
   showHookSkippedWarningToast,
@@ -38,7 +37,7 @@ export {
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
 export type SkippedSetupReview = 'created-branch' | 'automation' | 'deleted-archive' | 'settings'
 
-export function usesVersionedHookTrust(
+function usesVersionedHookTrust(
   state: Pick<AppState, 'repos'>,
   repoId: string,
   context: HookTrustContext,
