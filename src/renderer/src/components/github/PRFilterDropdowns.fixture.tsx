@@ -27,6 +27,7 @@ function PRFilterFixture({
         activeCount={activeCount}
         kind="prs"
         authorLogins={['octocat', 'very-long-organization-maintainer-username-2026']}
+        labelSources={[]}
         primarySlug={null}
         onChange={handleChange}
       />

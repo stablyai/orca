@@ -8,10 +8,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
-  useRepoLabelsBySlug,
-  useRepoAssigneesBySlug
+  useRepoAssigneesBySlug,
+  useRepoLabelsBySources,
+  type GitHubLabelSource
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
-import { buildLabelPickerOptions, type PickerOption } from '@/components/github/PRFilterPickers'
+import { mergeRepoLabelOptions } from '@/components/github/merge-repo-label-options'
+import type { PickerOption } from '@/components/github/PRFilterPickers'
 import { filterAuthorsValue, filterLabelsValue } from '@/components/github/pr-filter-value-summary'
 import {
   filterDraftLabel,
@@ -37,13 +39,17 @@ type Props = {
   presets?: React.ReactNode
   kind: 'prs' | 'issues'
   authorLogins: string[]
-  // Scope metadata to the first selected repo; one popover cannot enumerate every repo’s labels and users.
+  /** Every selected repo; their labels are merged into one list. */
+  labelSources: readonly GitHubLabelSource[]
+  // Users come from the first selected repo; a login it lacks can still be typed.
   primarySlug: GitHubOwnerRepo | null
   /** Host that owns the repo the primary slug came from. */
   ownerTarget?: RuntimeClientTarget | null
   onChange: (change: PRFilterChange) => void
   onSetDefaultPreset?: (preset: TaskViewPresetId) => void
 }
+
+const NO_SOURCES: readonly GitHubLabelSource[] = []
 
 export type { PRFilterChange } from '@/components/github/PRFilterSections'
 
@@ -117,6 +123,7 @@ export default function PRFilterDropdowns({
   presets,
   kind,
   authorLogins,
+  labelSources,
   primarySlug,
   ownerTarget,
   onChange,
@@ -142,12 +149,8 @@ export default function PRFilterDropdowns({
   const owner = primarySlug?.owner ?? null
   const repo = primarySlug?.repo ?? null
   const hasPrimarySlug = popoverOpen && owner !== null && repo !== null
-  const labelsState = useRepoLabelsBySlug(
-    popoverOpen ? owner : null,
-    popoverOpen ? repo : null,
-    ownerTarget,
-    primarySlug?.host
-  )
+  // One request per repo, so wait until the label list itself is opened.
+  const labelsState = useRepoLabelsBySources(openSection === 'label' ? labelSources : NO_SOURCES)
   const assigneesState = useRepoAssigneesBySlug(
     popoverOpen ? owner : null,
     popoverOpen ? repo : null,
@@ -184,9 +187,8 @@ export default function PRFilterDropdowns({
     return [...options.values()]
   }, [authorLoginsAtOpen, authorLogins, parsed.authors])
   const labelOpts = useMemo<PickerOption[]>(
-    () =>
-      hasPrimarySlug ? buildLabelPickerOptions(labelsState.data, labelsState.labelColors) : [],
-    [hasPrimarySlug, labelsState.data, labelsState.labelColors]
+    () => mergeRepoLabelOptions(labelsState.labelsBySource, parsed.labels),
+    [labelsState.labelsBySource, parsed.labels]
   )
 
   const reviewerActive = parsed.reviewRequested ?? parsed.reviewedBy ?? null
@@ -242,8 +244,8 @@ export default function PRFilterDropdowns({
         authorOpts={authorOpts}
         userOpts={userOpts}
         labelOpts={labelOpts}
-        labelsLoading={hasPrimarySlug && labelsState.loading}
-        labelsError={hasPrimarySlug ? labelsState.error : null}
+        labelsLoading={labelsState.loading}
+        labelsError={labelsState.error}
         usersLoading={hasPrimarySlug && assigneesState.loading}
         usersError={hasPrimarySlug ? assigneesState.error : null}
         reviewerMode={reviewerMode}
