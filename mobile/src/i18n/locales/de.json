@@ -3268,6 +3268,11 @@
       "discoveryFailed": "Die Server auf {{host}} konnten nicht geladen werden.",
       "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
       "invites": "Einladungen",
+      "listedElsewhere": "Separat aufgeführt: {{names}}",
+      "pinPlace": "Angeheftet, {{position}} von {{count}}",
+      "pinnedOne": "{{name}} angeheftet",
+      "pinsNotSaved": "Anheftungen konnten nicht gespeichert werden",
+      "unpinnedOne": "Anheftung von {{name}} aufgehoben",
       "cantReachMany": "{{count}} Computer sind nicht erreichbar. Ihre Bots erscheinen, sobald sie wieder erreichbar sind.",
       "allBots": "Alle Bots"
     },
@@ -3482,6 +3487,7 @@
       "unchecked": "Änderungen konnten nicht geprüft werden",
       "ignoredNamesMore": "{{names}} und weitere",
       "ignoredNamesCount": "{{names}} +{{value0}}",
+      "archiveHookOnlyInCheckout": "Das Archivierungsskript wird nicht ausgeführt: Es steht in der orca.yaml des Checkouts, aber das Projektstammverzeichnis hat keine orca.yaml.",
       "ignoredUnchecked": "Ignorierte Dateien konnten nicht vollständig geprüft werden",
       "removeTitle": "Arbeitsbereich entfernen",
       "removeFolderMessage": "„{{name}}“ aus Orca entfernen? Der Ordner auf dem Datenträger bleibt erhalten."
@@ -3504,7 +3510,8 @@
       "status": "Status",
       "handOff": "Übergeben",
       "handOffToAgent": "An einen Agenten",
-      "handOffToBot": "An einen Bot"
+      "handOffToBot": "An einen Bot",
+      "workspaceKept": "„{{name}}“ behalten"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Checks: fehlgeschlagen",
@@ -3618,7 +3625,9 @@
       "removeHostFailed": "Host konnte nicht entfernt werden. Erneut versuchen."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Archivskript konnte nicht als vertrauenswürdig eingestuft werden."
+      "trustArchiveScriptFailed": "Archivskript konnte nicht als vertrauenswürdig eingestuft werden.",
+      "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
+      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten."
     }
   },
   "navigation": {
