@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { RichMarkdownTaskProgress } from './RichMarkdownTaskProgress'
 import { RichMarkdownToolbarButton } from './RichMarkdownToolbarButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { insertToggle } from './rich-markdown-slash-command-primitives'
@@ -193,6 +194,7 @@ export function RichMarkdownToolbar({
         <ImageIcon className="size-3.5" />
       </RichMarkdownToolbarButton>
       <RichMarkdownMoreBlocksMenu editor={editor} />
+      {editor ? <RichMarkdownTaskProgress editor={editor} /> : null}
     </div>
   )
 }

@@ -59,6 +59,23 @@
   flex-shrink: 0;
 }
 
+.rich-markdown-task-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rich-markdown-task-progress[data-complete='true'] {
+  color: var(--foreground);
+}
+
 .rich-markdown-toolbar-button:hover,
 .rich-markdown-toolbar-button.is-active {
   border-color: color-mix(in srgb, var(--border) 82%, transparent);

@@ -20746,6 +20746,9 @@
         },
         "fileOwnership": {
           "remoteExternalFileUnavailable": "External local files are not available for remote workspaces."
+        },
+        "RichMarkdownTaskProgress": {
+          "summary": "{{done}} of {{total}} tasks done"
         }
       },
       "diff": {
