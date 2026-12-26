@@ -266,7 +266,7 @@ function transcriptRequired(
 ): OrchestrationError {
   return new OrchestrationError(
     'transcript_required',
-    `Structured output is unavailable for Dispatch ${dispatchId}: ${reason}.`,
+    `Structured output is unavailable for Dispatch ${dispatchId}: ${reason}. Start a fresh worker-read without --cursor using --source auto or --source terminal, or check the worker's worker_done report or Task result.`,
     { reason }
   )
 }
