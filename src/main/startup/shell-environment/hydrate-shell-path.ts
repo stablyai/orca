@@ -276,6 +276,16 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
       }
       return hydrateShellPath()
     }
+    // A passive retry must not put its older PATH ahead of a refresh that already succeeded.
+    if (
+      options.force === 'if-failed' &&
+      cached &&
+      cached !== entry &&
+      !cached.pending &&
+      !cached.failed
+    ) {
+      return cached.result
+    }
     return result
   })
   const entry: CachedHydration = {
