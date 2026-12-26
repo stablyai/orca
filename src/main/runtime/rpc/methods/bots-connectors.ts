@@ -180,6 +180,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
   name: 'bots.connectors',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BotConnectors,
   handler: async ({ callerSessionId }, context): Promise<BotConnectorsView> => {
     const { runtime, pairedDeviceId } = context
