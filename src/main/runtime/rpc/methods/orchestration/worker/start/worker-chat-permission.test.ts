@@ -48,7 +48,8 @@ type Case = {
   global: 'ask' | 'full-access'
   expected: AgentChatPermissionChoice | undefined
   coordinator?: 'claude' | 'unsupported'
-  worker?: 'claude' | 'codex' | 'pi'
+  worker?: 'claude' | 'codex' | 'pi' | 'copilot'
+  copilotContext?: 'long_context'
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
   switchAfterStart?: boolean
   followUp?: boolean
@@ -74,6 +75,15 @@ it.each<Case>([
     worker: 'codex',
     global: 'full-access',
     expected: 'ask'
+  },
+  {
+    name: 'a fresh Copilot follow-up that warns about the lost tier and keeps Ask',
+    worker: 'copilot',
+    copilotContext: 'long_context',
+    saved: 'ask',
+    global: 'full-access',
+    expected: 'ask',
+    followUp: true
   },
   {
     name: 'an Ask follow-up that starts fresh under global Full access',
@@ -384,7 +394,15 @@ it.each<Case>([
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
     const started = startWorker(
-      { from, spec: 'Do work', agent, ...scenario.selection, ...claimed, ...placed },
+      {
+        from,
+        spec: 'Do work',
+        agent,
+        copilotContext: scenario.copilotContext,
+        ...scenario.selection,
+        ...claimed,
+        ...placed
+      },
       ctx
     )
     if (scenario.switchAfterStart) {
@@ -426,6 +444,10 @@ it.each<Case>([
         kind: 'started',
         receipt: { delivery: 'started_fresh', mode: { mode: 'structured' } }
       })
+      if (scenario.copilotContext && followUp.kind === 'started') {
+        expect(followUp.receipt.launch).not.toHaveProperty('requested.copilotContext')
+        expect(followUp.receipt.warning).toEqual(expect.any(String))
+      }
     }
     const again =
       scenario.followUp || scenario.caller === 'peer-retry' || scenario.caller === 'peer-follow-up'

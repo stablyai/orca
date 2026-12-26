@@ -41,6 +41,7 @@ export async function withRetryWorkerLaunchDefaults<
     agent?: string
     model?: string
     effort?: string
+    copilotContext?: string
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
   }
@@ -48,7 +49,8 @@ export async function withRetryWorkerLaunchDefaults<
   runtime: RetryLaunchRuntime,
   db: OrchestrationDb,
   taskId: string | undefined,
-  params: T
+  params: T,
+  warn?: (message: string) => void
 ): Promise<T & { inheritedLaunchPreferences?: boolean; inheritedWorktree?: boolean }> {
   if (!params.retryOf || params.terminal) {
     return params
@@ -104,6 +106,11 @@ export async function withRetryWorkerLaunchDefaults<
   }
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
+  if (sameAgent && prior.hadCopilotContext && !params.copilotContext) {
+    warn?.(
+      'This fresh retry uses the saved Copilot context. Repeat --extra-agent-args with --context to override it.'
+    )
+  }
   const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
@@ -214,7 +221,7 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   }
 }
 
-export function withRemoteStartWarning<T>(answer: T, warning: string | undefined): T {
+export function withWorkerStartWarning<T>(answer: T, warning: string | undefined): T {
   if (!warning || !answer || typeof answer !== 'object') {
     return answer
   }

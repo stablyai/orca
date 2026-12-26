@@ -162,6 +162,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
         }
       : selection
   const created = await createStructuredWorkerSession({
+    copilotContext: args.launchPreferences?.copilotContext,
     runtime: args.runtime,
     worktreeId: args.worktreeId,
     agent: args.agent,

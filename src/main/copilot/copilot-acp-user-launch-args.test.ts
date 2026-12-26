@@ -14,6 +14,20 @@ afterEach(() => {
 })
 
 describe('resolveCopilotUserLaunchArgs', () => {
+  it('keeps flag-shaped operands out of the worker receipt after ACP filtering', () => {
+    const saved = [
+      '--add-dir=--private-project',
+      '--deny-tool=--private-rule',
+      '--allow-all',
+      '--sandbox'
+    ]
+    expect(resolveCopilotUserLaunchArgs(saved, undefined, 'linux', 'names')).toEqual([
+      '--add-dir',
+      '--deny-tool',
+      '--sandbox'
+    ])
+  })
+
   it('forwards safe Copilot ACP flags, expands ~ on path flags, and drops permission-widening, Orca-owned, and unknown flags', () => {
     expect(
       resolveCopilotUserLaunchArgs(

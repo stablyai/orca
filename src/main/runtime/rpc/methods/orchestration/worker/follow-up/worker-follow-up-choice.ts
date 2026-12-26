@@ -52,6 +52,7 @@ export type WorkerFollowUpPlacement = {
   model?: string
   effort?: string
   inheritedLaunchPreferences?: true
+  hadCopilotContext?: true
   reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
   earlierWork?: string
@@ -168,14 +169,18 @@ export async function chooseWorkerFollowUpPlacement(
 function inheritedLaunchPreferencesFor(
   agent: string,
   options: ReturnType<typeof parseStartOptions>
-): Pick<WorkerFollowUpPlacement, 'model' | 'effort' | 'inheritedLaunchPreferences'> {
-  if (options.agent !== agent || (!options.model && !options.effort)) {
+): Pick<
+  WorkerFollowUpPlacement,
+  'model' | 'effort' | 'inheritedLaunchPreferences' | 'hadCopilotContext'
+> {
+  if (options.agent !== agent) {
     return {}
   }
   return {
+    ...(agent === 'copilot' && options.hadCopilotContext ? { hadCopilotContext: true } : {}),
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),
-    inheritedLaunchPreferences: true
+    ...(options.model || options.effort ? { inheritedLaunchPreferences: true } : {})
   }
 }
 

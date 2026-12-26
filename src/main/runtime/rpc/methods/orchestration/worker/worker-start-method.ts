@@ -28,7 +28,10 @@ import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots/items/worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
 import { withKeepOpenDefault } from './start/worker-keep-open-default'
-import { withRetryWorkerLaunchDefaults } from './start/worker-retry-launch-defaults'
+import {
+  withRetryWorkerLaunchDefaults,
+  withWorkerStartWarning
+} from './start/worker-retry-launch-defaults'
 import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
@@ -239,13 +242,17 @@ export async function prepareWorkerStart(
           : undefined,
         taskReferences: [...(params.parent ? [params.parent] : []), ...(taskDeps ?? [])]
       })
+  let retryWarning: string | undefined
   // Name the Run in every receipt so a reused, stale binding is visible.
   const withRun = (receipt: unknown): unknown => {
     if (!receipt || typeof receipt !== 'object') {
       return receipt
     }
     const { run, created } = bindRun()
-    return { ...receipt, run: { id: run.id, objective: run.objective, created } }
+    return withWorkerStartWarning(
+      { ...receipt, run: { id: run.id, objective: run.objective, created } },
+      retryWarning
+    )
   }
   const existingTask = params.task ? db.tasks.getTask(params.task) : undefined
   // --task excludes --spec, so this never creates a Run.
@@ -295,7 +302,15 @@ export async function prepareWorkerStart(
     followUp = { ...followUp, reopen, reopensTerminal, retainedChat, earlierWork }
     await assertWorkerStartTaskSpecWithinPromptBudget(spec)
   } else {
-    params = await withRetryWorkerLaunchDefaults(runtime, db, existingTask?.id, params)
+    params = await withRetryWorkerLaunchDefaults(
+      runtime,
+      db,
+      existingTask?.id,
+      params,
+      (warning) => {
+        retryWarning = warning
+      }
+    )
     if (params.worktree === undefined && params.retryOf) {
       assertPeerWorkerPlacement(orchestrationCaller, followUp, params, 'current')
     }

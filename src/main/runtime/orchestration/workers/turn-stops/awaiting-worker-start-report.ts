@@ -2,7 +2,10 @@ import type { RuntimeTerminalWaitBlockedReason } from '../../../../../shared/ter
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerDispatchRow } from '../../db/orchestration-records'
-import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
+import {
+  buildSoftWrappedLogicalLines,
+  redactWorkerTerminalView
+} from '../../terminal-authority/views/worker-terminal-redaction'
 import { observeWorker } from './worker-presence-report'
 import {
   chatStartBeforeBrief,
@@ -36,15 +39,44 @@ const BLOCKED_SCREENS: Record<RuntimeTerminalWaitBlockedReason, string> = {
   'agent-unexpected-composer-text': 'unexpected text in its composer'
 }
 
+const COPILOT_CONTEXT_ARG = /--context['"]?(?:\s+|=)['"]?(?:default|long_context)\b/
+
 /** The worker's last screen lines for a report, with any capability redacted; undefined when unreadable. */
 export function readWorkerStartScreen(
   runtime: Pick<OrcaRuntimeService, 'readTerminal'>,
-  handle: string
+  handle: string,
+  redactCopilotEcho = false
 ): Promise<string | undefined> {
   return Promise.resolve()
     .then(() => runtime.readTerminal(handle, { screen: true, limit: 15 }))
     .then((view) => {
       const { tail, draft } = redactWorkerTerminalView(view)
+      if (redactCopilotEcho) {
+        for (const line of buildSoftWrappedLogicalLines(tail, view.tailRows)) {
+          if (COPILOT_CONTEXT_ARG.test(line.text)) {
+            if (!view.tailRows || view.tailRows.length !== tail.length) {
+              return undefined
+            }
+            // Unmarked wraps can leave saved arguments on rows before the flag.
+            tail.fill('', line.startRow === line.endRow ? 0 : line.startRow, line.endRow + 1)
+          }
+        }
+        // Check each possible end of an unmarked echo before joining the next diagnostic.
+        let joined = ''
+        for (const row of tail) {
+          // Terminal rows may omit the space between the flag and its value.
+          if (/--context['"]?$/.test(joined) && !/^(?:=|['"]\s)/.test(row)) {
+            joined += ' '
+          }
+          joined += row
+          if (COPILOT_CONTEXT_ARG.test(joined)) {
+            return undefined
+          }
+        }
+        if (draft && COPILOT_CONTEXT_ARG.test(draft)) {
+          return tail.join('\n')
+        }
+      }
       // A held paste shows as a bare prompt; the composer's draft says what waits there.
       return [...tail, ...(draft ? [`Text waiting in its prompt: ${draft}`] : [])].join('\n')
     })
@@ -58,9 +90,10 @@ export async function reportBlockedWorkerStart(
   dispatchId: string,
   handle: string,
   reason: RuntimeTerminalWaitBlockedReason,
-  readyBy: number | undefined
+  readyBy: number | undefined,
+  redactCopilotEcho = false
 ): Promise<void> {
-  const screen = await readWorkerStartScreen(runtime, handle)
+  const screen = await readWorkerStartScreen(runtime, handle, redactCopilotEcho)
   const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch || db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'starting') {
     return

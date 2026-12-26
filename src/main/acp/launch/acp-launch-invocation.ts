@@ -1,4 +1,14 @@
 // What a chat's or probe's launch runs, and what resolving it reads.
+import {
+  CopilotCommandConflict,
+  withCopilotWorkerContext
+} from '#shared/agent-launch/startup/automation-extra-agent-args'
+import {
+  providerDiagnostic,
+  withProviderDiagnostic
+} from '#shared/agent-session/failures/agent-session-failure'
+import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { StructuredAgentArgumentsError } from '../../native-chat/agent-launch/structured-agent-arguments-error'
 import { isAgentFullAccessBlocked } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   StructuredAgentCommand,
@@ -182,9 +192,11 @@ export async function acpProcessCwd(launch: {
 
 /** Resolves user launch overrides (filtered user args and fullAccess under `own`), gated off for read-only/tool-free runs. */
 export async function resolveAcpLaunchUserOverrides(
-  invocation: Pick<AcpLaunchInvocation, 'spec' | 'env' | 'kept'>,
+  invocation: Pick<AcpLaunchInvocation, 'spec' | 'env' | 'kept'> & {
+    prefixArgs?: readonly string[]
+  },
   basis: Pick<StructuredAgentLaunchBasis, 'permissionMode' | 'readOnly' | 'toolFree'> & {
-    record: Pick<StructuredAgentLaunchBasis['record'], 'launchArgs'>
+    record: Pick<StructuredAgentLaunchBasis['record'], 'launchArgs' | 'copilotContext'>
   },
   resolveLaunchArgs?: () => Promise<string[]> | string[],
   cwd?: string
@@ -200,7 +212,24 @@ export async function resolveAcpLaunchUserOverrides(
   let userArgs: string[] = []
   if (allowUserOverrides && kept !== 'only' && spec.userLaunchArgs) {
     try {
-      const raw = resolveLaunchArgs ? await resolveLaunchArgs() : (basis.record.launchArgs ?? [])
+      let raw = resolveLaunchArgs ? await resolveLaunchArgs() : (basis.record.launchArgs ?? [])
+      if (spec.agent === 'copilot' && basis.record.copilotContext) {
+        try {
+          raw = withCopilotWorkerContext(
+            raw,
+            basis.record.copilotContext,
+            invocation.prefixArgs ?? []
+          )
+        } catch (error) {
+          if (error instanceof CopilotCommandConflict) {
+            throw withProviderDiagnostic(
+              new AgentSessionPreSpawnError(error, { reason: 'agentCommandNotRunnable' }),
+              providerDiagnostic(error.message, 'person')
+            )
+          }
+          throw new StructuredAgentArgumentsError('Copilot', '--context', 'unsupportedOption')
+        }
+      }
       userArgs = spec.userLaunchArgs(raw, env, cwd)
     } catch (error) {
       if (!kept) {

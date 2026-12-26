@@ -85,6 +85,7 @@ export function commitAgentSessionProviderSwitch(
     launchedAccount: _launchedAccount,
     pendingAccountMove: _pendingAccountMove,
     acquiredAccount: _acquiredAccount,
+    copilotContext: _copilotContext,
     launchArgs: _launchArgs,
     options: _previousOptions,
     permissionMode: _previousPermissionMode,

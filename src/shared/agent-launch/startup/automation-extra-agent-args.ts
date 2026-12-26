@@ -1,5 +1,5 @@
 import {
-  agentArgTerminatorIndex,
+  insertBeforeAgentArgTerminator,
   removeAgentArgOption
 } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
@@ -10,6 +10,11 @@ import {
 import { COPILOT_EFFORT_LEVELS } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-copilot'
 import { PI_THINKING_LEVELS } from '../../agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { findOptionOccurrence } from '../../cli/command-option-occurrence'
+import {
+  COPILOT_CONTEXT_TIERS,
+  type CopilotContext
+} from '../permissions/copilot-launch-option-names'
+import { analyzeAgentChoiceWords } from '../permissions/agent-permission-args'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
@@ -59,7 +64,7 @@ const EXTRA_AGENT_ARG_OPTIONS: Partial<Record<TuiAgent, readonly ExtraAgentArgOp
   copilot: [
     MODEL_OPTION,
     { kind: 'effort', aliases: ['--reasoning-effort'], values: COPILOT_EFFORT_LEVELS },
-    { kind: 'repeatable', aliases: ['--context'], values: ['default', 'long_context'] }
+    { kind: 'repeatable', aliases: ['--context'], values: COPILOT_CONTEXT_TIERS }
   ],
   // Cursor composes effort into the model id, so only the model is a flag.
   cursor: [MODEL_OR_M_OPTION],
@@ -318,11 +323,52 @@ export function mergeParsedExtraAgentArgs(args: {
     return { ok: false, error: `Default agent arguments are invalid: ${defaults.error}` }
   }
   const kept = removeDefaultsFor(args.agent, extras.kinds, defaults.tokens)
-  const terminator = agentArgTerminatorIndex(args.agent, kept)
-  const merged = [...kept.slice(0, terminator), ...extras.tokens, ...kept.slice(terminator)]
-  const agentArgs = merged.map((token) => quoteStartupArg(token, args.shell)).join(' ')
+  const merged = insertBeforeAgentArgTerminator(args.agent, kept, extras.tokens)
+  return renderMergedAgentArgs(merged, args.shell)
+}
+
+export class CopilotContextConflict extends Error {}
+export class CopilotCommandConflict extends CopilotContextConflict {}
+
+/** Replace only a known context option. Never remove an operand from a saved permission rule. */
+export function withCopilotWorkerContext(
+  tokens: readonly string[],
+  context: CopilotContext,
+  command: readonly string[]
+): string[] {
+  if (!COPILOT_CONTEXT_TIERS.includes(context)) {
+    throw new Error('Unsupported Copilot context.')
+  }
+  if (command.some((token) => token === '--' || optionName(token) === '--context')) {
+    throw new CopilotCommandConflict(
+      'Remove --context or the -- terminator from the saved GitHub Copilot Command.'
+    )
+  }
+  const { roles } = analyzeAgentChoiceWords('copilot', tokens)
+  for (let i = 0; i < tokens.length && tokens[i] !== '--'; i++) {
+    if (optionName(tokens[i]) !== '--context') {
+      continue
+    }
+    if (
+      roles[i] !== 'option:--context' ||
+      (tokens[i] === '--context' && roles[i + 1] !== 'value:--context')
+    ) {
+      throw new CopilotContextConflict(
+        'Orca cannot safely replace --context in the saved GitHub Copilot Arguments. Remove it or put it first.'
+      )
+    }
+  }
+  const kept = removeAgentArgOption('copilot', tokens, ['--context'])
+  return insertBeforeAgentArgTerminator('copilot', kept, ['--context', context])
+}
+
+export function renderMergedAgentArgs(
+  merged: readonly string[],
+  shell: AgentStartupShell
+): MergedAgentArgs {
+  const agentArgs = merged.map((token) => quoteStartupArg(token, shell)).join(' ')
   // Why: the launch re-tokenizes this string; refuse rather than launch different argv.
-  const reparsed = tokenizeStartupCommand(agentArgs, args.shell)
+  const reparsed = tokenizeStartupCommand(agentArgs, shell)
   if (
     !reparsed.ok ||
     reparsed.tokens.length !== merged.length ||

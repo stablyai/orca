@@ -28,6 +28,7 @@ const RecordedStartOptions = lazyZodSchema(() =>
 export type RecordedWorkerLaunchOptions = {
   agent?: string
   requestedAgent?: string
+  hadCopilotContext?: true
   model?: string
   effort?: string
   effective?: { model?: string; effort?: string }
@@ -54,6 +55,9 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
   return {
     agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
     requestedAgent,
+    ...(requested?.copilotContext === 'default' || requested?.copilotContext === 'long_context'
+      ? { hadCopilotContext: true as const }
+      : {}),
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
     effective: {

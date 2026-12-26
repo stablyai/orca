@@ -79,6 +79,7 @@ export type AwaitingWorkerStart = {
   dispatchId: string
   terminalHandle: string
   readiness: WorkerReadinessWaitArgs
+  redactCopilotEcho?: boolean
   /** The process a reused terminal ran when this start took it; the start waits on and types into no other. */
   reusedProcess?: AgentPromptExpectedBinding
   setup: WorkerSetupReceipt
@@ -152,7 +153,8 @@ async function watch(
       dispatchId,
       terminalHandle,
       reason,
-      start.reusedProcess ? undefined : clock.readyBy()
+      start.reusedProcess ? undefined : clock.readyBy(),
+      start.redactCopilotEcho
     )
   // The clock ran out, or Setup failed and no agent will start: the start ends here, unless only a
   // person's question or draft holds the reused terminal's running agent, which it then waits on.
@@ -289,7 +291,7 @@ async function watch(
 /** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
 async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   const { runtime, db, dispatchId, terminalHandle } = start
-  const screen = await readWorkerStartScreen(runtime, terminalHandle)
+  const screen = await readWorkerStartScreen(runtime, terminalHandle, start.redactCopilotEcho)
   if (!isAwaitingAgent(db, dispatchId)) {
     return
   }

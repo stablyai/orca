@@ -100,9 +100,17 @@ function expandHomePath(
 export function resolveCopilotUserLaunchArgs(
   tokens: readonly string[],
   homePath?: string,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
+  projection: 'argv' | 'names' = 'argv'
 ): string[] {
   const forwarded: string[] = []
+  // A value can itself look like a flag once the original --flag=value is split.
+  const forward = (option: string, ...values: string[]) => {
+    forwarded.push(option)
+    if (projection === 'argv') {
+      forwarded.push(...values)
+    }
+  }
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index]
     if (token === '--') {
@@ -131,7 +139,7 @@ export function resolveCopilotUserLaunchArgs(
       if (separator !== -1) {
         throw new StructuredAgentArgumentsError('Copilot', allowedBoolean, 'unsupportedOption')
       }
-      forwarded.push(allowedBoolean)
+      forward(allowedBoolean)
       continue
     }
     const allowedValue = ALLOWED_VALUE_FLAGS.get(flag)
@@ -149,7 +157,7 @@ export function resolveCopilotUserLaunchArgs(
       const value = allowedValue.expandHome
         ? expandHomePath(rawValue, homePath, platform)
         : rawValue
-      forwarded.push(allowedValue.option, value)
+      forward(allowedValue.option, value)
       continue
     }
     const allowedVariadic = ALLOWED_VARIADIC_VALUE_FLAGS.get(flag)
@@ -159,7 +167,7 @@ export function resolveCopilotUserLaunchArgs(
         if (!value.trim()) {
           throw new StructuredAgentArgumentsError('Copilot', allowedVariadic, 'missingValue')
         }
-        forwarded.push(allowedVariadic, value)
+        forward(allowedVariadic, value)
         continue
       }
       const values: string[] = []
@@ -169,7 +177,7 @@ export function resolveCopilotUserLaunchArgs(
       if (values.length === 0 || values.some((value) => !value.trim())) {
         throw new StructuredAgentArgumentsError('Copilot', allowedVariadic, 'missingValue')
       }
-      forwarded.push(allowedVariadic, ...values)
+      forward(allowedVariadic, ...values)
       continue
     }
     // Anything else (permission-widening, Orca-owned, TUI-only, or unknown) is dropped.

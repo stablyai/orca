@@ -2,6 +2,9 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { resolveAcpLaunchUserOverrides } from '../../../acp/launch/acp-launch-invocation'
+import { COPILOT_LAUNCH_SPEC } from '../../../copilot/copilot-acp-launch-spec'
+import { reserveRequestFor } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { historyRowOwnershipLookup } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import {
@@ -16,6 +19,7 @@ import { journalDomainDatabasePath } from '../../../native-chat/agent-session-jo
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
+  HOST_TEST_NOW,
   HOST_TEST_SESSION,
   hostTestAttachParams,
   hostTestOperationId
@@ -139,6 +143,45 @@ const opened = (...ids: string[]) =>
   listed(...ids.map(claudeRow)).map((row) => `${row.sessionId}:${row.structuredSession?.sessionId}`)
 
 describe('past conversations of a chat', () => {
+  it('keeps the Copilot worker tier after clear and restart, while using current deny rules', async () => {
+    const store = await openStore()
+    const params = hostTestAttachParams(null, {
+      provider: 'copilot',
+      agent: 'copilot',
+      providerHandle: undefined,
+      accountHome: { variable: 'COPILOT_HOME', path: dir },
+      copilotContext: 'long_context'
+    })
+    const { sessionId, payloadFingerprint } = params.envelope
+    await store.founding.commit(
+      reserveRequestFor({
+        sessionId,
+        params,
+        authority: {
+          spawnToken: 'unused',
+          claimKeyId: 'owner',
+          handoffOperationId: null,
+          probe: { outcome: 'pid-absent' }
+        },
+        callerKey: 'worker',
+        fingerprint: payloadFingerprint,
+        now: HOST_TEST_NOW
+      })
+    )
+    await clearChat(store, sessionId, hostTestOperationId())
+    const next = await restarted()
+    const record = next.requireWritableRecord(sessionId)
+    const launch = await resolveAcpLaunchUserOverrides(
+      { spec: COPILOT_LAUNCH_SPEC, env: {}, kept: undefined },
+      { record, readOnly: null, toolFree: false, permissionMode: 'ask' },
+      () => ['--context=default', '--deny-tool', 'shell(git push)', '--yolo']
+    )
+    expect(launch.userArgs).toEqual(['--deny-tool', 'shell(git push)', '--context', 'long_context'])
+    expect(launch.fullAccess).toBe(false)
+    await switchTo(next, sessionId, 'codex')
+    expect(next.getRecord(sessionId)).not.toHaveProperty('copilotContext')
+  })
+
   it('keeps every conversation a switch, /clear or rewind leaves, through a restart', async () => {
     const piId = '019fd532-7c11-7a90-b6de-4e1a2c3d5f99'
     const piPath = `/home/dev/.pi/agent/sessions/2026-08-11T00-00-00-000Z_${piId}.jsonl`

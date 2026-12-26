@@ -71,6 +71,8 @@ export type AgentSessionAttachParams = {
   /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
   hostTab?: false
   launchArgs?: string[]
+  /** Set only by an in-process worker create. */
+  copilotContext?: AgentSessionRecord['copilotContext']
   /** Omit only for create intent; fingerprint the client wire form before adapter proof. */
   providerHandle?: AgentSessionWireProviderHandle
   /** Host-only adoption seeds resume/import. Ordinary ensure handles must not imply adoption. */
@@ -243,6 +245,7 @@ export function reserveRequestFor(input: {
     provider: params.provider,
     accountHome: params.accountHome,
     ...(params.options ? { options: params.options, models: input.models } : {}),
+    ...(params.copilotContext ? { copilotContext: params.copilotContext } : {}),
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }
       : {}),
