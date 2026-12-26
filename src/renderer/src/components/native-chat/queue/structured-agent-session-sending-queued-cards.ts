@@ -14,7 +14,7 @@ import {
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { translate } from '@/i18n/i18n'
 import type { AgentSessionSendResult } from '../../../../../shared/agent-session/agent-session-wire'
-import { agentSessionWriteFailureText } from '../messages/notices/agent-session-write-notice-text'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
   findStructuredAgentSessionPendingSend,
   type StructuredAgentSessionPendingSend
@@ -22,7 +22,7 @@ import {
 import {
   pendingStructuredAgentSessionSendSettlement,
   stopStructuredAgentSessionPendingSend
-} from '../session/structured/delivery/structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import type { StructuredAgentSessionMutate } from '../session/structured/writes/use-structured-agent-session-mutate'
 
 /** A send whose reply was lost stays unknown until the host records its id, as a row or a card. */

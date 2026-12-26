@@ -100,6 +100,11 @@ it('holds a WSL host chat past its reset while the account it runs on is still o
   await pass(NOW + 1_000)
   expect(await pass(RESET + 20_000)).toEqual([])
   expect(await pass(RESET + 300_000)).toEqual([])
+  // The chat's bar shows this time instead of saying that Claude is back.
+  expect(await rig?.host.readUsageLimitContinue(SESSION)).toMatchObject({
+    state: 'scheduled',
+    continueAt: WEEKLY_RESET
+  })
 
   vi.mocked(fetchActiveClaudeRateLimits).mockResolvedValue(
     weekly(0, WEEKLY_RESET + 20_000, WEEKLY_RESET + 604_800_000)
