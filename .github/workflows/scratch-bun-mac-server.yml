@@ -1,0 +1,59 @@
+# SCRATCH, never merged: facts for a Bun server on Mac SSH hosts, synthetic data only
+name: scratch bun mac server
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-server]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-bun-mac-server
+  cancel-in-progress: true
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  privacy:
+    strategy: { fail-fast: false, matrix: { os: [macos-14, macos-15, macos-26, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - run: bash lab/mac/privacy.sh
+        env: { GH_TOKEN: '${{ github.token }}' }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'privacy-${{ matrix.os }}', path: '~/lab/res', retention-days: 14 }
+  server:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build both servers
+        run: |
+          set -euo pipefail
+          command -v cargo >/dev/null || { rustup toolchain install stable --profile minimal; rustup default stable; }
+          export PATH="$HOME/.cargo/bin:$PATH"
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          t="$(node -p '`${process.platform}-${process.arch}`')"
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$t" --host-compiler
+          pnpm build:orcad
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --aot --smoke --out-dir out/orcad-bun
+          cat out/orcad-bun/.aot
+      - run: bash lab/mac/facts.sh out/orcad out/orcad-bun
+      - run: python3 lab/mac/bench.py out/orcad out/orcad-bun result.json 15 16
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'bench-${{ matrix.os }}', path: result.json, retention-days: 14 }
