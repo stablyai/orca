@@ -5,13 +5,14 @@ import {
   tryInvalidateGuest,
   type CapturePaintHold
 } from '../debugger/guest-paint-hold'
-import { BrowserWindow, type WebContents } from 'electron'
+import type { WebContents } from 'electron'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
 import {
   assertRemoteCliPageAccess,
   readRemoteCliAdmittedPage
 } from '../../routing/input-ownership/remote-cli-page-admission'
-import { readCaptureViewport, type CaptureViewport, type WindowDipSize } from './cdp-capture-scale'
+import type { CaptureViewport } from './cdp-capture-scale'
+import { measureCaptureViewport } from './cdp-capture-viewport-measurement'
 import {
   CaptureLostToNavigationError,
   rejectWhenPageNavigates,
@@ -39,7 +40,8 @@ export function captureUntilDrawn(
   webContents: WebContents,
   params: Record<string, unknown>,
   holdPaint: CapturePaintHold,
-  timeoutMs = SCREENSHOT_TIMEOUT_MS
+  timeoutMs = SCREENSHOT_TIMEOUT_MS,
+  onClipOutdated?: () => void
 ): Promise<{ data: string } | null> {
   return new Promise((resolve, reject) => {
     let settled = false
@@ -117,6 +119,7 @@ export function captureUntilDrawn(
         runOnceLoadingStops(webContents, continueOnNewPage)
       } else if (clipped) {
         // The clip was measured on the page that is gone.
+        onClipOutdated?.()
         finish(() => resolve(null))
       } else {
         captureViewport()
@@ -167,48 +170,6 @@ export function captureUntilDrawn(
   })
 }
 
-/** DIP size of the host window a webview guest draws into; top-level pages resize for capture. */
-function readHostWindowDipSize(webContents: WebContents): WindowDipSize | null {
-  try {
-    const host = webContents.hostWebContents
-    const window = host && !host.isDestroyed() ? BrowserWindow.fromWebContents(host) : null
-    if (!window || window.isDestroyed()) {
-      return null
-    }
-    const normal = window.isMinimized() ? window.getNormalBounds() : null
-    const [width, height] = normal ? [normal.width, normal.height] : window.getContentSize()
-    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
-      return null
-    }
-    return { width, height }
-  } catch {
-    return null
-  }
-}
-
-/** Reads what a capture may ask for; layout and script answer before the page draws. */
-export async function measureCaptureViewport(
-  webContents: WebContents,
-  timeoutMs = SCREENSHOT_TIMEOUT_MS
-): Promise<CaptureViewport | null> {
-  const deadline = Date.now() + timeoutMs
-  const read = (method: string, params: Record<string, unknown>): Promise<unknown> =>
-    withTimeout(
-      sendGuestCdpCommand(webContents, method, params),
-      Math.max(0, deadline - Date.now()),
-      'Screenshot timed out — the browser page did not respond.'
-    )
-  const metrics = await read('Page.getLayoutMetrics', {})
-  // CDP, not executeJavaScript: Electron holds that until the page stops loading.
-  const evaluated = await read('Runtime.evaluate', {
-    expression: 'window.devicePixelRatio',
-    returnByValue: true
-  }).catch(() => null)
-  const ratio = isRecord(evaluated) && isRecord(evaluated.result) ? evaluated.result.value : null
-  const hostDip = readHostWindowDipSize(webContents)
-  return readCaptureViewport(metrics, typeof ratio === 'number' ? ratio : null, hostDip)
-}
-
 export type OversizedViewportCapture = (
   webContents: WebContents,
   viewport: CaptureViewport,
@@ -245,6 +206,10 @@ export async function captureScreenshot(
 
   const deadline = Date.now() + SCREENSHOT_TIMEOUT_MS
   let measuredClip = false
+  let clipOutdated = false
+  const onClipOutdated = (): void => {
+    clipOutdated = measuredClip
+  }
   const release = holdPaint()
   try {
     if (!screenshotParams.clip && !screenshotParams.captureBeyondViewport) {
@@ -278,9 +243,15 @@ export async function captureScreenshot(
         measuredClip = true
       }
     }
-    let frame = await captureUntilDrawn(webContents, screenshotParams, holdPaint)
-    // No frame before the deadline means the page navigated, so measure the new one.
-    while (!frame && measuredClip && Date.now() < deadline) {
+    let frame = await captureUntilDrawn(
+      webContents,
+      screenshotParams,
+      holdPaint,
+      SCREENSHOT_TIMEOUT_MS,
+      onClipOutdated
+    )
+    while (clipOutdated && Date.now() < deadline) {
+      clipOutdated = false
       const viewport = await measureCaptureViewport(
         webContents,
         Math.min(deadline - Date.now(), OPTIONAL_MEASURE_TIMEOUT_MS)
@@ -291,7 +262,13 @@ export async function captureScreenshot(
         delete screenshotParams.clip
       }
       const timeLeft = Math.max(deadline - Date.now(), 1)
-      frame = await captureUntilDrawn(webContents, screenshotParams, holdPaint, timeLeft)
+      frame = await captureUntilDrawn(
+        webContents,
+        screenshotParams,
+        holdPaint,
+        timeLeft,
+        onClipOutdated
+      )
     }
     if (frame) {
       return frame
