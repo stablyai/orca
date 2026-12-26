@@ -449,6 +449,14 @@
           }
         }
       },
+      "new": {
+        "workspace": {
+          "ProjectCombobox": {
+            "hostsConfigured_one": "{{count}} host configured",
+            "hostsConfigured_other": "{{count}} hosts configured"
+          }
+        }
+      },
       "onboarding": {
         "AgentStep": {
           "showMoreAgents": "Show {{value0}} more agents →",
