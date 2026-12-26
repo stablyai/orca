@@ -21,7 +21,7 @@ export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
-  /** A running worker's turn start, as its chat tab counts it. */
+  /** The start of the turn a fresh status belongs to, in every state: phones date all rows by it. */
   startedAt?: number
   /** The pane a fresh status was read from. */
   paneKey?: string
@@ -160,8 +160,7 @@ function statusEpisode(
   return {
     episode,
     changedAt: kept?.episode === episode ? kept.changedAt : usable ? since : now,
-    startedAt:
-      state === 'running' ? Math.min(status.turnStartedAt ?? status.stateStartedAt, now) : undefined
+    startedAt: Math.min(status.turnStartedAt ?? status.stateStartedAt, now)
   }
 }
 

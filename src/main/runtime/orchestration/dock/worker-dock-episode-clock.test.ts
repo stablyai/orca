@@ -106,6 +106,9 @@ it('dates a turn and a background wait the closed dock never saw from when they 
     prompt: 'Follow up'
   })
   expect(dockAt(9)).toMatchObject({ state: 'running', started: 5 })
+
+  await hookAt(10, 'claude', { session_id, hook_event_name: 'Stop' })
+  expect(dockAt(11)).toMatchObject({ state: 'idle', started: 5 })
 })
 
 it('keeps one Antigravity turn’s age through its model calls and restarts it for a new prompt', async () => {

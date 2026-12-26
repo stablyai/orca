@@ -30,7 +30,8 @@ function resolveTurnStartedAt(
     payload.hookEventName === 'PreInvocation' &&
     previous?.turnStartedAt !== undefined &&
     mainAgentState(previous.payload) !== 'done' &&
-    previous.payload.prompt === payload.payload.prompt
+    // An OSC 7501 report leaves the row without its prompt.
+    (previous.payload.prompt === '' || previous.payload.prompt === payload.payload.prompt)
   ) {
     return previous.turnStartedAt
   }

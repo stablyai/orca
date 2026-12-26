@@ -29,7 +29,8 @@ export function selectTurnStopHookStart(args: {
       typeof row.turnStartedAt === 'number' &&
       Number.isFinite(row.turnStartedAt) &&
       row.turnStartedAt > 0
-      ? row.turnStartedAt
+      ? // Work resumed after an answered question starts after that input.
+        Math.max(row.turnStartedAt, row.stateStartedAt)
       : false
   }
   if (turnStartedAt === null) {
