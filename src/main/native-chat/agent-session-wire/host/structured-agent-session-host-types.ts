@@ -98,8 +98,6 @@ type StructuredAgentSessionChildClose = {
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
   readonly resting?: true
-  /** The person asked for what stops it, so the cut turn ends as their own Stop would. */
-  readonly asked?: true
   readonly reason: string | null
   readonly failure?: SubmissionRejectionFact
   stopOutcome?: AgentSessionStopOutcome

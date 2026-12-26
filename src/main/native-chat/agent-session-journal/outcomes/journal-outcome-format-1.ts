@@ -54,7 +54,8 @@ const pauseMarks = lazyZodSchema(() =>
           reason: z.string(),
           at: number,
           turnId: z.string().optional(),
-          caller: z.string().optional()
+          caller: z.string().optional(),
+          asked: z.literal(true).optional()
         })
       })
       .nullable(),

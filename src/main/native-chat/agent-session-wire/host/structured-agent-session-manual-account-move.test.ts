@@ -110,6 +110,25 @@ it.each(['approval', 'question'] as const)(
   20000
 )
 
+it('continues when the closing agent writes the end of its cut turn itself, as Claude does', async () => {
+  const input = await (await busy(false))()
+  const { itemId, turnId, userItemId } = input.turn!
+  rig.closeSession.mockImplementationOnce(async () => {
+    await rig
+      .journal()
+      .appendItem(
+        { provider: 'codex', threadId, turnId, ordinal: 0 },
+        { kind: 'turn', turnId, userItemId, state: 'interrupted', completedAt: HOST_TEST_NOW },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    return true
+  })
+  const move = rig.host.moveAccount(input)
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+  await rig.settleAccepted(input.operationId, 'continued')
+  expect(await move).toEqual({ outcome: 'continued' })
+  expect(await storedTurnEnd(itemId)).toBe('cancellation')
+})
 it('refuses an unidentified worker before stopping its writer', async () => {
   const snapshot = await busy()
   const input = await snapshot()

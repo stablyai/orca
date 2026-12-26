@@ -29,8 +29,7 @@ export type TurnVerdictJournal = {
 
 export type StructuredAgentSessionTurnVerdict =
   /** Stop events determine personal cancellation when building the row. */
-  | { state: 'interrupted'; completedAt?: number; outcome?: 'cancellation' }
-  | { state: 'unverifiable' }
+  { state: 'interrupted'; completedAt?: number } | { state: 'unverifiable' }
 
 export const UNVERIFIABLE_TURN_VERDICT: StructuredAgentSessionTurnVerdict = {
   state: 'unverifiable'
@@ -228,9 +227,5 @@ function settledLifecycle(
   }
   // Completion cannot precede turn start, even if renewal evidence does.
   const began = Math.max(lifecycle.requestedAt ?? 0, lifecycle.startedAt ?? 0)
-  return {
-    ...kept,
-    ...interruptedTurnVerdict(Math.max(verdict.completedAt, began)),
-    ...(verdict.outcome ? { outcome: verdict.outcome } : {})
-  }
+  return { ...kept, ...interruptedTurnVerdict(Math.max(verdict.completedAt, began)) }
 }

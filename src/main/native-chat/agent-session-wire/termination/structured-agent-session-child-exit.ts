@@ -239,11 +239,7 @@ export async function endExitedStructuredAgentSessionChildUnderSerialize<
         ? 'provider_closed_before_acknowledgement'
         : 'provider_exited_before_acknowledgement',
       // Provider-settled turns stand; fallback interruption applies journal Stop classification.
-      verdict: {
-        state: 'interrupted',
-        completedAt: expected ? context.now() : observedAt,
-        ...(expected && close?.asked ? { outcome: 'cancellation' } : {})
-      },
+      verdict: { state: 'interrupted', completedAt: expected ? context.now() : observedAt },
       failureTextContext: structuredAgentSessionFailureWordsContext(record, {
         submissions: () => after.submissions,
         itemBody: (id) => afterBodies.get(id) ?? null
