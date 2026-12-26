@@ -226,7 +226,7 @@ patchedDependencies:
   prosemirror-view@1.42.3: 3340ccbcc4e3302f3ae1c0eda3911015966add2e7e0df76abd89fbef4f3902f7
   serve-sim@0.1.50: 9a364f1fb9cb0ab28053784f3cef26e4b0bc3ca59571db7cc21fd5eb74802157
   sprintf-js@1.1.3: 05316a8b01f155fe19a1e0cb4042c81d43d798a76755c407684e1199a18b1e08
-  ssh2@1.17.0: def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf
+  ssh2@1.17.0: c228f8d499c72f58993b3b58842cf40f5fd9e42de081023041fefce716fcaf81
   vitest@5.1.2: 8032e22ce10fe4786c07cc000615829dab912fb2240c5e63f74d9800efc80247
 
 importers:
@@ -262,7 +262,7 @@ importers:
         version: 1.9.1
       ssh2:
         specifier: ^1.17.0
-        version: 1.17.0(patch_hash=def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf)
+        version: 1.17.0(patch_hash=c228f8d499c72f58993b3b58842cf40f5fd9e42de081023041fefce716fcaf81)
       tweetnacl:
         specifier: ^1.0.3
         version: 1.0.3
@@ -14668,7 +14668,7 @@ snapshots:
   sprintf-js@1.1.3(patch_hash=05316a8b01f155fe19a1e0cb4042c81d43d798a76755c407684e1199a18b1e08):
     optional: true
 
-  ssh2@1.17.0(patch_hash=def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf):
+  ssh2@1.17.0(patch_hash=c228f8d499c72f58993b3b58842cf40f5fd9e42de081023041fefce716fcaf81):
     dependencies:
       asn1: 0.2.6
       bcrypt-pbkdf: 1.0.2
