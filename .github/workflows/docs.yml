@@ -228,6 +228,9 @@ jobs:
         uses: actions/checkout@v6
         with:
           ref: ${{ needs.release_gate.outputs.commit_sha }}
+          # Page modification dates come from each file's last commit.
+          fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       - name: Setup pnpm

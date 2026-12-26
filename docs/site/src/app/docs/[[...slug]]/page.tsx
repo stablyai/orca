@@ -7,12 +7,7 @@ import { Prose } from '@/components/docs/prose'
 import { PageActions, TableOfContents, type TocHeading } from '@/components/docs/TableOfContents'
 import { getMDXComponents } from '@/mdx-components'
 import { source } from '@/lib/source'
-import {
-  extractFaqItems,
-  getDocGithubEditUrl,
-  getDocLastModified,
-  getDocRawMarkdownPath
-} from '@/lib/docs-metadata'
+import { extractFaqItems, getDocGithubEditUrl, getDocRawMarkdownPath } from '@/lib/docs-metadata'
 import { buildDocJsonLd, serializeJsonLd, type BreadcrumbItem } from '@/lib/docs-jsonld'
 
 const siteUrl = 'https://orca.dev'
@@ -36,7 +31,7 @@ export async function generateMetadata({
   const { title, description, keywords } = page.data
   const resolvedDescription = description ?? `${title} — Orca documentation.`
   const ogImagePath = slug && slug.length > 0 ? `/docs/og/${slug.join('/')}` : '/docs/og'
-  const lastModified = getDocLastModified(page.path).toISOString()
+  const lastModified = page.data.lastModified?.toISOString()
 
   return {
     title: `${title} — Orca Docs`,
@@ -136,7 +131,6 @@ export default async function DocsPage({ params }: { params: Promise<{ slug?: st
   const headings = extractTocHeadings(page.data.toc)
   const githubEditUrl = getDocGithubEditUrl(page.path)
   const rawMarkdownPath = getDocRawMarkdownPath(slug)
-  const lastModified = getDocLastModified(page.path)
   const ogImagePath = slug && slug.length > 0 ? `/docs/og/${slug.join('/')}` : '/docs/og'
   const isIndexPage = page.url === '/docs'
 
@@ -158,7 +152,7 @@ export default async function DocsPage({ params }: { params: Promise<{ slug?: st
     description: page.data.description ?? `${page.data.title} — Orca documentation.`,
     url: page.url,
     ogImagePath,
-    dateModified: lastModified,
+    dateModified: page.data.lastModified,
     keywords: page.data.keywords,
     breadcrumbs,
     isIndexPage,
