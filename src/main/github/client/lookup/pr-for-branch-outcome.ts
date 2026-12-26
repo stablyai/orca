@@ -193,7 +193,7 @@ export async function preparePRBranchRead(
                 const ended = startPRBranchRead(key, resource, start.sequence)
                 didRead = true
                 try {
-                  await acquire()
+                  await acquire(undefined, options.userRefresh ? 'work' : 'refresh')
                   let outcome: PRRefreshOutcome
                   try {
                     // PR lookup is per-repo on demand; its gh/REST/GraphQL stack stays out of eager main.

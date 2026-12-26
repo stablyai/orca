@@ -6,7 +6,6 @@ import { shouldReconcileMissingSession } from './lifecycle/terminal-dead-session
 import { cancelPendingSafeFitContinuations } from '@/lib/pane-manager/terminal-fit/pane-fit-continuation-registry'
 import { PANE_PTY_RESIZE_HOLD_FLUSH_EVENT } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
-import '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
@@ -231,9 +230,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.pendingTerminalBellNotification = false
       session.clearTerminalBellNotificationTimer()
       session.clearReattachIdleAgentCursorResetTimer()
-      session.cleanupHiddenOutputRestoreDeferredRetry()
-      session.cleanupHiddenOutputRestoreForegroundDeadline()
-      session.cleanupHiddenOutputRestoreFloodRepaint()
+      session.hiddenRestore.cancelTimers()
+      session.restoreFlood.cancelRepaint()
       session.flushRemoteProgramRedraw()
       session.unregisterBacklogRecovery?.()
       session.unregisterBacklogRecovery = null

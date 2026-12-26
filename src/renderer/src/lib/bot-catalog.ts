@@ -1,8 +1,8 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
-import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
-import type { BotListWait } from '../../../shared/bots/bot-list-waits'
+import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
+import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
 import {
   applyBotUpdates,
   type BotCreateParams,
@@ -14,7 +14,7 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from './bots-enabled'
 import {
   publishBots as publish,
@@ -30,13 +30,13 @@ import {
   readHasBot,
   readHasSyncedBot,
   readBotHostIds,
+  readBotRoster,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   beginBotHostUpdate,
   followBotHostNotices,
@@ -44,10 +44,16 @@ import {
   refreshBots
 } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
-import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
+import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
 
 export {
   openBotChat,
@@ -57,7 +63,7 @@ export {
   openBotWorkspace
 } from './bot-home-open'
 
-export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
+export { readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
 const NO_BOTS: readonly Bot[] = []
 
@@ -80,14 +86,25 @@ const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, 
 const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
-/** Every listed host's bots; `enabled: false` reads nothing, for shared surfaces that only need bots on a bot's page. */
-export function useBots(enabled = true): readonly Bot[] {
-  const read = enabled ? readBots : readNoBots
+/** Roster readers follow the bots in order and observe host availability and activity separately. */
+export function useBots(
+  enabled = true,
+  updates: 'catalog' | 'roster' = 'catalog',
+  select?: (bots: readonly Bot[]) => readonly Bot[]
+): readonly Bot[] {
+  const source = updates === 'roster' ? readBotRoster : readBots
+  const active = select ? () => select(source()) : source
+  const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
+
+/** Starts the listing, like useBots, and follows whether it contains any bots. */
+export function useBotPresence(): boolean {
+  return useCatalogRead(readHasAnyBot)
+}
 
 /** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
  *  surface listed and starts no listing itself; reads nothing while disabled. */
@@ -109,7 +126,7 @@ export function useBotHomeWorkspaces(
   groups: readonly BotHomeOwner[]
 ): readonly FolderWorkspace[] {
   const selectHomes = useMemo(() => createBotHomesSelector([...bots, ...groups]), [bots, groups])
-  const homes = useAppStore(useShallow(selectHomes))
+  const homes = useAppStoreKey('folderWorkspaces', useShallow(selectHomes))
   // The listed hosts change when a server is first listed from its kept read.
   const hostIds = useSyncExternalStore(subscribe, readBotHostIds, readBotHostIds)
   return useMemo(() => withKeptBotHomes(homes, hostIds, bots), [homes, hostIds, bots])
@@ -120,15 +137,53 @@ const NO_FOLDERS: readonly FolderWorkspace[] = []
 /** The owners' homes among the store's folder workspaces, filtered again only when that list changes. */
 function createBotHomesSelector(
   owners: readonly BotHomeOwner[]
-): (state: AppState) => FolderWorkspace[] {
-  let last: { folders: readonly FolderWorkspace[]; homes: FolderWorkspace[] } | null = null
-  return (state) => {
-    const folders = selectFolderWorkspaces(state) ?? NO_FOLDERS
-    if (!last || last.folders !== folders) {
-      last = { folders, homes: folders.filter((folder) => isHome(folder, owners)) }
-    }
-    return last.homes
+): (folders: readonly FolderWorkspace[]) => readonly FolderWorkspace[] {
+  if (!owners.length) {
+    return () => NO_FOLDERS
   }
+  const only = owners.length === 1 ? owners[0] : undefined
+  const selected = new WeakMap<readonly FolderWorkspace[], FolderWorkspace[]>()
+  let indexed: ((folder: FolderWorkspace) => boolean) | undefined
+  return (folders) => {
+    if (!folders?.length) {
+      return NO_FOLDERS
+    }
+    const previous = selected.get(folders)
+    if (previous) {
+      return previous
+    }
+    // Short lists are cheaper to scan directly.
+    if (owners.length >= 2 && folders.length >= 16) {
+      indexed ??= homeFilter(owners)
+    }
+    const homes: FolderWorkspace[] = []
+    for (const folder of folders) {
+      const matches = only
+        ? isBotHome(folder, only)
+        : indexed
+          ? indexed(folder)
+          : isHome(folder, owners)
+      if (matches) {
+        homes.push(folder)
+      }
+    }
+    selected.set(folders, homes)
+    return homes
+  }
+}
+
+function homeFilter(owners: readonly BotHomeOwner[]): (folder: FolderWorkspace) => boolean {
+  const hosts = new Map<string, Set<ExecutionHostId>>()
+  for (const owner of owners) {
+    const { folderWorkspaceId: id, hostId } = owner
+    const known = hosts.get(id)
+    if (known) {
+      known.add(hostId)
+    } else {
+      hosts.set(id, new Set([hostId]))
+    }
+  }
+  return (folder) => hosts.get(folder.id)?.has(getRepoExecutionHostId(folder)) ?? false
 }
 
 /** One host's bots, for what belongs to that computer, such as its own accounts in Settings › Bots;
@@ -204,30 +259,31 @@ export function useBotHostConnectorStatus(
 
 /** Settings › Bots › Enable bots, on unless turned off. Off hides every bot surface; the bots and their folders stay. */
 export function useBotsEnabled(): boolean {
-  return useAppStore(botsEnabled)
+  return useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
 }
 
 /** `useBotsEnabled` for code outside React. */
 export function readBotsEnabled(): boolean {
-  return botsEnabled(useAppStore.getState())
-}
-
-function botsEnabled(state: AppState): boolean {
-  return selectBotsEnabled(state)
+  return selectBotsEnabled(useAppStore.getState())
 }
 
 type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
 
-/** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
+/** Makes the bot on `hostId`; it answers stamped with the host that lists it, so calls about it go there. */
 export async function createBot(
   hostId: ExecutionHostId,
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
-  const target = botHostTarget(hostId)
-  const { bot } = await callRuntimeRpc<{ bot: Bot }>(target, 'bots.create', params, options)
-  await refreshBotHost(hostId)
-  return stampBotHost(hostId, bot)
+  const { bot } = await callRuntimeRpc(botHostTarget(hostId), 'bots.create', params, options)
+  // Why: "this computer" in Orca Web is its one server, and that server lists the bot.
+  const serverId =
+    hostId === LOCAL_EXECUTION_HOST_ID
+      ? getPairedWebClientEnvironmentId(useAppStore.getState())
+      : null
+  const listedHostId = serverId ? toRuntimeExecutionHostId(serverId) : hostId
+  await refreshBotHost(listedHostId)
+  return stampBotHost(listedHostId, bot)
 }
 
 /** Shown at once, so a second change made before the first lands builds on it. */

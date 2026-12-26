@@ -1,4 +1,4 @@
-// Layout-owner windows draw main’s locally owned, held workspaces; paired servers remain mirror-owned. Local tab changes stay drawn until main answers (layout-owner-drawn-tab-holds). Records frames apply binding/title deltas directly and rebuild other changed workspaces from store. Startup/reopen/new/whole workspaces use full save/Loader builds (E2a/E2b).
+// Layout-owner windows draw main’s locally owned, held workspaces; paired servers remain mirror-owned. Local tab changes stay drawn until main answers (layout-owner-drawn-tab-holds). Records frames apply binding/title deltas directly and rebuild other changed workspaces from store. Startup/reopen/new/whole workspaces use full save/Loader builds.
 
 import {
   showFramePatch,
@@ -50,7 +50,7 @@ import {
 } from '../testing/workspace-layout-frame-apply-observer'
 import { liveTitlesAcrossFlush } from '../testing/frame-apply-live-titles'
 import { createRendererLayoutCacheOracle } from '../testing/renderer-open-files-oracle-harness'
-import { createRemovedWorkspaces } from './workspace-layout-frame-removed'
+import { keepMissingTexts, createRemovedWorkspaces } from './workspace-layout-frame-removed'
 import * as terminalFrames from './layout-frame-terminal-panes'
 import { onTabPaneTreeRedraw } from '../intents/layout-owner-pane-tree-holds'
 import { onDrawnTabsRedraw } from '../intents/layout-owner-drawn-tab-holds'
@@ -130,7 +130,7 @@ export function openWorkspaceLayoutFrameSync(
       return
     }
     const cache = cacheStore.current
-    const state = store.getState()
+    const state = keepMissingTexts(store, pending.keys(), cache)
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds = layoutFrameSourceHolds(source, rowFieldsTaken)

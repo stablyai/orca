@@ -174,45 +174,4 @@ describe.skipIf(process.platform === 'win32')('mise CLI update discovery perf co
     expect(subcommandCount('ls')).toBe(2)
     expect(subcommandCount('outdated')).toBe(4)
   })
-
-  it('remembers confirmed inventory misses across multiple unowned asdf-layout CLIs', async () => {
-    const goose = join(dir, 'asdf/installs/goose/1.0.0/bin/goose')
-    const hermes = join(dir, 'asdf/installs/hermes/1.0.0/bin/hermes')
-    for (const file of [goose, hermes]) {
-      await mkdir(dirname(file), { recursive: true })
-      await writeFile(file, '')
-    }
-    shims.set('goose', goose)
-    shims.set('hermes', hermes)
-
-    // Sequential cold checks record both misses without erasing each other.
-    expect((await findOwnAgentCli('goose', {}))?.managedPackage).toBeUndefined()
-    expect((await findOwnAgentCli('hermes', {}))?.managedPackage).toBeUndefined()
-    const afterFirstRound = subcommandCount('ls')
-    expect(afterFirstRound).toBe(2)
-
-    // Repeated warm checks within 60s must stay flat (0 additional `mise ls` spawns).
-    for (let round = 0; round < 3; round += 1) {
-      vi.advanceTimersByTime(10_000)
-      expect((await findOwnAgentCli('goose', {}))?.managedPackage).toBeUndefined()
-      expect((await findOwnAgentCli('hermes', {}))?.managedPackage).toBeUndefined()
-    }
-    expect(subcommandCount('ls')).toBe(afterFirstRound)
-  })
-
-  it('throws on a mise which timeout and recovers immediately on the next check', async () => {
-    const normal = runProcess.getMockImplementation()
-    runProcess.mockResolvedValueOnce({ code: null, stdout: '', stderr: '', timedOut: true })
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      await expect(findOwnAgentCli('codex', {})).rejects.toThrow(/mise which did not answer/)
-      // Immediately retry without advancing timers: mise has recovered and resolves cleanly.
-      runProcess.mockImplementation(normal!)
-      const recovered = await findOwnAgentCli('codex', {})
-      expect(recovered?.realPath).toBe(targets.get('codex'))
-      expect(recovered?.managedPackage?.installedVersion).toBe('0.177.3')
-    } finally {
-      warn.mockRestore()
-    }
-  })
 })

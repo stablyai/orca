@@ -24,6 +24,8 @@ import {
   resolveColocatedJetBrainsGuiExecutable
 } from './jetbrains-windows-gui-launchers'
 import { findBundledEditorCli } from './editor-bundled-cli-paths'
+import { showWindowsGuiExecutableWindow } from './windows-gui-executable'
+import { waitForEditorStart } from './external-editor-start'
 import {
   getCmdExePath,
   getSpawnArgsForWindows
@@ -99,10 +101,17 @@ function shouldShowWindowsConsole(
 function buildExecutableArgs(
   editorCommand: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  wslSharePath?: string
 ): string[] {
   const isCursor = isCursorLauncherExecutable(editorCommand)
-  const targetArgs = buildWslRemoteTargetArgs(editorCommand, pathValue, platform, isCursor)
+  const targetArgs = buildWslRemoteTargetArgs(
+    editorCommand,
+    pathValue,
+    platform,
+    isCursor,
+    wslSharePath
+  )
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
   return isCursor ? ['--new-window', ...targetArgs] : targetArgs
 }
@@ -111,12 +120,13 @@ function buildWslRemoteTargetArgs(
   editorCommand: string,
   pathValue: string,
   platform: NodeJS.Platform,
-  isCursor: boolean
+  isCursor: boolean,
+  wslSharePath = pathValue
 ): string[] {
   if (platform !== 'win32' || !(isCursor || isVsCodeLauncherExecutable(editorCommand))) {
     return [pathValue]
   }
-  const wslPath = parseWslUncPath(pathValue)
+  const wslPath = parseWslUncPath(wslSharePath)
   // Both editors interpret WSL UNC paths as local Windows folders without --remote.
   return wslPath ? ['--remote', `wsl+${wslPath.distro}`, wslPath.linuxPath] : [pathValue]
 }
@@ -166,13 +176,14 @@ function resolveSimpleEditorCommand(
 function buildExecutableLaunchSpec(
   editorCommand: string,
   pathValue: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  wslSharePath?: string
 ): ExternalEditorExecutableLaunchSpec {
   const spec: ExternalEditorExecutableLaunchSpec = {
     kind: 'executable',
     hideWindowsConsole: !shouldShowWindowsConsole(editorCommand, platform),
     spawnCmd: editorCommand,
-    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform)
+    spawnArgs: buildExecutableArgs(editorCommand, pathValue, platform, wslSharePath)
   }
   if (spec.hideWindowsConsole && isJetBrainsConsoleShim(editorCommand, platform)) {
     spec.detachedGui = true
@@ -208,7 +219,12 @@ function buildShellLaunchSpec(
 export function resolveExternalEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
-  options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean
+    /** The file's `\\wsl.localhost` form, when `pathValue` is its Windows drive path. */
+    wslSharePath?: string
+  } = {}
 ): ExternalEditorLaunchSpec {
   const platform = options.platform ?? process.platform
   const fileExists = options.fileExists ?? existsSync
@@ -219,7 +235,8 @@ export function resolveExternalEditorLaunchSpec(
     return buildExecutableLaunchSpec(
       preferJetBrainsGuiExecutable(stripMatchingQuotes(trimmed), platform, fileExists),
       pathValue,
-      platform
+      platform,
+      options.wslSharePath
     )
   }
 
@@ -230,7 +247,8 @@ export function resolveExternalEditorLaunchSpec(
   return buildExecutableLaunchSpec(
     resolveSimpleEditorCommand(trimmed, platform, fileExists),
     pathValue,
-    platform
+    platform,
+    options.wslSharePath
   )
 }
 
@@ -288,36 +306,13 @@ function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): Child
     }
   )
   if (!launchSpec.hideWindowsConsole) {
-    // process-host hides consoles; Windows terminal editors need a visible console.
+    // process-host hides consoles; Windows terminal editors need a visible console, GUI apps a visible first window.
     return spawn(spawnCmd, spawnArgs, { ...detachedOptions, windowsHide: false })
   }
   return spawnProcess({ program: spawnCmd, args: spawnArgs, ...detachedOptions })
 }
 
 export async function launchExternalEditor(launchSpec: ExternalEditorLaunchSpec): Promise<void> {
-  await new Promise<void>((resolvePromise, rejectPromise) => {
-    const child = startExternalEditorProcess(launchSpec)
-    let settled = false
-    function cleanup(): void {
-      child.off('error', onError)
-      child.off('spawn', onSpawn)
-    }
-    function settle(callback: () => void): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanup()
-      callback()
-    }
-    function onError(error: Error): void {
-      settle(() => rejectPromise(error))
-    }
-    function onSpawn(): void {
-      child.unref()
-      settle(resolvePromise)
-    }
-    child.once('error', onError)
-    child.once('spawn', onSpawn)
-  })
+  const child = startExternalEditorProcess(await showWindowsGuiExecutableWindow(launchSpec))
+  await waitForEditorStart(child, launchSpec.kind === 'shell' && process.platform !== 'win32')
 }

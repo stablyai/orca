@@ -3,12 +3,12 @@ import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useEditor, type Editor } from '@tiptap/react'
 
-import Placeholder from '@tiptap/extension-placeholder'
 import { Paperclip } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
+import { RichMarkdownPlaceholder } from '@/components/editor/rich-markdown/schema/rich-markdown-placeholder'
 import { RichMarkdownToolbar } from '@/components/editor/rich-markdown/commands/RichMarkdownToolbar'
 import {
   getLinkBubblePosition,
@@ -23,7 +23,6 @@ import {
 } from '@/components/editor/rich-markdown/links/rich-markdown-selected-link-actions'
 import { isLinkEditorShortcut } from '@/components/editor/rich-markdown/links/rich-markdown-link-editor-shortcut'
 import { useLinkBubble } from '@/components/editor/rich-markdown/links/useLinkBubble'
-import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/rich-markdown-normalize'
 import { GitHubMarkdownComposerPreviewPane } from '@/components/github/github-markdown-composer-preview-pane'
 import { GitHubMarkdownComposerEditorPane } from '@/components/github/GitHubMarkdownComposerEditorPane'
 import {
@@ -40,6 +39,7 @@ import {
   useRichMarkdownSpellcheckAttribute
 } from '@/components/editor/rich-markdown/instance/rich-markdown-spellcheck'
 import { createGitHubComposerLinkEventHandlers } from './github-markdown-composer-link-events'
+import { createGitHubComposerSourceSync } from './github-markdown-composer-source-sync'
 import { useGitHubImagePaste } from './use-github-image-paste'
 import { getMarkdownRichModeUnsupportedReason } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
 import {
@@ -81,8 +81,6 @@ function GitHubRichMarkdownComposer({
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
-  const applyingExternalValueRef = useRef(false)
-  const lastSyncedMarkdownRef = useRef(value)
   const onChangeRef = useRef(onChange)
   const onSubmitShortcutRef = useRef(onSubmitShortcut)
   const disabledRef = useRef(disabled)
@@ -98,6 +96,7 @@ function GitHubRichMarkdownComposer({
   const [isEditingLink, setIsEditingLink] = useState(false)
   const isTabbed = layout === 'tabbed'
   const codec = useMemo(() => createRichMarkdownEditorCodec(), [])
+  const [sourceSync] = useState(() => createGitHubComposerSourceSync(value, codec))
   const images = useGitHubImagePaste(
     rootRef,
     editorRef,
@@ -128,10 +127,7 @@ function GitHubRichMarkdownComposer({
     () => [
       ...createRichMarkdownExtensions({ codec, allowBase64Images: false, imageErrorLink: true }),
       images.extension,
-      Placeholder.configure({
-        includeChildren: true,
-        placeholder
-      })
+      RichMarkdownPlaceholder.configure({ placeholder })
     ],
     [codec, placeholder, images.extension]
   )
@@ -236,8 +232,7 @@ function GitHubRichMarkdownComposer({
     editorProps,
     onCreate: ({ editor: nextEditor }) => {
       editorRef.current = nextEditor
-      normalizeSoftBreaks(nextEditor)
-      lastSyncedMarkdownRef.current = value
+      sourceSync.handleCreate(nextEditor, value)
       if (autoFocus) {
         requestAnimationFrame(() => nextEditor.commands.focus('end'))
       }
@@ -252,12 +247,10 @@ function GitHubRichMarkdownComposer({
       }
     },
     onUpdate: ({ editor: nextEditor }) => {
-      if (applyingExternalValueRef.current) {
-        return
+      const source = sourceSync.readEdit(nextEditor)
+      if (source !== null) {
+        onChangeRef.current(source)
       }
-      const markdown = nextEditor.getMarkdown()
-      lastSyncedMarkdownRef.current = markdown
-      onChangeRef.current(markdown)
     },
     onSelectionUpdate: () => {
       if (isEditingLinkRef.current) {
@@ -288,41 +281,10 @@ function GitHubRichMarkdownComposer({
   }, [disabled, editor])
 
   useEffect(() => {
-    if (!editor) {
-      return
+    if (editor) {
+      sourceSync.showSource(editor, value)
     }
-    // Reset on the parent’s post-submit empty value so a successfully posted draft cannot linger.
-    if (!value.trim()) {
-      if (editor.getMarkdown().trim()) {
-        applyingExternalValueRef.current = true
-        try {
-          editor.commands.clearContent(true)
-          normalizeSoftBreaks(editor)
-          lastSyncedMarkdownRef.current = ''
-        } finally {
-          applyingExternalValueRef.current = false
-        }
-      } else {
-        lastSyncedMarkdownRef.current = ''
-      }
-      return
-    }
-    if (value === lastSyncedMarkdownRef.current || value === editor.getMarkdown()) {
-      lastSyncedMarkdownRef.current = value
-      return
-    }
-    applyingExternalValueRef.current = true
-    try {
-      editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
-        contentType: 'markdown',
-        emitUpdate: false
-      })
-      normalizeSoftBreaks(editor)
-      lastSyncedMarkdownRef.current = value
-    } finally {
-      applyingExternalValueRef.current = false
-    }
-  }, [codec, editor, value])
+  }, [editor, sourceSync, value])
 
   const toolbar = (
     <RichMarkdownToolbar

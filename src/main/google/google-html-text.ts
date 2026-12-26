@@ -29,7 +29,7 @@ const HIDDEN = new Set(['script', 'style', 'head'])
 const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
 
 function tagToText(tagName: string, isEndTag: boolean): string {
-  if (tagName === 'br') {
+  if (tagName === 'br' || tagName === 'hr') {
     return '\n'
   }
   if (tagName === 'td' || tagName === 'th') {
@@ -51,9 +51,8 @@ const MAX_ADDRESS_LENGTH = 4096
 
 // Where an `<a>` tag leads outside the message, written as a browser would request it. Spaces,
 // controls and invisible or bidi characters are escaped, so an address cannot fake text around it.
-function linkAddress(tag: string): string | undefined {
-  const attributes = parseHtmlAttributes(tag.slice('<a'.length, -1))
-  const href = decodeHtmlEntities(attributes.get('href') ?? '')
+function linkAddress(rawHref: string): string | undefined {
+  const href = decodeHtmlEntities(rawHref)
     .replace(/[\t\n\r]/g, '')
     .trim()
   if (!/^(?:https?:\/\/|mailto:)\S/i.test(href)) {
@@ -78,17 +77,14 @@ function linkText(label: string, address: string): string {
   return `${words} (${address})${label.slice(words.length)}`
 }
 
-function markupToText(html: string): string {
+// Text between two `<a>` or `</a>` tags, not decoded yet; a link's label if the first set an `href`.
+type TextRun = { text: string; href: string }
+
+function readTextRuns(html: string): TextRun[] {
   const markup = new RegExp(MARKUP)
-  let shown = ''
-  // Not decoded yet: the text since the last `<a>` or `</a>`, a label if that tag set an address.
+  const runs: TextRun[] = []
   let text = ''
-  let address: string | undefined
-  const showText = (): void => {
-    const decoded = decodeText(text)
-    shown += address ? linkText(decoded, address) : decoded
-    text = ''
-  }
+  let href = ''
   // A hidden element with no end tag left keeps its text, and later ones skip the search.
   const unclosed = new Set<string>()
   let last = 0
@@ -101,8 +97,9 @@ function markupToText(html: string): string {
     }
     const tagName = name.toLowerCase()
     if (tagName === 'a') {
-      showText()
-      address = slash ? undefined : linkAddress(match[0])
+      runs.push({ text, href })
+      text = ''
+      href = slash ? '' : (parseHtmlAttributes(match[0].slice('<a'.length, -1)).get('href') ?? '')
     }
     if (!slash && HIDDEN.has(tagName) && !unclosed.has(tagName)) {
       const endTag = new RegExp(`<\\/${tagName}\\s*>`, 'gi')
@@ -116,15 +113,19 @@ function markupToText(html: string): string {
     }
     text += tagToText(tagName, Boolean(slash))
   }
-  text += html.slice(last)
-  showText()
-  return shown
+  runs.push({ text: text + html.slice(last), href })
+  return runs
 }
 
-// An HTML email or file as plain text: block ends become line breaks, tags go, entities are decoded.
-export function htmlToText(html: string): string {
+function textRunsToText(runs: TextRun[]): string {
+  let shown = ''
+  for (const { text, href } of runs) {
+    const label = decodeText(text)
+    const address = href && linkAddress(href)
+    shown += address ? linkText(label, address) : label
+  }
   return (
-    markupToText(html)
+    shown
       // One space between cells' visible text; empty spacer cells and cells that end a line add none.
       .replace(/(?<=[^\s\0])\0+(?=[^\s\0])/g, ' ')
       .replaceAll('\0', '')
@@ -133,4 +134,68 @@ export function htmlToText(html: string): string {
       .replace(/\n{3,}/g, '\n\n')
       .trim()
   )
+}
+
+// An HTML email or file as plain text: block ends become line breaks, tags go, entities are decoded.
+export function htmlToText(html: string): string {
+  return textRunsToText(readTextRuns(html))
+}
+
+const NAMED_REFERENCE = /&[a-z][a-z0-9]*;/gi
+
+// HTML defines 2,125 names that end in `;`; a message with more distinct ones is made up, and the
+// rest stay as written.
+const MAX_REFERENCE_NAMES = 2125
+
+// A named reference takes at most 33 characters, so only the start of a longer address can be shown.
+const MAX_ENCODED_ADDRESS_LENGTH = MAX_ADDRESS_LENGTH * 33
+
+// The distinct named references in link addresses that `decodeHtmlEntities` leaves as written.
+function uncommonReferences(runs: TextRun[]): string[] {
+  const references = new Set<string>()
+  for (const { href } of runs) {
+    const found = href.slice(0, MAX_ENCODED_ADDRESS_LENGTH).match(NAMED_REFERENCE) ?? []
+    for (const reference of found) {
+      if (references.size === MAX_REFERENCE_NAMES) {
+        break
+      }
+      references.add(reference)
+    }
+  }
+  return [...references].filter((reference) => decodeHtmlEntities(reference) === reference)
+}
+
+const toNumericReferences = (text: string): string =>
+  Array.from(text, (character) => `&#${character.codePointAt(0)};`).join('')
+
+// `htmlToText` with link addresses fully decoded, as a browser follows them. The HTML parser, which
+// knows every named reference, loads only for a message whose links hold a less common one.
+export async function htmlMessageToText(html: string): Promise<string> {
+  const runs = readTextRuns(html)
+  const references = uncommonReferences(runs)
+  if (references.length === 0) {
+    return textRunsToText(runs)
+  }
+  const joined = references.join(' ')
+  const { fromHtmlIsomorphic } = await import('hast-util-from-html-isomorphic')
+  // An attribute, because HTML decodes text differently: `&notit;` stays literal only here.
+  const [element] = fromHtmlIsomorphic(`<a title="${joined}">`, { fragment: true }).children
+  const decoded = element?.type === 'element' ? String(element.properties.title) : joined
+  if (decoded === joined) {
+    return textRunsToText(runs)
+  }
+  // Numeric, so that `linkAddress` still decodes each reference exactly once.
+  const numeric = new Map<string, string>()
+  for (const [index, text] of decoded.split(' ').entries()) {
+    if (text !== references[index]) {
+      numeric.set(references[index], toNumericReferences(text))
+    }
+  }
+  for (const run of runs) {
+    const start = run.href
+      .slice(0, MAX_ENCODED_ADDRESS_LENGTH)
+      .replace(NAMED_REFERENCE, (reference) => numeric.get(reference) ?? reference)
+    run.href = start + run.href.slice(MAX_ENCODED_ADDRESS_LENGTH)
+  }
+  return textRunsToText(runs)
 }
