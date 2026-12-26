@@ -5,8 +5,10 @@ import {
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { isUnresolvedSshHostAlias } from '../../../shared/git/remotes/git-remote-host-alias'
 import { runCoalescedProbe } from '../../git/remotes/coalesced-probe'
 import { NEGATIVE_ENTRY_TTL_MS } from '../../git/remotes/remote-ref-probe-cache'
+import { resolveSshConfigHostname } from '../../github/repositories/github-ssh-host-alias-resolution'
 import { KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS } from './gitlab-known-host-probe'
 import { encodedProject } from './project-path-encoding'
 import {
@@ -15,6 +17,23 @@ import {
   type ProjectRefResolution
 } from './project-ref-parser'
 import { sshProjectResolutions, sshProjectsInFlight } from './ssh-project-resolution-cache'
+
+export async function resolveGitLabSshAliasProjectRef(
+  project: ProjectRef,
+  repoPath: string,
+  connectionId?: string | null,
+  localGitOptions: { wslDistro?: string } = {}
+): Promise<ProjectRef> {
+  if (!isUnresolvedSshHostAlias(project.host)) {
+    return project
+  }
+  const { hostname } = await resolveSshConfigHostname(project.host, {
+    repoPath,
+    connectionId,
+    wslDistro: localGitOptions.wslDistro
+  })
+  return hostname ? { ...project, host: hostname.trim().toLowerCase() } : project
+}
 
 /** Shares one confirmation across every checkout of a project in the same execution context. */
 export async function resolveSshProject(

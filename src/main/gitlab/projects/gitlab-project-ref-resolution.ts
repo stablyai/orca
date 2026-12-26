@@ -2,8 +2,9 @@ import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remote-url-probe'
+import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 import { readLocalGitConfigSignature } from '../../github/repositories/local-git-config-signature'
-import { resolveSshProject } from './glab-ssh-project-ref'
+import { resolveGitLabSshAliasProjectRef, resolveSshProject } from './glab-ssh-project-ref'
 import { projectRefCache, rememberProjectRefCacheEntry } from './project-ref-cache'
 import { runProjectRefProbeOnce } from './project-ref-inflight'
 import {
@@ -146,18 +147,27 @@ async function resolveProjectRefForRemote(
       return publishProject(result)
     }
     const remoteCandidate = parseGitLabProjectRefCandidate(stdout)
+    const resolvedRemoteCandidate = remoteCandidate
+      ? await resolveGitLabSshAliasProjectRef(
+          remoteCandidate,
+          repoPath,
+          connectionId,
+          localGitOptions
+        )
+      : null
     // Like glab, a host with its own login wins over another host's ssh_host; `auth status` may omit it.
     if (
-      remoteCandidate &&
+      resolvedRemoteCandidate &&
+      getPublicForgeProviderForHost(resolvedRemoteCandidate.host) !== 'github' &&
       (await isGlabConfiguredForRemoteHost(
         repoPath,
-        remoteCandidate,
+        resolvedRemoteCandidate,
         connectionId,
         localGitOptions
       ))
     ) {
-      rememberGlabKnownHosts([remoteCandidate.host], connectionId, localGitOptions)
-      return publishProject(remoteCandidate)
+      rememberGlabKnownHosts([resolvedRemoteCandidate.host], connectionId, localGitOptions)
+      return publishProject(resolvedRemoteCandidate)
     }
     const mappedHosts =
       remoteCandidate && !/^(?:https?|git):\/\//i.test(stdout.trim())
