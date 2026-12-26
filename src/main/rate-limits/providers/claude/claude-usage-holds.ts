@@ -8,6 +8,7 @@ import type {
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 import { createOAuthUsageError, OAuthUsageError } from './claude-oauth-usage-error'
+import { isClaudeMissingScopeMessage } from './claude-usage-error-classification'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { isSameClaudeUsageReset } from './claude-usage-window'
 
@@ -98,7 +99,8 @@ export function resolveClaudeUsageHomeKey(i?: ClaudeHomeIn): string {
   return `host:${n ? (process.platform === 'win32' ? n.toLowerCase() : n) : normP(raw)}`
 }
 const cls = (s: number, m?: string): R => {
-  const a: R = s === 403 && m?.includes('user:profile') ? 's' : m && /revoked/i.test(m) ? 'v' : 'a'
+  const a: R =
+    s === 403 && m && isClaudeMissingScopeMessage(m) ? 's' : m && /revoked/i.test(m) ? 'v' : 'a'
   return s === 429 ? 'r' : s === 400 ? 'u' : a
 }
 const mkE = (s: number, r: R, at?: number, t = Date.now()) =>

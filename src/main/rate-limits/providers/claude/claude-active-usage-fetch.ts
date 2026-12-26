@@ -21,9 +21,11 @@ import {
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { withUsageReadingAccount } from '../usage-reading-account'
-import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
-import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
+import {
+  claudeUsesNonSubscriptionAuth,
+  claudeUsesOAuthTokenEnv
+} from './claude-non-subscription-auth'
 import * as A from './claude-usage-admission'
 import * as H from './claude-usage-holds'
 
@@ -60,6 +62,22 @@ async function readActiveClaudeRateLimits(
     return abortedClaudeRateLimitResult()
   }
   const [auth, prov] = [options?.authPreparation, options?.authPreparation?.provenance ?? 'system']
+  // CLAUDE_CODE_OAUTH_TOKEN outranks stored logins in Claude Code and may be inference-only.
+  const usesOAuthTokenEnv =
+    prov === 'system' &&
+    auth?.runtime !== 'wsl' &&
+    (await claudeUsesOAuthTokenEnv(auth?.configDir, options?.launchEnv))
+  if (options?.signal?.aborted) {
+    return abortedClaudeRateLimitResult()
+  }
+  if (usesOAuthTokenEnv) {
+    return makeClaudeUsageResult('error', 'Claude usage updates the next time Claude runs.', {
+      credentialSource: 'none',
+      authProvenance: prov,
+      failureKind: 'missing-scope',
+      attemptedSources: []
+    })
+  }
   const [home, credOpts] = [
     H.resolveClaudeUsageHomeKey(auth),
     resolveClaudeOAuthCredentialReadOptions(auth)
@@ -84,7 +102,7 @@ async function readActiveClaudeRateLimits(
   }
   const metadata = {
     credentialSource: credentials.source,
-    authProvenance: options?.authPreparation?.provenance ?? 'system'
+    authProvenance: prov
   }
   // System Default without login may be an API-key/non-Claude user, not a signed-out account.
   if (
@@ -94,26 +112,16 @@ async function readActiveClaudeRateLimits(
     !credentials.hasSubscriptionRecord &&
     metadata.authProvenance === 'system'
   ) {
-    if (options?.authPreparation?.runtime !== 'wsl') {
-      const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
-      if (
-        loginEnv?.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
-        process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
-      ) {
-        return makeClaudeUsageResult('error', 'Claude usage updates the next time Claude runs.', {
-          ...metadata,
-          failureKind: 'missing-scope',
-          attemptedSources: []
-        })
-      }
-      if (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir)) {
-        return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
-          ...metadata,
-          failureKind: 'usage-unavailable',
-          attemptedSources: [],
-          apiKeyBilling: true
-        })
-      }
+    if (
+      options?.authPreparation?.runtime !== 'wsl' &&
+      (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir, options?.launchEnv))
+    ) {
+      return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
+        ...metadata,
+        failureKind: 'usage-unavailable',
+        attemptedSources: [],
+        apiKeyBilling: true
+      })
     }
     return makeClaudeUsageResult('unavailable', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
       ...metadata,
