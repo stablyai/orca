@@ -8,7 +8,7 @@ import type {
   GitHubProjectSummary
 } from '../../../shared/github/projects/project-types'
 import { githubProjectHost } from '../../../shared/github/projects/project-identity'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { noteRepositoryRateLimitSpend } from '../api/rate-limit'
 import { projectGhExecOptions, type ProjectGhExecOptions } from './project-host-execution'
 import { runGraphql, type GraphqlVars } from './project-graphql'
