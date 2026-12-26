@@ -199,3 +199,40 @@ export const sshHostServerLegacyRelayBridgeSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+
+export const SSH_HOST_SERVER_BUN_SKIP_VALUES = [
+  'low_disk',
+  'disk_unknown',
+  /** The host itself recorded that this Bun version failed there. */
+  'failed_on_host',
+  'host_record_unreadable',
+  'download_failed',
+  'download_no_space',
+  'install_failed'
+] as const
+
+/** Which runtime serves a Linux host while the Bun server rolls out, and what kept a host on Node. */
+export const sshHostServerRuntimeSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('phase', [
+    z
+      .object({
+        phase: z.literal('serving'),
+        runtime: z.enum(['bun', 'node']),
+        start_ms: z.number().int().nonnegative().optional(),
+        uptime_minutes: z.number().int().nonnegative().optional(),
+        /** The server process alone; its terminal daemon is Node either way. */
+        memory_mb: z.number().int().nonnegative().optional()
+      })
+      .strict(),
+    z
+      .object({
+        phase: z.enum(['downloaded', 'installed']),
+        duration_ms: z.number().int().nonnegative(),
+        bytes: z.number().int().nonnegative()
+      })
+      .strict(),
+    z
+      .object({ phase: z.literal('skipped'), reason: z.enum(SSH_HOST_SERVER_BUN_SKIP_VALUES) })
+      .strict()
+  ])
+)

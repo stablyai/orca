@@ -126,15 +126,22 @@ export async function moveOrcadRecordToNode(
   return moved
 }
 
-/** Node slots the record cannot name, but its Bun slots need at once when they fail. Null keeps every slot. */
+/**
+ * Slots the record cannot name: the Node partner a failing Bun server needs at once, and the Bun server
+ * installed beside the serving Node one, which would otherwise be uploaded again. Null keeps every slot.
+ */
 export async function orcadRuntimePartnerPins(
   target: FallbackTarget,
   record: Pick<OrcadActivationRecord, 'active' | 'previous'>
 ): Promise<string[] | null> {
   const state = await readOrcadRuntimeFallbackState(target)
   return (
-    state?.pairs
-      .filter(({ bun }) => bun === record.active || bun === record.previous)
-      .map(({ node }) => node) ?? null
+    state?.pairs.flatMap((pair) =>
+      pair.bun === record.active || pair.bun === record.previous
+        ? [pair.node]
+        : pair.node === record.active && mayRunOrcadOnBun(state, pair.bunRuntime)
+          ? [pair.bun]
+          : []
+    ) ?? null
   )
 }

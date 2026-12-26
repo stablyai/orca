@@ -13,6 +13,7 @@ import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation
 import { resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
 import { installedFormOfOrcad } from './orcad-bun-deploy'
+import { orcadForConnect } from './orcad-bun-offer'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
@@ -60,13 +61,17 @@ export async function autoUpdateManagedOrcadEnvironment(
       return { outcome: 'skipped', reason: 'migrating' }
     }
     const context = await resolveLinkedOrcadContext(managed.environment, managed.deployment)
-    const candidateVersion = await installedFormOfOrcad(
+    const record = context.activationRecord
+    const bundled = await bundledManagedOrcadVersion(context.serverTarget)
+    const installed = await installedFormOfOrcad(context, record, bundled)
+    const { version: candidateVersion, pastLiveTerminals } = await orcadForConnect(
       context,
-      context.activationRecord,
-      await bundledManagedOrcadVersion(context.serverTarget)
+      record,
+      bundled,
+      installed
     )
     const plan = planManagedOrcadAutoUpdate({
-      record: context.activationRecord,
+      record,
       candidateVersion,
       appVersion: args.appVersion,
       failedBefore: args.failedBefore()
@@ -78,6 +83,7 @@ export async function autoUpdateManagedOrcadEnvironment(
     let lockedSkip: ManagedOrcadAutoUpdateSkip | null = null
     try {
       const result = await runManagedOrcadUpdate(userDataPath, managed, context, {
+        ...(pastLiveTerminals ? { force: 'live-terminals' as const, assessChatRestart: true } : {}),
         // Another desktop may activate or stop a newer build during upload; recheck under the fence.
         admitRecord: (record) => {
           const locked = planManagedOrcadAutoUpdate({
