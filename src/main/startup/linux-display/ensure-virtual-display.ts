@@ -38,16 +38,44 @@ export function isServeOnOwnVirtualDisplay(): boolean {
   return servesOnOwnVirtualDisplay
 }
 
+function hasSwitch(name: string): boolean {
+  return (
+    Boolean(app.commandLine.hasSwitch?.(name)) ||
+    process.argv.some((arg) => arg === `--${name}` || arg.startsWith(`--${name}=`))
+  )
+}
+
+const DISABLE_SERVE_GPU_SWITCHES = [
+  'disable-gpu',
+  'disable-gpu-sandbox',
+  'no-sandbox',
+  'in-process-gpu'
+]
+
 function configureHeadlessServeChromiumFlags(): void {
   // Small sandbox /dev/shm mounts can exhaust and crash Chromium utility services; use disk-backed temp.
   app.commandLine.appendSwitch('disable-dev-shm-usage')
+  if (process.env.ORCA_DISABLE_GPU === '1' || DISABLE_SERVE_GPU_SWITCHES.some(hasSwitch)) {
+    // Explicit opt-out, unsandboxed, or in-process GPU wins over hardware and software WebGL paths.
+    app.disableHardwareAcceleration()
+    if (!hasSwitch('disable-gpu')) {
+      app.commandLine.appendSwitch('disable-gpu')
+    }
+    return
+  }
+  // Keep software WebGL available when Xvfb or the host has no usable hardware GL.
+  app.commandLine.appendSwitch('enable-unsafe-swiftshader')
   // Opt-in for hosts that expose a GPU to this process (#22450).
   if (process.env.ORCA_SERVE_GPU === '1') {
     return
   }
-  // External displays may also be Xvfb; GPU forks can trap before serve readiness.
-  app.disableHardwareAcceleration()
-  app.commandLine.appendSwitch('disable-gpu')
+  // Disabling GL leaves WebGL unavailable; force ANGLE SwiftShader for software WebGL instead.
+  if (!hasSwitch('use-gl')) {
+    app.commandLine.appendSwitch('use-gl', 'angle')
+  }
+  if (!hasSwitch('use-angle')) {
+    app.commandLine.appendSwitch('use-angle', 'swiftshader')
+  }
 }
 
 function isManagedDisplayNumber(displayNumber: number): boolean {
@@ -242,25 +270,19 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
   try {
     authFilePath = createVirtualDisplayAuthFile(displayNumber)
     xvfbAuthFilePath = authFilePath
-    xvfbProcess = spawn(
-      'Xvfb',
-      [
-        display,
-        '-auth',
-        authFilePath,
-        '-screen',
-        '0',
-        '1280x1024x24',
-        '-nolisten',
-        'tcp',
-        '-terminate'
-      ],
-      {
-        stdio: 'ignore',
-        // Foreground Ctrl+C must not kill Xvfb before Electron disconnects.
-        detached: true
-      }
-    )
+    const args = [
+      display,
+      '-auth',
+      authFilePath,
+      '-screen',
+      '0',
+      '1280x1024x24',
+      '-nolisten',
+      'tcp',
+      '-terminate'
+    ]
+    // Foreground Ctrl+C must not kill Xvfb before Electron disconnects.
+    xvfbProcess = spawn('Xvfb', args, { stdio: 'ignore', detached: true })
     const ownedAuthPath = authFilePath
     xvfbProcess.once('exit', () => {
       removeVirtualDisplayAuthFile(ownedAuthPath)
