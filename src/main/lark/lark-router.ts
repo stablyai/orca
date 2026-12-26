@@ -133,12 +133,13 @@ export class LarkRouter {
 
   roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
 
-  canAnswerNow({ app, bot, event, via }: LarkRoutedMessage): boolean {
-    const live = larkConnectionNow(this.deps, app)
-    if (!live || live.bot.id !== bot.id || via || event.senderType !== 'user') {
+  canAnswerNow(appId: string, actor: string, installationId?: string, botId?: string): boolean {
+    const app = this.deps.getApp(appId)
+    if (!app || app.installationId !== installationId || (botId && app.botId !== botId)) {
       return false
     }
-    return !!localSenderRole(live.bot, 'lark', app.appId, live.app.ownerOpenId, event.senderOpenId)
+    const bot = this.deps.getBot(app.botId)
+    return !!bot && !!localSenderRole(bot, 'lark', appId, app.ownerOpenId, actor)
   }
 
   private async routeAdmitted(

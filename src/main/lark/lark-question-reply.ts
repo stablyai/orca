@@ -28,7 +28,6 @@ export async function answerLarkReply(
   if (!card && !deps.stateStore.wasQuestionCard(app.appId, event.parentId)) {
     return false
   }
-  const canAnswer = () => deps.getRouter().canAnswerNow(routed)
   const textOnly =
     event.msgType === 'text' ||
     (event.msgType === 'post' && !hasLarkMessageAttachments(event.msgType, event.content))
@@ -39,8 +38,12 @@ export async function answerLarkReply(
     cards,
     card,
     text: textOnly ? text : '',
-    allowed: canAnswer(),
-    isStale: () => !canAnswer(),
+    canAnswer: () =>
+      !routed.via &&
+      event.senderType === 'user' &&
+      deps
+        .getRouter()
+        .canAnswerNow(app.appId, event.senderOpenId, app.installationId, routed.bot.id),
     retire: (items, why) => retireLarkPrompts(client, items, why),
     notify: (notice) => replyLarkText(client, event.messageId, notice)
   })

@@ -15,6 +15,7 @@ import { canActOnLocalConversation } from '../local-connectors/sender-role'
 import {
   isPrivateTelegramChatId,
   type TelegramConversationTarget,
+  type TelegramRoutedCallback,
   type TelegramRoutedMessage
 } from './telegram-addressing'
 import type { TelegramInlineKeyboardMarkup } from './telegram-api-types'
@@ -188,15 +189,28 @@ export const handleTelegramPromptSeamEvent = (
     onShown: (promptId) => deps.seam()?.promptShown?.(event.conversation, promptId)
   })
 
+export function canAnswerTelegramNow(
+  deps: TelegramBridgeDeps,
+  { botRef, senderId }: TelegramRoutedMessage | TelegramRoutedCallback
+): boolean {
+  const { telegramBotId, installationId, botId } = botRef
+  const bot = deps.getBotForTelegramId(telegramBotId)
+  if (!bot || bot.id !== botId || deps.getInstallationId?.(telegramBotId) !== installationId) {
+    return false
+  }
+  const owner = deps.getOwnerUserId ? deps.getOwnerUserId(telegramBotId) : botRef.ownerUserId
+  return canActOnLocalConversation(bot, 'telegram', telegramBotId, owner, senderId)
+}
+
 export async function answerTelegramReply(
   routed: TelegramRoutedMessage,
   client: TelegramBotApiClient,
   seam: ExternalConversationSeam,
-  deps: Pick<TelegramBridgeDeps, 'host' | 'stateStore'>,
+  deps: TelegramBridgeDeps,
   prompts: ConnectorPromptCards<PendingTelegramPrompt>,
   isStale: () => boolean
 ): Promise<boolean> {
-  const { bot, botRef, message, senderId, externalId, text } = routed
+  const { botRef, message, externalId, text } = routed
   const parent = message.reply_to_message
   if (!parent) {
     return false
@@ -221,13 +235,7 @@ export async function answerTelegramReply(
     isStale,
     card,
     text: message.text ? text : '',
-    allowed: canActOnLocalConversation(
-      bot,
-      'telegram',
-      botRef.telegramBotId,
-      botRef.ownerUserId,
-      senderId
-    ),
+    canAnswer: () => canAnswerTelegramNow(deps, routed),
     retire: (cards, why) => retireTelegramPrompts(client, cards, why),
     notify: (notice) =>
       client.sendMessage({

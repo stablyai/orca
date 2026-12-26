@@ -10,13 +10,13 @@ export async function answerCardReply<C extends { externalId: string; promptId: 
   cards: ConnectorPromptCards<C>
   card: C | undefined
   text: string
-  allowed: boolean
+  canAnswer: () => boolean
   isStale?: () => boolean
   retire: (cards: C[], why: PromptCardRetirement) => Promise<void>
   notify: (message: string) => Promise<unknown>
 }): Promise<boolean> {
-  const { source, seam, host, cards, card, text, allowed, retire, notify } = input
-  if (!allowed) {
+  const { source, seam, host, cards, card, text, canAnswer, retire, notify } = input
+  if (!canAnswer()) {
     await notify('Only the owner or invited people can answer this question.')
     return true
   }
@@ -33,10 +33,13 @@ export async function answerCardReply<C extends { externalId: string; promptId: 
     { source, externalId: card.externalId },
     card.promptId,
     { text },
-    { isStale: input.isStale }
+    { isStale: () => input.isStale?.() || !canAnswer() }
   )
   if (result.outcome === 'refused' && input.isStale?.()) {
     return false
+  }
+  if (result.outcome === 'refused' && !canAnswer()) {
+    return true
   }
   if (
     result.outcome === 'accepted' ||

@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import { SKIP_CLARIFY } from '../external-conversations/external-conversation-clarification'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -105,13 +106,8 @@ export async function postLarkPromptCard(
       prompt.kind === 'approval'
         ? `${shownTitle}: please approve or deny in Orca.`
         : `${shownTitle}: please answer in Orca.`
-    await deliverLarkMessage(
-      client,
-      target,
-      'text',
-      { text: larkPlainWords(fallbackText) },
-      { replyInThreadDisabled }
-    )
+    const content = { text: larkPlainWords(fallbackText) }
+    await deliverLarkMessage(client, target, 'text', content, { replyInThreadDisabled })
     return null
   }
   const { messageId } = sent
@@ -284,6 +280,10 @@ export async function answerLarkPrompt(input: {
           optionId,
           {
             deliveryId,
+            isStale:
+              optionId === SKIP_CLARIFY
+                ? () => !router.canAnswerNow(prompt.appId, actorOpenId, bindingId)
+                : undefined,
             asker: {
               userId: actorOpenId,
               name: name ?? (role === 'owner' ? 'the owner' : 'a member'),

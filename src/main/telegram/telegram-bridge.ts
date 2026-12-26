@@ -30,7 +30,7 @@ import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-re
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
-import { answerTelegramReply } from './telegram-prompt-format'
+import { answerTelegramReply, canAnswerTelegramNow } from './telegram-prompt-format'
 import { telegramStatusText } from './telegram-turn-status'
 
 import type { TelegramBridgeDeps } from './telegram-bridge-types'
@@ -190,6 +190,7 @@ export class TelegramBridge {
     return client
       ? resolveTelegramCallback({
           cb,
+          canAnswer: () => canAnswerTelegramNow(this.deps, cb),
           client,
           seam: this.deps.seam(),
           host: this.deps.host,
