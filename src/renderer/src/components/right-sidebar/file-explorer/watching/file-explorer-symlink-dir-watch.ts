@@ -82,25 +82,24 @@ class ExpandedLinkChecks {
     setExplorerLinkedFolders(this.worktreeId, [])
   }
 
-  /** One round at a time: on Linux each answer reads the linked tree, and changes can arrive faster than that. */
+  /** One link at a time: on Linux each answer reads the linked tree, and changes can arrive faster than that. */
   private async askDue(): Promise<void> {
     if (this.asking) {
       return
     }
     this.asking = true
-    while (this.due.size > 0 && !this.disposed) {
-      const paths = [...this.due]
-      this.due.clear()
-      await Promise.all(
-        paths.map(async (path) => {
-          const answer = await window.api.fs
-            .canWatchLinkedFolder({ rootPath: this.rootPath, path })
-            .catch(() => false)
-          if (this.watchable.has(path)) {
-            this.watchable.set(path, answer)
-          }
-        })
-      )
+    // Also visits links that become due during the loop.
+    for (const path of this.due) {
+      this.due.delete(path)
+      const answer = await window.api.fs
+        .canWatchLinkedFolder({ rootPath: this.rootPath, path })
+        .catch(() => false)
+      if (this.disposed) {
+        return
+      }
+      if (this.watchable.has(path)) {
+        this.watchable.set(path, answer)
+      }
       this.publish()
     }
     this.asking = false

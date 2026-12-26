@@ -2,10 +2,14 @@ import { lstat, opendir, realpath } from 'node:fs/promises'
 import { join, relative, resolve, sep } from 'node:path'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isDescendantOrEqualExact } from './filesystem-path-containment'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { WATCHER_IGNORE_DIRS } from '#shared/file-watch/watcher-ignore-dirs'
 
 const LINKED_FOLDER_WATCH_MAX_ENTRIES = 20_000
 const LINKED_FOLDER_WATCH_MAX_SCAN_MS = 2_000
+// Why one: a checkout can repoint many links at once, and each scan reads up to the entry limit.
+const linkedFolderScanSlot = new PrioritySemaphore(1)
 
 /**
  * Whether a recursive watch on the linked folder at `linkPath` starts quickly. All local watches share one child process,
@@ -20,9 +24,19 @@ export async function canWatchLinkedFolder(rootPath: string, linkPath: string): 
   if (process.platform !== 'linux') {
     return true
   }
+  const release = await linkedFolderScanSlot.acquire(0)
+  try {
+    // Why a timeout too: a read stuck on a dead mount never reaches the scan's own deadline.
+    return await withTimeout(isSmallFolder(link), LINKED_FOLDER_WATCH_MAX_SCAN_MS, false)
+  } finally {
+    release()
+  }
+}
+
+async function isSmallFolder(rootFolder: string): Promise<boolean> {
   const deadline = performance.now() + LINKED_FOLDER_WATCH_MAX_SCAN_MS
   let entries = 0
-  const folders = [link]
+  const folders = [rootFolder]
   for (const folder of folders) {
     if (performance.now() > deadline) {
       return false
