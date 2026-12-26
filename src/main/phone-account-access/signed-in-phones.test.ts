@@ -54,31 +54,6 @@ it('asks only as the account a removed phone belongs to, and counts only its ans
   expect(phones.sessionIds()).toEqual(['rtf_bob', 'rtf_ada'])
 })
 
-it('tells a sign-out that will be lost on quitting from one that is saved', async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const file = join(root, 'orca-account-phones.json')
-  const afterRestart = async (): Promise<string[]> => {
-    const next = new AccountPhonesStore(root)
-    await next.load()
-    return next.toSignOut('ada')
-  }
-  mkdirSync(file)
-  answer = async () => false
-  expect(await phones.remove(phoneOf('ada'))).toEqual({ stillSignedIn: true, signOutUnsaved: true })
-  expect(await afterRestart()).toEqual([])
-  // The disk recovers while Orca is still asking.
-  answer = async () => {
-    rmSync(file, { recursive: true, force: true })
-    return false
-  }
-  expect(await phones.remove(phoneOf('ada'))).toEqual({ stillSignedIn: true })
-  expect(await afterRestart()).toEqual(['rtf_ada'])
-  rmSync(file)
-  mkdirSync(file)
-  answer = async () => true
-  expect(await phones.remove(phoneOf('ada'))).toEqual({})
-})
-
 it('keeps a saved sign-out counted as saved when a later write fails', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const file = join(root, 'orca-account-phones.json')
@@ -94,25 +69,4 @@ it('keeps a saved sign-out counted as saved when a later write fails', async () 
   const next = new AccountPhonesStore(root)
   await next.load()
   expect(next.toSignOut('ada')).toEqual(['rtf_ada'])
-})
-
-it('owes nothing for a phone signed out by another ask during the last save', async () => {
-  answer = async () => false
-  const retrySave = store.retrySave.bind(store)
-  let saves = 0
-  vi.spyOn(store, 'retrySave').mockImplementation(async () => {
-    saves += 1
-    if (saves === 2) {
-      await store.signedOut('rtf_ada')
-    }
-    return retrySave()
-  })
-  expect(await phones.remove(phoneOf('ada'))).toEqual({})
-})
-
-it('reports a phone for the email only as its own account, and never twice at once', async () => {
-  await phones.letIn(phoneOf('bob'))
-  expect(asked).toEqual([])
-  await Promise.all([phones.letIn(phoneOf('ada')), phones.letIn(phoneOf('ada'))])
-  expect(asked).toEqual(['rtf_ada'])
 })

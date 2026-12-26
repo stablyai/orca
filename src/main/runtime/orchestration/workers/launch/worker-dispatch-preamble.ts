@@ -146,6 +146,7 @@ the task asks. An unthreaded status to your own coordinator is recorded passivel
 Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
 Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
 ${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself unless the task or your agent's own settings or instructions call for subagents. Start no Orca helper workers unless the task asks.
+Every worktree of a repository shares one \`git stash\`: set work aside with a WIP commit instead. Never run a bare \`git stash pop\`, \`drop\` or \`clear\`; restore your own entry with \`git stash apply <sha>\`.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
@@ -191,7 +192,13 @@ ${params.taskSpec}`
 
 export type DispatchPreambleSendOptions = Pick<
   RuntimeAgentPromptWriteOptions,
-  'leadLine' | 'acceptQueued' | 'observationTimeoutMs' | 'requestId' | 'inputKind' | 'beforeWrite'
+  | 'leadLine'
+  | 'workerBrief'
+  | 'acceptQueued'
+  | 'observationTimeoutMs'
+  | 'requestId'
+  | 'inputKind'
+  | 'beforeWrite'
 >
 
 export function dispatchPreambleSendOptions(requestId: string): DispatchPreambleSendOptions {
@@ -199,6 +206,7 @@ export function dispatchPreambleSendOptions(requestId: string): DispatchPreamble
   return {
     inputKind: 'orchestration',
     leadLine: ORCA_DISPATCH_PROMPT_LEAD_LINE,
+    workerBrief: true,
     acceptQueued: true,
     observationTimeoutMs: 0,
     requestId

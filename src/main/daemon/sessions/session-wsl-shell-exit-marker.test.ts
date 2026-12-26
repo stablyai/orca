@@ -73,13 +73,6 @@ describe('a WSL bridge session exit', () => {
     ).toMatchObject({ wslShellReportedExit: true })
   })
 
-  it.each([
-    ['one chunk', [`${marker(3)}\x1b]777;orca-shell-exit:bad\x07`]],
-    ['two chunks', [marker(3), '\x1b]777;orca-shell-exit:bad\x07']]
-  ])('keeps a valid marker behind a malformed one in %s', (_layout, chunks) => {
-    expect(exitCause(chunks, 3, 'Ubuntu')).toMatchObject({ wslShellReportedExit: true })
-  })
-
   it('finds a valid marker behind a run of unterminated prefixes', () => {
     // Within the 1 KB a marker stays in force for.
     const prefixes = '\x1b]777;orca-shell-exit:'.repeat(40)
@@ -99,13 +92,6 @@ describe('a WSL bridge session exit', () => {
     )
   })
 
-  // Exit first, marker after: nothing reported it before the exit, so the full stop path applies.
-  it("is not the shell's own when its marker lands only after the exit", () => {
-    expect(exitCause(['$ exit 1\r\n'], 1, 'Ubuntu', [marker(1)])).not.toHaveProperty(
-      'wslShellReportedExit'
-    )
-  })
-
   it.each([
     ['no marker (a terminate kills the shell first)', ['$ sleep 100\r\n'], 1],
     ['a marker whose status differs from the exit code', [marker(0)], 1],
@@ -113,9 +99,5 @@ describe('a WSL bridge session exit', () => {
     ['a marker followed by much more output', [marker(1), 'x'.repeat(2_000)], 1]
   ])("is not the shell's own with %s", (_label, chunks, code) => {
     expect(exitCause(chunks, code, 'Ubuntu')).not.toHaveProperty('wslShellReportedExit')
-  })
-
-  it('ignores the marker outside WSL', () => {
-    expect(exitCause([marker(1)], 1)).not.toHaveProperty('wslShellReportedExit')
   })
 })

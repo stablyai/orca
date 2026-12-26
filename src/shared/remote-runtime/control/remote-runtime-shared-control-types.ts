@@ -6,12 +6,8 @@ import type {
   RemoteRuntimeSocketDeathCause,
   RemoteRuntimeSocketLivenessOptions
 } from '../remote-runtime-socket-liveness'
-import type { RemoteRuntimeSealedFrame } from '../remote-runtime-sealed-frame'
 import type { SharedControlAppHeartbeatOptions } from './remote-runtime-shared-control-app-heartbeat'
 import type { AuthenticatedRuntimeChannelOpener } from './remote-runtime-authenticated-channel'
-
-/** Text, or binary that may carry compressed text; nothing else reaches the shared control socket. */
-export type SharedControlFrame = RemoteRuntimeSealedFrame
 
 export type SharedControlConnectionState =
   | 'closed'
@@ -78,7 +74,8 @@ export type RemoteRuntimeSharedSubscription = {
   sendRequest?: (
     method: string,
     params: unknown,
-    timeoutMs: number
+    timeoutMs: number,
+    idlePassive?: boolean
   ) => Promise<RuntimeRpcResponse<unknown>>
 }
 

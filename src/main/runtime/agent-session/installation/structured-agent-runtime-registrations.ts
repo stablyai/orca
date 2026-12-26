@@ -26,7 +26,7 @@ import {
 } from './structured-agent-at-rest-discovery'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
-import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
+import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connection'
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
@@ -184,8 +184,7 @@ function createClaudeAdapter(
     atRestDiscovery: claudeAtRestDiscovery(deps),
     onLifecycleEvent: context.deliverLifecycle,
     logger: deps.logger,
-    onChildWorkEvidence: (sessionId, evidence, producer) =>
-      host()?.publishChildWorkEvidence(sessionId, evidence, producer),
+    onChildWorkEvidence: (...args) => host()?.publishChildWorkEvidence(...args),
     onDispatchSettledLate: followUps.onDispatchSettledLate,
     onHeldSendsChanged: ({ sessionId }) => host()?.publishWorkChanged(sessionId),
     onUserRenamed: nameChatFromClaudeRename({

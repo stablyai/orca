@@ -185,7 +185,9 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           ),
           unconfirmed: true
         })
-        readGitHubListsFresh(client)
+        if (createSource === 'github') {
+          readGitHubListsFresh(client)
+        }
         return
       }
       const reason =

@@ -6,14 +6,10 @@ import type {
   DocPreviewFileFailureReason
 } from '../../../../../shared/document-preview/doc-preview-scheme'
 import type { HtmlDocPreviewProps } from './html-doc-preview-props'
-import {
-  advanceAcrossBrowserPageConversion,
-  returnAcrossBrowserPageConversion
-} from '@/lib/browser/history/browser-page-conversion-history'
 import { BrowserGuestAnnotateOverlays } from '@/components/browser-pane/annotate/browser-guest-annotate-overlays'
 import { attachDocPreviewWebview } from './doc-preview-webview-attach'
-import { setBrowserGuestVisible } from '../host-guest/browser-guest-activity'
-import { isBrowserPageRendererRecoveryPending } from '../host-guest/webview-registry'
+import { setBrowserGuestVisible } from '@/lib/browser/guest/browser-guest-activity'
+import { isBrowserPageRendererRecoveryPending } from '@/lib/browser/guest/webview-registry'
 import {
   buildDocPreviewGrantRequest,
   ensureDocPreviewGrant,
@@ -32,19 +28,20 @@ import { buildDocPreviewDocumentIdentity } from './doc-preview-document-identity
 import { docPreviewFailureDetail, docPreviewNotices } from './doc-preview-failure-messages'
 import { DocPreviewToolbar } from './doc-preview-toolbar'
 import { buildDocPreviewShareControl } from './doc-preview-artifact-share'
+import { useDocPreviewConversionHistory } from './use-doc-preview-conversion-history'
 import { useDocPreviewWebviewHistory } from './doc-preview-webview-history'
 import { useDocPreviewGuestFocus } from './use-doc-preview-guest-focus'
 import { useDocPreviewGuestTools } from './use-doc-preview-guest-tools'
 import { useDocPreviewZoom } from './use-doc-preview-zoom'
 import { useDocPreviewReload } from './use-doc-preview-reload'
 import { BrowserPageFeedbackBadge } from '../assemble-chrome/feedback/browser-page-feedback-badge'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { subscribeDocPreviewExternalLinkConfirmation } from './doc-preview-external-link-confirmation'
 
-type PreviewState = 'loading' | 'ready' | 'unavailable'
+type PreviewState = 'loading' | 'ready' | 'unavailable' | 'crashed'
 
 const MAX_ASSET_FAILURES = 50
 
@@ -89,45 +86,23 @@ export function HtmlDocPreview({
 
   const history = useDocPreviewWebviewHistory(webviewRef)
   const { sync: syncHistory, reset: resetHistory } = history
-  // Guest replacement loses history; exhausted history crosses the document/browser conversion in both directions.
-  const historyWithConversionCrossings = useMemo(
-    () =>
-      convertedFrom || convertedTo
-        ? {
-            ...history,
-            canGoBack: history.canGoBack || Boolean(convertedFrom),
-            canGoForward: history.canGoForward || Boolean(convertedTo),
-            goBack: (): void => {
-              if (history.canGoBack) {
-                history.goBack()
-                return
-              }
-              if (convertedFrom) {
-                returnAcrossBrowserPageConversion(previewId, convertedFrom)
-              }
-            },
-            goForward: (): void => {
-              if (history.canGoForward) {
-                history.goForward()
-                return
-              }
-              if (convertedTo) {
-                advanceAcrossBrowserPageConversion(previewId, convertedTo)
-              }
-            }
-          }
-        : history,
-    [convertedFrom, convertedTo, history, previewId]
-  )
+  const historyWithConversionCrossings = useDocPreviewConversionHistory({
+    previewId,
+    history,
+    convertedFrom,
+    convertedTo
+  })
 
   const identity = useMemo(
     () => buildDocPreviewDocumentIdentity({ filePath, worktreeRoot, hostLabel }),
     [filePath, hostLabel, worktreeRoot]
   )
-  const isUnavailable = state === 'unavailable' || failureReason !== null
+  // A renderer crash leaves the grant, its allowed folders and the history valid.
+  const needsFreshGrant = state === 'unavailable' || failureReason !== null
+  const isUnavailable = needsFreshGrant || state === 'crashed'
   const { handleReload, handleHardReload } = useDocPreviewReload({
     previewId,
-    failed: isUnavailable,
+    failed: needsFreshGrant,
     reloadRef,
     setRemintCount
   })
@@ -151,12 +126,12 @@ export function HtmlDocPreview({
     isActiveRef.current = isActive
     setBrowserGuestVisible(previewId, isActive, toolsActive)
     const rendererLost = isBrowserPageRendererRecoveryPending(previewId)
-    if (reactivated && isUnavailable) {
+    if (reactivated && needsFreshGrant) {
       handleHardReload()
     } else if (reactivated && (rendererLost || webviewRef.current?.isConnected === false)) {
       setRemintCount((count) => count + 1)
     }
-  }, [handleHardReload, isActive, isUnavailable, previewId, toolsActive])
+  }, [handleHardReload, isActive, needsFreshGrant, previewId, toolsActive])
 
   const previewDocument = useMemo(
     () => ({ filePath, relativePath, worktreeId, runtimeEnvironmentId, externalSshTargetId }),
@@ -190,6 +165,10 @@ export function HtmlDocPreview({
       }
       loadFailed = true
       setState('unavailable')
+    }
+    const onRenderProcessGone = (): void => {
+      loadFailed = true
+      setState((current) => (current === 'unavailable' ? current : 'crashed'))
     }
 
     setState('loading')
@@ -255,6 +234,7 @@ export function HtmlDocPreview({
           onLoadStarted,
           onLoadStopped,
           onLoadFailed,
+          onRenderProcessGone,
           onNavigated: syncHistory,
           onViewportMessage: handleAnnotationViewportMessage,
           onTitleUpdated: (event) => {

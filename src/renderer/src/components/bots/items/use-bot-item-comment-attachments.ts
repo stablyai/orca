@@ -3,15 +3,15 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import { botTarget } from '@/lib/bot-hosts'
-import type { NativeChatStructuredAttachmentSession } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
+import type { NativeChatStructuredAttachmentSession } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import {
   BOTS_ITEM_ATTACHMENT_STAGING_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY
 } from '../../../../../shared/bot-runtime-capabilities'
 import { botItemAttachmentTarget } from '../../../../../shared/agent-session/agent-session-attachments'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { useBotHostLabel } from '../use-bot-host-label'
+import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { NativeChatComposerNotice } from '../../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatHostOutage } from '../../native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '../../native-chat/host-access/use-native-chat-host-outage-notice'
