@@ -61,7 +61,7 @@ export async function listMobileTerminalShellChoices(
   const workspace: TerminalWorkspaceLaunchScope = isFloatingWorkspaceSelector(worktreeSelector)
     ? {
         id: FLOATING_TERMINAL_WORKTREE_ID,
-        path: settings?.floatingTerminalCwd?.trimStart() || homedir(),
+        path: settings?.floatingTerminalCwd?.trim() || homedir(),
         connectionId: null,
         repo: null,
         folderWorkspace: null

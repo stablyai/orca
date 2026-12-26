@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { normalizeWorktreeSelectorInput } from '../../worktree/paths/worktree-selector-input'
+import { isWorktreeSelectorSpacingValid } from '../../worktree/id'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isValidTerminalTabId } from '../../workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
@@ -44,8 +44,8 @@ export const WorktreeSelector = lazyZodSchema(() =>
     .min(1, 'Invalid worktree selector')
     .max(MAX_WORKTREE_SELECTOR_LENGTH, 'Invalid worktree selector')
     .refine(
-      (value) => value === normalizeWorktreeSelectorInput(value) && !/[\r\n\t]$/.test(value),
-      'Invalid worktree selector'
+      isWorktreeSelectorSpacingValid,
+      'Invalid worktree selector; surrounding whitespace is invalid'
     )
 )
 

@@ -34,7 +34,8 @@ async function canonicalizeAccessibleDirectory(dirPath: string): Promise<string 
 function getTrustedFloatingWorkspaceDirectories(settings: FloatingTerminalSettings): Set<string> {
   return new Set(
     (settings.floatingTerminalTrustedCwds ?? [])
-      .filter((trustedPath) => trustedPath.trim().length > 0)
+      .map((trustedPath) => trustedPath.trim())
+      .filter((trustedPath) => trustedPath.length > 0)
       .map(resolveFloatingWorkspaceInput)
   )
 }
@@ -91,7 +92,7 @@ export async function getFloatingWorkspaceFileRoots(store: {
   // Read settings before awaiting so the roots match the settings at call time.
   const settings = store.getSettings()
   const configuredPath =
-    typeof settings.floatingTerminalCwd === 'string' ? settings.floatingTerminalCwd.trimStart() : ''
+    typeof settings.floatingTerminalCwd === 'string' ? settings.floatingTerminalCwd.trim() : ''
   const extraRoots = [getDefaultFloatingWorkspacePath()]
   if (!configuredPath) {
     return { extraRoots, exactRoots: [] }
@@ -119,7 +120,7 @@ export async function resolveFloatingTerminalCwd(
   store: { getSettings(): FloatingTerminalSettings },
   args?: FloatingTerminalCwdRequest
 ): Promise<string> {
-  const configuredPath = typeof args?.path === 'string' ? args.path.trimStart() : ''
+  const configuredPath = typeof args?.path === 'string' ? args.path.trim() : ''
   if (!configuredPath) {
     return args?.requireTrusted === true
       ? ensureDefaultFloatingWorkspacePath()
@@ -161,7 +162,7 @@ export async function sanitizeFloatingWorkspaceDirectorySetting(
   store: Store,
   dirPath: string
 ): Promise<string> {
-  const trimmed = dirPath.trimStart()
+  const trimmed = dirPath.trim()
   if (!trimmed) {
     return ''
   }
