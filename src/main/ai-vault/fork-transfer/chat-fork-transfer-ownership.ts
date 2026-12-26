@@ -1,5 +1,5 @@
-import type { AiVaultCommitChatForkImportResult } from '../../../shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
-import type { ChatForkTransferErrorCode } from '../../../shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
+import type { AiVaultCommitChatForkImportResult } from '#shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
+import type { ChatForkTransferErrorCode } from '#shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
 
 export type StagedChatForkImportTarget = {
   worktreeId: string

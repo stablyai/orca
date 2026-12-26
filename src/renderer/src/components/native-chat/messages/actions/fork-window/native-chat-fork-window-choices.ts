@@ -1,10 +1,7 @@
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import { TUI_AGENT_CONFIG } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { ExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
-import type {
-  ChatForkPath,
-  ChatForkSurface
-} from '../../../../../../../shared/native-chat/chat-fork-path'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ChatForkPath, ChatForkSurface } from '#shared/native-chat/chat-fork-path'
 
 /** Which menu item opened the Fork window; it only picks the window's starting choices. */
 export type NativeChatForkWindowPreset = 'tab' | 'worktree' | 'subagent'

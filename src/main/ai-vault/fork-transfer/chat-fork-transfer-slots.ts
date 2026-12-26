@@ -1,7 +1,7 @@
 import {
   CHAT_FORK_TRANSFER_MAX_SESSIONS,
   CHAT_FORK_TRANSFER_MAX_SESSIONS_TOTAL
-} from '../../../shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
+} from '#shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
 import { ChatForkTransferError } from './chat-fork-transfer-ownership'
 
 export type Timed = { owner: string; timer: ReturnType<typeof setTimeout> | null }

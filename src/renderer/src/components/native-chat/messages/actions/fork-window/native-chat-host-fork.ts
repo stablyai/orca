@@ -10,20 +10,20 @@ import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launc
 import {
   relayChatForkTranscript,
   type ChatForkRelayMethod
-} from '../../../../../../../shared/ai-vault/fork-transfer/chat-fork-transcript-relay'
+} from '#shared/ai-vault/fork-transfer/chat-fork-transcript-relay'
 import {
   CHAT_FORK_TRANSFER_MAX_BYTES,
   chatForkTransferErrorCode
-} from '../../../../../../../shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
-import type { AiVaultCommitChatForkImportResult } from '../../../../../../../shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
-import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
-import type { ExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
+import type { AiVaultCommitChatForkImportResult } from '#shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { resumeClaudeCopyInNewTerminalTab } from '../native-chat-terminal-fork-launch'
 import { nameForkedStructuredChat } from '@/runtime/native-chat/naming/structured-chat-fork-name'
 import type { NativeChatForkWindowSource } from './native-chat-fork-window-source'
-import type { ChatForkSurface } from '../../../../../../../shared/native-chat/chat-fork-path'
-import { errorMessage } from '../../../../../../../shared/errors/error-message'
+import type { ChatForkSurface } from '#shared/native-chat/chat-fork-path'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Export and commit run the SDK copy on the host, which may take up to two minutes there.
 const HOST_FORK_CALL_TIMEOUT_MS = 180_000

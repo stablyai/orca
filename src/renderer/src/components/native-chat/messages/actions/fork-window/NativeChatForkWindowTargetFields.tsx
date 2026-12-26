@@ -11,8 +11,8 @@ import {
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { Worktree } from '../../../../../../../shared/worktree/types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   NativeChatForkHostChoice,
   NativeChatForkRunAs,

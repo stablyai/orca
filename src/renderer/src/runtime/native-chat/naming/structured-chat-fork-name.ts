@@ -1,4 +1,4 @@
-import { normalizeAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { supportsStructuredAgentSessionRename } from '../host-capabilities/structured-agent-session-host-support'
 import { structuredAgentSessionTargetForHost } from '../session-ownership/structured-agent-session-owner'

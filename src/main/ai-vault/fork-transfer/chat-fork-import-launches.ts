@@ -1,4 +1,4 @@
-import { CHAT_FORK_TRANSFER_MAX_SESSIONS } from '../../../shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
+import { CHAT_FORK_TRANSFER_MAX_SESSIONS } from '#shared/ai-vault/fork-transfer/chat-fork-transfer-limits'
 import type { ChatForkImportLaunch } from './chat-fork-transfer-ownership'
 import {
   clearChatForkIdleTimer,

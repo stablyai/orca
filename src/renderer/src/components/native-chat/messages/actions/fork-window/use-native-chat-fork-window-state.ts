@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   AI_VAULT_CHAT_FORK_EXPORT_CAPABILITY,
   AI_VAULT_CHAT_FORK_IMPORT_CAPABILITY
-} from '../../../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { slugifyForWorkspaceName } from '../../../../../../../shared/workspace/naming/workspace-name'
-import type { ExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { slugifyForWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   nativeChatWorktreeForkPlan,
   nativeChatWorktreeForkSourceBranch,
@@ -19,8 +19,8 @@ import {
   chatForkPath,
   chatForkSurfaceChoice,
   type ChatForkSurface
-} from '../../../../../../../shared/native-chat/chat-fork-path'
-import type { ChatForkRecapScope } from '../../../../../../../shared/agent-session/conversation-context/chat-fork-recap'
+} from '#shared/native-chat/chat-fork-path'
+import type { ChatForkRecapScope } from '#shared/agent-session/conversation-context/chat-fork-recap'
 import {
   nativeChatForkAgent,
   nativeChatForkHostChoices,
