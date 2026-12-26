@@ -30,7 +30,7 @@ export function createBackgroundWait(
     enabled: boolean
     limitMs: number
     power?: Pick<BackgroundRunPower, 'awakeNow'>
-    onClear: (waiting: boolean) => void
+    onChange: (shouldWake: boolean) => void
     onExpire: () => void
   }
 ) {
@@ -39,9 +39,8 @@ export function createBackgroundWait(
   const off =
     opts.enabled && subscribe
       ? subscribe((_, work) => {
-          if (!waiting || !hasBackgroundWorkSince(work, waiting.since)) {
-            opts.onClear(waiting !== undefined)
-          }
+          // A new blocker invalidates a read in flight even when it cannot wake a waiting run.
+          opts.onChange(!!waiting && !hasBackgroundWorkSince(work, waiting.since))
         }, sessionId)
       : () => {}
   return {

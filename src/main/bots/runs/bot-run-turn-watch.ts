@@ -405,7 +405,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         enabled: waitForBackground,
         limitMs: bgLimitMs,
         power: options?.power,
-        onClear: (waiting) => !ended && ((changes += 1), waiting && wake()),
+        onChange: (shouldWake) => !ended && ((changes += 1), shouldWake && wake()),
         onExpire: () => !ended && ((changes += 1), wake())
       })
       disposeJournal = () => (journalChanged.dispose(), bgWait.stop())
@@ -484,7 +484,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             ? answer
             : unavailable('shared')
         })
-      let retriedPrompt = false
+      let retriedWait = false
       try {
         while (!ended) {
           const before = seen()
@@ -503,7 +503,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             let attempt = 0
             while (!ended && success(end) && raced(end)) {
               end = await verifyAnswer(end, attempt++)
-              if (changes !== beforeHead) {
+              if (success(end) && changes !== beforeHead) {
                 end = unavailable('shared')
               }
             }
@@ -518,20 +518,19 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           } else if (end) {
             return end
           }
-          const paused = !end && prior
-          let since = paused ? readAt : before
+          let since = !end && prior ? readAt : before
           let retry: ReturnType<typeof setTimeout> | undefined
-          if (paused && since !== seen()) {
-            // Recheck a missed clear immediately, but don't spin on a prompt replaying its completion.
-            if (!retriedPrompt) {
-              retriedPrompt = true
+          if (prior && since !== seen()) {
+            // Recheck a missed clear once, then coalesce repeated work or prompt notifications.
+            if (!retriedWait) {
+              retriedWait = true
               continue
             }
             since = seen()
-            const left = JOURNAL_WAKE.flushMs - (performance.now() - paused.startedAt)
+            const left = JOURNAL_WAKE.flushMs - (performance.now() - prior.startedAt)
             retry = setTimeout(changed, left > 0 ? left : JOURNAL_WAKE.flushMs)
           }
-          retriedPrompt = false
+          retriedWait = false
           try {
             while (!ended && seen() === since) {
               await wait()

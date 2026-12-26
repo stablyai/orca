@@ -32,6 +32,8 @@ async function deliverRunBesideMessage(
     | 'steer after background'
     | 'repeated completion'
     | 'work during verification'
+    | 'restated work'
+    | 'work after clear'
     | 'cursor replay'
     | 'steer during cursor'
     | 'steer after initial question'
@@ -103,8 +105,17 @@ async function deliverRunBesideMessage(
   let firstCursor = true
   let asking = false
   let background = wentTo === 'steer after background'
+  const workRace =
+    wentTo === 'work during verification' ||
+    wentTo === 'restated work' ||
+    wentTo === 'work after clear'
+  const activeWork = () =>
+    wentTo === 'restated work'
+      ? { count: 0, blocking: false, owedTo: new Set([runScope.turnItemId]) }
+      : { count: 1, blocking: true }
   let startedWork = false
-  let clear: LiveBackgroundWorkListener = () => {}
+  let restarted = false
+  let reportWork: LiveBackgroundWorkListener = () => {}
   let steered = false
   let reads = 0
   const host = {
@@ -155,22 +166,24 @@ async function deliverRunBesideMessage(
       } else if (reads === 1 && wentTo === 'after read') {
         setTimeout(openOtherTurn, 0)
       } else if (
-        wentTo === 'work during verification' ||
+        workRace ||
         wentTo === 'repeated completion' ||
         wentTo === 'cursor replay' ||
         wentTo === 'steer during cursor'
       ) {
         if (reads === 1) {
           setTimeout(openOtherTurn, 75)
-        } else if (wentTo !== 'work during verification' || reads === 2) {
+        } else if (!workRace || reads === 2) {
           notify()
+        } else if (wentTo === 'restated work' && reads === 4) {
+          reportWork(send.sessionId, activeWork())
         }
       } else if (reads === 1 && background) {
         openOtherTurn()
         notify()
         setTimeout(() => {
           background = false
-          clear(send.sessionId, { count: 0, blocking: false })
+          reportWork(send.sessionId, { count: 0, blocking: false })
         }, 500)
       } else if (
         !steered &&
@@ -200,22 +213,24 @@ async function deliverRunBesideMessage(
     }),
     reads: {
       readBackgroundWork: () => {
-        if (wentTo === 'work during verification' && reads === 3 && !startedWork) {
+        const restart = wentTo === 'work after clear' && startedWork && !background && !restarted
+        if ((workRace && reads === 3 && !startedWork) || (restart && reads === 6)) {
           // Start work after the empty sample, without advancing the journal.
           queueMicrotask(() => {
+            restarted = startedWork
             startedWork = true
             background = true
-            clear(send.sessionId, { count: 1, blocking: true })
+            reportWork(send.sessionId, activeWork())
             setTimeout(() => {
               background = false
-              clear(send.sessionId, { count: 0, blocking: false })
+              reportWork(send.sessionId, { count: 0, blocking: false })
             }, 50)
           })
         }
-        return background ? { count: 1, blocking: true } : undefined
+        return background ? activeWork() : undefined
       },
       subscribeBackgroundWork: (listener: LiveBackgroundWorkListener) => {
-        clear = listener
+        reportWork = listener
         return () => {}
       }
     }
@@ -223,11 +238,15 @@ async function deliverRunBesideMessage(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake implements every host read the watch makes; its journal reads are the real ones
   const watch = watchBotTurnEnds(host as never, { waitForBackgroundWork: true })
   const { posted, deliver } = makeDeliveryDeps()
-  const end = watch.next(send).then((answer) => ({ answer, background, startedWork }))
+  const end = watch.next(send).then((answer) => ({ answer, background, startedWork, restarted }))
   await vi.runAllTimersAsync()
   const settled = await end
-  if (wentTo === 'work during verification') {
-    expect(settled).toMatchObject({ startedWork: true, background: false })
+  if (workRace) {
+    expect(settled).toMatchObject({
+      startedWork: true,
+      background: false,
+      restarted: wentTo === 'work after clear'
+    })
   }
   const result = await deliver(settled.answer)
   return { posted, status: result.status, snapshot: result.outputSnapshot?.content ?? null }
@@ -239,6 +258,8 @@ it.each([
   'after read',
   'repeated completion',
   'work during verification',
+  'restated work',
+  'work after clear',
   'question during recheck'
 ] as const)(
   "posts only the run's answer once when the other message opens its own turn: %s",
