@@ -31,7 +31,12 @@ export function endExitedLeaves(
 
 /** Tells the Dispatches working in the terminal, and the coordinators it hosted, that it ended. */
 export function settleExitedDispatches(
-  { records, workers, stops }: Pick<PtyEndingDeps, 'records' | 'workers' | 'stops'>,
+  {
+    records,
+    workers,
+    stops,
+    views
+  }: Pick<PtyEndingDeps, 'records' | 'workers' | 'stops' | 'views'>,
   exit: ClaimedPtyExit,
   terminals: readonly ExitedTerminal[]
 ): void {
@@ -57,10 +62,10 @@ export function settleExitedDispatches(
     }
   }
   if (!retainsPane && !paneRespawning) {
-    stops.coordinatorPanes.retireExited(
-      new Set([...exit.paneKeys, ...terminals.map(({ paneKey }) => paneKey)]),
-      ptyId,
-      exit.incarnationId
+    const permanent = new Set([...exit.paneKeys, ...terminals.map(({ paneKey }) => paneKey)])
+    views.mobileDisplayModes.forgetPinnedDesktopPanes(permanent, (k) =>
+      records.ptyExitFacts.paneHasSuccessorProcess(k, ptyId, exit.incarnationId)
     )
+    stops.coordinatorPanes.retireExited(permanent, ptyId, exit.incarnationId)
   }
 }

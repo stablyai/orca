@@ -118,6 +118,11 @@ export class TerminalViewsPart implements TerminalViews {
 
   setMobileDisplayMode(ptyId: string, mode: 'auto' | 'desktop'): void {
     this.mobileDisplayModes.choose(ptyId, mode)
+    const { paneOfPty, ptysById } = this.deps.records
+    this.mobileDisplayModes.setPanePinnedDesktop(
+      paneOfPty(ptysById.get(ptyId)).paneKey,
+      mode === 'desktop'
+    )
   }
 
   getMobileDisplayMode(ptyId: string): 'auto' | 'desktop' {

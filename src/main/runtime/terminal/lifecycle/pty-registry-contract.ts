@@ -14,6 +14,7 @@ import type { TerminalLaunches } from '../launch/terminal-launches-contract'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { TerminalRecords } from '../records/terminal-records-contract'
 import type { MainSurfaces } from '../surface/main-surfaces-contract'
+import type { TerminalViews } from '../view/terminal-views-contract'
 import type { PtyHost } from './pty-host-contract'
 import type { PtyPruning } from './pty-pruning-contract'
 import type { PtyRegistrationBinding } from './registered-launches'
@@ -95,6 +96,7 @@ export type PtyRegistryDeps = {
   recovery: WorkerRecovery
   sidebar: SidebarInputs
   pruning: PtyPruning
+  views: TerminalViews
 }
 
 /** What the runtime service offers its callers from here. */

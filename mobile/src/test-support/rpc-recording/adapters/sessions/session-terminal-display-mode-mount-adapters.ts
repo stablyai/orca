@@ -25,6 +25,7 @@ export function sessionTerminalDisplayModeMountAdapters(
       const screen = hookScreenMount(() => {
         display = useStreamDisplay(
           mountFixture<Parameters<typeof useStreamDisplay>[0]>({
+            route: {},
             connection: {
               client
             },
