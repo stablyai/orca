@@ -5926,7 +5926,7 @@
       "planThinkingLevelInvalid": "Die Denkstufe „{{level}}“ ist für {{model}} nicht gültig.",
       "commandTemplateEmptyDictationCleanup": "Die Befehlsvorlage für die Diktatnachbearbeitung ist leer.",
       "claudeCliCannotRunToolFree": "Claude Code braucht ein Update.",
-      "dictationCleanupAgentUnsupported": "Auf dem Computer unter Einstellungen -> Chat und Sprache -> Spracheingabe -> Nachbearbeitung einen unterstützten Agenten für die KI-Nachbearbeitung auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
+      "dictationCleanupAgentUnsupported": "Unter Einstellungen -> Chat und Sprache -> Spracheingabe -> Nachbearbeitung einen unterstützten Agenten für die KI-Nachbearbeitung auswählen. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentCannotGenerateDictationCleanup": "Agent „{{agent}}“ unterstützt keine Diktatnachbearbeitung. Unterstützte Agenten: {{agents}} oder „Benutzerdefinierter Befehl“.",
       "agentAccountPrepareFailed": "Das ausgewählte Agent-Konto konnte nicht für die Generierung von Commit-Nachrichten vorbereitet werden.",
       "branchNameEmptyAfterSanitization": "Der generierte Branch-Name war nach der Bereinigung leer.",
