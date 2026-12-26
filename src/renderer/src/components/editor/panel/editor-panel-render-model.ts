@@ -71,6 +71,16 @@ function findWorktreeEntry(
   return entries.find((entry) => entry.path === relativePath && entry.area === diffSource) ?? null
 }
 
+// A history tab can outlive the comparison that opened it.
+function findHistoryEntry(file: OpenFile) {
+  if (file.mode !== 'diff' || (file.diffSource !== 'branch' && file.diffSource !== 'commit')) {
+    return null
+  }
+  const entries =
+    file.diffSource === 'branch' ? file.branchEntriesSnapshot : file.commitEntriesSnapshot
+  return entries?.find((entry) => entry.path === file.relativePath) ?? null
+}
+
 function findEligibleCustomEditors(
   editors: readonly ActivePluginCustomEditor[],
   {
@@ -191,16 +201,6 @@ export function getEditorPanelRenderModel({
   const worktreeEntries = gitStatusEntries ?? []
   const branchEntries = gitBranchEntries ?? []
   const matchingWorktreeEntry = findWorktreeEntry(activeFile, worktreeEntries)
-  // A history tab can outlive the comparison that opened it.
-  const historyEntries =
-    activeFile.diffSource === 'branch'
-      ? activeFile.branchEntriesSnapshot
-      : activeFile.diffSource === 'commit'
-        ? activeFile.commitEntriesSnapshot
-        : undefined
-  const historyEntry = isSingleDiff
-    ? historyEntries?.find((entry) => entry.path === activeFile.relativePath)
-    : undefined
   const matchingBranchEntry =
     activeFile.mode === 'diff' && activeFile.diffSource === 'branch'
       ? (branchEntries.find((entry) => entry.path === activeFile.relativePath) ?? null)
@@ -294,8 +294,8 @@ export function getEditorPanelRenderModel({
     worktreeEntries,
     resolvedLanguage,
     openFileState,
-    executableBitChange:
-      matchingWorktreeEntry?.executableBitChange ?? historyEntry?.executableBitChange,
+    executableBitChange: (matchingWorktreeEntry ?? findHistoryEntry(activeFile))
+      ?.executableBitChange,
     isMarkdown: viewerLanguage === 'markdown',
     isMermaid: viewerLanguage === 'mermaid',
     isSvg: viewerLanguage === 'svg',
