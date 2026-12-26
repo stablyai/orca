@@ -2194,6 +2194,8 @@
       "projectRuntimeWhere": "Choose where this project’s terminals and agents run."
     },
     "editor": {
+      "markdownReviewExcerpts": "Include excerpts in Markdown review notes",
+      "markdownReviewExcerptsDescription": "Include a short quote from the file when you copy notes or send them to an agent.",
       "remoteJsonSchemas": "Download JSON schemas",
       "remoteJsonSchemasDescription": "Fetch schemas and filename mappings for validation and completion. Workspace schemas work offline.",
       "remoteJsonSchemasKeywordSchema": "schema",

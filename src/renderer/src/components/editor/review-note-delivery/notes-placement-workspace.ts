@@ -14,7 +14,10 @@ import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-work
 /** The tab showing the editor; a folder workspace's tabs show its attached repos' files. */
 export const NotesViewTabContext = createContext<string | null | undefined>(undefined)
 
-type NotesPlacement = { workspaceId: string; toAgentPath: (filePath: string) => string }
+type NotesPlacement = {
+  workspaceId: string
+  toAgentNote: <T extends { filePath: string }>(note: T) => T
+}
 
 /** The other workspace showing these notes; null when there is none or it is on another host. */
 function resolveNotesPlacement(
@@ -40,9 +43,9 @@ function resolveNotesPlacement(
   return {
     workspaceId: placementWorkspaceId,
     // Absolute, because agents listed here can run in the folder or in one of its repos.
-    toAgentPath: (filePath) => {
-      const path = joinHostRelativeFilePath(repoPath, filePath)
-      return wslTarget ? toLocalWslDropPath(path, wslTarget) : path
+    toAgentNote: (note) => {
+      const path = joinHostRelativeFilePath(repoPath, note.filePath)
+      return { ...note, filePath: wslTarget ? toLocalWslDropPath(path, wslTarget) : path }
     }
   }
 }

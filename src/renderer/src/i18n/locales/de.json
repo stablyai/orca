@@ -2205,6 +2205,8 @@
       }
     },
     "editor": {
+      "markdownReviewExcerpts": "Auszüge in Markdown-Review-Notizen einfügen",
+      "markdownReviewExcerptsDescription": "Fügt ein kurzes Zitat aus der Datei ein, wenn du Notizen kopierst oder an einen Agenten sendest.",
       "remoteJsonSchemas": "JSON-Schemas herunterladen",
       "remoteJsonSchemasDescription": "Schemas und Dateinamen-Zuordnungen für Validierung und Vervollständigung abrufen. Arbeitsbereich-Schemas funktionieren offline.",
       "remoteJsonSchemasKeywordSchema": "Schema",
