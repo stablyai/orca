@@ -1,7 +1,10 @@
+import { hostRepoId } from './twin-repo-ids'
+
 export type RecordedHostedSnapshotAction = 'keep' | 'invalidate' | 'reset'
 
 export type HostedRepoIdLookup = {
   byId: ReadonlyMap<string, readonly unknown[]>
+  folderIds: ReadonlySet<string>
 }
 
 function hasAnyRepoId(index: HostedRepoIdLookup, selectedRepoIds: ReadonlySet<string>): boolean {
@@ -24,11 +27,14 @@ function hasDroppedHostedRepo(previousSignature: string, nextSignature: string):
 
 function recordedContainsSelectedRepo(
   recordedSignature: string,
+  folderIds: ReadonlySet<string>,
   selectedRepoIds: ReadonlySet<string>
 ): boolean {
   return recordedSignature.split('\n').some((entry) => {
     const sep = entry.indexOf('\0')
-    return selectedRepoIds.has(sep === -1 ? entry : entry.slice(sep + 1))
+    const id = sep === -1 ? entry : entry.slice(sep + 1)
+    const raw = hostRepoId(id)
+    return selectedRepoIds.has(id) || (!folderIds.has(raw) && selectedRepoIds.has(raw))
   })
 }
 
@@ -41,7 +47,7 @@ function isWideningFromRecordedSelectionWithIndex(
   if (selectedRepoIds.size === 0 || !recordedSignature || hasAnyRepoId(index, selectedRepoIds)) {
     return false
   }
-  return recordedContainsSelectedRepo(recordedSignature, selectedRepoIds)
+  return recordedContainsSelectedRepo(recordedSignature, index.folderIds, selectedRepoIds)
 }
 
 type ParsedHostedSignature = {
@@ -50,7 +56,10 @@ type ParsedHostedSignature = {
   getRepoIdSet: () => ReadonlySet<string>
 }
 
-function parseHostedSignature(signature: string): ParsedHostedSignature {
+function parseHostedSignature(
+  signature: string,
+  folderIds: ReadonlySet<string>
+): ParsedHostedSignature {
   const entries = signature ? signature.split('\n') : []
   const entrySet = new Set(entries)
   let repoIdSet: Set<string> | undefined
@@ -62,7 +71,12 @@ function parseHostedSignature(signature: string): ParsedHostedSignature {
         repoIdSet = new Set<string>()
         for (const entry of entries) {
           const sep = entry.indexOf('\0')
-          repoIdSet.add(sep === -1 ? entry : entry.slice(sep + 1))
+          const id = sep === -1 ? entry : entry.slice(sep + 1)
+          repoIdSet.add(id)
+          const raw = hostRepoId(id)
+          if (!folderIds.has(raw)) {
+            repoIdSet.add(raw)
+          }
         }
       }
       return repoIdSet
@@ -89,7 +103,7 @@ export function createRecordedHostedRepoClassifier(
   const getParsed = (signature: string): ParsedHostedSignature => {
     let parsed = parsedSignatures.get(signature)
     if (!parsed) {
-      parsed = parseHostedSignature(signature)
+      parsed = parseHostedSignature(signature, getIndex().folderIds)
       parsedSignatures.set(signature, parsed)
     }
     return parsed
