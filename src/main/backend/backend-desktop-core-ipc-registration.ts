@@ -1,7 +1,11 @@
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '../../shared/backend/backend-control-lane'
 import {
   BackendDesktopCoreCallSchema,
+  GetSshTargetResultSchema,
+  type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
+  type GetSshTargetResult,
+  type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '../../shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
@@ -24,7 +28,13 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
     async (
       _event,
       raw: unknown
-    ): Promise<AuthorizeLocalPathResult | StoreLocalChatAttachmentResult> => {
+    ): Promise<
+      | AuthorizeLocalPathResult
+      | StoreLocalChatAttachmentResult
+      | PermitShellNetworkPathsResult
+      | GetSshTargetResult
+      | ApproveUncHostResult
+    > => {
       if (disposed) {
         throw new Error('Backend desktop core calls are disposed.')
       }
@@ -33,6 +43,33 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')
         return resolveDesktopAuthorizedPath(req.args.path, store)
+      }
+      if (req.call === 'permitShellNetworkPaths') {
+        const { createStoreShellCorePort, permitShellNetworkPaths } =
+          await import('../ipc/shell/shell-core-port')
+        const allowed = await permitShellNetworkPaths(
+          req.args.paths,
+          createStoreShellCorePort(store)
+        )
+        if (disposed) {
+          throw new Error('Backend desktop core calls are disposed.')
+        }
+        return { allowed }
+      }
+      if (req.call === 'getSshTarget') {
+        const target = store.getSshTarget(req.args.connectionId)
+        return target ? GetSshTargetResultSchema.parse(target) : null
+      }
+      if (req.call === 'approveUncHost') {
+        const { createStoreShellCorePort } = await import('../ipc/shell/shell-core-port')
+        if (disposed) {
+          throw new Error('Backend desktop core calls are disposed.')
+        }
+        return {
+          approved: Boolean(
+            await createStoreShellCorePort(store).approveUncHost(req.args.host, req.args.persist)
+          )
+        }
       }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },
