@@ -3,8 +3,8 @@ import { canResumePaneAgent, restartPaneAgent } from '@/lib/agent-session/resume
 import type {
   PaneAgentRestartMode,
   PaneAgentRestartRefusal
-} from '../../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
-import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   holdNativeChatHistoryPrompt,
   releaseNativeChatHistoryPrompt,

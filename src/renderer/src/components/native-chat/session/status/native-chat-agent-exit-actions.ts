@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { ChatAgentWatchdogState } from '../../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import type { ChatAgentWatchdogState } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type { NativeChatAgentRestart } from './use-native-chat-agent-restart'
 
 export type NativeChatAgentWatchdogControls = {

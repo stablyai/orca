@@ -1,6 +1,6 @@
 import type { ChatAgentWatchdog } from './chat-agent-watchdog'
 import type { ChatAgentWatchdogPane } from './chat-agent-watchdog-types'
-import type { PaneAgentRestartRefusal } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { PaneAgentRestartRefusal } from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 
 /** A client's Resume or Start fresh is for the agent its chat found gone. After a fresh read, the returned check runs
  *  inside the stop's own guard: a suspended agent, or one running the named session (any, for Start fresh), is kept. */

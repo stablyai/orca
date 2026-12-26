@@ -2,7 +2,7 @@ import { replaceRecordEntries } from '../../../record-transitions/keyed-record-t
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../../types'
 import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
-import { isSuspendedAgentExitCode } from '../../../../../../shared/native-chat/agent-presence/native-chat-agent-presence'
+import { isSuspendedAgentExitCode } from '#shared/native-chat/agent-presence/native-chat-agent-presence'
 
 /** 'launch-record': the daemon's launch identity on reattach, which can outlive the process. */
 export type PaneForegroundAgentEvidence = 'process-read' | 'launch-record'

@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { registerPaneAgentRestartExecutor } from '@/lib/agent-session/resume/pane-agent-restart'
-import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { usePaneAccountRestartStartup } from '../account-restart/use-pane-account-restart-startup'
 import { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
 import { useExitedPaneActions } from '../process-exit/use-exited-pane-actions'

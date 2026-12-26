@@ -4,15 +4,15 @@ import {
   NATIVE_CHAT_AGENT_PRESENT,
   nextNativeChatAgentPresence,
   type NativeChatAgentPresence
-} from '../../../../../../shared/native-chat/agent-presence/native-chat-agent-presence'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/native-chat/agent-presence/native-chat-agent-presence'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import { nativeChatAgentPresenceNotices } from './native-chat-agent-presence-notices'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatAgentRestart } from './use-native-chat-agent-restart'
 import { useNativeChatHostWatchdog } from './use-native-chat-host-watchdog'
 import { useNativeChatAgentWatchdogControls } from './use-native-chat-agent-watchdog-controls'
-import type { ChatAgentWatchdogState } from '../../../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import type { ChatAgentWatchdogState } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 
 /** An exited agent pauses sending and working state; the notices say why and what changed. */
 export function useNativeChatAgentPresenceStatus(args: {

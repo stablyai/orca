@@ -12,7 +12,7 @@ import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolv
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import type { AppState } from '@/store/types'
-import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 
 /** Where a pane's account restart launches: its platform, agent host and shell. */
 export function resolveAccountRestartLaunchTarget(

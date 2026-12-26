@@ -1,5 +1,5 @@
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { ChatAgentWatchdogState } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import { ChatAgentHistoryStore } from './chat-agent-history-store'
 import { readChatAgentHistoryExcerpt } from './chat-agent-history-snapshot'
 import { withSessionFileCheck } from './chat-agent-session-file-check'

@@ -4,7 +4,7 @@ import {
   rememberRunningPaneAgents,
   restartPaneAgent
 } from '@/lib/agent-session/resume/pane-agent-restart'
-import type { PaneAgentRestartResult } from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { PaneAgentRestartResult } from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 
 /** Answers a paired client's request to restart a pane's agent, and remembers what each agent ran with. */
 export function registerPaneAgentRestartIpcBridge(unsubs: (() => void)[]): void {

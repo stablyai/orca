@@ -1,4 +1,4 @@
-import { recentChatAgentRestarts } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
+import { recentChatAgentRestarts } from '#shared/native-chat/agent-presence/chat-agent-watchdog-policy'
 import type { ChatAgentWatchdogPane, ChatAgentWatchdogRecord } from './chat-agent-watchdog-types'
 
 /** The record of an agent seen running in its pane; null when the record already says exactly that. */

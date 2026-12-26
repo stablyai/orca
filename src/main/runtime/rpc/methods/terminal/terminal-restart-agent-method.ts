@@ -2,12 +2,12 @@ import { defineMethod } from '../../core'
 import {
   TerminalChatAgentState,
   TerminalRestartAgent
-} from '../../../../../shared/rpc-contract/terminal/terminal-viewport-schemas-params'
+} from '#shared/rpc-contract/terminal/terminal-viewport-schemas-params'
 import { getRuntimeDesktopSurface } from '../../../construction/runtime-desktop-surface'
 import type {
   PaneAgentRestartReply,
   PaneAgentRestartResult
-} from '../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 
 const PANE_AGENT_RESTART_TIMEOUT_MS = 15_000
 

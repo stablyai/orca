@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { NativeChatComposerNotices } from '../../composer/controls/NativeChatComposerNotices'
 import { nativeChatAgentPresenceNotices } from './native-chat-agent-presence-notices'
-import type { NativeChatAgentPresence } from '../../../../../../shared/native-chat/agent-presence/native-chat-agent-presence'
+import type { NativeChatAgentPresence } from '#shared/native-chat/agent-presence/native-chat-agent-presence'
 import type { NativeChatAgentRestart } from './use-native-chat-agent-restart'
 
 function presenceFixture(
