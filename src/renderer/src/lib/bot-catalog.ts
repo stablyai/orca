@@ -35,6 +35,7 @@ import {
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
+import { canTakeTask } from './bot-host-views'
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
@@ -104,6 +105,14 @@ const readFalse = (): boolean => false
 /** Starts the listing, like useBots, and follows whether it contains any bots. */
 export function useBotPresence(): boolean {
   return useCatalogRead(readHasAnyBot)
+}
+
+const readHasReachableBot = (): boolean => readBots().some(canTakeTask)
+
+/** Starts the listing, and follows whether any bot can take a task now; reads nothing while disabled. */
+export function useHasReachableBot(enabled: boolean): boolean {
+  const read = enabled ? readHasReachableBot : readFalse
+  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 /** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
