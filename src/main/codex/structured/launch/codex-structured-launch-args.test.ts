@@ -7,6 +7,13 @@ describe('codexStructuredLaunchArgs', () => {
     expect(codexStructuredLaunchArgs(['--full-auto', '--yolo', '--search'])).toEqual(['--search'])
   })
 
+  it('keeps the next option after terminal-only Codex Cloud arguments', () => {
+    expect(codexStructuredLaunchArgs(['--cloud', '--env', 'team', '-m', 'o3'])).toEqual([
+      '-m',
+      'o3'
+    ])
+  })
+
   it('drops a permission override in every spelling Codex accepts for -c/--config', () => {
     expect(
       codexStructuredLaunchArgs([
@@ -22,11 +29,12 @@ describe('codexStructuredLaunchArgs', () => {
     ).toEqual(['-c=model="o3"'])
   })
 
-  it('refuses a --remote with no address rather than swallowing the next option', () => {
+  it('rejects a missing terminal-only value before consuming the next option', () => {
     for (const tokens of [
       ['--remote', '--search'],
       ['--remote'],
-      ['--remote-auth-token-env', '-m', 'o3']
+      ['--remote-auth-token-env', '-m', 'o3'],
+      ['--env', '--search']
     ]) {
       expect(() => codexStructuredLaunchArgs(tokens)).toThrow(
         expect.objectContaining({

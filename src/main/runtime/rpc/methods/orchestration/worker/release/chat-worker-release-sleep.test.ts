@@ -10,6 +10,7 @@ import {
 } from '../../../../../../../shared/agent-session/identity/orca-session-address'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import type { ProviderDetachedJobs } from '../../../../../../provider-process/provider-detached-jobs'
 import { stopStructuredWorkerForRelease } from './structured-worker-release-stop'
 
 const BOT_CHAT = createOrcaSessionId(randomUUID)
@@ -73,6 +74,7 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
   let laneWork: { sessionId: string | null; state: 'idle' | 'busy' | 'unknown' }
   let laneProvesStop: boolean
   let laneOthers: [string, typeof laneWork][]
+  let detachedJobs: ProviderDetachedJobs
   let autoReleaseAtSleep: (string | null)[]
   let lastDispatch = ''
 
@@ -94,9 +96,19 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     laneProvesStop = true
     laneOthers = []
     autoReleaseAtSleep = []
+    detachedJobs = 'none'
     mocks.host = {
-      isSessionTabVisible: () => true,
-      deps: { store: { listConversations: () => conversations, getRecord: () => ({}) } },
+      tabs: { isSessionTabVisible: () => true },
+      deps: {
+        store: {
+          listConversations: () => conversations,
+          getRecord: () => ({
+            location: { executionHostId: 'local' },
+            lease: { ownerProcess: { pid: 4242 } }
+          })
+        },
+        readDetachedJobs: async () => detachedJobs
+      },
       sleepWorkspace: { pendingChats: () => pendingChats }
     }
     // Stands in for Sleep: each chat's stop asks `admit` in its session lane first.
@@ -236,6 +248,22 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     expect(receipt.state).toBe('retained')
     expect(row.release_state).toBe('not_requested')
     expect(mocks.close).not.toHaveBeenCalled()
+  })
+
+  it('waits, and asks again, while a job the worker left behind runs; an asked-for release does not', async () => {
+    detachedJobs = 'running'
+    const held = await release(
+      armAutoRelease(startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true }))
+    )
+    expect(held.receipt.state).toBe('retained')
+    expect(held.row.release_state).toBe('not_requested')
+    expect(held.row.auto_release_at).not.toBeNull()
+    expect(sleepWorkspaces).not.toHaveBeenCalled()
+
+    const asked = await release(
+      startWorker({ from: BOT_CHAT, worktreeId: 'wt-asked', createdIt: true })
+    )
+    expect(asked.receipt.state).toBe('released')
   })
 
   it('keeps the chat when a later chat of the same worker is working', async () => {

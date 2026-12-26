@@ -68,6 +68,7 @@ export function createRichMarkdownExtensions({
   allowBase64Images = true,
   imageErrorLink = false,
   hidesIndentation = false,
+  maxHighlightedCode = Infinity,
   htmlSuperscriptLinks = false,
   htmlSuperscriptLinkContext
 }: {
@@ -76,6 +77,7 @@ export function createRichMarkdownExtensions({
   allowBase64Images?: boolean
   imageErrorLink?: boolean
   hidesIndentation?: boolean
+  maxHighlightedCode?: number
   htmlSuperscriptLinks?: boolean
   htmlSuperscriptLinkContext?: RichMarkdownHtmlSuperscriptLinkContext
 }): AnyExtension[] {
@@ -108,9 +110,7 @@ export function createRichMarkdownExtensions({
           update: positionStableNodeViewUpdate
         })
       }
-    }).configure({
-      defaultLanguage: null
-    }),
+    }).configure({ maxHighlightedCode }),
     RichMarkdownLink.configure({
       openOnClick: false,
       autolink: true

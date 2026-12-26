@@ -25,6 +25,7 @@ import { resolvePullRequestRepo } from '@/components/github/github-work-item-ide
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import { useGitHubDescriptionEdit } from '@/components/github/use-github-description-edit'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFile
@@ -90,7 +91,7 @@ export function ConversationTab({
   projectOrigin: PullRequestPageProjectOrigin | undefined
   onMutated: () => void
   onChecksUpdated: (checks: PRCheckDetail[]) => void
-  onBodyUpdated: (body: string, representation?: { bodyImageUrls?: Record<string, string> }) => void
+  onBodyUpdated: (body: string, representation?: GitHubDescriptionSaved) => void
   onCommentAdded: (comment: PRComment) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
@@ -151,13 +152,14 @@ export function ConversationTab({
 
   const handleSaveBody = async (): Promise<void> => {
     try {
-      await descriptionEdit.save(async (draft) => {
+      await descriptionEdit.save(async (draft, edit) => {
         const representation = await runWorkItemBodyUpdate({
           item,
           repoPath,
           sourceContext,
           projectOrigin,
           body: draft,
+          edit,
           parsedSlug: bodySlug
         })
         onBodyUpdated(draft, representation)
