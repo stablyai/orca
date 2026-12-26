@@ -47,12 +47,12 @@ export function NativeChatFindBar({
   }, [inputRef, takeOpenFocus])
 
   const hasMatches = matchCount > 0 || drawnOnly
-  let status = `${activeIndex < 0 && matchCount > 0 ? '…' : activeIndex + 1}/${matchCount}`
+  let status = `${activeIndex < 0 && matchCount > 0 ? '—' : activeIndex + 1}/${matchCount}`
   if (incomplete) {
     status = t('components.native-chat.find.incomplete', 'Chat search incomplete')
   } else if (drawnOnly) {
     status = matchCount
-      ? t('components.native-chat.find.inViewWithTotal', 'In view · {{total}} in messages', {
+      ? t('components.native-chat.find.inViewWithTotal', 'In view · {{total}} in text', {
           total: matchCount
         })
       : t('components.native-chat.find.inView', 'In view')
@@ -70,7 +70,7 @@ export function NativeChatFindBar({
       // The chat sends clicks on its plain surface to the composer; the bar's are its own.
       data-native-chat-typing-redirect-ignore="true"
       data-native-chat-find-bar="true"
-      className="absolute top-[calc(var(--native-chat-find-top-inset,0px)+var(--spacing)*2)] right-4 z-20 flex w-85 max-w-[calc(100%-2rem)] items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-popover-foreground shadow-floating backdrop-blur-sm"
+      className="@container/find absolute top-[calc(var(--native-chat-find-top-inset,0px)+var(--spacing)*2)] right-4 z-20 flex w-85 max-w-[calc(100%-2rem)] flex-wrap items-center gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-popover-foreground shadow-floating backdrop-blur-sm"
       onMouseDown={(event) => {
         // A press on the count or padding keeps typing in the find input.
         if (!(event.target instanceof Element) || !event.target.closest('button, input')) {
@@ -97,7 +97,7 @@ export function NativeChatFindBar({
       />
       <span
         aria-live="polite"
-        className="max-w-[55%] shrink-0 px-1 text-xs tabular-nums text-muted-foreground"
+        className="min-w-0 max-w-[55%] px-1 text-xs tabular-nums text-muted-foreground [overflow-wrap:anywhere] @max-[20rem]/find:order-last @max-[20rem]/find:max-w-none @max-[20rem]/find:basis-full @max-[20rem]/find:text-right"
       >
         {status}
         {drawnOnly && activeIndex >= 0 ? (

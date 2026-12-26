@@ -23864,7 +23864,7 @@
         "label": "Sohbette bul",
         "noResults": "Sonuç yok",
         "inView": "Ekranda",
-        "inViewWithTotal": "Ekranda · mesajlarda {{total}}",
+        "inViewWithTotal": "Ekranda · metinde {{total}}",
         "previousMatch": "Önceki eşleşme",
         "nextMatch": "Sonraki eşleşme",
         "close": "Kapat",
