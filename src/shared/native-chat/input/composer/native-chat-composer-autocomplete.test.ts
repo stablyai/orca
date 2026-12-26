@@ -7,7 +7,8 @@ it('offers OpenCode skills only where they lead a chat prompt', () => {
     agent: 'opencode' | 'opencode2' | 'claude',
     draft: string,
     caret = draft.length,
-    chatPrompt = true
+    chatPrompt = true,
+    hostSetsMode = false
   ) {
     const profile = getNativeChatAgentProfile(agent)
     const menu = deriveComposerAutocomplete(
@@ -21,7 +22,8 @@ it('offers OpenCode skills only where they lead a chat prompt', () => {
       [{ name: 'ru' }, { name: 'en' }],
       undefined,
       undefined,
-      chatPrompt && profile?.skillsOnlyAtStart
+      chatPrompt && profile?.skillsOnlyAtStart,
+      hostSetsMode ? agent : undefined
     )
     return menu.mode === 'slash' ? menu.items.map(({ kind, token }) => `${kind} ${token}`) : menu
   }
@@ -35,6 +37,12 @@ it('offers OpenCode skills only where they lead a chat prompt', () => {
   }
   expect(rows('opencode', '/btw why /ru')).toEqual(['command /run'])
   expect(rows('opencode', '> quoted\n\n/btw /ru')).toEqual(['command /run'])
+  for (const draft of ['/plan /ru', '/default /ru', '/plan\n/ru']) {
+    expect(rows('opencode', draft, undefined, true, true)).toEqual(['command /run', 'skill /ru'])
+  }
+  const planPrompt = rows('opencode', '/plan why /ru', undefined, true, true)
+  expect(planPrompt).toEqual(['command /run'])
+  expect(rows('opencode', '/plan /ru')).toEqual(['command /run'])
   const botComment = rows('opencode', 'text /ru', undefined, false)
   expect(botComment).toEqual(['command /run', 'skill /ru'])
   expect(rows('claude', 'text /ru')).toEqual(['command /run', 'skill /ru'])

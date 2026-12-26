@@ -44,6 +44,7 @@ import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal
 export type NativeChatPickerState = {
   autocomplete: ComposerAutocomplete
   skillsOnlyAtStart: boolean
+  interactionModeAgent: string | undefined
   listboxId: string
   retrySkills: () => void
   classifySend: (draft: string) => NativeChatSendClassification
@@ -76,6 +77,8 @@ export function useNativeChatPickerState(args: {
   disabled: boolean
   /** Send gives this draft to the agent as its prompt; a bot comment goes out as mail instead. */
   chatPrompt?: boolean
+  /** Set when Send takes this agent's `/plan` or `/default` off the prompt. */
+  interactionModeAgent?: string
   isComposing: () => boolean
   /** Skill names the running session reports; undefined keeps the host disk scan. */
   commandAvailable?: (name: string) => boolean
@@ -104,6 +107,7 @@ export function useNativeChatPickerState(args: {
     recalledFromHistory,
     disabled,
     chatPrompt = false,
+    interactionModeAgent,
     isComposing,
     sessionSkills,
     commandAvailable,
@@ -160,11 +164,13 @@ export function useNativeChatPickerState(args: {
         sessionSkills,
         commandAvailable,
         mentionNameMatches,
-        skillsOnlyAtStart
+        skillsOnlyAtStart,
+        interactionModeAgent
       ),
     [
       commandAvailable,
       discovery,
+      interactionModeAgent,
       mentionNameMatches,
       pickerCommands,
       profile,
@@ -236,6 +242,7 @@ export function useNativeChatPickerState(args: {
     textareaRef,
     isComposing,
     skillsOnlyAtStart,
+    interactionModeAgent,
     mentionNameMatches,
     setDraft,
     setCaret,
@@ -299,6 +306,7 @@ export function useNativeChatPickerState(args: {
   return {
     autocomplete,
     skillsOnlyAtStart,
+    interactionModeAgent,
     listboxId,
     retrySkills: discovery.retry,
     classifySend,

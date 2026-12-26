@@ -66,6 +66,7 @@ export function useNativeChatPickerCompletion(args: {
   textareaRef: RefObject<NativeChatComposerInput | null>
   isComposing: () => boolean
   skillsOnlyAtStart: boolean
+  interactionModeAgent: string | undefined
   mentionNameMatches?: (query: string) => boolean
   setDraft: (value: string) => void
   setCaret: Dispatch<SetStateAction<number>>
@@ -87,6 +88,7 @@ export function useNativeChatPickerCompletion(args: {
     textareaRef,
     isComposing,
     skillsOnlyAtStart,
+    interactionModeAgent,
     mentionNameMatches,
     setDraft,
     setCaret,
@@ -110,7 +112,8 @@ export function useNativeChatPickerCompletion(args: {
       if (
         item.kind === 'skill' &&
         skillsOnlyAtStart &&
-        (!result.insertedToken || !isNativeChatLeadingSkillPosition(result.draft, from))
+        (!result.insertedToken ||
+          !isNativeChatLeadingSkillPosition(result.draft, from, interactionModeAgent))
       ) {
         return
       }
@@ -146,6 +149,7 @@ export function useNativeChatPickerCompletion(args: {
       clearDismissed,
       disabledRef,
       draft,
+      interactionModeAgent,
       isComposing,
       setActiveSuggestion,
       setCaret,

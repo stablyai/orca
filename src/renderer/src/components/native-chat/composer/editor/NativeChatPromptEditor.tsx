@@ -66,6 +66,7 @@ function NativePromptEditor({
   disabled,
   placeholder,
   skillsOnlyAtStart = false,
+  interactionModeAgent,
   sideChat = false,
   onChange,
   onSelect,
@@ -251,9 +252,9 @@ function NativePromptEditor({
   useLayoutEffect(
     () =>
       skillsOnlyAtStart && !isNativeChatComposerEditorDisposed(editor)
-        ? restrictSkillPillsToStart(editor)
+        ? restrictSkillPillsToStart(editor, interactionModeAgent)
         : undefined,
-    [editor, scopeKey, skillsOnlyAtStart]
+    [editor, scopeKey, skillsOnlyAtStart, interactionModeAgent]
   )
   useLayoutEffect(
     () =>

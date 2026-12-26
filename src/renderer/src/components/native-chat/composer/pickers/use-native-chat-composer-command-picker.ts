@@ -25,6 +25,7 @@ export function useNativeChatComposerCommandPicker(
     PickerArgs,
     | 'agentCommands'
     | 'chatPrompt'
+    | 'interactionModeAgent'
     | 'sessionSkills'
     | 'onPickerOpened'
     | 'onPickerDemand'
@@ -97,6 +98,7 @@ export function useNativeChatComposerCommandPicker(
     ...editor,
     agentCommands,
     chatPrompt: true,
+    interactionModeAgent: hostSetsInteractionMode ? agent : undefined,
     commandAvailable,
     sessionSkills,
     mentionNameMatches: useNativeChatMentionNameMatches(room),

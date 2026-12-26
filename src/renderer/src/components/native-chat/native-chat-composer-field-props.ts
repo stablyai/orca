@@ -98,4 +98,5 @@ export type NativeChatComposerFieldProps = {
   /** Send opens `/btw` and `/side` drafts as side chats here. */
   sideChat?: boolean
   skillsOnlyAtStart?: boolean
+  interactionModeAgent?: string
 }

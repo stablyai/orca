@@ -81,8 +81,7 @@ export function useMobileNativeChatComposerMenu(input: {
   stripFieldEdit?: (before: string, after: string) => string
   focusField: () => void
 }) {
-  const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions, skillDiscovery } =
-    input
+  const { value, onChangeText, agent, structuredCatalog, filePaths, roomMentions } = input
   const field = useBotMentionField(value, input.attached?.images, input.attached?.draft)
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
@@ -90,7 +89,7 @@ export function useMobileNativeChatComposerMenu(input: {
   const { catalog, commandAvailable } = useMobileNativeChatComposerCatalog({
     agent,
     structuredCatalog,
-    skillDiscovery,
+    skillDiscovery: input.skillDiscovery,
     editing: input.editing,
     interactionModeSupported: input.interactionModeSupported,
     hostSetsGoals: input.goalMode?.hostSetsGoals
@@ -138,7 +137,8 @@ export function useMobileNativeChatComposerMenu(input: {
         catalog.sessionSkills,
         commandAvailable,
         fileOnlyActive ? undefined : botMenu.nameMatches,
-        !input.skillsOnly && catalog.profile?.skillsOnlyAtStart === true
+        !input.skillsOnly && catalog.profile?.skillsOnlyAtStart === true,
+        catalog.interactionModeAgent
       ),
     [beforeCaret, catalog, commandAvailable, input.skillsOnly, fileOnlyActive, botMenu.nameMatches]
   )

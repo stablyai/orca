@@ -69,7 +69,8 @@ export function deriveComposerAutocomplete(
   sessionSkills?: readonly NativeChatSessionSkill[],
   commandAvailable?: (name: string) => boolean,
   mentionNameMatches?: (query: string) => boolean,
-  skillsOnlyAtStart = false
+  skillsOnlyAtStart = false,
+  interactionModeAgent?: string
 ): ComposerAutocomplete {
   const before = draft.slice(0, caret)
   const leadingMatch = before.match(LEADING_SLASH_TRIGGER)
@@ -103,7 +104,8 @@ export function deriveComposerAutocomplete(
           midPrefix,
           midQuery,
           midPosition,
-          !skillsOnlyAtStart || isNativeChatLeadingSkillPosition(before, midPosition),
+          !skillsOnlyAtStart ||
+            isNativeChatLeadingSkillPosition(before, midPosition, interactionModeAgent),
           midPrefix === '$' ? [] : agentCommands,
           profile,
           discovery,
