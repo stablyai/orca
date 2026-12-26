@@ -3,7 +3,8 @@ import {
   busy,
   setup,
   rig,
-  enqueue
+  enqueue,
+  storedTurnEnd
 } from './structured-agent-session-manual-account-move.test-fixture'
 import { AgentSessionAcquisitionRootExitObservedError } from '../acquisition/structured-agent-session-acquisition-errors'
 import { moving } from './structured-agent-session-account-move-transition'
@@ -95,6 +96,7 @@ it.each(['approval', 'question'] as const)(
     expect(await pending).toEqual({ outcome: 'continued' })
     expect(rig.store.getRecord(id)?.launchedAccount?.accountId).toBe('b')
     expect((await rig.journal().stopMarks.latest())?.event.reason).toBe('host-stop')
+    expect(await storedTurnEnd(input.turn!.itemId)).toBe('cancellation')
     for (const messageId of ids) {
       await eventually(async () =>
         expect((await rig.handoff(messageId))?.handedOverAt).toBeDefined()
@@ -108,6 +110,51 @@ it.each(['approval', 'question'] as const)(
   20000
 )
 
+it('continues when the closing agent writes the end of its cut turn itself, as Claude does', async () => {
+  const input = await (await busy(false))()
+  const { itemId, turnId, userItemId } = input.turn!
+  rig.closeSession.mockImplementationOnce(async () => {
+    await rig
+      .journal()
+      .appendItem(
+        { provider: 'codex', threadId, turnId, ordinal: 0 },
+        { kind: 'turn', turnId, userItemId, state: 'interrupted', completedAt: HOST_TEST_NOW },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    return true
+  })
+  const move = rig.host.moveAccount(input)
+  await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(2))
+  await rig.settleAccepted(input.operationId, 'continued')
+  expect(await move).toEqual({ outcome: 'continued' })
+  expect(await storedTurnEnd(itemId)).toBe('cancellation')
+})
+it.each(['bot', 'later'] as const)(
+  'lets %s work finish and saves the move for the next turn',
+  async (kind) => {
+    const input = await (await busy(false))()
+    if (kind === 'bot') {
+      rig.host.deps.isBotHome = (workspaceId) => workspaceId === input.record.location.workspaceId
+    }
+    const turn = input.turn!
+    const asked = kind === 'bot' ? turn : { ...turn, itemId: 'the turn that ran when asked' }
+    expect(await rig.host.moveAccount({ ...input, turn: asked })).toEqual({ outcome: 'assigned' })
+    expect(rig.host.reads.agentRunning(id)).toBe(true)
+    expect(await storedTurnEnd(turn.itemId)).toBe('running')
+    expect(await rig.journal().stopMarks.latest()).toBeNull()
+    expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({ accountId: 'b', launchFence: 1 })
+  }
+)
+it('saves the move of a stopped chat whose failed start hid how its last run ended', async () => {
+  const snapshot = await setup()
+  const h = rig.host.collaboratorsForTests()
+  await h.serialize(id, () => h.lifetime.stopAgent(id, { cause: 'host-stop' }))
+  const input = await snapshot()
+  input.record.lease.deathEvidence!.ownerFence! += 5
+  expect(await rig.host.moveAccount(input)).toEqual({ outcome: 'assigned' })
+  expect(rig.store.getRecord(id)?.pendingAccountMove).toEqual({ accountId: 'b', launchFence: 1 })
+  expect(rig.starts).toHaveBeenCalledTimes(1)
+})
 it('refuses an unidentified worker before stopping its writer', async () => {
   const snapshot = await busy()
   const input = await snapshot()
@@ -190,6 +237,9 @@ it('keeps only the saved pause after a crash between stopping and admission', as
   gate.resolve()
   await pending
   expect(moving.has(session.journal)).toBe(false)
+  // A worker's coordinator still hears of the work a crash left stopped.
+  await rig.host.conversation(id)
+  expect(await rig.host.restartResume.stoppedTurn!(id)).toBe('work')
   expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
   expect((await rig.drafts()).map((c) => c.messageId)).toEqual(cards.map((c) => c.messageId))
   expect(rig.starts).toHaveBeenCalledTimes(1)

@@ -262,7 +262,6 @@ it('keeps the limit on its own account while previewing a move to the selected a
     } as unknown as ConstructorParameters<typeof SelectedAccountChats>[0])
     const usage = vi.spyOn(host.usageLimitAutoContinue!, 'accountUsage')
     const room = vi.fn()
-    let working = false
     vi.spyOn(support, 'hostCanStartRecord').mockReturnValue(true)
     vi.spyOn(cuts, 'openUsageLimitChats').mockReturnValue([a.sessionId, b.sessionId])
     vi.spyOn(cuts, 'isUsageLimitChatOpen').mockReturnValue(true)
@@ -276,12 +275,9 @@ it('keeps the limit on its own account while previewing a move to the selected a
         deps: host,
         moveSession: () => undefined,
         usageLimitContinue: { selected: chats },
-        startingSessionIds: () => [],
-        publishedWork: () => ({ working }),
         reads: {
           agentStarting: () => false,
-          startWindingDown: () => false,
-          agentRunning: () => true
+          startWindingDown: () => false
         }
       }
     } as unknown as AccountPick
@@ -304,7 +300,6 @@ it('keeps the limit on its own account while previewing a move to the selected a
         binding: holds.attributionBinding(a.sessionId)!
       })
     ).toMatchObject({ kind: 'move', target: { accountId: 'b' } })
-    // Their agent's process outlives the limit, which is no new work to ask about again.
     vi.spyOn(rooms, 'selectedAccountRoom').mockResolvedValue(() => true)
     room.mockReturnValue({})
     const stopped: Batch = { rows: new Map() }
@@ -313,12 +308,7 @@ it('keeps the limit on its own account while previewing a move to the selected a
       return undefined
     })
     await discoverChats(pick, stopped)
-    const row = await stopped.rows.get(a.sessionId)!()
-    expect(row).toMatchObject({ live: false })
-    const asked = new Map([[a.sessionId, row!.key]])
-    expect(stopped.running!(asked)).toBe(false)
-    working = true
-    expect(stopped.running!(asked)).toBe(true)
+    expect(await stopped.rows.get(a.sessionId)!()).toMatchObject({ live: false })
     saved = 'unreadable'
     await expect(stopped.rows.get(a.sessionId)!()).rejects.toThrow('chat history')
   } finally {

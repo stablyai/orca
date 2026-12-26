@@ -123,6 +123,7 @@ export type AccountMove = {
   record: AgentSessionRecord
   child?: Child
   queue?: Awaited<ReturnType<typeof captureMoveQueue>>
+  /** The turn a person agreed to interrupt. Any other work finishes before the chat moves. */
   turn?: MoveTurn
   facts: Omit<NonNullable<Parameters<typeof structuredAgentAccountRoute>[1]>, 'attempt' | 'live'>
   accountId: string | null
@@ -212,7 +213,7 @@ export async function stopWriter(
   const cause = turn ? 'host-stop' : 'evict'
   await h.lifetime.stopAgent(id, {
     cause,
-    ...(!turn ? { resting: true } : {}),
+    ...(turn ? { asked: true } : { resting: true }),
     onlyIf: () => !updateBlocksMove(turn) && session.child === writer && unchanged()
   })
   const end = session.lastEndedChild

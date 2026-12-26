@@ -52,7 +52,7 @@ export async function finishWorkerMove(
       if (
         cancelled() ||
         !worker.current() ||
-        (await moveTurnState(journal, turn, record.lease.runtimeFence)) !== 'interrupted'
+        (await moveTurnState(journal, turn, record.lease.runtimeFence)) !== 'cancellation'
       ) {
         return
       }

@@ -169,3 +169,8 @@ export async function ask(kind: 'approval' | 'question', turnItemId: string) {
     { fence: 1, turnScope: { kind: 'turn', turnItemId } }
   )
 }
+
+export async function storedTurnEnd(itemId: string) {
+  const { outcome, state } = readAgentJournalTurn((await rig.journal().reads.item(itemId))?.body)!
+  return outcome ?? state
+}

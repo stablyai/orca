@@ -50,10 +50,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       return
     }
     const pending = pendingAccountMove(record)
-    const from =
-      !host.moveSession(id)?.child && pending && pick.hasAccount(pending.accountId)
-        ? pending.accountId
-        : source
+    const from = pending && pick.hasAccount(pending.accountId) ? pending.accountId : source
     if (from === accountId) {
       return
     }
@@ -64,8 +61,6 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
   const preview = selected.preview(provider)
   let room: ReturnType<typeof quotaCheck> | undefined
   let sendWait = SEND_WAIT_MS
-  /** Stopped at their limit when asked, though their agent's process still runs. */
-  const atLimit = new Set<string>()
   const assignment = (id: string) => [owner(id)]
   const movableSession = (id: string) => {
     const record = store.getRecord(id)
@@ -122,7 +117,6 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
       const usable = cut?.eligible && (await (room ??= quotaCheck(pick)))
       if (usable && usable(cut.source, cut.model) && keyFor(id) === key) {
         const cutIds = new Set([cut.cutId])
-        atLimit.add(id)
         return {
           key,
           live: false,
@@ -146,15 +140,13 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     const work = session && (await host.currentWork(id))
     const active = work?.activeTurn()
     const userItemId = active && readAgentJournalTurn(active.item.body)?.userItemId
-    if (
-      (session && !work) ||
-      (active && (!userItemId || !writer)) ||
-      !!work?.working() !== !!active
-    ) {
-      return waiting
-    }
+    const bot = host.deps.isBotHome?.(record.location.workspaceId) === true
     const turn =
-      active && userItemId && work
+      work &&
+      active &&
+      userItemId &&
+      !bot &&
+      (!counted || batch.asked?.get(id) === active.item.itemId)
         ? {
             itemId: active.item.itemId,
             turnId: active.turnId,
@@ -163,12 +155,15 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
           }
         : undefined
     const queue = session && (await prompts.captureMoveQueue(session.journal))
-    if (queue && (queue.pending || queue.floor || queue.pauses.length)) {
+    const finishes =
+      writer && (bot || (active ? !turn : !work || work.working() || !!queue?.pending))
+    if (!finishes && queue && (queue.pending || queue.floor || queue.pauses.length)) {
       return queue.pending ? waiting : undefined
     }
     return {
       key,
-      live: !!writer,
+      live: !!writer && !finishes,
+      turn: turn?.itemId,
       run: async () => {
         if (!open() || keyFor(id) !== key || host.moveSession(id) !== session) {
           return 'changed'
@@ -215,11 +210,6 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     }
   }
   batch.stayed = (id) => tabs.isUsageLimitChatOpen(store, id) && !!keyFor(id)
-  batch.running = (keys) =>
-    host.startingSessionIds().some((id) => keys.has(id)) ||
-    [...keys.keys()].some(
-      (id) => host.reads.agentRunning(id) && !(atLimit.has(id) && !host.publishedWork(id)?.working)
-    )
 }
 
 export async function quotaCheck(pick: Pick) {

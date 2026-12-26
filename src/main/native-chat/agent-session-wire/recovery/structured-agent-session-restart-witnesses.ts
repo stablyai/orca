@@ -167,7 +167,12 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
           return
         }
         const turn = await journal.reads.newestTurn()
-        if (turn?.turnId !== stop.event.turnId || (turn.outcome ?? turn.state) !== 'interrupted') {
+        // An account move's own stop reads as cancelled, though nobody told this work to end.
+        const ended = turn?.outcome ?? turn?.state
+        if (
+          turn?.turnId !== stop.event.turnId ||
+          (ended !== 'interrupted' && ended !== 'cancellation')
+        ) {
           return
         }
         if (
