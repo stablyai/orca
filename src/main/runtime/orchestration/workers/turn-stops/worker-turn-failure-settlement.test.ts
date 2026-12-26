@@ -20,7 +20,10 @@ import {
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import { parseFederatedLifecycle } from '../../legacy-remote-home/federation-sync-message'
+import {
+  parseFederatedLifecycle,
+  parseRelayedMessage
+} from '../../legacy-remote-home/federation-sync-message'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -195,7 +198,11 @@ async function startChat(
   lane.apply([{ type: 'turn.open', turn: 'work', at: NOW - 100 }])
   await sink.written?.()
   const failTurn = async (
-    kind: 'providerResponseFailed' | 'providerUnavailable' | 'usageLimitReached',
+    kind:
+      | 'providerResponseFailed'
+      | 'providerSafetyStopped'
+      | 'providerUnavailable'
+      | 'usageLimitReached',
     turn = 'work',
     resetsAt?: number,
     clientMessageId?: string
@@ -304,6 +311,33 @@ describe('settleFailedWorkerTurn', () => {
     }, 'failed')
     const rStop = seed(true, 'stopping')
     expect([rStop.settle(), rStop.relayed()]).toEqual(['refused', []])
+  })
+
+  it.each([
+    ['local', false],
+    ['paired', true]
+  ])('fails the Dispatch of a %s worker stopped by a safety check', async (_, paired) => {
+    const w = await startChat(paired)
+    await w.failTurn('providerSafetyStopped')
+    const mail = await w.mail()
+    const failed = { failureKind: 'providerSafetyStopped', outcome: 'failed' }
+    if (!paired) {
+      expect(mail).toMatchObject([failed])
+      expect(w.cur().status).toBe('failed')
+      return
+    }
+    const [relayed] = w.relayed()
+    const report = parseFederatedLifecycle(
+      parseRelayedMessage(relayed!.payload),
+      relayed!.message_id,
+      w.id,
+      w.task.id
+    )
+    expect(report).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
+    expect('result' in report && JSON.parse(report.result)).toMatchObject({
+      provenance: 'turn_failure',
+      ...failed
+    })
   })
 
   it('queues one remote quota escalation before output drains, including after a rolled-back enqueue', async () => {
