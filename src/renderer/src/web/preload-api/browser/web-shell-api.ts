@@ -1,9 +1,9 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { MAX_REPO_ICON_UPLOAD_BYTES } from '../../../../../shared/repository/appearance/repo-icon'
+import { MAX_REPO_ICON_UPLOAD_BYTES } from '#shared/repository/appearance/repo-icon'
 import {
   repoIconPickFailure,
   type RepoIconPickResult
-} from '../../../../../shared/repository/appearance/repo-icon-pick-failure-copy'
+} from '#shared/repository/appearance/repo-icon-pick-failure-copy'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import { resolveRuntimeFilePath } from '../workspaces/web-runtime-worktree-catalog'
