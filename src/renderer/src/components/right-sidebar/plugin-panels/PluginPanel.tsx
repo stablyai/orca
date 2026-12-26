@@ -14,6 +14,7 @@ import {
   reportPluginPanelFailure,
   useReportFramePanelDraw
 } from './health/use-plugin-panel-draw-report'
+import { reportPluginPanelDraw } from './health/plugin-panel-draw-status'
 import {
   usePluginPanels,
   usePluginPanelsStore
@@ -56,6 +57,7 @@ function PluginPanel({
     panel?.id ?? null
   )
   const guest = usablePluginFrameGuest(entry.status === 'ready' ? entry.guest : undefined)
+  const hasGuest = guest !== null
   const declarative = entry.status === 'ready' && entry.ui === 'components'
   const panelShell = entry.status === 'ready' && !guest && !declarative ? entry.html : null
   // Why memoized: a new srcdoc reloads the frame; theme changes arrive as messages instead.
@@ -100,6 +102,10 @@ function PluginPanel({
     }
     if (entry.status === 'ready') {
       setPanelHealth(tabKey, 'healthy')
+      // A guest reports its own drawing; without one, nothing else clears an earlier failure.
+      if (!hasGuest) {
+        reportPluginPanelDraw(tabKey, null)
+      }
     } else if (entry.status !== 'loading') {
       setPanelHealth(tabKey, 'error')
       reportPluginPanelFailure(
@@ -107,7 +113,7 @@ function PluginPanel({
         entry.status === 'error' ? 'could not be loaded' : 'stopped responding'
       )
     }
-  }, [entry.status, setPanelHealth, staleWhileHidden, tabKey])
+  }, [entry.status, hasGuest, setPanelHealth, staleWhileHidden, tabKey])
   useReportFramePanelDraw(
     tabKey,
     frameRef,
