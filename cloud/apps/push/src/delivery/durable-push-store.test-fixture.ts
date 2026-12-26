@@ -106,3 +106,44 @@ export async function within<T>(operation: Promise<T>, ms: number): Promise<T> {
     clearTimeout(timer)
   }
 }
+
+// Parks the first transaction to run a matching statement right after it, locks still held.
+export function pauseAfter(database: PushDatabase, prefix: string) {
+  let reached!: () => void
+  const atCandidate = new Promise<void>((resolve) => (reached = resolve))
+  let release!: () => void
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let paused = false
+  const wrapped: PushDatabase = {
+    dialect: database.dialect,
+    query: (sql, params) => database.query(sql, params),
+    afterCommit: (fn) => database.afterCommit(fn),
+    close: () => database.close(),
+    lockQuotaScope: (key) => database.lockQuotaScope(key),
+    tryLockScope: (key) => database.tryLockScope(key),
+    tryLockSharedScope: (key) => database.tryLockSharedScope(key),
+    transaction: (run) =>
+      database.transaction((tx) =>
+        run({
+          ...tx,
+          dialect: tx.dialect,
+          afterCommit: (fn) => tx.afterCommit(fn),
+          close: () => tx.close(),
+          transaction: (inner) => tx.transaction(inner),
+          lockQuotaScope: (key) => tx.lockQuotaScope(key),
+          tryLockScope: (key) => tx.tryLockScope(key),
+          tryLockSharedScope: (key) => tx.tryLockSharedScope(key),
+          query: async (sql, params) => {
+            const rows = await tx.query(sql, params)
+            if (!paused && sql.startsWith(prefix)) {
+              paused = true
+              reached()
+              await released
+            }
+            return rows
+          }
+        })
+      )
+  }
+  return { wrapped, atCandidate, release }
+}

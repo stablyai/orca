@@ -3,7 +3,11 @@ import { join } from 'node:path'
 import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import pg from 'pg'
 import { parseIntoClientConfig } from 'pg-connection-string'
-import { applyPostgresSchema, schemaLockTarget } from '@orca-cloud/postgres-schema'
+import {
+  applyOnlineSchema,
+  applyPostgresSchema,
+  schemaLockTarget
+} from '@orca-cloud/postgres-schema'
 import { PreparedStatements } from './prepared-statements.js'
 import { applyOwnedPostgresSchema } from './schema-migration-owner.js'
 
@@ -567,7 +571,13 @@ async function applySchemaOnUntimedPool(
   databaseUrl: string,
   input: OpenCloudDatabaseInput
 ): Promise<void> {
-  const { applicationName, service, schemaStatements, migrationOwner } = input
+  const {
+    applicationName,
+    service,
+    schemaStatements,
+    migrationOwner,
+    onlineSchemaStatements = []
+  } = input
   const pool = new pg.Pool({
     connectionString: databaseUrl,
     max: 1,
@@ -586,24 +596,31 @@ async function applySchemaOnUntimedPool(
         // No catalog pre-check: lock timeout cannot prove DDL already exists, so retain bounded retry.
         retryLockTimeout: true
       })
-      return
+    } else {
+      const client = await pool.connect()
+      let destroyError: Error | undefined
+      try {
+        await applyOwnedPostgresSchema({
+          session: new PostgresTransaction(client),
+          transaction: (operation) =>
+            runClientTransaction(client, operation, (destroyReason) => {
+              destroyError ??= destroyReason
+            }),
+          service,
+          schemaStatements,
+          lockTimeoutMs: POSTGRES_LOCK_TIMEOUT_MS,
+          ...migrationOwner
+        })
+      } finally {
+        client.release(destroyError)
+      }
     }
-    const client = await pool.connect()
-    let destroyError: Error | undefined
-    try {
-      await applyOwnedPostgresSchema({
-        session: new PostgresTransaction(client),
-        transaction: (operation) =>
-          runClientTransaction(client, operation, (destroyReason) => {
-            destroyError ??= destroyReason
-          }),
-        service,
-        schemaStatements,
-        lockTimeoutMs: POSTGRES_LOCK_TIMEOUT_MS,
-        ...migrationOwner
-      })
-    } finally {
-      client.release(destroyError)
+    if (onlineSchemaStatements.length > 0) {
+      await applyOnlineSchema(
+        onlineSchemaStatements,
+        (sql, params) => database.query(sql, params),
+        { eventPrefix: `orca_${service}_postgres_schema` }
+      )
     }
   } finally {
     await database.close().catch(() => undefined)
@@ -633,6 +650,8 @@ export type OpenCloudDatabaseInput = {
   // Names the SQLite file and every log event, e.g. 'push' -> orca-push.sqlite, orca_push_postgres_*.
   service: string
   schemaStatements: string[]
+  // PostgreSQL only, after schemaStatements: nullable columns, and indexes built CONCURRENTLY.
+  onlineSchemaStatements?: string[]
   databaseUrl?: string
   dataDir: string
   poolMax?: number
