@@ -70,11 +70,10 @@ describe('a host frame without status after the pane unmounts', () => {
     store.setState(patch ?? {})
   }
 
-  function writeFromBytesThenUnmount(
+  function writeFromBytes(
     store: ReturnType<typeof createTestStore>,
     state: AgentStatusEntry['state']
   ): void {
-    const unmount = registerRendererOwnedAgentStatusPane(PANE_KEY, ENV)
     markRendererOwnedAgentStatusWrite(PANE_KEY)
     store
       .getState()
@@ -86,6 +85,14 @@ describe('a host frame without status after the pane unmounts', () => {
         { worktreeId: WT, connectionId: ENV, tabId: TAB_ID }
       )
     expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe(state)
+  }
+
+  function writeFromBytesThenUnmount(
+    store: ReturnType<typeof createTestStore>,
+    state: AgentStatusEntry['state']
+  ): void {
+    const unmount = registerRendererOwnedAgentStatusPane(PANE_KEY, ENV)
+    writeFromBytes(store, state)
     unmount()
   }
 
@@ -106,6 +113,18 @@ describe('a host frame without status after the pane unmounts', () => {
     const store = createTestStore()
     applyFrame(store, [hostFrame(hostStatus('working'))])
     writeFromBytesThenUnmount(store, 'waiting')
+
+    applyFrame(store, [hostFrame()])
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)).toBeUndefined()
+  })
+
+  it('still drops a host permission request that replaced a byte-derived row', () => {
+    const store = createTestStore()
+    const unmount = registerRendererOwnedAgentStatusPane(PANE_KEY, ENV)
+    writeFromBytes(store, 'working')
+    applyFrame(store, [hostFrame(hostStatus('blocked'))])
+    expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)?.state).toBe('blocked')
+    unmount()
 
     applyFrame(store, [hostFrame()])
     expect(store.getState().agentStatusByPaneKey.get(PANE_KEY)).toBeUndefined()
