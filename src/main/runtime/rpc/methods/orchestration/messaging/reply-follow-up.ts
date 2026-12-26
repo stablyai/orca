@@ -16,7 +16,7 @@ import type { OrchestrationSessionCaller } from '../../../../orchestration/addre
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
-import { resolveReplyRecipient } from './recipient-routing'
+import { assertDispatchMailboxDeliverable, resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
 import { creatorSession } from './bot-recipient'
 import { isBotAnswerTo } from './bot-request-outcome'
@@ -158,4 +158,16 @@ export function resolveCheckedReplyRecipient(
     senderCoordinates: (runId) => db.runs.getCoordinatedRun(identity, runId) !== undefined,
     terminalRecipient: replying.terminalRecipient
   })
+}
+
+/** Store-time check that a worker still reads the resolved mailbox; federation owns its own liveness checks. */
+export function assertReplyDeliverable(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  to: string
+): void {
+  const dispatchId = to.startsWith('dispatch:') ? to.slice('dispatch:'.length) : undefined
+  if (dispatchId && !db.federatedDispatches.getFederatedDispatch(dispatchId)) {
+    assertDispatchMailboxDeliverable(runtime, db, dispatchId)
+  }
 }

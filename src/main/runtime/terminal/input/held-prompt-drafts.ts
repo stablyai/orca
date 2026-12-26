@@ -37,7 +37,7 @@ export class HeldPromptDrafts {
       return false
     }
     const draft = readCursorAgentPasteDraft(this.screens.readRuled(ptyId)?.lines ?? [])
-    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0)
+    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0, 'cursor')
   }
 
   /** Fail-closed synchronous check run after prepareScreenBeforeEnter on deferred mail Enters. */
