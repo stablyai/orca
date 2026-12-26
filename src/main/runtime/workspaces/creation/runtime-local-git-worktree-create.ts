@@ -44,7 +44,7 @@ export function startRuntimeLocalBaseRefRefresh(args: {
     base: RemoteTrackingBase,
     options?: LocalGitExecOptions
   ) => Promise<RemoteFetchResult>
-  fetchRemote: (repoPath: string, remote: string, options?: LocalGitExecOptions) => Promise<void>
+  fetchMissingBase: (baseBranch: string, options?: LocalGitExecOptions) => Promise<void>
   timing: WorktreeCreateTimingRecorder
 }): RuntimeLocalBaseRefRefresh {
   const { remoteTrackingBase, deferredRefresh } = args.base
@@ -96,13 +96,13 @@ export function startRuntimeLocalBaseRefRefresh(args: {
       }
     }
   }
-  if (deferredRefresh === 'origin') {
-    const originFetch = args.fetchRemote(args.repoPath, 'origin', args.localWorktreeGitOptions)
-    void originFetch.catch(() => undefined)
+  if (deferredRefresh === 'remote') {
+    const remoteFetch = args.fetchMissingBase(args.base.baseBranch, args.localWorktreeGitOptions)
+    void remoteFetch.catch(() => undefined)
     return {
       finish: async () => {
         try {
-          await args.timing.time('refresh_base_ref', () => originFetch)
+          await args.timing.time('refresh_base_ref', () => remoteFetch)
         } catch {}
         return undefined
       }

@@ -1,14 +1,14 @@
 import { HOST_RESTART_REFUSALS } from '../projection/pane-agent-restart-for-client'
-import { OrcaRuntimeWithAgentSuspension, type StatusArgs } from './agent-suspension-runtime'
+import type { AgentSuspensions } from './agent-suspension-runtime'
+import type { PaneAgentClientRestarts } from '../projection/pane-agent-restart-for-client'
+import type { PaneRestarts, PaneRestartsDeps } from '../pane-restarts-contract'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isResumableTuiAgent } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { heldLaunchConfig } from '../../terminal/launch/launch-evidence'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agent-presence/chat-agent-watchdog-policy'
-import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { ChatAgentWatchdog } from './chat-agent-watchdog'
-import type { ShellCommandFinish } from '../../terminal/output/terminal-transient-facts'
 import type {
   ChatAgentRestartOutcome,
   ChatAgentWatchdogPane,
@@ -22,7 +22,6 @@ import { ChatAgentHeadlessHydration } from './chat-agent-headless-hydration'
 import { sessionFilesPresent } from './chat-agent-session-file-check'
 import { requestChatAgentRestartInWindow } from './chat-agent-window-restart'
 import { cancelRestartOnSession } from './chat-agent-restart-cancels'
-import type { PaneAgentRestartResult } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 import {
   loadChatAgentWatchdogRecords,
   saveChatAgentWatchdogRecords
@@ -30,9 +29,18 @@ import {
 
 const HEARTBEAT_MS = 10_000
 
+export type ChatAgentWatchdogHostDeps = Pick<
+  PaneRestartsDeps,
+  'window' | 'host' | 'records' | 'agents' | 'tabs'
+> & {
+  suspensions: AgentSuspensions
+  restart: PaneRestarts['restartAgentPaneInPlace']
+  restartSession: PaneAgentClientRestarts['restartSession']
+}
+
 /** Every chat pane's agent is watched on the host itself, so a headless server notices and resumes a
  *  killed agent with no window or phone attached. */
-export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAgentSuspension {
+export class ChatAgentWatchdogHost {
   private chatAgentWatchdogInstance: ChatAgentWatchdog | null = null
   private chatAgentHistory: ChatAgentHistoryKeeper | null = null
   private chatAgentHeartbeat: ReturnType<typeof setTimeout> | null = null
@@ -40,26 +48,19 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
   private chatAgentWatchdogLoaded: Promise<void> = Promise.resolve()
   private readonly chatAgentHydration = new ChatAgentHeadlessHydration()
 
-  override registerPty(...args: Parameters<OrcaRuntimeWithAgentSuspension['registerPty']>) {
-    const registered = super.registerPty(...args)
+  constructor(private readonly deps: ChatAgentWatchdogHostDeps) {}
+
+  /** A pane registered: the heartbeat runs while any chat pane or record exists. */
+  start(): void {
     this.kickChatAgentHeartbeat()
-    return registered
   }
 
-  protected override onPtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
-    super.onPtyWorkspaceAssigned(pty)
+  notePtyWorkspaceAssigned(pty: RuntimePtyWorktreeRecord): void {
     this.chatAgentHydration.note(pty)
   }
 
-  protected override onShellCommandFinished(...finish: ShellCommandFinish): void {
-    super.onShellCommandFinished(...finish)
-    this.chatAgentWatchdogInstance?.noteCommandFinished(finish[0], finish[1])
-  }
-
-  override async getTerminalAgentStatus(...args: StatusArgs): Promise<RuntimeTerminalAgentStatus> {
-    const status = await super.getTerminalAgentStatus(...args)
-    const chatAgent = await this.chatAgentStateForHandle(args[0])
-    return chatAgent ? { ...status, chatAgent } : status
+  noteShellCommandFinished(ptyId: string, exitCode: number | null): void {
+    this.chatAgentWatchdogInstance?.noteCommandFinished(ptyId, exitCode)
   }
 
   /** A window's own chat pane, which it names by pane key rather than by terminal handle. The launch recipe comes
@@ -119,7 +120,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
   }
 
   private chatAgentPaneKeyForHandle(handle: string): string | null {
-    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
+    const ptyId = this.deps.records.resolveLiveLeafForHandle(handle)?.ptyId
     return (ptyId ? this.chatAgentPaneForPty(ptyId)?.paneKey : null) ?? null
   }
 
@@ -132,16 +133,16 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
       return undefined
     }
     const watchdog = await this.loadedChatAgentWatchdog()
-    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
+    const ptyId = this.deps.records.resolveLiveLeafForHandle(handle)?.ptyId
     const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
     return pane && watchdog && (await watchdog.confirmGone(pane)) ? 'agent-exited' : undefined
   }
 
-  protected override onSuspendedAgentResumed(ptyId: string): void {
+  onSuspendedAgentResumed(ptyId: string): void {
     this.chatAgentWatchdogInstance?.finishes.forget(ptyId)
   }
 
-  protected override onSuspendedAgentExited(ptyId: string): void {
+  onSuspendedAgentExited(ptyId: string): void {
     this.chatAgentWatchdogInstance?.finishes.endSuspension(ptyId, Date.now())
   }
 
@@ -178,10 +179,15 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     const watchdog = new ChatAgentWatchdog({
       listChatPanes: () => this.listChatAgentPanes(),
       readForeground: (ptyId, agent) =>
-        this.readAgentForeground(ptyId, agent, watchdog.finishes.isSuspended(ptyId)),
+        this.deps.suspensions.readAgentForeground(
+          ptyId,
+          agent,
+          watchdog.finishes.isSuspended(ptyId)
+        ),
       readOomKill: readKernelOomKillSince,
       restart: (pane, record, stillWanted) => this.restartChatAgentPane(pane, record, stillWanted),
-      autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
+      autoRestartEnabled: () =>
+        this.deps.host.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
       save: (records) => {
         saveChatAgentWatchdogRecords(userDataPath, records)
         history.retain(records.keys())
@@ -228,24 +234,26 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
 
   /** Local panes shown as chats whose agent is known: SSH and paired-server panes are their own host's. */
   private listChatAgentPanes(): ChatAgentWatchdogPane[] {
+    const { records, tabs: lists, agents } = this.deps
     const panes: ChatAgentWatchdogPane[] = []
     this.hydrateChatAgentWorktrees()
-    for (const { tabs } of this.mobileSessionTabsByWorktree.values()) {
+    for (const { tabs } of lists.mobileSessionTabsByWorktree.values()) {
       for (const tab of tabs) {
         if (tab.type !== 'terminal' || tab.viewMode !== 'chat' || !tab.ptyId) {
           continue
         }
-        const pty = this.ptysById.get(tab.ptyId)
+        const pty = records.ptysById.get(tab.ptyId)
         if (!pty?.connected || pty.connectionId !== null || isRemoteRuntimePtyId(tab.ptyId)) {
           continue
         }
         // Keyed by the chat tab's own tab and leaf: stable across restarts, where a reattached terminal's pane
         // binding is missing or differs until a client binds it.
-        const paneKey = chatTabPaneKey(tab.parentTabId, tab.leafId) ?? this.paneOfPty(pty).paneKey
+        const paneKey =
+          chatTabPaneKey(tab.parentTabId, tab.leafId) ?? records.paneOfPty(pty).paneKey
         if (!paneKey) {
           continue
         }
-        const rows = this.getAgentStatusRowsForPane(paneKey)
+        const rows = agents.getAgentStatusRowsForPane(paneKey)
         const evidence = pty.launchEvidence
         // After an Orca restart an exited agent left no launch or status: its saved record still names it.
         const agent =
@@ -276,31 +284,18 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
   /** A headless host fills its tab list only when a client asks for it; after an Orca restart with nothing
    *  attached, the watchdog asks for every workspace that has a live terminal here, as a client's list would. */
   private hydrateChatAgentWorktrees(): void {
+    const { records, tabs } = this.deps
     const due = this.chatAgentHydration.takeDue(
-      (ptyId) => this.ptysById.get(ptyId),
-      (worktreeId) => this.mobileSessionTabsByWorktree.has(worktreeId)
+      (ptyId) => records.ptysById.get(ptyId),
+      (worktreeId) => tabs.mobileSessionTabsByWorktree.has(worktreeId)
     )
     for (const worktreeId of due) {
-      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
+      tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
         allowAttachedWindow: true,
         onlyRuntimeOwnedTerminals: true
       })
-      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+      tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
     }
-  }
-
-  private async restartChatAgentInWindow(
-    pane: ChatAgentWatchdogPane,
-    record: ChatAgentWatchdogRecord
-  ): Promise<PaneAgentRestartResult | null> {
-    let windowId: number
-    try {
-      windowId = this.graphAuthority.requireLiveWindowId()
-    } catch {
-      // A serve host has no window: the host restarts the pane itself.
-      return null
-    }
-    return requestChatAgentRestartInWindow(windowId, pane, record)
   }
 
   private async restartChatAgentPane(
@@ -308,7 +303,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     record: ChatAgentWatchdogRecord,
     stillWanted: () => boolean
   ): Promise<ChatAgentRestartOutcome> {
-    const pty = this.ptysById.get(pane.ptyId)
+    const pty = this.deps.records.ptysById.get(pane.ptyId)
     if (!pty || !isResumableTuiAgent(pane.agent)) {
       return { ok: false, reason: 'no_resume' }
     }
@@ -316,11 +311,16 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     if (!stillWanted()) {
       return { ok: false, reason: 'held_elsewhere' }
     }
-    const viaWindow = await this.restartChatAgentInWindow(pane, record)
+    const { graphAuthority } = this.deps.window
+    const viaWindow = await requestChatAgentRestartInWindow(
+      () => graphAuthority.requireLiveWindowId(),
+      pane,
+      record
+    )
     if (viaWindow) {
       return viaWindow.ok ? { ok: true } : { ok: false, reason: viaWindow.reason }
     }
-    const providerSession = this.paneAgentRestartSession(pty, pane.agent, {
+    const providerSession = this.deps.restartSession(pty, pane.agent, {
       sessionId: record.state.sessionId,
       transcriptPath: record.state.transcriptPath ?? null
     })
@@ -333,7 +333,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithAg
     if (!(await sessionFilesPresent([providerSession.transcriptPath, savedPath]))) {
       return { ok: false, reason: 'no_resume' }
     }
-    const result = await this.restartAgentPaneInPlace(
+    const result = await this.deps.restart(
       pane.ptyId,
       {
         agent: pane.agent,

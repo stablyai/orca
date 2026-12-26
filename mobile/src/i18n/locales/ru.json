@@ -6358,6 +6358,7 @@
     "githubProjectList": {
       "browseProjects": "Просмотреть проекты",
       "chooseProject": "Выберите проект GitHub",
+      "currentIteration": "Текущее",
       "emptyField": "Пусто",
       "issueSubtitle": "Задача · {{repository}}{{number}}",
       "itemSubtitle": "Элемент проекта · {{repository}}{{number}}",

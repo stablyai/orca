@@ -1,4 +1,3 @@
-import { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   isResumableTuiAgent,
@@ -8,7 +7,10 @@ import {
 import { getAiVaultAgentProviderSession } from '../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { isAiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { pickPaneAgentRestartSession } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-session'
-import type { AgentPaneRestartRefusal } from './restart-agent-pane-in-place'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentPaneRestartRefusal } from './restart-agent-pane-types'
+import type { PaneRestarts } from '../pane-restarts-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import {
   paneHoldsRestartTerminal,
@@ -43,10 +45,22 @@ export const HOST_RESTART_REFUSALS: Record<AgentPaneRestartRefusal, PaneAgentRes
   create_failed: 'failed'
 }
 
+export type PaneAgentClientRestartsHost = {
+  getLivePty(handle: string): RuntimePtyWorktreeRecord | undefined
+  paneKeyOf(pty: RuntimePtyWorktreeRecord): string | null
+  statusRowsOf(paneKey: string): AgentStatusIpcPayload[]
+  savedSessionOf(worktreeId: string, paneKey: string): SleepingAgentSessionRecord | undefined
+  restart: PaneRestarts['restartAgentPaneInPlace']
+  /** A Ctrl+Z'd agent still holds its session until `fg`: a Resume would run it twice. */
+  isSuspended(ptyId: string): Promise<boolean>
+}
+
 /** A paired client's Resume or Start new session, run by the host itself when no window of its own
  *  holds the pane: a serve host has none, and a desktop restarts only panes it has mounted. */
-export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRuntimeWithRestartAgentPaneInPlace {
-  async restartPaneAgentOnHost(
+export class PaneAgentClientRestarts {
+  constructor(private readonly host: PaneAgentClientRestartsHost) {}
+
+  async restartOnHost(
     handle: string,
     request: Omit<PaneAgentRestartRequest, 'paneKey'>
   ): Promise<PaneAgentRestartResult> {
@@ -54,7 +68,7 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
     if (!isTuiAgent(agent)) {
       return { ok: false, reason: 'no_launch_command' }
     }
-    const pty = this.getLivePtyForHandle(handle)?.pty
+    const pty = this.host.getLivePty(handle)
     const target = {
       ptyId: pty?.ptyId ?? null,
       live: Boolean(pty?.connected),
@@ -68,12 +82,10 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
     }
     let providerSession: AgentProviderSessionMetadata | null = null
     if (request.mode === 'resume') {
-      if (await this.isPaneAgentSuspended(pty.ptyId)) {
+      if (await this.host.isSuspended(pty.ptyId)) {
         return { ok: false, reason: 'suspended' }
       }
-      providerSession = isResumableTuiAgent(agent)
-        ? this.paneAgentRestartSession(pty, agent, request)
-        : null
+      providerSession = isResumableTuiAgent(agent) ? this.restartSession(pty, agent, request) : null
       if (!providerSession) {
         return { ok: false, reason: 'no_resume' }
       }
@@ -82,7 +94,7 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
     // the saved one keeps the model and flags.
     const ownRecipe = pty.launchConfig && (!pty.launchAgent || pty.launchAgent === agent)
     const launchConfig = ownRecipe ? undefined : request.launchConfig
-    const result = await this.restartAgentPaneInPlace(pty.ptyId, {
+    const result = await this.host.restart(pty.ptyId, {
       agent,
       providerSession,
       keepLaunchModel: true,
@@ -91,26 +103,17 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
     return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
   }
 
-  /** A Ctrl+Z'd agent still holds its session until `fg`: a Resume would run it twice. */
-  protected isPaneAgentSuspended(_ptyId: string): Promise<boolean> {
-    return Promise.resolve(false)
-  }
-
   /** The named conversation, keeping the transcript path the pane's own rows recorded for it. */
-  protected paneAgentRestartSession(
+  restartSession(
     pty: RuntimePtyWorktreeRecord,
     agent: string,
     request: Pick<PaneAgentRestartRequest, 'sessionId' | 'transcriptPath'>
   ): AgentProviderSessionMetadata | null {
-    const paneKey = this.paneOfPty(pty).paneKey
+    const paneKey = this.host.paneKeyOf(pty)
     const rows = paneKey
-      ? this.getAgentStatusRowsForPane(paneKey).filter((row) => row.agentType === agent)
+      ? this.host.statusRowsOf(paneKey).filter((row) => row.agentType === agent)
       : []
-    const saved = paneKey
-      ? this.getWorkspaceSessionForWorktree(pty.worktreeId)?.sleepingAgentSessionsByPaneKey?.[
-          paneKey
-        ]
-      : undefined
+    const saved = paneKey ? this.host.savedSessionOf(pty.worktreeId, paneKey) : undefined
     const candidates = [
       ...rows.map((row) => normalizeAgentProviderSession(row.providerSession)),
       saved?.agent === agent ? normalizeAgentProviderSession(saved.providerSession) : null

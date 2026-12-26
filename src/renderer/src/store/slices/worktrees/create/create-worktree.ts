@@ -107,6 +107,7 @@ export function createCreateWorktree(
         parentState,
         options?.parentWorktreeId,
         creationHostId,
+        repoId,
         options?.submittedActiveWorkspace
       )
       let warnedParentDropped = false

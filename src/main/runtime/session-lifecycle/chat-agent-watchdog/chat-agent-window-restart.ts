@@ -8,12 +8,19 @@ import type { ChatAgentWatchdogPane, ChatAgentWatchdogRecord } from './chat-agen
 
 const WINDOW_RESTART_TIMEOUT_MS = 15_000
 
-/** The window's own Resume of the pane; null when it does not show the pane or does not answer. */
+/** The window's own Resume of the pane; null when there is no window (a serve host), it does not show the pane,
+ *  or it does not answer. */
 export async function requestChatAgentRestartInWindow(
-  windowId: number,
+  requireLiveWindowId: () => number,
   pane: ChatAgentWatchdogPane,
   record: ChatAgentWatchdogRecord
 ): Promise<PaneAgentRestartResult | null> {
+  let windowId: number
+  try {
+    windowId = requireLiveWindowId()
+  } catch {
+    return null
+  }
   const reply = await getRuntimeDesktopSurface()
     .requestRenderer<PaneAgentRestartReply>(windowId, {
       channel: 'terminal:requestPaneAgentRestart',

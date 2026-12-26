@@ -33,7 +33,7 @@ vi.mock('../../../agent-hooks/server/exits/windows-hook-agent-process', async (i
 /** The foreground read the chat watchdog takes, with its own finish evidence already forgotten. */
 class WatchdogReadRuntime extends OrcaRuntimeService {
   watchdogRead(): Promise<string> {
-    return this.readAgentForeground(PTY, 'claude', false)
+    return this.parts.restarts.agentSuspensions.readAgentForeground(PTY, 'claude', false)
   }
 }
 

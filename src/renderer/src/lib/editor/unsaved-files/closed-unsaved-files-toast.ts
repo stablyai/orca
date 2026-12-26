@@ -84,9 +84,11 @@ export async function reopenClosedUnsavedFiles(
         context.connectionId,
         context.target,
         {
-          recoveredDocument: asDirtyDrafts
-            ? { originalPath: file.filePath }
-            : { originalPath: file.filePath, content: file.content },
+          recoveredDocument: {
+            originalPath: file.filePath,
+            from: file.recoveredFrom,
+            ...(asDirtyDrafts ? {} : { content: file.content })
+          },
           operationProvenance,
           expectedSshConnectionGeneration: context.expectedSshConnectionGeneration,
           expectedSshTargetId: context.expectedSshTargetId,
