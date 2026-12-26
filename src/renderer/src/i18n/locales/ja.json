@@ -5794,6 +5794,7 @@
             "remoteTerminalClosed": "リモートターミナルが閉じられました。",
             "retry": "再試行",
             "retrying": "再試行中…",
+            "wslStartRetryHint": "WSL の応答に時間がかかりすぎました。WSL の準備ができたら、「再試行」でこのターミナルをもう一度起動し、待機中のコマンドがあれば実行します。",
             "retryUnavailable": "再試行してもまだ再接続できませんでした。しばらくしてからもう一度お試しください。",
             "ownerUnaskedDaemon": "古いターミナルサービスがまだこのターミナルを実行している可能性があるため、Orca は 2 つ目のインスタンスを起動しませんでした。再接続を試すには、Orca を終了してから再度開いてください。",
             "retryStillHeld": "まだ占有されています。Orca を終了してから再度開いてください。",
@@ -5821,7 +5822,8 @@
             "inputClosedDetail": "プログラムはまだ実行中の可能性がありますが、入力はもう届きません。再起動するとそのプログラムが終了し、ここに新しいターミナルが開きます。",
             "dismiss": "閉じる",
             "close": "閉じる",
-            "restart": "再起動"
+            "restart": "再起動",
+            "inputClosedRestart": "再起動"
           },
           "TerminalPane": {
             "ac112e9036": "タイトルを削除",
@@ -9003,7 +9005,9 @@
           "hostKeepsWorkspaces_other": "このコンピュータから {{host}} とその認証情報を削除します。ホストの {{count}} 件のワークスペースは Orca に残ります。リモートファイルは変更されません。",
           "alsoRemoveWorkspaces_other": "この {{count}} 件のワークスペースも Orca から削除",
           "hostKeepsWorkspaces_one": "{{host}} とその認証情報をこのコンピューターから削除します。{{count}} 件のワークスペースは Orca に残ります（リモートファイルは変更されません）。",
-          "alsoRemoveWorkspaces_one": "このワークスペースも Orca から削除する"
+          "alsoRemoveWorkspaces_one": "このワークスペースも Orca から削除する",
+          "automationsStop_one": "{{count}} 件のオートメーションが実行されなくなります。",
+          "automationsStop_other": "{{count}} 件のオートメーションが実行されなくなります。"
         },
         "HostRenameDialog": {
           "1a2b3c4d5e": "ホスト名を変更",
@@ -24696,6 +24700,7 @@
           "couldntCheck": "変更を確認できませんでした",
           "unreachableReconnectOnly": "{{host}} に接続できません。削除するには再接続してください。",
           "uncommittedFiles_one": "未コミットのファイル {{count}} 個",
+          "wslNotRunning": "{{distro}} が実行されていないため、Git の状態は確認されていません。",
           "wslStopped": "WSL ディストリビューションを利用できないため、Git の状態を確認できません。"
         },
         "group": {
@@ -25426,6 +25431,7 @@
           "archiveScript": "アーカイブスクリプトあり",
           "archiveUnavailable": "アーカイブを利用できません",
           "gitUnknown": "Git の状態を読み取れませんでした",
+          "wslStopped": "WSL ディストリビューションが実行されていません",
           "ignoredFiles": "Git の無視対象ファイル",
           "noRuleMatched": "一致するルールなし",
           "notRemovable": "メインワークスペースまたはフォルダープロジェクト",
@@ -29104,6 +29110,9 @@
     "copyCommitId": "コミット ID をコピー"
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "{{value0}} を検索できませんでした。"
+    },
     "branchChoice": {
       "title": "このワークツリーのブランチ",
       "existing": "既存のブランチ",
@@ -30705,7 +30714,9 @@
       "move": "{{distro}} ホストに移動…",
       "openOnDrive": "{{drivePath}} で開く…",
       "remove": "Orca から削除…",
-      "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "noLongerOpens": "Orca は WSL プロジェクトを Windows から開かなくなりました。ファイルはそのまま残ります。",
+      "finishRemoval": "{{distro}} ホストの削除を完了できませんでした。WSL ホストの設定でもう一度削除してから、このプロジェクトを移動してください。",
+      "refusal": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 の場合は、先に変換してください: {{command}}",
       "driveRefusal": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "driveProjectRefusal": "このワークスペースは {{distro}} 内にあり、Orca はこれを Windows から開かなくなりました。Orca から削除する（ファイルは {{distro}} に残ります）か、WSL ターミナルから開いてください。",
       "hostRefusal": "{{distro}} がホストコンピュータ上でオフラインの間、そこにある Orca はこのワークスペースを開けません。そのコンピュータの Orca から削除してください。",
@@ -30812,7 +30823,7 @@
       "agentInterrupted": "この実行が完了する前に Agent が中断されました。",
       "watchTimedOut": "完了シグナルがないまま 6 時間が経過したため、Orca はこの実行の監視を終了しました。",
       "wslDistroStopped": "WSL ディストリビューション {{distro}} が停止しているため、このスケジュール実行ではディストリビューションを起動しませんでした。ディストリビューションを起動するか、「今すぐ実行」を使ってください。稼働中は以降の実行が行われます。",
-      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。",
+      "wslBridgeOffline": "Windows から開いている {{distro}} のプロジェクトはオフラインです。{{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 の場合は、先に変換してください: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}} 経由で開いている Windows ドライブ上のプロジェクトはオフラインです。Windows ドライブのパスで開くか、Orca から削除してください。",
       "projectSetupState": {
         "notSetUp": "選択したオートメーションのホストでは、プロジェクトがセットアップされていません。",
@@ -36630,6 +36641,9 @@
     "noticeSettingsLink": "設定 › Agent",
     "turnOff": "オフにする",
     "gotIt": "了解"
+  },
+  "links": {
+    "openRequestFailed": "Orca で開けませんでした。もう一度お試しください。"
   },
   "repoClone": {
     "guidance": {
