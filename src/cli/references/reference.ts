@@ -17,6 +17,7 @@ import {
 } from '../arguments/flags'
 import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { printResult } from '../output/command-result-output'
+import { resolveAddedGitHubReferences } from './github-reference'
 import {
   assertReferenceWritesSupported,
   parseReferenceInputs,
@@ -144,7 +145,14 @@ async function mutateReferences(context: HandlerContext, operation: 'add' | 'rem
     // Preserve same-URL twins with distinct source contexts when preparing the host's delta merge.
     const linkedItems =
       operation === 'add'
-        ? [...base, ...input.filter((item) => !isLinked(getWorkspaceReferenceIdentity(item)))]
+        ? [
+            ...base,
+            ...(await resolveAddedGitHubReferences(
+              client,
+              { repo: `id:${workspace.repoId}`, repoHostId: workspace.hostId },
+              input.filter((item) => !isLinked(getWorkspaceReferenceIdentity(item)))
+            ))
+          ]
         : stored
             .filter(({ keys }) => ![...keys].some((key) => requestedKeys.has(key)))
             .map(({ item }) => item)

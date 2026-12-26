@@ -7,7 +7,11 @@ import type {
 import type { IssueSourcePreference, Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { countWorkItems } from '../../../github/client/list/count-work-items'
-import { getWorkItem, getWorkItemByOwnerRepo } from '../../../github/client/fetch/get-work-item'
+import {
+  getWorkItem,
+  getWorkItemByOwnerRepo,
+  type WorkItemByOwnerRepoOptions
+} from '../../../github/client/fetch/get-work-item'
 import { listAssignableUsers, listLabels } from '../../../github/issues/issue-field-options'
 import { resolveIssueGitHubApiRepositorySource } from '../../../github/repositories/github-api-repository'
 import { listIssues } from '../../../github/issues/issues'
@@ -134,11 +138,11 @@ export class RuntimeGitHubRepositoryQueryCommands {
   }
 
   async getRepoWorkItemByOwnerRepo(
-    repoSelector: string,
+    repoSelector: RuntimeRepoSelector,
     ownerRepo: { owner: string; repo: string; host?: string },
     number: number,
     type: 'issue' | 'pr',
-    options: { preview?: boolean; speculative?: boolean; omitMergeSettings?: boolean } = {}
+    options: WorkItemByOwnerRepoOptions = {}
   ): Promise<Awaited<ReturnType<typeof getWorkItemByOwnerRepo>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
     return getWorkItemByOwnerRepo(

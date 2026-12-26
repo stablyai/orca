@@ -23,6 +23,7 @@ import type { RpcContext } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
   buildManagedWorktreeCreateArgs,
+  resolveCliCreateReferences,
   worktreeCreateRepoSelector
 } from '../workspaces/worktree-create-args'
 import {
@@ -89,13 +90,14 @@ export function agentLaunchWorkspaceFactory(
         })
       // Reserved before creation so a retry can recover; a failed attempt has to release it.
       try {
+        const request = await resolveCliCreateReferences(params, repo, runtime)
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
           ...buildManagedWorktreeCreateArgs(
             {
-              ...(agentLaunchMovesHostWindow(context) ? params : withoutHostActivation(params)),
+              ...(agentLaunchMovesHostWindow(context) ? request : withoutHostActivation(request)),
               ...(startupAgent ? { startupAgent } : {}),
               // Only offer startupPrompt with startupAgent when the typed line can carry it.
               ...(startupPrompt ? { startupPrompt } : {}),

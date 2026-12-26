@@ -12,7 +12,11 @@ import { buildCliWorkspaceProvenance } from '../../../../../shared/worktree/crea
 import { createWorktreeWithStartupAgent } from '../../../../agent-launch/startup-agent-worktree-create'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
+import {
+  buildManagedWorktreeCreateArgs,
+  resolveCliCreateReferences,
+  worktreeCreateRepoSelector
+} from './worktree-create-args'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
@@ -149,7 +153,7 @@ export const WORKTREE_METHODS = [
             const result = await createWorktreeWithStartupAgent(
               runtime,
               buildManagedWorktreeCreateArgs(
-                params,
+                await resolveCliCreateReferences(params, repo, runtime),
                 {
                   automationProvenance,
                   cliProvenance: buildCliWorkspaceProvenance(params.cliProvenanceRequest, {
