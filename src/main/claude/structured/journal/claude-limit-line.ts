@@ -11,9 +11,9 @@ import {
 // this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
 const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
-// Inside a CLI 429 wrapper, the remainder must read as a named limit sentence, not prose or throttles.
+// Named limit sentence: gates wrapped 429 lines and "reached" lines against prose or throttles.
 const WRAPPED_HIT_LINE =
-  /^You(?:'|\u2019)ve hit your (?:(?:session|5-hour|weekly|fable|opus|sonnet|usage|(?:monthly )?spend) )?limit(?: ?\u00b7 ?resets (?:[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?:,| at) )?\d{1,2}(?::\d{2})? ?(?:am|pm)\b(?: \([^)]+\))?)?(?: ?\u00b7 ?\/(?:usage-credits|upgrade)(?: [^\n\u00b7]+)?)?\.?$/i
+  /^You(?:'|\u2019)ve (?:hit|reached) your ((?:(?:session|5-hour|weekly|fable|opus|sonnet|usage|(?:monthly )?spend) )?)limit(?: ?\u00b7 ?resets (?:[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?(?:,| at) )?\d{1,2}(?::\d{2})? ?(?:am|pm)\b(?: \([^)]+\))?)?(?: ?\u00b7 ?\/(?:usage-credits|upgrade)(?: [^\n\u00b7]+)?)?\.?$/i
 const LIMIT_METERS = new Map([
   ['session', 'five_hour'],
   ['5-hour', 'five_hour'],
@@ -26,7 +26,7 @@ const LIMIT_METERS = new Map([
 // colon-delimited labels and append an HTTP 429 error trailer.
 const CLI_429_PREFIX = /^API Error: Request rejected \(429\) \u00b7 */
 const GATEWAY_LABELS =
-  /^(?:[^\s:\n(),][^:\n(),]{0,63}: ){1,3}(?=You(?:'|\u2019)ve hit your |Claude AI usage limit reached\|)/i
+  /^(?:[^\s:\n(),][^:\n(),]{0,63}: ){1,3}(?=You(?:'|\u2019)ve (?:hit|reached) your |Claude AI usage limit reached\|)/i
 const NON_429_HTTP_STATUS = /\bHTTP(?:\/\d(?:\.\d)?)?\s+(?!429\b)\d{3}\b/i
 const GATEWAY_TRAILER = / \(HTTP (\d{3})(?:, [^()]+)?\)$/
 type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
@@ -94,7 +94,7 @@ function unwrapCli429LimitLine(trimmed: string): string | null {
 
 /** The meter a "You've hit your … limit" line names; null when the text is no such line. */
 function hitLimitMeter(trimmed: string): string | undefined | null {
-  const hit = HIT_LIMIT.exec(trimmed)?.[1]
+  const hit = (HIT_LIMIT.exec(trimmed) ?? WRAPPED_HIT_LINE.exec(trimmed))?.[1]
   return hit === undefined ? null : LIMIT_METERS.get(hit.toLowerCase().trim())
 }
 
