@@ -178,6 +178,44 @@ export async function restart(where) {
   log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
 
+/** shell history files that hold the command typed before the conversion */
+function shellHistories() {
+  const list = [], walk = (d) => { let l; try { l = readdirSync(d, { withFileTypes: true }) } catch { return } for (const e of l) { const f = join(d, e.name); if (e.isDirectory()) walk(f); else if (/history/i.test(e.name)) try { const n = readFileSync(f, 'latin1').split('HIST-u-go').length - 1; if (n) list.push([f.slice(-90), n]) } catch (x) { list.push([f.slice(-90), x.code]) } } }
+  for (const d of ['terminal-history', 'terminal-history-wsl']) walk(join(q.dataDir(TAG), 'orca-dev', d)); return list
+}
+async function arrowUp(title) {
+  log(`SHELL HISTORY ${title} ${J(shellHistories(), 2500)}`); const id = await open('u-go')
+  const tab = await js('const had=(g().tabsByWorktree[A.id]||[]).map(t=>t.id);g().createTab(A.id);await zz(1500);return (g().tabsByWorktree[A.id]||[]).map(t=>t.id).find(t=>!had.includes(t))', { id }); await sleep(12000)
+  await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`)
+  const w = await q.win(), ups = []; for (let i = 0; i < 6; i++) { await w.press('ArrowUp', 38); await sleep(1200); ups.push(String(await allLines()).split('\n').at(-1)) } w.close(); await q.shot(`arrow-up-${title.replace(/\W+/g, '-')}`); await js('g().closeTab(A.tab);return 1', { tab }).catch(() => ''); log(`${title}: arrow-up ${J(ups)}`)
+  verdict(`${title}, shell history`, { 'arrow-up in a new terminal brings the old command': ups.some((x) => x.includes('HIST-u-go')) })
+}
+const chatTabs = () => js(`return (g().unifiedTabsByWorktree[g().activeWorktreeId]||[]).filter(t=>t.contentType==='agent-session').map(t=>[t.id,t.customLabel||t.label])`)
+async function chatThere(title, ask) {
+  await open('u-go'); const tabs = await chatTabs(); log(`${title}: chat tabs ${J(tabs)}; click ${await q.click(q.rect(`[...document.querySelectorAll('[data-tab-id]')].find(e=>e.getClientRects().length&&/turn-1/.test(e.innerText))`))}`); await sleep(7000)
+  const history = await js(`return ['turn-1 edit-1','turn-1 edit-2'].map(t=>document.body.innerText.includes(t))`); await q.shot(`chat-${title.replace(/\W+/g, '-')}`); const checks = { 'one chat tab': tabs?.length === 1, 'its messages are shown': J(history) === '[true,true]' }
+  if (ask) { const said = await q.say('turn-1 edit-4', 15000), mem = await js(`return (document.body.innerText.match(/I remember [^\\n]*/g)||[]).slice(-1)[0]??''`); log(`${title}: chat answer ${J([mem, said])}`); await q.shot(`chat-answer-${title.replace(/\W+/g, '-')}`); checks['it answers with its memory'] = /edit-1/.test(mem) && /edit-2/.test(mem) && /edit-4/.test(mem) }
+  verdict(`${title}, chat`, checks)
+}
+/** #83364: the older drive conversion over the store code it now shares: terminal text and folder, shell history, chat, one more restart */
+export async function shared() {
+  app(); NAMES = ['u-go']
+  try {
+    log('build: ' + q.buildAgent()); const out = join(q.bin, 'claude-linux'), wp = (x) => `/mnt/${x[0].toLowerCase()}${x.slice(2).replaceAll('\\', '/')}`
+    log('build for the distro: ' + q.sh(join(q.root, 'node_modules', 'bun', 'bin', 'bun.exe'), ['build', '--compile', '--target=bun-linux-x64', join(import.meta.dirname, 'stand-in-claude.cjs'), '--outfile', out], 240000).slice(-300))
+    log('install: ' + q.wsl('-d', 'qarun', '-u', 'root', '--', 'bash', '-c', `mkdir -p /opt/qa-agent && cp '${wp(out)}' /opt/qa-agent/claude && chmod 755 /opt/qa-agent/claude && chown -R u /opt/qa-agent && ln -sf /opt/qa-agent/claude /usr/local/bin/claude; ls -l /usr/local/bin/claude`))
+    await prepare(); await terminal('u-go'); await enter('echo HIST-u-go'); await enter('history -a')
+    for (let i = 0; i < 4 && !(await chatTabs()).length; i++) { log('new chat ' + J(await q.newChat('turn-1 edit-1'), 700)); await sleep(3000); if (!(await chatTabs()).length) { await q.shot(`no-chat-${i}`); await q.esc() } }
+    if (!(await chatTabs()).length) setup('no chat'); await sleep(8000); log('second message ' + J(await q.say('turn-1 edit-2', 12000), 700)); await q.shot('chat-before'); await sleep(8000); await saved(NAMES)
+    log('SHELL HISTORY before ' + J(shellHistories(), 2500)); if (!shellHistories().length) log('NOTE the command is in no shell history file of Orca before the conversion')
+    const before = { state: await known('u-go'), disk: disk('u-go'), git: status('u-go'), where: whereSaved(noJournal(), 'u-go') }; log('before ' + J(before.state, 2500))
+    const answer = await agree('u-go'); log('answer ' + J(answer)); if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer))
+    await sleep(10000); await q.openAfterQuit(10); await finished(); log(killAll()); await sleep(4000); await start('start after the conversion'); await finished()
+    for (const title of ['converted', 'after one more restart']) { await converted(title, 'u-go', before); await arrowUp(title); await chatThere(title, title !== 'converted'); if (title === 'converted') { await sleep(4000); await q.killApp(); log(killAll()); await sleep(4000); await start('one more restart') } }
+  } catch (error) { const line = `RESULT shared: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
+}
+
 export async function run() {
   app(); const before = {}
   const look = async (name) => ({ state: await known(name), disk: disk(name), git: status(name), where: whereSaved(noJournal(), name) })

@@ -345,6 +345,19 @@ export async function runText({ offline = true, stop = true, quit = false, lock 
   } catch (error) { const line = `RESULT terminal text: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
   log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
 }
+/** Orca is killed during the start that follows the move, then started again */
+export async function runCrash({ offline }) {
+  app(); const name = 'm-go'; FULL = [name]; NAMES = [name, 'm-ctl']
+  try {
+    await prepare(); const before = await look(name); await saved(); await kill(); asPrerelease(); OFF = { ...OFF, ORCA_QA_WSL_BRIDGE_OFFLINE: offline ? 'on' : 'off' }; await start('start again'); const now = await js('return g().wslBridgeOffline===true'); log('PROOF wslBridgeOffline=' + now); if (now !== offline) setup('the offline switch is not as asked')
+    const { request, targets } = await ask(name), answer = await move(name, request); await kill(); const file = journalOf(name)?.file; log(`answer ${J(answer)}, journal ${journalOf(name)?.phase}`); if (answer.outcome !== 'restarting') setup('not accepted ' + J(answer)); if (journalOf(name)?.phase !== 'checked-out') log('NOTE not killed before the restart did something')
+    q.hold('qarun'); const starting = q.startApp(TAG, OFF).catch(String); let at = 'nothing in 100 s'
+    for (const t = Date.now(); Date.now() - t < 100000; await sleep(5)) { let phase; try { phase = JSON.parse(readFileSync(file, 'utf8')).phase } catch { continue } if (phase !== 'checked-out') { at = phase; break } }
+    await kill(); await starting; const left = journalOf(name); log(`killed when the journal said ${at}, now ${J([left?.phase, left?.rewrittenStores])}`); const line = `RESULT crash during the converting start: ${left?.phase === 'finished' ? 'the move was over before the kill: NO RESULT' : `killed with the journal at ${left?.phase}, stores done ${J(left?.rewrittenStores)}`}`; log(line); verdicts.push(line); logHistories('dead', TAG, 'MARK-' + name)
+    await start('start after the crash'); await finished(name); await sleep(8000); await moved(`crash during the converting start, offline ${offline}`, name, before, targets); logHistories('at the end', TAG, 'MARK-' + name)
+  } catch (error) { const line = `RESULT crash: ${/^SETUP/.test(error.message) ? error.message : 'THREW ' + error.stack}`; log(line); verdicts.push(line); await q.shot('threw').catch(() => '') }
+  log('\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); log(killAll()); process.exit(0)
+}
 export async function run(only = null) {
   wantedParts = only
   app(); const before = {}
