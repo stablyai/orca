@@ -206,7 +206,7 @@ export class RuntimeEmulatorAttach {
           { listAllDevices },
           {
             current: worktreeId ? bridge.getActiveForWorktree(worktreeId)?.deviceUdid : undefined,
-            // The configured device isn't filtered by backend, so a backend-limited attach ignores it.
+            // The configured device skips the device list, so a backend-limited attach ignores it.
             configured:
               !params.backend && getEmulatorOpeningMode(settings) === 'specific'
                 ? (settings.mobileEmulatorDefaultDeviceUdid ?? undefined)
@@ -214,11 +214,6 @@ export class RuntimeEmulatorAttach {
             isOccupied: (candidate) => bridge.isDeviceOccupiedByOther(worktreeId, candidate)
           }
         )
-        if (!explicit) {
-          const chosen = device
-          // An unlisted default keeps the bridge's own lookup and its setup errors.
-          backend ??= (await listAll()).find((item) => namesDevice(item, chosen))?.backend
-        }
       }
       if (!device) {
         throw new EmulatorError(
