@@ -10996,6 +10996,7 @@
         "addRepoWslHostFolderPicker": {
           "otherDistro": "Эта папка находится в {{value0}}, а не в {{value1}}.",
           "outsideDistro": "Выберите папку внутри {{value0}}.",
+          "typedPath": "Введите путь Linux или путь внутри \\\\wsl.localhost\\{{value0}}.",
           "underDistro": "Этот компьютер может добавлять папки только из \\\\wsl.localhost\\{{value0}}."
         },
         "CacheTimer": {
