@@ -1,131 +1,16 @@
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { subagentMessageText } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
-import { workerDockAgentFacts } from './dock/worker-dock-agent-facts'
-import { commandDetailTupleOf } from '../../../../../../shared/agent-session/background-tasks/agent-session-command-details'
-import { workerDockKindLabel } from './dock/worker-dock-labels'
+import { useTranslate } from '@/i18n/use-translate'
 import { useMemo } from 'react'
-import {
-  finishedWorkCounts,
-  workflowRunFailureCount,
-  workflowRunReason,
-  workflowRunView,
-  type WorkflowRunView
-} from '../../../../../../shared/agent-status/presentation/workflow-run-view'
 import type { AgentSessionBackgroundTask } from '../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type {
-  AgentChildRowContext,
-  AgentChildRowModel
-} from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
+import type { AgentChildRowContext } from '../../../../../../shared/agent-status/presentation/agent-child-row-model'
 import type { AgentChildWorkView } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import {
-  agentChildRowName,
-  agentChildRowDetailText
-} from '@/components/agent/status/agent-child-row-text'
 import { compareWorkerDockEntries } from '../../../../../../shared/orchestration/dock/worker-dock'
-import { structuredRunningChildWork } from '../../../../../../shared/agent-status/child-work/agent-child-work-listing'
-import { backgroundTaskRowStopId } from '../../../../../../shared/agent-status/presentation/background-tasks/background-task-roster'
 import { structuredSessionBackgroundTaskGroups } from './background-task-roster'
+import { buildProviderCountIdentities, buildProviderDockRows } from './background-task-dock-rows'
 import { useWorkerDockStructuralValue } from './dock/NativeChatWorkerDockFrame'
 import { WorkerDockRoster } from './dock/WorkerDockRoster'
 import type { WorkerDockElsewhereEntry } from '../../../../../../shared/orchestration/dock/worker-dock'
 import type { WorkerDockRowView } from './dock/WorkerDockRow'
 import type { WorkerDockExpandedDetail } from './dock/worker-dock-open'
-
-/** A provider row's dock state, one projection for its row and the chip's count alike. */
-function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
-  switch (row.displayState) {
-    case 'failed':
-      return 'failed'
-    case 'interrupted':
-      return 'unexpected'
-    case 'idle':
-    case 'done':
-      return 'idle'
-    case 'unverifiable':
-      return 'unavailable'
-    case 'waiting':
-    case 'blocked':
-      return 'coordinator'
-    case 'monitoring':
-    case 'working':
-      return 'running'
-  }
-}
-
-/** A workflow row's dock state reads its run: a stopped run is not a failure, while a run that
- *  ended with failed agents keeps them in sight. */
-function workflowRowState(
-  row: AgentChildRowModel,
-  run: WorkflowRunView
-): WorkerDockRowView['state'] {
-  switch (run.state) {
-    case 'running':
-      return providerRowState(row)
-    case 'failed':
-      return 'failed'
-    case 'done':
-      return run.failed > 0 ? 'failed' : 'idle'
-    // Over, so never running; its marks draw the grey ring instead of the green dot.
-    case 'stopped':
-      return 'idle'
-    case 'unknown':
-      return 'unavailable'
-  }
-}
-
-/** Each row's run, read against what the row can still vouch for, and what it counts for once over. */
-function childStandings(
-  views: readonly AgentChildWorkView[] | undefined,
-  rows: readonly AgentChildRowModel[],
-  lastSendAt: number | undefined,
-  clockOffsetMs = 0
-) {
-  const byId = new Map(views?.map((view) => [view.id, view]))
-  const listed = new Set(structuredRunningChildWork(views ?? []))
-  return new Map(
-    rows.flatMap((row) => {
-      const view = byId.get(row.id)
-      if (!view) {
-        return []
-      }
-      const run = workflowRunView(view, {
-        unverifiable: row.displayState === 'unverifiable',
-        clockOffsetMs
-      })
-      const ended = !listed.has(view)
-      const finished = ended ? finishedWorkCounts(view, run, lastSendAt) : undefined
-      return run || ended ? [[row.id, { run, ended, finished }] as const] : []
-    })
-  )
-}
-
-/** What an agent's row says under its name, whichever provider runs it. */
-function agentLine(
-  row: AgentChildRowModel,
-  view: AgentChildWorkView | undefined,
-  t: Translate
-): Pick<WorkerDockRowView, 'activity' | 'facts'> {
-  if (row.kind !== 'agent' && row.kind !== 'workflow') {
-    return {}
-  }
-  const facts = workerDockAgentFacts({
-    model: row.model,
-    effort: view?.effort,
-    tokens: row.totalTokens
-  })
-  const says = row.detail?.kind === 'operation' || row.detail?.kind === 'message'
-  const line = says && row.kind === 'agent' ? agentChildRowDetailText(row, Date.now(), t) : ''
-  // A command is not Markdown: its `*`, `~` and `\(` are literal.
-  const activity = row.detail?.kind === 'message' ? subagentMessageText(line) : line
-  return {
-    ...(activity ? { activity: activity.replace(/\s+/g, ' ') } : {}),
-    ...(facts ? { facts } : {})
-  }
-}
-
-function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
-  return [row, ...row.owned.flatMap(workerChildren)]
-}
 
 export function NativeChatBackgroundTasksStatus(liveProps: {
   tasks: readonly AgentSessionBackgroundTask[]
@@ -211,100 +96,34 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
       groups
     ]
   )
-  const countIdentities = useMemo(() => {
-    const rows = countGroups.flatMap((group) =>
-      group.tasks.flatMap(({ row }) => workerChildren(row))
-    )
-    const standings = childStandings(liveProps.childViews, rows, liveProps.lastSendAt)
-    return [
+  const countIdentities = useMemo(
+    () => [
       ...(liveProps.workerIdentities ?? []),
-      ...rows.map((row) => {
-        const found = standings.get(row.id)
-        const run = found?.run
-        return {
-          id: `${row.kind}:${row.id}`,
-          kind: row.kind,
-          state: run ? workflowRowState(row, run) : providerRowState(row),
-          ended: found?.ended,
-          doneAgents: found?.finished?.done,
-          ...(run
-            ? {
-                runFailures: found.finished?.failed ?? workflowRunFailureCount(run),
-                runAgents: { done: run.done, total: run.total }
-              }
-            : {})
-        }
-      })
-    ]
-  }, [liveProps.workerIdentities, liveProps.childViews, liveProps.lastSendAt, countGroups])
-  const providerRows = useMemo(() => {
-    const views = new Map(props.childViews?.map((view) => [view.id, view]))
-    const standings = childStandings(
+      ...buildProviderCountIdentities(countGroups, liveProps.childViews, liveProps.lastSendAt)
+    ],
+    [liveProps.workerIdentities, liveProps.childViews, liveProps.lastSendAt, countGroups]
+  )
+  const providerRows = useMemo(
+    () =>
+      buildProviderDockRows({
+        groups,
+        childViews: props.childViews,
+        childRowContext: props.childRowContext,
+        lastSendAt: props.lastSendAt,
+        sessionId: props.sessionId,
+        supportsTaskStop: props.supportsTaskStop,
+        t
+      }),
+    [
+      groups,
       props.childViews,
-      groups.flatMap((group) => group.tasks.flatMap(({ row }) => workerChildren(row))),
+      props.childRowContext,
       props.lastSendAt,
-      props.childRowContext?.hostClockOffsetMs
-    )
-    return groups.flatMap((group) =>
-      group.tasks
-        .flatMap(({ row }) => workerChildren(row))
-        .map((row): WorkerDockRowView => {
-          const view = views.get(row.id)
-          const found = standings.get(row.id)
-          const run = found?.run
-          const state = run ? workflowRowState(row, run) : providerRowState(row)
-          return {
-            id: JSON.stringify([
-              props.sessionId ?? '',
-              row.kind,
-              view
-                ? `${row.id}:${view.invocation.invocationId}:${view.invocation.generation}`
-                : row.id
-            ]),
-            dispatchId: row.id,
-            source: props.sessionId ?? '',
-            kind: row.kind,
-            name: view?.name ?? row.agentType ?? workerDockKindLabel(t, row.kind),
-            title:
-              view?.description ??
-              agentChildRowName(row) ??
-              agentChildRowDetailText(row, Date.now(), t),
-            model: row.model ?? null,
-            state,
-            changedAt: view?.settledAt ?? row.firstObservedAt ?? null,
-            // First seen dates its first run; a resumed one has run for less than that.
-            startedAt: (view?.invocation.generation ?? 1) > 1 ? null : row.firstObservedAt || null,
-            // A run's own message is its failure only when the run itself failed.
-            reason: (run ? run.state === 'failed' : state === 'failed' || state === 'unexpected')
-              ? run && view?.lastMessage
-                ? workflowRunReason(view.lastMessage)
-                : (view?.lastMessage ?? null)
-              : null,
-            ...(run ? { workflow: run } : {}),
-            ...agentLine(row, view, t),
-            ...(found?.ended ? { ended: true, seen: found.finished?.seen } : {}),
-            settlement: null,
-            resultId: null,
-            stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,
-            providerId: row.providerId,
-            ...(view && row.kind === 'command'
-              ? { commandDetail: commandDetailTupleOf(view) }
-              : {}),
-            // Stopped through this chat's own session, which a remote chat reaches too; only
-            // orchestration workers carry the desktop-local owner gate.
-            ownerActionsAvailable: true
-          }
-        })
-    )
-  }, [
-    groups,
-    props.childViews,
-    props.childRowContext,
-    props.lastSendAt,
-    props.sessionId,
-    props.supportsTaskStop,
-    t
-  ])
+      props.sessionId,
+      props.supportsTaskStop,
+      t
+    ]
+  )
   const rows = useMemo(
     () =>
       new Map([...(props.workerRows ?? []), ...providerRows.map((row) => [row.id, row] as const)]),
