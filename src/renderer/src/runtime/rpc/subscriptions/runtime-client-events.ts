@@ -110,6 +110,8 @@ function handleRuntimeClientEventResponse(
     const hostId = toRuntimeExecutionHostId(environmentId)
     automaticAccountSwitchChanged.emit(hostId)
     emitMcpServersChangedWindowEvent(hostId)
+    // A stream gap can miss a customAcpAgents change; each admission rereads the agent list.
+    void reloadHostStructuredAgents({ kind: 'environment', environmentId })
     for (const sshState of message.snapshot?.sshStates ?? []) {
       const state = admitSshConnectionState(sshState.state, sshState.targetId)
       if (state) {
