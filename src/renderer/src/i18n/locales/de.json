@@ -7492,7 +7492,9 @@
             "6d0a8cd179": "Haustier anzeigen",
             "1fbc51cc77": "Haustier ausblenden",
             "petFallbackLabel": "Haustier",
-            "petHiddenLabel": "{{pet}} ausgeblendet"
+            "petHiddenLabel": "{{pet}} ausgeblendet",
+            "showOutsideWindow": "Außerhalb des Orca-Fensters anzeigen",
+            "outsideUnavailable": "Unter Wayland nicht verfügbar"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "Keine externen Ports erkannt",
@@ -9587,9 +9589,12 @@
           "34f03eb0de": "Board-Einstellungen",
           "26cbc92150": "Board-Einstellungen für Arbeitsbereiche",
           "87d24a0c2f": "Board- und Issue-Status synchronisieren",
-          "4c2eaa78cc": "Beim Verschieben eines verknüpften Arbeitsbereichs wird der Status seines Linear-Issues aktualisiert, sofern ein passender Workflow-Status vorhanden ist."
+          "4c2eaa78cc": "Beim Verschieben eines verknüpften Arbeitsbereichs wird der Status seines Linear-Issues aktualisiert, sofern ein passender Workflow-Status vorhanden ist.",
+          "hostManagedStatuses": "Vom Host verwaltete Status",
+          "hostManagedStatusesReadOnly": "Hier nur lesbar. Diese Status auf ihren gekoppelten Hosts bearbeiten."
         },
         "WorkspaceKanbanStatusLane": {
+          "hostManagedReadOnly": "Hier nur lesbar. Diesen Status auf dem gekoppelten Host bearbeiten.",
           "8ad104642b": "Leer",
           "3611d1ae7f": "Spaltenbreite des Arbeitsbereich-Boards ändern",
           "2df01a03ff": "Keine Treffer",
@@ -10113,6 +10118,8 @@
           "create": "Arbeitsbereich erstellen"
         },
         "WorkspaceKanbanDrawer": {
+          "statusDropRefused": "Dieser Status gehört zu einem anderen Host.",
+          "statusDropPartiallyRefused": "Einige Arbeitsbereiche können keinen Status von einem anderen Host verwenden.",
           "1975a4e480": "Synchronisierung des Aufgabenstatus fehlgeschlagen",
           "e02b0d92ff": "Synchronisierung des Aufgabenstatus übersprungen",
           "c1d2e3f4a5": "Linear-Issue {{value0}} konnte nicht gelesen werden.",
@@ -21401,7 +21408,6 @@
           "2faecab10b": "Jetzt ausführen",
           "13118faadf": "Unbekanntes Projekt",
           "73f630b49d": "Abbrechen",
-          "1e2e41392f": "Nicht erneut fragen",
           "19a6e30eae": "Automatisierungen aktualisieren",
           "77c2778945": "Automatisierungen",
           "e1bf9b1512": "Der Arbeitsbereich ist nicht verfügbar.",
@@ -21424,8 +21430,6 @@
           "2430fecf53": "Vor dem Speichern einen Ausführungsort auswählen und einen Prompt eingeben.",
           "376631ef2b": "Fortsetzen",
           "b457436d6a": "Pausieren",
-          "8500baacb4": "externe Quelle",
-          "36f71740a7": "Ausgewählter Arbeitsbereich",
           "cd8397cc32": "Neuer Arbeitsbereich pro Ausführung",
           "paused": "Pausiert",
           "missingWorkspace": "Arbeitsbereich fehlt",
@@ -21443,8 +21447,8 @@
           "rowActions": "Automatisierungsaktionen",
           "tableLastRun": "Letzte Ausführung",
           "ownerChanged": "Der Host dieser Automatisierung hat sich geändert. Aktualisieren und erneut versuchen.",
-          "deleteAutomationDescription": "<name/> und den Ausführungsverlauf löschen. Arbeitsbereiche aus früheren Ausführungen werden nicht gelöscht.",
-          "deleteExternalAutomationDescription": "<name/> aus <provider/> auf <host/> löschen.",
+          "deleteAutomationDescription": "Löscht auch den Ausführungsverlauf. Arbeitsbereiche bleiben erhalten.",
+          "deleteExternalAutomationDescription": "Aus {{provider}} auf {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "ca. {{cost}} · {{tokens}} Token",
           "runUsageSummaryTokens_other": "ca. {{cost}} · {{tokens}} Tokens",
           "setupSkippedChanged": "Die Einrichtung wurde nicht ausgeführt: Der Branch dieser Ausführung enthält andere orca.yaml-Einrichtungsbefehle als die, die beim Speichern der Automatisierung genehmigt wurden. Speichere die Automatisierung erneut, um die aktuellen Befehle zu prüfen."
@@ -21712,7 +21716,9 @@
           "remote": "Entfernt",
           "historyUnavailable_one": "Für {{count}} Automatisierung ist kein Ausführungsverlauf verfügbar. Die Zählwerte berücksichtigen nur den verfügbaren Verlauf.",
           "historyUnavailable_other": "Für {{count}} Automatisierungen ist kein Ausführungsverlauf verfügbar. Die Zählwerte berücksichtigen nur den verfügbaren Verlauf.",
-          "searchLabel": "Ausführungen durchsuchen"
+          "searchLabel": "Ausführungen durchsuchen",
+          "noLoadedMatches": "Keine Treffer in den geladenen Ausführungen",
+          "loadMore": "Weitere Ausführungen laden"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Navigationspfad für Automatisierungen"
@@ -28086,7 +28092,8 @@
     "delete": "Löschen",
     "close": "Schließen",
     "save": "Speichern",
-    "undo": "Rückgängig"
+    "undo": "Rückgängig",
+    "deleteNamed": "„{{name}}“ löschen?"
   },
   "terminal": {
     "codexRestart": {
@@ -30470,6 +30477,11 @@
       "importKittyConfig": "Kitty-Konfiguration importieren",
       "pickAppIcon": "App-Symbol auswählen",
       "appIconImage": "App-Symbolbild"
+    },
+    "pet": {
+      "openOrca": "Orca öffnen",
+      "moveInside": "Zurück ins Orca-Fenster verschieben",
+      "hide": "Haustier ausblenden"
     }
   },
   "runtime": {
@@ -30661,6 +30673,7 @@
     "runFailures": {
       "botProviderErrorNotSaved": "Der Durchgang des Bots ist fehlgeschlagen, aber diese Ausführung hat den Fehler des Anbieters nicht gespeichert. Der ursprüngliche Chat enthält möglicherweise weitere Details.",
       "providerDetail": "Fehler: {{detail}}",
+      "precheckExitLine": "Exit-Code {{exitCode}} · {{line}}",
       "noDispatchHost": "Zum Starten der Automatisierung war kein Orca-Fenster verfügbar.",
       "unevaluableSchedule": "Orca konnte diese Automatisierung nicht auswerten und hat diese Ausführung übersprungen.",
       "noRunnableHost": "Dieser Automatisierung fehlt ein Host zur Ausführung.",
@@ -30728,6 +30741,7 @@
       "agentCommandMissing": "Der Automatisierungs-Agent wurde nicht gestartet; dieser Host konnte seinen Befehl nicht ausführen ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} hat innerhalb von 6 Stunden kein Ergebnis gemeldet. Öffne den Chat, bevor du es erneut ausführst.",
       "agentUnconfirmedAfterRestart": "{{agent}} konnte diese Ausführung nach dem Neustart von Orca nicht bestätigen. Öffne den zugehörigen Arbeitsbereich, bevor du es erneut ausführst.",
+      "agentStoppedOnError": "{{agent}} wurde wegen eines Fehlers gestoppt, bevor diese Ausführung abgeschlossen war.",
       "agentStoppedReporting": "{{agent}} meldet das Ergebnis dieser Ausführung nicht mehr. Öffne den Chat, bevor du es erneut ausführst."
     },
     "extraAgentArgs": {
@@ -33335,7 +33349,7 @@
       "nextAt": "Nächster Lauf: {{time}}",
       "deleting": "Wird gelöscht…",
       "deleteFailed": "{{name}} konnte nicht gelöscht werden",
-      "deleteDescription": "<name/> und den Ausführungsverlauf löschen."
+      "deleteDescription": "Löscht auch den Ausführungsverlauf."
     },
     "access": {
       "thisComputer": "diesem Computer",
@@ -34761,8 +34775,10 @@
       "signInFailure": {
         "unsupported": "Diese App wird noch nicht unterstützt.",
         "unavailable": "Diese App ist nicht erreichbar. Prüfe die Adresse und versuche es dann erneut.",
+        "privateSignInServer": "Der Anmeldeserver dieser App, {{origin}}, hat eine private Adresse. Orca blockiert das bei einer App mit öffentlicher Adresse.",
         "noTool": "Dieser Bot hat dieses Tool nicht mehr.",
         "desktopOnly": "Melde dich in Orca auf {{host}} an.",
+        "noKeyring": "Dieser Computer hat keinen System-Schlüsselbund, daher kann Orca hier keine Anmeldung speichern.",
         "denied": "Der Zugriff wurde nicht erlaubt.",
         "expired": "Die Anmeldung ist abgelaufen. Versuche es erneut.",
         "couldNotSignIn": "Anmeldung nicht möglich. Versuche es erneut."
@@ -35339,13 +35355,21 @@
       "usePrevious": "Bisherige Option verwenden",
       "keepNew": "Neuen Standard behalten"
     },
+    "pins": {
+      "saveFailed": "Angeheftete Einträge konnten auf diesem Gerät nicht gespeichert werden.",
+      "removed": "Anheftung von {{name}} aufgehoben",
+      "position": "{{name}}, {{at}} von {{count}}",
+      "last": "Letzte ausstehende Entscheidung"
+    },
     "folders": {
       "none": "Kein Ordner",
       "invalid": "Ungültiger Bot-Ordner",
       "new": "Neuer Ordner",
       "rename": "Ordner umbenennen",
       "icon": "Symbol ändern",
+      "hiddenByHost": "Der Hosts-Filter blendet {{name}} aus.",
       "add": "Bots oder Gruppenchats hinzufügen",
+      "addTo": "Zu {{name}} hinzufügen",
       "delete": "Ordner löschen",
       "keep": "„{{name}}“ löschen? Bots und Gruppenchats kehren auf die oberste Ebene zurück. Alle Unterhaltungen bleiben erhalten.",
       "moveInto": "Ausgewählte Einträge in „{{name}}“ verschieben.",
@@ -35356,6 +35380,7 @@
       "stale": "Die Änderung konnte nicht übernommen werden. Öffne den Ordner erneut und versuche es noch einmal.",
       "moveSelected": "Verschieben ({{count}})",
       "moveEmpty": "Verschieben",
+      "fromFolder": "Aus {{name}}",
       "create": "Ordner erstellen",
       "noColor": "Keine Farbe",
       "missing": "Der Zielordner existiert nicht mehr.",

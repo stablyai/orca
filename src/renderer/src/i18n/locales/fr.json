@@ -7123,7 +7123,9 @@
             "6d0a8cd179": "Afficher le compagnon",
             "1fbc51cc77": "Masquer le compagnon",
             "petFallbackLabel": "Compagnon",
-            "petHiddenLabel": "{{pet}} (non visible)"
+            "petHiddenLabel": "{{pet}} (non visible)",
+            "showOutsideWindow": "Afficher hors de la fenêtre Orca",
+            "outsideUnavailable": "Indisponible sous Wayland"
           },
           "PortsStatusSegment": {
             "4ebf90c12e": "Aucun port externe détecté",
@@ -9313,9 +9315,12 @@
           "34f03eb0de": "Paramètres du tableau",
           "26cbc92150": "Paramètres du tableau des espaces de travail",
           "87d24a0c2f": "Synchroniser le tableau et le statut des issues",
-          "4c2eaa78cc": "Déplacer un espace de travail lié met à jour le statut de son issue Linear quand un état de workflow correspondant existe."
+          "4c2eaa78cc": "Déplacer un espace de travail lié met à jour le statut de son issue Linear quand un état de workflow correspondant existe.",
+          "hostManagedStatuses": "Statuts gérés par l'hôte",
+          "hostManagedStatusesReadOnly": "En lecture seule ici. Modifiez ces statuts sur leurs hôtes associés."
         },
         "WorkspaceKanbanStatusLane": {
+          "hostManagedReadOnly": "En lecture seule ici. Modifiez ce statut sur l'hôte associé.",
           "8ad104642b": "Vide",
           "3611d1ae7f": "Redimensionner les colonnes du tableau des espaces de travail",
           "2df01a03ff": "Aucun résultat",
@@ -9834,6 +9839,8 @@
           "create": "Créer un espace de travail"
         },
         "WorkspaceKanbanDrawer": {
+          "statusDropRefused": "Ce statut appartient à un autre hôte.",
+          "statusDropPartiallyRefused": "Certains espaces de travail ne peuvent pas utiliser un statut d'un autre hôte.",
           "1975a4e480": "Échec de la synchronisation du statut des tâches",
           "e02b0d92ff": "Synchronisation du statut des tâches ignorée",
           "c1d2e3f4a5": "L'issue Linear {{value0}} n'a pas pu être lue.",
@@ -21237,7 +21244,6 @@
           "2faecab10b": "Exécuter maintenant",
           "13118faadf": "Projet inconnu",
           "73f630b49d": "Annuler",
-          "1e2e41392f": "Ne plus demander",
           "19a6e30eae": "Actualiser les automatisations",
           "77c2778945": "Automatisations",
           "e1bf9b1512": "L'espace de travail n'est pas disponible.",
@@ -21257,8 +21263,6 @@
           "2430fecf53": "Choisissez un lieu d'exécution et saisissez un prompt avant d'enregistrer.",
           "376631ef2b": "Reprendre",
           "b457436d6a": "Pause",
-          "8500baacb4": "source externe",
-          "36f71740a7": "Espace de travail sélectionné",
           "cd8397cc32": "Nouvel espace de travail à chaque exécution",
           "paused": "En pause",
           "missingWorkspace": "Espace de travail manquant",
@@ -21280,8 +21284,8 @@
           "tableHost": "Hôte",
           "ownerChanged": "Cette automatisation a changé d'hôtes. Actualisez et réessayez.",
           "setupSkippedChanged": "La configuration n'a pas été exécutée : la branche de cette exécution a des commandes de configuration orca.yaml différentes de celles approuvées lors de l'enregistrement de l'automatisation. Enregistrez à nouveau l'automatisation pour vérifier les commandes actuelles.",
-          "deleteAutomationDescription": "Supprimer <name/> et son historique d’exécution. Les espaces de travail créés par les exécutions précédentes ne seront pas supprimés.",
-          "deleteExternalAutomationDescription": "Supprimer <name/> de <provider/> sur <host/>.",
+          "deleteAutomationDescription": "Supprime aussi son historique d’exécution. Les espaces de travail sont conservés.",
+          "deleteExternalAutomationDescription": "De {{provider}} sur {{host}} · {{schedule}}",
           "runUsageSummaryTokens_one": "{{cost}} (est.) · {{tokens}} token",
           "runUsageSummaryTokens_other": "{{cost}} (est.) · {{tokens}} tokens",
           "runUsageSummaryTokens_many": "{{cost}} (est.) · {{tokens}} tokens"
@@ -21552,7 +21556,9 @@
           "historyUnavailable_one": "L’historique d’exécution est indisponible pour {{count}} automatisation. Les décomptes incluent uniquement l’historique disponible.",
           "historyUnavailable_other": "L’historique d’exécution est indisponible pour {{count}} automatisations. Les décomptes incluent uniquement l’historique disponible.",
           "historyUnavailable_many": "L’historique d’exécution est indisponible pour {{count}} automatisations. Les décomptes incluent uniquement l’historique disponible.",
-          "searchLabel": "Rechercher des exécutions"
+          "searchLabel": "Rechercher des exécutions",
+          "noLoadedMatches": "Aucun résultat dans les exécutions chargées",
+          "loadMore": "Charger plus d'exécutions"
         },
         "AutomationsPageBreadcrumb": {
           "ariaLabel": "Fil d'Ariane des automatisations"
@@ -28534,7 +28540,8 @@
     "delete": "Supprimer",
     "close": "Fermer",
     "save": "Enregistrer",
-    "undo": "Annuler"
+    "undo": "Annuler",
+    "deleteNamed": "Supprimer « {{name}} » ?"
   },
   "fileExplorer": {
     "root": {
@@ -30711,6 +30718,11 @@
       "importKittyConfig": "Importer la configuration Kitty",
       "pickAppIcon": "Choisir l'icône de l'application",
       "appIconImage": "Image de l'icône de l'application"
+    },
+    "pet": {
+      "openOrca": "Ouvrir Orca",
+      "moveInside": "Ramener dans la fenêtre Orca",
+      "hide": "Masquer le compagnon"
     }
   },
   "taskProviders": {
@@ -31281,6 +31293,7 @@
     "runFailures": {
       "botProviderErrorNotSaved": "Le tour du bot a échoué, mais cette exécution n’a pas enregistré l’erreur du fournisseur. Le Chat d’origine peut contenir plus de détails.",
       "providerDetail": "Erreur : {{detail}}",
+      "precheckExitLine": "Code de sortie {{exitCode}} · {{line}}",
       "noDispatchHost": "Aucune fenêtre Orca n’était disponible pour lancer l’automatisation.",
       "unevaluableSchedule": "Orca n’a pas pu évaluer cette automatisation et a ignoré cette occurrence.",
       "noRunnableHost": "Cette automatisation n’a pas d’hôte sur lequel s’exécuter.",
@@ -31348,6 +31361,7 @@
       "agentCommandMissing": "L'agent d'automatisation n'a pas démarré ; cet hôte n'a pas pu exécuter sa commande ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} n'a signalé aucun résultat en 6 heures. Ouvrez le chat avant de relancer.",
       "agentUnconfirmedAfterRestart": "{{agent}} n'a pas pu confirmer cette exécution après le redémarrage d'Orca. Ouvrez son espace de travail avant de relancer.",
+      "agentStoppedOnError": "{{agent}} s'est arrêté à cause d'une erreur avant de terminer cette exécution.",
       "agentStoppedReporting": "{{agent}} a cessé de signaler le résultat de cette exécution. Ouvrez le chat avant de relancer."
     },
     "extraAgentArgs": {
@@ -33673,7 +33687,7 @@
       "resumeShort": "Reprendre",
       "deleting": "Suppression…",
       "deleteFailed": "Impossible de supprimer {{name}}",
-      "deleteDescription": "Supprimer <name/> et son historique d’exécution.",
+      "deleteDescription": "Supprime aussi son historique d’exécution.",
       "on": {
         "slackMentioned": "Quand vous êtes mentionné dans Slack",
         "slackMessage": "À chaque message Slack",
@@ -34869,8 +34883,10 @@
       "signInFailure": {
         "unsupported": "Cette app n’est pas encore prise en charge.",
         "unavailable": "Impossible de joindre cette app. Vérifiez l’adresse, puis réessayez.",
+        "privateSignInServer": "Le serveur de connexion de cette app, {{origin}}, se trouve à une adresse privée. Orca le bloque pour une app à une adresse publique.",
         "noTool": "Ce bot n’a plus cet outil.",
         "desktopOnly": "Connectez-vous depuis Orca sur {{host}}.",
+        "noKeyring": "Cet ordinateur n’a pas de trousseau système, donc Orca ne peut pas enregistrer de connexion ici.",
         "denied": "L’accès n’a pas été autorisé.",
         "expired": "La connexion a expiré. Réessayez.",
         "couldNotSignIn": "Connexion impossible. Réessayez."
@@ -36098,13 +36114,21 @@
       "usePrevious": "Revenir à l’ancien réglage",
       "keepNew": "Garder le nouveau réglage"
     },
+    "pins": {
+      "saveFailed": "Impossible d’enregistrer les éléments épinglés sur cet appareil.",
+      "removed": "{{name}} désépinglé",
+      "position": "{{name}}, {{at}} sur {{count}}",
+      "last": "Dernière décision en attente"
+    },
     "folders": {
       "none": "Aucun dossier",
       "invalid": "Dossier de bots non valide",
       "new": "Nouveau dossier",
       "rename": "Renommer le dossier",
       "icon": "Changer l’icône",
+      "hiddenByHost": "Le filtre Hôtes masque {{name}}.",
       "add": "Ajouter des bots ou des chats de groupe",
+      "addTo": "Ajouter à {{name}}",
       "delete": "Supprimer le dossier",
       "keep": "Supprimer « {{name}} » ? Les bots et les chats de groupe reviennent au niveau supérieur. Toutes les conversations sont conservées.",
       "moveInto": "Déplacez les éléments sélectionnés dans « {{name}} ».",
@@ -36115,6 +36139,7 @@
       "stale": "Impossible d’appliquer la modification. Rouvrez le dossier et réessayez.",
       "moveSelected": "Déplacer ({{count}})",
       "moveEmpty": "Déplacer",
+      "fromFolder": "Depuis {{name}}",
       "create": "Créer le dossier",
       "noColor": "Aucune couleur",
       "missing": "Le dossier de destination n’existe plus.",
