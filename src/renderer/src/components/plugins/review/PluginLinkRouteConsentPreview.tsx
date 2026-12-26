@@ -1,5 +1,5 @@
 import { AlertTriangle } from 'lucide-react'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { PluginReviewSection } from './plugin-review-dialog-layout'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 

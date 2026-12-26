@@ -4365,7 +4365,7 @@ const ORCA_PLUGIN_AUTHORING_MANIFEST_REFERENCE_MARKDOWN = [
   "",
   "Opens clicked links to a hostname in a chosen browser.",
   "",
-  "- `hostname` (string, required, since 1.4.324): Hostname whose clicked links this route opens: exact (`app.example.com`), one leading label wildcard (`*.example.com`, one label deep, never a public suffix), or a mid-label wildcard under a reserved TLD (`*-devserver.test`). Each hostname may be listed once.",
+  "- `hostname` (string, required, since 1.4.324): Hostname whose clicked links this route opens: exact (`app.example.com`), one leading label wildcard (`*.example.com`, one label deep, never a public suffix), or a mid-label wildcard under a reserved TLD (`*-devserver.test`, with at least 6 characters between `*` and the first dot). `*` may only be the first character. Each hostname may be listed once.",
   "- `destination` (\"orca-browser\" | \"system-browser\", required, since 1.4.324): Where a matching link opens.",
   "- `description` (string, since 1.4.324): Why the route exists, shown at approval.",
   "",

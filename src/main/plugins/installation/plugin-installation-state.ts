@@ -16,7 +16,8 @@ export class PluginInstallationState {
     private readonly options: {
       pluginsDir: () => string
       deactivate: (pluginKey: string) => Promise<void>
-      notifyChanged: () => void
+      /** Withdraws the plugin's published content; the later refresh waits for storage cleanup. */
+      onRemoved: () => Promise<void>
     }
   ) {}
 
@@ -51,7 +52,7 @@ export class PluginInstallationState {
       this.logs.clear(pluginKey)
       this.discovered = this.discovered.filter((entry) => entry !== plugin)
       notifyPluginRemoved(pluginKey)
-      this.options.notifyChanged()
+      await this.options.onRemoved()
     } finally {
       this.removing = null
     }

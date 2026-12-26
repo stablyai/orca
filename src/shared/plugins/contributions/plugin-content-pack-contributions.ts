@@ -226,7 +226,7 @@ export const pluginLinkRouteContributionSchema = lazyZodSchema(() =>
         .max(LINK_ROUTE_MAX_HOSTNAME_LENGTH + 2)
         .meta(
           pluginFieldDoc(
-            'Hostname whose clicked links this route opens: exact (`app.example.com`), one leading label wildcard (`*.example.com`, one label deep, never a public suffix), or a mid-label wildcard under a reserved TLD (`*-devserver.test`). Each hostname may be listed once.',
+            'Hostname whose clicked links this route opens: exact (`app.example.com`), one leading label wildcard (`*.example.com`, one label deep, never a public suffix), or a mid-label wildcard under a reserved TLD (`*-devserver.test`, with at least 6 characters between `*` and the first dot). `*` may only be the first character. Each hostname may be listed once.',
             PLUGIN_LINK_ROUTES_SINCE,
             ['*.example.com']
           )

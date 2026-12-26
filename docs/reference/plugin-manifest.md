@@ -252,7 +252,7 @@ Opens clicked links to a hostname in a chosen browser.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `hostname` | string | yes | 1.4.324 | Hostname whose clicked links this route opens: exact (`app.example.com`), one leading label wildcard (`*.example.com`, one label deep, never a public suffix), or a mid-label wildcard under a reserved TLD (`*-devserver.test`). Each hostname may be listed once. Example: `"*.example.com"` |
+| `hostname` | string | yes | 1.4.324 | Hostname whose clicked links this route opens: exact (`app.example.com`), one leading label wildcard (`*.example.com`, one label deep, never a public suffix), or a mid-label wildcard under a reserved TLD (`*-devserver.test`, with at least 6 characters between `*` and the first dot). `*` may only be the first character. Each hostname may be listed once. Example: `"*.example.com"` |
 | `destination` | `"orca-browser"` \| `"system-browser"` | yes | 1.4.324 | Where a matching link opens. Example: `"orca-browser"` |
 | `description` | string | no | 1.4.324 | Why the route exists, shown at approval. |
 
