@@ -29,6 +29,7 @@ export type TrackedWindowState = {
   display: PersistedWindowDisplay | null
   maximized: boolean
   fullScreen: boolean
+  closingRecord: PersistedWindowRecord | null
   disposeListeners: () => void
   clearBoundsTimer: () => void
   refreshLiveBounds: () => void
@@ -71,8 +72,7 @@ export function disposeTrackedWindowMap(
   trackedByWebContentsId.clear()
 }
 
-/** Capture a main window's last valid record before closing so closing with X preserves placement. */
-export function buildClosedMainWindowRecord(tracked: TrackedWindowState): PersistedWindowRecord {
+function snapshotMainWindowRecord(tracked: TrackedWindowState): PersistedWindowRecord {
   return {
     windowKey: tracked.entry.windowKey,
     kind: 'main',
@@ -81,6 +81,11 @@ export function buildClosedMainWindowRecord(tracked: TrackedWindowState): Persis
     ...(tracked.maximized ? { maximized: true } : {}),
     ...(tracked.fullScreen ? { fullScreen: true } : {})
   }
+}
+
+/** Capture a main window's last valid record before closing so closing with X preserves placement. */
+export function buildClosedMainWindowRecord(tracked: TrackedWindowState): PersistedWindowRecord {
+  return tracked.closingRecord ?? snapshotMainWindowRecord(tracked)
 }
 
 /** Build the deduplicated persisted record list from live tracked full windows. */
@@ -207,6 +212,7 @@ export function createTrackedWindowState(options: {
     display: initialDisplay,
     maximized,
     fullScreen,
+    closingRecord: null,
     clearBoundsTimer,
     refreshLiveBounds: () => {
       if (
@@ -232,6 +238,7 @@ export function createTrackedWindowState(options: {
       window.off('unmaximize', onUnmaximize)
       window.off('enter-full-screen', onEnterFullScreen)
       window.off('leave-full-screen', onLeaveFullScreen)
+      window.off('close', onClose)
     }
   }
 
@@ -300,12 +307,21 @@ export function createTrackedWindowState(options: {
     onChanged()
   }
 
+  const onClose = (): void => {
+    if (entry.kind !== 'main' || isFrozen() || window.isDestroyed()) {
+      return
+    }
+    tracked.refreshLiveBounds()
+    tracked.closingRecord = snapshotMainWindowRecord(tracked)
+  }
+
   window.on('move', onBoundsChanged)
   window.on('resize', onBoundsChanged)
   window.on('maximize', onMaximize)
   window.on('unmaximize', onUnmaximize)
   window.on('enter-full-screen', onEnterFullScreen)
   window.on('leave-full-screen', onLeaveFullScreen)
+  window.on('close', onClose)
 
   return tracked
 }

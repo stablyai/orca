@@ -1,3 +1,4 @@
+import { WILL_QUIT_TEARDOWN_DEADLINE_MS } from '../../../shared/app-lifecycle/shutdown/quit-teardown-deadline'
 import {
   MAIN_OWNED_UI_KEYS,
   type MainOwnedUiKey,
@@ -17,7 +18,9 @@ const MAIN_WINDOW_PLACE_KEYS: readonly (keyof PersistedUIState)[] = [
   'windowMaximized',
   'windowFullScreen'
 ]
-const PLAIN_RESTART_TIMEOUT_MS = 2_000
+// Windows WSL auth sync can take 5-10s; keep 2s on macOS/Linux where that step is a no-op.
+const PLAIN_RESTART_TIMEOUT_MS =
+  process.platform === 'win32' ? WILL_QUIT_TEARDOWN_DEADLINE_MS : 2_000
 
 type CoreUiClient = Pick<BackendDesktopCoreClient, 'saveNativeUiState' | 'prepareRestart'>
 
