@@ -3,6 +3,7 @@ import type { VirtualItem } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 
@@ -165,6 +166,12 @@ export function renderFolderWorkspaceOption(args: {
         <WorktreeCard
           worktree={folderWorktree}
           repo={undefined}
+          offlineMarkInHeader={
+            !pinned &&
+            ctx.groupBy === 'repo' &&
+            row.projectGroup.parentPath !== null &&
+            isPathInsideOrEqual(row.projectGroup.parentPath, row.folderWorkspace.folderPath)
+          }
           isActive={isActiveWorktree}
           isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
           // A child-active folder looks active without the active card's side effects.

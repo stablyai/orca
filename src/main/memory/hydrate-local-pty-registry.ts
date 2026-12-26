@@ -19,6 +19,7 @@ import {
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
 import {
   getAllDaemonAdapters,
+  inventoriesCurrentDaemon,
   type DaemonProvider
 } from '../daemon/providers/lifecycle/daemon-provider-routing'
 import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
@@ -152,6 +153,7 @@ async function hydrateLocalPtyRegistry(
         const worktrees = await waitForPromiseWithSignal(
           listLocalRepoWorktreeGraphStrict(repo, {
             ...getLocalProjectWorktreeGitOptions(store, repo),
+            keepDistrosStopped: true,
             signal
           }),
           signal
@@ -306,7 +308,10 @@ async function collectSessionInfos(
     }
   }
   return {
-    complete: results.length > 0 && results.every((result) => result.complete),
+    complete:
+      inventoriesCurrentDaemon(provider) &&
+      results.length > 0 &&
+      results.every((result) => result.complete),
     sessions
   }
 }
