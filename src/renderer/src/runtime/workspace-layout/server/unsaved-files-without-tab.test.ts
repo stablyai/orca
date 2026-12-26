@@ -221,9 +221,17 @@ async function typedInShownFile(firstLayout: PublishedWorkspaceLayout, typed: st
     savePureClientDesktopOverlay: async () => {},
     flush: async () => {},
     get: async () => {
-      const file = { ...record('shown.txt'), runtimeEnvironmentId: SERVER }
-      await settle()
-      return { openFilesByWorktree: { [WS]: [{ ...file, dirtyDraftContent: typed }] } }
+      const file = {
+        ...record('shown.txt'),
+        runtimeEnvironmentId: SERVER,
+        fromProjectMove: true,
+        dirtyDraftContent: typed
+      }
+      // Answers late: the text is in its new tab by then.
+      while (Object.keys(useAppStore.getState().strandedEditorDrafts).length > 0) {
+        await settle()
+      }
+      return { openFilesByWorktree: { [WS]: [file] } }
     }
   })
   useAppStore.setState({
@@ -239,16 +247,17 @@ async function typedInShownFile(firstLayout: PublishedWorkspaceLayout, typed: st
 }
 
 async function settleAll(): Promise<void> {
-  for (let turn = 0; turn < 8; turn += 1) {
+  for (let turn = 0; turn < 10; turn += 1) {
     await settle()
   }
 }
 
 /** Every unsaved text with the tab that shows it, and the texts no tab shows. */
 function unsavedTexts() {
-  const { openFiles, editorDrafts, unifiedTabsByWorktree, strandedEditorDrafts } =
-    useAppStore.getState()
-  const tabs = unifiedTabsByWorktree[WS] ?? []
+  const state = useAppStore.getState()
+  const { openFiles, editorDrafts, strandedEditorDrafts } = state
+  const inBar = new Set(state.groupsByWorktree[WS]?.flatMap(({ tabOrder }) => tabOrder))
+  const tabs = (state.unifiedTabsByWorktree[WS] ?? []).filter(({ id }) => inBar.has(id))
   return {
     inTabs: tabs.flatMap(({ id, entityId }) => {
       const file = openFiles.find((open) => open.id === entityId)
@@ -267,6 +276,8 @@ it.each([
   'keeps the text typed here when another client closes %s, and opens it only once by itself',
   async (_which, firstLayout) => {
     const notice = vi.spyOn(toast, 'warning').mockReturnValue('notice')
+    const makeFile = vi.fn(async () => {})
+    fakes.makeFile = makeFile
     const server = await typedInShownFile(firstLayout, 'typed here')
     const closeElsewhere = async (tabId: string): Promise<void> => {
       await server.reply({ type: 'closeTabs', workspace: WS, tabIds: [tabId] })
@@ -276,10 +287,12 @@ it.each([
 
     await closeElsewhere('shown')
     expect(unsavedTexts()).toMatchObject({ inTabs: [recovered], waiting: [] })
+    expect(makeFile).toHaveBeenCalledOnce()
     expect(notice).not.toHaveBeenCalled()
 
     await closeElsewhere(unsavedTexts().inTabs[0]!.id)
     expect(unsavedTexts()).toEqual({ inTabs: [], waiting: ['typed here'] })
+    expect(makeFile).toHaveBeenCalledOnce()
     expect(notice).toHaveBeenCalledOnce()
 
     const { action } = notice.mock.calls[0]![1] as unknown as {
