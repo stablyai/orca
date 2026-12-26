@@ -137,7 +137,9 @@ export function agentCliUpdateSettingsForMode(mode: AgentCliUpdateMode) {
   return { agentCliUpdateMode: mode, checkAgentCliUpdates: mode !== 'off' }
 }
 
-export type AgentCliAutoUpdateState = { agent: 'claude' } & (
+export type AutoUpdateAgent = 'claude' | 'omp' | 'copilot'
+
+export type AgentCliAutoUpdateState = { agent: AutoUpdateAgent } & (
   | { status: 'idle' }
   | { status: 'running' | 'succeeded'; targetVersion: string }
   | { status: 'failed'; targetVersion: string; detail: string }

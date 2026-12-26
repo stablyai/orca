@@ -45,7 +45,7 @@ async function readJsonObject(path: string): Promise<Record<string, unknown>> {
 }
 
 /** Null when OMP itself would refuse to start: its settings file exists but can't be read or parsed. */
-async function readOmpSettings(agentDir: string): Promise<Record<string, unknown> | null> {
+export async function readOmpSettings(agentDir: string): Promise<Record<string, unknown> | null> {
   for (const name of ['config.yml', 'config.yaml']) {
     try {
       return record(

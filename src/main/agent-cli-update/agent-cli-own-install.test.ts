@@ -1,12 +1,19 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { runAgentCliUpdater } from './agent-cli-updater-process'
 import { REAL_VOLTA_CMD } from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
 
-const { fetchMock, resolveCliCommandAsync, launchEnv } = vi.hoisted(() => {
+const { fetchMock, resolveCliCommandAsync, launchEnv, versions, install } = vi.hoisted(() => {
   const launchEnv: Record<string, string> = { PATH: '' }
-  return { fetchMock: vi.fn(), resolveCliCommandAsync: vi.fn(), launchEnv }
+  return {
+    fetchMock: vi.fn(),
+    resolveCliCommandAsync: vi.fn(),
+    launchEnv,
+    versions: new Map<string, string>(),
+    install: vi.fn()
+  }
 })
 
 vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: fetchMock }) }))
@@ -18,7 +25,7 @@ vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () =>
   resolveHostStructuredAgentLaunchEnvironment: async () => launchEnv
 }))
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
-  getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
+  getProfileUserDataPath: () => join(launchEnv.HOME ?? tmpdir(), 'orca-profile')
 }))
 vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
 // The host's package managers are not part of these cases.
@@ -27,9 +34,160 @@ vi.mock('./agent-cli-system-package', () => ({
   invalidateSystemPackages: () => {}
 }))
 
+vi.mock('../orca-profiles/cloud-auth/active-team-capabilities', () => ({
+  getActiveAgentCliPolicy: () => 'member',
+  captureAgentCliPolicy: () => 1,
+  getActivePolicyRefreshState: () => undefined,
+  getActiveTeamCapabilities: () => undefined,
+  isActiveManagedAuthBlocked: () => false,
+  onTeamCapabilitiesInvalidated: () => () => {}
+}))
+vi.mock('../agent-launch/preflight/agent-cli-version-probe', () => ({
+  readAgentCliVersion: async ({ program }: { program: string }) => ({
+    version: versions.get(program) ?? null
+  })
+}))
+vi.mock('./agent-cli-updater-process', () => ({ runAgentCliUpdater: install }))
+
+import { createAgentCliAutoUpdate } from './agent-cli-auto-update'
 import { invalidateAgentCliReleaseCache } from './agent-cli-latest-release'
+import { directAutoInstall } from './agent-cli-auto-update-admission'
 import { findOwnAgentCli } from './agent-cli-own-install'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
+
+it.skipIf(process.platform === 'win32')(
+  'rejects a shadowing shim and a replacement link instead of probing a second installation',
+  async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'direct-cli-')))
+    const program = join(home, '.local/bin/omp')
+    const other = join(home, 'mise')
+    const magic =
+      process.platform === 'darwin' ? [0xcf, 0xfa, 0xed, 0xfe] : [0x7f, 0x45, 0x4c, 0x46]
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'main')
+    launchEnv.HOME = home
+    launchEnv.PATH = dirname(program)
+    try {
+      await mkdir(dirname(program), { recursive: true, mode: 0o700 })
+      await writeFile(program, Buffer.from(magic), { mode: 0o755 })
+      await writeFile(other, Buffer.from(magic), { mode: 0o755 })
+      resolveCliCommandAsync.mockResolvedValue(program)
+      const admitted = await directAutoInstall('omp', {})
+      expect(admitted?.cli.program).toBe(program)
+      expect(await admitted?.cli.canProbe?.()).toBe(true)
+      await chmod(home, 0o720)
+      expect(await admitted?.cli.canProbe?.()).toBe(false)
+      await chmod(home, 0o700)
+      resolveCliCommandAsync.mockResolvedValue(other)
+      expect(await directAutoInstall('omp', {})).toBeNull()
+      resolveCliCommandAsync.mockResolvedValue(program)
+      await rm(program)
+      await symlink(other, program)
+      expect(await admitted?.cli.canProbe?.()).toBe(false)
+      expect(await directAutoInstall('omp', {})).toBeNull()
+    } finally {
+      delete launchEnv.HOME
+      launchEnv.PATH = ''
+      vi.unstubAllEnvs()
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'requires consent and idle ownership, then verifies each native update before allowing a retry',
+  async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'direct-auto-')))
+    const bin = join(home, '.local/bin')
+    const omp = join(bin, 'omp')
+    const copilot = join(bin, 'copilot')
+    const magic =
+      process.platform === 'darwin' ? [0xcf, 0xfa, 0xed, 0xfe] : [0x7f, 0x45, 0x4c, 0x46]
+    const auto = {
+      workspaceDir: home,
+      nestWorkspaces: false,
+      refreshLocalBaseRefOnWorktreeCreate: false,
+      branchPrefix: '',
+      branchPrefixCustom: '',
+      agentCliUpdateMode: 'auto' as const
+    }
+    let settings: typeof auto & { agentCliAutoUpdateDefault?: 'on' } = {
+      ...auto,
+      agentCliAutoUpdateDefault: 'on'
+    }
+    let busy = true
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('ORCA_DESKTOP_CORE_OWNER', 'main')
+    launchEnv.HOME = home
+    launchEnv.PATH = bin
+    const runner = createAgentCliAutoUpdate(
+      { getSettings: () => settings },
+      (agent) => agent === 'claude' || (agent === 'copilot' && busy),
+      () => {}
+    )
+    try {
+      await mkdir(bin, { recursive: true, mode: 0o700 })
+      await mkdir(join(home, 'orca-profile'))
+      for (const program of [omp, copilot]) {
+        await writeFile(program, Buffer.from(magic), { mode: 0o755 })
+        versions.set(program, '1.0.0')
+      }
+      resolveCliCommandAsync.mockImplementation(async (name: string) => join(bin, name))
+      invalidateAgentCliReleaseCache()
+      fetchMock.mockImplementation(async () => Response.json({ version: '1.1.0' }))
+      let updateCopilot = false
+      install.mockImplementation(async (spec: Parameters<typeof runAgentCliUpdater>[0]) => {
+        const { program, args, valid, onStart } = spec
+        if (!valid() || args.join(' ') !== 'update' || !versions.has(program)) {
+          throw new Error('Unexpected updater launch')
+        }
+        onStart()
+        if (program === omp || updateCopilot) {
+          versions.set(program, '1.1.0')
+        }
+        return { exitCode: 0 }
+      })
+      await runner.evaluate()
+      expect((await runner.receipts()).receipts).toEqual([])
+      settings = auto
+      await runner.evaluate()
+      expect((await runner.receipts()).receipts).toMatchObject([
+        { agent: 'omp', previousVersion: '1.0.0', targetVersion: '1.1.0', outcome: 'succeeded' }
+      ])
+      busy = false
+      await runner.evaluate()
+      const { receipts } = await runner.receipts()
+      const failed = receipts.find((r) => r.agent === 'copilot')
+      expect(failed).toMatchObject({ outcome: 'failed', failure: 'verification', retryable: true })
+      if (!failed) {
+        throw new Error('Missing Copilot receipt')
+      }
+      updateCopilot = true
+      const retry = {
+        agent: 'copilot' as const,
+        targetVersion: '1.1.0',
+        retryOfRequestId: failed.requestId,
+        requestId: 'retry'
+      }
+      expect((await runner.autoRun(retry)).outcome).toBe('succeeded')
+      expect(await runner.autoResult('retry')).toMatchObject({
+        agent: 'copilot',
+        outcome: 'succeeded'
+      })
+      expect((await runner.autoRun({ ...retry, requestId: 'again' })).outcome).toBe('deferred')
+    } finally {
+      runner.dispose()
+      versions.clear()
+      install.mockReset()
+      fetchMock.mockReset()
+      resolveCliCommandAsync.mockReset()
+      delete launchEnv.HOME
+      launchEnv.PATH = ''
+      vi.unstubAllEnvs()
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
 
 // Volta's shims as volta-core writes them: a .cmd script on Windows, a link to volta-shim elsewhere.
 // Its record of what each one runs is laid out as Volta 2.0.2 writes it.

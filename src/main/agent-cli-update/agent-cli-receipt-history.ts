@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { writeDurableSecureJsonFile } from '../../shared/secure-storage/secure-file-async-write'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
-import type { Receipt } from './agent-cli-auto-update-attempts'
+import { readReceipt, type Receipt } from './agent-cli-auto-update-attempts'
 
 const detail = lazyZodSchema(() =>
   z.strictObject({
@@ -17,10 +17,11 @@ const detail = lazyZodSchema(() =>
 )
 type Detail = z.infer<typeof detail>
 
+const retryable = (r: Receipt) => r.outcome === 'failed' && !r.retryOfRequestId && !r.retryUsed
+
 function project(rows: Receipt[], details: Map<string, Detail>) {
   const pending = rows.filter((r) => r.outcome === 'pending')
   const parents = new Set(pending.map((r) => r.retryOfRequestId))
-  const retryable = (r: Receipt) => r.outcome === 'failed' && !r.retryOfRequestId && !r.retryUsed
   const receipts = rows.map(({ installKey: _install, attemptedAt: _time, ...row }) => ({
     ...row,
     retryable: retryable(row) && !parents.has(row.requestId),
@@ -44,7 +45,7 @@ export class ReceiptHistory {
       const saved = await write().catch(() => undefined)
       if (saved !== undefined) {
         this.resume = undefined
-        return saved ? notifyAgentCliUpdateFinished('claude') : Promise.reject(failed)
+        return saved ? notifyAgentCliUpdateFinished(saved.agent) : Promise.reject(failed)
       }
       if (!delay) {
         let flight: Promise<void> | undefined
@@ -56,9 +57,22 @@ export class ReceiptHistory {
     throw failed
   }
 
-  scheduled(targetVersion: string): Receipt {
+  async requestedAgent({ agent, retryOfRequestId, targetVersion }: Receipt) {
+    if (agent === 'claude') {
+      return agent
+    }
+    if ((agent !== 'omp' && agent !== 'copilot') || !retryOfRequestId) {
+      return
+    }
+    const parent = await readReceipt(retryOfRequestId, false, this.root)
+    return parent?.agent === agent && parent.targetVersion === targetVersion && retryable(parent)
+      ? agent
+      : undefined
+  }
+
+  scheduled(agent: Receipt['agent'], targetVersion: string): Receipt {
     const requestId = randomUUID()
-    return { agent: 'claude', requestId, targetVersion, retryUsed: false, outcome: 'deferred' }
+    return { agent, requestId, targetVersion, retryUsed: false, outcome: 'deferred' }
   }
 
   async recover(rows: Receipt[]) {

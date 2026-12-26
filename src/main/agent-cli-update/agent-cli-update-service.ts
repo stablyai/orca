@@ -56,6 +56,7 @@ const installers = new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE)
 
 const checks = new Map<AgentCliUpdateAgent, Promise<AgentCliCheck>>()
 type AutoUpdate = {
+  resolve?: (after: boolean) => Promise<OwnAgentCli | null>
   cli: OwnAgentCli
   targetVersion: string
   signal: AbortSignal
@@ -198,7 +199,13 @@ async function updateAgentCli(
   settings: AgentCliUpdateSettings,
   run: Run
 ): Promise<AgentCliUpdateRunResult> {
-  const cli = run.auto?.cli ?? (await findOwnAgentCli(agent, settings))
+  const direct = run.auto?.resolve
+  const cli = direct
+    ? await direct(false)
+    : (run.auto?.cli ?? (await findOwnAgentCli(agent, settings)))
+  if (direct && !run.auto?.valid()) {
+    return { ok: false, output: 'Update deferred' }
+  }
   if (!cli) {
     return { ok: false, output: `No ${agent} command of your own was found on this computer.` }
   }
@@ -223,7 +230,11 @@ async function updateAgentCli(
       if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
         return { ok: false, output: 'Update deferred' }
       }
-      const launch = await agentCliUpdaterLaunch(agent, cli)
+      const current = direct ? await direct(false) : cli
+      if (!current) {
+        return { ok: false, output: 'Update deferred' }
+      }
+      const launch = await agentCliUpdaterLaunch(agent, current)
       result = await runAgentCliUpdater({
         valid,
         onStart: () => {
@@ -244,12 +255,18 @@ async function updateAgentCli(
       }
     }
     // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
-    const updated = (await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli
+    const updated = direct
+      ? await direct(true)
+      : ((await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli)
     forgetInstalledVersion(cli)
+    if (!updated) {
+      return { ok: false, output: "Couldn't verify update", command }
+    }
     const after = await installedVersion(agent, updated, 'fresh')
     const target = run.auto?.targetVersion
     if (target) {
-      if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
+      const stable = !direct || (after && /^\d+\.\d+\.\d+$/.test(after))
+      if (!after || !stable || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
         return { ok: false, output: "Couldn't verify update", command }
       }
       return { ok: true }
