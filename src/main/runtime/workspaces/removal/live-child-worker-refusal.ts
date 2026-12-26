@@ -15,6 +15,7 @@ import {
   rewriteWorktreeIdPath,
   splitWorktreeId
 } from '../../../../shared/worktree/id'
+import { UNFINISHED_WORKER_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { canonicalWorktreePath } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
@@ -24,6 +25,7 @@ import {
   ptyFiledIn,
   type RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveStructuredWorkerIdentityForSession } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { listStructuredSessionsForWorktree } from './structured-session-worktree-teardown'
 import { worktreePtyBelongsToHost, type WorktreePtyHostFence } from './worktree-pty-host-fence'
@@ -43,6 +45,7 @@ export class LiveChildWorkerRemovalRefusalError extends Error {
 
 type ActiveHandleWorkerRow = {
   dispatch_id: string
+  state: string
   title: string | null
   task_id: string
   process_incarnation: string | null
@@ -57,7 +60,7 @@ type LineageEdge = {
   childInstanceId?: string | null
 }
 
-const ACTIVE_WORKERS_BY_HANDLES_SQL = `SELECT wd.dispatch_id, dc.task_id, dc.process_incarnation, wd.worktree_id, wd.agent_terminal_handle,
+const ACTIVE_WORKERS_BY_HANDLES_SQL = `SELECT wd.dispatch_id, wd.state, dc.task_id, dc.process_incarnation, wd.worktree_id, wd.agent_terminal_handle,
   COALESCE(NULLIF(t.task_title, ''), NULLIF(t.display_name, ''), t.spec) AS title
 FROM worker_dispatches wd
 JOIN dispatch_contexts dc ON dc.id = wd.dispatch_id
@@ -107,20 +110,23 @@ function targetRunningPty(
   )
 }
 
-type LiveChat = { sessionId: string; target: RemovalTarget }
+type OpenChat = { sessionId: string; target: RemovalTarget }
 
-function liveChatsIn(targets: readonly RemovalTarget[]): LiveChat[] {
-  return targets.flatMap((target) =>
-    listStructuredSessionsForWorktree(target.id, target.fence).live.map(({ sessionId }) => ({
-      sessionId,
-      target
-    }))
-  )
+/** Chats running or resting in an open tab: a worker that asked rests until its answer, and closing the
+ *  tab is the way out, so a chat with neither never blocks. */
+function openChatsIn(targets: readonly RemovalTarget[]): OpenChat[] {
+  const tabs = getStructuredAgentSessionHost()?.tabs
+  return targets.flatMap((target) => {
+    const { members, live } = listStructuredSessionsForWorktree(target.id, target.fence)
+    return members
+      .filter((chat) => live.includes(chat) || tabs?.isSessionTabVisible(chat.sessionId))
+      .map(({ sessionId }) => ({ sessionId, target }))
+  })
 }
 
 /** An ordinary chat has no worker handle, so it is left out. */
 function targetsByChatWorker(
-  chats: readonly LiveChat[],
+  chats: readonly OpenChat[],
   db: OrchestrationDb | null
 ): Map<string, RemovalTarget> {
   return new Map(
@@ -131,10 +137,14 @@ function targetsByChatWorker(
   )
 }
 
-function refuseOwnWorker(label: string, row: ActiveHandleWorkerRow): never {
-  const title = sliceAtCodeUnitLimit(row.title?.trim().split('\n')[0] || row.task_id, 80)
+function refuseOwnWorker(label: string, row: ActiveHandleWorkerRow): void {
+  // Already told to stop: removal's own stop proof, which Force Delete can waive, decides from here.
+  if (row.state === 'stopping' || row.state === 'stop_unknown') {
+    return
+  }
+  const title = sliceAtCodeUnitLimit(row.title?.trim().split(/[\r\n]/)[0] || row.task_id, 80)
   throw new LiveChildWorkerRemovalRefusalError(
-    `Cannot remove ${label}: its worker "${title}" has not finished. Close that worker's tab to stop it, or wait for it to finish. Then remove the workspace again.`,
+    `Cannot remove ${label}: its worker "${title}" ${UNFINISHED_WORKER_REMOVAL_REFUSAL} Then remove the workspace again. If it cannot be stopped, run \`orca orchestration worker-abandon --dispatch ${row.dispatch_id}\` first.`,
     row.dispatch_id
   )
 }
@@ -284,8 +294,8 @@ export function assertNoLiveChildWorkerForRuntime(
       }
     }
   }
-  // A chat worker has no PTY; its live session names it.
-  const chats = liveChatsIn([...byKey.values()])
+  // A chat worker has no PTY; its session names it.
+  const chats = openChatsIn([...byKey.values()])
   if (byHandle.size === 0 && chats.length === 0) {
     return
   }
@@ -307,6 +317,7 @@ export function assertNoLiveChildWorkerForRuntime(
     const chatTarget = chatTargetByHandle.get(row.agent_terminal_handle ?? '')
     if (chatTarget) {
       refuseOwnWorker(labelOf(store, chatTarget.id, chatTarget.owner), row)
+      continue
     }
     const hit = row.agent_terminal_handle ? byHandle.get(row.agent_terminal_handle) : undefined
     if (
@@ -322,6 +333,7 @@ export function assertNoLiveChildWorkerForRuntime(
     const label = labelOf(store, hit.target.id, hit.target.owner)
     if (!hit.childId) {
       refuseOwnWorker(label, row)
+      continue
     }
     throw new LiveChildWorkerRemovalRefusalError(
       `Cannot remove ${label}: child workspace ${labelOf(store, hit.childId, hit.childOwner)} has a running worker (task ${row.task_id}). Stop the worker or wait for it to finish, then retry.`,

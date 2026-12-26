@@ -11,7 +11,11 @@ import { RuntimeClientError } from '../../../src/cli/runtime/connection/types'
 import { removeTree } from '../../../src/shared/file-write/windows-transient-lock-removal'
 import { hostWorktreeTarget } from '../../../src/shared/worktree/host-qualified-identity'
 import { composeWorktreeId } from '../../../src/shared/worktree/id'
-import { UNSTOPPED_PTY_REMOVAL_PREFIX } from '../../../src/shared/worktree/removal/removal'
+import {
+  classifyWorktreeRemovalFailure,
+  LOCKED_WORKTREE_REMOVAL_PREFIX,
+  UNSTOPPED_PTY_REMOVAL_PREFIX
+} from '../../../src/shared/worktree/removal/removal'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
@@ -350,7 +354,7 @@ it('refuses removing the workspace an unfinished worker runs in, then allows it 
         `INSERT INTO tasks (id, spec, task_title, status) VALUES ('task-own', 'spec', 'Check the login page', 'dispatched')`
       )
       .run()
-    const expected = `Cannot remove maple-harbor: its worker "Check the login page" has not finished. Close that worker's tab to stop it, or wait for it to finish. Then remove the workspace again.`
+    const expected = `Cannot remove maple-harbor: its worker "Check the login page" has not finished. Close that worker's tab to stop it, or wait for it to finish. Then remove the workspace again. If it cannot be stopped, run \`orca orchestration worker-abandon --dispatch ctx_own\` first.`
     for (const force of [false, true]) {
       await expect(runRm(`id:${target.id}`, force)).rejects.toMatchObject({
         message: expected,
@@ -359,6 +363,21 @@ it('refuses removing the workspace an unfinished worker runs in, then allows it 
     }
     await expect(removeOverDesktopIpc(store, runtime, target.id)).rejects.toThrow(expected)
     expect(existsSync(target.path)).toBe(true)
+
+    // A title is free text: it must not read as another refusal, which would offer Force Delete.
+    db.db.prepare(`UPDATE tasks SET task_title = ?`).run(`${LOCKED_WORKTREE_REMOVAL_PREFIX}\rNow`)
+    const quoted = await removeOverDesktopIpc(store, runtime, target.id).catch(String)
+    expect(quoted).toContain('its worker "Worktree is locked by Git." has not finished.')
+    const attempt = { force: false, allowUnverifiedPtyStop: false }
+    expect(classifyWorktreeRemovalFailure(String(quoted), attempt, null)).toMatchObject({
+      forceDeleteReason: null,
+      locked: false
+    })
+    db.db.prepare(`UPDATE tasks SET task_title = 'Check the login page'`).run()
+
+    // Told to stop, but its terminal stayed open: a second worker-stop would only fail.
+    db.db.prepare(`UPDATE worker_dispatches SET state = 'stop_unknown'`).run()
+    expect(() => runtime.assertNoLiveChildWorker(target.id, 'local')).not.toThrow()
 
     // The worker reported and sits idle at its prompt: its terminal is still connected.
     db.db.prepare(`UPDATE worker_dispatches SET state = 'succeeded'`).run()
@@ -369,8 +388,9 @@ it('refuses removing the workspace an unfinished worker runs in, then allows it 
   }
 })
 
-it('refuses for an unfinished chat worker only, never for an ordinary chat or a worker whose process is gone', async () => {
+it('refuses for an unfinished chat worker only, running or resting in an open tab, never for an ordinary chat', async () => {
   const { db, runtime, addWorktree } = await setupFixture()
+  let tabOpen = true
   const sessionId = '33333333-3333-4333-8333-333333333333'
   const session = {
     sessionId,
@@ -385,6 +405,7 @@ it('refuses for an unfinished chat worker only, never for an ordinary chat or a 
     setStructuredAgentSessionHost({
       deps: { store: { listConversations: () => [session], getConversation: () => session } },
       reads: { agentStarting: () => false },
+      tabs: { isSessionTabVisible: () => tabOpen },
       hasSession: () => true
     } as unknown as StructuredAgentSessionHost)
     const check = () => runtime.assertNoLiveChildWorker(target.id, 'local')
@@ -409,7 +430,17 @@ it('refuses for an unfinished chat worker only, never for an ordinary chat or a 
     })
     expect(check).toThrow('Cannot remove chat-harbor: its worker "task-chat" has not finished.')
 
+    // Windows spells one folder several ways.
+    session.location.workspaceId = 'repo-1::C:/Work/Chat-Harbor'
+    expect(() => runtime.assertNoLiveChildWorker('repo-1::c:\\work\\chat-harbor', 'local')).toThrow(
+      'has not finished'
+    )
+    session.location.workspaceId = target.id
+
+    // Resting until its question is answered: it blocks while its tab is open, and closing it unblocks.
     session.ownerObservation.claimStatus = 'released'
+    expect(check).toThrow('has not finished')
+    tabOpen = false
     expect(check).not.toThrow()
     session.ownerObservation.claimStatus = 'live'
     db.db.prepare(`UPDATE worker_dispatches SET state = 'succeeded'`).run()

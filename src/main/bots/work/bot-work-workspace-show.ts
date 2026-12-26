@@ -14,7 +14,7 @@ export function botWorkWorkspaceName(
   worktreeId: string,
   worktree: Pick<Worktree, 'displayName' | 'branch'>
 ): string {
-  const label = worktree.displayName || worktree.branch
-  const folder = getWorktreePathBasenameFromId(worktreeId)
+  const folder = getWorktreePathBasenameFromId(worktreeId) ?? ''
+  const label = worktree.displayName || worktree.branch || folder
   return !folder || folder === label ? label : `${folder} (${label})`
 }

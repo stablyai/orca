@@ -186,5 +186,6 @@ it('keeps the folder in a work row after a pull request was checked out there', 
   expect((await read('maple-harbor', 'maple-harbor')).name).toBe('maple-harbor')
   // A detached HEAD is labelled with the project's name.
   expect((await read('sample-app', '')).name).toBe('maple-harbor (sample-app)')
+  expect((await read('', '')).name).toBe('maple-harbor')
   expect((await read('fix/login', 'fix/login')).name).toBe('maple-harbor (fix/login)')
 })
