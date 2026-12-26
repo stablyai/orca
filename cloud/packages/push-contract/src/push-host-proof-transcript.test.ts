@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildPushHostProofTranscript
-} from './push-host-proof-transcript.js'
+import { buildPushHostProofTranscript } from './push-host-proof-transcript.js'
 
 const transcriptInput = {
   gatewayOrigin: 'https://push.onorca.dev',
@@ -15,7 +13,6 @@ const transcriptInput = {
 }
 
 describe('push host proof transcript', () => {
-
   it('encodes exactly the ten specified fields in order', () => {
     const transcript = buildPushHostProofTranscript(transcriptInput)
     const view = new DataView(transcript.buffer, transcript.byteOffset, transcript.byteLength)
@@ -45,5 +42,4 @@ describe('push host proof transcript', () => {
     ])
     expect(offset).toBe(transcript.byteLength)
   })
-
 })

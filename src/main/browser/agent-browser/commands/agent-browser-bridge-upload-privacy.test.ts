@@ -54,7 +54,7 @@ vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({
     pointAtNextNode() {}
   }
 }))
-overrideBridgeWebContentsLookup(AgentBrowserBridge.prototype, mocks.fromId)
+overrideBridgeWebContentsLookup(mocks.fromId)
 let directory = ''
 let file = ''
 beforeEach(async () => {

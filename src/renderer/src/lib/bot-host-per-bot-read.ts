@@ -5,7 +5,7 @@ import {
   botChangeBotIds,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../shared/bots/bot-change-scope'
+} from '../../../shared/bots/core/bot-change-scope'
 import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'

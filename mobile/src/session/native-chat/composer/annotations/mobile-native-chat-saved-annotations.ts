@@ -15,6 +15,7 @@ export type MobileNativeChatSavedInFlightAnnotation = SendIdentity & {
 }
 
 export type MobileNativeChatSavedTabAnnotations = {
+  readonly sessionId?: string
   readonly annotations: readonly MobileNativeChatDraftAnnotation[]
   readonly inFlight?: readonly MobileNativeChatSavedInFlightAnnotation[]
 }
@@ -114,6 +115,7 @@ export function parseSavedAnnotations(
     const annotations = parseMobileNativeChatDraftAnnotations(entry.annotations)
     const inFlight = parseSavedInFlightAnnotations(entry.inFlight)
     const parsed: MobileNativeChatSavedTabAnnotations = {
+      ...(typeof entry.sessionId === 'string' ? { sessionId: entry.sessionId } : {}),
       annotations,
       ...(inFlight.length > 0 ? { inFlight } : {})
     }
@@ -174,7 +176,7 @@ export function fitSavedAnnotations<Encoded>(
     if (!entry.inFlight?.length) {
       continue
     }
-    kept.set(tabId, { annotations: [], inFlight: entry.inFlight })
+    kept.set(tabId, { sessionId: entry.sessionId, annotations: [], inFlight: entry.inFlight })
     if (fits(encode(savedAnnotationsValue(kept, options)))) {
       continue
     }
@@ -182,11 +184,19 @@ export function fitSavedAnnotations<Encoded>(
     const fittedInFlight: MobileNativeChatSavedInFlightAnnotation[] = []
     for (const send of entry.inFlight) {
       fittedInFlight.push(send)
-      kept.set(tabId, { annotations: [], inFlight: [...fittedInFlight] })
+      kept.set(tabId, {
+        sessionId: entry.sessionId,
+        annotations: [],
+        inFlight: [...fittedInFlight]
+      })
       if (!fits(encode(savedAnnotationsValue(kept, options)))) {
         fittedInFlight.pop()
         if (fittedInFlight.length > 0) {
-          kept.set(tabId, { annotations: [], inFlight: [...fittedInFlight] })
+          kept.set(tabId, {
+            sessionId: entry.sessionId,
+            annotations: [],
+            inFlight: [...fittedInFlight]
+          })
         } else {
           kept.delete(tabId)
         }
@@ -208,6 +218,7 @@ export function fitSavedAnnotations<Encoded>(
     const existing = kept.get(tabId)
     const inFlight = existing?.inFlight
     kept.set(tabId, {
+      sessionId: entry.sessionId,
       annotations: entry.annotations,
       ...(inFlight?.length ? { inFlight } : {})
     })
@@ -219,6 +230,7 @@ export function fitSavedAnnotations<Encoded>(
     while (count + 1 < upper) {
       const middle = Math.floor((count + upper) / 2)
       kept.set(tabId, {
+        sessionId: entry.sessionId,
         annotations: entry.annotations.slice(0, middle),
         ...(inFlight?.length ? { inFlight } : {})
       })
@@ -231,6 +243,7 @@ export function fitSavedAnnotations<Encoded>(
     const fittedNotes = entry.annotations.slice(0, count)
     if (fittedNotes.length > 0 || inFlight?.length) {
       kept.set(tabId, {
+        sessionId: entry.sessionId,
         annotations: fittedNotes,
         ...(inFlight?.length ? { inFlight } : {})
       })

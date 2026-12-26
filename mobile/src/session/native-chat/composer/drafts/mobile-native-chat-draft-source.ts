@@ -31,6 +31,7 @@ import {
   readInFlightSendAnnotations,
   recordInFlightSendAnnotations
 } from '../annotations/mobile-native-chat-in-flight-annotations'
+import { moveMobileNativeChatTabDraft } from './mobile-native-chat-draft-move'
 import { setMobileNativeChatDraftSource } from './mobile-native-chat-draft-persistence'
 import {
   buildMobileNativeChatSavedDraft,
@@ -65,6 +66,7 @@ function reconcileSubmittedNotes(scope: string, draft: MobileNativeChatSavedDraf
 }
 
 setMobileNativeChatDraftSource({
+  move: moveMobileNativeChatTabDraft,
   saved: () => {
     const saved = new Map<string, MobileNativeChatSavedDraft>()
     const inFlightByScope = readMobileNativeChatInFlightSendsByScope()
@@ -97,8 +99,11 @@ setMobileNativeChatDraftSource({
     }
     return saved
   },
-  restore: (scope, saved) => {
+  restore: (scope, saved, notesScope) => {
     reconcileSubmittedNotes(scope, saved)
+    if (notesScope !== scope) {
+      reconcileSubmittedNotes(notesScope, saved)
+    }
     registerSavedMobileNativeChatInFlightSends(scope, saved.inFlight)
     restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
     const current = readMobileNativeChatDraft(scope, null)

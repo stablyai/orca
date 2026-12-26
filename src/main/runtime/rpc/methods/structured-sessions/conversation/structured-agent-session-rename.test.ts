@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { BotGroupStore } from '../../../../../bots/bot-group-store'
+import { BotGroupStore } from '../../../../../bots/groups/bot-group-store'
 import { BotGroupDb } from '../../../../orchestration/db/bot-groups/bot-group-store-db'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import SyncDatabase from '../../../../../sqlite/sync-database'

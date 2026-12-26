@@ -10,7 +10,14 @@ import {
   onPageAppInactive
 } from '../../../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
+import {
+  draftTabsFor,
+  reopenedTabs,
+  type DraftTabs,
+  type ListedChat
+} from './mobile-native-chat-draft-tabs'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
+import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
   fitSavedDrafts,
   parseSavedDrafts,
@@ -40,7 +47,9 @@ export type MobileNativeChatDraftSource = {
   // Every scope's saveable draft; only tab scopes are kept.
   saved: () => Map<string, MobileNativeChatSavedDraft>
   // Puts back a saved draft unless the tab already holds user input.
-  restore: (scope: string, draft: MobileNativeChatSavedDraft) => void
+  restore: (scope: string, draft: MobileNativeChatSavedDraft, notesScope: string) => void
+  // Takes everything unsent from one tab scope to another.
+  move: (from: string, to: string) => void
 }
 
 type Workspace = {
@@ -50,6 +59,7 @@ type Workspace = {
   // Retirements seen before the load lands; the load must not bring those tabs back.
   retainedTabs: ReadonlySet<string> | null
   closedTabs: Set<string>
+  tabs: DraftTabs
   // Only unsaved composer text changes hold a staged page update.
   editedTabs: Set<string>
 }
@@ -153,6 +163,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       worktreeId,
       retainedTabs: null,
       closedTabs: new Set(),
+      tabs: draftTabsFor(hostId, worktreeId),
       editedTabs: new Set(),
       row: durableDraftRow(legacyKey, {
         backend: () => draftBackend(created, legacyKey),
@@ -186,11 +197,24 @@ function markTextPending(workspace: Workspace, tabId: string): void {
   }
 }
 
+function moveReopened(workspace: Workspace): void {
+  if (workspace.row.state() === 'pending') {
+    return
+  }
+  const prefix = `${workspace.hostId}\0${workspace.worktreeId}\0`
+  for (const [from, to] of reopenedTabs(workspace.tabs)) {
+    source?.move(`${prefix}${from}`, `${prefix}${to}`)
+  }
+}
+
 function restore(workspace: Workspace, value: unknown): void {
-  for (const [tabId, draft] of parseSavedDrafts(value)) {
-    const live = workspace.retainedTabs?.has(tabId) ?? true
+  const saved = parseSavedDrafts(value)
+  const reopened = reopenedTabs(workspace.tabs, saved)
+  const prefix = `${workspace.hostId}\0${workspace.worktreeId}\0`
+  for (const [tabId, draft] of saved) {
+    const live = (workspace.retainedTabs?.has(tabId) ?? true) || reopened.has(tabId)
     if (live && !workspace.closedTabs.has(tabId)) {
-      source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${tabId}`, draft)
+      source?.restore(prefix + tabId, draft, prefix + (reopened.get(tabId) ?? tabId))
     } else if (draft.text) {
       // A late read found text that the queued retirement still needs to remove.
       markTextPending(workspace, tabId)
@@ -198,6 +222,7 @@ function restore(workspace: Workspace, value: unknown): void {
   }
   workspace.retainedTabs = null
   workspace.closedTabs.clear()
+  moveReopened(workspace)
 }
 
 function snapshot(workspace: Workspace): unknown {
@@ -205,7 +230,8 @@ function snapshot(workspace: Workspace): unknown {
   for (const [scope, draft] of source?.saved() ?? []) {
     const tab = tabOf(scope)
     if (tab?.workspace === workspace) {
-      drafts.set(tab.tabId, draft)
+      const sessionId = workspace.tabs.sessions.get(tab.tabId)
+      drafts.set(tab.tabId, sessionId ? { sessionId, ...draft } : draft)
     }
   }
   return savedDraftsValue(drafts)
@@ -249,6 +275,37 @@ export async function flushMobileNativeChatDraftSave(scope: string): Promise<voi
   tab.workspace.row.save('immediate')
   await tab.workspace.row.load()
   await flushMobileNativeChatAnnotationsSave(scope)
+}
+
+/** Remembers each shown chat's session, so its unsent text is found once the chat returns under another tab id. */
+export function recordMobileNativeChatTabSessions(
+  hostId: string,
+  worktreeId: string,
+  tabs: readonly MobileSessionTab[]
+): void {
+  const { sessions } = draftTabsFor(hostId, worktreeId)
+  for (const tab of tabs) {
+    if (tab.type === 'agent-session') {
+      sessions.set(tab.id, tab.sessionId)
+    }
+  }
+}
+
+/** Gives reopened chats what was unsent under their old tab ids; returns those still waiting for their saved drafts. */
+export function moveReopenedMobileNativeChatDrafts(
+  hostId: string,
+  worktreeId: string,
+  chats: readonly ListedChat[]
+): string[] {
+  const workspace = workspaceFor(hostId, worktreeId)
+  workspace.tabs.listedChats = chats
+  if (workspace.row.state() === 'pending') {
+    // A row that was empty restores nothing, so its load moves what was typed meanwhile.
+    void workspace.row.load().then(() => moveReopened(workspace))
+    return [...reopenedTabs(workspace.tabs).keys()]
+  }
+  moveReopened(workspace)
+  return []
 }
 
 // Both retirements also hold for a load still in flight, so a retired tab's saved draft never returns.

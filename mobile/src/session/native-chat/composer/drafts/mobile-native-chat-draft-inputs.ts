@@ -41,13 +41,14 @@ export function mobileNativeChatDraftDestination(scope: string): MobileNativeCha
   }
   return destination
 }
+/** Whether anything was written or sent from this scope since the page opened. */
+export const hasMobileNativeChatDraftDestination = (scope: string): boolean =>
+  destinations.has(scope)
 export function readMobileNativeChatDraftInputs(scope: string | null): MobileNativeChatDraftInputs {
   return scope ? (drafts.get(scope) ?? empty) : empty
 }
 /** Scopes holding chips or picks, including ones with no text yet. */
-export function mobileNativeChatDraftInputScopes(): string[] {
-  return [...drafts.keys()]
-}
+export const mobileNativeChatDraftInputScopes = (): string[] => [...drafts.keys()]
 export function updateMobileNativeChatDraftInputs(
   target: string | MobileNativeChatDraftDestination,
   update: (current: MobileNativeChatDraftInputs) => MobileNativeChatDraftInputs,
@@ -149,6 +150,8 @@ export function closeMobileNativeChatEditInputs(
   const target = typeof to === 'string' ? mobileNativeChatDraftDestination(to) : to
   if (target?.active) {
     updateMobileNativeChatDraftInputs(target, (current) => ({
+      ...input,
+      ...current,
       images: [
         ...current.images,
         ...input.images.filter(
@@ -308,11 +311,8 @@ export function pruneMobileNativeChatDraftSkills(
   sigil: '$' | '/' | readonly ('$' | '/')[] = '$'
 ): void {
   const current = readMobileNativeChatDraftInputs(scope)
-  const skills = pickedSkillsInText(
-    text,
-    current.skills,
-    typeof sigil === 'string' ? [sigil] : sigil
-  )
+  const sigils = typeof sigil === 'string' ? ([sigil] as const) : sigil
+  const skills = pickedSkillsInText(text, current.skills, sigils)
   if (skills.length !== current.skills.length) {
     updateMobileNativeChatDraftInputs(scope, (current) => ({ ...current, skills }))
   }

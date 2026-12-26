@@ -17,6 +17,7 @@ async function boot(store: ReturnType<typeof createInMemoryAsyncStorage>) {
   const loaded = persistence.loadMobileNativeChatDrafts('h', 'w')
   return {
     drafts,
+    persistence,
     inputs,
     notes,
     sends,
@@ -295,4 +296,66 @@ it('keeps an unconfirmed mid-turn batch out of later sends and pauses it for exp
     { text: 'intro\n\n> excerpt\n\nprivate', paused: 'failed', omitFromHistory: true }
   ])
   expect(restored.sends.readMobileNativeChatInFlightSend(key)).toBeNull()
+})
+
+const tab = {
+  type: 'agent-session',
+  title: '',
+  agent: 'codex',
+  sessionId: 'session',
+  isActive: true
+} as const
+
+it('moves an unconfirmed batch and keeps merged private text out of legacy history on reopen', async () => {
+  const store = await seedLegacySend()
+  const live = await boot(store)
+  await live.loaded
+  const next = 'h\0w\0next'
+  live.persistence.recordMobileNativeChatTabSessions('h', 'w', [
+    { ...tab, id: 'tab' },
+    { ...tab, id: 'next' }
+  ])
+  live.add(scope, 'unsent')
+  live.drafts.setMobileNativeChatDraftText(scope, 'private', 'set', null, true)
+  live.drafts.setMobileNativeChatDraftText(next, 'newer')
+  live.drafts.pruneMobileNativeChatTabDrafts('h', 'w', [{ ...tab, id: 'next' }], [])
+  await live.flush()
+  expect(JSON.parse((await store.getItem(mainKey))!).chatDrafts.next.text).toBe('')
+  expect(live.read(next).map((n) => n.comment)).toEqual(['unsent'])
+  const restarted = await boot(store)
+  await restarted.loaded
+  const [send] = restarted.sends.claimMobileNativeChatInFlightSends((owner) => owner === next)
+  restarted.drafts.returnMobileNativeChatInFlightSend(send.key)
+  expect(restarted.drafts.readMobileNativeChatDraftText(next)).toBe('newer\n\nprivate\n\nintro')
+  expect(restarted.read(next).map((n) => n.comment)).toEqual(['private', 'unsent'])
+})
+
+it('restores an annotation-only tab after the listing arrives before its saved row', async () => {
+  const store = createInMemoryAsyncStorage()
+  const first = await boot(store)
+  await first.loaded
+  first.persistence.recordMobileNativeChatTabSessions('h', 'w', [{ ...tab, id: 'tab' }])
+  first.add(scope, 'saved')
+  await first.flush()
+  const pending = Promise.withResolvers<void>()
+  const live = await boot({
+    ...store,
+    getItem: async (key) => {
+      if (key === annotationKey) {
+        await pending.promise
+      }
+      return store.getItem(key)
+    }
+  })
+  const next = { ...tab, id: 'next' }
+  live.persistence.recordMobileNativeChatTabSessions('h', 'w', [next])
+  live.drafts.pruneMobileNativeChatTabDrafts('h', 'w', [next], [])
+  live.add('h\0w\0next', 'new')
+  pending.resolve()
+  await live.loaded
+  await live.flush()
+  const restarted = await boot(store)
+  await restarted.loaded
+  expect(restarted.read('h\0w\0next').map((n) => n.comment)).toEqual(['saved', 'new'])
+  expect(restarted.read()).toEqual([])
 })

@@ -9,7 +9,7 @@ import {
   preWorkAgent
 } from './mobile-structured-agent-session-working'
 import { runningStructuredAgentSessionTurnId } from '../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
-import { mobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
+import { useMobileStructuredLinkedPrompts } from '../input/prompts/mobile-structured-linked-prompts'
 import { projectStructuredQuestion } from '../input/prompts/mobile-structured-agent-prompts'
 import { useMobileStructuredPermission } from '../input/prompts/use-mobile-structured-permission'
 import type {
@@ -101,10 +101,8 @@ export function useMobileStructuredAgentSession(
   })
   const { contextUsageSupport, accountUsageReported, ...optionFields } = options
 
-  const { approvalPrompt, questionPrompt, navigation, promptIdentity } = useMemo(
-    () => mobileStructuredLinkedPrompts(state, args.itemLink, sessionId),
-    [state, args.itemLink, sessionId]
-  )
+  const linked = useMobileStructuredLinkedPrompts(sessionState, args, sessionKey)
+  const { approvalPrompt, questionPrompt } = linked
 
   const sends = useMobileStructuredSends({
     draftKey: args.composerScopeKey,
@@ -246,7 +244,7 @@ export function useMobileStructuredAgentSession(
     imagePreviewsByMessageId: sends.imagePreviewsByMessageId,
     submissions: state.submissions,
     session: {
-      itemNavigation: savedAt === null ? navigation : null,
+      itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
       status: state.status,
       transcriptLoading: state.status === 'loading' || savedAt !== null,
@@ -268,11 +266,11 @@ export function useMobileStructuredAgentSession(
     holdUnconfirmed: sends.holdUnconfirmed,
     cancel: () => void stopPress.track(() => requestCancel()),
     cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) =>
-      requestCancel(prompt ?? promptIdentity),
+      requestCancel(prompt ?? linked.promptIdentity),
     receipts,
     actionablePromptIds: state.actionablePromptIds,
-    permission: useMobileStructuredPermission(approvalPrompt, args),
-    question: projectStructuredQuestion(questionPrompt),
+    permission: useMobileStructuredPermission(approvalPrompt, { ...args, sessionKey }),
+    question: projectStructuredQuestion(questionPrompt, sessionKey),
     ...promptResponses,
     queued,
     commandRefusalCauses: useMemo(

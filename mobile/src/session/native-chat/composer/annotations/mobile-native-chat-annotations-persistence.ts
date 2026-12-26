@@ -1,3 +1,4 @@
+import { draftTabsFor, reopenedTabs } from '../drafts/mobile-native-chat-draft-tabs'
 import { sendIdentity } from '../delivery/mobile-native-chat-send-key'
 import {
   CHAT_ANNOTATIONS_STORAGE_PREFIX,
@@ -134,6 +135,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
             ])
           )
           tabs.set(id, {
+            sessionId: current.sessionId ?? saved.sessionId,
             annotations: restoreMobileAnnotations(current.annotations, saved.annotations),
             ...(sends.size ? { inFlight: [...sends.values()] } : {})
           })
@@ -224,10 +226,13 @@ function tabOf(scope: string): { workspace: Workspace; tabId: string } | null {
 }
 
 function restore(workspace: Workspace, value: unknown, merge = false): void {
-  for (const [tabId, saved] of parseSavedAnnotations(value)) {
-    const live = workspace.retainedTabs?.has(tabId) ?? true
-    if (live && !workspace.closedTabs.has(tabId)) {
-      source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${tabId}`, saved, merge)
+  const tabs = parseSavedAnnotations(value)
+  const reopened = reopenedTabs(draftTabsFor(workspace.hostId, workspace.worktreeId), tabs)
+  for (const [tabId, saved] of tabs) {
+    const target = reopened.get(tabId) ?? tabId
+    const live = workspace.retainedTabs?.has(target) ?? true
+    if (live && !workspace.closedTabs.has(tabId) && !workspace.closedTabs.has(target)) {
+      source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${target}`, saved, merge)
     }
   }
   if (!workspace.legacyUnread) {
@@ -238,10 +243,12 @@ function restore(workspace: Workspace, value: unknown, merge = false): void {
 
 function snapshot(workspace: Workspace): unknown {
   const tabs = new Map<string, MobileNativeChatSavedTabAnnotations>()
+  const { sessions } = draftTabsFor(workspace.hostId, workspace.worktreeId)
   for (const [scope, saved] of source?.saved() ?? []) {
     const tab = tabOf(scope)
     if (tab?.workspace === workspace) {
-      tabs.set(tab.tabId, saved)
+      const sessionId = sessions.get(tab.tabId)
+      tabs.set(tab.tabId, sessionId ? { ...saved, sessionId } : saved)
     }
   }
   return savedAnnotationsValue(tabs)

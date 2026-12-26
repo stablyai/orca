@@ -1,5 +1,9 @@
 import { draftTextHash } from '../../../../drafts/durable-draft-rows'
-import { inFlightKey, type SendIdentity } from '../delivery/mobile-native-chat-send-key'
+import {
+  inFlightKey,
+  sendIdentity,
+  type SendIdentity
+} from '../delivery/mobile-native-chat-send-key'
 import {
   composeAnnotatedMessageText,
   type MobileNativeChatDraftAnnotation
@@ -40,7 +44,11 @@ function recordSettledSendId(scope: string, send: SendIdentity & { text: string 
     settled = new Map<string, string>()
     settledSendIdsByScope.set(scope, settled)
   }
-  settled.set(inFlightKey(scope, send), legacyIdentity(send.id, draftTextHash(send.text)))
+  settled.set(sendIdentity(send), legacyIdentity(send.id, draftTextHash(send.text)))
+  trimSettled(settled)
+}
+
+function trimSettled(settled: Map<string, string>): void {
   while (settled.size > MAX_SETTLED_IDS_PER_SCOPE) {
     const oldest = settled.keys().next().value
     if (oldest === undefined) {
@@ -160,7 +168,7 @@ export function hydrateSavedMobileNativeChatInFlightAnnotations(
   for (const entry of entries) {
     const key = inFlightKey(scope, entry)
     if (
-      settled?.has(key) ||
+      settled?.has(sendIdentity(entry)) ||
       (!entry.kind &&
         legacySettled.size > 0 &&
         legacySettled.has(legacyIdentity(entry.id, originalHash(entry))))
@@ -205,6 +213,25 @@ export function readMobileNativeChatInFlightAnnotationsByScope(): Map<
     ])
   }
   return byScope
+}
+
+export function moveInFlightSendAnnotations(from: string, to: string): void {
+  for (const [id, record] of records) {
+    if (record.scope === from) {
+      records.delete(id)
+      const key = inFlightKey(to, record)
+      if (!records.has(key)) {
+        records.set(key, { ...record, scope: to })
+      }
+    }
+  }
+  const previous = settledSendIdsByScope.get(from)
+  if (previous) {
+    const settled = new Map([...previous, ...(settledSendIdsByScope.get(to) ?? [])])
+    trimSettled(settled)
+    settledSendIdsByScope.set(to, settled)
+    settledSendIdsByScope.delete(from)
+  }
 }
 
 export function retireInFlightSendAnnotations(scope: string): void {

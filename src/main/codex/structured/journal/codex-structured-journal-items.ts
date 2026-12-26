@@ -112,6 +112,9 @@ export class CodexJournalItems {
     const turnId = readCodexTurnId(event.params) ?? this.activeTurn(event.threadId)
     // A running tool keeps the row it streams to (a seeded one's own, even once out of the cache).
     const tracked = this.activeItems.get(codexStructuredItemKey(event.threadId, item.id))?.identity
+    if (typeof event.helperSnapshot === 'string' && tracked) {
+      return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
+    }
     const identity =
       tracked?.provider === 'orca' ? tracked : this.identityFor(event.threadId, turnId, item)
     // Count echoes for stable resume ordinals, but user bubbles come from submissions.
@@ -181,7 +184,7 @@ export class CodexJournalItems {
       item,
       source === 'live' ? this.deps : undefined
     )
-    if (!admission.accepted) {
+    if (!admission.accepted || typeof event.helperSnapshot === 'string') {
       return { handled: true, admission }
     }
     if (event.method === 'item/completed') {

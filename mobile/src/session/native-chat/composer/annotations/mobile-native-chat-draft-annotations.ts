@@ -19,6 +19,7 @@ import {
   recordDeletedAnnotationIds
 } from './mobile-native-chat-annotation-tombstones'
 import {
+  moveInFlightSendAnnotations,
   pruneInFlightSendAnnotations,
   readUnsettledInFlightAnnotationIds
 } from './mobile-native-chat-in-flight-annotations'
@@ -34,6 +35,24 @@ function resolveDestination(
 export function retireMobileNativeChatAnnotationTracking(scope: string): void {
   clearAnnotationTombstones(scope)
   clearedAnnotationScopes.delete(scope)
+}
+
+export function moveMobileNativeChatDraftAnnotations(from: string, to: string): void {
+  moveInFlightSendAnnotations(from, to)
+  if (clearedAnnotationScopes.has(from)) {
+    clearedAnnotationScopes.add(to)
+  }
+  recordDeletedAnnotationIds(
+    to,
+    readDeletedAnnotationIds(from) ?? [],
+    readUnsettledInFlightAnnotationIds(to)
+  )
+  retireMobileNativeChatAnnotationTracking(from)
+  restoreMobileNativeChatDraftAnnotations(
+    to,
+    readMobileNativeChatDraftInputs(from).annotations,
+    'none'
+  )
 }
 
 export function addMobileNativeChatDraftAnnotation(

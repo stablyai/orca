@@ -74,6 +74,8 @@ export type MobileNativeChatUnconfirmedPost = {
 }
 
 export type MobileNativeChatSavedDraft = {
+  // Finds the chat again when it was reopened under a new tab id.
+  sessionId?: string
   text: string
   omitFromHistory?: boolean
   skills: readonly AgentJournalSkillRef[]
@@ -88,10 +90,7 @@ export type MobileNativeChatSavedDraft = {
 
 function parseList<T>(value: unknown, parse: (item: Record<string, unknown>) => T | null): T[] {
   return Array.isArray(value)
-    ? value.flatMap((item) => {
-        const parsed = isPlainRecord(item) ? parse(item) : null
-        return parsed === null ? [] : [parsed]
-      })
+    ? value.flatMap((item) => (isPlainRecord(item) ? (parse(item) ?? []) : []))
     : []
 }
 
@@ -228,6 +227,7 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
       ...body,
+      ...(typeof draft.sessionId === 'string' ? { sessionId: draft.sessionId } : {}),
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,
       images: parseList(draft.images, parseImage),

@@ -8,10 +8,7 @@ import type {
 } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { NO_HELD_TABS } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { holdTabPaneTree, isTabPaneTreeHeld } from '../intents/layout-owner-pane-tree-holds'
-import {
-  createLocalPaneRetirementTracker,
-  frameRetiredLocalRowBindingsPatch
-} from './workspace-layout-frame-builds'
+import { createLocalPaneRetirementTracker } from './workspace-layout-frame-builds'
 
 export function seed(width: number, depth: number) {
   let visits = 0
@@ -94,34 +91,6 @@ export function terminalRow(id: string, key: string, order: number, ptyId: strin
     customTitle: null,
     ptyId
   }
-}
-export function measureRetirement(
-  row: string,
-  attached: string[],
-  prior: string[],
-  live: string[]
-) {
-  const id = 'tab-0'
-  const reads = { list: 0, copies: 0, candidates: 0, bindingMap: 0, bindings: 0 }
-  const listRead = () => reads.list++
-  const copy = () => reads.copies++
-  const list = countReads(attached, listRead, copy)
-  const ids = countReads(prior, () => reads.candidates++)
-  const bindings: Record<string, string> = {}
-  live.forEach((ptyId, i) => {
-    const binding = counted(ptyId, () => reads.bindings++)
-    Object.defineProperty(bindings, i, binding)
-  })
-  const layout = { root: null, activeLeafId: null, expandedLeafId: null, ptyIdsByLeafId: bindings }
-  const bindingMap = counted(bindings, () => reads.bindingMap++)
-  Object.defineProperty(layout, 'ptyIdsByLeafId', bindingMap)
-  const state = {
-    tabsByWorktree: { hot: [terminalRow(id, 'hot', 0, row)] },
-    ptyIdsByTabId: { [id]: list },
-    terminalLayoutsByTabId: { [id]: layout }
-  }
-  const retired = new Map([['hot', new Map([[id, { rowIndex: 0, ids }]])]])
-  return { patch: frameRetiredLocalRowBindingsPatch(state, retired), reads }
 }
 export function countReads<T>(values: T[], read: () => void, copy?: () => void): T[] {
   return new Proxy(values, {

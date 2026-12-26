@@ -51,8 +51,8 @@ describe('orchestration mailbox crash recovery', () => {
     await registerSecondPane(runtime)
     await runtime.listTerminals()
     const run = createBoundRun(db, 'Update during a dispatch')
-    const task = db.createTask({ spec: 'work', runId: run.id })
-    vi.spyOn(runtime, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockImplementationOnce(async () => {
       expect(hasAutomaticInstallBlockingWork()).toBe(true)
       return false
     })
@@ -104,7 +104,7 @@ describe('orchestration mailbox crash recovery', () => {
     expect(first.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(1)
 
     const restartedDb = new OrchestrationDb(dbPath)
-    expect(restartedDb.getMessageById(message.id)).toMatchObject({
+    expect(restartedDb.inbox.getMessageById(message.id)).toMatchObject({
       read: 0,
       delivered_at: null,
       pointer_enter_pending: MAILBOX_POINTER_ENTER_ATTEMPTED
