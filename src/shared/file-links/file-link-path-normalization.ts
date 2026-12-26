@@ -3,7 +3,7 @@ import {
   msysDrivePathToWindows
 } from '../file-access/cross-platform-path'
 import { stripWin32LongPathPrefix } from '../file-access/windows-path-access'
-import { isWslUncPath } from '../file-access/wsl-paths'
+import { foldWslUncPathCaseInsensitiveParts, isWslUncPath } from '../file-access/wsl-paths'
 
 export type NormalizedAbsolutePath = {
   normalized: string
@@ -85,12 +85,18 @@ export function normalizeAbsolutePath(
   if (uncMatch) {
     const server = uncMatch[1]
     const share = uncMatch[2]
+    const namespaced = server === '?' || server === '.'
+    if (namespaced && isWslUncPath(pathValue)) {
+      // Strip the namespace before resolving `..` so both spellings have the distro as their root.
+      return normalizeAbsolutePath(`//${uncMatch[3]}`, options)
+    }
     const suffix = normalizeSegments(uncMatch[3] ?? '', true).join('/')
     const normalizedRoot = `//${server}/${share}`
     const normalized = suffix ? `${normalizedRoot}/${suffix}` : normalizedRoot
+    const wslKey = namespaced ? null : foldWslUncPathCaseInsensitiveParts(normalized)
     return {
       normalized,
-      comparisonKey: normalized.toLowerCase(),
+      comparisonKey: wslKey ?? normalized.toLowerCase(),
       rootKind: 'unc'
     }
   }
