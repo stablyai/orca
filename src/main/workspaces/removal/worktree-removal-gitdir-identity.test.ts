@@ -174,6 +174,8 @@ describe.skipIf(process.platform === 'win32')('checkout marker identity', () => 
     await git(['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'work'], worktreePath)
 
     await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)
+    await unlink(join(worktreePath, '.git'))
+    await expect(prepared.verifyBeforeDelete()).rejects.toThrow(CheckoutIdentityRefusal)
   })
 
   it('refuses a worktree that gains a nested checkout before deletion', async () => {

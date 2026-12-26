@@ -1,10 +1,12 @@
 import { lstat } from 'node:fs/promises'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import {
   assertWorktreeUnlockedForRemoval,
   differentCheckoutAtPathError,
-  isSubmoduleWorktreeRemovalRefusal
+  isSubmoduleWorktreeRemovalRefusal,
+  unconfirmedCheckoutAtPathError
 } from '../../../../shared/worktree/removal/removal'
 import { readGitCommandFailureText } from '../../../../shared/git/commands/git-command-failure-text'
 import { enrichGitRemovalBusyError } from '../../../filesystem/host-tree-removal-failure'
@@ -29,6 +31,7 @@ import {
   gitExecOptions,
   normalizeLocalBranchRef
 } from '../worktree-operation-options'
+import { readWorktreeHeadOid } from '../catalog/worktree-list-reader'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
 import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktree-scan-cache'
@@ -196,6 +199,17 @@ async function performRemoveWorktree(
           throw error
         }
         await options.beforeCheckoutDelete?.()
+        // A detached commit made during the submodule check is absent from the recovery snapshot.
+        if (detached.head) {
+          const head = await readWorktreeHeadOid(targetPath, cleanupOptions)
+          throwIfSignalAborted(combinedSignal)
+          if (!head) {
+            throw unconfirmedCheckoutAtPathError(targetPath)
+          }
+          if (head !== detached.head) {
+            throw differentCheckoutAtPathError(targetPath)
+          }
+        }
         await gitExecFileAsync(['worktree', 'remove', '--force', '--', worktreePath], execOptions)
       }
       await removeCheckoutLeftByGit(worktreePath, options, expectedRoot)
