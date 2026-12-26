@@ -25831,6 +25831,7 @@
           "couldntCheck": "無法檢查變更",
           "unreachableReconnectOnly": "無法連線至 {{host}}。請重新連線以刪除。",
           "uncommittedFiles_one": "{{count}} 個未提交的檔案",
+          "wslNotRunning": "{{distro}} 未執行，因此未檢查其 Git 狀態。",
           "wslStopped": "WSL 發行版無法使用時，無法檢查其 Git 狀態。"
         },
         "group": {
@@ -26497,6 +26498,7 @@
           "unpushedCommits": "未推送的提交",
           "ignoredFiles": "Git 忽略的檔案",
           "gitUnknown": "無法讀取 Git 狀態",
+          "wslStopped": "WSL 發行版未執行",
           "archiveUnavailable": "無法封存",
           "archiveScript": "有封存指令碼",
           "removing": "已在移除中",
