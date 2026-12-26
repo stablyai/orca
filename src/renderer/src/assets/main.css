@@ -3341,9 +3341,13 @@ html.native-shell body > .status-bar-change-notice-card {
   transition: width 200ms ease;
 }
 
-/* Why: full accent, like agent rows; a translucent accent is invisible on the card surface. */
+/* Why: washes of the foreground stay visible in every theme; a theme's accent can match the sidebar color. */
 .worktree-sidebar-card-hover:hover {
-  background: var(--worktree-sidebar-accent);
+  background: color-mix(in srgb, var(--sidebar-foreground) 4%, transparent);
+}
+
+.dark .worktree-sidebar-card-hover:hover {
+  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 5.5%, transparent);
 }
 
 /* Why: the Option delete button sits over the end of the title row; hide what it covers instead of reflowing every row (#54022).
