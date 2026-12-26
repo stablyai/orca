@@ -2150,7 +2150,7 @@ body[data-modal-overlay-open]
   padding-right: 0;
 }
 
-[data-shell-card][data-right-sidebar-stacked] :is([data-app-left-column], .sidebar-column) {
+[data-shell-card][data-right-sidebar-stacked] [data-app-left-column] {
   grid-area: 1 / 1 / -1 / 2;
 }
 
