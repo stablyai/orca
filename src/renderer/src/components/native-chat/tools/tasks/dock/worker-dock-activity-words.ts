@@ -3,9 +3,10 @@ import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-ac
 
 // `cd <dir> &&` and `NAME=value;` before the command a shell tool actually runs. Quoting or
 // substitution it can't read plainly never matches, so that command stays as written.
-const QUOTED = /"(?:[^"\\`$]|\\[^"\\`$])*"|'[^']*'/.source
+// PowerShell reads curly quotes as quotes.
+const QUOTED = /"(?:[^"“”„\\`$]|\\[^"“”„\\`$])*"|'[^'‘’‚‛]*'/.source
 // A backslash before a name is a Windows separator; before anything else it may be an escape.
-const BARE = /(?:[^\s;&|<>#"'`(){}$\\]|\\[\w.-])/.source
+const BARE = /(?:[^\s;&|<>#"'“”„‘’‚‛`(){}$\\]|\\[\w.-])/.source
 const SHELL_SETUP = new RegExp(
   `^(?:(?:cd\\s+(?:${QUOTED}|${BARE}+)|[A-Za-z_]\\w*=(?:${QUOTED}|${BARE}*))\\s*(?:&&|;)\\s*)+`
 )
@@ -36,7 +37,7 @@ export function workerDockActivityInput(
   // A path cut at the host's limit (which then trims it) has lost its end, so it stays whole.
   if (
     !FILE_TOOL.test(toolName ?? '') ||
-    line.length >= AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH - 1
+    line.length >= AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH - 2
   ) {
     return line
   }

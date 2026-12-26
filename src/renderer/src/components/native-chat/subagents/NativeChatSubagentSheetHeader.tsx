@@ -208,8 +208,8 @@ export function NativeChatSubagentReadOnlyBar({
       : null
   ].filter((fact) => fact !== null && fact !== undefined && fact !== '')
   return (
-    // The rows' gutter, so the bar's edges meet the transcript's.
-    <div className="scrollbar-sleek shrink-0 overflow-y-auto px-4 pt-2 pb-4 [scrollbar-gutter:stable_both-edges]">
+    // The rows' gutter, so the bar's edges meet the transcript's. A short pane keeps room for its rows.
+    <div className="scrollbar-sleek max-h-1/3 shrink-0 overflow-y-auto px-4 pt-2 pb-4 [scrollbar-gutter:stable_both-edges]">
       <div className="mx-auto w-full max-w-(--chat-content-max-width) px-[5px]">
         <div className="flex items-center gap-3 rounded-xl border border-chat-composer-border bg-muted px-3.5 py-2 text-xs text-muted-foreground">
           <Lock aria-hidden className="size-4 shrink-0 text-foreground" />
