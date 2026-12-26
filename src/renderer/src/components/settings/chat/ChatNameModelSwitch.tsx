@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -42,7 +42,7 @@ export function ChatNameModelSwitch({
           ? getHostSettingUnsupportedNote(hostLabel, t)
           : t(
               'settings.chat.names.sameModelAsChatDescription',
-              'Names each chat with the model it is using. A chat with no model picked uses the one chosen below.'
+              'Names each chat with the model it is using. A chat with no model picked is named as if this were off.'
             )
       }
       checked={checked}

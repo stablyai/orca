@@ -53,7 +53,8 @@ export function createStructuredChatProviderNamer(
   >,
   forget: (sessionId: string) => void,
   refresh: (workspaceId: string, sessionId: string) => void,
-  hasExplicitRequest: (sessionId: string) => boolean = () => false
+  hasExplicitRequest: (sessionId: string) => boolean = () => false,
+  hasFailed: (sessionId: string) => boolean = () => false
 ) {
   const fallbackContexts = new Map<string, string | null>()
   const deferredTitles = new Map<string, { context: string | null; name: string }>()
@@ -73,6 +74,16 @@ export function createStructuredChatProviderNamer(
     deps.isBotHomeName?.(record, name) === true ||
     deps.isWorkerChat?.(record) === true ||
     Boolean(!record.providerContextBoundary && deps.workerTaskTitle(record))
+
+  // Naming on the chat's own model gives way to the agent's title once it fails; other choices don't.
+  const waitsForGeneration = (
+    settings: ReturnType<StructuredChatNamingDeps['getSettings']>,
+    record: AgentSessionRecord
+  ): boolean =>
+    keepsAutomaticGeneration(
+      hasFailed(record.sessionId) ? { ...settings, nativeChatNameUsesChatModel: false } : settings,
+      record
+    )
 
   const applyName = async (
     store: NonNullable<ReturnType<StructuredChatNamingDeps['getStore']>>,
@@ -110,7 +121,7 @@ export function createStructuredChatProviderNamer(
         fallbackContexts.has(sessionId) && fallbackContexts.get(sessionId) === context
       // Wait for eligible custom naming, but remember early titles in case prompt naming skips.
       if (
-        keepsAutomaticGeneration(settings, record) &&
+        waitsForGeneration(settings, record) &&
         (hasExplicitRequest(sessionId) || !allowsFallback)
       ) {
         if (record.conversationName === undefined) {
@@ -139,7 +150,7 @@ export function createStructuredChatProviderNamer(
           current.conversationName === conversationName &&
           contextId(current) === context &&
           !isDisallowed(settings, current, title) &&
-          !keepsAutomaticGeneration(settings, current) &&
+          !waitsForGeneration(settings, current) &&
           !hasExplicitRequest(sessionId)
         )
       }
@@ -152,7 +163,10 @@ export function createStructuredChatProviderNamer(
       ) {
         return
       }
-      const title = normalizeAgentSessionConversationName(await deps.readOwnTitle?.(sessionId))
+      // A title refused while naming ran is only on the record; its agent does not report it again.
+      const title =
+        normalizeAgentSessionConversationName(await deps.readOwnTitle?.(sessionId)) ??
+        (hasFailed(sessionId) ? persistedProviderTitle(record) : null)
       if (title === null || title === conversationName) {
         return
       }

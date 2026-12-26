@@ -74,6 +74,11 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
       const store = deps.getStore()
       if (name && store && applicable(request)) {
         await setName(store, request.record, name)
+      } else if (request.automatic && failure(request.record.sessionId)) {
+        const current = store?.getRecord(request.record.sessionId)
+        if (current) {
+          await providerNamer.adoptOwnTitle(current)
+        }
       }
     },
     settled: (record) => {
@@ -102,7 +107,8 @@ export function createStructuredChatNamingHandler(deps: StructuredChatNamingDeps
     deps,
     forget,
     refresh,
-    work.hasExplicitRequest
+    work.hasExplicitRequest,
+    (sessionId) => failure(sessionId) !== undefined
   )
   async function generateName(
     record: AgentSessionRecord,

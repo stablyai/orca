@@ -27,12 +27,13 @@ export function canChatAgentGenerateName(
 export function namesWithChatModel(
   settings: Pick<GlobalSettings, 'nativeChatNameUsesChatModel'>,
   recipe: Parameters<typeof usesChatAgentForNaming>[0],
-  provider: string
+  record: Pick<AgentSessionRecord, 'provider' | 'options'>
 ): boolean {
   return (
     settings.nativeChatNameUsesChatModel === true &&
+    Boolean(record.options?.model) &&
     usesChatAgentForNaming(recipe) &&
-    chatAgentNamingPath(provider) === 'cli'
+    chatAgentNamingPath(record.provider) === 'cli'
   )
 }
 
@@ -51,7 +52,7 @@ export function keepsAutomaticGeneration(
     GlobalSettings,
     'sourceControlAi' | 'antigravityChatNaming' | 'nativeChatNameUsesChatModel'
   >,
-  record: Pick<AgentSessionRecord, 'provider' | 'location'>
+  record: Pick<AgentSessionRecord, 'provider' | 'location' | 'options'>
 ): boolean {
   if (
     record.location.wslDistro !== null ||
@@ -66,7 +67,7 @@ export function keepsAutomaticGeneration(
   if (record.provider === 'antigravity' && settings.antigravityChatNaming === true) {
     return true
   }
-  if (namesWithChatModel(settings, recipe, record.provider)) {
+  if (namesWithChatModel(settings, recipe, record)) {
     return true
   }
   return (

@@ -1,15 +1,15 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   getCommitMessageModel,
   isCustomAgentId
-} from '../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../../../shared/source-control/ai/generation/commit-message-host-key'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
 import {
   normalizeSourceControlActionRecipe,
   type SourceControlActionRecipe
-} from '../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { SourceControlAiSettings } from '../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   namesWithChatModel,
   usesChatAgentForNaming
@@ -47,7 +47,7 @@ export function resolveChatNamingParams(input: {
     }
   }
   const model = record.options?.model
-  if (model && namesWithChatModel(settings, recipe, record.provider)) {
+  if (model && namesWithChatModel(settings, recipe, record)) {
     const choice = source.modelOverridesByOperation?.conversationName
     const byHost = choice?.selectedModelByAgentByHost
     const onChatModel = resolve({
