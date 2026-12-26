@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { subscribeToNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { nativeChatPastedTextAdmission } from '../../paste/native-chat-composer-pasted-text-references'
 
 const EMPTY: readonly string[] = []
