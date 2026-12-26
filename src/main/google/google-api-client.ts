@@ -91,6 +91,7 @@ export type GoogleWrite = {
   ifMatch?: string
   json?: unknown
   raw?: { body: Uint8Array<ArrayBuffer> | string; contentType: string }
+  headers?: Record<string, string>
   /** A POST that only reads (free/busy), so a cut-off answer is safe to ask again. */
   lookup?: true
 }
@@ -244,6 +245,7 @@ export async function googleApi(
         {
           method: write.method,
           url: write.url,
+          headers: write.headers,
           lookup: write.lookup,
           ...(write.ifMatch !== undefined ? { ifMatch: write.ifMatch } : {}),
           ...(body !== undefined ? { body } : {}),

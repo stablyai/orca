@@ -96,6 +96,7 @@ export async function createDoc(
     {
       method: 'POST',
       url: url.toString(),
+      headers: folder?.headers,
       raw: multipart(
         {
           name: args.title,
@@ -114,7 +115,7 @@ export async function createDoc(
     title: file.name,
     link: file.webViewLink ?? docLink(file.id),
     done: 'Created',
-    ...(folder ? { folder } : {})
+    ...(folder ? { folder: { id: folder.id, name: folder.name } } : {})
   }
 }
 
