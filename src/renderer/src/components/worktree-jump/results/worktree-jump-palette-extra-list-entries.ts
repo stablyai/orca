@@ -1,6 +1,10 @@
 import type { Translate } from '@/i18n/use-translate'
 import type { PaletteExtraSource } from '@/components/cmd-j/palette-extra-results'
-import type { PaletteItem, PaletteListEntry } from '../worktree-jump-palette-model'
+import {
+  appendPaletteListEntries,
+  type PaletteItem,
+  type PaletteListEntry
+} from '../worktree-jump-palette-model'
 
 export type VisiblePaletteExtraSection = {
   source: PaletteExtraSource
@@ -50,4 +54,28 @@ export function buildPaletteExtraSectionEntries(
     }
   }
   return entries
+}
+
+export function appendAsyncPaletteSections(
+  entries: PaletteListEntry[],
+  chats: readonly PaletteItem[],
+  tasks: readonly PaletteItem[],
+  t: Translate
+): void {
+  if (chats.length) {
+    entries.push({
+      id: '__header_chat_history__',
+      type: 'section-header',
+      label: t('worktreeJumpPalette.chatHistoryHeader', 'Chat history')
+    })
+    appendPaletteListEntries(entries, chats)
+  }
+  if (tasks.length) {
+    entries.push({
+      id: '__header_tasks__',
+      type: 'section-header',
+      label: t('worktreeJumpPalette.tasksHeader', 'Tasks')
+    })
+    appendPaletteListEntries(entries, tasks)
+  }
 }

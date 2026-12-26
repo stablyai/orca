@@ -3716,6 +3716,8 @@
       "githubPr": "GitHub pull request",
       "gitlabMr": "GitLab merge request"
     },
+    "chatHistoryHeader": "Chat history",
+    "chatProjectLimit": "Select up to {{value0}} projects to search indexed chats.",
     "tasksHeader": "Tasks",
     "taskCreate": "Create workspace",
     "retrySettings": "Retry settings",

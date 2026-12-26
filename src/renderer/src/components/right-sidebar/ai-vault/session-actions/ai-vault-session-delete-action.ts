@@ -88,15 +88,14 @@ export function useAiVaultSessionDeleteAction({
     async (session: AiVaultSession) => {
       const chat = session.structuredSession
       if (chat) {
-        if (
-          await deleteChat({
-            hostId: session.executionHostId,
-            sessionId: chat.sessionId,
-            pairingRevision: session.hostPairingRevision
-          })
-        ) {
+        const target = {
+          hostId: session.executionHostId,
+          sessionId: chat.sessionId,
+          pairingRevision: session.hostPairingRevision
+        }
+        if (await deleteChat(target)) {
           closeAiVaultSessionTabs(session)
-          forgetAiVaultSessionResult(session.id)
+          forgetAiVaultSessionResult(session.id, target)
           onDeleted?.(session)
           void refresh({ force: true })
         }

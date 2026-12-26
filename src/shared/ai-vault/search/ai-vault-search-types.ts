@@ -7,6 +7,9 @@ import type {
   AiVaultSearchStatusSchema
 } from './ai-vault-search-contract'
 
+/** Local transport guard only. Never send the desktop's pairing revision to the host. */
+export type AiVaultSearchTarget = { pairingRevision: number; runtimeId?: string }
+
 /**
  * Tool output is not indexed or searchable; user and assistant text is indexed in full.
  * Content changes invalidate outstanding cursors; background tool cleanup preserves frozen continuation.

@@ -1,11 +1,12 @@
-import type { AiVaultListResult } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { ExecutionHostScope } from '../../../../../shared/execution-host/execution-host'
+import type { AiVaultListResult, AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { createListenerSet } from '#shared/collections/listener-set'
+import type { ExecutionHostId, ExecutionHostScope } from '#shared/execution-host/execution-host'
 import {
   aiVaultCachedDepthServes,
   aiVaultSessionDepthCovers,
   truncateAiVaultListResult
-} from '../../../../../shared/ai-vault/scanning/ai-vault-session-depth'
-import type { AiVaultSessionLimit } from './ai-vault-session-limit'
+} from '#shared/ai-vault/scanning/ai-vault-session-depth'
+import { AI_VAULT_SESSION_LIMIT_STEP, type AiVaultSessionLimit } from './ai-vault-session-limit'
 import {
   forgetSavedAiVaultSession,
   readSavedAiVaultSessionList,
@@ -20,9 +21,46 @@ type CachedSessionResult = {
   result: AiVaultListResult
   /** Outdated by a rescan or a chat link change: shown while refreshing, never reused as current. */
   stale: boolean
+  /** Deletion leaves the other titles valid, but the list may need a replacement row. */
+  incomplete?: boolean
 }
 
 const cachedSessionResults = new Map<string, CachedSessionResult>()
+
+const listeners = createListenerSet()
+export const subscribeAiVaultSessionResults = listeners.subscribe
+type DeletionListener = (matches: (session: AiVaultSession) => boolean) => void
+const deletionListeners = new Set<DeletionListener>()
+const snapshots = new Map<ExecutionHostId, readonly AiVaultSession[]>()
+const NO_SESSIONS: readonly AiVaultSession[] = []
+
+export function subscribeAiVaultSessionDeletions(listener: DeletionListener): () => void {
+  deletionListeners.add(listener)
+  return () => deletionListeners.delete(listener)
+}
+
+function publishSessionResults(): void {
+  snapshots.clear()
+  listeners.notify()
+}
+
+/** Stable snapshots for title search, without restoring saved lists or requesting a scan. */
+export function cachedAiVaultSessionsForHost(host: ExecutionHostId): readonly AiVaultSession[] {
+  const snapshot = snapshots.get(host)
+  if (snapshot) {
+    return snapshot
+  }
+  const sessions = [...cachedSessionResults.values()].flatMap((entry) =>
+    !entry.stale && entry.executionHostScope === host
+      ? entry.result.sessions.slice(0, AI_VAULT_SESSION_LIMIT_STEP)
+      : []
+  )
+  if (!sessions.length) {
+    return NO_SESSIONS
+  }
+  snapshots.set(host, sessions)
+  return sessions
+}
 
 export function aiVaultSessionResultCacheKey(
   executionHostScope: ExecutionHostScope,
@@ -46,6 +84,7 @@ export function readCachedAiVaultSessionResult(args: {
   if (
     !cached ||
     cached.stale ||
+    cached.incomplete ||
     !aiVaultCachedDepthServes(cached.limit, args.limit, args.scopePaths)
   ) {
     return null
@@ -98,6 +137,7 @@ export function cacheAiVaultSessionResult(args: {
     }
     cachedSessionResults.delete(oldestKey)
   }
+  publishSessionResults()
 }
 
 function markAiVaultSessionResultsStale(matches: (host: ExecutionHostScope) => boolean): void {
@@ -110,16 +150,28 @@ function markAiVaultSessionResultsStale(matches: (host: ExecutionHostScope) => b
 
 export function invalidateAiVaultSessionResults(host: ExecutionHostScope): void {
   markAiVaultSessionResultsStale((entry) => entry === host || entry === 'all')
+  publishSessionResults()
 }
 
 /** Drops a deleted session from every kept list, so no scope paints it while it rescans. */
-export function forgetAiVaultSessionResult(sessionId: string): void {
+export function forgetAiVaultSessionResult(
+  sessionId: string,
+  chat?: { hostId: ExecutionHostId; sessionId: string }
+): void {
+  // Search and the history list can represent one chat with different transcripts.
+  const matches = (session: AiVaultSession) =>
+    chat && session.structuredSession
+      ? session.executionHostId === chat.hostId &&
+        session.structuredSession.sessionId === chat.sessionId
+      : session.id === sessionId
   for (const entry of cachedSessionResults.values()) {
-    const sessions = entry.result.sessions.filter((session) => session.id !== sessionId)
+    const sessions = entry.result.sessions.filter((session) => !matches(session))
     if (sessions.length !== entry.result.sessions.length) {
       entry.result = { ...entry.result, sessions, fingerprint: undefined }
-      entry.stale = true
+      entry.incomplete = true
     }
   }
+  deletionListeners.forEach((listener) => listener(matches))
+  publishSessionResults()
   void forgetSavedAiVaultSession(sessionId)
 }

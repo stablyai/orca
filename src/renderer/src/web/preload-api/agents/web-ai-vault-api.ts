@@ -2,6 +2,7 @@ import {
   createSessionSearchClient,
   unavailableSessionSearchStatus
 } from '../../../../../shared/ai-vault/search/ai-vault-search-client'
+import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
@@ -33,6 +34,7 @@ import {
 
 import {
   assertEnvironmentPairing,
+  callEnvironmentEnvelope,
   callRuntimeEnvelope,
   callRuntimeResult
 } from '../../runtime/client/web-runtime-calls'
@@ -51,10 +53,30 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
   )
   return {
     // A browser searches only its selected paired runtime.
-    searchSessions: (request, executionHostScope) =>
-      addressesOwnRuntime(executionHostScope)
-        ? search.searchSessions(request)
-        : Promise.resolve({ kind: 'unavailable', reason: 'no-service' }),
+    searchSessions: async (request, executionHostScope, target) => {
+      if (!addressesOwnRuntime(executionHostScope)) {
+        return { kind: 'unavailable', reason: 'no-service' }
+      }
+      if (!target) {
+        return search.searchSessions(request)
+      }
+      const { id } = requireActiveEnvironment()
+      return createSessionSearchClient(
+        async (method, params) =>
+          unwrapRuntimeRpcResult(
+            await callEnvironmentEnvelope(
+              id,
+              method,
+              params,
+              undefined,
+              target.pairingRevision,
+              target.runtimeId
+            )
+          ),
+        'relay',
+        true
+      ).searchSessions(request)
+    },
     searchStatus: (executionHostScope) =>
       addressesOwnRuntime(executionHostScope)
         ? search.searchStatus()

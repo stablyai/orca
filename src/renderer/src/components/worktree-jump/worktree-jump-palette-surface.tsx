@@ -226,6 +226,15 @@ export function WorktreeJumpPaletteSurface({
           }}
         />
       )}
+      {controller.chatProjectLimit ? (
+        <div className="mx-6 mb-2 text-xs text-muted-foreground" role="status">
+          {t(
+            'worktreeJumpPalette.chatProjectLimit',
+            'Select up to {{value0}} projects to search indexed chats.',
+            { value0: controller.chatProjectLimit }
+          )}
+        </div>
+      ) : null}
       <PaletteList
         visible={visible}
         ref={listRef}

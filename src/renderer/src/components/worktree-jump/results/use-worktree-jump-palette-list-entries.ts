@@ -7,12 +7,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   appendPaletteListEntries,
+  type ExtraPaletteItem,
   type PaletteItem,
   type PaletteListEntry
 } from '../worktree-jump-palette-model'
 import { buildPaletteListEntryRenderKeys } from '@/components/cmd-j/palette-list-entry-render-keys'
 import { BROWSER_NAVIGATION_ACTION_ID } from '@/components/cmd-j/browser-navigation-action'
 import {
+  appendAsyncPaletteSections,
   buildPaletteExtraSectionEntries,
   type PaletteExtraSlot
 } from './worktree-jump-palette-extra-list-entries'
@@ -25,8 +27,9 @@ import type { WorktreeJumpPaletteTaskSearch } from '../tasks/use-worktree-jump-p
 import type { WorktreeJumpPaletteBotScopeEntries } from '../worktree-jump-palette-bot-scope-entries'
 
 type WorktreeJumpPaletteListEntriesInput = WorktreeJumpPaletteSections &
-  Pick<WorktreeJumpPaletteTaskSearch, 'taskItems'> &
-  Pick<WorktreeJumpPaletteWorktrees, 'hasQuery'> &
+  Pick<WorktreeJumpPaletteTaskSearch, 'taskItems'> & {
+    chatHistoryItems: readonly ExtraPaletteItem[]
+  } & Pick<WorktreeJumpPaletteWorktrees, 'hasQuery'> &
   Pick<WorktreeJumpPaletteLocalState, 'autoSelectedItemIdRef' | 'taskSourceUrl'> &
   Pick<WorktreeJumpPaletteSections, 'middleLeadsSections' | 'handleExpandSection'> &
   Omit<WorktreeJumpPaletteBotScopeEntries, 'botScopeNote'>
@@ -41,6 +44,7 @@ export function useWorktreeJumpPaletteListEntries({
   handleExpandSection,
   middleLeadsSections,
   taskItems,
+  chatHistoryItems,
   botScopeEntries
 }: WorktreeJumpPaletteListEntriesInput) {
   const t = useTranslate()
@@ -83,14 +87,7 @@ export function useWorktreeJumpPaletteListEntries({
       if (createFirst) {
         pushCreate()
       }
-      if (taskItems.length) {
-        entries.push({
-          id: '__header_tasks__',
-          type: 'section-header',
-          label: t('worktreeJumpPalette.tasksHeader', 'Tasks')
-        })
-        appendPaletteListEntries(entries, taskItems)
-      }
+      appendAsyncPaletteSections(entries, chatHistoryItems, taskItems, t)
       if (!createFirst) {
         pushCreate()
       }
@@ -263,6 +260,7 @@ export function useWorktreeJumpPaletteListEntries({
     showCreateAction,
     taskSourceUrl,
     taskItems,
+    chatHistoryItems,
     languageRevision,
     t
   ])
@@ -299,6 +297,7 @@ export function useWorktreeJumpPaletteListEntries({
     autoSelectedItemIdRef.current = defaultSelectionItemId ?? selectionItemIds[0] ?? null
   }, [autoSelectedItemIdRef, defaultSelectionItemId, selectionItemIds])
   return {
+    chatHistoryItems,
     listEntries,
     listEntryRenderKeys,
     selectableItems,

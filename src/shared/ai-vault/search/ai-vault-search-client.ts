@@ -29,7 +29,8 @@ export function isUnknownSessionSearchMethod(error: unknown): boolean {
 
 export function createSessionSearchClient(
   call: (method: string, params: Record<string, unknown>) => Promise<unknown>,
-  transport: SessionSearchTransport
+  transport: SessionSearchTransport,
+  requireEnabledIndex = false
 ): {
   searchSessions(request: AiVaultSearchRequest): Promise<AiVaultSearchResponse>
   searchStatus(): Promise<AiVaultSearchStatus>
@@ -41,9 +42,12 @@ export function createSessionSearchClient(
       let raw: unknown
       try {
         // IPC and its all-hosts merge are this build; each remote leg negotiates its own host.
-        if (transport !== 'ipc' && parsed.filters?.agents?.length) {
+        if (transport !== 'ipc' && (requireEnabledIndex || parsed.filters?.agents?.length)) {
           const status = await readSessionSearchStatus(call)
-          const agents = compatibleSearchAgents(parsed.filters.agents, status)
+          if (requireEnabledIndex && !status.enabled) {
+            return { kind: 'unavailable', reason: 'disabled' }
+          }
+          const agents = compatibleSearchAgents(parsed.filters?.agents ?? AI_VAULT_AGENTS, status)
           if (agents.length === 0) {
             return { kind: 'unavailable', reason: 'unsupported-agent' }
           }

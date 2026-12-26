@@ -1,4 +1,5 @@
 import type {
+  AiVaultSearchTarget,
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
@@ -107,7 +108,8 @@ export function parseAiVaultSearchIpcResponse(
 // Main validates AiVaultSearchRequestSchema/ResponseSchema/StatusSchema on this same-build IPC boundary.
 async function searchSessionsViaIpc(
   request: AiVaultSearchRequest,
-  executionHostScope?: ExecutionHostScope
+  executionHostScope?: ExecutionHostScope,
+  target?: AiVaultSearchTarget
 ): Promise<AiVaultSearchResponse> {
   let raw: unknown
   try {
@@ -119,7 +121,8 @@ async function searchSessionsViaIpc(
         supportsQoderHistory: true,
         supportsJcodeHistory: true
       },
-      executionHostScope
+      executionHostScope,
+      target
     )
   } catch (error) {
     if (isUnknownSessionSearchMethod(error)) {
@@ -153,8 +156,7 @@ async function searchStatusViaIpc(
 }
 
 export const aiVaultApi = {
-  searchSessions: (request: AiVaultSearchRequest, executionHostScope?: ExecutionHostScope) =>
-    searchSessionsViaIpc(request, executionHostScope),
+  searchSessions: searchSessionsViaIpc,
   searchStatus: (executionHostScope?: ExecutionHostId) => searchStatusViaIpc(executionHostScope),
   setSearchEnabled: (
     executionHostId: ExecutionHostId,
