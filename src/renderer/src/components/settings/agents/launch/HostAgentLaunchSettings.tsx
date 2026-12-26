@@ -4,6 +4,7 @@ import type {
   AgentLaunchSettingsMutation
 } from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
 import {
+  type AgentOpensAsSettings,
   type AgentPermissionsRenderer,
   AgentLaunchSettingsCatalog
 } from './AgentLaunchSettingsCatalog'
@@ -40,10 +41,13 @@ export function HostAgentLaunchSettings({
   environmentId,
   pairingRevision,
   hostName,
-  renderPermissions
+  renderPermissions,
+  opensAs
 }: AgentLaunchSettingsOwner & {
   hostName: string
   renderPermissions: AgentPermissionsRenderer
+  /** Orca Web's own Chat or CLI choices; omitted for a server picked in Settings. */
+  opensAs?: AgentOpensAsSettings
 }): React.JSX.Element {
   const t = useTranslate()
   const owner = useMemo(
@@ -195,6 +199,7 @@ export function HostAgentLaunchSettings({
           nativeChatPermissionsSupported={read.nativeChatPermissionsSupported}
           chatOwnSupported={read.chatOwnSupported}
           refreshSettings={() => void refresh()}
+          opensAs={opensAs}
         />
       </fieldset>
       {saveFailed ? (
