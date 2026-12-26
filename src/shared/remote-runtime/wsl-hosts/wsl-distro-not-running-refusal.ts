@@ -97,14 +97,17 @@ export function wslNotRunningRefusalDistro(error: unknown): string | null {
   return (match?.[1] ?? match?.[2])?.toLowerCase() ?? null
 }
 
-/** Only the stopped refusal: WSL said the distro is not running, rather than not answering. */
+/** The distro (as spelled) of a stopped refusal: WSL said it is not running, rather than not answering. */
+export function wslStoppedRefusalDistro(error: unknown): string | undefined {
+  return NOT_RUNNING_REFUSAL.exec(messageOf(error))?.[1]
+}
+
 export function isWslDistroStoppedRefusal(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-  return NOT_RUNNING_REFUSAL.exec(message)?.[1] !== undefined
+  return wslStoppedRefusalDistro(error) !== undefined
 }
 
 /** A stopped refusal reworded for a surface whose Retry can't start the distro; null for any other error. */
 export function wslStoppedRefusalWithoutRetry(error: unknown): string | null {
-  const distro = NOT_RUNNING_REFUSAL.exec(messageOf(error))?.[1]
+  const distro = wslStoppedRefusalDistro(error)
   return distro === undefined ? null : wslDistroStoppedMessage(distro, false)
 }
