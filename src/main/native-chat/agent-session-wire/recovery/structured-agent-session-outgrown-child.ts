@@ -142,7 +142,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     keepChild?: boolean
-    accountReplaced?: () => void
+    accountReplaced?: (override?: 'spent') => void
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
@@ -282,7 +282,9 @@ export async function retireOutgrownStructuredAgentSessionChild(
     sessionId,
     deps,
     () => unchanged() && !owes(),
-    reason === 'account' || switchedSpentAccount ? deps.accountReplaced : undefined
+    reason === 'account' || switchedSpentAccount
+      ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
+      : undefined
   )
   return session.child === child ? 'deferred' : 'retired'
 }
