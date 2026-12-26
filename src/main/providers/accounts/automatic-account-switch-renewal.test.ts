@@ -22,7 +22,8 @@ vi.mock('../../telemetry/client', async (original) => ({
   track: (event: string, props: Record<string, unknown>) => tracked.push({ event, props })
 }))
 
-const UNTIL = NOW + 24 * HOUR
+const DAY = 24 * HOUR
+const UNTIL = NOW + DAY
 const RENEWED_UNTIL = UNTIL + 48 * HOUR
 const RENEWAL_OF_B = { codex: [`renewed:${NOW}:v1:m:b:all:${UNTIL}`] }
 type Provider = 'claude' | 'codex'
@@ -275,8 +276,6 @@ it.each(['v1:m:b:x.w.10080', 'v1:m:b:all', 'b'])(
   }
 )
 
-const DAY = 24 * HOUR
-
 type ResolveInput = Parameters<typeof resolveNextHostAccount>[0]
 type PickInput = Pick<ResolveInput, 'observations' | 'cooldowns'> & {
   active: string
@@ -325,12 +324,8 @@ it('picks the first account in saved order that an early reset freed', async () 
       })
     )
   })
-  const freed = usage({
-    a: [100, aEnds],
-    b: [100, bEnds],
-    c: [8, NOW + 6.5 * DAY],
-    d: [35, NOW + 6.7 * DAY]
-  })
+  const spent = { a: [100, aEnds], b: [100, bEnds] } as const
+  const freed = usage({ ...spent, c: [8, NOW + 6.5 * DAY], d: [35, NOW + 6.7 * DAY] })
   expect(await pick({ ...freed, active: 'a' })).toEqual({
     renewed: [week('c')],
     candidate: { id: 'c', label: 'c@example.test' }
@@ -347,17 +342,17 @@ it('picks the first account in saved order that an early reset freed', async () 
   expect(cooldowns).toEqual(saved)
 })
 
-it('blocks an unnamed mark everywhere from the moment its 5h window could explain it', async () => {
+it.each([true, false])('holds at the 5h boundary (session present: %s)', async (reported) => {
   const { accounts, pick } = codexPicker(['b', 'a'])
-  const until = NOW + 6 * HOUR
-  const at = NOW + 50 * 60_000
+  const [until, at] = [NOW + 6 * HOUR, NOW + 50 * 60_000]
   const reading = makeReading('codex', 'a', {
-    session: [0, NOW + 4 * HOUR],
+    session: reported ? [0, NOW + 4 * HOUR] : undefined,
     weekly: [8, NOW + 6 * DAY],
     updatedAt: NOW
   })
   const observations = indexAccountUsageObservations(reading, [])
-  const cooldowns = { 'v1:m:a:all': until }
+  const key = reported ? 'v1:m:a:all' : 'a'
+  const cooldowns = { [key]: until }
   const settings = {
     automaticAccountSwitching: true,
     activeCodexManagedAccountId: 'b',
@@ -375,9 +370,10 @@ it('blocks an unnamed mark everywhere from the moment its 5h window could explai
     earliestOtherCoolingDownAccountResetAt('codex', settings, t, service)
   const pickAt = (t: number) => pick({ observations, cooldowns, active: 'b', at: t })
   expect([hold('a', undefined, at - 1), nextReset(at - 1)]).toEqual([undefined, undefined])
-  expect(await pickAt(at - 1)).toMatchObject({ candidate: { id: 'a' }, renewed: ['v1:m:a:all'] })
+  expect(await pickAt(at - 1)).toMatchObject({ candidate: { id: 'a' }, renewed: [key] })
   expect([hold('a', undefined, at), nextReset(at)]).toEqual([until, until])
-  expect(await pickAt(at)).toMatchObject({ reason: 'all-cooling-down' })
+  const skip = { reason: 'all-cooling-down', cooldownRoom: 'unnamed_mark' }
+  expect(await pickAt(at)).toMatchObject(skip)
 })
 
 describe('provider-dated marks after an early reset', () => {
@@ -388,6 +384,7 @@ describe('provider-dated marks after an early reset', () => {
   const reading = (used = 0, end = d7, session = 0) =>
     makeReading('codex', 'a', { session: [session, t4], weekly: [used, end], updatedAt: NOW })
   const fresh = reading()
+  const monthly = { ...fresh.weekly!, windowMinutes: 43200 }
   const claude = { ...fresh, provider: 'claude' as const }
   const live = { ...fresh.usageMetadata, source: 'live-session' as const }
   const full = reading(100, d5)
@@ -398,6 +395,7 @@ describe('provider-dated marks after an early reset', () => {
     ['an unnamed Claude mark', all, d5, claude],
     ['a reset only 10 minutes later', week, d2, reading(98, d2 + 10 * MIN)],
     ['a full session beside a healthy week', all, t3, reading(10, d5, 100)],
+    ['a monthly cap without a week', all, d2, { ...fresh, session: null, weekly: null, monthly }],
     ['a full week beside a healthy session', all, t3, full],
     ['a Claude model without a meter', 'v1:m:a:c.ordinaryWeekly', d2, claude],
     ['a full Fable week', 'v1:m:a:c.fableWeekly', d2, { ...claude, fableWeekly: full.weekly }],
