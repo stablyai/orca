@@ -147,7 +147,10 @@ export function useRepositoryIssueCommand({
               'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
               'Failed to save GitHub issue command.'
             ))
-      setIssueCommandSaveError(message)
+      // The row may show another project by now; the toast still says that this edit was lost.
+      if (sequence === saveSequenceRef.current) {
+        setIssueCommandSaveError(message)
+      }
       toast.error(message)
     }
   }, [issueCommandDraft, kind, repoId, selectedHostId, updateIssueCommandDraft])
