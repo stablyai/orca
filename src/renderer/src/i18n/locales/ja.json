@@ -22658,6 +22658,8 @@
         "showTerminal": "ターミナルを表示"
       },
       "resumeInNewChat": {
+        "tooltipMove": "会話を新しいチャットに移動します。",
+        "tooltipClose": "Agent がまだ実行中の場合、このターミナルは閉じられます。",
         "hostUpdateRequired": "チャット UI で続けるには、このホストの Orca を更新してください。",
         "exitUnconfirmedFromTerminal": "{{agent}} はまだこのターミナルでこの会話を実行しています。ここで {{agent}} を終了してから、セッション履歴からこの会話を開いてください。",
         "notSavedYet": "{{agent}} はまだこの会話を保存していません。応答してから再度お試しください。",
@@ -23183,6 +23185,10 @@
         "imageCount_other": "画像 {{count}} 枚",
         "queued": "キュー待ち",
         "clearAll": "すべてクリア",
+        "autoResumes": "自動で再開",
+        "waitsForLimit": "上限のリセット待ち",
+        "pausedStopped": "停止",
+        "pausedFailed": "失敗",
         "editReturned": "編集内容をチャットの入力欄に戻しました。",
         "commandsUnsupported": "キュー内のメッセージにはコマンドを保存できません。",
         "moveChanged": "移動の前にキューが変更されました。もう一度メッセージをドラッグしてください。",
@@ -24492,7 +24498,7 @@
       "workflowRun": {
         "failed": "失敗",
         "running": "実行中",
-        "queued": "待機中",
+        "queued": "キュー待ち",
         "stopped": "停止",
         "unknown": "状態不明",
         "notRun": "未実行",
@@ -24711,6 +24717,7 @@
         "unsavedEdits": {
           "discarded_one": "{{count}} 個のファイルの未保存の編集は破棄されます：",
           "discarded_other": "{{count}} 個のファイルの未保存の編集は破棄されます：",
+          "discardedWithServer_other": "このホスト上の {{count}} 個のファイルの未保存の編集は破棄されます。",
           "moreFiles": "ほか {{value}} 件",
           "blocked_one": "先に {{name}} の未保存のファイル {{count}} 個を保存するか閉じてください",
           "blocked_other": "先に {{name}} の未保存のファイル {{count}} 個を保存するか閉じてください",
@@ -30637,7 +30644,10 @@
       "restart": "Orca を再起動",
       "openSettings": "WSL ホストの設定を開く",
       "driveNoPathWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。このプロジェクトには Orca が開ける Windows ドライブのパスがありません。Orca から削除できます。ファイルはそのまま残ります。",
-      "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。"
+      "folderDriveNoPathWhy": "Orca は Windows ドライブ上のフォルダーを WSL 経由で開かなくなりました。これらには Orca が開ける Windows ドライブのパスがありません。これらのフォルダーワークスペースは Orca から削除できます。ファイルはそのまま残ります。",
+      "wsl1CannotMove": "{{distro}} は WSL 1 を使用しているため、Orca ホストを実行できません。{{command}} で変換してからこのメニューをもう一度開いて、ホストでこのプロジェクトを使う方法を確認するか、Orca から削除してください。",
+      "cannotMoveWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。このプロジェクトは現在の状態では {{distro}} ホストに移動できません。理由と対処方法を確認するか、Orca から削除してください。ファイルはそのまま残ります。",
+      "triesFailed": "直近の {{distro}} ホストへのプロジェクトの移動はうまくいきませんでした。"
     },
     "typingLock": {
       "title": "プロジェクトの移動を完了しています…",
@@ -30650,8 +30660,8 @@
       "label": "WSL への移動前の未保存の編集",
       "title_one": "未保存の編集が {{count}} 件見つかりました",
       "title_other": "未保存の編集が {{count}} 件見つかりました",
-      "fromProjects": "WSL への移動前のものです: {{projects}}。「オープン」を選ぶと、元のファイルにちなんだ名前の新規ファイルとして元のワークスペースに追加されます。利用できない場合は現在のワークスペースに追加されます。保存済みのファイルは変わりません。",
-      "fromMove": "WSL への移動前のものです。「オープン」を選ぶと、元のファイルにちなんだ名前の新規ファイルとして元のワークスペースに追加されます。利用できない場合は現在のワークスペースに追加されます。保存済みのファイルは変わりません。",
+      "fromProjects": "WSL への移動前のものです: {{projects}}。開くと、元のファイルにちなんだ名前の新規ファイルとして元のワークスペースに追加されます。利用できない場合は現在のワークスペースに追加されます。保存済みのファイルは変わりません。",
+      "fromMove": "WSL への移動前のものです。開くと、元のファイルにちなんだ名前の新規ファイルとして元のワークスペースに追加されます。利用できない場合は現在のワークスペースに追加されます。保存済みのファイルは変わりません。",
       "openSome": "{{n}} 件を開く",
       "open": "オープン",
       "later": "後で",
@@ -33825,7 +33835,7 @@
         "addTitle": "署名シークレットを追加",
         "note": "以降、Orca はこのシークレットで署名された呼び出しだけを受け付けます。URL が漏えいしても、それだけで「{{automation}}」を開始することはできません。",
         "sender": "送信元",
-        "generateNote": "このシークレットは Orca が作成します。次に {{sender}} にコピーします。",
+        "generateNote": "このシークレットは Orca が作成します。次に {{sender}} にコピーしてください。",
         "mode": "シークレットの入手元",
         "modeGenerate": "Orca が作成",
         "modePaste": "送信元のシークレットを貼り付け",
@@ -34127,7 +34137,7 @@
       "removePath": "{{name}} を削除",
       "sendStep": "移行元のボットにこのメッセージを送ってください",
       "copied": "コピーしました",
-      "addStep": "作成したフォルダーを追加",
+      "addStep": "移行元のボットが作成したフォルダーを追加してください",
       "replyLabel": "その返信",
       "rowDetail": "{{app}} {{kind}}",
       "titleFrom": "{{source}} からインポート",
@@ -36524,5 +36534,9 @@
       "destinationNotEmptyAtPath": "クローン先のフォルダーはすでに存在し、空ではありません: {{path}}。別のフォルダー名でクローンするか、既存のフォルダーを削除するか、代わりに既存のリポジトリを追加してください。",
       "httpsSignIn": "このクローンではサインインを求めることができないため、Git には、クローンを実行するマシンに保存されたこのホスト用の認証情報が必要です（GitHub の場合は gh auth login でサインインしてから、gh auth setup-git を実行してください）。複数のアカウントが保存されている場合は、使用するアカウントを URL に指定してください: https://<username>@<host>/<owner>/<repo>.git"
     }
+  },
+  "resetUndo": {
+    "message": "「{{setting}}」を既定値に戻しました",
+    "undo": "元に戻す"
   }
 }
