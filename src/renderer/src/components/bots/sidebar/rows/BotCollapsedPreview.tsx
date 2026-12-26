@@ -32,10 +32,10 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { openBotHomePanelFromSidebar } from './BotRow'
-import { botHostDownText } from '../../BotRowActivityLine'
-import { BotRowContextMenuContent } from '../../BotRowContextMenu'
-import { botErrorMessage } from '../../bot-presentation'
-import { botSidebarEntryKey } from '../../bot-sidebar-entry-keys'
+import { botHostDownText } from './BotRowActivityLine'
+import { BotRowContextMenuContent } from './BotRowContextMenu'
+import { botErrorMessage } from '../../core/bot-presentation'
+import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import {
   BotPreviewEdge,
   BotPreviewSplitMark,

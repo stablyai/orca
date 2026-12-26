@@ -1,8 +1,8 @@
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { getProviderSessionClaimKey } from '#shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { dispatchHibernatedAgentWake } from '../../agent-session/resume/hibernated-agent-wake-owners'
 import type { ResumeSleepingAgentSessionsOptions } from '../../agent-session/resume/sleeping-agent-session-launch'
 import type { WorktreeAgentActivationOutcome } from './worktree-agent-activation-gate'
@@ -11,8 +11,9 @@ import { resolveActivationPtyListScope } from './worktree-activation-pty-invento
 type Wake = ResumeSleepingAgentSessionsOptions
 export type MobileWake = Pick<Wake, 'onSessionLaunched' | 'skipClaimKeys'> & {
   requestedRecords: readonly SleepingAgentSessionRecord[]
+  placedClaims: ReadonlyMap<string, string>
 }
-type PendingWake = Omit<MobileWake, 'requestedRecords'> & {
+type PendingWake = Pick<MobileWake, 'skipClaimKeys' | 'onSessionLaunched'> & {
   claims: ReadonlyMap<string, string>
   release: () => void
 }
@@ -21,7 +22,7 @@ type Activation = {
   gate: Promise<WorktreeAgentActivationOutcome>
   desktopRequested: boolean
   wake?: PendingWake
-  hasFreshClaims: boolean
+  freshPlacedClaims?: ReadonlyMap<string, string>
 }
 
 const inFlight = new Map<string, Activation>()
@@ -29,7 +30,10 @@ const pendingWakes = new Map<string, PendingWake>()
 
 // Provider heartbeats replace the record object. Keep a wake only while the
 // same pane still represents the requested conversation on its original host.
-function rememberWake(owner: string, { requestedRecords, ...wake }: MobileWake) {
+function rememberWake(
+  owner: string,
+  { requestedRecords, onSessionLaunched, skipClaimKeys }: MobileWake
+) {
   pendingWakes.get(owner)?.release()
   const claims = new Map(
     requestedRecords.map((record) => [record.paneKey, getProviderSessionClaimKey(record)] as const)
@@ -48,7 +52,8 @@ function rememberWake(owner: string, { requestedRecords, ...wake }: MobileWake) 
   }
   const unsubscribe = subscribeAppStoreKeys(['sleepingAgentSessionsByPaneKey'], pruneClaims)
   const pending = {
-    ...wake,
+    onSessionLaunched,
+    skipClaimKeys,
     claims,
     release: () => {
       unsubscribe()
@@ -84,7 +89,9 @@ export function queueWorktreeActivation(
   const wake = mobileWake ? rememberWake(owner, mobileWake) : pendingWakes.get(owner)
   if (existing?.connectionId === connectionId) {
     existing.desktopRequested ||= !mobileWake
-    existing.hasFreshClaims ||= Boolean(mobileWake)
+    if (mobileWake) {
+      existing.freshPlacedClaims = mobileWake.placedClaims
+    }
     existing.wake = wake ?? existing.wake
     return existing.gate
   }
@@ -99,7 +106,7 @@ export function queueWorktreeActivation(
     // A pending mount survives a blocked gate. An in-place spawn may have
     // failed or the pane may have closed, so consult its owner again on return.
     const skipClaimKeys = new Set<string>()
-    if (mobile.skipClaimKeys?.size && !request.hasFreshClaims) {
+    if (mobile.skipClaimKeys?.size && !request.freshPlacedClaims) {
       const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
       for (const [paneKey, record] of sleepingAgentRecordIndex.entries(records, worktreeId)) {
         const claim = getProviderSessionClaimKey(record)
@@ -120,11 +127,22 @@ export function queueWorktreeActivation(
     // The sweep may retire the original pane before resuming a newer record
     // for the same conversation. Freeze the surviving claims for this sweep.
     const requested = new Set(mobile.claims.values())
+    // Only the original phone sweep may pick up a tab lost during inventory.
+    // A later desktop retry must not inherit these background mounts.
+    if (request.freshPlacedClaims?.size) {
+      const records = useAppStore.getState().sleepingAgentSessionsByPaneKey
+      for (const [paneKey, claim] of request.freshPlacedClaims) {
+        const record = records[paneKey]
+        if (record && getProviderSessionClaimKey(record) === claim) {
+          requested.add(claim)
+        }
+      }
+    }
     return {
       onSessionLaunched: mobile.onSessionLaunched,
       matchesWake: (record) => requested.has(getProviderSessionClaimKey(record)),
       suppressNavigation: !request.desktopRequested,
-      skipClaimKeys: request.hasFreshClaims ? mobile.skipClaimKeys : skipClaimKeys
+      skipClaimKeys: request.freshPlacedClaims ? mobile.skipClaimKeys : skipClaimKeys
     }
   }
   const attempt = (): Promise<WorktreeAgentActivationOutcome> =>
@@ -140,7 +158,7 @@ export function queueWorktreeActivation(
         inventoryConnection() === connectionId &&
         pendingWakes.get(owner) === request.wake
       ) {
-        request.hasFreshClaims = false
+        request.freshPlacedClaims = undefined
         inFlight.set(worktreeId, request)
         return attempt()
       }
@@ -166,7 +184,7 @@ export function queueWorktreeActivation(
     connectionId,
     gate,
     desktopRequested: !mobileWake,
-    hasFreshClaims: Boolean(mobileWake),
+    freshPlacedClaims: mobileWake?.placedClaims,
     wake
   }
   inFlight.set(worktreeId, request)

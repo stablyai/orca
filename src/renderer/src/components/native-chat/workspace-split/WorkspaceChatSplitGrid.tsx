@@ -240,7 +240,9 @@ export function WorkspaceChatSplitGrid({
   return (
     <div
       className={
-        split.expanded ? 'flex min-h-0 flex-1' : 'relative grid min-h-0 flex-1 gap-px bg-border'
+        split.expanded
+          ? 'flex min-h-0 flex-1'
+          : 'relative grid min-h-0 flex-1 gap-px bg-[var(--split-divider)]'
       }
       style={
         split.expanded

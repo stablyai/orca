@@ -21,7 +21,7 @@ function bridge() {
     .mockRejectedValue(new Error('unreachable'))
   const dispatcher = createDesktopBrowserBridgeRpcDispatcher(runtime)
   const tabCreate = vi
-    .spyOn(runtime, 'browserTabCreate')
+    .spyOn(runtime.parts.browser, 'browserTabCreate')
     .mockRejectedValue(new Error('unreachable'))
   const dispatch = vi.fn((method: string, params: Record<string, unknown>) =>
     dispatchDesktopBrowserBridgeRpc(dispatcher, method, params)

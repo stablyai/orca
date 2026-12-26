@@ -1,4 +1,4 @@
-import type { PaneAttach } from '../../../shared/terminal/pty/lifecycle/pane-attach-reply'
+import type { PaneAttach } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
 import type { PtyApi } from './pty-api'
 
 export type PtyPaneAttachApi = {

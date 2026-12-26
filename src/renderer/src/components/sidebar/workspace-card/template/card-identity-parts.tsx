@@ -1,5 +1,5 @@
 import React from 'react'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { workspaceChatSplitOwner } from '@/components/native-chat/workspace-split/workspace-chat-split'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -353,12 +353,16 @@ export const CARD_IDENTITY_PARTS = {
     <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
   WslBridgeOffline: part([], (_props, _children, card) => (
-    <WorktreeCardWslBridgeOfflineBadge repo={card.repo} path={card.worktree.path} />
+    <WorktreeCardWslBridgeOfflineBadge
+      repo={card.repo}
+      worktree={card.worktree}
+      markInHeader={card.offlineMarkInHeader === true}
+    />
   )),
   ChatSplit: part([], (_props, _children, { worktree, repo }) => (
     <WorkspaceChatSplitBadge
       worktreeId={worktree.id}
-      owner={getWorktreeExecutionHostId(worktree, repo)}
+      owner={workspaceChatSplitOwner(worktree, repo)}
     />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
