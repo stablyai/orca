@@ -10,7 +10,7 @@ import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
 import { waitPendingLarkContinuation } from './lark-continue-owner'
 import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
-import { larkReplyAccount } from './lark-message-text'
+import { findLarkDmThread, larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRouter } from './lark-router'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -65,7 +65,13 @@ export async function openOrReuseLarkContainer(params: {
     routed.event.rootId,
     routed.event.parentId
   ])
-  const existingThreadId = routed.existingThreadId ?? routed.event.threadId
+  const refreshedDm =
+    !routed.isGroup && !routed.existingThreadId
+      ? findLarkDmThread(stateStore, routed.event)
+      : undefined
+  const resolvedThreadId = routed.existingThreadId ?? refreshedDm?.threadId
+  const resolvedRootMessageId = routed.existingRootMessageId ?? refreshedDm?.rootMessageId
+  const existingThreadId = resolvedThreadId ?? routed.event.threadId
   const existingThread =
     routed.isGroup && existingThreadId
       ? stateStore.findThread(routed.app.appId, { threadId: existingThreadId })
@@ -75,9 +81,9 @@ export async function openOrReuseLarkContainer(params: {
   let statusMessageId: string | undefined
   let replyToMessageId: string | undefined
   let rootMessageId: string | undefined
-  if (routed.existingThreadId) {
-    containerId = routed.existingThreadId
-    rootMessageId = replyToMessageId = routed.existingRootMessageId ?? messageId
+  if (resolvedThreadId) {
+    containerId = resolvedThreadId
+    rootMessageId = replyToMessageId = resolvedRootMessageId ?? messageId
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)

@@ -12,6 +12,7 @@ import {
   holdPendingLarkContinuation,
   waitPendingLarkContinuation
 } from '../lark/lark-continue-owner'
+import { openOrReuseLarkContainer } from '../lark/lark-topic-turn'
 import { LarkApiError } from '../lark/lark-rest-client'
 import { LarkStateStore } from '../lark/lark-state-store'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -523,5 +524,45 @@ describe('continue-in-connector capture & Lark mirror edge invariants', () => {
       immediate = true
     })
     expect(immediate).toBe(true)
+
+    // A root-only DM reply (no threadId / stale existingThreadId) refreshes DM thread lookup after wait.
+    const stateStore = new LarkStateStore(':memory:')
+    let releaseContainer!: () => void
+    const commitGate = new Promise<void>((resolve) => {
+      releaseContainer = resolve
+    })
+    holdPendingLarkContinuation(FEISHU_APP_ID, ['om_root_only'], commitGate)
+    const openedPromise = openOrReuseLarkContainer({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DM path never calls client methods.
+      client: {} as never,
+      stateStore,
+      replyInThreadDisabled: new Set(),
+      now: 2000,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal routed DM reply carrying rootId without threadId.
+      routed: {
+        app: { appId: FEISHU_APP_ID },
+        bot: { id: 'bot_capture' },
+        isGroup: false,
+        event: {
+          appId: FEISHU_APP_ID,
+          messageId: 'om_phone_reply_1',
+          chatId: 'oc_owner_dm',
+          rootId: 'om_root_only'
+        }
+      } as never
+    })
+    await Promise.resolve()
+    stateStore.upsertThread({
+      appId: FEISHU_APP_ID,
+      threadId: 'omt_committed_1',
+      rootMessageId: 'om_root_only',
+      chatId: 'oc_owner_dm',
+      botId: 'bot_capture',
+      direct: true
+    })
+    releaseContainer()
+    const opened = await openedPromise
+    expect(opened.containerId).toBe('omt_committed_1')
+    expect(opened.replyToMessageId).toBe('om_root_only')
   })
 })
