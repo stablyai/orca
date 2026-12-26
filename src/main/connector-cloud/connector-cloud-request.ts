@@ -33,7 +33,7 @@ export type ConnectorFailure = {
   reason?: string
   /** The connector-token route still refused this sign-in after the shared session refresh. */
   sessionRefused?: true
-  /** Why the fetch itself failed when no answer arrived: the TLS, DNS or socket code under the error, else its name. */
+  /** Why a fetch got no answer: its net::ERR, TLS, DNS or socket code, or the name of a timeout or abort. */
   cause?: string
 }
 /** An answer that is not the contract reads like no answer at all. */
@@ -115,7 +115,7 @@ function failure(
 /** The longest Retry-After honoured; past it a timer could overflow and fire at once, in a loop. */
 export const CONNECTOR_MAX_RETRY_AFTER_MS = 10 * 60_000
 
-// Chromium names the reason in the message, Node under `cause` (a TLS, DNS or socket code); a timeout only has its name.
+// Chromium names the reason in the message, Node under `cause`; a timeout or abort only has its name. Any other error is no failed fetch.
 function fetchFailureCode(error: unknown): string | null {
   const netError = chromiumNetError(error)
   if (netError) {
@@ -126,7 +126,15 @@ function fetchFailureCode(error: unknown): string | null {
   if (typeof code === 'string') {
     return code
   }
-  return error instanceof Error ? error.name : null
+  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+    ? error.name
+    : null
+}
+
+/** No answer, with the reason when `error` is a failed fetch. */
+export function unreachedAnswer(error: unknown): ConnectorFailure {
+  const cause = fetchFailureCode(error)
+  return cause === null ? UNREADABLE_ANSWER : { ...UNREADABLE_ANSWER, cause }
 }
 
 function readRetryAfterMs(response: Response): number | null {
@@ -150,13 +158,6 @@ export async function requestConnector<TSchema extends z.ZodType>(
   schema: TSchema
 ): Promise<ConnectorResult<z.infer<TSchema>>> {
   const timeout = AbortSignal.timeout(request.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS)
-  let body: string | undefined
-  try {
-    body = request.body === undefined ? undefined : JSON.stringify(request.body)
-  } catch {
-    // A body that cannot be serialized is not a fetch failure, so it carries no cause.
-    return failure(null)
-  }
   let response: Response
   try {
     response = await request.fetchImpl(request.url, {
@@ -169,11 +170,10 @@ export async function requestConnector<TSchema extends z.ZodType>(
       // A redirect would replay the token to whatever origin it named.
       redirect: 'error',
       signal: request.signal ? AbortSignal.any([timeout, request.signal]) : timeout,
-      body
+      body: request.body === undefined ? undefined : JSON.stringify(request.body)
     })
   } catch (error) {
-    const cause = fetchFailureCode(error)
-    return cause === null ? failure(null) : { ...failure(null), cause }
+    return unreachedAnswer(error)
   }
   if (!response.ok) {
     const error = ConnectorRefusal.safeParse(await readJson(response))
