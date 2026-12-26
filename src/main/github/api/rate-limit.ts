@@ -76,16 +76,6 @@ function parseBucket(
   }
 }
 
-/** @internal — test-only */
-export function _resetRateLimitCache(): void {
-  cached = null
-  probeFailure = null
-  probeInFlight = null
-  forcedFollowUp = null
-  scopeProbeFailureAtMs.clear()
-  scopeRefinementInFlight.clear()
-}
-
 // Circuit-breaker floors: enough budget for one user flow; search paginates by 1, so 2 leaves a safety click under the 30/min cap.
 const MIN_REMAINING_CORE = 50
 const MIN_REMAINING_GRAPHQL = 50
@@ -302,6 +292,10 @@ function startProbe(): Promise<GetRateLimitResult> {
   })
   probeInFlight = probe
   return probe
+}
+
+export function lastRateLimitReading(): GitHubRateLimitSnapshot | null {
+  return cached
 }
 
 export async function getRateLimit(options?: { force?: boolean }): Promise<GetRateLimitResult> {

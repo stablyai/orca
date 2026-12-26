@@ -10,7 +10,7 @@ import {
   clearSelfWrite,
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
-} from '../../external-changes/editor-self-write-registry'
+} from '@/lib/editor/external-changes/editor-self-write-registry'
 import { markEditorSaveRefusal } from '../queue/editor-save-rebaseline'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'

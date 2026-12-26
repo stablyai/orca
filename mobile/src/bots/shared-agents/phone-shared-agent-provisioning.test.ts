@@ -18,8 +18,8 @@ vi.mock('../../host-credentials/pairing-keychain', () => ({
 }))
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
-import { SharedBotsPhoneProvisionParams } from '../../../../src/shared/bots/bot-share-phone'
-import { sealBotTeamShareOffer } from '../../../../src/shared/bots/bot-team-share-seal'
+import { SharedBotsPhoneProvisionParams } from '../../../../src/shared/bots/sharing/bot-share-phone'
+import { sealBotTeamShareOffer } from '../../../../src/shared/bots/sharing/bot-team-share-seal'
 import { hashRelayCredential } from '../../../../src/shared/remote-runtime/relay/relay-credential-hash'
 import type { RpcResponse } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES as PRIMITIVES } from '../../transport/encryption/mobile-paired-e2ee-primitives'

@@ -1,4 +1,4 @@
-import type { ImageAddon } from '@xterm/addon-image'
+import type { ImageAddon, IImageCellCapture } from '@xterm/addon-image'
 import type { Terminal } from '@xterm/xterm'
 import type { KittyFileRequest } from './terminal-kitty-file-reader'
 import { readTerminalKittyFile } from './terminal-kitty-file-reader'
@@ -36,28 +36,19 @@ export type TerminalInlineImageCell = {
   release: () => void
 }
 
-type CapturedImage = {
-  hasImageAt: (x: number, y: number) => boolean
-  readImageAt: (x: number, y: number) => HTMLCanvasElement | undefined
-}
-
-// The pinned addon patch adds this capability; an unpatched addon keeps the conservative fallback.
-type ImageAddonWithCapture = ImageAddon & {
-  captureImageAtBufferCell?: (x: number, y: number) => CapturedImage | undefined
-}
-
+// The vendored addon provides this capability; older builds keep the conservative fallback.
 export function captureTerminalInlineImageCell(
   terminal: Terminal,
   x: number,
   y: number
 ): TerminalInlineImageCell | null {
-  const addon: ImageAddonWithCapture | undefined = terminalsRenderingInlineImages.get(terminal)
+  const addon = terminalsRenderingInlineImages.get(terminal)
   if (!addon) {
     return null
   }
   let buffer: Terminal['buffer']['active']
   let marker: ReturnType<Terminal['registerMarker']> | undefined
-  let capturedImage: CapturedImage | undefined
+  let capturedImage: IImageCellCapture | undefined
   const captureImage = addon.captureImageAtBufferCell
   try {
     buffer = terminal.buffer.active
