@@ -206,12 +206,13 @@ export async function openMovedProjectChat({
     if (!findStructuredLaunchTab(destination)) {
       return
     }
-    const { images } = readNativeChatComposerDraft(oldScope)
+    const { images, pastedTextFiles = {} } = readNativeChatComposerDraft(oldScope)
     moveStructuredAgentLaunchDraft(destination, oldScope)
     // The old chat read these in place; the host can only read them once sending uploads them.
     const newScope = structuredAgentSessionDraftScopeKey(destination.sessionId)
     for (const path of [
       ...images.flatMap((image) => (image.path && !image.connectionId ? [image.path] : [])),
+      ...Object.values(pastedTextFiles),
       ...files
     ]) {
       stageNativeChatDraftFile(newScope, path)

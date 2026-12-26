@@ -6,6 +6,8 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { captureNativeChatStagedInput } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { nativeChatPastedTextToken } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
+import { projectNativeChatPastedText } from '@/components/native-chat/paste/native-chat-composer-pasted-text-references'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { openMovedProjectChat } from './structured-chat-moved-project'
 
@@ -89,10 +91,12 @@ it('keeps the typed text in the old chat until the host has started the new one'
   expect(draftOf(newChats()[0]!.entityId)).toBe('typed text')
 })
 
-it("uploads the moved draft's image and text file when the new chat sends them", async () => {
+it("uploads the moved draft's image, text file and long paste when the new chat sends them", async () => {
   const image = 'C:\\Users\\dev\\shot.png'
   const file = 'C:\\Users\\dev\\notes.txt'
-  const text = `read @${file} and @C:\\Users\\dev\\folder`
+  const pasted = 'C:\\Users\\dev\\paste.txt'
+  const pasteId = '0b8f7a52-6d0e-4c1f-9a57-3f1f6f0c2d11'
+  const text = `read @${file} and ${nativeChatPastedTextToken(pasteId)} and @C:\\Users\\dev\\folder`
   vi.stubGlobal('window', {
     api: {
       fs: {
@@ -104,7 +108,7 @@ it("uploads the moved draft's image and text file when the new chat sends them",
   })
   updateNativeChatComposerDraft(
     OLD_DRAFT,
-    { text, images: [{ id: 'i', path: image }] },
+    { text, images: [{ id: 'i', path: image }], pastedTextFiles: { [pasteId]: pasted } },
     'immediate'
   )
   upload.mockImplementation(async ([sourcePath]: string[]) => ({
@@ -123,13 +127,17 @@ it("uploads the moved draft's image and text file when the new chat sends them",
   const sessionId = newChats()[0]!.entityId
   const scope = structuredAgentSessionDraftScopeKey(sessionId)
   const draft = readNativeChatComposerDraft(scope)
-  const input = { text: draft.text, attachments: draft.images }
+  const input = {
+    text: projectNativeChatPastedText(draft.text, draft.pastedTextFiles),
+    attachments: draft.images
+  }
   const sent = await captureNativeChatStagedInput(scope, input).prepare(input, {
     sessionId,
     runtimeEnvironmentId: 'wsl:qarun'
   })
   expect(sent.attachments?.map(({ path }) => path)).toEqual(['/up/shot.png'])
   expect(sent.text).toContain('/up/notes.txt')
+  expect(sent.text).toContain('/up/paste.txt')
   expect(sent.text).toContain('@C:\\Users\\dev\\folder')
 })
 
