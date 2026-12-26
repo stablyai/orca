@@ -8632,6 +8632,15 @@
       "movedSince": "{{reason}} {{name}} stays where you moved it.",
       "leftMoved": "{{reason}} {{name}} is under {{bot}} now; move it back from its menu."
     },
+    "sendTask": {
+      "menu": "Send to bot…",
+      "title": "Send to bot in a new chat",
+      "note": "What should it do?",
+      "send": "Send",
+      "moreWorkspaceActions": "More workspace actions",
+      "notSent": "Couldn't send this to {{bot}}. Try again.",
+      "unavailable": "{{bot}} can't take this now. Pick another bot."
+    },
     "import": {
       "oldBot": "Old bot",
       "importedAs": "Imported before as {{bot}}",

@@ -15,6 +15,9 @@ import {
   CircleX
 } from 'lucide-react-native'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { SendToBotMenuButton } from '../../bots/send-to-bot/SendToBotMenuButton'
+import { taskItemSendTarget } from '../../bots/send-to-bot/send-task-target'
+import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -73,10 +76,12 @@ function authorOf(item: ActionableTaskItem): string | null {
 /** One issue or PR as a page pushed over the list: facts, description, discussion, and Start workspace at the foot. */
 export function MobileTasksItemDetailPage({
   model,
+  sendToBot,
   item,
   onBack
 }: {
   model: ConnectionPresentationModel
+  sendToBot: SendTaskToBot
   item: ActionableTaskItem
   onBack: () => void
 }) {
@@ -115,7 +120,7 @@ export function MobileTasksItemDetailPage({
         <DetailHeading item={item} />
         <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
       </ScrollView>
-      {keyboard > 0 ? null : <StartWorkspaceBar model={model} item={item} />}
+      {keyboard > 0 ? null : <StartWorkspaceBar model={model} item={item} sendToBot={sendToBot} />}
       <TransientToast
         message={model.copiedLinkKey === copyKey ? t('common.copied', 'Copied') : null}
         bottomInset={
@@ -275,10 +280,12 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
 
 function StartWorkspaceBar({
   model,
-  item
+  item,
+  sendToBot
 }: {
   model: ConnectionPresentationModel
   item: ActionableTaskItem
+  sendToBot: SendTaskToBot
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -286,7 +293,13 @@ function StartWorkspaceBar({
     model
   const workspace = model.workspaceFor(item)
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+    <View
+      style={[
+        styles.bar,
+        { paddingBottom: Math.max(insets.bottom, spacing.md) },
+        sendToBot.offered && styles.split
+      ]}
+    >
       <SheetPrimaryButton
         label={
           workspace
@@ -297,6 +310,7 @@ function StartWorkspaceBar({
         busy={creatingKey === item.key}
         disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
+        attachedEnd={sendToBot.offered}
         onPress={() => {
           if (workspace) {
             model.openTaskWorkspace(workspace)
@@ -313,6 +327,12 @@ function StartWorkspaceBar({
           openWorkspaceCreate(item)
         }}
       />
+      {sendToBot.offered ? (
+        <SendToBotMenuButton
+          attachedTo="button"
+          onSend={() => sendToBot.open(taskItemSendTarget(item))}
+        />
+      ) : null}
     </View>
   )
 }
@@ -420,5 +440,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   metaText: { flexShrink: 1, fontSize: 13, color: colors.textSecondary },
   stateWord: { fontWeight: '600' },
   group: { backgroundColor: colors.bgPanel, marginTop: spacing.lg },
-  bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, backgroundColor: colors.bgBase }
+  bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, backgroundColor: colors.bgBase },
+  split: { flexDirection: 'row' }
 }))
