@@ -153,7 +153,6 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   {
     agent: 'oi',
     loginCommand: ['oi', 'login', 'codex'],
-    slashCommand: '/provider',
     installCommand: 'curl -fsSL https://oi.egoist.dev/install.sh | sh',
     windowsInstallScript: 'https://oi.egoist.dev/install.ps1'
   }

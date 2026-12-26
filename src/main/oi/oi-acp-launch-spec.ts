@@ -26,8 +26,7 @@ const OI_SESSION_HISTORY: StructuredAgentSessionHistory = {
 const deliverOiInstructions: AcpInstructionsDelivery = {
   eachStart: true,
   launch: async ({ text, cwd }) => {
-    await writeFolderContextFile(cwd, 'AGENTS.md', 'oi', text)
-    return {}
+    return (await writeFolderContextFile(cwd, 'AGENTS.md', 'oi', text)) ? {} : null
   }
 }
 
