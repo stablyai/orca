@@ -14,7 +14,7 @@ function pushTargetKeyParts(pushTarget: GitPushTarget): readonly unknown[] {
     remoteUrl,
     remoteCreated,
     localBranchName,
-    isFormerBranchName,
+    formerBranchTip,
     ...rest
   } = pushTarget
   const exhaustive: Record<string, never> = rest
@@ -26,7 +26,7 @@ function pushTargetKeyParts(pushTarget: GitPushTarget): readonly unknown[] {
     remoteUrl ?? null,
     remoteCreated ?? null,
     localBranchName ?? null,
-    isFormerBranchName ?? null
+    formerBranchTip ?? null
   ]
 }
 

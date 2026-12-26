@@ -138,7 +138,7 @@ export const GitPushTargetParam = lazyZodSchema(() =>
     remoteUrl: z.string().optional(),
     remoteCreated: z.boolean().optional(),
     localBranchName: z.string().optional(),
-    isFormerBranchName: z.boolean().optional()
+    formerBranchTip: FullGitObjectId.optional()
   })
 )
 

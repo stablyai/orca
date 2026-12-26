@@ -23,7 +23,7 @@ import {
   resolveEffectiveUpstreamRepoKey,
   trimEffectiveUpstreamStatusGeneration
 } from './effective-upstream-status-cache'
-import { isOnlyBranchForFormerName, ownsFormerBranchName } from './former-branch-name'
+import { readOwnedFormerBranchTip, readSoleFormerBranchTip } from './former-branch-name'
 import {
   RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS,
   resolvedUpstreamNameCache
@@ -123,14 +123,15 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
     try {
       const runGit = (args: string[]): Promise<{ stdout: string }> =>
         gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
-      const [status, isFormerName] = await Promise.all([
+      const [status, formerBranchTip] = await Promise.all([
         getGitUpstreamStatusForUpstreamName(runGit, cached.upstream),
         // Another branch can take the old name or its upstream while this entry is cached.
-        cached.upstreamIsFormerBranchName === true &&
-          isOnlyBranchForFormerName(runGit, branchName, cached.upstream.branchName)
+        cached.upstreamIsFormerBranchName
+          ? readSoleFormerBranchTip(runGit, branchName, cached.upstream.branchName)
+          : null
       ])
       return {
-        status: isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status,
+        status: formerBranchTip ? { ...status, formerBranchTip } : status,
         probedSameNameOriginRef: false
       }
     } catch (error) {
@@ -150,7 +151,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   ) {
     resolvedUpstreamNameCache.set(cacheKey, {
       upstream: result.upstream,
-      upstreamIsFormerBranchName: result.status.upstreamIsFormerBranchName,
+      upstreamIsFormerBranchName: result.status.formerBranchTip !== undefined,
       expiresAt: Date.now() + RESOLVED_UPSTREAM_NAME_CACHE_TTL_MS
     })
     while (resolvedUpstreamNameCache.size > MAX_EFFECTIVE_UPSTREAM_NEGATIVE_CACHE_ENTRIES) {
@@ -164,14 +165,14 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   return result
 }
 
-/** Reuses the answer cached by the status poll; a push must call ownsFormerBranchName instead. */
-export async function readTracksFormerBranchName(
+/** Reuses the answer cached by the status poll; a push must call readOwnedFormerBranchTip instead. */
+export async function readFormerBranchTip(
   runGit: GitCommandRunner,
   worktreePath: string,
   branchName: string,
   upstream: EffectiveGitUpstream,
   options: GitRuntimeOptions = {}
-): Promise<boolean> {
+): Promise<string | null> {
   const cached = resolvedUpstreamNameCache.get(
     getEffectiveUpstreamStatusCacheKey(
       worktreePath,
@@ -186,12 +187,11 @@ export async function readTracksFormerBranchName(
     cached.expiresAt <= Date.now() ||
     cached.upstream.upstreamName !== upstream.upstreamName
   ) {
-    return ownsFormerBranchName(runGit, branchName, upstream)
+    return readOwnedFormerBranchTip(runGit, branchName, upstream)
   }
-  return (
-    cached.upstreamIsFormerBranchName === true &&
-    (await isOnlyBranchForFormerName(runGit, branchName, upstream.branchName))
-  )
+  return cached.upstreamIsFormerBranchName
+    ? readSoleFormerBranchTip(runGit, branchName, upstream.branchName)
+    : null
 }
 
 async function probeEffectiveUpstreamStatus(
@@ -212,10 +212,9 @@ async function probeEffectiveUpstreamStatus(
     }
     return runGit(args)
   })
-  const isFormerName =
-    upstream !== null && (await ownsFormerBranchName(runGit, branchName, upstream))
+  const formerBranchTip = upstream && (await readOwnedFormerBranchTip(runGit, branchName, upstream))
   return {
-    status: isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status,
+    status: formerBranchTip ? { ...status, formerBranchTip } : status,
     upstream,
     probedSameNameOriginRef
   }

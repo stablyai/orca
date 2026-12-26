@@ -21,7 +21,7 @@ import { resolveGitUpstreamStatus } from '../../../../shared/git/remotes/git-eff
 import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publish-target-status'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
-import { readTracksFormerBranchName } from './effective-upstream-status-probe'
+import { readFormerBranchTip } from './effective-upstream-status-probe'
 import {
   hasCurrentCollisionFreeProbe,
   invalidateDivergedUpstreamProbes,
@@ -171,7 +171,7 @@ async function readUpstreamStatus(
     gitExecFileAsync(args, toUpstreamGitExecOptions(worktreePath, options))
   try {
     // A branch's former name is its own upstream, whose status also says whether that still holds.
-    if (pushTarget && !pushTarget.isFormerBranchName) {
+    if (pushTarget && !pushTarget.formerBranchTip) {
       const target = await validateGitPushTarget(worktreePath, pushTarget, options)
       return await getPublishTargetStatus(runGit, target, (upstreamName) =>
         probeDivergedUpstream(worktreePath, upstreamName, options)
@@ -181,11 +181,11 @@ async function readUpstreamStatus(
       runGit,
       (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
     )
-    const isFormerName =
-      upstream !== null &&
-      currentBranchName !== null &&
-      (await readTracksFormerBranchName(runGit, worktreePath, currentBranchName, upstream, options))
-    return isFormerName ? { ...status, upstreamIsFormerBranchName: true } : status
+    const formerBranchTip =
+      upstream &&
+      currentBranchName &&
+      (await readFormerBranchTip(runGit, worktreePath, currentBranchName, upstream, options))
+    return formerBranchTip ? { ...status, formerBranchTip } : status
   } catch (error) {
     // Suppress only proven no-upstream errors; auth, corruption and unavailable repos must surface.
     if (isNoUpstreamError(error)) {

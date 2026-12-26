@@ -133,7 +133,7 @@ export function areUpstreamStatusesEqual(
     prev.pushesToUpstream === next.pushesToUpstream &&
     prev.headOid === next.headOid &&
     prev.upstreamOid === next.upstreamOid &&
-    prev.upstreamIsFormerBranchName === next.upstreamIsFormerBranchName
+    prev.formerBranchTip === next.formerBranchTip
   )
 }
 

@@ -85,17 +85,17 @@ export async function gitPush(
       // The renderer shows only prefixed diagnostic lines; without one it says to check the connection.
       throw new Error(`fatal: ${resolution.message}`)
     }
-    const forceWithLeaseArg = options.forceWithLease
-      ? resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
-        ? `--force-with-lease=refs/heads/${resolution.requireAbsentRemoteBranch}:`
-        : '--force-with-lease'
-      : null
+    const expectedRemoteTip = pushTarget?.formerBranchTip
+      ? `=refs/heads/${pushTarget.branchName}:${pushTarget.formerBranchTip}`
+      : resolution.kind === 'first-publish' && resolution.requireAbsentRemoteBranch
+        ? `=refs/heads/${resolution.requireAbsentRemoteBranch}:`
+        : ''
     const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
     const refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
     const args = [
       ...(await unmappedBranchPushConfigArgs(runGit, worktreePath, remoteName, refspec)),
       'push',
-      ...(forceWithLeaseArg ? [forceWithLeaseArg] : []),
+      ...(options.forceWithLease ? [`--force-with-lease${expectedRemoteTip}`] : []),
       '--set-upstream',
       '--end-of-options',
       remoteName,

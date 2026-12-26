@@ -38,15 +38,12 @@ export function resolveRenamedBranchPushTarget(
   review: { state: HostedReviewState; headRefName?: string } | null,
   upstreamStatus: GitUpstreamStatus | undefined
 ): GitPushTarget | undefined {
-  if (
-    !upstreamStatus?.upstreamIsFormerBranchName ||
-    (review?.state !== 'open' && review?.state !== 'draft')
-  ) {
+  if (!upstreamStatus?.formerBranchTip || (review?.state !== 'open' && review?.state !== 'draft')) {
     return undefined
   }
   const upstream = splitRemoteBranchName(upstreamStatus.upstreamName ?? '')
   return upstream && upstream.branchName === review.headRefName
-    ? { ...upstream, isFormerBranchName: true }
+    ? { ...upstream, formerBranchTip: upstreamStatus.formerBranchTip }
     : undefined
 }
 

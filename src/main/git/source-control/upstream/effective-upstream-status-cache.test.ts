@@ -206,8 +206,9 @@ it('tells a renamed branch from others that track the same pushed branch', async
   const tracked = { hasUpstream: true, upstreamName: 'origin/feat', ahead: 0, behind: 0 }
   git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
   git(sibling, ['branch', '-m', 'renamed'])
+  const formerBranchTip = git(sibling, ['rev-parse', 'HEAD'])
   for (const read of ['resolved', 'cached']) {
-    expect(await poll(sibling), read).toEqual({ ...tracked, upstreamIsFormerBranchName: true })
+    expect(await poll(sibling), read).toEqual({ ...tracked, formerBranchTip })
   }
 
   git(work, ['switch', '-q', '-c', 'child', '--track', 'origin/feat'])
@@ -215,12 +216,12 @@ it('tells a renamed branch from others that track the same pushed branch', async
   expect(await poll(sibling), 'second tracker, cached').toEqual(tracked)
   git(work, ['branch', '--unset-upstream'])
 
-  const formerName = { remoteName: 'origin', branchName: 'feat', isFormerBranchName: true }
+  const formerName = { remoteName: 'origin', branchName: 'feat', formerBranchTip }
   git(sibling, ['commit', '-q', '--amend', '-m', 'amended'])
   expect(await getUpstreamStatus(sibling, undefined, { divergedProbeMode: 'fast' })).toMatchObject({
     ahead: 1,
     behind: 1,
-    upstreamIsFormerBranchName: true
+    formerBranchTip
   })
   await gitPush(sibling, false, formerName, { forceWithLease: true })
   const pushed = git(sibling, ['rev-parse', 'HEAD'])
@@ -234,7 +235,7 @@ it('tells a renamed branch from others that track the same pushed branch', async
   expect(await poll(work), 'renamed copy').toEqual(tracked)
   git(work, ['branch', '--unset-upstream'])
 
-  expect(await poll(sibling)).toEqual({ ...tracked, upstreamIsFormerBranchName: true })
+  expect(await poll(sibling)).toEqual({ ...tracked, formerBranchTip: pushed })
   git(work, ['branch', '--no-track', 'feat', 'origin/feat'])
   expect(await poll(sibling), 'old name back, cached').toEqual(tracked)
   clearEffectiveUpstreamStatusCaches()
@@ -281,6 +282,50 @@ it('tells a renamed branch from others that track the same pushed branch', async
   git(own, ['branch', '-m', 'own-renamed'])
   expect(await poll(own), 'own').toMatchObject({
     upstreamName: 'origin/own',
-    upstreamIsFormerBranchName: true
+    formerBranchTip: git(own, ['rev-parse', 'HEAD'])
   })
+})
+
+it('pushes to a former name only where git would, and over the remote tip that was shown', async () => {
+  git(sibling, ['push', '-q', '-u', 'origin', 'feat'])
+  git(sibling, ['branch', '-m', 'renamed'])
+  const formerBranchTip = git(sibling, ['rev-parse', 'HEAD'])
+  const formerName = { remoteName: 'origin', branchName: 'feat', formerBranchTip }
+  git(sibling, ['commit', '-q', '--amend', '-m', 'amended'])
+  git(work, ['remote', 'add', 'fork', join(root, 'fork.git')])
+
+  for (const [key, value] of [
+    ['branch.renamed.pushRemote', 'fork'],
+    ['remote.pushDefault', 'fork'],
+    ['remote.origin.push', 'refs/heads/renamed:refs/heads/other']
+  ]) {
+    expect(await poll(sibling), key).toMatchObject({ formerBranchTip })
+    git(work, ['config', key, value])
+    expect(await poll(sibling), `${key}, cached`).not.toHaveProperty('formerBranchTip')
+    await expect(
+      gitPush(sibling, false, formerName, { forceWithLease: true }),
+      key
+    ).rejects.toThrow('Refusing to push')
+    git(work, ['config', '--unset', key])
+    clearEffectiveUpstreamStatusCaches()
+  }
+  expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(formerBranchTip)
+
+  git(pusher, ['fetch', '-q'])
+  git(pusher, ['switch', '-q', 'feat'])
+  await commitFile(pusher, 'theirs.txt')
+  git(pusher, ['push', '-q', 'origin', 'feat'])
+  git(sibling, ['fetch', '-q'])
+  await expect(gitPush(sibling, false, formerName, { forceWithLease: true })).rejects.toThrow()
+  const theirs = git(pusher, ['rev-parse', 'HEAD'])
+  expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(theirs)
+  await gitPush(
+    sibling,
+    false,
+    { ...formerName, formerBranchTip: theirs },
+    { forceWithLease: true }
+  )
+  expect(git(pusher, ['ls-remote', 'origin', 'feat'])).toContain(
+    git(sibling, ['rev-parse', 'HEAD'])
+  )
 })

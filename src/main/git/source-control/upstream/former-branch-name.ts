@@ -18,24 +18,35 @@ async function localBranchExists(runGit: GitCommandRunner, branchName: string): 
   return stdout.trim() === ref
 }
 
-/** Whether no other local branch has the old name or tracks its upstream, as a backup of the branch does. */
-export async function isOnlyBranchForFormerName(
+/**
+ * The remote tip of the old name, or null if Git is configured to push the branch elsewhere, or another
+ * local branch has the old name or tracks its upstream, as a backup of the branch does.
+ */
+export async function readSoleFormerBranchTip(
   runGit: GitCommandRunner,
   branchName: string,
   formerName: string
-): Promise<boolean> {
+): Promise<string | null> {
+  const formerRef = `refs/heads/${formerName}`
   const upstreamRef = `refs/remotes/origin/${formerName}`
   const { stdout } = await runGit([
     'for-each-ref',
-    '--format=%(refname) %(upstream)',
-    'refs/heads/'
+    '--format=%(refname) %(upstream) %(push:remotename) %(push:remoteref) %(objectname)',
+    'refs/heads/',
+    upstreamRef
   ])
-  const claims = stdout
-    .split(/\r?\n/)
-    .filter(
-      (line) => line.startsWith(`refs/heads/${formerName} `) || line.endsWith(` ${upstreamRef}`)
-    )
-  return claims.length === 1 && claims[0] === `refs/heads/${branchName} ${upstreamRef}`
+  const rows = stdout.split(/\r?\n/).map((line) => line.split(' '))
+  const claims = rows.filter(([ref, upstream]) => ref === formerRef || upstream === upstreamRef)
+  const [ref, , pushRemote, pushRef] = claims[0] ?? []
+  if (
+    claims.length !== 1 ||
+    ref !== `refs/heads/${branchName}` ||
+    pushRemote !== 'origin' ||
+    (pushRef && pushRef !== formerRef)
+  ) {
+    return null
+  }
+  return rows.find(([name]) => name === upstreamRef)?.at(-1) ?? null
 }
 
 /** The oldest matching reflog entry of a branch renamed from `formerName`, or null if it was not. */
@@ -84,20 +95,20 @@ export async function tracksFormerBranchName(
   }
 }
 
-/** Whether a branch may also push to its old name: it was created here and no other branch uses that name. */
-export async function ownsFormerBranchName(
+/** The remote tip of a branch's old name if it may push there: it was created here and no other branch uses that name. */
+export async function readOwnedFormerBranchTip(
   runGit: GitCommandRunner,
   branchName: string,
   { remoteName, branchName: upstreamBranch }: BranchUpstream
-): Promise<boolean> {
+): Promise<string | null> {
   // The git status poll checks only origin, so any other remote would get two different answers.
   if (remoteName !== 'origin' || upstreamBranch === branchName) {
-    return false
+    return null
   }
   try {
     const oldest = await readOldestEntryIfRenamed(runGit, branchName, upstreamBranch)
     if (!oldest?.startsWith(CREATION)) {
-      return false
+      return null
     }
     const source = oldest.slice(CREATION.length).replace(/\^\{commit\}$/, '')
     // Orca starts branches at a commit id and records the ref it came from as the branch's base.
@@ -110,13 +121,12 @@ export async function ownsFormerBranchName(
       COMMIT_START.test(start) ||
       gitRefTargetsBranchOnRemote(start, remoteName, upstreamBranch)
     ) {
-      return false
+      return null
     }
-    return (
-      (await isOnlyBranchForFormerName(runGit, branchName, upstreamBranch)) &&
-      !(await isRemoteDefaultBranch(runGit, remoteName, upstreamBranch))
-    )
+    return (await isRemoteDefaultBranch(runGit, remoteName, upstreamBranch))
+      ? null
+      : await readSoleFormerBranchTip(runGit, branchName, upstreamBranch)
   } catch {
-    return false
+    return null
   }
 }
