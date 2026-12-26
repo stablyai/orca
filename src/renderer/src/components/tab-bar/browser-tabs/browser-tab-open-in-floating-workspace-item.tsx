@@ -40,19 +40,20 @@ export function BrowserTabOpenInFloatingWorkspaceItem({
           return
         }
         const state = useAppStore.getState()
-        if (
-          !revealFloatingWorkspacePanel(state, {
-            openForWindow: state.openFloatingWorkspaceForWindow
-          })
-        ) {
-          return
-        }
         openWorkspaceBrowserTab({
           workspaceId: FLOATING_TERMINAL_WORKTREE_ID,
           url,
           targetGroupId: state.activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID],
-          intent: { kind: 'url' }
-        }).catch(showBrowserOpenFailure)
+          intent: { kind: 'url' },
+          waitForLayout: true
+        })
+          .then(() => {
+            const current = useAppStore.getState()
+            if (selectFloatingWorkspaceEnabled(current)) {
+              revealFloatingWorkspacePanel(current)
+            }
+          })
+          .catch(showBrowserOpenFailure)
       }}
       disabled={!url}
     >

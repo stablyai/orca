@@ -22,7 +22,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getClientCreationActionPolicy } from '../../workspace/creation/surface-policy/client-creation-action-policy'
-import type { ClientCreationActionAvailability } from '../../workspace/creation/surface-policy/client-creation-action-policy'
+import { waitForEntityOpen } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 import { getFixedWorkspaceOperationRoute } from '../../workspace/ownership/fixed-workspace-operation-route'
 import {
@@ -60,6 +60,8 @@ export type OpenWorkspaceBrowserTabRequest = {
   intent: WorkspaceBrowserTabIntent
   /** Keep the caller's current terminal/task surface selected while creating the tab. */
   focusOnCreate?: boolean
+  /** Wait for main to draw a new desktop tab before revealing its destination. */
+  waitForLayout?: boolean
   /** Keep the caller's current workspace selected while creating the tab. */
   selectWorktree?: boolean
   expectedRuntimeEnvironmentId?: string
@@ -103,18 +105,12 @@ async function createClientBrowserTab(
       ...(request.afterTabId ? { afterTabId: request.afterTabId } : {}),
       title: presentation.title
     })
+    if (request.waitForLayout && !(await waitForEntityOpen(request.workspaceId, created.id))) {
+      throw new Error('Browser tab open refused by layout owner')
+    }
     return created.activePageId ?? null
   } catch (error) {
     throw clientCreateFailure(presentation.error, error)
-  }
-}
-
-function assertManagedBrowserEnabled(
-  availability: ClientCreationActionAvailability,
-  presentation: { error: string }
-): asserts availability is Extract<ClientCreationActionAvailability, { state: 'enabled' }> {
-  if (availability.state !== 'enabled') {
-    throw routeFailure(presentation.error, availability.reason, 'browser_unavailable')
   }
 }
 
@@ -132,7 +128,9 @@ export async function openWorkspaceBrowserTab(
   }
   const state = useAppStore.getState()
   const availability = getClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
-  assertManagedBrowserEnabled(availability, presentation)
+  if (availability.state !== 'enabled') {
+    throw routeFailure(presentation.error, availability.reason, 'browser_unavailable')
+  }
   const route =
     getFixedWorkspaceOperationRoute(request.workspaceId, state) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
