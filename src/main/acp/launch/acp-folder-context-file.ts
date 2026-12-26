@@ -113,6 +113,20 @@ export async function writeFolderContextFile(
   )
 }
 
+/** Whether `cwd`'s `path` still carries Orca's text for `agentName`: Orca's own file or an Orca block. */
+export async function folderContextFileHasOrcaText(
+  cwd: string,
+  path: string,
+  agentName: string
+): Promise<boolean> {
+  const target = join(await realpath(cwd).catch(() => cwd), path)
+  const file = await readContextFile(target, PRIVATE_MODE).catch(() => undefined)
+  return (
+    file !== undefined &&
+    (file.text.startsWith(header(agentName)) || orcaBlockRange(file.text) !== null)
+  )
+}
+
 async function readContextFile(target: string, mode: number): Promise<ContextFile | undefined> {
   const text = await readUtf8(target).catch(() => undefined)
   return text === undefined ? undefined : { text, mode }

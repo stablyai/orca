@@ -5,6 +5,7 @@ import {
 } from '../permissions/agent-permission-env'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import { isTuiAgent } from '../catalog/tui-agent-config'
+import { AGENTS_IGNORING_OPTION_TERMINATOR } from '../permissions/agent-full-access-flags'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from '../permissions/tui-agent-permissions'
 import {
   readLaunchPermissionChoice,
@@ -92,7 +93,10 @@ export function tuiAgentArgsBypassPermissions(
     return false
   }
   const terminator = tokenized.tokens.indexOf('--')
-  const options = terminator === -1 ? tokenized.tokens : tokenized.tokens.slice(0, terminator)
+  const options =
+    terminator === -1 || AGENTS_IGNORING_OPTION_TERMINATOR.has(agent)
+      ? tokenized.tokens
+      : tokenized.tokens.slice(0, terminator)
   // A token sequence: several agents' bypass is a flag and its value (`--permission-mode X`).
   return options.some((_, start) =>
     bypass.tokens.every((token, offset) => options[start + offset] === token)

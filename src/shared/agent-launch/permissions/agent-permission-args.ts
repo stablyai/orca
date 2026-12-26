@@ -1,4 +1,5 @@
 import { allowedAgentPermission } from './agent-full-access-policy'
+import { AGENTS_IGNORING_OPTION_TERMINATOR } from './agent-full-access-flags'
 import { getAgentSessionOptionLaunchCatalog } from '../../agent-session/options/agent-session-option-catalog'
 import type { AgentChoiceCliForm } from '../choices/agent-launch-choices'
 import type { AgentPermissionChoice } from './tui-agent-permission-choice'
@@ -218,7 +219,7 @@ export function analyzeAgentChoiceWords(
     }
     if (token === '--' && !uncertain) {
       roles[index] = 'terminator'
-      terminated = true
+      terminated = !AGENTS_IGNORING_OPTION_TERMINATOR.has(agent)
       continue
     }
     const name = optionName(agent, token)

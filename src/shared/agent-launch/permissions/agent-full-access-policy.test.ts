@@ -161,7 +161,12 @@ describe('withoutFullAccessArgs', () => {
       '--yolo --auto-approve --approval-policy auto-approve --approval-policy smart-approve',
       '--approval-policy smart-approve'
     ],
-    ['claude', '-- --dangerously-skip-permissions', '-- --dangerously-skip-permissions']
+    ['claude', '-- --dangerously-skip-permissions', '-- --dangerously-skip-permissions'],
+    // oi reads `--` as an ordinary argument, so the bypass flag after it still applies.
+    ['oi', '-- --yolo', '--'],
+    ['oi', '-- --yolo --model x', '-- --model x'],
+    ['oi', '--model x --yolo', '--model x'],
+    ['oi', '-- --file --yolo', '-- --file --yolo']
   ])('%s: %s', (agent, text, expected) => {
     expect(withoutFullAccessArgs(agent, text, 'posix')).toBe(expected)
   })

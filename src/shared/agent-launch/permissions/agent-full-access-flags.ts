@@ -3,6 +3,9 @@ import type { TuiAgent } from '../catalog/tui-agent'
 /** A bare switch, or an option and the value that makes it full access. */
 export type FullAccessForm = readonly [flag: string, value?: string]
 
+/** Agents whose CLI reads `--` as an ordinary argument, so options after it still apply. */
+export const AGENTS_IGNORING_OPTION_TERMINATOR: ReadonlySet<TuiAgent> = new Set(['oi'])
+
 const CLAUDE_FORMS: readonly FullAccessForm[] = [
   ['--dangerously-skip-permissions'],
   ['--allow-dangerously-skip-permissions'],

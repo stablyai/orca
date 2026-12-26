@@ -148,6 +148,13 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginEnv: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
     installCommand: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
     windowsInstallScript: 'https://antigravity.google/cli/install.ps1'
+  },
+  // `oi login codex` (or `grok`) signs in a subscription; an API key is added with `/provider` in oi.
+  {
+    agent: 'oi',
+    loginCommand: ['oi', 'login', 'codex'],
+    installCommand: 'curl -fsSL https://oi.egoist.dev/install.sh | sh',
+    windowsInstallScript: 'https://oi.egoist.dev/install.ps1'
   }
 ] as const
 

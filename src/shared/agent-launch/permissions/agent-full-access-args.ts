@@ -9,7 +9,11 @@ import {
 import { agentPermissionArgs } from './tui-agent-permission-choice'
 import { analyzeAgentChoiceWords } from './agent-permission-args'
 import { permissionEnvNameMatches } from './agent-permission-env'
-import { EXTRA_FULL_ACCESS_FORMS, type FullAccessForm } from './agent-full-access-flags'
+import {
+  AGENTS_IGNORING_OPTION_TERMINATOR,
+  EXTRA_FULL_ACCESS_FORMS,
+  type FullAccessForm
+} from './agent-full-access-flags'
 import { isAgentFullAccessBlocked } from './agent-full-access-policy'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from './tui-agent-permissions'
 
@@ -123,7 +127,11 @@ function fullAccessRanges(
     if (roles[index]?.startsWith('value:')) {
       continue
     }
-    if (endsAtTerminator && tokens[index] === '--') {
+    if (
+      endsAtTerminator &&
+      tokens[index] === '--' &&
+      !AGENTS_IGNORING_OPTION_TERMINATOR.has(agent)
+    ) {
       break
     }
     const length = fullAccessLength(agent, forms, tokens, index)
