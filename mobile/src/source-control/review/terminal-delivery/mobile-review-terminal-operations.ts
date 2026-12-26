@@ -1,7 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
-import { translate } from '../../../i18n/mobile-i18n'
-import { isWriteUnconfirmed, sendRememberedWrite } from '../../../transport/rpc/remembered-write'
+import { sendRememberedWrite } from '../../../transport/rpc/remembered-write'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
@@ -44,33 +43,20 @@ export async function sendReviewTerminalText(
   refusalFallback: string,
   options?: SendRequestOptions
 ): Promise<boolean> {
-  try {
-    const { reply } = await sendRememberedWrite(
-      client,
-      {
-        method: reviewTerminalSendRun.operation.method,
-        options,
-        reconnectWaitMs: SEND_RECONNECT_WAIT_MS
-      },
-      (host, clientWriteId) =>
-        reviewTerminalSendRun.request(host, { terminal, text, enter: true, clientWriteId }, options)
-    )
-    return interpretOrThrowRefusalMessage(
-      () => reviewTerminalSendRun.interpret(reply),
-      refusalFallback
-    )
-  } catch (error) {
-    if (isWriteUnconfirmed(error)) {
-      throw new Error(
-        translate(
-          'session.terminalText.unconfirmed',
-          'Not confirmed. Check the terminal before sending again.'
-        ),
-        { cause: error }
-      )
-    }
-    throw error
-  }
+  const { reply } = await sendRememberedWrite(
+    client,
+    {
+      method: reviewTerminalSendRun.operation.method,
+      options,
+      reconnectWaitMs: SEND_RECONNECT_WAIT_MS
+    },
+    (host, clientWriteId) =>
+      reviewTerminalSendRun.request(host, { terminal, text, enter: true, clientWriteId }, options)
+  )
+  return interpretOrThrowRefusalMessage(
+    () => reviewTerminalSendRun.interpret(reply),
+    refusalFallback
+  )
 }
 
 // Outlasts the host's own 2 s screen read, so a slow answer still counts.

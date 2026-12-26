@@ -5207,9 +5207,6 @@
     "terminal": {
       "inputLabel": "터미널 입력"
     },
-    "terminalText": {
-      "unconfirmed": "확인되지 않았습니다. 다시 보내기 전에 터미널을 확인하세요."
-    },
     "terminalSelection": {
       "selectAll": "모두 선택"
     }

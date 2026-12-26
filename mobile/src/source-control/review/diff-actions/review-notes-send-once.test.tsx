@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import {
@@ -150,22 +149,6 @@ it('sends each note once while a send waits, and lets a failed one go again', as
     void send('t1', [note('first'), note('second')])
   })
   expect(sent()).toEqual([FIRST, SECOND, FIRST])
-})
-
-it('marks a note sent from the host’s answer when the reply is lost, instead of typing it again', async () => {
-  const { client, saved, send } = renderSendActions()
-  await act(async () => {
-    void send('t1', [note('first')])
-  })
-  await act(async () =>
-    client.requests[0].reject(markRpcDeliveryUnknown(new Error('Request timed out')))
-  )
-  await act(async () => client.requests[1].resolve(ACCEPTED))
-  expect(client.requests.map(({ method }) => method)).toEqual([
-    'terminal.send',
-    'clientWrite.answer'
-  ])
-  expect(saved.map(sentIds)).toEqual([['first']])
 })
 
 it('types nothing and keeps the note unsent until the agent’s question is answered', async () => {

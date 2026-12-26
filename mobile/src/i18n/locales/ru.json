@@ -5405,9 +5405,6 @@
     "terminal": {
       "inputLabel": "Ввод в терминал"
     },
-    "terminalText": {
-      "unconfirmed": "Не подтверждено. Проверьте терминал перед повторной отправкой."
-    },
     "terminalSelection": {
       "selectAll": "Выбрать всё"
     }

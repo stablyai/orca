@@ -5333,9 +5333,6 @@
     "terminal": {
       "inputLabel": "Saisie du terminal"
     },
-    "terminalText": {
-      "unconfirmed": "Non confirmé. Vérifiez le terminal avant de renvoyer."
-    },
     "terminalSelection": {
       "selectAll": "Tout sélectionner"
     }
