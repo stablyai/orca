@@ -1,7 +1,9 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 import { basename, resolve } from 'node:path'
 import { spawnProcess } from '@orca/process-host'
 import type { ProcessSpec } from '@orca/process-host/process-spec'
+import { resolveSpawn } from '@orca/process-host/spawn-resolution'
+import { isCmdInterpretedProgram } from '@orca/process-host/windows-command-line'
 import {
   SERVE_UPDATE_HANDOFF_PATH_ENV,
   getServeUpdateHandoffPath
@@ -74,7 +76,7 @@ const STARTUP_ABORT_MS = 30_000
 export function launchOrcaApp(): void {
   const overrideCommand = process.env.ORCA_OPEN_COMMAND
   if (typeof overrideCommand === 'string' && overrideCommand.trim().length > 0) {
-    spawnDetachedShellCommand(overrideCommand)
+    startDetached(overrideCommand, [], { detached: true, stdio: 'ignore', shell: true })
     return
   }
 
@@ -143,20 +145,20 @@ function spawnDetached(
   env: NodeJS.ProcessEnv,
   cwd?: string
 ): void {
-  // Why: an agent's kill-on-close job would end the app with the agent, so break away before spawning.
-  // `.cmd`/`.bat` shims need cmd.exe, which the breakaway helper cannot start directly.
-  if (!/\.(?:cmd|bat)$/i.test(program) && spawnOutsideWindowsJob(program, args, { env, cwd })) {
+  // .cmd/.bat shims need the cmd.exe line resolveSpawn quotes.
+  if (!isCmdInterpretedProgram(program) && spawnOutsideWindowsJob(program, args, { env, cwd })) {
     return
   }
-  // Windows .cmd/.bat shims need resolveSpawn's quoting; shell:true splits spaced arguments.
-  const child = spawnProcess({ program, args, env, cwd, detached: true, stdio: 'ignore' })
-  // Handle asynchronous spawn errors; openOrca reports startup failure via its timeout.
-  child.once('error', () => {})
-  child.unref()
+  const resolved = resolveSpawn(
+    { program, args, env, cwd, detached: true, stdio: 'ignore' },
+    process.platform
+  )
+  // windowsHide would keep the app's first window hidden.
+  startDetached(resolved.file, resolved.args, { ...resolved.options, windowsHide: false })
 }
 
-function spawnDetachedShellCommand(command: string): void {
-  const child = spawn(command, [], { detached: true, stdio: 'ignore', shell: true })
+function startDetached(command: string, args: readonly string[], options: SpawnOptions): void {
+  const child = spawn(command, args, options)
   // Handle asynchronous spawn errors; openOrca reports startup failure via its timeout.
   child.once('error', () => {})
   child.unref()
