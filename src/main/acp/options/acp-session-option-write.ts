@@ -1,3 +1,6 @@
+import { isAgentSessionInteractionMode } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import { acpSelectByCategory } from './acp-select-choices'
 import { abortSignalReason } from '../../../shared/concurrency/abort-signal-reason'
 import {
   providerDiagnostic,
@@ -58,11 +61,48 @@ function assertValidWrittenConfig(
   }
 }
 
+function sessionModeId(options: AcpStructuredOptions, value: string): string | undefined {
+  const id = isAgentSessionInteractionMode(value)
+    ? options.dialect.interactionModes?.[value]
+    : undefined
+  return id && options.modes?.availableModes.some((mode) => mode.id === id) ? id : undefined
+}
+
+/** A withdrawn prompt can leave a mode pending. A plain prompt keeps the last reported mode. */
+export function withReportedAcpMode(
+  options: AcpStructuredOptions,
+  requested: AgentSessionExecutionOptions | undefined
+): AgentSessionExecutionOptions | undefined {
+  const selected = options.appliedInput.get('interactionMode')
+  if (!options.modes || !selected || requested?.interactionMode) {
+    return requested
+  }
+  const { currentModeId } = options.modes
+  const interactionMode = (['default', 'plan'] as const).find(
+    (mode) => mode !== selected && sessionModeId(options, mode) === currentModeId
+  )
+  return interactionMode ? { ...requested, interactionMode } : requested
+}
+
+/** Unrunnable Plan is refused, unrunnable Build skipped. Only a confirmed write proves the mode. */
+export function needsAcpInteractionMode(options: AcpStructuredOptions, value: string): boolean {
+  const selected = options.appliedInput.get('interactionMode')
+  if (options.modes) {
+    const id = sessionModeId(options, value)
+    return id ? selected !== value || options.modes.currentModeId !== id : value === 'plan'
+  }
+  const write = options.write('interactionMode', value)
+  return write?.method === 'config'
+    ? selected !== value ||
+        acpSelectByCategory(options.configOptions, 'mode')?.currentValue !== write.value
+    : value === 'plan'
+}
+
 /** Applies a session option, skipping redundant config writes the agent already reports. */
 export async function applyAcpSessionOption(
   session: {
     spec: { agent: string }
-    connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel'>
+    connection: Pick<AcpStructuredConnection, 'setConfigOption' | 'setModel' | 'setMode'>
     options: AcpStructuredOptions
     syncResumeCursor?: () => void
   },
@@ -70,6 +110,16 @@ export async function applyAcpSessionOption(
   bound: AcpOptionWriteBound,
   onModelSwitched?: () => void
 ): Promise<Readonly<Record<string, string>>> {
+  const modeId = input.key === 'interactionMode' && sessionModeId(session.options, input.value)
+  const { setMode } = session.connection
+  if (modeId && setMode) {
+    await boundAcpOptionWrite(session.options, { ...bound, ...input }, async () => {
+      await setMode(modeId, undefined, bound.timeoutMs)
+      // Some agents commit the transition only on the next prompt. Wait for current_mode_update.
+      return () => session.options.notePick(input.key)
+    })
+    return session.options.reported()
+  }
   const write = session.options.write(input.key, input.value)
   if (!write) {
     throw new AgentSessionOptionRejectedError(

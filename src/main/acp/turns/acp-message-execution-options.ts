@@ -1,3 +1,4 @@
+import { needsAcpInteractionMode, withReportedAcpMode } from '../options/acp-session-option-write'
 import {
   agentSessionFailureFact,
   providerDiagnostic,
@@ -8,7 +9,10 @@ import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  confirmsListedEffortAtSend,
+  requiresLiveEffortOption
+} from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
 import {
@@ -52,13 +56,16 @@ export function mailModelCommand(
     : command
 }
 
+// Validate model and effort before arming a mode that the next prompt will consume.
+const controls = ['model', 'thinking', 'effort', 'fastMode'] as const
+const modeFirst = ['interactionMode', ...controls] as const
+const modeLast = [...controls, 'interactionMode'] as const
+type SetMessageOption = (key: (typeof modeFirst)[number], value: string) => Promise<unknown>
+
 export async function applyAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
-  setOption: (
-    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
-    value: string
-  ) => Promise<unknown>,
+  setOption: SetMessageOption,
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
@@ -82,10 +89,7 @@ export async function applyAcpMessageOptions(
 export async function prepareAcpMessageOptions(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
-  setOption: (
-    key: 'interactionMode' | 'model' | 'thinking' | 'effort' | 'fastMode',
-    value: string
-  ) => Promise<unknown>,
+  setOption: SetMessageOption,
   isCurrent: () => boolean,
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
@@ -99,18 +103,22 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   requested = withRequiredAcpModel(session, requested)
+  if (session.options.modes && !session.turns?.running) {
+    requested = withReportedAcpMode(session.options, requested)
+  }
   if (!requested) {
     return { applied: true }
   }
   const options = withListedModel(session, requested)
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
-  for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
+  for (const key of session.options.modes ? modeLast : modeFirst) {
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
     if (
       key === 'effort' &&
       value !== undefined &&
-      confirmsListedEffortAtSend(session.spec.agent) &&
-      session.options.refusesEffort(value)
+      (requiresLiveEffortOption(session.spec.agent)
+        ? !session.options.offersEffort(value)
+        : confirmsListedEffortAtSend(session.spec.agent) && session.options.refusesEffort(value))
     ) {
       if (leavesOutRefusedEffort) {
         continue
@@ -124,7 +132,7 @@ export async function prepareAcpMessageOptions(
     if (
       value === undefined ||
       (key === 'interactionMode'
-        ? !session.options.needsInteractionMode(value)
+        ? !needsAcpInteractionMode(session.options, value)
         : session.options.appliedInput.get(key) === value ||
           (key === 'fastMode' || key === 'thinking'
             ? !session.options.write(key, value)
