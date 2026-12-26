@@ -1,7 +1,8 @@
-import { ipcMain, shell } from 'electron'
+import { ipcMain } from 'electron'
 import type { KeybindingActionId, KeybindingFileSnapshot } from '../../shared/keybindings/types'
 import type { KeybindingService } from '../keybindings/keybinding-service'
 import { broadcastKeybindingsChanged } from '../keybindings/keybindings-broadcast'
+import { revealItemInFolder } from '../reveal-item-in-folder'
 import { openPathWithSystemDefault } from '../system-default-open-path'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
@@ -41,7 +42,7 @@ export function registerKeybindingHandlers(
 
   ipc.handle('keybindings:revealFile', () => {
     const snapshot = publish(service.ensureFile())
-    shell.showItemInFolder(snapshot.path)
+    revealItemInFolder(snapshot.path)
     return snapshot
   })
 }
