@@ -4586,7 +4586,7 @@
         "vmChecksFailed": "Umgebungsprüfungen fehlgeschlagen"
       },
       "duplicatePairedServers": {
-        "ambiguousSameServer": "{{value0}} und {{value1}} sind derselbe, zweimal gekoppelte Server. Einen davon unter Einstellungen > Entfernte Orca-Server entfernen."
+        "ambiguousSameServer": "{{value0}} und {{value1}} sind derselbe, zweimal gekoppelte Server. Einen davon unter Einstellungen > Remote-Hosts > Entfernte Orca-Server entfernen."
       },
       "bundled": {
         "skill": {
@@ -10271,7 +10271,7 @@
           "identityFileFromConfigHint": "Absichtlich leer gelassen: Orca verwendet alle Schlüssel, die ~/.ssh/config für {{value0}} auflöst. Einen Pfad eingeben, um nur diesen Schlüssel zu verwenden.",
           "sshConfigPickerRetry": "Erneut versuchen",
           "sshConfigPickerResolving": "Wird gelesen…",
-          "pairingHelpShareComputer": "Diesen Link auf dem anderen Computer unter Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben erstellen.",
+          "pairingHelpShareComputer": "Diesen Link auf dem anderen Computer unter Einstellungen → Remote-Hosts → Entfernte Orca-Server → Diesen Computer freigeben erstellen.",
           "sshImportSynced_one": "{{count}} Host zu Orca hinzugefügt.",
           "sshImportSynced_other": "{{count}} Hosts zu Orca hinzugefügt.",
           "sshConfigPickerInvalidResponse": "Ungültige Host-Antwort aus der SSH-Konfiguration",
@@ -10452,8 +10452,8 @@
           "paused": "WSL-Hosts sind in diesem Build pausiert. Deine gespeicherten Hosts und ihre Projekte funktionieren weiter; das Hinzufügen von Hosts und das Verschieben von Projekten dorthin ist pausiert.",
           "pausedShort": "Das Hinzufügen von WSL-Distributionen ist in diesem Build pausiert.",
           "notConnected": "Nicht verbunden",
-          "turnedOffInServers": "WSL-Hosts sind unter Einstellungen → Entfernte Orca-Server deaktiviert",
-          "turnedOffShortInServers": "Unter Einstellungen → Entfernte Orca-Server deaktiviert"
+          "turnedOffInServers": "WSL-Hosts sind unter Einstellungen → Remote-Hosts → Entfernte Orca-Server deaktiviert",
+          "turnedOffShortInServers": "Unter Einstellungen → Remote-Hosts → Entfernte Orca-Server deaktiviert"
         },
         "wslHostRemoval": {
           "keptForOthers": "Aus diesem Orca entfernt. Der Host läuft für {{value0}} weiter.",
@@ -14744,8 +14744,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Entfernter Server: {{value0}}",
-          "remoteServerCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Um einen anderen Host zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server.",
-          "localCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Um einen Server zu verwenden, ändere den Standard-Host unter Einstellungen > Entfernte Orca-Server."
+          "remoteServerCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem entfernten Server verwaltet. Um einen anderen Host zu verwenden, ändere den Standard-Host unter Einstellungen > Remote-Hosts > Entfernte Orca-Server.",
+          "localCredentialsDefaultHost": "Zugangsdaten und Kontoprüfungen für diesen Anbieter werden von diesem Desktop-Client verwaltet. Um einen Server zu verwenden, ändere den Standard-Host unter Einstellungen > Remote-Hosts > Entfernte Orca-Server."
         },
         "settingOwnership": {
           "clientDefault": "Client-Standard",
@@ -16001,7 +16001,7 @@
           "unsupportedUnknown": "Dieser Host wird von dieser Orca-Version nicht unterstützt. Eine ältere Orca-Version installieren, um ihn weiter zu verwenden.",
           "tunnelUnsupported": "Dieser Host wird von dieser Orca-Version nicht unterstützt: Sein SSH-Server erlaubt keine Portweiterleitung, und Orca konnte seinen Server auch nicht über die SSH-Sitzung erreichen. Eine ältere Orca-Version installieren, um ihn weiter zu verwenden.",
           "setupRetry": "Orca konnte seinen Server auf diesem Host nicht starten. Erneut verbinden.",
-          "moveHeld": "Orca hat die Verschiebung der Projekte dieses Hosts auf dessen Orca-Server angehalten, weil die Kopie des Servers nicht bestätigt werden konnte. Nichts ist verloren: Der Host behält seine Projekte und bleibt gesperrt, bis die Verschiebung abgeschlossen ist. Zum Fortsetzen erneut verbinden. Falls der Server nicht wieder verfügbar wird, ihn unter „Einstellungen > Orca auf SSH-Hosts“ stoppen oder vergessen.",
+          "moveHeld": "Orca hat die Verschiebung der Projekte dieses Hosts auf dessen Orca-Server angehalten, weil die Kopie des Servers nicht bestätigt werden konnte. Nichts ist verloren: Der Host behält seine Projekte und bleibt gesperrt, bis die Verschiebung abgeschlossen ist. Zum Fortsetzen erneut verbinden. Falls der Server nicht wieder verfügbar wird, ihn unter „Einstellungen > Remote-Hosts > Entfernte Orca-Server“ stoppen oder vergessen.",
           "olderTerminalsBridged": "Orca ist auf diesem Host noch nicht eingerichtet: In seinen Projekten laufen noch Terminals, die von einer älteren Orca-Version gestartet wurden. Sie funktionieren hier weiterhin. Diese schließen oder auf dem Host beenden und anschließend erneut verbinden.",
           "olderTerminalsUncounted": "Auf diesem Host laufen noch Terminals, die von einer älteren Orca-Version gestartet wurden und nicht von selbst enden. Diese in jener Orca-Version schließen oder auf dem Host beenden und anschließend erneut verbinden.",
           "olderTerminalsUnverifiable": "Orca konnte nicht bestätigen, dass die von einer älteren Orca-Version gestarteten Terminals beendet wurden. Zum erneuten Versuch wieder verbinden.",
@@ -16189,7 +16189,7 @@
           "submit": "Erneut koppeln",
           "success": "Erneut mit {{name}} gekoppelt",
           "failed": "Erneute Kopplung fehlgeschlagen",
-          "descriptionShareComputer": "{{name}} akzeptiert diesen Computer nicht mehr. Auf {{name}} „Einstellungen → Entfernte Orca-Server → Diesen Computer freigeben“ öffnen, einen Link für eine weitere Orca-Instanz erstellen und hier einfügen.",
+          "descriptionShareComputer": "{{name}} akzeptiert diesen Computer nicht mehr. Auf {{name}} „Einstellungen → Remote-Hosts → Entfernte Orca-Server → Diesen Computer freigeben“ öffnen, einen Link für eine weitere Orca-Instanz erstellen und hier einfügen.",
           "accessLinkHelp": "Führe auf einem Server ohne Bildschirm dort `orca pair` aus, um einen Link zu erhalten."
         },
         "usageCredentialHost": {
@@ -26730,7 +26730,7 @@
           "unread": "Das Orca-Konto von {{host}} kann nicht gelesen werden. Aktualisiere {{host}} oder verbinde dich erneut.",
           "signInThere": "Führe `orca auth login` auf {{host}} aus, um es anzumelden.",
           "wslConnecting": "Verbindung zu {{host}} wird hergestellt…",
-          "wslNotConnected": "Verbinde {{host}} unter Einstellungen → Entfernte Orca-Server, um dessen Orca-Konto anzuzeigen oder anzumelden."
+          "wslNotConnected": "Verbinde {{host}} unter Einstellungen → Remote-Hosts → Entfernte Orca-Server, um dessen Orca-Konto anzuzeigen oder anzumelden."
         }
       },
       "hostScope": {
@@ -30612,7 +30612,7 @@
       "alreadyPairedManagedDeployment": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Orca betreibt diesen Server für dich auf einem SSH-Host; seine Kopplung kann hier nicht ersetzt oder entfernt werden. Zur Stilllegung `orca environment stop --environment <name> --yes` ausführen oder Einstellungen > Orca auf SSH-Hosts verwenden; falls der Host nicht mehr vorhanden ist, `orca environment forget --environment <name> --yes` ausführen.",
       "alreadyPairedSshAccessChangePending": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Änderung des SSH-Zugriffs für diesen Server wurde nicht abgeschlossen. Unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server erneut versuchen oder abbrechen, bevor die Kopplung ersetzt oder der Server entfernt wird.",
       "alreadyPairedSshAccessLinked": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Die Verknüpfung des SSH-Zugriffs für diesen Server unter Einstellungen > Entfernte Orca-Server > SSH-Zugriff für gekoppelte Server aufheben, bevor die Kopplung ersetzt oder der Server entfernt wird.",
-      "alreadyPairedAddAgain": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Zum Aktualisieren seiner Verbindung unter Einstellungen > Entfernte Orca-Server erneut hinzufügen.",
+      "alreadyPairedAddAgain": "Dieser Server ist bereits als „{{name}}“ gekoppelt. Zum Aktualisieren seiner Verbindung unter Einstellungen > Remote-Hosts > Entfernte Orca-Server erneut hinzufügen.",
       "alreadyPairedUnreadable": "Dieser Server ist bereits als „{{name}}“ gekoppelt, dessen gespeicherte Einstellungen diese Orca-Version nicht lesen kann.",
       "nameTaken": "Ein Server namens „{{name}}“ ist bereits vorhanden.",
       "idNeedsNewerOrca": "Ein Server mit dieser ID ist bereits in einem Format vorhanden, das eine neuere Orca-Version erfordert.",
@@ -32321,7 +32321,7 @@
       "pasteHint": "Bild mit {{shortcut}} einfügen",
       "changePicture": "Bild ändern",
       "hostNeedsServer": "Orca-Server erforderlich",
-      "hostNeedsServerHint": "Richte unter Einstellungen → Entfernte Orca-Server einen Orca-Server auf {{host}} ein, um Bots auszuführen.",
+      "hostNeedsServerHint": "Richte unter Einstellungen → Remote-Hosts → Entfernte Orca-Server einen Orca-Server auf {{host}} ein, um Bots auszuführen.",
       "hostAs": "als {{account}}",
       "hostReconnect": "Erneut verbinden",
       "hostReconnecting": "Wird erneut verbunden…",
