@@ -1,5 +1,5 @@
 import { constants, type Stats } from 'node:fs'
-import { open, stat, statfs, writeFile, type FileHandle } from 'node:fs/promises'
+import { open, stat, statfs, type FileHandle } from 'node:fs/promises'
 import {
   FILE_WRITE_OK,
   type FileWriteResult
@@ -209,11 +209,21 @@ async function restoreOldText(
   }
 }
 
+// Bun's writeFile can report success with the old tail still present when shrinking fails.
+async function writeWholeText(filePath: string, bytes: Buffer): Promise<void> {
+  const handle = await open(filePath, 'w')
+  try {
+    await handle.writeFile(bytes)
+  } finally {
+    await handle.close()
+  }
+}
+
 /** Saves without emptying the file first, so a save that fails keeps the old text. */
 export async function writeTextFile(filePath: string, content: string): Promise<void> {
   const bytes = Buffer.from(content, 'utf-8')
   if (!(await replaceTextInPlace(filePath, bytes)) && !(await createTextFile(filePath, bytes))) {
-    await writeFile(filePath, bytes)
+    await writeWholeText(filePath, bytes)
   }
 }
 
@@ -239,6 +249,6 @@ export async function writeTextFileVersion(
   if (conflict) {
     return conflict
   }
-  await writeFile(filePath, bytes)
+  await writeWholeText(filePath, bytes)
   return FILE_WRITE_OK
 }
