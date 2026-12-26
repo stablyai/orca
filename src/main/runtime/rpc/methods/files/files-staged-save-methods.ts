@@ -20,6 +20,7 @@ export const FILE_STAGED_SAVE_METHODS = [
     name: STAGED_FILE_SAVE_METHODS.begin,
     permission: 'workspace',
     share: 'not-shared',
+    // A phone's oversized text save; gated on files.mobile-write-staged.v1.
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
@@ -84,7 +85,7 @@ export const FILE_STAGED_SAVE_METHODS = [
     name: STAGED_FILE_UPLOAD_METHODS.begin,
     permission: 'workspace',
     share: 'not-shared',
-    // Upload into a workspace folder (files.upload.staged.v1) and oversized text saves (files.mobile-write-staged.v1).
+    // Upload into a workspace folder; gated on files.upload.staged.v1.
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,

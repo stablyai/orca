@@ -150,6 +150,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.createDir',
     permission: 'workspace',
     share: 'not-shared',
+    // New Folder in the phone's Files browser; gated on files.mobile-explorer-mutations.v1.
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
@@ -209,6 +210,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.rename',
     permission: 'workspace',
     share: 'not-shared',
+    // Rename in the phone's Files browser; never overwrites; gated on files.mobile-explorer-mutations.v1.
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
@@ -227,8 +229,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.copy',
     permission: 'workspace',
     share: 'not-shared',
-    // The Files browser's New Folder, Rename, Duplicate and Delete on the workspace's host; no-clobber, and
-    // owner-fenced like files.createFile. Gated on files.mobile-explorer-mutations.v1. Delete is permanent.
+    // Duplicate in the phone's Files browser; never overwrites; gated on files.mobile-explorer-mutations.v1.
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,
@@ -247,6 +248,7 @@ export const FILE_MUTATION_METHODS = [
     name: 'files.delete',
     permission: 'workspace',
     share: 'not-shared',
+    // Delete in the phone's Files browser, which is permanent; gated on files.mobile-explorer-mutations.v1.
     callers: {
       phone: 'execution-host',
       phoneTaskFiles: true,

@@ -189,6 +189,7 @@ export const BOT_TELEGRAM_METHODS = [
     name: 'bots.telegram.people',
     permission: 'accounts-admin',
     share: 'not-shared',
+    // Gated on bots.chat-app-people.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotTelegramPeople,
     handler: ({ telegramBotId, query }, ctx) =>

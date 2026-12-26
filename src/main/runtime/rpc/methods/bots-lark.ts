@@ -238,6 +238,7 @@ export const BOT_LARK_METHODS = [
     name: 'bots.lark.people',
     permission: 'accounts-admin',
     share: 'not-shared',
+    // Gated on bots.chat-app-people.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotLarkPeople,
     handler: ({ appId, query }, ctx): Promise<ConnectorLarkResult<ConnectorLarkPeopleResult>> =>

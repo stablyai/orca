@@ -7,7 +7,7 @@ export const STRUCTURED_AGENT_SESSION_USAGE_LIMIT_CONTINUE_METHODS = [
     name: 'agentSession.cancelUsageLimitContinue',
     permission: 'workspace',
     share: 'not-shared',
-    // "Don't continue" and "Auto-continue on reset" on a usage-limit row the host manages at its reset.
+    // "Don't continue" on a usage-limit row the host manages at its reset.
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CancelUsageLimitContinueParams,
     handler: async (params, ctx) => {
@@ -20,6 +20,7 @@ export const STRUCTURED_AGENT_SESSION_USAGE_LIMIT_CONTINUE_METHODS = [
     name: 'agentSession.resumeUsageLimitContinue',
     permission: 'workspace',
     share: 'not-shared',
+    // "Auto-continue on reset" on that same row.
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: CancelUsageLimitContinueParams,
     handler: async (params, ctx) => {

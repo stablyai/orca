@@ -15,6 +15,7 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.state',
     permission: 'accounts-admin',
     share: SHARE_SCOPED,
+    // Gated on bots.chat-app-people.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: null,
     handler: async (_params, context) =>
@@ -54,7 +55,7 @@ export const BOT_DISCORD_METHODS = [
     name: 'bots.discord.people',
     permission: 'accounts-admin',
     share: 'not-shared',
-    // Gated on bots.chat-app-people.v1; older hosts refuse these.
+    // Gated on bots.chat-app-people.v1; older hosts refuse it here.
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: BotDiscordPeople,
     handler: async ({ guildId, query }, context) =>
