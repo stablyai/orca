@@ -75,9 +75,15 @@ function bumpEach(
   return next
 }
 
-function memberLeft(previous: BotGroupTranscript, page: BotGroupTranscript): boolean {
+function rosterIncludesDepartedMember(
+  previous: BotGroupTranscript,
+  page: BotGroupTranscript,
+  loadedBotIds: ReadonlySet<string>
+): boolean {
   const remaining = new Set(page.group.members.map((member) => member.botId))
-  return previous.group.members.some((member) => !remaining.has(member.botId))
+  return previous.group.members.some(
+    (member) => loadedBotIds.has(member.botId) && !remaining.has(member.botId)
+  )
 }
 
 type RoomTranscript = { threadId: string | undefined; data: BotGroupTranscript | null }
@@ -186,13 +192,14 @@ export function useMobileBotGroupTranscript(
             rosterLoaded = true
             loadedBotIds = new Set(botsRead.bots.map((bot) => bot.id))
             setBots(botsRead.bots)
-          } else if (
+          }
+          // A parallel roster read can finish before a deletion the transcript already reflects.
+          if (
             relayed &&
-            !fetchRoster &&
-            (page.group.members.some((member) => !loadedBotIds.has(member.botId)) ||
-              (changed && previous && memberLeft(previous, page)))
+            ((!fetchRoster &&
+              page.group.members.some((member) => !loadedBotIds.has(member.botId))) ||
+              (changed && previous && rosterIncludesDepartedMember(previous, page, loadedBotIds)))
           ) {
-            // A departing member may have been deleted on the server, leaving old replies with a stale folder.
             pendingRead = true
             pendingRoster = true
           }
