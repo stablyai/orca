@@ -2,6 +2,7 @@
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
 import { saved } from './drafts.mjs'
+import { ready as hostReady } from './bridge-drop.mjs'
 import { asPrerelease, presence } from './released.mjs'
 import { editOverlay, editSession } from './session-edit.mjs'
 import { spawn, spawnSync } from 'node:child_process'
@@ -376,6 +377,7 @@ const cases = {
     if (!process.env.GITHUB_ACTIONS) throw new Error('only on a runner'); const tar = `${q.tmp}\\copy-${w}.tar`, where = () => q.ps("Get-ChildItem HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Lxss | Get-ItemProperty | ? DistributionName -eq 'qarun' | % { $_.PSChildName + ' ' + $_.BasePath }")
     await start(tag, w, {}, false, async () => { log('copy of the distro before its host: ' + q.sh('wsl.exe', ['--export', 'qarun', tar], 600000)); q.hold('qarun') }); await step('move', () => q.moveAll('qarun'), 1500); await q.leaveSettings(); await q.sleep(6000)
     const orch = () => js(`return (await window.api.wslMove.listOrchestrator())?.map(r=>({distro:r.distro,state:r.state}))??null`), paths = () => js(`return Object.values(g().worktreesByRepo).flat().map(w=>w.path)`), row = () => js(`g().openSettingsPage();g().openSettingsTarget({pane:'servers',repoId:null,sectionId:'wsl-hosts'});await zz(3000);return document.querySelector('[data-settings-section="wsl-hosts"]')?.innerText.replace(/\\n+/g,' | ').slice(200,1100)`)
+    log('right after the move ' + JSON.stringify([await orch(), await paths()])); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); q.hold('qarun'); await step('start once more, so that the move is over', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); log('host ready ' + await hostReady(90)); await q.sleep(45000)
     log('after the move ' + JSON.stringify([await orch(), await paths()])); const at = where(); log('distro to replace: ' + at); if (!at.toLowerCase().includes(`${q.tmp}\\wsl\\qarun`.toLowerCase()) || at.includes('\n')) throw new Error('unexpected BasePath, nothing removed')
     log(q.wsl('--terminate', 'qarun')); log('unregister: ' + q.wsl('--unregister', 'qarun')); log('import: ' + q.sh('wsl.exe', ['--import', 'qarun', `${q.tmp}\\wsl\\qarun-${w}`, tar, '--version', '2'], 600000)); q.hold('qarun')
     const before = await orch(), p0 = await paths(), said = await js(`const c=()=>window.api.wslMove.orchestratorUserAction({distro:'qarun',action:'retry'}).then(x=>x?.record?.state??x,e=>'ERR '+e.message);const a=c();await zz(150);return [await a,await c()]`); log(`RESULT live: state before the Retry ${JSON.stringify(before)}${/distro-replaced/.test(JSON.stringify(before)) ? ' (SETUP: Orca had noticed already, so this is not a plain Retry)' : ''}, two Retries say ${JSON.stringify(said)}`)
