@@ -16,7 +16,8 @@ import { mobileChatPermissionKey, type MobileChatPermission } from './mobile-nat
 import {
   dropMobileNativeChatPromptDraft,
   mobileNativeChatAskDrafts,
-  mobileNativeChatPromptDraftKey
+  mobileNativeChatPromptDraftKey,
+  useMobileNativeChatAskCardOccurrence
 } from './mobile-native-chat-prompt-drafts'
 import { MobileNativeChatQuestion } from './MobileNativeChatQuestion'
 import { MobileNativeChatTerminalAsk } from './MobileNativeChatTerminalAsk'
@@ -95,13 +96,14 @@ export function MobileNativeChatPromptCard({
     ask && sendSurfaceId
       ? mobileNativeChatPromptDraftKey(sendSurfaceId, sessionId, nativeChatAskDismissKey(ask))
       : undefined
+  const askOccurrence = useMobileNativeChatAskCardOccurrence(askDraftKey, askStartedAt ?? null)
   const card =
     ask && requiresTerminal ? (
       <MobileNativeChatTerminalAsk prompt={ask} onAnswerInTerminal={onAnswerInTerminal} />
     ) : ask ? (
       <MobileNativeChatAsk
         // Two chats can ask the same thing: each card keeps its own answer.
-        key={`${sendSurfaceId}\0${askKey ?? 'ask'}`}
+        key={`${sendSurfaceId}\0${askKey ?? 'ask'}\0${askOccurrence}`}
         prompt={ask}
         questionKeys={ask.questions.map((_, index) => String(index))}
         drafts={mobileNativeChatAskDrafts(askDraftKey, askStartedAt)}
