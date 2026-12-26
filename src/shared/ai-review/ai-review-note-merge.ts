@@ -84,8 +84,13 @@ function overlaps(a: LineRange, b: LineRange): boolean {
 
 /** Joined findings count too, so the order reviewers finish in does not decide what combines. */
 function overlapsNote(existing: ReviewNote, note: DiffComment): boolean {
-  return [existing, ...(existing.aiReview.also ?? [])].some((range) =>
-    overlaps({ ...range, filePath: existing.filePath }, note)
+  return (
+    overlaps(existing, note) ||
+    (existing.aiReview.also ?? []).some(
+      ({ startLine, lineNumber }) =>
+        lineNumber !== undefined &&
+        overlaps({ filePath: existing.filePath, startLine, lineNumber }, note)
+    )
   )
 }
 
