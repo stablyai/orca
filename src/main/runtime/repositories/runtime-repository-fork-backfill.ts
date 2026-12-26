@@ -1,5 +1,8 @@
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { getProjectIdForProviderIdentity } from '../../../shared/project/host-setup/project-host-setup-projection'
+import {
+  getProjectIdForProviderIdentity,
+  isKeyedByWwwGitHubRemote
+} from '../../../shared/project/host-setup/project-host-setup-projection'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { githubAvatarIcon, githubAvatarSlug } from '../../../shared/repository/appearance/repo-icon'
 import {
@@ -242,9 +245,13 @@ export class RuntimeRepositoryForkBackfill {
 
   private async probe(job: MetadataJob): Promise<boolean> {
     const { store, repo } = job
+    if (isKeyedByWwwGitHubRemote(repo)) {
+      return false
+    }
     const result = await this.probeUpstream(store, repo, (row) => row.upstream === undefined)
     const current = this.current(store, repo)
-    if (!result || !current) {
+    // The remote identity can be saved while the probe runs.
+    if (!result || !current || isKeyedByWwwGitHubRemote(current)) {
       return false
     }
     const updates: Partial<Repo> = {}

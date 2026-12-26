@@ -127,6 +127,13 @@ export function getProjectIdentityKey(
   return `${REPO_PROJECT_ID_PREFIX}${repo.id}`
 }
 
+/** Writing `upstream` or a GitHub avatar here would re-key a saved `git:www.github.com/...` project and orphan its settings, bots and secrets. */
+export function isKeyedByWwwGitHubRemote(
+  repo: Pick<Repo, 'upstream' | 'gitRemoteIdentity'>
+): boolean {
+  return !repo.upstream && !!repo.gitRemoteIdentity?.canonicalKey.startsWith('www.github.com/')
+}
+
 /** A registration supplies the ID. Other folders can join it only by explicit setup. */
 export function isRepoKeyedProjectId(projectId: string): boolean {
   return (

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  effectiveGitHubRemoteHost,
   gitHubSshConfigHostAlias,
   parseGitHubOwnerRepo,
   parseGitHubOwnerRepoWithResolvedSshHostname,
@@ -52,10 +51,6 @@ describe('parseGitHubOwnerRepo', () => {
         repo: 'r'
       })
     }
-    expect(
-      parseGitHubOwnerRepoWithResolvedSshHostname('git@ghalias:o/r.git', 'www.github.com')
-    ).toEqual({ owner: 'o', repo: 'r' })
-    expect(effectiveGitHubRemoteHost('ghalias', 'www.github.com')).toBe('github.com')
     for (const host of [
       'www.github.acme.internal',
       'www.github.com:8443',

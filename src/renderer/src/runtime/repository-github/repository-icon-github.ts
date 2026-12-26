@@ -6,6 +6,7 @@ import {
   type RepoIcon
 } from '../../../../shared/repository/appearance/repo-icon'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+import { isKeyedByWwwGitHubRemote } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -62,6 +63,9 @@ export async function resolveRepositoryGitHubAvatar(
   repo: Repo,
   options: ResolveRepositoryGitHubAvatarOptions = {}
 ): Promise<RepositoryGitHubAvatarResolution> {
+  if (isKeyedByWwwGitHubRemote(repo)) {
+    return { repoIcon: null, upstream: null }
+  }
   const liveUpstream =
     !options.forceLive && repo.upstream !== undefined
       ? repo.upstream

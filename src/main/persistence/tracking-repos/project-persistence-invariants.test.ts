@@ -1,8 +1,27 @@
-import { describe, expect, it } from 'vitest'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import type { Project } from '../../../shared/project/project-types'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { mergeProjectHostSetupCompatibilityState } from './project-host-compatibility'
 import { mergeProjectCompatibilityProject } from '../../../shared/project/catalog/project-compatibility-merge'
+import { githubAvatarIcon } from '../../../shared/repository/appearance/repo-icon'
+import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+import { fixtureGit } from '../../github/client/lookup/tracked-upstream-worktrees.test-support'
+import { RuntimeRepositoryForkBackfill } from '../../runtime/repositories/runtime-repository-fork-backfill'
+import { closeTestStores, createStore, testState, writeDataFile } from '../persistence-test-harness'
+
+const gh = vi.hoisted(() => ({ repoView: '' }))
+
+vi.mock('electron', () => ({
+  app: { getPath: () => testState.dir },
+  safeStorage: { isEncryptionAvailable: () => false }
+}))
+vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
+  ghExecFileAsync: async () => ({ stdout: gh.repoView, stderr: '' })
+}))
 
 function makeRepo(overrides: Partial<Repo> = {}): Repo {
   return {
@@ -78,4 +97,70 @@ describe('Project persistence invariants', () => {
     expect(merged.configUpdatedAt).toBe(9000)
     expect(merged.sourceRepoIds).toEqual(['r1', 'r2'])
   })
+
+  it.each([
+    ['a fork', '{"isFork":true,"parent":{"name":"r","owner":{"login":"parent"}}}', 'parent'],
+    ['not a fork', '{"isFork":false,"parent":null}', 'o']
+  ])(
+    'keeps a saved www.github.com project and its settings when it is %s',
+    async (_, repoView, siblingOwner) => {
+      gh.repoView = repoView
+      testState.dir = mkdtempSync(join(tmpdir(), 'orca-www-project-'))
+      try {
+        const path = join(testState.dir, 'r')
+        const remoteUrl = 'https://www.github.com/o/r.git'
+        mkdirSync(path)
+        fixtureGit(path, 'init', '--quiet')
+        fixtureGit(path, 'remote', 'add', 'origin', remoteUrl)
+        const sibling = { owner: siblingOwner, repo: 'r' }
+        const saved = { displayName: 'r', badgeColor: '#146c54', createdAt: 1000, updatedAt: 1000 }
+        writeDataFile({
+          ...getDefaultPersistedState(testState.dir),
+          repos: [
+            makeRepo({
+              id: 'www',
+              path,
+              gitRemoteIdentity: {
+                canonicalKey: 'www.github.com/o/r',
+                remoteName: 'origin',
+                remoteUrl
+              }
+            }),
+            makeRepo({ id: 'plain', upstream: sibling, repoIcon: githubAvatarIcon(sibling) })
+          ],
+          projects: [
+            {
+              ...saved,
+              id: 'git:www.github.com/o/r',
+              shortCode: 'WWW',
+              config: { envVars: { FROM: 'www' } },
+              sourceRepoIds: ['www']
+            },
+            {
+              ...saved,
+              id: `github:${siblingOwner}/r`,
+              shortCode: 'PLAIN',
+              sourceRepoIds: ['plain']
+            }
+          ]
+        })
+        const store = createStore()
+
+        await new RuntimeRepositoryForkBackfill(
+          () => store,
+          () => {}
+        ).run()
+
+        expect(
+          store.getProjects().map(({ id, shortCode, config }) => [id, shortCode, config?.envVars])
+        ).toEqual([
+          ['git:www.github.com/o/r', 'WWW', { FROM: 'www' }],
+          [`github:${siblingOwner}/r`, 'PLAIN', undefined]
+        ])
+      } finally {
+        await closeTestStores()
+        await removeTempDirs([testState.dir])
+      }
+    }
+  )
 })

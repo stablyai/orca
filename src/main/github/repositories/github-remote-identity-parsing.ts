@@ -141,7 +141,7 @@ export function parseGitHubOwnerRepoWithResolvedSshHostname(
   if (!identity) {
     return null
   }
-  if (foldGitHubWwwRemoteHost(resolvedSshHostname.trim()) !== 'github.com') {
+  if (normalizeGitHubRemoteHost(resolvedSshHostname.trim()) !== 'github.com') {
     return null
   }
   return { owner: identity.owner, repo: identity.repo }
@@ -153,5 +153,5 @@ export function effectiveGitHubRemoteHost(
   resolvedSshHostname?: string | null
 ): string {
   const candidate = resolvedSshHostname?.trim() || parsedHost
-  return foldGitHubWwwRemoteHost(candidate)
+  return normalizeGitHubRemoteHost(candidate)
 }
