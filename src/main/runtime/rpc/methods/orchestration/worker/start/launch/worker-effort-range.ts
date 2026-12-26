@@ -1,28 +1,28 @@
 // Keeps a worker a bot starts inside that bot's effort range; a start by anyone else is untouched.
-import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   findCatalogModel,
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
-} from '../../../../../../../../shared/agent-session/options/agent-session-option-catalog'
-import { isAntigravityLeveledModel } from '../../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import { resolveAgentSessionOptionLaunch } from '../../../../../../../../shared/agent-session/options/launch/agent-session-option-launch'
+} from '#shared/agent-session/options/agent-session-option-catalog'
+import { isAntigravityLeveledModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { resolveAgentSessionOptionLaunch } from '#shared/agent-session/options/launch/agent-session-option-launch'
 import {
   confirmsListedEffortAtSend,
   usesModelSpecificAcpEfforts
-} from '../../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { structuredModelEfforts } from '../../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import {
   describeEffortRange,
   effortIsInRange,
   effortIsRanked,
   effortWithinRange,
   type BotAgentEffortRange
-} from '../../../../../../../../shared/bots/settings/bot-agent-effort-range'
+} from '#shared/bots/settings/bot-agent-effort-range'
 import {
   explicitStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions
-} from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { botOfHome } from '../../../../../../../bots/workspaces/bot-home-membership'
 import {
   sessionCallerOf,

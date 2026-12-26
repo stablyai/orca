@@ -14,14 +14,14 @@ import {
 } from '@/components/ui/select'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { BOTS_AGENT_EFFORT_RANGE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
-import type { Bot } from '../../../../../shared/bot-types'
+import { BOTS_AGENT_EFFORT_RANGE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_AGENT_EFFORT_LEVELS as LEVELS,
   effortIsInRange,
   type BotAgentEffortLevel
-} from '../../../../../shared/bots/settings/bot-agent-effort-range'
-import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
+} from '#shared/bots/settings/bot-agent-effort-range'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 
 const NO_LIMIT = 'no-limit'
 
