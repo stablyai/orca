@@ -13,6 +13,7 @@ import {
   readWorkerResumeSession,
   type WorkerResumeSession
 } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
+import { readCloudWorker } from '../../../../../orchestration/workers/cloud/cloud-worker'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { DispatchContextRow } from '../../../../../orchestration/db/orchestration-records'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
@@ -70,6 +71,13 @@ export async function chooseWorkerFollowUpPlacement(
   const worktreeId = found?.worktree_id ?? worker?.worktree_id
   if (!worker || !worktreeId) {
     throw notRestartable(latest.id)
+  }
+  if (readCloudWorker(worker.start_options)) {
+    throw new OrchestrationError(
+      'worker_not_restartable',
+      `Dispatch ${latest.id} ran in the cloud and has reported, so it takes no follow-up; start a new cloud worker with worker-start --cloud "<why>". No effects were applied.`,
+      { effectsApplied: false }
+    )
   }
   const structured = !!found && isStructuredWorkerHandle(found.terminal_handle)
   const chat = chatAssigneeSessionId(found?.terminal_handle)

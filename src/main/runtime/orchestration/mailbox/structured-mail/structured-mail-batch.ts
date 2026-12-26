@@ -2,6 +2,7 @@ import type { ChatMailPlace } from '../../../../../shared/connectors/external-co
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
+import { isCloudWorkerDispatch } from '../../workers/cloud/cloud-worker'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
@@ -98,9 +99,11 @@ export function structuredMailBatchMessage(
   }
   const { from } = batchSource
   let text = `[Orca: ${members.length} messages, oldest first; a later message from the same sender may supersede an earlier one.]`
+  const toCloudWorker = isCloudWorkerDispatch(input.db, input.dispatchId)
   const contents = members.map(({ message, followUp, reportItem }) => {
     const formatted = formatMessageBannerWithContent(message, {
       cliCommand: input.cliCommand,
+      toCloudWorker,
       followUp,
       senderRecords: input.db,
       reportItem: reportItem ?? undefined

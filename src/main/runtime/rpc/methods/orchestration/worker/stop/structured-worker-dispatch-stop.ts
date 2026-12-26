@@ -3,6 +3,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import type { WorkerStopReceipt } from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { stopStructuredWorker } from '../../structured-workers/orchestration-structured-worker-lifecycle'
+import { cloudWorkerStopNote } from '../../../../../orchestration/workers/cloud/cloud-worker-stop'
 import { bounceStoppedWorkerUnreadMail } from '../../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 
 /** Stops a worker that runs as a chat session; one whose agent is still starting stops once that start ends. */
@@ -12,6 +13,8 @@ export async function stopStructuredDispatch(
   dispatchId: string,
   structured: StructuredWorkerIdentity
 ): Promise<WorkerStopReceipt> {
+  // Read first: closing the chat may drop what names the cloud session.
+  const cloudNote = cloudWorkerStopNote(db, dispatchId, structured.sessionId)
   const stop = await stopStructuredWorker(structured, runtime, { evictedBy: 'worker-stop' })
   if (!stop.stopped && stop.whenStartEnds) {
     // Its agent is still starting: the stop stays pending until that start ends, never blocking here.
@@ -39,12 +42,13 @@ export async function stopStructuredDispatch(
     db.workerStops.settleWorkerStop(dispatchId)
   }
   runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  const reason = [stop.reason, cloudNote].filter(Boolean).join(' ')
   return {
     dispatchId,
     state: db.workerDispatches.getWorkerDispatch(dispatchId)?.state ?? 'stopped',
     alreadySettled: false,
     processAction: 'closed_agent_terminal',
-    ...(stop.reason ? { reason: stop.reason } : {})
+    ...(reason ? { reason } : {})
   }
 }
 

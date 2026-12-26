@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from 'node:util'
 import { spawn as spawnTerminal } from 'node-pty'
-import { CloudChatTurnError } from '../bridge/cloud-chat-turn'
+import { CloudChatTurnError, saysUsageLimit } from '../bridge/cloud-chat-turn'
 import type { ClaudeCloudProgram } from './claude-cloud-events'
 import { isClaudeCloudSessionId } from './claude-cloud-session-id'
 
@@ -86,7 +86,11 @@ export async function startClaudeCloudSession(
     const fail = (message: string): void =>
       settle(() => {
         const says = lastWords(output)
-        const kind = SIGN_IN.test(squeeze(says)) ? 'signed-out' : 'failed'
+        const kind = SIGN_IN.test(squeeze(says))
+          ? 'signed-out'
+          : saysUsageLimit(says)
+            ? 'usage-limit'
+            : 'failed'
         reject(new CloudChatTurnError(kind, [message, says].filter(Boolean).join('\n\n')))
         terminal.kill()
       })

@@ -2,6 +2,7 @@ import type { AgentSessionStatusSummary } from '../../../../../shared/agent-sess
 import type { AgentSessionTurnCompletionEvent } from '../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import { AGENT_DONE_QUIET_MS } from '../../../../../shared/agent-status/lifecycle/agent-transitions'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
+import { chatStop } from './chat-worker-stop'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import {
   readMaxMessageSequence,
@@ -11,7 +12,7 @@ import {
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
-import { observeWorker, type WorkerRest } from './worker-presence-report'
+import { observeWorker } from './worker-presence-report'
 import {
   readChatWorkerPrompt,
   type ChatWorkerPromptReader
@@ -21,38 +22,12 @@ import {
   type ChatJournalWatch
 } from '../approvals/chat-worker-approval-watch'
 import { workerApprovalPayload } from '../approvals/worker-approval'
+import { cloudWorkerOf } from '../cloud/cloud-worker'
+import { reportCloudWorkerTurn } from '../cloud/cloud-worker-settlement'
 import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 // Defer saved-report observation until the installed host is available.
 const ADOPT_AFTER_MS = 5_000
-
-type ChatStop = {
-  sessionId: string
-  /** The turn or prompt: one rest, however often it is seen. */
-  stopKey: string
-  reason: WorkerRest['reason']
-  awaitsReply?: boolean
-  /** A prompt event's journal item id. */
-  promptId?: string
-}
-
-/** Failures already escalate as chat errors; a stopped or replaced turn is the user's own doing. */
-function chatStop(event: AgentSessionTurnCompletionEvent): ChatStop | null {
-  if (event.type === 'prompt') {
-    const { sessionId, promptId } = event.prompt
-    return { sessionId, stopKey: `prompt:${promptId}`, reason: 'needs-input', promptId }
-  }
-  if (event.type !== 'completion' || event.completion.outcome !== 'success') {
-    return null
-  }
-  const { sessionId, turnId, awaitingUser } = event.completion
-  return {
-    sessionId,
-    stopKey: `turn:${turnId}`,
-    reason: awaitingUser ? 'needs-input' : 'finished',
-    ...(awaitingUser ? { awaitsReply: true } : {})
-  }
-}
 
 /** Reports a chat worker whose turn ended (or stopped at a prompt) while its Dispatch is open.
  *  A finished turn waits out the quiet period, as a terminal's does, and while its Dispatch is still
@@ -201,6 +176,17 @@ export function chatWorkerTurnStopReporter(
           for (const { dispatch, from } of open) {
             if (lifetime.signal.aborted) {
               return
+            }
+            const cloud = stop.turnId ? cloudWorkerOf(current, dispatch.id) : null
+            if (stop.turnId && cloud) {
+              const facts = { ...seen.get(dispatch.id), lastOutput: status?.lastAssistantMessage }
+              void reportCloudWorkerTurn(
+                current,
+                { dispatch, from, cloud, sessionId, turnId: stop.turnId, facts },
+                () => !lifetime.signal.aborted && generations.get(sessionId) === generation,
+                deps
+              )
+              continue
             }
             const candidate =
               approval && stop.promptId

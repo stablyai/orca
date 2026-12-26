@@ -21,8 +21,9 @@ export type CloudChatTool = {
   input: Record<string, unknown>
 }
 
-/** `unread`: the message arrived, but the agent has not got to it yet. */
-export type CloudChatTurnEnd = 'completed' | 'stopped' | 'unread'
+/** `unread`: the message arrived, but the agent has not got to it yet. `question`: the agent waits for
+ *  an answer that only the vendor's own page takes. */
+export type CloudChatTurnEnd = 'completed' | 'stopped' | 'unread' | 'question'
 
 export type CloudChatTurn = {
   /** Rejects with a `CloudChatTurnError` when the turn failed or its outcome is unknown. */
@@ -33,7 +34,12 @@ export type CloudChatTurn = {
 
 export type StartCloudChatTurn = (input: CloudChatTurnInput) => CloudChatTurn
 
-export type CloudChatTurnErrorKind = 'failed' | 'busy' | 'signed-out'
+export type CloudChatTurnErrorKind = 'failed' | 'busy' | 'signed-out' | 'usage-limit'
+
+/** How the vendors' CLIs word a spent plan; spaces may be missing from text drawn in a terminal. */
+export function saysUsageLimit(text: string): boolean {
+  return /usage\s*limit|(?:hit|reached)\s*your[\w\s-]{0,30}limit/i.test(text)
+}
 
 export class CloudChatTurnError extends Error {
   constructor(

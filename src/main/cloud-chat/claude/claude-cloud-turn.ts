@@ -24,6 +24,8 @@ const LONGEST_WAIT_MS = 60_000
 const MAX_MISSES = 5
 /** How long Claude may take to read a message before the chat says it still waits. */
 const UNREAD_AFTER_MS = 90_000
+/** The same for a new session, whose environment is set up first. */
+const UNSTARTED_AFTER_MS = 15 * 60_000
 /** How long a session must stay idle to be done with a message it got while it was still busy. */
 const IDLE_MS = 20_000
 const MATCHED_CHARS = 60
@@ -144,13 +146,16 @@ class ClaudeCloudTurn {
         this.say(
           [this.question, `Claude waits for your answer on ${url}`].filter(Boolean).join('\n\n')
         )
-        return 'completed'
+        return 'question'
       }
     }
     const silent = this.input.unsettled ? this.newsAt === null : !this.taken
-    if (silent && Date.now() - this.sentAt > UNREAD_AFTER_MS) {
+    const isNew = this.input.threadId === null
+    if (silent && Date.now() - this.sentAt > (isNew ? UNSTARTED_AFTER_MS : UNREAD_AFTER_MS)) {
       this.say(
-        `Claude has your message but hasn’t read it yet. If it asked you something, answer that first: ${url}`
+        isNew
+          ? `The cloud session exists, but Claude hasn’t started on your message yet: ${url}`
+          : `Claude has your message but hasn’t read it yet. If it asked you something, answer that first: ${url}`
       )
       return 'unread'
     }

@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { CloudChatAgent } from '../../../shared/agent-launch/cloud/cloud-chat-agent'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
@@ -11,6 +10,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../worker-threads/worker-thread-entry-path'
 import { cloudChatBridgeArgs } from '../bridge/cloud-chat-bridge-args'
+import { cloudChatThreadsDirectory } from '../bridge/cloud-chat-thread-store'
 
 /** The bridge runs under Orca's own Node. On Windows an ended Codex leaves its cloud turn running,
  *  so Stop could not stop it. */
@@ -60,7 +60,7 @@ export function withCloudChatBridge(
           bridgeEntryPath(),
           ...cloudChatBridgeArgs.write({
             agent,
-            stateDirectory: join(stateDirectory, 'cloud-chats'),
+            stateDirectory: cloudChatThreadsDirectory(stateDirectory),
             command,
             prefixArgs
           })

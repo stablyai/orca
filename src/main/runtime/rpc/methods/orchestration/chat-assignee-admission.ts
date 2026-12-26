@@ -5,6 +5,7 @@ import {
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isCloudChatAgent } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { observeChatAssignee } from '../../../orchestration/workers/lifecycle/chat-assignee'
@@ -84,6 +85,14 @@ export async function admitChatAssignee(
     throw new OrchestrationError(
       CODES.notLive,
       `Agent session ${sessionId} cannot take a task here: ${observed.reason} ${NO_EFFECTS}`,
+      { effectsApplied: false }
+    )
+  }
+  if (isCloudChatAgent(observed.session.provider)) {
+    // It has no Orca commands to report with, and only `--cloud` starts pass the person's switch.
+    throw new OrchestrationError(
+      'cloud_chat_not_a_worker',
+      `${formatOrcaSessionAddress(sessionId)} runs in the cloud, so it can't take a task from Orca. Start a cloud worker with worker-start --cloud "<why>" instead. ${NO_EFFECTS}`,
       { effectsApplied: false }
     )
   }

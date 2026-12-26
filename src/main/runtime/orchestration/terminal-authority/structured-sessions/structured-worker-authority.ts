@@ -31,6 +31,7 @@ import {
   type StructuredWorkerAuthority,
   type StructuredWorkerReadContext
 } from './structured-worker-read-context'
+import { launchSettingsAgent } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
@@ -243,7 +244,8 @@ export function structuredWorkerAgent(identity: StructuredWorkerIdentity): TuiAg
     return identity.agent
   }
   const running = structuredWorkerSession(identity)
-  const provider = running.kind === 'unverifiable' ? undefined : running.record.provider
+  const provider =
+    running.kind === 'unverifiable' ? undefined : launchSettingsAgent(running.record.provider)
   // An unreadable record or a provider this build doesn't know falls back to Claude.
   return isTuiAgent(provider) ? provider : 'claude'
 }

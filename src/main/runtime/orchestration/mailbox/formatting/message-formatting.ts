@@ -92,6 +92,8 @@ export type MessageFormattingOptions = {
   supportedActionHints?: readonly string[]
   /** The CLI name the recipient runs; a chat's reply line must name the one it has. */
   cliCommand?: OrchestrationCliCommand
+  /** The reader is a cloud worker: it has no CLI, and answers in its report. */
+  toCloudWorker?: boolean
   /** A finished task's report offers its follow-up instead of a reply its worker would never read. */
   followUp?: ReportFollowUpAction
   /** The open item a finished worker was started for, read when the report is shown. */
@@ -183,6 +185,8 @@ export function formatMessageBannerWithContent(
 
   if (authority === 'current' && options.followUp) {
     lines.push(`[${formatReportFollowUpLine(options.followUp, options.cliCommand ?? 'orca')}]`)
+  } else if (options.toCloudWorker) {
+    lines.push('[Answer in your final message, under its RESULT line.]')
   } else if (authority === 'current' && offersReplyHint(msg.from_handle, msg.type)) {
     const explicitFrom =
       msg.to_handle.startsWith('run:') || msg.to_handle.startsWith('dispatch:')

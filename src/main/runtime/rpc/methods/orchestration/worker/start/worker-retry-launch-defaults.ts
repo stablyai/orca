@@ -5,6 +5,7 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
 import { remoteServerName } from '../../../../../orchestration/federation/remote-owned/remote-owned-reads'
+import type { WorkerStartInput } from './worker-start-input'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import {
   parseRetriedWorkerLaunchOptions,
@@ -31,19 +32,7 @@ const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
   /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
 
 /** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
-export async function withRetryWorkerLaunchDefaults<
-  T extends {
-    on?: string
-    worktree?: string
-    retryOf?: string
-    terminal?: string
-    agent?: string
-    model?: string
-    effort?: string
-    inheritedLaunchPreferences?: boolean
-    inheritedWorktree?: boolean
-  }
->(
+export async function withRetryWorkerLaunchDefaults<T extends Partial<WorkerStartInput>>(
   runtime: RetryLaunchRuntime,
   db: OrchestrationDb,
   taskId: string | undefined,
@@ -103,7 +92,8 @@ export async function withRetryWorkerLaunchDefaults<
   }
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
-  const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
+  // A cloud worker takes neither, so it inherits none.
+  const callerSpecifiedPreferences = (params.cloud ?? params.model ?? params.effort) !== undefined
   const { model, effort } = prior
   const inheritPreferences = !callerSpecifiedPreferences && sameAgent && Boolean(model || effort)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {

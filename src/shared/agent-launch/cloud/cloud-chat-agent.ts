@@ -8,14 +8,26 @@ export type CloudChatProvider = {
   label: string
   /** Changes made there can come back as a branch or pull request, not only as text. */
   returnsChanges: boolean
+  /** Its CLI can stop a running turn. */
+  stopsTurns: boolean
 }
 
 /** Agents whose chats run in the vendor's own cloud. Each is its own chat provider, since a chat's
  *  saved handle names one; people only see the agent it belongs to, marked as cloud. */
 const CLOUD_CHAT_PROVIDERS = {
-  'claude-cloud': { localAgent: 'claude', label: 'Claude Cloud', returnsChanges: true },
+  'claude-cloud': {
+    localAgent: 'claude',
+    label: 'Claude Cloud',
+    returnsChanges: true,
+    stopsTurns: false
+  },
   // It edits its own copy, but its pushes are refused and the CLI can't fetch the diff.
-  'codex-cloud': { localAgent: 'codex', label: 'Codex Cloud', returnsChanges: false }
+  'codex-cloud': {
+    localAgent: 'codex',
+    label: 'Codex Cloud',
+    returnsChanges: false,
+    stopsTurns: true
+  }
 } as const satisfies Record<string, CloudChatProvider>
 
 export type CloudChatAgent = keyof typeof CLOUD_CHAT_PROVIDERS

@@ -4,6 +4,7 @@ import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catal
 import { workerTabPerson } from '../../../../../../../bots/team-share/chat-tab-person'
 import type { AgentLaunchSurfaceFactory } from '../../../../../../../agent-launch/agent-launch-surface-factories'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { cloudWorkerOf } from '../../../../../../orchestration/workers/cloud/cloud-worker'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import {
@@ -51,6 +52,7 @@ export function workerSurfaceFactory(
         runtime: args.runtime,
         worktreeId,
         agent,
+        cloudAgent: cloudWorkerOf(args.db, args.dispatchId)?.agent,
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
@@ -65,6 +67,9 @@ export function workerSurfaceFactory(
       }
     },
     createTerminalAgent: async ({ worktreeId }) => {
+      if (cloudWorkerOf(args.db, args.dispatchId)) {
+        throw new Error("This cloud worker's chat could not be created here.")
+      }
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.dispatches.getDispatchContextById(args.dispatchId)
       const terminal = await createExistingWorktreeWorkerTerminal({

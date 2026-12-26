@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { CloudChatTurnEnd } from './cloud-chat-turn'
 
 const SESSION_ID = /^[0-9a-f-]{36}$/
 
@@ -8,6 +9,21 @@ export type CloudChatThread = {
   readTo: string | null
   /** Set from each message until its turn is seen to end. */
   unsettled: boolean
+  /** How the newest turn ended; null while one runs, and after one that failed. */
+  end: CloudChatTurnEnd | null
+}
+
+const ENDS: readonly unknown[] = [
+  'completed',
+  'stopped',
+  'unread',
+  'question'
+] satisfies CloudChatTurnEnd[]
+const isEnd = (value: unknown): value is CloudChatTurnEnd => ENDS.includes(value)
+
+/** Where the bridges keep their threads, under Orca's own state. */
+export function cloudChatThreadsDirectory(stateDirectory: string): string {
+  return join(stateDirectory, 'cloud-chats')
 }
 
 /**
@@ -35,12 +51,14 @@ export class CloudChatThreadStore {
     const {
       threadId,
       readTo,
-      unsettled
-    }: { threadId?: unknown; readTo?: unknown; unsettled?: unknown } = Object(saved)
+      unsettled,
+      end
+    }: { threadId?: unknown; readTo?: unknown; unsettled?: unknown; end?: unknown } = Object(saved)
     return {
       threadId: typeof threadId === 'string' ? threadId : null,
       readTo: typeof readTo === 'string' ? readTo : null,
-      unsettled: unsettled === true
+      unsettled: unsettled === true,
+      end: isEnd(end) ? end : null
     }
   }
 

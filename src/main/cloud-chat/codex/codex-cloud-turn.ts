@@ -4,6 +4,7 @@ import {
   CloudChatTurnError,
   type CloudChatTurnEnd,
   type CloudChatTurnErrorKind,
+  saysUsageLimit,
   type StartCloudChatTurn
 } from '../bridge/cloud-chat-turn'
 import { jsonField, parseCliJson } from '../bridge/cloud-cli-json'
@@ -56,7 +57,10 @@ export function codexCloudFailureKind(message: string): CloudChatTurnErrorKind {
   if (/\balready has an active turn\b/i.test(message)) {
     return 'busy'
   }
-  return /\bnot logged in\b|\bcodex login\b|\b401\b/i.test(message) ? 'signed-out' : 'failed'
+  if (/\bnot logged in\b|\bcodex login\b|\b401\b/i.test(message)) {
+    return 'signed-out'
+  }
+  return saysUsageLimit(message) ? 'usage-limit' : 'failed'
 }
 
 export function startCodexCloudTurn(launch: {

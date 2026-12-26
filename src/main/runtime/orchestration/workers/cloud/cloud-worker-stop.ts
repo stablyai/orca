@@ -1,0 +1,21 @@
+import { cloudChatProvider } from '../../../../../shared/agent-launch/cloud/cloud-chat-agent'
+import { readCloudChatThread } from '../../../../cloud-chat/launch/cloud-chat-thread-lookup'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import { cloudWorkerOf } from './cloud-worker'
+
+/** What a stop leaves running, for a vendor whose CLI has no way to stop a cloud session. */
+export function cloudWorkerStopNote(
+  db: OrchestrationDb,
+  dispatchId: string,
+  sessionId: string
+): string | null {
+  const worker = cloudWorkerOf(db, dispatchId)
+  const provider = worker && cloudChatProvider(worker.agent)
+  if (!provider || provider.stopsTurns) {
+    return null
+  }
+  const host = getStructuredAgentSessionHost()
+  const url = host ? readCloudChatThread(host, sessionId).url : null
+  return `Orca stopped following this worker, but ${provider.label} can only be stopped on its own page, so it may still be running${url ? `: ${url}` : '.'}`
+}

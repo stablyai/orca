@@ -15,6 +15,9 @@ export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
     .optional()
 )
 
+/** A cloud worker runs in the vendor's cloud on a copy of an existing workspace's pushed commit. */
+const NOT_WITH_CLOUD = ['on', 'terminal', 'model', 'effort'] as const
+
 export const WorkerStartParams = lazyZodSchema(() =>
   z
     .object({
@@ -37,6 +40,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
+      /** Runs the worker in the agent's own cloud; the value says why, for the person watching. */
+      cloud: z.string().trim().min(1, 'Say why this runs in the cloud').max(300).optional(),
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
@@ -81,6 +86,25 @@ export const WorkerStartParams = lazyZodSchema(() =>
           message:
             '--retry-of needs --task <task_id> naming the failed Task; --spec creates a new one'
         })
+      }
+      if (params.cloud) {
+        for (const key of NOT_WITH_CLOUD) {
+          if (params[key] !== undefined) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: [key],
+              message: `--cloud can't be combined with --${key}`
+            })
+          }
+        }
+        if (params.worktree === 'new-child' || params.worktree === 'new-top-level') {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['worktree'],
+            message:
+              '--cloud needs an existing workspace: the cloud works on its own copy of the pushed commit'
+          })
+        }
       }
     })
 )
