@@ -69,11 +69,10 @@ export function launchPlainProcessSpecOnPosixWorker(
   spec: ProcessSpec,
   outputCapture: 'head' | 'tail' = 'head',
   host?: WorkerThreadChildProcessHost,
-  onTerminated: () => void = () => {},
-  onWorkerLost?: () => void
+  onTerminated: () => void = () => {}
 ): LaunchedProcess | null {
   return isSupportedPosixWorkerSpec(spec) && spawnWorkerReadyNow(host)
-    ? launchProcessSpecOnWorker(spec, onWorkerLost, onTerminated, true, outputCapture, host)
+    ? launchProcessSpecOnWorker(spec, undefined, onTerminated, true, outputCapture, host)
     : null
 }
 

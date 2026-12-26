@@ -4,6 +4,7 @@ import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { withGitSpan } from '../../observability/instrumentation'
 import { createAbortError } from './process-capture/abort-error'
 import { waitForSpawnWorkerReady } from './process-capture/strict-posix-worker-run'
+import { workerDisabled } from '../../worker-thread-child-process/worker-thread-child-process'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import {
@@ -275,20 +276,17 @@ function streamInSpan(
         }
       })
     try {
-      if (process.platform === 'darwin') {
-        const waitBudgetMs = timeoutMs !== undefined && timeoutMs > 0 ? timeoutMs : null
-        const waitStartedAt = performance.now()
-        const readiness = await waitForSpawnWorkerReady(waitBudgetMs, options.signal)
+      if (process.platform === 'darwin' && !workerDisabled()) {
+        const budgetMs = timeoutMs !== undefined && timeoutMs > 0 ? timeoutMs : null
+        const startedAt = performance.now()
+        const readiness = await waitForSpawnWorkerReady(budgetMs, options.signal)
         if (readiness === 'aborted' || options.signal?.aborted) {
           throw createAbortError()
         }
-        if (readiness === 'timed-out' && waitBudgetMs !== null) {
-          throw new GitCommandTimeoutError(waitBudgetMs)
-        }
-        if (waitBudgetMs !== null) {
-          const remaining = waitBudgetMs - (performance.now() - waitStartedAt)
-          if (remaining <= 0) {
-            throw new GitCommandTimeoutError(waitBudgetMs)
+        if (budgetMs !== null) {
+          const remaining = budgetMs - (performance.now() - startedAt)
+          if (readiness === 'timed-out' || remaining <= 0) {
+            throw new GitCommandTimeoutError(budgetMs)
           }
           streamTimeoutMs = remaining
         }

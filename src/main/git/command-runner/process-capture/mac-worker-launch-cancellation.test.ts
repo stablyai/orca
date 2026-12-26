@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { build } from 'esbuild'
 import { posixProcessGroupQuiet } from '@orca/process-host/process-tree-termination'
+import { setSpawnObserver } from '@orca/process-host/spawn-observer'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type * as ChildProcessHelperModule from '../../../worker-thread-child-process/child-process-helper'
 import { execFileCaptureToTermination } from './exec-file-capture-to-termination'
@@ -239,4 +240,26 @@ describe.skipIf(process.platform === 'win32')('macOS worker launch cancellation'
     }
     expect(existsSync(markerPath)).toBe(false)
   })
+})
+
+it('spawns synchronously after the canStart check without yielding', async () => {
+  const events: string[] = []
+  setSpawnObserver(() => {
+    events.push('spawn')
+  })
+  try {
+    await execFileCaptureToTermination(process.execPath, ['-e', '0'], {
+      canStart: () => {
+        events.push('check')
+        queueMicrotask(() => events.push('revoked'))
+        return true
+      },
+      onChildTerminated: () => {},
+      terminationBarrier: true,
+      timeout: 5_000
+    })
+  } finally {
+    setSpawnObserver(null)
+  }
+  expect(events.slice(0, 2)).toEqual(['check', 'spawn'])
 })
