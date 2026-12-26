@@ -78,7 +78,7 @@ export async function listWorktreeRootsWithConcurrency(
             // Strict: a lenient listing reads a failed scan as "no worktrees" and would revoke live ones.
             for (const worktree of await listRepoWorktreeGraph(
               repo,
-              wslDistro ? { wslDistro } : {},
+              { ...(wslDistro ? { wslDistro } : {}), keepDistrosStopped: true },
               { strict: true }
             )) {
               roots.add(resolve(worktree.path))
@@ -129,6 +129,9 @@ export async function pruneCreatedWorktreeRoots(
 }
 
 async function isRootGoneFromDisk(targetPath: string): Promise<boolean> {
+  if (wslDistroForPath(targetPath) && (await blockedWslDistroForPath(targetPath))) {
+    return false
+  }
   const probe = stat(targetPath).then(
     () => false,
     (error: unknown) => getErrorCode(error) === 'ENOENT'

@@ -47,8 +47,15 @@ function metaWithPushTarget(): WorktreeMeta {
   }
 }
 
-it('keeps the PR remote when the worktree listing fails', async () => {
-  mocks.strictList.mockRejectedValue(new Error('git worktree list timed out'))
+it.each([
+  ['fails', () => Promise.reject(new Error('git worktree list timed out'))],
+  [
+    'was read from records while a distro is stopped',
+    () => Promise.resolve([{ path: '/repo/other', uncheckedInWslDistro: 'Ubuntu' }])
+  ]
+])('keeps the PR remote when the worktree listing %s', async (_case, list) => {
+  mocks.execGit.mockReset()
+  mocks.strictList.mockImplementation(list)
   mocks.execGit.mockResolvedValue({
     stdout: `${REMOTE_NAME}\t${REMOTE_URL} (fetch)\n`,
     stderr: ''

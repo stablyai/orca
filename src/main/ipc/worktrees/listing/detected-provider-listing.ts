@@ -224,7 +224,12 @@ export async function listDetectedWorktreesForCapturedRepo(
         }
         loggedWorktreeListFailures.delete(`${activeRepo.id}:${activeRepo.path}`)
         if (rescanLive()) {
-          releaseWslStoppedWorktreeRescan(activeRepo.id)
+          const unchecked = gitWorktrees.find((worktree) => worktree.uncheckedInWslDistro)
+          if (unchecked?.uncheckedInWslDistro) {
+            rescanWorktreesWhenWslDistroRuns(activeRepo.id, unchecked.uncheckedInWslDistro)
+          } else {
+            releaseWslStoppedWorktreeRescan(activeRepo.id)
+          }
         }
         // Rows describe scan-start generation, which clients order against applied create/remove replies.
         return {

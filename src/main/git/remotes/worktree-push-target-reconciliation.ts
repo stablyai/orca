@@ -141,6 +141,22 @@ export function cleanupRemoteExec(gitOptions: { wslDistro?: string }): GitRemote
     gitExecFileAsync(args, { cwd, ...gitOptions, canDispatch, spawnOnWorkerThread: true })
 }
 
+async function listLiveWorktreePaths(
+  repoPath: string,
+  gitOptions: { wslDistro?: string }
+): Promise<string[]> {
+  const worktrees = await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, {
+    ...gitOptions,
+    keepDistrosStopped: true
+  })
+  const unchecked = worktrees.find((worktree) => worktree.uncheckedInWslDistro)
+  if (unchecked) {
+    // Only Git's own listing may prove a worktree gone; the sweep runs again later.
+    throw new Error(`WSL distro ${unchecked.uncheckedInWslDistro} is not running.`)
+  }
+  return worktrees.map((worktree) => worktree.path)
+}
+
 /** Best-effort, rate-limited sweep run alongside single-target cleanup (see call sites). */
 export async function reconcileOrphanedPrRemotes(
   repoPath: string,
@@ -166,10 +182,7 @@ export async function reconcileOrphanedPrRemotes(
         repoId,
         store,
         cleanupRemoteExec(gitOptions),
-        async () =>
-          (await listWorktreesSharedStrictAllowingTrueEmpty(repoPath, gitOptions)).map(
-            (worktree) => worktree.path
-          ),
+        () => listLiveWorktreePaths(repoPath, gitOptions),
         { hostId, snapshot }
       )
     )
