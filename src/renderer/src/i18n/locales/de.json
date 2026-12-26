@@ -29441,6 +29441,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "Ordner",
     "table": {
       "lastActive": "Zuletzt aktiv",
       "actions": "Aktionen"
@@ -29472,7 +29473,8 @@
       "moreErrors": "{{value0}} weitere Scan-Fehler"
     },
     "status": {
-      "notManaged": "Nicht verwaltet"
+      "notManaged": "Nicht verwaltet",
+      "keepFolder": "Behalten: Ordner"
     },
     "chart": {
       "folderSizes": "Ordnergrößen",
@@ -29499,6 +29501,7 @@
     "delete": {
       "pending": "Der Löschvorgang läuft.",
       "main": "Der Haupt-Worktree ist geschützt.",
+      "folder": "Ordnerprojekte sind geschützt.",
       "unmanaged": "Dieser Arbeitsbereich wird nicht mehr von Orca verwaltet.",
       "unavailable": "Dieser Arbeitsbereich ist geschützt oder nicht verfügbar."
     },

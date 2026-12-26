@@ -30126,6 +30126,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "dossier",
     "table": {
       "lastActive": "Dernière activité",
       "actions": "Actions"
@@ -30170,7 +30171,8 @@
       "moreItems": "{{value0}} autres"
     },
     "status": {
-      "notManaged": "Non géré"
+      "notManaged": "Non géré",
+      "keepFolder": "Conserver : dossier"
     },
     "window": {
       "errorTitle": "Une erreur est survenue dans Space.",
@@ -30186,6 +30188,7 @@
       "pending": "La suppression est en cours.",
       "unmanaged": "Cet espace de travail n'est plus géré par Orca.",
       "main": "L'arbre de travail principal est protégé.",
+      "folder": "Les projets de dossier sont protégés.",
       "unavailable": "Cet espace de travail est protégé ou indisponible."
     },
     "rowActions": "Actions pour {{name}}"
