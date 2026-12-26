@@ -15,13 +15,7 @@ import {
 } from './profile-state-parts-tree-node'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
-export type { PartsTreeNestedAppend } from './profile-state-parts-tree-nested-append'
-export {
-  isPartsNode,
-  partsNodeKeys,
-  type PartsLeaf,
-  type PartsNode
-} from './profile-state-parts-tree-node'
+export { isPartsNode, partsNodeKeys, type PartsNode } from './profile-state-parts-tree-node'
 
 /** Simple leaf-only mutations that can update SQLite rows and hash checkpoints without a full tree walk. */
 export type PartsTreeLeafDelta = {
@@ -299,7 +293,7 @@ export function applyPatchToPartsTree(
 }
 
 /** A stored part with its row key, JSON.stringify(path). */
-export type PartsTreePart = ProfileStateDocumentPathPart & { key: string; hash: string }
+type PartsTreePart = ProfileStateDocumentPathPart & { key: string; hash: string }
 
 /** Depth-first stored parts, exactly as splitProfileStateDomainValue orders them. */
 export function* partsTreeParts(root: PartsNode): Generator<PartsTreePart> {

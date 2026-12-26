@@ -1,5 +1,5 @@
 import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { botGroupRoomSeatOfTarget } from '../../../../../shared/bots/bot-group'
+import { botGroupRoomSeatOfTarget } from '../../../../../shared/bots/groups/bot-group'
 import {
   lineageLiveSession,
   readAgentSessionRecordStore

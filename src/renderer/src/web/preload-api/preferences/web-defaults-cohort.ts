@@ -47,10 +47,6 @@ function freezeCohort(key: string, existing: boolean): boolean {
 // once storage frees up cannot make a fresh browser look existing.
 let unsavedCohorts: WebCohorts | null = null
 
-export function resetUnsavedWebCohortsForTests(): void {
-  unsavedCohorts = null
-}
-
 function readWebCohorts(rawStoredSettings: string | null): WebCohorts {
   const storage = window.localStorage
   const frozen = storage.getItem(WEB_DEFAULTS_COHORT_STORAGE_KEY)

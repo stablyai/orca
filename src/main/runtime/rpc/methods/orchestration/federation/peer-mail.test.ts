@@ -95,13 +95,15 @@ describe('agent mail between paired Orca servers', () => {
     const runtime = new OrcaRuntimeService(null, undefined, {
       orchestrationEnvironmentTransport: transport
     })
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue(machine)
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
     const panes: Record<string, string> = { term_a: A_PANE, term_b: B_PANE }
-    vi.spyOn(runtime, 'getLiveTerminalPaneKey').mockImplementation(
+    vi.spyOn(runtime.parts.records, 'getLiveTerminalPaneKey').mockImplementation(
       (handle) => panes[handle] ?? null
     )
-    vi.spyOn(runtime, 'getTerminalPaneKey').mockImplementation((handle) => panes[handle] ?? null)
+    vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
+      (handle) => panes[handle] ?? null
+    )
     runtime.setOrchestrationDb(db)
     return {
       db,
@@ -184,7 +186,7 @@ describe('agent mail between paired Orca servers', () => {
   }
 
   function mailFor(side: Side, handle: string) {
-    return side.db.getUnreadMessages(handle)
+    return side.db.inbox.getUnreadMessages(handle)
   }
 
   /** `sending`: a bot on A whose chat's running turn opened with this message. */
@@ -197,7 +199,9 @@ describe('agent mail between paired Orca servers', () => {
     )
     if (sending) {
       vi.spyOn(a.runtime.bots, 'list').mockReturnValue([sender.bot])
-      vi.spyOn(a.runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+      vi.spyOn(a.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+        undefined
+      )
     }
     return notes
   }
@@ -226,7 +230,7 @@ describe('agent mail between paired Orca servers', () => {
       context as unknown as RpcContext
     )
     const [message] = mailFor(b, CHAT_ON_B)
-    return JSON.parse(b.db.getBotRequest(message!.id)!.record)
+    return JSON.parse(b.db.botRequests.getBotRequest(message!.id)!.record)
   }
 
   it.each(['bot:Docs', CHAT_ON_B, CHAT_ON_B.slice('orca_session_id:'.length)])(
@@ -290,7 +294,7 @@ describe('agent mail between paired Orca servers', () => {
 
     a.runtime.ensureOrchestrationFederationRelay()
     await vi.waitFor(() => expect(mailFor(a, 'term_a')).toHaveLength(1))
-    expect(b.db.listPeerConversationIdsWithPendingReplies('fingerprint_a')).toEqual([])
+    expect(b.db.peerMail.listPeerConversationIdsWithPendingReplies('fingerprint_a')).toEqual([])
   })
 
   it('takes mail between servers only from a paired computer, not a phone', async () => {
@@ -339,7 +343,7 @@ describe('agent mail between paired Orca servers', () => {
       subject: 'Once'
     }
     const first = await transport.call('devB', 'orchestration.peerMailDeliver', deliver)
-    vi.mocked(b.runtime.getLiveTerminalPaneKey).mockReturnValue(null)
+    vi.mocked(b.runtime.parts.records.getLiveTerminalPaneKey).mockReturnValue(null)
 
     const retried = await transport.call('devB', 'orchestration.peerMailDeliver', deliver)
 
@@ -351,7 +355,7 @@ describe('agent mail between paired Orca servers', () => {
   })
 
   it('refuses mail to a worker another Orca coordinates', async () => {
-    vi.spyOn(b.db, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
+    vi.spyOn(b.db.remoteStops, 'findActiveRemoteAttachmentForPane').mockImplementation((paneKey) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a test double carrying only the fields the code under test reads.
       paneKey === B_PANE ? ({ dispatch_id: 'ctx_remote', state: 'ready' } as never) : undefined
     )
@@ -378,7 +382,7 @@ describe('agent mail between paired Orca servers', () => {
     const [onB] = mailFor(b, 'term_b')
     await mutation(b, 'orchestration.reply', { id: onB!.id, body: 'Kept.', from: 'term_b' })
 
-    b.db.resetTasks()
+    b.db.resets.resetTasks()
 
     a.runtime.ensureOrchestrationFederationRelay()
     await vi.waitFor(() =>
