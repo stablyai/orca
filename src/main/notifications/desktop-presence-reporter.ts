@@ -64,10 +64,14 @@ export function createDesktopPresenceReporter(
   let suspended = false
   let lockedAt: number | null = null
   let lockedIdleSeconds: number | undefined
+  let lastIdleSample: { idle: number; at: number } | undefined
+  let sawInputSinceLock = false
 
   const clearLock = (): void => {
     lockedAt = null
     lockedIdleSeconds = undefined
+    lastIdleSample = undefined
+    sawInputSinceLock = false
   }
 
   const tick = (): void => {
@@ -92,6 +96,7 @@ export function createDesktopPresenceReporter(
       if (lockedAt !== null) {
         if (lockElapsedMs < 0) {
           lockedAt = recoveryAt
+          lastIdleSample = undefined
         } else if (platform === 'darwin' || platform === 'win32') {
           if (sampledAway === false && lockElapsedMs >= lockGraceMs) {
             clearLock()
@@ -99,15 +104,23 @@ export function createDesktopPresenceReporter(
         } else {
           const idle = deps.readIdleSeconds?.()
           if (idle !== undefined) {
-            if (
+            const idleDropped = lockedIdleSeconds !== undefined && idle < lockedIdleSeconds
+            // Idle rising less than elapsed seconds proves input reset the counter between samples.
+            const idleResetBetweenSamples =
               sampledAway === false &&
-              lockElapsedMs >= lockGraceMs &&
-              lockedIdleSeconds !== undefined &&
-              idle < lockedIdleSeconds
-            ) {
+              lastIdleSample !== undefined &&
+              idle > lastIdleSample.idle &&
+              idle < lastIdleSample.idle + Math.floor((recoveryAt - lastIdleSample.at) / 1000)
+            if (sampledAway === false && (idleDropped || idleResetBetweenSamples)) {
+              sawInputSinceLock = true
+            }
+            if (sampledAway === false && lockElapsedMs >= lockGraceMs && sawInputSinceLock) {
               clearLock()
-            } else if (lockedIdleSeconds === undefined || idle > lockedIdleSeconds) {
-              lockedIdleSeconds = idle
+            } else {
+              if (lockedIdleSeconds === undefined || idle > lockedIdleSeconds) {
+                lockedIdleSeconds = idle
+              }
+              lastIdleSample = { idle, at: recoveryAt }
             }
           }
         }
@@ -158,8 +171,14 @@ export function createDesktopPresenceReporter(
     setLocked: (locked) => {
       if (locked) {
         if (lockedAt === null) {
-          lockedAt = recoveryNow()
+          const recoveryAt = recoveryNow()
+          lockedAt = recoveryAt
           lockedIdleSeconds = deps.readIdleSeconds?.()
+          lastIdleSample =
+            lockedIdleSeconds === undefined
+              ? undefined
+              : { idle: lockedIdleSeconds, at: recoveryAt }
+          sawInputSinceLock = false
         }
       } else {
         clearLock()

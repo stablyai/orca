@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readDesktopAwayState } from './desktop-away-state'
 import {
   createDesktopPresenceReporter,
   startDesktopPresenceReporter
@@ -387,21 +388,86 @@ describe('desktop-presence-reporter', () => {
     await flushMicrotasks()
     expect(calls.at(-1)?.params).toEqual({ away: true })
 
-    // Idle rises while sampledAway is still true; peak must advance from 12 to 25.
-    idleSeconds = 25
+    // Idle rises while sampledAway is still true; peak must advance from 12 to 14.
+    idleSeconds = 14
     nowMs += 10_000
     reporter.tick()
     await flushMicrotasks()
     expect(calls).toHaveLength(1)
 
-    // Active again past the 15s grace window with idle 20 (above initial 12, below peak 25) clears lock.
+    // Active past the 15s grace window with idle equal to the peak (14) keeps the lock.
     awayState = false
-    idleSeconds = 20
+    nowMs += 5_000
+    reporter.tick()
+    await flushMicrotasks()
+    expect(calls).toHaveLength(1)
+
+    // Active with idle 13 (above initial 12, below peak 14) clears the lock.
+    idleSeconds = 13
     nowMs += 5_000
     reporter.tick()
     await flushMicrotasks()
     expect(calls).toHaveLength(2)
     expect(calls.at(-1)?.params).toEqual({ away: false })
+  })
+
+  it('recovers on linux when idle increases after an early missed unlock, but stays locked when idle tracks elapsed time', async () => {
+    const runSequence = async (samples: { stepMs: number; idleSeconds: number }[]) => {
+      let nowMs = 90_000
+      let idleSeconds = samples[0]?.idleSeconds ?? 0
+      const { target, calls } = createMockTarget('env-linux-elapsed', '1:1')
+      const reporter = createDesktopPresenceReporter({
+        platform: 'linux',
+        now: () => nowMs,
+        readAway: (recentInputSeconds) =>
+          readDesktopAwayState(
+            { getSystemIdleState: () => 'active', getSystemIdleTime: () => idleSeconds },
+            recentInputSeconds
+          ),
+        readIdleSeconds: () => idleSeconds,
+        listTargets: () => [target]
+      })
+
+      reporter.setLocked(true)
+      await flushMicrotasks()
+      expect(calls).toHaveLength(1)
+      expect(calls[0]?.params).toEqual({ away: true })
+
+      for (const sample of samples.slice(1, -1)) {
+        nowMs += sample.stepMs
+        idleSeconds = sample.idleSeconds
+        reporter.tick()
+        await flushMicrotasks()
+        expect(calls).toHaveLength(1)
+      }
+
+      const last = samples.at(-1)!
+      nowMs += last.stepMs
+      idleSeconds = last.idleSeconds
+      reporter.tick()
+      await flushMicrotasks()
+      return calls
+    }
+
+    // Lock at idle 0, missed unlock at 1s resets idle so samples at 5s/10s/15s read 4/9/14.
+    const unlockedCalls = await runSequence([
+      { stepMs: 0, idleSeconds: 0 },
+      { stepMs: 5_000, idleSeconds: 4 },
+      { stepMs: 5_000, idleSeconds: 9 },
+      { stepMs: 5_000, idleSeconds: 14 }
+    ])
+    expect(unlockedCalls).toHaveLength(2)
+    expect(unlockedCalls.at(-1)?.params).toEqual({ away: false })
+
+    // Control: idle tracks elapsed time at 0/5/10/15s, so the screen remains locked.
+    const lockedCalls = await runSequence([
+      { stepMs: 0, idleSeconds: 0 },
+      { stepMs: 5_000, idleSeconds: 5 },
+      { stepMs: 5_000, idleSeconds: 10 },
+      { stepMs: 5_000, idleSeconds: 15 }
+    ])
+    expect(lockedCalls).toHaveLength(1)
+    expect(lockedCalls[0]?.params).toEqual({ away: true })
   })
 
   it('ignores duplicate setLocked(true) so neither grace window nor Linux idle peak resets', async () => {
