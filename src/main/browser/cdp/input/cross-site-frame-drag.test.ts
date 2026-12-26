@@ -2,7 +2,9 @@ import type { WebContents } from 'electron'
 import { EventEmitter } from 'node:events'
 import { expect, it, vi } from 'vitest'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
-import { commitGuestMouseEvent } from '../debugger/guest-cdp-command'
+import { commitGuestMouseEvent, sendGuestCdpCommand } from '../debugger/guest-cdp-command'
+import { runWithRemoteCliPageAdmission } from '../../routing/input-ownership/remote-cli-page-admission'
+import { releaseHeldPageInput } from './held-page-input-release'
 import { sendOffscreenPagePointerInput } from './offscreen-frame-pointer-route'
 
 const QUAD = [100, 100, 300, 100, 300, 200, 100, 200]
@@ -187,4 +189,40 @@ it('sends no press to the page when it cannot tell whether the pressed frame was
   } finally {
     vi.useRealTimers()
   }
+})
+
+// #81461: sent anywhere else, the release leaves the button down in the frame that took the press.
+it('releases a revoked host press in its own frame after a later press outside it', async () => {
+  const { guest, mouseEvents } = desktopTabWithCrossSiteFrame()
+  const lease = acquireElectronDebugger(guest)
+  const press = (x: number, button: string, buttons: number): Promise<unknown> =>
+    sendGuestCdpCommand(guest, 'Input.dispatchMouseEvent', {
+      type: 'mousePressed',
+      x,
+      y: 120,
+      button,
+      buttons
+    })
+  const host = new AbortController()
+  const { promise: released, resolve } = Promise.withResolvers<void>()
+  await runWithRemoteCliPageAdmission(
+    guest.id,
+    () => {},
+    () => press(110, 'left', 1),
+    {
+      hostRevoked: host.signal,
+      releaseHeld: (release) =>
+        releaseHeldPageInput(guest, release, async () => () => {}).finally(resolve)
+    }
+  )
+  await press(10, 'right', 2)
+  mouseEvents.length = 0
+
+  host.abort()
+  await released
+  expect(mouseEvents).toEqual([
+    'frame mouseReleased -1,-1 buttons=0',
+    'frame mouseMoved -1,-1 buttons=0'
+  ])
+  lease.release()
 })

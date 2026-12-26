@@ -130,12 +130,11 @@ export function TaskPageJiraBoardView({
               ...current,
               selected: transition,
               error:
-                error instanceof Error
-                  ? error.message
-                  : t(
-                      'auto.components.taskPageJiraBoard.changeStatusFailed',
-                      'Failed to change status.'
-                    )
+                readIpcErrorDetail(error) ??
+                t(
+                  'auto.components.taskPageJiraBoard.changeStatusFailed',
+                  'Failed to change status.'
+                )
             }
           : null
       )
