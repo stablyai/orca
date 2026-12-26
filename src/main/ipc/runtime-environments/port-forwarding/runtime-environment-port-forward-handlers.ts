@@ -20,7 +20,8 @@ import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime
 import { takeRestoredPairedPortForwardMoves } from '../../../ports/paired-forwards/paired-port-forward-saved'
 import {
   configureRuntimeEnvironmentPortForwards,
-  runtimeEnvironmentSharesLoopback
+  runtimeEnvironmentSharesLoopback,
+  type RuntimeEnvironmentPortForwardOptions
 } from '../../../runtime/environments/port-forwarding/runtime-environment-port-forwards'
 
 const Port = lazyZodSchema(() => z.number().int().min(1).max(65_535))
@@ -39,12 +40,9 @@ const ForwardSpec = lazyZodSchema(() =>
 
 /** Forwards are made only from this renderer's gestures; paired servers and agents have no route here. */
 export function registerRuntimeEnvironmentPortForwardHandlers(
-  options: Omit<Parameters<typeof configureRuntimeEnvironmentPortForwards>[0], 'publishChanged'>
+  options: RuntimeEnvironmentPortForwardOptions
 ): void {
-  configureRuntimeEnvironmentPortForwards({
-    ...options,
-    publishChanged: publishPortForwardsChanged
-  })
+  configureRuntimeEnvironmentPortForwards(options, publishPortForwardsChanged)
   ipcMain.handle('runtimeEnvironments:listPortForwards', () => listPairedPortForwards())
   ipcMain.handle('runtimeEnvironments:addPortForward', (_event, input: unknown) =>
     addPairedPortForward(ForwardSpec.parse(input))

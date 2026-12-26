@@ -65,15 +65,19 @@ onRuntimeEnvironmentStatusPublished((snapshot) => {
   onStatusPublished?.(snapshot)
 })
 
-export function configureRuntimeEnvironmentPortForwards(options: {
+export type RuntimeEnvironmentPortForwardOptions = {
   getUserDataPath: () => string
   savedForwards: Pick<
     StoreParts['pairedPortForwards'],
     'getPairedPortForwards' | 'setPairedPortForwards'
   >
   getStatusSnapshots?: () => readonly RuntimeHostStatusSnapshot[]
+}
+
+export function configureRuntimeEnvironmentPortForwards(
+  options: RuntimeEnvironmentPortForwardOptions,
   publishChanged: (change: RuntimeEnvironmentPortForwardsChanged) => void
-}): void {
+): void {
   pairedHostKey = async (environmentId) =>
     runtimeHostKeyFingerprint(
       getPreferredPairedRuntimeConnection(
@@ -118,7 +122,7 @@ export function configureRuntimeEnvironmentPortForwards(options: {
       return { connection: getPreferredPairedRuntimeConnection(environment) }
     },
     onChanged: (environmentId) =>
-      options.publishChanged({
+      publishChanged({
         environmentId,
         forwards: listPairedPortForwards(environmentId),
         ...(restoredPairedPortForwardMovesPending() ? { movesPending: true as const } : {})

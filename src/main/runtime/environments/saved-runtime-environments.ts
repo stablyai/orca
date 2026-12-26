@@ -39,7 +39,16 @@ import { resetDesktopBrowserBridgeEnvironment } from '../desktop-browser-bridge/
 
 /** Streams windows hold open, by subscription id. */
 export const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
+/** Streams still being set up, by subscription id. */
+export const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 const getUserDataPath = getRuntimeEnvironmentRegistryRoot
+
+export function closePendingSubscriptions(): void {
+  for (const pending of pendingSubscriptions.values()) {
+    pending.close()
+  }
+  pendingSubscriptions.clear()
+}
 
 function closeSubscriptionsForEnvironment(environmentId: string): void {
   for (const pending of pendingSubscriptions.values()) {
@@ -140,7 +149,6 @@ async function reactivateRuntimeEnvironmentStatus(environmentId: string): Promis
   ;(await getRuntimeEnvironmentStatusOwner(userDataPath, environmentId)).activate()
 }
 
-export const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
 let retireRemovedHosts: (() => Promise<void>) | null = null
 let removedServers: RemovedRuntimeEnvironmentReconciler | undefined

@@ -18,6 +18,7 @@ import { registerLazyRuntimeEnvironmentHandlers } from './lazy-runtime-environme
 import { registerRuntimeEnvironmentPortForwardHandlers } from './port-forwarding/runtime-environment-port-forward-handlers'
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import {
+  closePendingSubscriptions,
   invalidateRuntimeEnvironmentTransport,
   pendingSubscriptions,
   remoteRuntimeSubscriptions,
@@ -34,10 +35,7 @@ export async function registerRuntimeEnvironmentHandlers(
   hostInitialization?: Promise<void>,
   shouldSkipRemoteLayoutFrame?: (environmentId: string) => boolean
 ): Promise<void> {
-  for (const pending of pendingSubscriptions.values()) {
-    pending.close()
-  }
-  pendingSubscriptions.clear()
+  closePendingSubscriptions()
   // Opening a desktop window on a running headless serve keeps its live owners and sockets intact.
   const keepLiveServeOwners = !handlersRegistered && savedRuntimeEnvironmentsStarted()
   handlersRegistered = true
