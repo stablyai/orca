@@ -32,6 +32,7 @@ import type { useMobileSessionBulkClose } from './tabs/use-mobile-session-bulk-c
 import type { useMobileSessionPresentation } from './use-mobile-session-presentation'
 import type { useMobileSessionPanelRouteActions } from './use-mobile-session-panel-route-actions'
 import type { useMobileSessionBot } from './use-mobile-session-bot'
+import type { useMobileTerminalFind } from '../terminal/session/find/use-mobile-terminal-find'
 
 type Foundation = ReturnType<typeof useMobileSessionFoundation>
 type ScreenState = ReturnType<typeof useMobileSessionScreenState>
@@ -107,6 +108,7 @@ export type MobileSessionActionGroups = MobileSessionTerminalActionGroups & {
   closeActions: ReturnType<typeof useMobileSessionCloseActions>
   bulkClose: ReturnType<typeof useMobileSessionBulkClose>
   presentation: ReturnType<typeof useMobileSessionPresentation>
+  terminalFind: ReturnType<typeof useMobileTerminalFind>
   panelRoutes: ReturnType<typeof useMobileSessionPanelRouteActions>
   bot: ReturnType<typeof useMobileSessionBot>
 }

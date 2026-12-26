@@ -1,5 +1,5 @@
 import type { SearchAddon } from '@xterm/addon-search'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+import { escapeRegex } from '../../text/regex-escaping'
 
 type SearchOptions = Parameters<SearchAddon['findNext']>[1]
 

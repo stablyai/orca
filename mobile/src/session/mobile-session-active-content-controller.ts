@@ -41,6 +41,7 @@ export type MobileSessionActiveContentController = Pick<
   | 'terminalCreate'
   | 'bulkClose'
   | 'presentation'
+  | 'terminalFind'
   | 'panelRoutes'
   | 'bot'
   | 'hostSettings'
